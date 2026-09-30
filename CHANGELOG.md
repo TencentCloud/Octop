@@ -12,6 +12,7 @@
 - `octop acp` 的 v2 连接在每段文本结束时发送整条 `agent_message` / `agent_thought`，`task` 子智能体调用以 `subagent_update` 上报为子会话，对话压缩时发送 `compaction_update`。
 - `octop acp` 的会话记录保存在 `OCTOP_HOME/acp/sessions/`，重启后仍可用 `session/list` 列出并用原专家恢复。专家的工具需要审批时，会通过 `session/request_permission` 询问 IDE 用户。设置了操作用户（`--user` 或 `default_user`）时只列出该用户的专家。
 - `octop acp` 会话以 IDE 传入的 `cwd` 作为专家的工作目录，shell 命令和相对路径都从该目录开始，包括与专家文件同名的相对路径。专家自己的文件仍留在专家工作区，用绝对路径访问。目录不存在，或专家无法访问该目录（沙箱、远程存储、受限本地根目录、托管专家）时，拒绝建立会话。
+- 对话列表支持勾选多个会话后批量删除，覆盖经典侧栏与简洁布局；全选范围为当前列表，删除前确认，部分失败保留选中以便重试（#1272）。
 
 ### 修复
 - `octop acp` 并发首次选用同一专家时只启动一次，后到的请求复用已经拉起的实例。

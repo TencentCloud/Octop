@@ -17,6 +17,7 @@ import {
   SESSION_PAGE_SIZE,
   applySessionPage,
   clearPendingThread,
+  deleteSessions,
   fetchAndSyncSessionArtifacts,
   fetchSessionsPage,
   getLoadedLimit,
@@ -42,6 +43,7 @@ import {
   syncStoreToAgent,
   useSessionStore,
   visibleSessionsForAgent,
+  type DeleteSessionsResult,
   type SessionComposerSettings,
 } from "./sessionStore";
 
@@ -50,6 +52,7 @@ export type { Session, ThreadProbeResult };
 export {
   SESSION_PAGE_SIZE,
   clearPendingThread,
+  deleteSessions,
   fetchAndSyncSessionArtifacts,
   isPendingThread,
   isTempSessionId,
@@ -63,7 +66,7 @@ export {
   syncSessionMode,
   syncSessionModel,
 };
-export type { SessionComposerSettings };
+export type { DeleteSessionsResult, SessionComposerSettings };
 
 const EMPTY_SESSIONS: Session[] = [];
 
