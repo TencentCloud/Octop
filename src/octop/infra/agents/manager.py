@@ -145,6 +145,7 @@ if TYPE_CHECKING:
     from octop.infra.cron.manager import CronManager
     from octop.infra.db.repos.agents import AgentRow
     from octop.infra.db.services import RepoBundle
+    from octop.infra.gateway.gateway import Gateway
     from octop.infra.proactive.scheduler import ProactiveCareScheduler
     from octop.infra.utils.paths import PathLayout
 
@@ -629,6 +630,7 @@ class AgentManager:
         self._expert_catalog = expert_catalog
         self._plugin_manager = plugin_manager
         self._cron_manager: CronManager | None = None
+        self._gateway: Gateway | None = None
         self._proactive_scheduler: ProactiveCareScheduler | None = None
         self._on_agent_started: Callable[[str], Awaitable[None]] | None = None
         self._team_processor: Any | None = None
@@ -759,6 +761,10 @@ class AgentManager:
     def set_cron_manager(self, cron_manager: CronManager) -> None:
         """Attach the process-wide CronManager (must be set before boot())."""
         self._cron_manager = cron_manager
+
+    def set_gateway(self, gateway: Gateway) -> None:
+        """Attach the gateway so agent deletion also stops its live channels."""
+        self._gateway = gateway
 
     def set_on_agent_started(self, callback: Callable[[str], Awaitable[None]] | None) -> None:
         """Run after an expert finishes loading. Used to deliver a pending channel intro."""
@@ -1502,6 +1508,15 @@ class AgentManager:
         if row is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
         self._teams.assert_can_delete_agent(agent_id)
+        if self._gateway is None:
+            await self._delete_agent(row)
+            return
+        # No inbound traffic while the runtime, memory and channel rows go away.
+        async with self._gateway.agent_channels_stopped(agent_id):
+            await self._delete_agent(row)
+
+    async def _delete_agent(self, row: AgentRow) -> None:
+        agent_id = row.agent_id
         from octop.infra.agents.memory.thread_cleanup import (  # noqa: PLC0415
             agent_config_from_row,
             delete_agent_memory_and_checkpoints,
