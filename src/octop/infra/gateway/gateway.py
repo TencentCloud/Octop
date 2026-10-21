@@ -8,8 +8,8 @@ import logging
 import random
 import time
 import uuid
-from collections.abc import Awaitable, Callable
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -568,6 +568,23 @@ class Gateway:
             self._cleanup_managed_connector(row)
         await self._unregister(channel_id)
         self._runtime_status.pop(channel_id, None)
+
+    @asynccontextmanager
+    async def agent_channels_stopped(self, agent_id: str) -> AsyncIterator[None]:
+        """Keep an agent's IM channels down while the agent is deleted.
+
+        Their leases are released only at the end. With a free lease, a reconcile
+        here or on another instance would reconnect a channel halfway through.
+        """
+        channel_ids = [row.channel_id for row in self._repos.channel_repo.list_by_agent(agent_id)]
+        try:
+            for channel_id in channel_ids:
+                await self._disconnect(channel_id)
+            yield
+        finally:
+            for channel_id in channel_ids:
+                await self._unregister(channel_id)
+                self._runtime_status.pop(channel_id, None)
 
     def _can_user_install_cli(self, user_id: int) -> bool:
         from octop.infra.users.identity import User
@@ -1307,16 +1324,19 @@ class Gateway:
         updated["dedup_db_path"] = str(root / "feishu-dedup.sqlite")
         return updated
 
-    async def _unregister(self, channel_id: str) -> None:
-        """Disconnect locally, then release only the lease this process holds."""
-        held = self._held_channels.pop(channel_id, None)
-        if held is not None:
-            held.media.close()
+    async def _disconnect(self, channel_id: str) -> None:
         if self._channel_manager is not None:
             try:
                 await self._channel_manager.remove_channel(channel_id)
             except Exception:
                 logger.exception("Failed to unregister channel %s", channel_id)
+
+    async def _unregister(self, channel_id: str) -> None:
+        """Disconnect locally, then release only the lease this process holds."""
+        held = self._held_channels.pop(channel_id, None)
+        if held is not None:
+            held.media.close()
+        await self._disconnect(channel_id)
         if held is not None and held.token:
             self._repos.channel_repo.release_runtime_lease(channel_id, token=held.token)
         self._set_runtime_status(channel_id, connected=False, reason="unregistered")
