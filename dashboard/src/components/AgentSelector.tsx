@@ -37,6 +37,8 @@ interface AgentSelectorProps {
   showTeams?: boolean;
   /** Tools / plugins / MBTI pages do not list managed experts. */
   hideManaged?: boolean;
+  /** Only list agents that are currently enabled and running. */
+  runningOnly?: boolean;
   /**
    * 受控模式：只改这个面板自己的专家，不写入全局当前 Agent。
    * 传入 onChange 即生效。
@@ -180,6 +182,7 @@ export default function AgentSelector({
   showLabel = true,
   showTeams = false,
   hideManaged = false,
+  runningOnly = false,
   value,
   onChange,
 }: AgentSelectorProps) {
@@ -191,14 +194,24 @@ export default function AgentSelector({
     if (onChange) onChange(id);
     else setActiveAgent(id);
   };
+  const availableAgents = useMemo(
+    () =>
+      runningOnly
+        ? agents.filter((agent) => agent.state === "running")
+        : agents,
+    [agents, runningOnly],
+  );
   const soloSelectable = useMemo(
     () =>
-      ownedSoloExperts(agents).filter(
+      ownedSoloExperts(availableAgents).filter(
         (agent) => !hideManaged || agent.kind !== "managed",
       ),
-    [agents, hideManaged],
+    [availableAgents, hideManaged],
   );
-  const allTeams = useMemo(() => ownedTeamAgents(agents), [agents]);
+  const allTeams = useMemo(
+    () => ownedTeamAgents(availableAgents),
+    [availableAgents],
+  );
   const teamSelectable = useMemo(
     () => (showTeams ? allTeams : []),
     [allTeams, showTeams],
@@ -252,10 +265,23 @@ export default function AgentSelector({
 
   useEffect(() => {
     if (controlled || loading) return;
-    const next = nextPickerSelection(activeAgentId, agents, selectable);
+    const next = nextPickerSelection(
+      activeAgentId,
+      runningOnly ? availableAgents : agents,
+      selectable,
+    );
     if (next === undefined) return;
     setActiveAgent(next);
-  }, [activeAgentId, agents, controlled, loading, selectable, setActiveAgent]);
+  }, [
+    activeAgentId,
+    agents,
+    availableAgents,
+    controlled,
+    loading,
+    runningOnly,
+    selectable,
+    setActiveAgent,
+  ]);
 
   useLayoutEffect(() => {
     if (!useBar) return;
@@ -511,3 +537,4 @@ function selectOption(agent: OctopAgent, disconnectedLabel: string) {
     title: disconnected ? `${agent.name} · ${disconnectedLabel}` : agent.name,
   };
 }
+
