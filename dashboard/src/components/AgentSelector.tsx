@@ -5,7 +5,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import cx from "classnames";
-import { useAgent, type OctopAgent } from "../context/AgentContext";
+import {
+  selectEnabledExperts,
+  useAgent,
+  type OctopAgent,
+} from "../context/AgentContext";
 import { ownedSoloExperts, ownedTeamAgents } from "../utils/sharedExpert";
 import {
   labelSelectorGroups,
@@ -195,10 +199,7 @@ export default function AgentSelector({
     else setActiveAgent(id);
   };
   const availableAgents = useMemo(
-    () =>
-      runningOnly
-        ? agents.filter((agent) => agent.state === "running")
-        : agents,
+    () => (runningOnly ? selectEnabledExperts(agents, null) : agents),
     [agents, runningOnly],
   );
   const soloSelectable = useMemo(
@@ -537,4 +538,3 @@ function selectOption(agent: OctopAgent, disconnectedLabel: string) {
     title: disconnected ? `${agent.name} · ${disconnectedLabel}` : agent.name,
   };
 }
-
