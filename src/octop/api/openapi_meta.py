@@ -150,6 +150,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
             "Prompts are managed in backend i18n."
         ),
     },
+    {"name": "office-preview", "description": "LibreOffice Kit Office-to-PDF preview runtime (Node >=22.19)."},
     {"name": "workspace", "description": "Agent workspace file tree: list, read, write, upload."},
     {
         "name": "git",
