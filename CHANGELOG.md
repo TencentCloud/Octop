@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 变更
+- 开发、发布和 Docker 工具链升级至 Node.js 22，保留 npm 10；宿主机安装需自行提供兼容 Node，Office 预览至少需要 22.19
+
 ### 新增
 - 工作区、会话文件、知识库、存储浏览和技能包支持可选的本机 LibreOffice Kit 文档预览（DOCX/PPTX/DOC/PPT 转 PDF）。HTTP 服务首次启动后在后台安装引擎，安装包不内置引擎；安装失败时回退已有查看器，下次启动重试，也可运行 `octop office-preview install` 手动重试
 - Excel 预览使用只读 FortuneSheet 网格，XLSX/XLSM 保留填充色、边框、合并单元格、行列尺寸和冻结窗格，支持单元格选择、复制、公式栏和工作表切换；XLS 展示保存值与基础布局
