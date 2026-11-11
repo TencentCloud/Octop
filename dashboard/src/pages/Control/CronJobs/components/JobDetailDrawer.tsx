@@ -7,6 +7,7 @@ import {
   Typography,
   Divider,
   Alert,
+  Collapse,
 } from "antd";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -18,6 +19,8 @@ import {
   extractPromptFromJob,
   formatCronTimestamp,
   pinnedThreadId,
+  readGuardResult,
+  readGuardScript,
 } from "../cronDisplay";
 import {
   formatTriggerText,
@@ -52,6 +55,34 @@ export function JobDetailDrawer({
   const sessionKey =
     typeof meta.octop_session_key === "string" ? meta.octop_session_key : "";
   const pinned = pinnedThreadId(sessionKey);
+  const scriptPath = readGuardScript(meta).path;
+  const supervisor = meta.octop_supervisor as
+    | {
+        max_queue?: number;
+        max_batch_events?: number;
+        max_batch_chars?: number;
+        max_event_chars?: number;
+      }
+    | null
+    | undefined;
+  const supervisorState = meta.octop_supervisor_state as
+    | {
+        status?: string;
+        pid?: number | null;
+        queue?: number;
+        runs?: number;
+        dropped?: number;
+        restarts?: number;
+        last_error?: string;
+        stderr_tail?: string;
+        logs?: Array<{ at?: number; level?: string; message?: string }>;
+      }
+    | null
+    | undefined;
+  const extraTargets = Array.isArray(meta.octop_extra_targets)
+    ? (meta.octop_extra_targets as unknown[]).map(String)
+    : [];
+  const guardResult = readGuardResult(meta);
   const channel = pinned
     ? t("cronJobs.form.sessionKeyHistory")
     : sessionKey
@@ -195,6 +226,98 @@ export function JobDetailDrawer({
             "—"
           )}
         </Descriptions.Item>
+        {supervisorState && (
+          <Descriptions.Item label="Supervisor">
+            <Tag
+              color={
+                supervisorState.status === "running"
+                  ? "success"
+                  : supervisorState.status === "failed"
+                  ? "error"
+                  : "default"
+              }
+            >
+              {supervisorState.status ?? "—"}
+            </Tag>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {`queue ${supervisorState.queue ?? 0} · runs ${
+                supervisorState.runs ?? 0
+              } · dropped ${supervisorState.dropped ?? 0} · restarts ${
+                supervisorState.restarts ?? 0
+              }`}
+            </Text>
+            {supervisorState.last_error ? (
+              <div>
+                <Text
+                  type="danger"
+                  style={{ fontSize: 12, whiteSpace: "pre-wrap" }}
+                >
+                  {supervisorState.last_error}
+                </Text>
+              </div>
+            ) : null}
+            {supervisorState.stderr_tail ? (
+              <pre
+                style={{
+                  fontSize: 11,
+                  maxHeight: 160,
+                  overflow: "auto",
+                  marginTop: 6,
+                }}
+              >
+                {supervisorState.stderr_tail}
+              </pre>
+            ) : null}
+            {supervisorState.logs && supervisorState.logs.length > 0 ? (
+              <Collapse
+                size="small"
+                ghost
+                style={{ marginTop: 4 }}
+                items={[
+                  {
+                    key: "logs",
+                    label: (
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {`${t("cronJobs.supervisorLogs")} (${
+                          supervisorState.logs.length
+                        })`}
+                      </Text>
+                    ),
+                    children: (
+                      <pre
+                        style={{
+                          fontSize: 11,
+                          maxHeight: 220,
+                          overflow: "auto",
+                          margin: 0,
+                        }}
+                      >
+                        {supervisorState.logs
+                          .map((entry) =>
+                            [
+                              formatCronTimestamp(entry.at, timeZone),
+                              (entry.level || "info").toUpperCase(),
+                              entry.message || "",
+                            ].join(" "),
+                          )
+                          .join("\n")}
+                      </pre>
+                    ),
+                  },
+                ]}
+              />
+            ) : null}
+          </Descriptions.Item>
+        )}
+        {supervisor && job.schedule?.cron?.trim() === "supervisor" && (
+          <Descriptions.Item label={t("cronJobs.form.scheduleModeSupervisor")}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {`queue ${supervisor.max_queue ?? "—"} · batch ${
+                supervisor.max_batch_events ?? "—"
+              } events / ${supervisor.max_batch_chars ?? "—"} chars`}
+            </Text>
+          </Descriptions.Item>
+        )}
         {lastError && (
           <Descriptions.Item label={t("cronJobs.col.lastError")}>
             <Alert
@@ -259,6 +382,65 @@ export function JobDetailDrawer({
             ? t("cronJobs.col.freshThreadOn")
             : t("cronJobs.col.freshThreadOff")}
         </Descriptions.Item>
+        {scriptPath && (
+          <Descriptions.Item label={t("cronJobs.form.scriptPath")}>
+            <Text style={{ fontFamily: "monospace", fontSize: 12 }}>
+              {scriptPath}
+            </Text>
+          </Descriptions.Item>
+        )}
+        {guardResult && (
+          <Descriptions.Item label={t("cronJobs.form.scriptLastRun")}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {`${guardResult.status || "?"} · exit ${
+                  guardResult.code
+                } · ${formatCronTimestamp(guardResult.at, timeZone)}`}
+              </Text>
+              {guardResult.stdout && (
+                <pre
+                  style={{
+                    margin: 0,
+                    padding: 8,
+                    maxHeight: 200,
+                    overflow: "auto",
+                    borderRadius: 6,
+                    fontSize: 12,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-all",
+                    background: "rgba(127,127,127,0.08)",
+                  }}
+                >
+                  {guardResult.stdout}
+                </pre>
+              )}
+              {guardResult.stderr && (
+                <pre
+                  style={{
+                    margin: 0,
+                    padding: 8,
+                    maxHeight: 120,
+                    overflow: "auto",
+                    borderRadius: 6,
+                    fontSize: 12,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-all",
+                    background: "rgba(255,77,79,0.08)",
+                  }}
+                >
+                  {guardResult.stderr}
+                </pre>
+              )}
+              {!guardResult.stdout &&
+                !guardResult.stderr &&
+                guardResult.detail && (
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {guardResult.detail}
+                  </Text>
+                )}
+            </div>
+          </Descriptions.Item>
+        )}
       </Descriptions>
 
       <Divider
@@ -285,6 +467,11 @@ export function JobDetailDrawer({
                 {sessionKey}
               </Text>
             )}
+          </Descriptions.Item>
+        )}
+        {extraTargets.length > 0 && (
+          <Descriptions.Item label={t("cronJobs.form.extraTargets")}>
+            {extraTargets.map((key) => channelFromSessionKey(key)).join(" · ")}
           </Descriptions.Item>
         )}
       </Descriptions>

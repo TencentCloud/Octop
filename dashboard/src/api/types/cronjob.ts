@@ -61,10 +61,61 @@ export type CronJobViewLegacy = Record<string, unknown>;
 // Octop-native flat cron row — returned by /api/agents/:id/cron endpoints
 // ---------------------------------------------------------------------------
 
+/** Optional guard script: runs before delivery and gates the run. */
+export interface OctopCronScript {
+  path: string;
+  args?: string[];
+  timeout_seconds?: number;
+  max_text_chars?: number;
+  /** Write-only: the API never returns these values. */
+  env?: Record<string, string> | null;
+  /** Read-only: names of the configured variables. */
+  env_keys?: string[];
+}
+
 /**
  * Wire-shape returned by octop's per-agent cron endpoints.
  * Matches the Python ``_row_to_dict`` serializer in ``api/routers/cron.py``.
  */
+/** Bounded snapshot of the last guard-script run (debug aid). */
+export interface OctopCronScriptResult {
+  at?: number;
+  status?: string;
+  code?: number | null;
+  detail?: string;
+  stdout?: string;
+  stderr?: string;
+}
+
+/** Supervisor knobs for trigger="supervisor" (all optional; server defaults apply). */
+export interface OctopCronSupervisor {
+  max_queue?: number;
+  max_queue_bytes?: number;
+  max_batch_events?: number;
+  max_batch_chars?: number;
+  max_event_chars?: number;
+  max_event_age_seconds?: number;
+  restart?: { max_restarts?: number; backoff_max?: number };
+}
+
+/** Runtime snapshot written by the supervisor process manager. */
+export interface OctopCronSupervisorState {
+  status?: string;
+  pid?: number | null;
+  queue?: number;
+  queue_bytes?: number;
+  runs?: number;
+  dropped?: number;
+  skipped?: number;
+  notified?: number;
+  stale?: number;
+  restarts?: number;
+  last_error?: string;
+  stderr_tail?: string;
+  last_batch?: string[];
+  updated_at?: number;
+}
+
 export interface OctopCronRow {
   id: string;
   name: string;
@@ -81,6 +132,11 @@ export interface OctopCronRow {
   script_lang?: "python" | "bash" | "powershell" | null;
   script_source?: "inline" | "file" | null;
   script_path?: string | null;
+  extra_session_keys?: string[];
+  script?: OctopCronScript | null;
+  script_last_result?: OctopCronScriptResult | null;
+  supervisor?: OctopCronSupervisor | null;
+  supervisor_state?: OctopCronSupervisorState | null;
   last_run_at: number | null;
   last_status: string | null;
   last_error: string | null;
@@ -101,6 +157,9 @@ export interface OctopCronCreateBody {
   script_lang?: "python" | "bash" | "powershell" | null;
   script_source?: "inline" | "file" | null;
   script_path?: string | null;
+  extra_session_keys?: string[];
+  script?: OctopCronScript | null;
+  supervisor?: OctopCronSupervisor | null;
 }
 
 /** Body sent to PATCH /api/agents/:id/cron/:cron_id */
@@ -118,4 +177,7 @@ export interface OctopCronPatchBody {
   script_lang?: "python" | "bash" | "powershell" | null;
   script_source?: "inline" | "file" | null;
   script_path?: string | null;
+  extra_session_keys?: string[];
+  script?: OctopCronScript | null;
+  supervisor?: OctopCronSupervisor | null;
 }

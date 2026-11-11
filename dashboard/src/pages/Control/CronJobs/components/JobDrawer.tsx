@@ -10,10 +10,13 @@ import {
   Typography,
   Alert,
   DatePicker,
+  InputNumber,
+  Collapse,
 } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
+import { message } from "../../../../utils/antdMessage";
 import { providerApi } from "../../../../api/modules/provider";
 import { connectorsApi } from "../../../../api/modules/connectors";
 import { octopThreadsApi } from "../../../../api/modules/octopThreads";
@@ -41,6 +44,41 @@ import {
   type ModelPickerOption,
 } from "../../../../utils/modelOptions";
 const { Text } = Typography;
+
+const SCRIPT_CODE_STYLE = {
+  margin: "6px 0 10px",
+  padding: "8px 10px",
+  borderRadius: 6,
+  fontSize: 12,
+  lineHeight: 1.6,
+  whiteSpace: "pre-wrap" as const,
+  wordBreak: "break-all" as const,
+  background: "rgba(127,127,127,0.08)",
+};
+
+const SCRIPT_STDIN_SAMPLE = `{
+  "cron_id": "01J...",
+  "cron_name": "mail-triage",
+  "agent_id": "01J...",
+  "user_id": 1,
+  "session_key": "agent:telegram:...:dm",
+  "task_type": "agent"
+}`;
+
+const SCRIPT_DECISION_SAMPLE = `{"action": "skip"}
+{"action": "notify", "text": "3 封新邮件，已整理好摘要"}
+{"action": "agent",  "text": "把下面的邮件按紧急度排序……", "meta": {"count": 3}}`;
+
+const SCRIPT_PY_SAMPLE = `import json, sys
+
+payload = json.load(sys.stdin)
+items = fetch_new(payload["cron_id"])
+
+if not items:
+    print(json.dumps({"action": "skip"}))
+    sys.exit(0)
+
+print(json.dumps({"action": "agent", "text": summarize(items)}))`;
 
 interface JobDrawerProps {
   open: boolean;
@@ -105,10 +143,19 @@ export function JobDrawer({
   const scriptFile = taskType === "script" && scriptSource === "file";
   const promptMax =
     taskType === "script" ? CRON_SCRIPT_MAX_LEN : CRON_PROMPT_MAX_LEN;
+  const guardKeys: string[] =
+    Form.useWatch("_guard_script_env_keys", form) ?? [];
+  const primarySession = Form.useWatch("session_key", form) as
+    | string
+    | null
+    | undefined;
 
   const [models, setModels] = useState<ModelPickerOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [historyOptions, setHistoryOptions] = useState<
+    Array<{ label: string; value: string }>
+  >([]);
+  const [targetSessionOptions, setTargetSessionOptions] = useState<
     Array<{ label: string; value: string }>
   >([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -160,7 +207,8 @@ export function JobDrawer({
       const matchedPreset = cronToPreset(editingJob.schedule?.cron || "");
       const mode =
         editingJob._scheduleMode === "once" ||
-        editingJob._scheduleMode === "agently"
+        editingJob._scheduleMode === "agently" ||
+        editingJob._scheduleMode === "supervisor"
           ? editingJob._scheduleMode
           : matchedPreset
           ? "preset"
@@ -217,6 +265,32 @@ export function JobDrawer({
       })
       .catch(() => setHistoryOptions([]))
       .finally(() => setSessionsLoading(false));
+  }, [open, activeAgentId, t]);
+
+  useEffect(() => {
+    if (!open || !activeAgentId) {
+      setTargetSessionOptions([]);
+      return;
+    }
+    void octopThreadsApi
+      .list(activeAgentId, 100)
+      .then((threads) => {
+        const seen = new Set<string>();
+        const options: Array<{ label: string; value: string }> = [];
+        for (const th of threads || []) {
+          if (!th.session_key || seen.has(th.session_key)) continue;
+          seen.add(th.session_key);
+          const channel = channelFromSessionKey(th.session_key);
+          const labelKey =
+            CHANNEL_LABEL_KEYS[channel as keyof typeof CHANNEL_LABEL_KEYS];
+          options.push({
+            value: th.session_key,
+            label: labelKey ? t(labelKey) : channel,
+          });
+        }
+        setTargetSessionOptions(options);
+      })
+      .catch(() => setTargetSessionOptions([]));
   }, [open, activeAgentId, t]);
 
   useEffect(() => {
@@ -295,7 +369,16 @@ export function JobDrawer({
       <Form
         form={form}
         layout="vertical"
-        onFinish={onSubmit}
+        onFinish={(values) => {
+          if (
+            values._scheduleMode === "supervisor" &&
+            !values.guard_script_path
+          ) {
+            void message.error(t("cronJobs.form.supervisorNeedsScript"));
+            return;
+          }
+          onSubmit(values);
+        }}
         initialValues={buildDefaultFormValues(cronTimezone)}
       >
         <SectionHeader
@@ -381,10 +464,60 @@ export function JobDrawer({
                 {t("cronJobs.form.agentlyNewMail")}
               </Select.Option>
             )}
+            <Select.Option value="supervisor">
+              {t("cronJobs.form.scheduleModeSupervisor")}
+            </Select.Option>
           </Select>
         </Form.Item>
 
-        {scheduleMode === "once" ? (
+        {scheduleMode === "supervisor" ? (
+          <>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={t("cronJobs.form.supervisorHint")}
+            />
+            <Form.Item
+              name={["supervisor", "max_queue"]}
+              label={t("cronJobs.form.supervisorQueue")}
+              tooltip={t("cronJobs.form.supervisorQueueTooltip")}
+            >
+              <InputNumber min={1} max={512} style={{ width: "100%" }} />
+            </Form.Item>
+            <Form.Item
+              name={["supervisor", "max_batch_events"]}
+              label={t("cronJobs.form.supervisorBatchEvents")}
+              tooltip={t("cronJobs.form.supervisorBatchEventsTooltip")}
+            >
+              <InputNumber min={1} max={100} style={{ width: "100%" }} />
+            </Form.Item>
+            <Form.Item
+              name={["supervisor", "max_batch_chars"]}
+              label={t("cronJobs.form.supervisorBatchChars")}
+              tooltip={t("cronJobs.form.supervisorBatchCharsTooltip")}
+            >
+              <InputNumber
+                min={10000}
+                max={2000000}
+                step={10000}
+                style={{ width: "100%" }}
+              />
+            </Form.Item>
+            <Form.Item
+              name={["supervisor", "max_event_chars"]}
+              label={t("cronJobs.form.supervisorEventChars")}
+              tooltip={t("cronJobs.form.supervisorEventCharsTooltip")}
+            >
+              <InputNumber
+                min={1000}
+                max={2000000}
+                step={10000}
+                style={{ width: "100%" }}
+              />
+            </Form.Item>
+          </>
+        ) : scheduleMode === "once" ? (
           <Form.Item
             name="run_at"
             label={t("cronJobs.form.onceAt")}
@@ -494,6 +627,13 @@ export function JobDrawer({
           name="task_type"
           label={t("cronJobs.form.taskType")}
           tooltip={t("cronJobs.form.taskTypeTooltip")}
+          extra={
+            scheduleMode === "supervisor" ? (
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {t("cronJobs.form.supervisorTaskTypeHint")}
+              </Text>
+            ) : undefined
+          }
           rules={[
             { required: true, message: t("cronJobs.pleaseSelectTaskType") },
           ]}
@@ -664,6 +804,152 @@ export function JobDrawer({
           </>
         ) : null}
 
+        {taskType !== "script" ? (
+          <>
+            <SectionHeader
+              title={
+                scheduleMode === "supervisor"
+                  ? t("cronJobs.form.scheduleModeSupervisor")
+                  : t("cronJobs.form.sectionScript")
+              }
+              description={
+                scheduleMode === "supervisor"
+                  ? t("cronJobs.form.supervisorProgramDesc")
+                  : t("cronJobs.form.sectionScriptDesc")
+              }
+            />
+
+            {scheduleMode !== "supervisor" && (
+              <Collapse
+                size="small"
+                ghost
+                style={{ marginBottom: 12 }}
+                items={[
+                  {
+                    key: "script-help",
+                    label: (
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {t("cronJobs.form.scriptHelpTitle")}
+                      </Text>
+                    ),
+                    children: (
+                      <div>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          {t("cronJobs.form.scriptHelpInput")}
+                        </Text>
+                        <pre style={SCRIPT_CODE_STYLE}>
+                          {SCRIPT_STDIN_SAMPLE}
+                        </pre>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          {t("cronJobs.form.scriptHelpOutput")}
+                        </Text>
+                        <pre style={SCRIPT_CODE_STYLE}>
+                          {SCRIPT_DECISION_SAMPLE}
+                        </pre>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          {t("cronJobs.form.scriptHelpFailure")}
+                        </Text>
+                        <pre style={SCRIPT_CODE_STYLE}>{SCRIPT_PY_SAMPLE}</pre>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            )}
+
+            <Form.Item
+              name="guard_script_path"
+              label={t("cronJobs.form.guardScriptPath")}
+              tooltip={t("cronJobs.form.guardScriptPathTooltip")}
+              extra={
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {t("cronJobs.form.scriptPathHint")}
+                </Text>
+              }
+            >
+              <Input placeholder="skills/mail/scripts/poll.sh" allowClear />
+            </Form.Item>
+
+            <Form.Item
+              name="guard_script_args"
+              label={t("cronJobs.form.scriptArgs")}
+            >
+              <Select
+                mode="tags"
+                allowClear
+                placeholder="--agent test-agent"
+                tokenSeparators={["\n"]}
+              />
+            </Form.Item>
+
+            {scheduleMode !== "supervisor" && (
+              <Form.Item
+                name="guard_script_text_chars"
+                label={t("cronJobs.form.scriptTextChars")}
+                tooltip={t("cronJobs.form.scriptTextCharsTooltip")}
+              >
+                <InputNumber
+                  min={1000}
+                  max={2000000}
+                  step={10000}
+                  style={{ width: 180 }}
+                  addonAfter={t("cronJobs.form.scriptTextCharsSuffix")}
+                />
+              </Form.Item>
+            )}
+
+            {scheduleMode !== "supervisor" && (
+              <Form.Item
+                name="guard_script_timeout"
+                label={t("cronJobs.form.scriptTimeout")}
+              >
+                <InputNumber
+                  min={1}
+                  max={600}
+                  style={{ width: 180 }}
+                  addonAfter={t("cronJobs.form.scriptTimeoutSuffix")}
+                />
+              </Form.Item>
+            )}
+
+            <Form.Item
+              name="guard_script_env_text"
+              label={t("cronJobs.form.scriptEnv")}
+              tooltip={t("cronJobs.form.scriptEnvTooltip")}
+              extra={
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {guardKeys.length > 0
+                    ? t("cronJobs.form.scriptEnvConfigured", {
+                        keys: guardKeys.join(", "),
+                      })
+                    : t("cronJobs.form.scriptEnvHint")}
+                </Text>
+              }
+              rules={[
+                {
+                  validator: (_, value: string | undefined) => {
+                    const bad = (value ?? "")
+                      .split("\n")
+                      .map((line) => line.trim())
+                      .find(
+                        (line) =>
+                          line && !line.startsWith("#") && !line.includes("="),
+                      );
+                    return bad
+                      ? Promise.reject(t("cronJobs.form.scriptEnvInvalid"))
+                      : Promise.resolve();
+                  },
+                },
+              ]}
+            >
+              <Input.TextArea
+                rows={3}
+                placeholder={t("cronJobs.form.scriptEnvPlaceholder")}
+              />
+            </Form.Item>
+          </>
+        ) : null}
+
         <Form.Item
           name="fresh_thread"
           label={t("cronJobs.form.freshThread")}
@@ -696,6 +982,29 @@ export function JobDrawer({
             </Form.Item>
           </>
         )}
+
+        <Form.Item
+          name="extra_session_keys"
+          label={t("cronJobs.form.extraTargets")}
+          tooltip={t("cronJobs.form.extraTargetsTooltip")}
+          extra={
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {t("cronJobs.form.extraTargetsHint")}
+            </Text>
+          }
+        >
+          <Select
+            mode="multiple"
+            allowClear
+            showSearch
+            loading={sessionsLoading}
+            placeholder={t("cronJobs.form.extraTargetsPlaceholder")}
+            options={targetSessionOptions.filter(
+              (option) => option.value !== primarySession,
+            )}
+            optionFilterProp="label"
+          />
+        </Form.Item>
 
         <Form.Item>
           <div

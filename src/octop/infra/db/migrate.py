@@ -190,6 +190,12 @@ def _ensure_cron_jobs_schema(db: DatabasePool) -> None:
     _ensure_column(db, "cron_jobs", "script_lang", "TEXT")
     _ensure_column(db, "cron_jobs", "script_source", "TEXT")
     _ensure_column(db, "cron_jobs", "script_path", "TEXT")
+    _ensure_cron_script_schema(db)
+    _ensure_column(
+        db, "cron_jobs", "extra_session_keys", "TEXT NOT NULL DEFAULT '[]'"
+    )
+    _ensure_column(db, "cron_jobs", "supervisor_spec", "TEXT")
+    _ensure_column(db, "cron_jobs", "supervisor_state", "TEXT")
     _widen_cron_task_type_check(db)
 
 
@@ -280,6 +286,11 @@ def _rebuild_sqlite_cron_jobs(db: DatabasePool) -> None:
               script_lang     TEXT,
               script_source   TEXT,
               script_path     TEXT,
+              extra_session_keys TEXT NOT NULL DEFAULT '[]',
+              supervisor_spec TEXT,
+              supervisor_state TEXT,
+              script_spec     TEXT,
+              script_last_result TEXT,
               enabled         INTEGER NOT NULL DEFAULT 1,
               last_run_at     INTEGER,
               last_status     TEXT,
@@ -314,6 +325,11 @@ _CRON_JOBS_COLUMNS = (
     "script_lang",
     "script_source",
     "script_path",
+    "extra_session_keys",
+    "supervisor_spec",
+    "supervisor_state",
+    "script_spec",
+    "script_last_result",
     "enabled",
     "last_run_at",
     "last_status",
@@ -324,6 +340,16 @@ _CRON_JOBS_COLUMNS = (
     "created_at",
     "updated_at",
 )
+def _ensure_cron_script_schema(db: DatabasePool) -> None:
+    """Guard scripts on cron jobs (schema v27).
+
+    Also runs from _repair_legacy_schema before the numbered migrations, so the
+    v27 step must not re-add the column; see _apply_sqlite_migration.
+    """
+    if not _table_exists(db, "cron_jobs"):
+        return
+    _ensure_column(db, "cron_jobs", "script_spec", "TEXT")
+    _ensure_column(db, "cron_jobs", "script_last_result", "TEXT")
 
 
 def _collapse_legacy_agent_welcome_columns(db: DatabasePool) -> None:
@@ -2784,6 +2810,13 @@ def run_migrations(db: DatabasePool) -> None:
         if version == 26:
             _ensure_user_invites_schema(db)
             _ensure_invite_redemptions_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        # v27 adds cron guard/supervisor columns; _repair_legacy_schema already
+        # ensures them, so the numbered ADD COLUMNs would duplicate the columns.
+        if version == 27:
+            _ensure_cron_jobs_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue

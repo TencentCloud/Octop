@@ -24,6 +24,14 @@ _NUMERIC_DAY_OF_WEEK = re.compile(r"(?P<first>\*|\d+)(?:-(?P<last>\d+))?(?:/(?P<
 _UNIX_WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
+SUPERVISOR_TRIGGER = "supervisor"
+
+
+def is_supervisor_trigger(spec: str) -> bool:
+    """True for the supervised-script trigger, which never reaches APScheduler."""
+    return str(spec).strip() == SUPERVISOR_TRIGGER
+
+
 class AgentlyMailTrigger:
     """An external event source, never scheduled on the wall clock."""
 

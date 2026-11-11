@@ -329,6 +329,23 @@ list. `--task-type text` pushes the prompt verbatim; `--task-type
 agent` (default) runs the LLM and pushes the reply. `--prompt` is
 required, must be non-empty and ≤ 2000 characters.
 
+`--script` adds a guard script placed inside the agent's workspace
+(`skills/mail/scripts/poll.sh`);
+it runs before each delivery and its output decides what happens:
+empty output or exit code `75` skips the run (no model call, no
+delivery), any other non-zero exit or a timeout records an error, and
+non-empty output becomes the message (`text`) or the run input
+(`agent`). Repeat `--extra-target` to also push the result to other sessions
+(they must already exist; they get a copy, not history). Repeat `--script-arg` to pass argv (each value is shell-split,
+so `--script-arg "--agent test-agent"` works too); `--script-timeout`
+defaults to 60 seconds (1–600). Repeat `--script-env KEY=VALUE` to inject
+secrets into the script process only — they are stored with the job, never
+sent to the model, and never echoed back by the API. The script path is
+validated at create time (missing, outside the workspace, or a shell
+script without the exec bit is an error; `.py` guards run through Octop's
+interpreter and need no `chmod`), and the last run's output is kept on the job
+for `octop cron list --json` / the dashboard to inspect.
+
 ## `octop provider`
 
 Local DB provider CRUD. `test` requires a running server.

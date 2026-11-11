@@ -306,7 +306,7 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 | `GET`    | `/cron/settings` | user | compat alias of `/settings/timezone` |
 | `GET`    | `/agents/{aid}/cron/examples` | agent access | `{task_examples}` from workspace `.octop/manifest.json` (`{zh,en}` string arrays, display-normalized to 3 or 6); `null` if the field is absent (dashboard keeps default cards). Prefer `GET /agents/{aid}/chat/welcome` which includes the same field. |
 | `GET`    | `/agents/{aid}/cron` | owner only | list cron rows; non-owners (including admin) get `[]` |
-| `POST`   | `/agents/{aid}/cron` | owner only | body `{name?, trigger, prompt, session_key?, fresh_thread?, enabled?, model?, task_type?}` → `201` |
+| `POST`   | `/agents/{aid}/cron` | owner only | body `{name?, trigger, prompt, session_key?, extra_session_keys?, fresh_thread?, enabled?, model?, task_type?, script?}` → `201` |
 | `GET`    | `/agents/{aid}/cron/{cid}` | owner only | cron row |
 | `PATCH`  | `/agents/{aid}/cron/{cid}` | owner only | body subset → updated row |
 | `DELETE` | `/agents/{aid}/cron/{cid}` | owner only | `204` |
@@ -326,6 +326,88 @@ an optional display label; when omitted, the server derives one from
 channel and, on each run, that channel's most recent conversation.
 `thread:{thread_id}` pins the job to that conversation. `fresh_thread`
 starts a new conversation on the channel and ignores the history pin.
+
+`script` optionally gates the run with a host script placed inside the
+agent's workspace (any relative path, resolved against the workspace root):
+`{"path": "mail-poll.sh", "args": ["--account", "work"], "timeout_seconds": 60, "max_text_chars": 200000}`.
+`max_text_chars` (default `200000`, 1k..2M) caps the decision text; supervised
+`max_event_chars` uses the same default and range.
+The script runs before any delivery — outside the channel session lock —
+and receives a JSON payload on stdin (`cron_id`, `cron_name`,
+`agent_id`, `user_id`, `session_key`, `task_type`).
+
+The script **must print one JSON object** on stdout; `action` is required
+(any missing/invalid field fails the run, it never degrades to a skip):
+
+| decision | effect |
+|---|---|
+| `{"action": "skip"}` | nothing runs: no model call, no delivery, `last_status` stays `ok` (audit `cron.run_skipped`) |
+| `{"action": "notify", "text": "..."}` | push `text` verbatim, no model call — overrides `task_type` |
+| `{"action": "agent", "text": "..."}` | run the model on `text` (job prompt when omitted), fenced as untrusted data |
+
+The same decision object is used by supervised tasks (one object per line on the
+child's stdout); `id` is optional there for dedupe and ignored here. Both paths
+share one parser, so a payload that works in a guard script also parses as an
+event — only the size ceilings and the transport differ.
+
+`meta` (optional object, ≤ 4000 chars) is kept in `script_last_result` for
+debugging. A non-zero exit code, a timeout, non-JSON stdout, or a missing
+`action` records `last_status=error` with the reason (and stderr) in
+`last_error`, and delivers nothing. `path` must be relative, must not contain
+`..`, and the resolved path must stay inside the workspace. Shell and
+other scripts need the executable bit. Python guards run through Octop's own
+interpreter instead (no shebang, no `chmod`, works on Windows): either a name
+ending in `.py` in any case, or any file whose first line is a
+`#!...python...` shebang. The path is **validated when the job is saved** (`400` with the
+reason when it is missing, outside the workspace, or not executable).
+`PATCH` with `"script": null`
+removes the guard.
+
+`trigger: "supervisor"` turns the row into a supervised long-running task: the
+script (from `script`, path relative to the agent workspace) is spawned as a
+persistent child process, restarted with exponential backoff on a non-zero exit,
+and left alone when it exits 0. The process prints one JSON object per line on
+stdout — one JSON object per line. A line carrying `action`
+(`skip|notify|agent`) is an event; a line without it is a log line
+(`{"level": "info", "message": "..."}`, `message` may be spelled `msg`) that never
+triggers a run and keeps only the last 100 for the dashboard and the server log.
+`id` is optional (events without one get a generated id and are not deduplicated).
+An event may also omit `action` by setting `"type": "event"`: the job's `task_type`
+then decides (`text` pushes the body as-is, `agent` runs the model). `agent` events
+are queued while a run is in flight, then drained as one batch (multi-event batches
+are rendered as `--- event <id> ---` blocks inside the same untrusted fenced
+payload). Body field `supervisor` tunes the queue
+(`max_queue`, `max_queue_bytes`, `max_batch_events`, `max_batch_chars`,
+`max_event_chars`, `max_event_age_seconds`, `restart.max_restarts`,
+`restart.backoff_max`); runtime state is returned as `supervisor_state`.
+`POST .../run-now` returns `400` for these rows: a supervised task runs continuously, so there is no single run to trigger.
+
+`extra_session_keys` fans the delivered message out to more chats. The job
+still *runs* once in `session_key` (that session keeps the history and the
+thread title); each extra key only receives a push copy, never a history
+write, and a failing target is logged without failing the run. Every key must
+already have a session for that agent and user — validated at save time. A key
+equal to `session_key` is ignored.
+
+`script.args` entries are shell-split before execution, so passing one item
+`"--agent test-agent"` (the dashboard tag input) becomes `["--agent",
+"test-agent"]`; quoted values keep their spaces.
+
+`script.env` is an optional map of variables injected into the script
+process only. Values are **write-only**: responses return `env_keys`
+(names, never values) so neither the dashboard nor an agent tool can read
+them back, and they are never part of the model prompt. `PATCH` with
+`script.env` omitted keeps the stored values; `{}` clears them. Keys must
+match `[A-Za-z_][A-Za-z0-9_]*`, `LD_*` is rejected, at most 32 keys and
+4096 characters each (16 KiB total). `OCTOP_HOME` cannot be overridden.
+Because the script's stdout is what reaches the model, print summaries —
+not the secrets.
+
+Every run stores a bounded snapshot on the row as `script_last_result`
+(`{at, status, code, detail, stdout, stderr}`, stdout ≤ 4000 and stderr ≤
+1000 characters) so the dashboard can show what the guard did without
+reading server logs. It is returned by the cron read endpoints only —
+agent tools and `cronjob_get` never see it.
 
 ## Providers
 

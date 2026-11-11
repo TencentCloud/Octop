@@ -37,13 +37,15 @@ def list_jobs(agent_id: str | None, as_user: str | None) -> None:
         click.echo(_json.dumps(rows, indent=2))
         return
     table = Table(title="Cron jobs")
-    for col in ("id", "trigger", "task_type", "enabled"):
+    for col in ("id", "trigger", "task_type", "script", "enabled"):
         table.add_column(col)
     for row in rows:
+        guard = row.get("script") or {}
         table.add_row(
             row.get("id", ""),
             row.get("trigger", ""),
             row.get("task_type", ""),
+            guard.get("path", "—") if isinstance(guard, dict) else "—",
             str(bool(row.get("enabled", True))),
         )
     Console(file=sys.stdout).print(table)
@@ -73,6 +75,30 @@ def list_jobs(agent_id: str | None, as_user: str | None) -> None:
 @click.option("--allow-all", is_flag=True, default=False, help="Skip tool approval on agent runs.")
 @click.option("--script-lang", default=None, help="python, bash, or powershell.")
 @click.option("--script-path", default=None, help="Workspace-relative script path.")
+@click.option(
+    "--script",
+    default=None,
+    help="Guard script path relative to the agent workspace; its output gates the run.",
+)
+@click.option(
+    "--script-arg",
+    "script_args",
+    multiple=True,
+    help="Argument passed to the guard script (repeatable; each value is shell-split).",
+)
+@click.option("--script-timeout", default=60, type=click.IntRange(1, 600), show_default=True)
+@click.option(
+    "--extra-target",
+    "extra_targets",
+    multiple=True,
+    help="Additional session key that also receives this job's output (repeatable).",
+)
+@click.option(
+    "--script-env",
+    "script_env",
+    multiple=True,
+    help="Environment variable for the guard script, KEY=VALUE (repeatable; never sent to the model).",
+)
 def create_job(
     agent_id: str | None,
     as_user: str | None,
@@ -84,12 +110,27 @@ def create_job(
     allow_all: bool,
     script_lang: str | None,
     script_path: str | None,
+    script: str | None,
+    script_args: tuple[str, ...],
+    script_timeout: int,
+    script_env: tuple[str, ...],
+    extra_targets: tuple[str, ...],
 ) -> None:
     """Create a cron job."""
     from octop.cli.support.offline_ops import create_cron_offline, resolve_cron_user_id
 
     if fresh_thread and (thread_id or "").strip():
         raise click.UsageError("--thread cannot be combined with --fresh-thread")
+
+    env: dict[str, str] = {}
+    for item in script_env:
+        key, sep, value = item.partition("=")
+        if not sep or not key.strip():
+            raise click.BadParameter(
+                f"expected KEY=VALUE, got {item!r}", param_hint="--script-env"
+            )
+        env[key.strip()] = value
+
     aid = require_agent(agent_id)
     try:
         uid = resolve_cron_user_id(aid, as_user)
@@ -105,6 +146,11 @@ def create_job(
             script_lang=script_lang,
             script_source="file" if (script_path or "").strip() else None,
             script_path=script_path,
+            script=script,
+            script_args=script_args,
+            script_timeout=script_timeout,
+            script_env=env or None,
+            extra_targets=extra_targets,
         )
     except OctopError as exc:
         fail_octop(exc)

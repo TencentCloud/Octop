@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import os
+import shlex
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from octop.infra.cron.job import CronJob
+from octop.infra.cron.script import ScriptSpec
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
@@ -64,6 +68,9 @@ def _job(
     fresh_thread: bool = False,
     task_type: str = "agent",
     mcp_servers: list[str] | None = None,
+    script_spec: ScriptSpec | None = None,
+    workspace_dir: Path | None = None,
+    extra_session_keys: list[str] | None = None,
 ) -> CronJob:
     return CronJob(
         cron_id=cid,
@@ -75,6 +82,9 @@ def _job(
         model=None,
         task_type=task_type,
         mcp_servers=mcp_servers,
+        script_spec=script_spec,
+        workspace_dir=workspace_dir,
+        extra_session_keys=extra_session_keys,
         user_id=1,
         delivery_service=delivery_service,
         cron_repo=cron_repo,
@@ -170,3 +180,170 @@ async def test_from_row_reads_persisted_session_key(setup) -> None:
     assert job._task_type == "agent"
     assert job._name == row.name
     assert job._user_id == 1
+
+
+posix_only = pytest.mark.skipif(os.name != "posix", reason="guard scripts need POSIX exec bits")
+
+
+def _guard(workspace: Path, body: str) -> Path:
+    workspace.mkdir(parents=True, exist_ok=True)
+    path = workspace / "guard.sh"
+    path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+@posix_only
+@pytest.mark.asyncio
+async def test_guard_script_skip_skips_delivery(setup, tmp_path: Path) -> None:
+    cron_repo, audit, cid, session_key = setup
+    workspace = tmp_path / "ws"
+    body = "echo " + shlex.quote(json.dumps({"action": "skip"})) + "\n"
+    _guard(workspace, body)
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+
+    job = _job(
+        cron_repo=cron_repo,
+        audit=audit,
+        cid=cid,
+        session_key=session_key,
+        delivery_service=delivery,
+        script_spec=ScriptSpec(path="guard.sh"),
+        workspace_dir=workspace,
+    )
+    await job.run()
+
+    delivery.deliver.assert_not_awaited()
+    assert cron_repo.get(cid).last_status == "ok"
+    assert audit.query(action="cron.run_skipped")
+    stored = json.loads(cron_repo.get(cid).script_last_result or "{}")
+    assert stored["status"] == "ok"
+    assert stored["action"] == "skip"
+
+
+@posix_only
+@pytest.mark.asyncio
+async def test_guard_script_output_becomes_delivery_input(setup, tmp_path: Path) -> None:
+    cron_repo, audit, cid, session_key = setup
+    workspace = tmp_path / "ws"
+    body = "echo " + shlex.quote(json.dumps({"action": "agent", "text": "new-mail"})) + "\n"
+    _guard(workspace, body)
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+
+    job = _job(
+        cron_repo=cron_repo,
+        audit=audit,
+        cid=cid,
+        session_key=session_key,
+        delivery_service=delivery,
+        script_spec=ScriptSpec(path="guard.sh"),
+        workspace_dir=workspace,
+    )
+    await job.run()
+
+    delivery.deliver.assert_awaited_once()
+    command = delivery.deliver.await_args.args[0]
+    assert command.script_output == "new-mail"
+    assert command.script_action == "agent"
+    stored = json.loads(cron_repo.get(cid).script_last_result or "{}")
+    assert stored["status"] == "ok"
+    assert stored["action"] == "agent"
+    assert stored["stdout"] == "new-mail"
+
+
+@posix_only
+@pytest.mark.asyncio
+async def test_guard_script_failure_records_error(setup, tmp_path: Path) -> None:
+    cron_repo, audit, cid, session_key = setup
+    workspace = tmp_path / "ws"
+    _guard(workspace, "echo boom >&2 && exit 3\n")
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+
+    job = _job(
+        cron_repo=cron_repo,
+        audit=audit,
+        cid=cid,
+        session_key=session_key,
+        delivery_service=delivery,
+        script_spec=ScriptSpec(path="guard.sh"),
+        workspace_dir=workspace,
+    )
+    await job.run()
+
+    delivery.deliver.assert_not_awaited()
+    row = cron_repo.get(cid)
+    assert row.last_status == "error"
+    assert "boom" in (row.last_error or "")
+
+
+@posix_only
+@pytest.mark.asyncio
+async def test_guard_script_without_workspace_fails(setup) -> None:
+    cron_repo, audit, cid, session_key = setup
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+
+    job = _job(
+        cron_repo=cron_repo,
+        audit=audit,
+        cid=cid,
+        session_key=session_key,
+        delivery_service=delivery,
+        script_spec=ScriptSpec(path="guard.sh"),
+    )
+    await job.run()
+
+    delivery.deliver.assert_not_awaited()
+    assert "workspace" in (cron_repo.get(cid).last_error or "")
+
+
+
+@posix_only
+@pytest.mark.asyncio
+async def test_guard_script_notify_forces_text_delivery(setup, tmp_path: Path) -> None:
+    cron_repo, audit, cid, session_key = setup
+    workspace = tmp_path / "ws"
+    body = "echo " + shlex.quote(json.dumps({"action": "notify", "text": "digest"})) + "\n"
+    _guard(workspace, body)
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+
+    job = _job(
+        cron_repo=cron_repo,
+        audit=audit,
+        cid=cid,
+        session_key=session_key,
+        delivery_service=delivery,
+        script_spec=ScriptSpec(path="guard.sh"),
+        task_type="agent",
+        workspace_dir=workspace,
+    )
+    await job.run()
+
+    command = delivery.deliver.await_args.args[0]
+    assert command.script_output == "digest"
+    assert command.script_action == "text"
+
+
+
+@pytest.mark.asyncio
+async def test_extra_targets_reach_delivery(setup) -> None:
+    cron_repo, audit, cid, session_key = setup
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+    job = _job(
+        cron_repo=cron_repo,
+        audit=audit,
+        cid=cid,
+        session_key=session_key,
+        delivery_service=delivery,
+        extra_session_keys=["agent:feishu:2:dm"],
+    )
+    await job.run()
+
+    command = delivery.deliver.await_args.args[0]
+    assert command.extra_session_keys == ("agent:feishu:2:dm",)
+

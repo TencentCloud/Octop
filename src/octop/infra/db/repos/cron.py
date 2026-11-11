@@ -35,12 +35,12 @@ __all__ = [
 ]
 
 
-def _encode_mcp_servers(names: list[str] | None) -> str:
+def _encode_str_list(names: list[str] | None) -> str:
     cleaned = [str(n).strip() for n in (names or []) if str(n).strip()]
     return json.dumps(cleaned, ensure_ascii=False)
 
 
-def _decode_mcp_servers(raw: Any) -> list[str]:
+def _decode_str_list(raw: Any) -> list[str]:
     if raw is None or raw == "":
         return []
     if isinstance(raw, list):
@@ -60,6 +60,22 @@ def _flag(r: DbRow, key: str) -> bool:
     except (KeyError, IndexError):
         return False
     return bool(value)
+
+
+def _decode_script(raw: Any) -> dict[str, Any] | None:
+    """Render the stored guard-script JSON, never exposing env values."""
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    env = parsed.pop("env", None)
+    if isinstance(env, dict) and env:
+        parsed["env_keys"] = sorted(str(key) for key in env)
+    return parsed
 
 
 def _optional_str(r: DbRow, key: str) -> str | None:
@@ -90,6 +106,11 @@ class CronJobRow:
     script_lang: str | None
     script_source: str | None
     script_path: str | None
+    extra_session_keys: list[str]
+    supervisor_spec: str | None
+    supervisor_state: str | None
+    script_spec: str | None
+    script_last_result: str | None
     last_run_at: int | None
     last_status: str | None
     last_error: str | None
@@ -114,11 +135,16 @@ class CronJobRow:
             fresh_thread=r["fresh_thread"],
             enabled=r["enabled"],
             task_type=normalize_cron_task_type(str(r["task_type"])),
-            mcp_servers=_decode_mcp_servers(r["mcp_servers"]),
+            mcp_servers=_decode_str_list(r["mcp_servers"]),
             allow_all=1 if _flag(r, "allow_all") else 0,
             script_lang=_optional_str(r, "script_lang"),
             script_source=_optional_str(r, "script_source"),
             script_path=_optional_str(r, "script_path"),
+            extra_session_keys=_decode_str_list(r["extra_session_keys"]),
+            supervisor_spec=_optional_str(r, "supervisor_spec"),
+            supervisor_state=_optional_str(r, "supervisor_state"),
+            script_spec=_optional_str(r, "script_spec"),
+            script_last_result=_optional_str(r, "script_last_result"),
             last_run_at=r["last_run_at"],
             last_status=r["last_status"],
             last_error=r["last_error"],
@@ -129,7 +155,9 @@ class CronJobRow:
             run_lease_until=opt_int(cell(r, "run_lease_until")),
         )
 
-    def to_public_dict(self, *, include_agent: bool = False) -> dict[str, Any]:
+    def to_public_dict(
+        self, *, include_agent: bool = False, include_script_output: bool = False
+    ) -> dict[str, Any]:
         out: dict[str, Any] = {
             "id": self.cron_id,
             "name": self.name,
@@ -145,9 +173,21 @@ class CronJobRow:
             "script_lang": self.script_lang,
             "script_source": self.script_source,
             "script_path": self.script_path,
+            "extra_session_keys": list(self.extra_session_keys),
+            "supervisor": (
+                _decode_script(self.supervisor_spec)
+                if str(self.trigger).strip() == "supervisor"
+                else None
+            ),
+            "supervisor_state": (
+                _decode_script(self.supervisor_state) if include_script_output else None
+            ),
+            "script": _decode_script(self.script_spec),
             "last_run_at": self.last_run_at,
             "last_status": self.last_status,
         }
+        if include_script_output:
+            out["script_last_result"] = _decode_script(self.script_last_result)
         if include_agent:
             out["agent_id"] = self.agent_id
             out["last_error"] = self.last_error
@@ -175,6 +215,9 @@ class CronJobRepo:
         script_lang: str | None = None,
         script_source: str | None = None,
         script_path: str | None = None,
+        extra_session_keys: list[str] | None = None,
+        supervisor_spec: str | None = None,
+        script_spec: str | None = None,
         enabled: bool = True,
         name: str | None = None,
     ) -> str:
@@ -183,8 +226,9 @@ class CronJobRepo:
             conn.execute(
                 "INSERT INTO cron_jobs(cron_id, name, agent_id, user_id, schedule_spec, prompt, "
                 "session_key, model, fresh_thread, task_type, mcp_servers, allow_all, "
-                "script_lang, script_source, script_path, enabled, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "script_lang, script_source, script_path, extra_session_keys, supervisor_spec, "
+                "script_spec, enabled, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     cron_id,
                     (name or "").strip() or default_cron_name(prompt, cron_id),
@@ -196,11 +240,14 @@ class CronJobRepo:
                     model,
                     bool_int(fresh_thread),
                     task_type,
-                    _encode_mcp_servers(mcp_servers),
+                    _encode_str_list(mcp_servers),
                     bool_int(allow_all),
                     script_lang,
                     script_source,
                     script_path,
+                    _encode_str_list(extra_session_keys),
+                    supervisor_spec,
+                    script_spec,
                     bool_int(enabled),
                     ts,
                     ts,
@@ -326,6 +373,22 @@ class CronJobRepo:
                 (ts, status, error, now_ts(), cron_id),
             )
 
+    def set_script_result(self, cron_id: str, payload: str | None) -> None:
+        """Record the bounded guard-script outcome for debugging."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE cron_jobs SET script_last_result = ?, updated_at = ? WHERE cron_id = ?",
+                (payload, now_ts(), cron_id),
+            )
+
+    def set_supervisor_state(self, cron_id: str, payload: str | None) -> None:
+        """Record the supervisor's runtime state for the dashboard."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE cron_jobs SET supervisor_state = ?, updated_at = ? WHERE cron_id = ?",
+                (payload, now_ts(), cron_id),
+            )
+
     def mark_missed(self, cron_id: str) -> bool:
         """Disable a one-shot that never ran and record ``last_status='missed'``.
 
@@ -360,6 +423,9 @@ class CronJobRepo:
         script_lang: str | None | object = UNSET,
         script_source: str | None | object = UNSET,
         script_path: str | None | object = UNSET,
+        extra_session_keys: list[str] | None | object = UNSET,
+        supervisor_spec: str | None | object = UNSET,
+        script_spec: str | None | object = UNSET,
     ) -> None:
         fields, params = partial_updates(
             [
@@ -379,7 +445,7 @@ class CronJobRepo:
         if mcp_servers is not UNSET:
             fields.append("mcp_servers = ?")
             params.append(
-                _encode_mcp_servers(mcp_servers if isinstance(mcp_servers, list) else None)
+                _encode_str_list(mcp_servers if isinstance(mcp_servers, list) else None)
             )
         if allow_all is not UNSET:
             fields.append("allow_all = ?")
@@ -393,6 +459,19 @@ class CronJobRepo:
         if script_path is not UNSET:
             fields.append("script_path = ?")
             params.append(script_path)
+        if extra_session_keys is not UNSET:
+            fields.append("extra_session_keys = ?")
+            params.append(
+                _encode_str_list(
+                    extra_session_keys if isinstance(extra_session_keys, list) else None
+                )
+            )
+        if script_spec is not UNSET:
+            fields.append("script_spec = ?")
+            params.append(script_spec if isinstance(script_spec, str) else None)
+        if supervisor_spec is not UNSET:
+            fields.append("supervisor_spec = ?")
+            params.append(supervisor_spec if isinstance(supervisor_spec, str) else None)
         if enabled is not None:
             fields.append("enabled = ?")
             params.append(bool_int(enabled))

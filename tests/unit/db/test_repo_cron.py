@@ -213,3 +213,25 @@ def test_delete(repo: CronJobRepo, agent_id: str, user_id: int):
     )
     repo.delete(cid)
     assert repo.get(cid) is None
+
+
+def test_extra_session_keys_roundtrip(repo: CronJobRepo, agent_id: str, user_id: int):
+    cid = new_ulid()
+    keys = ["agent:feishu:1:dm", "agent:wechat:2:dm"]
+    repo.create(
+        cron_id=cid,
+        agent_id=agent_id,
+        user_id=user_id,
+        name="multi",
+        trigger="0 9 * * *",
+        prompt="run",
+        session_key=_session_key(agent_id, user_id),
+        extra_session_keys=keys,
+    )
+    row = repo.get(cid)
+    assert row.extra_session_keys == keys
+    assert row.to_public_dict()["extra_session_keys"] == keys
+
+    repo.update(cid, extra_session_keys=[])
+    assert repo.get(cid).extra_session_keys == []
+

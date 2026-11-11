@@ -62,11 +62,26 @@ export function buildDefaultFormValues(timezone: string) {
     script_lang: "python" as const,
     script_source: "inline" as const,
     script_path: "",
+    guard_script_path: "",
+    guard_script_args: [],
+    guard_script_timeout: 60,
+    guard_script_text_chars: 200000,
+    guard_script_env_text: "",
+    _guard_script_env_keys: [],
     model: undefined,
     fresh_thread: false,
     session_target: "latest",
     session_key: undefined,
+    extra_session_keys: [],
     mcp_servers: [],
+    supervisor: {
+      max_queue: 32,
+      max_batch_events: 20,
+      max_batch_chars: 200000,
+      max_event_chars: 200000,
+      max_event_age_seconds: 600,
+      restart: { max_restarts: 10, backoff_max: 60 },
+    },
   };
 }
 

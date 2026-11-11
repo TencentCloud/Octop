@@ -10,6 +10,7 @@ from langgraph.config import get_config
 from pydantic import BeforeValidator, Field
 
 from octop.infra.cron.manager import CronCreateSpec
+from octop.infra.cron.script import ScriptSpec
 from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import (
     CRON_NAME_MAX_LEN,
@@ -287,6 +288,25 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                 )
             ),
         ] = None,
+        targets: Annotated[
+            list[str] | None,
+            Field(
+                description=(
+                    "Extra session keys that also receive this job's output. "
+                    "They must already exist for this agent and are push-only."
+                ),
+            ),
+        ] = None,
+        script: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional guard script, relative to the agent workspace "
+                    "(e.g. skills/mail/scripts/poll.sh). It runs before every delivery; "
+                    "empty output or exit code 75 skips the run without calling the model."
+                ),
+            ),
+        ] = None,
     ) -> str:
         try:
             agent_id, user_id, channel_key = _tool_ctx()
@@ -320,6 +340,8 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                 script_lang=task.script_lang,
                 script_source=task.script_source,
                 script_path=task.script_path,
+                extra_session_keys=list(targets or []),
+                script_spec=ScriptSpec.parse({"path": script}) if script else None,
             )
             row = await mgr.create(spec)
             return _ok(row.to_public_dict())
@@ -357,6 +379,15 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
             str | None,
             Field(description="Workspace-relative path when script_source=file."),
         ] = None,
+        script: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Guard script path relative to the agent workspace. "
+                    "Pass an empty string to remove the guard."
+                ),
+            ),
+        ] = None,
     ) -> str:
         try:
             agent_id, user_id, channel_key = _tool_ctx()
@@ -370,6 +401,11 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                     session_target=session_target
                     or ("history" if (thread_id or "").strip() else "latest"),
                     thread_id=thread_id,
+                )
+            script_kwargs: dict[str, Any] = {}
+            if script is not None:
+                script_kwargs["script_spec"] = (
+                    ScriptSpec.parse({"path": script}) if script.strip() else None
                 )
             row = await mgr.update(
                 cron_id,
@@ -387,11 +423,12 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                 session_key=stored_session,
                 fresh_thread=fresh_thread,
                 enabled=int(enabled) if enabled is not None else None,
-                task_type=task_type,
+                task_type=require_cron_task_type(task_type) if task_type is not None else None,
                 **({"allow_all": allow_all} if allow_all is not None else {}),
                 **({"script_lang": script_lang} if script_lang is not None else {}),
                 **({"script_source": script_source} if script_source is not None else {}),
                 **({"script_path": script_path} if script_path is not None else {}),
+                **script_kwargs,
             )
             return _ok(row.to_public_dict())
         except Exception as exc:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from octop.infra.db.migrate import run_migrations
+from octop.infra.db.migrate import _ensure_cron_jobs_schema, run_migrations
 from octop.infra.db.pool import SqlitePool
 
 
@@ -146,7 +146,7 @@ def test_run_migrations_idempotent(db: SqlitePool):
         sso_indexes = {
             r["name"] for r in conn.execute("PRAGMA index_list(sso_providers)").fetchall()
         }
-    assert v == 26
+    assert v == 27
     assert "login_failed_count" in cols
     assert "login_locked_until" in cols
     assert {"mfa_version", "mfa_failed_count", "mfa_locked_until", "password_version"}.issubset(
@@ -284,7 +284,7 @@ def test_migration_002_idempotent_when_column_already_present(tmp_path: Path) ->
     with pool.connect() as conn:
         v = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert v == 26
+    assert v == 27
     assert "mcp_servers" in cron_cols
     assert "skill_packages" in {
         r["name"]
@@ -428,7 +428,7 @@ def test_stuck_version_6_without_permissions_column_is_repaired(tmp_path: Path) 
     with pool.connect() as conn:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
-    assert version == 26
+    assert version == 27
     assert "permissions" in cols
 
 
@@ -453,7 +453,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
         }
         kb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert version == 26
+    assert version == 27
     assert {"thread_messages", "thread_history_projection", "trajectory_events"}.issubset(
         table_names
     )
@@ -488,7 +488,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 26
+    assert version == 27
     assert "skill_package_id" in pkg_cols
     assert "published_expert_id" in pub_cols
     assert "user_invites" in invite_tables
@@ -582,7 +582,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    assert version == 26
+    assert version == 27
     assert "permissions" in user_cols
     assert {
         "published_experts",
@@ -788,7 +788,7 @@ def test_v14_to_v15_adds_sso_provider_kind_without_rebuilding(tmp_path: Path) ->
         bound = conn.execute(
             "SELECT sso_provider_id FROM users WHERE username = 'sso-admin'"
         ).fetchone()[0]
-    assert version == 26
+    assert version == 27
     assert int(row["id"]) == int(provider_id)
     assert row["kind"] == "oidc"
     assert row["extra"] == "{}"
@@ -855,3 +855,28 @@ def test_transaction_completes_while_a_competing_writer_waits(
         keys = {row["k"] for row in conn.execute("SELECT k FROM scratch").fetchall()}
     assert keys == {"competitor", "ours"}
     competitor.close()
+
+
+def test_v25_migration_tolerates_repair_added_column(tmp_path: Path) -> None:
+    """Upgrades run _repair_legacy_schema first, which already adds script_spec.
+
+    Reproduces the v25 -> v26 upgrade that raised "duplicate column name".
+    """
+    pool = SqlitePool(tmp_path / "upgrade.db")
+    run_migrations(pool)
+    with pool.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 27
+        conn.execute("UPDATE _schema_version SET version = 25")
+        try:
+            conn.execute("ALTER TABLE cron_jobs DROP COLUMN script_spec")
+        except sqlite3.OperationalError:  # pragma: no cover - SQLite < 3.35
+            pytest.skip("SQLite cannot drop a column")
+
+    _ensure_cron_jobs_schema(pool)  # the repair path, before numbered migrations
+    run_migrations(pool)
+
+    with pool.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 27
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(cron_jobs)")}
+    assert "script_spec" in cols
+

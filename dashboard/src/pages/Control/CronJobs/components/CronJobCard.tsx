@@ -20,6 +20,7 @@ import {
   extractPromptFromJob,
   formatCronTimestamp,
   pinnedThreadId,
+  readGuardScript,
 } from "../cronDisplay";
 import {
   formatTriggerText,
@@ -109,6 +110,11 @@ export function CronJobCard({
     job.task_type === "text" || job.task_type === "script"
       ? job.task_type
       : "agent";
+  const hasGuard = Boolean(
+    readGuardScript((job.meta as Record<string, unknown> | undefined) ?? {})
+      .path,
+  );
+  const hasSupervisor = (job.schedule?.cron || "").trim() === "supervisor";
 
   const moreMenuItems: MenuProps["items"] = [
     {
@@ -172,6 +178,17 @@ export function CronJobCard({
                 ? t("cronJobs.form.taskTypeScriptShort")
                 : t("cronJobs.form.taskTypeAgent")}
             </Tag>
+            {hasSupervisor ? (
+              <Tag color="purple" style={{ fontSize: 11, margin: 0 }}>
+                {t("cronJobs.form.scheduleModeSupervisor")}
+              </Tag>
+            ) : (
+              hasGuard && (
+                <Tag color="geekblue" style={{ fontSize: 11, margin: 0 }}>
+                  {t("cronJobs.form.sectionScript")}
+                </Tag>
+              )
+            )}
           </div>
         </div>
 

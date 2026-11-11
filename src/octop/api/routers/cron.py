@@ -10,12 +10,56 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import assert_agent_access, require_agent_row, user_owns_agent
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.experts.catalog import resolve_agent_display_task_examples
+from octop.infra.cron.daemon import SupervisorSpec, SupervisorSpecError
+from octop.infra.cron.script import ScriptSpec, ScriptSpecError
 from octop.infra.cron.task_type import normalize_cron_task, require_cron_name
-from octop.infra.cron.trigger import build_trigger
+from octop.infra.cron.trigger import build_trigger, is_supervisor_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.ulid import new_cron_id
 
 router = APIRouter()
+
+
+class CronScriptBody(BaseModel):
+    """Guard script that decides whether a scheduled run happens."""
+
+    path: str = Field(description="Script path relative to the agent workspace.")
+    args: list[str] = Field(
+        default_factory=list,
+        description="Extra argv; each item is shell-split, so '--agent test-agent' works.",
+    )
+    timeout_seconds: int = Field(default=60, ge=1, le=600, description="Hard timeout in seconds.")
+    max_text_chars: int = Field(
+        default=200_000,
+        ge=1_000,
+        le=2_000_000,
+        description="Ceiling for the decision text, in characters.",
+    )
+    env: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "Environment variables for the script only; never sent to the model and never "
+            "returned by the API. Omit on PATCH to keep the stored values, send {} to clear."
+        ),
+    )
+
+
+def _supervisor_from_body(raw: dict[str, Any] | None) -> SupervisorSpec | None:
+    if raw is None:
+        return None
+    try:
+        return SupervisorSpec.parse(raw)
+    except SupervisorSpecError as exc:
+        raise OctopError(ErrorCode.CRON_TRIGGER_INVALID, str(exc)) from exc
+
+
+def _script_spec_from_body(body: CronScriptBody | None) -> ScriptSpec | None:
+    if body is None:
+        return None
+    try:
+        return ScriptSpec.parse(body.model_dump())
+    except ScriptSpecError as exc:
+        raise OctopError(ErrorCode.CRON_TRIGGER_INVALID, str(exc)) from exc
 
 
 class CronCreateBody(BaseModel):
@@ -34,6 +78,21 @@ class CronCreateBody(BaseModel):
     script_lang: str | None = None
     script_source: str | None = None
     script_path: str | None = None
+    extra_session_keys: list[str] = Field(
+        default_factory=list,
+        description="Additional sessions that receive a push copy (no history write).",
+    )
+    supervisor: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "With trigger='supervisor': run the script as a supervised long-lived process. "
+            "Queue/batching knobs live here."
+        ),
+    )
+    script: CronScriptBody | None = Field(
+        default=None,
+        description="Optional guard script; empty output or exit 75 skips the run.",
+    )
 
 
 class CronPatchBody(BaseModel):
@@ -53,6 +112,9 @@ class CronPatchBody(BaseModel):
     script_lang: str | None = None
     script_source: str | None = None
     script_path: str | None = None
+    extra_session_keys: list[str] | None = None
+    supervisor: dict[str, Any] | None = None
+    script: CronScriptBody | None = None
 
 
 class CronExamplesResponse(BaseModel):
@@ -121,7 +183,7 @@ async def list_cron(
     if not _user_may_manage_agent_cron(agent_row=agent_row, user=user):
         return []
     return [
-        r.to_public_dict(include_agent=True)
+        r.to_public_dict(include_agent=True, include_script_output=True)
         for r in _get_cron_manager(server).list_by_agent(agent_id)
     ]
 
@@ -168,10 +230,15 @@ async def create_cron(
         script_lang=task.script_lang,
         script_source=task.script_source,
         script_path=task.script_path,
+        extra_session_keys=list(body.extra_session_keys or []),
+        supervisor_spec=_supervisor_from_body(body.supervisor),
+        script_spec=_script_spec_from_body(body.script),
         username=user.username,
     )
     row = await _get_cron_manager(server).create(spec)
-    return cast(dict[str, Any], row.to_public_dict(include_agent=True))
+    return cast(
+        dict[str, Any], row.to_public_dict(include_agent=True, include_script_output=True)
+    )
 
 
 @router.get("/agents/{agent_id}/cron/{cron_id}", summary="Get cron job")
@@ -187,7 +254,9 @@ async def get_cron(
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
     _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=row)
-    return cast(dict[str, Any], row.to_public_dict(include_agent=True))
+    return cast(
+        dict[str, Any], row.to_public_dict(include_agent=True, include_script_output=True)
+    )
 
 
 @router.patch("/agents/{agent_id}/cron/{cron_id}", summary="Update cron job")
@@ -208,7 +277,7 @@ async def patch_cron(
     if existing is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
     _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=existing)
-    if body.trigger is not None:
+    if body.trigger is not None and not is_supervisor_trigger(body.trigger):
         build_trigger(body.trigger)
     patch_fields = body.model_dump(exclude_unset=True)
     task_keys = {
@@ -248,6 +317,9 @@ async def patch_cron(
         mcp_arg = await validate_chat_mcp_servers(
             server, user_id=user.id, names=body.mcp_servers or []
         )
+    script_arg: object = UNSET
+    if "script" in patch_fields:
+        script_arg = _script_spec_from_body(body.script)
     row = await mgr.update(
         cron_id,
         trigger=body.trigger,
@@ -262,8 +334,19 @@ async def patch_cron(
         **task_kwargs,
         **({"model": (body.model or "").strip() or None} if "model" in patch_fields else {}),
         mcp_servers=mcp_arg,
+        extra_session_keys=(
+            list(body.extra_session_keys or []) if "extra_session_keys" in patch_fields else UNSET
+        ),
+        supervisor_spec=(
+            _supervisor_from_body(body.supervisor)
+            if "supervisor" in patch_fields
+            else UNSET
+        ),
+        script_spec=script_arg,
     )
-    return cast(dict[str, Any], row.to_public_dict(include_agent=True))
+    return cast(
+        dict[str, Any], row.to_public_dict(include_agent=True, include_script_output=True)
+    )
 
 
 @router.delete("/agents/{agent_id}/cron/{cron_id}", status_code=204, summary="Delete cron job")

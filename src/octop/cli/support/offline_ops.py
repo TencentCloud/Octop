@@ -14,12 +14,15 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
+from octop.infra.agents.workspace.dir import workspace_dir_from_config_json
+from octop.infra.cron.script import ScriptSpec, ScriptSpecError, resolve_script_path
 from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import normalize_cron_task
-from octop.infra.cron.trigger import build_trigger
+from octop.infra.cron.trigger import build_trigger, is_supervisor_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.users.password import hash_password
+from octop.infra.utils.paths import PathLayout
 from octop.infra.utils.ulid import new_cron_id, new_ulid
 
 logger = logging.getLogger(__name__)
@@ -209,7 +212,9 @@ async def _ensure_dashboard_session(
 def list_cron_offline(agent_id: str, *, home: Path | None = None) -> list[dict[str, Any]]:
     with open_cli_services(home) as svc:
         rows = svc.cron_repo.list_by_agent(agent_id, include_disabled=True)
-        return [r.to_public_dict(include_agent=True) for r in rows]
+        return [
+            r.to_public_dict(include_agent=True, include_script_output=True) for r in rows
+        ]
 
 
 def create_cron_offline(
@@ -225,8 +230,18 @@ def create_cron_offline(
     script_lang: str | None = None,
     script_source: str | None = None,
     script_path: str | None = None,
+    script: str | None = None,
+    script_args: tuple[str, ...] = (),
+    script_timeout: int = 60,
+    script_env: dict[str, str] | None = None,
+    extra_targets: tuple[str, ...] = (),
     home: Path | None = None,
 ) -> dict[str, Any]:
+    if is_supervisor_trigger(trigger):
+        raise OctopError(
+            ErrorCode.CRON_TRIGGER_INVALID,
+            "supervisor tasks are created through the API/dashboard, not the CLI",
+        )
     build_trigger(trigger)
     task = normalize_cron_task(
         task_type=task_type,
@@ -238,11 +253,47 @@ def create_cron_offline(
     )
     cleaned_prompt = task.prompt
     pinned = (thread_id or "").strip()
+    script_spec = (
+        ScriptSpec.parse(
+            {
+                "path": script,
+                "args": list(script_args),
+                "timeout_seconds": script_timeout,
+                **({"env": script_env} if script_env else {}),
+            }
+        )
+        if script
+        else None
+    )
     session_key = ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=user_id)
     channel_type = ThreadRegistry.CHANNEL_DASHBOARD
     with open_cli_services(home) as svc:
-        if svc.agent_repo.get(agent_id) is None:
+        agent_row = svc.agent_repo.get(agent_id)
+        if agent_row is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        targets: list[str] = []
+        for raw in extra_targets:
+            key = raw.strip()
+            if not key or key in targets:
+                continue
+            session = svc.session_repo.get(key)
+            if session is None or session.agent_id != agent_id or session.user_id != user_id:
+                raise OctopError(
+                    ErrorCode.CRON_TRIGGER_INVALID,
+                    f"delivery target {key!r} has no session for this agent",
+                )
+            targets.append(key)
+        if script_spec is not None:
+            workspace = workspace_dir_from_config_json(
+                getattr(agent_row, "config_json", None),
+                paths=PathLayout.from_env(),
+                agent_id=agent_id,
+                ensure=False,
+            )
+            try:
+                resolve_script_path(script_spec, workspace)
+            except ScriptSpecError as exc:
+                raise OctopError(ErrorCode.CRON_TRIGGER_INVALID, str(exc)) from exc
         if pinned:
             thread = svc.thread_repo.get(pinned)
             if thread is None or thread.agent_id != agent_id:
@@ -279,6 +330,8 @@ def create_cron_offline(
             script_lang=task.script_lang,
             script_source=task.script_source,
             script_path=task.script_path,
+            extra_session_keys=targets,
+            script_spec=script_spec.to_json() if script_spec else None,
         )
         row = svc.cron_repo.get(cron_id)
         assert row is not None
@@ -290,7 +343,7 @@ def create_cron_offline(
             target=cron_id,
             payload=cleaned_prompt[:80],
         )
-        return row.to_public_dict(include_agent=True)
+        return row.to_public_dict(include_agent=True, include_script_output=True)
 
 
 def delete_cron_offline(agent_id: str, cron_id: str, *, home: Path | None = None) -> None:

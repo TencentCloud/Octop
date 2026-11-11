@@ -26,8 +26,10 @@ from octop.infra.cron.session_target import LATEST_TARGET, pinned_thread_id
 from octop.infra.cron.trigger import (
     ONE_SHOT_MISFIRE_GRACE_SECONDS,
     RECURRING_MISFIRE_GRACE_SECONDS,
+    SUPERVISOR_TRIGGER,
     AgentlyMailTrigger,
     build_trigger,
+    is_supervisor_trigger,
     one_shot_disposition,
 )
 from octop.infra.db.lease import LEASE_SECONDS, RECONCILE_SECONDS, RENEW_SECONDS
@@ -42,8 +44,16 @@ if TYPE_CHECKING:
     from octop.infra.db.services import RepoBundle
     from octop.infra.gateway.gateway import Gateway
 
-from octop.infra.cron.task_type import normalize_cron_task, require_cron_name
+from octop.infra.agents.workspace.dir import workspace_dir_from_config_json
+from octop.infra.cron.daemon import DaemonSupervisor, SupervisorSpec
+from octop.infra.cron.script import ScriptSpec, ScriptSpecError, resolve_script_path
+from octop.infra.cron.task_type import (
+    normalize_cron_task,
+    normalize_cron_task_type,
+    require_cron_name,
+)
 from octop.infra.db.repos._base import UNSET
+from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +77,9 @@ class CronCreateSpec:
     script_lang: str | None = None
     script_source: str | None = None
     script_path: str | None = None
+    extra_session_keys: list[str] = field(default_factory=list)
+    script_spec: ScriptSpec | None = None
+    supervisor_spec: SupervisorSpec | None = None
     enabled: bool = True
     meta: dict[str, Any] = field(default_factory=dict)
     username: str | None = None
@@ -93,6 +106,12 @@ class CronManager:
         self._scheduler.add_listener(self._on_job_missed, EVENT_JOB_MISSED)
         self._lock = asyncio.Lock()
         self._mail_watch = AgentlyWatchManager()
+        self._daemons = DaemonSupervisor(
+            delivery_service=delivery_service, cron_repo=repos.cron_repo
+        )
+        # Keep strong refs: a bare create_task can be garbage-collected mid-flight.
+        self._daemon_start_tasks: set[asyncio.Task[Any]] = set()
+        self._closed = False
         # Process-level jobs (e.g. TLS auto-renew) that must survive reload_from_db.
         self._system_job_ids: set[str] = set()
         self._scheduled_spec: dict[str, str] = {}
@@ -106,6 +125,7 @@ class CronManager:
 
     async def boot(self, *, serve_background: bool = True) -> None:
         self._serve_background = serve_background
+        self._closed = False
         self._scheduler.start()
         if not serve_background:
             logger.info("CronManager booted without background schedules")
@@ -122,6 +142,9 @@ class CronManager:
         :meth:`schedule_system_job` are left in place.
         """
         async with self._lock:
+            await self._daemons.close()
+            if self._daemon_start_tasks:
+                await asyncio.gather(*list(self._daemon_start_tasks), return_exceptions=True)
             await self._mail_watch.close()
             self._scheduled_spec.clear()
         await self.reconcile_user_jobs()
@@ -134,6 +157,10 @@ class CronManager:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        self._closed = True
+        await self._daemons.close()
+        if self._daemon_start_tasks:
+            await asyncio.gather(*list(self._daemon_start_tasks), return_exceptions=True)
         await self._mail_watch.close()
         if self._scheduler.running:
             self._scheduler.shutdown(wait=False)
@@ -181,36 +208,72 @@ class CronManager:
         if spec is None:
             spec = CronCreateSpec(**kwargs)
         self._mail_source(spec.trigger, spec.user_id)
+        self._validate_supervisor(
+            spec.trigger, spec.supervisor_spec, spec.script_spec, spec.agent_id
+        )
+        if spec.supervisor_spec is None:
+            self._validate_script(spec.script_spec, spec.agent_id)
         session_key = await self._prepare_session_key(
             spec.session_key,
             agent_id=spec.agent_id,
             user_id=spec.user_id,
         )
-        task = normalize_cron_task(
-            task_type=spec.task_type,
-            prompt=spec.prompt,
-            allow_all=spec.allow_all,
-            script_lang=spec.script_lang,
-            script_source=spec.script_source,
-            script_path=spec.script_path,
+        if spec.supervisor_spec is not None:
+            # A supervisor job is driven by its daemon; it has no prompt spec.
+            prompt = spec.prompt
+            task_type = normalize_cron_task_type(spec.task_type)
+            allow_all = False
+            script_lang = script_source = script_path = None
+        else:
+            task = normalize_cron_task(
+                task_type=spec.task_type,
+                prompt=spec.prompt,
+                allow_all=spec.allow_all,
+                script_lang=spec.script_lang,
+                script_source=spec.script_source,
+                script_path=spec.script_path,
+            )
+            prompt = task.prompt
+            task_type = task.task_type
+            allow_all = task.allow_all
+            script_lang = task.script_lang
+            script_source = task.script_source
+            script_path = task.script_path
+        extra_keys = self._validate_delivery_targets(
+            agent_id=spec.agent_id,
+            user_id=spec.user_id,
+            keys=spec.extra_session_keys,
         )
         async with self._lock:
             self._repos.cron_repo.create(
                 cron_id=spec.cron_id,
                 agent_id=spec.agent_id,
                 user_id=spec.user_id,
-                name=require_cron_name(spec.name, prompt=task.prompt, cron_id=spec.cron_id),
-                trigger=spec.trigger,
-                prompt=task.prompt,
+                name=require_cron_name(spec.name, prompt=prompt, cron_id=spec.cron_id),
+                trigger=(
+                    SUPERVISOR_TRIGGER
+                    if is_supervisor_trigger(spec.trigger)
+                    else spec.trigger
+                ),
+                prompt=prompt,
                 session_key=session_key,
                 fresh_thread=spec.fresh_thread,
-                model=None if task.task_type == "script" else ((spec.model or "").strip() or None),
-                task_type=task.task_type,
-                mcp_servers=list(spec.mcp_servers or []) if task.task_type != "script" else [],
-                allow_all=task.allow_all,
-                script_lang=task.script_lang,
-                script_source=task.script_source,
-                script_path=task.script_path,
+                model=None if task_type == "script" else ((spec.model or "").strip() or None),
+                task_type=task_type,
+                mcp_servers=list(spec.mcp_servers or []) if task_type != "script" else [],
+                allow_all=allow_all,
+                script_lang=script_lang,
+                script_source=script_source,
+                script_path=script_path,
+                extra_session_keys=extra_keys,
+                supervisor_spec=(
+                    spec.supervisor_spec.to_json()
+                    if spec.supervisor_spec is not None
+                    else None
+                ),
+                script_spec=(
+                    spec.script_spec.to_json() if spec.script_spec is not None else None
+                ),
                 enabled=spec.enabled,
             )
             row = self._repos.cron_repo.get(spec.cron_id)
@@ -227,6 +290,76 @@ class CronManager:
             )
             logger.info("CronJob %s created for agent %s", spec.cron_id, spec.agent_id)
             return row
+
+    def _validate_delivery_targets(
+        self, *, agent_id: str, user_id: int, keys: list[str] | None
+    ) -> list[str]:
+        """Keep only well-formed keys this agent/user may deliver to."""
+        cleaned: list[str] = []
+        for raw in keys or []:
+            key = str(raw).strip()
+            if not key or key in cleaned:
+                continue
+            session = self._gateway.thread_registry.get_session(key)
+            if session is None:
+                raise OctopError(
+                    ErrorCode.CRON_TRIGGER_INVALID,
+                    f"delivery target {key!r} has no session on this agent",
+                )
+            if session.agent_id != agent_id or session.user_id != user_id:
+                raise OctopError(
+                    ErrorCode.CRON_TRIGGER_INVALID,
+                    f"delivery target {key!r} belongs to another agent or user",
+                )
+            cleaned.append(key)
+        return cleaned
+
+    def _validate_supervisor(
+        self,
+        trigger: str,
+        spec: SupervisorSpec | None,
+        script: ScriptSpec | None,
+        agent_id: str,
+    ) -> None:
+        is_daemon = is_supervisor_trigger(trigger)
+        if not is_daemon:
+            if spec is not None:
+                raise OctopError(
+                    ErrorCode.CRON_TRIGGER_INVALID,
+                    "supervisor settings require trigger 'supervisor'",
+                )
+            return
+        if script is None:
+            raise OctopError(
+                ErrorCode.CRON_TRIGGER_INVALID,
+                "supervisor task requires a script (path/args/env)",
+            )
+        self._validate_script(script, agent_id)
+
+    def _validate_script(self, spec: ScriptSpec | None, agent_id: str) -> None:
+        """Fail at save time when the guard script is not runnable."""
+        if spec is None:
+            return
+        workspace = self._workspace_dir(agent_id)
+        if workspace is None:
+            raise OctopError(
+                ErrorCode.CRON_TRIGGER_INVALID, "agent workspace is not available"
+            )
+        try:
+            resolve_script_path(spec, workspace)
+        except ScriptSpecError as exc:
+            raise OctopError(ErrorCode.CRON_TRIGGER_INVALID, str(exc)) from exc
+
+    @staticmethod
+    def _encode_script_spec(spec: object, existing: object) -> str | None:
+        """Encode a patch spec, keeping the stored env when the patch omits it."""
+        if not isinstance(spec, ScriptSpec):
+            return None
+        if spec.env is None:
+            current = ScriptSpec.parse(getattr(existing, "script_spec", None))
+            if current is not None and current.env:
+                spec = replace(spec, env=current.env)
+        return spec.to_json()
 
     def get(self, cron_id: str) -> CronJobRow | None:
         return self._repos.cron_repo.get(cron_id)
@@ -264,6 +397,9 @@ class CronManager:
         script_lang: str | None | object = UNSET,
         script_source: str | None | object = UNSET,
         script_path: str | None | object = UNSET,
+        extra_session_keys: list[str] | None | object = UNSET,
+        supervisor_spec: SupervisorSpec | None | object = UNSET,
+        script_spec: ScriptSpec | None | object = UNSET,
     ) -> CronJobRow:
         enabled_bool: bool | None = bool(enabled) if enabled is not None else None
         async with self._lock:
@@ -278,6 +414,27 @@ class CronManager:
                 )
             trigger_changed = trigger is not None and trigger != existing.trigger
             enabled_changed = enabled_bool is not None and enabled_bool != bool(existing.enabled)
+            # Supervisor invariants: a supervisor needs a script, and a custom
+            # spec only makes sense on a supervisor job.
+            next_trigger = trigger if trigger is not None else existing.trigger
+            if is_supervisor_trigger(next_trigger):
+                trigger = SUPERVISOR_TRIGGER
+                trigger_changed = trigger != existing.trigger
+            next_script = (
+                script_spec
+                if isinstance(script_spec, ScriptSpec)
+                else ScriptSpec.parse(existing.script_spec)
+            )
+            next_supervisor = (
+                supervisor_spec
+                if isinstance(supervisor_spec, SupervisorSpec)
+                else SupervisorSpec.parse(existing.supervisor_spec)
+                if is_supervisor_trigger(next_trigger)
+                else None
+            )
+            self._validate_supervisor(
+                next_trigger, next_supervisor, next_script, existing.agent_id
+            )
             # Validate a new trigger, or a mailbox, before persisting. Echoing the
             # current trigger on a rename must not re-check authorization.
             if trigger_changed or (enabled_bool is True and not existing.enabled):
@@ -301,7 +458,9 @@ class CronManager:
                 or script_source is not UNSET
                 or script_path is not UNSET
             )
-            if task_touched:
+            # A supervisor job is driven by its daemon and may carry no prompt;
+            # normalize_cron_task would reject that empty text.
+            if task_touched and not is_supervisor_trigger(next_trigger):
                 task = normalize_cron_task(
                     task_type=task_type or existing.task_type,
                     prompt=prompt if prompt is not None else existing.prompt,
@@ -333,6 +492,8 @@ class CronManager:
                 if task.task_type == "script":
                     repo_kwargs["model"] = None
                     repo_kwargs["mcp_servers"] = []
+            elif is_supervisor_trigger(next_trigger) and prompt is not None:
+                repo_kwargs["prompt"] = prompt
             if (
                 mcp_servers is not UNSET
                 and repo_kwargs.get("task_type", existing.task_type) != "script"
@@ -343,6 +504,24 @@ class CronManager:
             if model is not UNSET and repo_kwargs.get("task_type", existing.task_type) != "script":
                 raw = model if isinstance(model, str) else None
                 repo_kwargs["model"] = (raw or "").strip() or None
+            if supervisor_spec is not UNSET or not is_supervisor_trigger(next_trigger):
+                repo_kwargs["supervisor_spec"] = (
+                    supervisor_spec.to_json()
+                    if isinstance(supervisor_spec, SupervisorSpec)
+                    else None
+                )
+            if extra_session_keys is not UNSET:
+                repo_kwargs["extra_session_keys"] = self._validate_delivery_targets(
+                    agent_id=existing.agent_id,
+                    user_id=existing.user_id,
+                    keys=extra_session_keys if isinstance(extra_session_keys, list) else [],
+                )
+            if script_spec is not UNSET:
+                self._validate_script(
+                    script_spec if isinstance(script_spec, ScriptSpec) else None,
+                    existing.agent_id,
+                )
+                repo_kwargs["script_spec"] = self._encode_script_spec(script_spec, existing)
             self._repos.cron_repo.update(cron_id, **repo_kwargs)
             row = self._repos.cron_repo.get(cron_id)
             if row is None:
@@ -383,6 +562,8 @@ class CronManager:
         return not self._schedule_is_attached(row)
 
     def _schedule_is_attached(self, row: Any) -> bool:
+        if is_supervisor_trigger(row.trigger):
+            return self._daemons.is_running(row.cron_id)
         if str(row.trigger).startswith("agently:"):
             return self._mail_watch.has_job(row.cron_id)
         return self._scheduler.get_job(row.cron_id) is not None
@@ -426,6 +607,11 @@ class CronManager:
                 )
             logger.info("CronJob %s skipped; another instance holds the run lease", cron_id)
             return
+        if is_supervisor_trigger(row.trigger):
+            raise OctopError(
+                ErrorCode.CRON_TRIGGER_INVALID,
+                "supervisor tasks run continuously; there is nothing to trigger on demand",
+            )
         try:
             await self._execute_claimed(claimed, raise_on_error=raise_on_error)
         finally:
@@ -509,6 +695,19 @@ class CronManager:
             delivery_service=self._delivery_service,
             cron_repo=self._repos.cron_repo,
             audit_repo=self._repos.audit_repo,
+            workspace_dir=self._workspace_dir(row.agent_id),
+        )
+
+    def _workspace_dir(self, agent_id: str) -> Path | None:
+        """On-disk workspace that owns this agent's guard scripts (never created)."""
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None:
+            return None
+        return workspace_dir_from_config_json(
+            getattr(row, "config_json", None),
+            paths=PathLayout.from_env(),
+            agent_id=agent_id,
+            ensure=False,
         )
 
     def _on_job_missed(self, event: JobEvent) -> None:
@@ -528,6 +727,9 @@ class CronManager:
 
     def _schedule(self, row: Any) -> None:
         if not row.enabled:
+            return
+        if is_supervisor_trigger(row.trigger):
+            self._start_daemon(row)
             return
         try:
             trigger = build_trigger(row.trigger, timezone=self._timezone)
@@ -582,8 +784,20 @@ class CronManager:
         )
         self._scheduled_spec[row.cron_id] = row.trigger
 
+    def _start_daemon(self, row: Any) -> None:
+        if self._closed:
+            return
+        workspace = self._workspace_dir(row.agent_id)
+        if workspace is None:
+            logger.warning("CronJob %s supervisor has no workspace", row.cron_id)
+            return
+        task = asyncio.create_task(self._daemons.start(row, workspace))
+        self._daemon_start_tasks.add(task)
+        task.add_done_callback(self._daemon_start_tasks.discard)
+
     async def _unschedule(self, cron_id: str) -> None:
         self._scheduled_spec.pop(cron_id, None)
+        await self._daemons.stop(cron_id)
         await self._mail_watch.unsubscribe(cron_id)
         if self._scheduler.get_job(cron_id):
             self._scheduler.remove_job(cron_id)
@@ -599,6 +813,8 @@ class CronManager:
         return data.get("logged_in") is True and data.get("token_status") != "expired"
 
     def _mail_source(self, spec: str, user_id: int) -> ConnectorRow | None:
+        if is_supervisor_trigger(spec):
+            return None
         trigger = build_trigger(spec)
         if not isinstance(trigger, AgentlyMailTrigger):
             return None

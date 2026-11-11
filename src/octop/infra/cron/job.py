@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from octop.infra.cron.delivery import CronDeliveryCommand
+from octop.infra.cron.script import GuardDecision, ScriptResult, ScriptSpec, run_script
 from octop.infra.cron.task_type import normalize_cron_task_type
 from octop.infra.db.repos.audit import ACTOR_SYSTEM
 from octop.infra.errors import ErrorCode, OctopError
@@ -17,6 +20,13 @@ if TYPE_CHECKING:
     from octop.infra.db.repos.cron import CronJobRepo, CronJobRow
 
 logger = logging.getLogger(__name__)
+
+
+def _delivery_mode(decision: GuardDecision | None) -> str | None:
+    """Map a guard decision onto a delivery mode (notify == text)."""
+    if decision is None:
+        return None
+    return "text" if decision.action == "notify" else decision.action
 
 
 class CronJob:
@@ -32,6 +42,9 @@ class CronJob:
         model: str | None,
         task_type: str,
         mcp_servers: list[str] | None,
+        extra_session_keys: list[str] | None = None,
+        script_spec: ScriptSpec | None = None,
+        workspace_dir: Path | None = None,
         user_id: int,
         allow_all: bool = False,
         script_lang: str | None = None,
@@ -50,6 +63,9 @@ class CronJob:
         self._model = model
         self._task_type = normalize_cron_task_type(task_type)
         self._mcp_servers = list(mcp_servers or [])
+        self._extra_session_keys = list(extra_session_keys or [])
+        self._script_spec = script_spec
+        self._workspace_dir = workspace_dir
         self._user_id = user_id
         self._allow_all = bool(allow_all)
         self._script_lang = script_lang
@@ -67,6 +83,7 @@ class CronJob:
         delivery_service: CronDeliveryService,
         cron_repo: CronJobRepo,
         audit_repo: AuditRepo,
+        workspace_dir: Path | None = None,
     ) -> CronJob:
         return cls(
             cron_id=row.cron_id,
@@ -78,6 +95,9 @@ class CronJob:
             model=row.model,
             task_type=row.task_type,
             mcp_servers=list(row.mcp_servers),
+            extra_session_keys=list(row.extra_session_keys),
+            script_spec=ScriptSpec.parse(row.script_spec),
+            workspace_dir=workspace_dir,
             user_id=row.user_id,
             allow_all=bool(row.allow_all),
             script_lang=row.script_lang,
@@ -102,6 +122,26 @@ class CronJob:
         ts = int(time.time())
 
         try:
+            guard = await self._run_guard()
+            if guard is not None:
+                self._cron_repo.set_script_result(
+                    self._cron_id,
+                    json.dumps(guard.to_debug(at=ts), ensure_ascii=False),
+                )
+            if guard is not None and guard.status == "error":
+                raise RuntimeError(f"guard script failed: {guard.detail}")
+            decision = guard.decision if guard is not None else None
+            if decision is not None and decision.action == "skip":
+                self._cron_repo.set_run_status(self._cron_id, ts=ts, status="ok", error=None)
+                self._audit_repo.write(
+                    actor=ACTOR_SYSTEM,
+                    action="cron.run_skipped",
+                    target=self._cron_id,
+                    payload=json.dumps(decision.meta, ensure_ascii=False)[:200]
+                    if decision.meta
+                    else "skip",
+                )
+                return
             await self._delivery_service.deliver(
                 CronDeliveryCommand(
                     cron_id=self._cron_id,
@@ -118,6 +158,9 @@ class CronJob:
                     script_lang=self._script_lang,
                     script_source=self._script_source,
                     script_path=self._script_path,
+                    script_output=decision.text if decision is not None else None,
+                    script_action=_delivery_mode(decision),
+                    extra_session_keys=tuple(self._extra_session_keys),
                 )
             )
         except Exception as exc:
@@ -190,3 +233,22 @@ class CronJob:
                 ErrorCode.CRON_ALREADY_RUNNING,
                 f"cron job {self._cron_id!r} lost its run lease",
             )
+
+    async def _run_guard(self) -> ScriptResult | None:
+        """Run the guard script, if any. None means the job has none."""
+        if self._script_spec is None:
+            return None
+        if self._workspace_dir is None:
+            return ScriptResult("error", detail="agent workspace is not available")
+        return await run_script(
+            self._script_spec,
+            base_dir=self._workspace_dir,
+            payload={
+                "cron_id": self._cron_id,
+                "cron_name": self._name,
+                "agent_id": self._agent_id,
+                "user_id": self._user_id,
+                "session_key": self._session_key,
+                "task_type": self._task_type,
+            },
+        )

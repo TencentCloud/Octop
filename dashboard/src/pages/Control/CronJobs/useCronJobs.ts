@@ -8,7 +8,9 @@ import {
   LATEST_SESSION_TARGET,
   THREAD_TARGET_PREFIX,
   channelFromSessionKey,
+  parseEnvLines,
   pinnedThreadId,
+  readGuardScript,
 } from "./cronDisplay";
 import { presetToCron, cronToPreset } from "./components/constants";
 import {
@@ -35,7 +37,7 @@ export interface CronJobFormValues {
     cron?: string;
     timezone: string;
   };
-  _scheduleMode?: "preset" | "custom" | "agently" | "once";
+  _scheduleMode?: "preset" | "custom" | "agently" | "once" | "supervisor";
   mail_instance_id?: string;
   /** Server-timezone wall clock (`YYYY-MM-DDTHH:mm:ss`) or a DatePicker value. */
   run_at?: string | Dayjs;
@@ -52,7 +54,23 @@ export interface CronJobFormValues {
   session_target?: string;
   /** Preserved channel key when the choice is "latest". */
   session_key?: string | null;
+  extra_session_keys?: string[];
   mcp_servers?: string[];
+  guard_script_path?: string;
+  guard_script_args?: string[];
+  guard_script_timeout?: number;
+  guard_script_text_chars?: number;
+  guard_script_env_text?: string;
+  /** Names only; the API never returns env values. */
+  _guard_script_env_keys?: string[];
+  supervisor?: {
+    max_queue?: number;
+    max_batch_events?: number;
+    max_batch_chars?: number;
+    max_event_chars?: number;
+    max_event_age_seconds?: number;
+    restart?: { max_restarts?: number; backoff_max?: number };
+  };
 }
 
 function promptLabel(prompt: string, id: string): string {
@@ -100,6 +118,7 @@ function fromOctop(row: OctopCronRow, timezone: string): CronJob {
       orca_agent_id: row.agent_id,
       octop_fresh_thread: row.fresh_thread,
       octop_session_key: row.session_key,
+      octop_extra_targets: row.extra_session_keys ?? [],
       octop_model: row.model,
       octop_task_type: row.task_type,
       octop_allow_all: Boolean(row.allow_all),
@@ -107,6 +126,10 @@ function fromOctop(row: OctopCronRow, timezone: string): CronJob {
       octop_script_source: row.script_source,
       octop_script_path: row.script_path,
       octop_mcp_servers: row.mcp_servers ?? [],
+      octop_script: row.script ?? null,
+      octop_supervisor: row.supervisor ?? null,
+      octop_supervisor_state: row.supervisor_state ?? null,
+      octop_script_result: row.script_last_result ?? null,
       octop_last_run_at: row.last_run_at,
       octop_last_status: row.last_status,
       octop_last_error: row.last_error,
@@ -114,11 +137,17 @@ function fromOctop(row: OctopCronRow, timezone: string): CronJob {
   };
 }
 
+function numOr(raw: unknown, key: string, fallback: number): number {
+  const value = (raw as Record<string, unknown> | null | undefined)?.[key];
+  return typeof value === "number" ? value : fallback;
+}
+
 export function jobToFormValues(
   job: CronJob,
   timezone: string,
 ): CronJobFormValues {
   const meta = (job.meta as Record<string, unknown> | undefined) ?? {};
+  const guard = readGuardScript(meta);
   const input = job.request?.input;
   let prompt = "";
   if (Array.isArray(input) && input.length > 0) {
@@ -128,9 +157,10 @@ export function jobToFormValues(
     const part = last?.content?.find?.((c) => c.type === "text");
     if (part?.text) prompt = part.text;
   }
-  const rawTrigger = job.schedule?.cron || "";
+  const rawTrigger = (job.schedule?.cron || "").trim();
   const once = isOnceTrigger(rawTrigger);
   const mail = rawTrigger.startsWith("agently:");
+  const supervisor = rawTrigger === "supervisor";
   const cronExpr = once || mail ? "" : rawTrigger;
   const matchedPreset = cronToPreset(cronExpr);
   return {
@@ -170,11 +200,45 @@ export function jobToFormValues(
       !pinnedThreadId(meta.octop_session_key)
         ? meta.octop_session_key
         : null,
+    extra_session_keys: Array.isArray(meta.octop_extra_targets)
+      ? (meta.octop_extra_targets as string[])
+      : [],
     mcp_servers: Array.isArray(meta.octop_mcp_servers)
       ? (meta.octop_mcp_servers as string[])
       : [],
+    guard_script_path: guard.path,
+    guard_script_args: guard.args,
+    guard_script_timeout: guard.timeoutSeconds,
+    guard_script_text_chars: guard.maxTextChars,
+    guard_script_env_text: "",
+    _guard_script_env_keys: guard.envKeys,
+    supervisor: {
+      max_queue: numOr(meta.octop_supervisor, "max_queue", 32),
+      max_batch_events: numOr(meta.octop_supervisor, "max_batch_events", 20),
+      max_batch_chars: numOr(meta.octop_supervisor, "max_batch_chars", 200000),
+      max_event_chars: numOr(meta.octop_supervisor, "max_event_chars", 200000),
+      max_event_age_seconds: numOr(
+        meta.octop_supervisor,
+        "max_event_age_seconds",
+        600,
+      ),
+      restart: {
+        max_restarts: numOr(
+          (meta.octop_supervisor as { restart?: unknown } | null)?.restart,
+          "max_restarts",
+          10,
+        ),
+        backoff_max: numOr(
+          (meta.octop_supervisor as { restart?: unknown } | null)?.restart,
+          "backoff_max",
+          60,
+        ),
+      },
+    },
     _scheduleMode: once
       ? "once"
+      : supervisor
+      ? "supervisor"
       : mail
       ? "agently"
       : matchedPreset
@@ -195,6 +259,9 @@ function onceTriggerFromForm(values: CronJobFormValues): string {
 }
 
 function resolveCronExpression(values: CronJobFormValues): string {
+  if (values._scheduleMode === "supervisor") {
+    return "supervisor";
+  }
   if (values._scheduleMode === "once") {
     return onceTriggerFromForm(values);
   }
@@ -205,7 +272,11 @@ function resolveCronExpression(values: CronJobFormValues): string {
     const presetCron = presetToCron(values._preset);
     if (presetCron) return `cron:${presetCron}`;
   }
-  const cron = values.schedule?.cron || "";
+  const cron = (values.schedule?.cron || "").trim();
+  // A supervisor row opened before the mode was recognised keeps the raw value.
+  if (cron === "supervisor") {
+    return "supervisor";
+  }
   return /^(cron|interval|date|agently):/.test(cron) ? cron : `cron:${cron}`;
 }
 
@@ -235,12 +306,17 @@ export function toOctopCreateBody(values: CronJobFormValues) {
   const scriptFile =
     values.task_type === "script" && values.script_source === "file";
   const scriptPath = (values.script_path || "").trim();
+  const guardPath = (values.guard_script_path || "").trim();
+  const guardEnv = parseEnvLines(values.guard_script_env_text ?? "");
   return {
     name: (values.name || "").trim(),
     trigger: resolveCronExpression(values),
     prompt: scriptFile ? scriptPath : values.prompt.trim(),
     task_type: values.task_type,
     session_key: sessionKeyFromForm(values),
+    extra_session_keys: values.extra_session_keys ?? [],
+    supervisor:
+      values._scheduleMode === "supervisor" ? values.supervisor ?? {} : null,
     fresh_thread: Boolean(values.fresh_thread),
     enabled: Boolean(values.enabled),
     model:
@@ -252,6 +328,16 @@ export function toOctopCreateBody(values: CronJobFormValues) {
     script_source:
       values.task_type === "script" ? values.script_source || "inline" : null,
     script_path: scriptFile ? scriptPath : null,
+    script:
+      values.task_type !== "script" && guardPath
+        ? {
+            path: guardPath,
+            args: values.guard_script_args ?? [],
+            timeout_seconds: values.guard_script_timeout ?? 60,
+            max_text_chars: values.guard_script_text_chars ?? 200000,
+            ...(guardEnv ? { env: guardEnv } : {}),
+          }
+        : null,
   };
 }
 
