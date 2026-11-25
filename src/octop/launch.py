@@ -73,6 +73,27 @@ async def _serve(server: Any) -> None:
     await server.serve()
 
 
+def _shutdown_callback(servers: list[Any], srv: OctopServer) -> Callable[[], None]:
+    """Share one drain across HTTP/HTTPS signals and desktop stdin EOF."""
+    draining = False
+
+    def request_exit() -> None:
+        nonlocal draining
+        if draining:
+            for server in servers:
+                server.force_exit = True
+            return
+        draining = True
+        for server in servers:
+            server.should_exit = True
+        try:
+            srv.begin_shutdown()
+        except Exception:
+            logger.exception("Failed to start shutdown drain")
+
+    return request_exit
+
+
 def _build_uvicorn_server(
     uvicorn_mod: Any,
     config: Any,
@@ -200,9 +221,7 @@ async def run_foreground(
     app = build_app(srv)
     servers: list[Any] = []
 
-    def _request_exit() -> None:
-        for server in servers:
-            server.should_exit = True
+    _request_exit = _shutdown_callback(servers, srv)
 
     if plan.dual_listeners:
         assert plan.https_port is not None
