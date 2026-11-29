@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from octop.api.deps import InvalidToken, TokenExpired, decode_token, sign_token
@@ -33,6 +35,21 @@ def test_expired_token_raises_TokenExpired():
     tok = sign_token(secret, sub=1, uname="a", role="user", purpose=PURPOSE_ACCESS, ttl_seconds=-1)
     with pytest.raises(TokenExpired):
         decode_token(secret, tok)
+
+
+def test_decode_tolerates_future_iat_clock_skew(monkeypatch: pytest.MonkeyPatch):
+    secret = b"x" * 32
+    real_time = time.time
+    # A token minted 30s ahead of this process's clock, as after an NTP step.
+    monkeypatch.setattr(time, "time", lambda: real_time() + 30)
+    tok = sign_token(
+        secret, sub=1, uname="a", role="user", purpose=PURPOSE_ACCESS, ttl_seconds=60
+    )
+    monkeypatch.setattr(time, "time", real_time)
+
+    payload = decode_token(secret, tok)
+
+    assert payload["sub"] == 1
 
 
 def test_garbage_string_is_invalid():

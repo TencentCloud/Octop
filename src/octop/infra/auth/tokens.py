@@ -68,7 +68,16 @@ def sign_token(
 
 def decode_token(secret: bytes, token: str) -> dict[str, Any]:
     try:
-        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        # `iat` records when a token was minted; it is not an authorization
+        # boundary. A small NTP step (common after WSL2 suspend/resume) can put
+        # a freshly signed token's `iat` ahead of this process's clock and make
+        # PyJWT reject it as immature. `exp` and `nbf` remain strict.
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=["HS256"],
+            options={"verify_iat": False},
+        )
         if "sub" in payload:
             payload["sub"] = int(payload["sub"])
         return payload
