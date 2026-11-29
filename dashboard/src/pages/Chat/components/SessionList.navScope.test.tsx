@@ -3,6 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, vi } from "vitest";
 
+const currentUser = vi.hoisted(() => ({
+  id: 1,
+  username: "tester",
+  role: "user",
+  display_name: null,
+  locale: "en",
+  permissions: ["experts"],
+}));
+
 vi.mock("../../Experts/components/EditAgentDrawer", () => ({
   default: () => null,
 }));
@@ -17,6 +26,11 @@ vi.mock("../../Settings/AdvancedSettings/BridgeSettings", () => ({
   default: ({ createOnly }: { createOnly?: boolean }) =>
     createOnly ? <div role="dialog" aria-label="cloud-drawer" /> : null,
 }));
+vi.mock("../../../hooks/useCurrentUser", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../hooks/useCurrentUser")>()),
+  useCurrentUser: () => currentUser,
+}));
+
 import type { OctopAgent } from "../../../context/AgentContext";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
@@ -136,11 +150,11 @@ describe("SessionList nav scopes", () => {
     const user = userEvent.setup();
     const onAgentSelect = vi.fn();
     localStorage.setItem(
-      "octop:pinned-experts",
+      "octop:pinned-experts:1",
       JSON.stringify(["local-expert"]),
     );
     localStorage.setItem(
-      "octop:hidden-shared-experts",
+      "octop:hidden-shared-experts:1",
       JSON.stringify(["shared-expert", "idle-expert"]),
     );
     const shared = {
@@ -197,7 +211,7 @@ describe("SessionList nav scopes", () => {
   it("leaves the active hidden expert in the hidden group", async () => {
     const user = userEvent.setup();
     localStorage.setItem(
-      "octop:hidden-shared-experts",
+      "octop:hidden-shared-experts:1",
       JSON.stringify(["idle-expert"]),
     );
     render(

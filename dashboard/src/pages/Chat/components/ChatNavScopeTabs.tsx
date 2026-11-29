@@ -1,8 +1,19 @@
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { Plus } from "lucide-react";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { canAccessKeys, PERM } from "../../../utils/permissions";
 import { CHAT_NAV_SCOPES, type ChatNavScope } from "../utils/chatNavScope";
 import styles from "../index.module.less";
+
+/** Expert and team creation share the experts permission used by the nav. */
+function canCreateScope(
+  scope: ChatNavScope,
+  user: ReturnType<typeof useCurrentUser>,
+): boolean {
+  if (scope === "cloud") return true;
+  return canAccessKeys(user, PERM.experts);
+}
 
 const NAV_SCOPE_LABELS: Record<
   ChatNavScope,
@@ -74,6 +85,8 @@ export function ChatNavCreateButton({
   onCreate: () => void;
 }) {
   const { t } = useTranslation();
+  const user = useCurrentUser();
+  if (!canCreateScope(scope, user)) return null;
   const action = NAV_CREATE_BUTTON[scope];
   return (
     <button
@@ -96,6 +109,8 @@ export function ChatNavScopeEmpty({
   onCreate: () => void;
 }) {
   const { t } = useTranslation();
+  const user = useCurrentUser();
+  const canCreate = canCreateScope(scope, user);
   const meta = NAV_SCOPE_LABELS[scope];
   const action = NAV_SCOPE_CREATE[scope];
   return (
@@ -108,13 +123,15 @@ export function ChatNavScopeEmpty({
           ? t(meta.hintKey)
           : t(meta.hintKey, meta.hintFallback)}
       </p>
-      <button
-        type="button"
-        className={styles.sessionEmptyAgentsLink}
-        onClick={onCreate}
-      >
-        {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
-      </button>
+      {canCreate && (
+        <button
+          type="button"
+          className={styles.sessionEmptyAgentsLink}
+          onClick={onCreate}
+        >
+          {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
+        </button>
+      )}
     </div>
   );
 }
