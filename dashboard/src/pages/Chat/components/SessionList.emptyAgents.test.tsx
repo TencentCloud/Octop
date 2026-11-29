@@ -2,6 +2,15 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const currentUser = vi.hoisted(() => ({
+  id: 1,
+  username: "tester",
+  role: "user",
+  display_name: null,
+  locale: "en",
+  permissions: ["experts"],
+}));
+
 vi.mock("../../Experts/components/EditAgentDrawer", () => ({
   default: () => null,
 }));
@@ -13,6 +22,10 @@ vi.mock("../../Experts/components/CreateFromExpertDrawer", () => ({
 }));
 vi.mock("../../Settings/AdvancedSettings/BridgeSettings", () => ({
   default: () => null,
+}));
+vi.mock("../../../hooks/useCurrentUser", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../hooks/useCurrentUser")>()),
+  useCurrentUser: () => currentUser,
 }));
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import SessionList from "./SessionList";
