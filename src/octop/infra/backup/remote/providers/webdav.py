@@ -119,7 +119,7 @@ class WebDavBackupProvider:
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "invalid remote archive name")
         return urljoin(self._settings.base_url, quote(name, safe=""))
 
-    def _client(self) -> httpx.AsyncClient:
+    def _client(self, *, follow_redirects: bool = False) -> httpx.AsyncClient:
         timeout = httpx.Timeout(
             self._settings.put_budget_s,
             connect=self._settings.connect_timeout_s,
@@ -133,8 +133,10 @@ class WebDavBackupProvider:
             timeout=timeout,
             verify=self._settings.verify_ssl,
             auth=auth,
-            # Redirects rewrite PUT/MOVE/PROPFIND to GET and can fake success.
-            follow_redirects=False,
+            # Mutating requests must not follow redirects: a rewritten
+            # PUT/MOVE/PROPFIND can turn into a successful-looking GET. Only
+            # the download path opts in, for hosts that redirect GETs to a CDN.
+            follow_redirects=follow_redirects,
         )
 
     def _reason(self, text: str) -> str:
@@ -394,7 +396,11 @@ class WebDavBackupProvider:
 
     async def get(self, remote_name: str, dest: Path) -> None:
         url = self._object_url(remote_name)
-        async with self._client() as client:
+        # A WebDAV host may answer GET with a 302 to a signed CDN URL (123pan,
+        # Aliyun Drive, etc.). httpx strips Authorization on cross-origin
+        # redirects, so following the download redirect does not forward the
+        # WebDAV credentials.
+        async with self._client(follow_redirects=True) as client:
             try:
                 async with client.stream("GET", url) as response:
                     if response.status_code in {404, 410}:

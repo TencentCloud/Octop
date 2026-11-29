@@ -246,6 +246,55 @@ async def test_error_reason_redacts_password(
     assert "super-secret" not in result.reason
 
 
+@pytest.mark.asyncio
+async def test_get_follows_cross_origin_redirect_without_forwarding_auth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Hosts such as 123pan redirect GET downloads to a signed CDN URL."""
+    dest = tmp_path / "octop-backup.tar.gz"
+    seen: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.headers.get("authorization")))
+        if request.url.host == "dav.example":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://cdn.example/blob?sig=abc"},
+            )
+        if request.url.host == "cdn.example":
+            return httpx.Response(200, content=b"payload")
+        return httpx.Response(500)
+
+    provider = WebDavBackupProvider.from_settings(
+        url="https://dav.example/backups",
+        username="u",
+        password="p",
+        base_dir="",
+        verify_ssl=True,
+        allow_insecure=False,
+        recheck_delay_s=0.0,
+    )
+
+    def client(*, follow_redirects: bool = False) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=httpx.MockTransport(handler),
+            auth=("u", "p"),
+            follow_redirects=follow_redirects,
+        )
+
+    monkeypatch.setattr(provider, "_client", client)
+
+    await provider.get("octop-backup.tar.gz", dest)
+
+    assert dest.read_bytes() == b"payload"
+    assert [url for url, _ in seen] == [
+        "https://dav.example/backups/octop-backup.tar.gz",
+        "https://cdn.example/blob?sig=abc",
+    ]
+    assert seen[0][1] is not None
+    assert seen[1][1] is None
+
+
 def test_redact_secrets_helper() -> None:
     text = "Authorization: Basic abcdef; password=super-secret https://u:super-secret@h/x"
     cleaned = webdav_mod.redact_secrets(text, password="super-secret")

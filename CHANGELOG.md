@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 修复
+- WebDAV 远程备份下载跟随 GET 的 302/307 跳转（如 123 云盘的 CDN 直链），恢复不再因 `redirect refused` 失败；PUT/MOVE/PROPFIND 等写入类请求仍不跟随重定向。
+
 ## [1.0.3b8] - 2026-11-27
 
 ### 新增
