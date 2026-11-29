@@ -512,6 +512,75 @@ async def test_create_package_from_skillhub_maps_skill_download_error(
     assert response.json()["error"]["code"] == "EXPERT_MARKET_FAILED"
 
 
+async def test_create_package_from_skillhub_names_a_missing_skillset(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.api.routers import skill_packages
+    from octop.infra.agents.experts.skillhub_market import (
+        SkillHubMarketError,
+        SkillHubMarketErrorKind,
+    )
+
+    client, _server, auth = env
+
+    def _raise_missing(*_args: Any, **_kwargs: Any) -> None:
+        raise SkillHubMarketError(
+            "missing",
+            kind=SkillHubMarketErrorKind.NOT_FOUND,
+        )
+
+    monkeypatch.setattr(skill_packages, "create_package_from_skillhub", _raise_missing)
+    monkeypatch.setattr(skill_packages, "skillset_origin", lambda: "https://skillhub.test")
+
+    response = await client.post(
+        "/api/skill-packages/from-skillhub",
+        headers=auth,
+        json={"slug": "wechat-ops"},
+    )
+
+    assert response.status_code == 404, response.text
+    error = response.json()["error"]
+    assert error["code"] == "SKILLHUB_SKILLSET_NOT_FOUND"
+    assert error["details"] == {
+        "slug": "wechat-ops",
+        "origin": "https://skillhub.test",
+    }
+    assert "wechat-ops" in error["message"]
+    assert "https://skillhub.test" in error["message"]
+
+
+async def test_create_package_from_skillhub_names_an_invalid_skillset_id(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.api.routers import skill_packages
+    from octop.infra.agents.experts.skillhub_market import (
+        SkillHubMarketError,
+        SkillHubMarketErrorKind,
+    )
+
+    client, _server, auth = env
+
+    def _raise_invalid(*_args: Any, **_kwargs: Any) -> None:
+        raise SkillHubMarketError(
+            "bad id",
+            kind=SkillHubMarketErrorKind.INVALID_SLUG,
+        )
+
+    monkeypatch.setattr(skill_packages, "create_package_from_skillhub", _raise_invalid)
+
+    response = await client.post(
+        "/api/skill-packages/from-skillhub",
+        headers=auth,
+        json={"slug": "bad/slug"},
+    )
+
+    assert response.status_code == 400, response.text
+    error = response.json()["error"]
+    assert error["code"] == "SKILLHUB_SKILLSET_INVALID"
+    assert error["details"] == {"slug": "bad/slug"}
+    assert "bad/slug" in error["message"]
+
+
 # --- local zip-style files create / overwrite -----------------------------
 
 

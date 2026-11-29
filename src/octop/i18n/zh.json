@@ -551,6 +551,8 @@
     "EXPERT_MARKET_FAILED": "专家市场暂时不可用，请稍后重试。",
     "NETWORK_ERROR": "网络异常，请检查网络连接后重试。",
     "SKILLHUB_SSL_FAILED": "SkillHub 请求失败：检测到 Python SSL 错误。macOS 可尝试 `brew reinstall openssl@3`，或检查系统 CA 证书。",
+    "SKILLHUB_SKILLSET_NOT_FOUND": "SkillHub 上没有名为「{slug}」的技能集（{origin}）。请从列表中选择其他条目。",
+    "SKILLHUB_SKILLSET_INVALID": "SkillHub 拒绝了技能集 ID「{slug}」。请从列表中选择其他条目。",
     "DESKTOP_SESSION_LIMIT": "远程桌面并发连接已达上限（最多 {limit} 路），请关闭其他连接后重试。",
     "DESKTOP_CAPTURE_FAILED": "连续抓屏失败。Linux 服务器请重启虚拟桌面；macOS 请在系统设置中授予屏幕录制与辅助功能权限后重连。",
     "BROWSER_NOT_ENABLED": "浏览器已安装，但尚未启用。请在远程浏览器页面确认启用。",
