@@ -37,6 +37,7 @@ export default function DesktopUpdatePanel() {
         error: status.error,
       }
     : null;
+  const stableOnly = settings?.stableOnly !== false;
 
   useEffect(() => {
     void getDesktopBridge()
@@ -165,7 +166,13 @@ export default function DesktopUpdatePanel() {
 
         {result?.noAssetForPlatform && (
           <div className={`${styles.alert} ${styles.alertInfo}`}>
-            <span>{t("advancedSettings.update.noPlatformAsset")}</span>
+            <span>
+              {t(
+                stableOnly
+                  ? "advancedSettings.update.noPlatformAsset"
+                  : "advancedSettings.update.noPlatformAssetBeta",
+              )}
+            </span>
           </div>
         )}
 
