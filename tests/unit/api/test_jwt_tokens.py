@@ -42,9 +42,7 @@ def test_decode_tolerates_future_iat_clock_skew(monkeypatch: pytest.MonkeyPatch)
     real_time = time.time
     # A token minted 30s ahead of this process's clock, as after an NTP step.
     monkeypatch.setattr(time, "time", lambda: real_time() + 30)
-    tok = sign_token(
-        secret, sub=1, uname="a", role="user", purpose=PURPOSE_ACCESS, ttl_seconds=60
-    )
+    tok = sign_token(secret, sub=1, uname="a", role="user", purpose=PURPOSE_ACCESS, ttl_seconds=60)
     monkeypatch.setattr(time, "time", real_time)
 
     payload = decode_token(secret, tok)
