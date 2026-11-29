@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 修复
+- Linux 主机连接真实 Android 手机时，移动能力探测优先识别为 `physical`，不再误判为 `emulator` 或 `none`
+
 ## [1.0.3b8] - 2026-11-27
 
 ### 新增
