@@ -30,6 +30,7 @@ from octop.infra.skills.skill_package_store import (
     raise_skill_package_name_taken,
 )
 from octop.infra.skills.skill_packages import SkillPackageError
+from octop.infra.skills.skillhub_common import skillset_origin
 from octop.infra.skills.skillhub_market import SkillHubMarketError as SkillHubDownloadError
 from octop.infra.users.groups import (
     RESOURCE_SKILL_PACKAGE,
@@ -329,13 +330,20 @@ def _package_visible_or_404(
     return row
 
 
-def _map_skillhub_error(exc: BaseException) -> OctopError:
+def _map_skillhub_error(exc: BaseException, *, slug: str) -> OctopError:
     kind = getattr(exc, "kind", SkillHubMarketErrorKind.UPSTREAM_FAILED)
-    if kind in (
-        SkillHubMarketErrorKind.NOT_FOUND,
-        SkillHubMarketErrorKind.INVALID_SLUG,
-    ):
-        return OctopError(ErrorCode.NOT_FOUND, "skillhub skillset not found")
+    if kind == SkillHubMarketErrorKind.NOT_FOUND:
+        return OctopError(
+            ErrorCode.SKILLHUB_SKILLSET_NOT_FOUND,
+            f"skillhub skillset {slug!r} not found",
+            details={"slug": slug, "origin": skillset_origin()},
+        )
+    if kind == SkillHubMarketErrorKind.INVALID_SLUG:
+        return OctopError(
+            ErrorCode.SKILLHUB_SKILLSET_INVALID,
+            f"invalid skillhub skillset id {slug!r}",
+            details={"slug": slug},
+        )
     if kind == SkillHubMarketErrorKind.SSL_ERROR:
         return OctopError(
             ErrorCode.SKILLHUB_SSL_FAILED,
@@ -499,11 +507,12 @@ async def create_from_skillhub(
     user: User = Depends(require_permission("skill_packages")),
 ) -> dict[str, Any]:
     store = _store(server)
+    slug = _required(body.slug, "slug")
     try:
         result = await asyncio.to_thread(
             create_package_from_skillhub,
             store,
-            slug=_required(body.slug, "slug"),
+            slug=slug,
             created_by=str(user.id),
             name=body.name.strip() if body.name is not None else None,
             description=body.description.strip() if body.description is not None else None,
@@ -512,7 +521,7 @@ async def create_from_skillhub(
             shared=bool(body.shared),
         )
     except (SkillHubMarketError, SkillHubDownloadError) as exc:
-        raise _map_skillhub_error(exc) from exc
+        raise _map_skillhub_error(exc, slug=slug) from exc
     payload = _package_payload_with_creator(server, store, result.row)
     if result.skipped_slugs:
         payload["skipped_skills"] = list(result.skipped_slugs)

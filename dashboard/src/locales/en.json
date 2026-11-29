@@ -218,6 +218,8 @@
     "EXPERT_MARKET_FAILED": "Expert market is temporarily unavailable. Please try again later.",
     "NETWORK_ERROR": "Network error. Check your connection and try again.",
     "SKILLHUB_SSL_FAILED": "SkillHub request failed: Python SSL error detected — on macOS try `brew reinstall openssl@3`, or check your system CA certificates.",
+    "SKILLHUB_SKILLSET_NOT_FOUND": "SkillHub has no skillset named \"{{slug}}\" on {{origin}}. Choose another item from the list.",
+    "SKILLHUB_SKILLSET_INVALID": "SkillHub rejected the skillset id \"{{slug}}\". Choose another item from the list.",
     "DESKTOP_SESSION_LIMIT": "Too many concurrent remote desktop streams (max {{limit}}). Close other connections and try again.",
     "DESKTOP_CAPTURE_FAILED": "Screen capture failed repeatedly. On Linux servers restart the virtual desktop; on macOS grant Screen Recording and Accessibility, then reconnect.",
     "BROWSER_NOT_ENABLED": "The browser is installed but not enabled. Confirm it on the Remote Browser page.",
