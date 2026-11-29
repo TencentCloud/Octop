@@ -1,11 +1,29 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearStoredUpdateStatus } from "../../../utils/updateStatusCache";
 import DesktopUpdatePanel from "./DesktopUpdatePanel";
 
 const installUpdate = vi.fn(() => Promise.resolve());
 
+function mockNoPlatformAsset(stableOnly: boolean) {
+  window.octopDesktop!.checkForUpdates = vi.fn().mockResolvedValue({
+    status: "up-to-date",
+    currentVersion: "1.0.3b1",
+    latestVersion: "v1.0.4",
+    noAssetForPlatform: true,
+    error: null,
+  });
+  window.octopDesktop!.clientSettings.get = vi.fn().mockResolvedValue({
+    launchAtLogin: false,
+    closeBehavior: "quit",
+    themeBackground: "system",
+    stableOnly,
+  });
+}
+
 beforeEach(() => {
+  clearStoredUpdateStatus();
   installUpdate.mockClear();
   window.octopDesktop = {
     getPlatformInfo: vi.fn(),
@@ -89,5 +107,29 @@ describe("<DesktopUpdatePanel />", () => {
     );
     expect(installUpdate).toHaveBeenCalledOnce();
     expect(installUpdate).toHaveBeenCalledWith();
+  });
+
+  it("suggests leaving Stable only when it is the reason for the missing asset", async () => {
+    mockNoPlatformAsset(true);
+    render(<DesktopUpdatePanel />);
+
+    expect(
+      await screen.findByText("advancedSettings.update.noPlatformAsset"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("advancedSettings.update.noPlatformAssetBeta"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not repeat the Stable only advice after the user already left it", async () => {
+    mockNoPlatformAsset(false);
+    render(<DesktopUpdatePanel />);
+
+    expect(
+      await screen.findByText("advancedSettings.update.noPlatformAssetBeta"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("advancedSettings.update.noPlatformAsset"),
+    ).not.toBeInTheDocument();
   });
 });
