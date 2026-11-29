@@ -2174,6 +2174,13 @@ def _ensure_bridge_shared_schema(db: DatabasePool) -> None:
     _ensure_column(db, "bridge_connections", "shared", "INTEGER NOT NULL DEFAULT 0")
 
 
+def _ensure_published_expert_shared_schema(db: DatabasePool) -> None:
+    """Owner-only vs shared published templates (v27). Idempotent."""
+    if not _table_exists(db, "published_experts"):
+        return
+    _ensure_column(db, "published_experts", "shared", "INTEGER NOT NULL DEFAULT 1")
+
+
 def _ensure_bridge_connections_schema(db: DatabasePool) -> None:
     """Fold notes + unique display_name + auto_reconnect into unreleased v19."""
     if not _table_exists(db, "bridge_connections"):
@@ -2333,6 +2340,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_instance_lease_schema(db)
             if max_version >= 26:
                 _ensure_invite_redemptions_schema(db)
+            if max_version >= 27:
+                _ensure_published_expert_shared_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2386,6 +2395,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_instance_lease_schema(db)
     if max_version >= 26:
         _ensure_invite_redemptions_schema(db)
+    if max_version >= 27:
+        _ensure_published_expert_shared_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2569,6 +2580,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         _ensure_instance_lease_schema(db)
         _ensure_thread_contributed_schema(db)
         _ensure_thread_shares_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 27:
+        _ensure_published_expert_shared_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
@@ -2840,6 +2856,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)
     _ensure_invite_redemptions_schema(db)
+    _ensure_published_expert_shared_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)
     _grant_bridge_permission(db)

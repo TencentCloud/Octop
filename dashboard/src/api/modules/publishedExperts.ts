@@ -1,5 +1,6 @@
 import { request } from "../request";
 import type { AgentRuntimeApiFields } from "../../utils/agentRuntimeConfig";
+import type { ResourceVisibilityMode } from "./userGroups";
 
 export interface PublishedExpert {
   id: string;
@@ -13,6 +14,10 @@ export interface PublishedExpert {
   icon_url?: string | null;
   color: string | null;
   skill_count?: number;
+  /** Who can see and install the template. */
+  visibility?: ResourceVisibilityMode;
+  /** Granted groups; only returned to the creator and admins. */
+  group_ids?: string[];
   created_at: string;
   updated_at: string;
   welcome_message?: { zh?: string; en?: string };
@@ -30,6 +35,8 @@ export interface PublishExpertBody {
   description?: string;
   slug?: string;
   welcome_message?: { zh?: string; en?: string };
+  visibility?: ResourceVisibilityMode;
+  group_ids?: string[];
 }
 
 export type RefreshPublishedExpertBody = PublishExpertBody;

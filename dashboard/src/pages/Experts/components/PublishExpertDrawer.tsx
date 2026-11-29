@@ -9,6 +9,8 @@ import {
   type PublishedExpert,
   type PublishExpertBody,
 } from "../../../api/modules/publishedExperts";
+import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
 import type { OctopAgent } from "../../../context/AgentContext";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { pickLocale } from "../../../utils/localizedText";
@@ -42,10 +44,15 @@ export default function PublishExpertDrawer({
   const [form] = Form.useForm<PublishFormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [prefillLoading, setPrefillLoading] = useState(false);
+  const [visibility, setVisibility] = useState<ResourceVisibilityMode>("all");
+  const [groupIds, setGroupIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    const current = mode === "refresh" ? published : null;
+    setVisibility(current?.visibility ?? "all");
+    setGroupIds(current?.group_ids ?? []);
 
     const loadDefaults = async () => {
       setPrefillLoading(true);
@@ -91,6 +98,8 @@ export default function PublishExpertDrawer({
       zh: values.welcome_zh?.trim() || "",
       en: values.welcome_en?.trim() || "",
     },
+    visibility,
+    group_ids: visibility === "groups" ? groupIds : [],
   });
 
   const handleSubmit = async () => {
@@ -98,6 +107,10 @@ export default function PublishExpertDrawer({
     try {
       values = await form.validateFields();
     } catch {
+      return;
+    }
+    if (visibility === "groups" && groupIds.length === 0) {
+      message.error(t("resourceVisibility.needGroup"));
       return;
     }
 
@@ -221,6 +234,16 @@ export default function PublishExpertDrawer({
               placeholder={t("experts.published.fieldWelcomePlaceholder")}
             />
           </Form.Item>
+          <ResourceVisibilityFormItem
+            allowOwner
+            visibility={visibility}
+            groupIds={groupIds}
+            extra={t("experts.published.visibilityHint")}
+            onChange={(next) => {
+              setVisibility(next.visibility);
+              setGroupIds(next.visibility === "groups" ? next.groupIds : []);
+            }}
+          />
         </Form>
       </div>
     </Drawer>

@@ -54,8 +54,10 @@ from octop.infra.agents.experts.market_creation import (
 )
 from octop.infra.agents.experts.published_creation import (
     PublishedExpertInstallOptions,
+    published_expert_visibility,
     require_published_expert,
     snapshot_welcome_payload,
+    visible_published_experts,
 )
 from octop.infra.agents.experts.published_creation import (
     install_published_expert as install_published_expert_agent,
@@ -186,6 +188,16 @@ class PublishExpertBody(BaseModel):
     slug: str | None = None
     welcome_message: LocalizedTextResponse | None = None
     quick_prompts: list[QuickPromptResponse] | None = None
+    visibility: Literal["owner", "all", "groups"] = Field(
+        default="all",
+        description=(
+            "Who can see and install the template: only the creator (and admins), "
+            "every signed-in user, or members of ``group_ids``"
+        ),
+    )
+    group_ids: list[str] | None = Field(
+        default=None, description="User groups allowed when visibility is ``groups``"
+    )
 
 
 class RefreshPublishedExpertBody(BaseModel):
@@ -193,6 +205,13 @@ class RefreshPublishedExpertBody(BaseModel):
     description: str | None = None
     welcome_message: LocalizedTextResponse | None = None
     quick_prompts: list[QuickPromptResponse] | None = None
+    visibility: Literal["owner", "all", "groups"] | None = Field(
+        default=None,
+        description="Change who can see and install the template; omit to keep it",
+    )
+    group_ids: list[str] | None = Field(
+        default=None, description="User groups allowed when visibility is ``groups``"
+    )
 
 
 class InstallPublishedExpertBody(AgentRuntimeFields):
@@ -552,7 +571,7 @@ def _manifest_icon_url(manifest: dict[str, Any]) -> str | None:
     return public_portrait_icon_url(stored if isinstance(stored, str) else None)
 
 
-def _published_summary_dict(row: Any, server: Any) -> dict[str, Any]:
+def _published_summary_dict(row: Any, server: Any, user: Any) -> dict[str, Any]:
     manifest = read_snapshot_manifest(server.services.control_file_repo, row.id)
     has_avatar = read_published_avatar(server.services.control_file_repo, row.id) is not None
     return {
@@ -573,25 +592,30 @@ def _published_summary_dict(row: Any, server: Any) -> dict[str, Any]:
         ),
         "color": row.color or None,
         "skill_count": published_skill_count(server.services.control_file_repo, row.id),
+        **published_expert_visibility(server.services, row, user),
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
 
 
-def _require_published_expert(server: Any, expert_id: str) -> Any:
+def _require_published_expert(server: Any, expert_id: str, user: Any) -> Any:
     assert server.services is not None
-    return require_published_expert(server.services, expert_id)
+    return require_published_expert(server.services, expert_id, user=user)
 
 
 @router.get("/experts/published", summary="List published expert templates")
 async def list_published_experts(
-    _: Any = Depends(current_user),
+    user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    """List expert snapshots published by users and available for private installation."""
+    """List templates the caller may see and install.
+
+    Admins and creators see everything they own; others only shared templates
+    whose user-group grants (if any) include them.
+    """
     return [
-        _published_summary_dict(row, server)
-        for row in server.services.published_expert_repo.list_all()
+        _published_summary_dict(row, server, user)
+        for row in visible_published_experts(server.services, user)
     ]
 
 
@@ -601,11 +625,11 @@ async def list_published_experts(
 )
 async def get_published_expert_avatar(
     expert_id: str,
-    _: Any = Depends(current_user),
+    user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> Response:
     """Return the avatar bytes baked into the published snapshot, if any."""
-    row = _require_published_expert(server, expert_id)
+    row = _require_published_expert(server, expert_id, user)
     found = read_published_avatar(server.services.control_file_repo, row.id)
     if found is None:
         raise OctopError(ErrorCode.NOT_FOUND, "avatar not uploaded")
@@ -616,11 +640,14 @@ async def get_published_expert_avatar(
 @router.get("/experts/published/{expert_id}", summary="Get published expert template detail")
 async def get_published_expert(
     expert_id: str,
-    _: Any = Depends(current_user),
+    user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Return published-expert metadata and a previewable snapshot file inventory."""
-    row = _require_published_expert(server, expert_id)
+    """Return published-expert metadata and a previewable snapshot file inventory.
+
+    A template the caller may not see answers 404, same as a missing one.
+    """
+    row = _require_published_expert(server, expert_id, user)
     staging = Path(tempfile.mkdtemp(prefix="octop-published-"))
     snapshot_dir = staging / "snapshot"
     try:
@@ -641,7 +668,7 @@ async def get_published_expert(
             files.insert(0, MANIFEST_FILENAME)
         welcome_payload = await asyncio.to_thread(snapshot_welcome_payload, snapshot_dir)
         return {
-            **_published_summary_dict(row, server),
+            **_published_summary_dict(row, server, user),
             "welcome_message": welcome_payload["welcome_message"],
             "quick_prompts": welcome_payload["quick_prompts"],
             "files": files,
@@ -666,7 +693,7 @@ async def publish_agent_expert(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Snapshot an owned agent workspace into a globally installable expert template."""
+    """Snapshot an owned agent workspace into an installable expert template."""
     source = require_agent_owner_row(agent_id, user=user, as_user=None, server=server)
     if not user_owns_agent(source, user):
         raise OctopError(ErrorCode.FORBIDDEN, "agent not owned by user")
@@ -688,8 +715,10 @@ async def publish_agent_expert(
         welcome_message_zh=welcome_zh,
         welcome_message_en=welcome_en,
         quick_prompts=tuple(_quick_prompt_body_dict(p) for p in (body.quick_prompts or [])),
+        visibility=body.visibility,
+        group_ids=body.group_ids,
     )
-    return _published_summary_dict(row, server)
+    return _published_summary_dict(row, server, user)
 
 
 @router.post(
@@ -703,7 +732,7 @@ async def refresh_published_expert(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Replace a published snapshot using its still-owned source agent workspace."""
-    row = _require_published_expert(server, expert_id)
+    row = _require_published_expert(server, expert_id, user)
     if row.source_agent_id is None:
         raise OctopError(ErrorCode.NOT_FOUND, "published expert source agent not found")
     source = require_agent_owner_row(row.source_agent_id, user=user, as_user=None, server=server)
@@ -732,8 +761,10 @@ async def refresh_published_expert(
         welcome_message_zh=welcome_zh,
         welcome_message_en=welcome_en,
         quick_prompts=quick_prompts,
+        visibility=body.visibility if body is not None else None,
+        group_ids=body.group_ids if body is not None else None,
     )
-    return _published_summary_dict(updated, server)
+    return _published_summary_dict(updated, server, user)
 
 
 @router.delete(

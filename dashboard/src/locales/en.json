@@ -978,11 +978,13 @@
       "install": "Install",
       "installFailed": "Failed to install template",
       "drawerTitle": "Publish expert template",
+      "drawerHint": "Only expert config markdown (SOUL, IDENTITY, …), skills, and sub-agent definitions are included. Runtime data such as memory DB, uploads, and built-in skills is excluded.",
       "fieldName": "Template name",
       "fieldDescription": "Description",
       "fieldWelcomeZh": "Welcome message (Chinese)",
       "fieldWelcomeEn": "Welcome message (English)",
-      "fieldWelcomePlaceholder": "One-line greeting shown on the chat welcome screen"
+      "fieldWelcomePlaceholder": "One-line greeting shown on the chat welcome screen",
+      "visibilityHint": "Only me: only you and admins can see and install it. Everyone: other signed-in users can see and install it, but cannot change the template. User groups: only members of those groups can see and install it."
     },
     "noExperts": "No experts available",
     "selectExpertHint": "Pick an expert on the left to view details",
