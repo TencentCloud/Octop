@@ -63,6 +63,7 @@ def test_linux_physical_device_wins_over_container_backends(binder: bool, kvm: b
         ({"R58M123ABC": "device"}, True),
         ({"R58M123ABC": "unauthorized"}, True),
         ({"emulator-5554": "device"}, False),
+        ({"emulator-5554": "unauthorized"}, False),
         ({"127.0.0.1:5555": "device"}, False),
         ({}, False),
     ],
