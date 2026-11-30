@@ -9,13 +9,13 @@ import { message } from "@/utils/antdMessage";
 import { Download, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
-import { enrichWizardModel } from "../../wizardModelMeta";
+import { enrichWizardModel, inferInputModalities } from "../../wizardModelMeta";
 import type {
   ProviderModel,
   ProviderPreset,
   ProviderRow,
 } from "../../useProviders";
-import { isEmbeddingModel } from "../../useProviders";
+import { isEmbeddingModel, isRerankModel } from "../../useProviders";
 import { CodexOAuthConnect } from "../CodexOAuthConnect";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import {
@@ -113,7 +113,9 @@ export function PresetProviderModal({
         if (meta.reasoning) entry.reasoning = true;
         if (ctx) entry.context_window = ctx;
         if (meta.max_tokens) entry.max_tokens = meta.max_tokens;
-        if (embeddingLane || m.embedding || m.task === "embedding") {
+        if (isRerankModel(m)) {
+          entry.task = "rerank";
+        } else if (isEmbeddingModel(m, embeddingLane)) {
           entry.embedding = true;
           entry.task = "embedding";
         }
@@ -172,12 +174,9 @@ export function PresetProviderModal({
         );
         return;
       }
-      const fetched = (result.models ?? []).filter((m) => {
-        if (!embeddingLane) return true;
-        const id = m.id.toLowerCase();
-        if (id.includes("rerank")) return false;
-        return /embed|bge-|e5-|gte-/.test(id);
-      });
+      const fetched = (result.models ?? []).filter(
+        (m) => !embeddingLane || isEmbeddingModel(m),
+      );
       if (fetched.length === 0) {
         message.info(
           embeddingLane
@@ -195,7 +194,9 @@ export function PresetProviderModal({
             id: m.id,
             name: m.name || m.id,
             enabled: false,
-            input: ["text"],
+            input: embeddingLane
+              ? ["text"]
+              : inferInputModalities(m.id, m.input),
             thinking: null,
             ...(embeddingLane
               ? { embedding: true as const, task: "embedding" as const }
@@ -303,13 +304,6 @@ export function PresetProviderModal({
       }
       setSaving(true);
 
-      const models = embeddingLane
-        ? draftModels.map((m) => ({
-            ...m,
-            embedding: true,
-            task: "embedding",
-          }))
-        : draftModels;
       await request<ProviderRow>("/admin/providers", {
         method: "POST",
         body: JSON.stringify({
@@ -317,7 +311,7 @@ export function PresetProviderModal({
           kind: preset.protocol,
           base_url: values.base_url?.trim() || null,
           api_key: values.api_key?.trim() || null,
-          models,
+          models: draftModels,
           purpose: embeddingLane ? "embedding" : "chat",
           ...(isMagpie ? { extra_json: magpieIntegrationExtra() } : {}),
           ...(preset.protocol === "openai" && !embeddingLane
