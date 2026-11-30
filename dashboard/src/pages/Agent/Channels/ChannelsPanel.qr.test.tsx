@@ -10,7 +10,10 @@ import ChannelsPanel from "./ChannelsPanel";
 
 const api = vi.mocked(request, true);
 let interval: ReturnType<typeof vi.spyOn>;
-afterEach(() => interval?.mockRestore());
+afterEach(() => {
+  interval?.mockRestore();
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -134,23 +137,18 @@ describe("channel QR lifecycle (#2314)", () => {
       if (init?.method === "POST") return new Promise(() => {});
       return [];
     });
-    interval = vi.spyOn(globalThis, "setInterval");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     await openDingtalkManual();
     await selectKind("微信");
-    await waitFor(() =>
-      expect(interval).toHaveBeenCalledWith(expect.any(Function), 3000),
-    );
-    const poll = interval.mock.calls.find(
-      ([, delay]) => delay === 3000,
-    )![0] as () => Promise<void>;
-    let pending!: Promise<void>;
-    act(() => {
-      pending = poll();
+    const polls = () =>
+      api.mock.calls.filter(([url]) => url.endsWith("weixin/qrcode/poll"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
     });
+    expect(polls()).toHaveLength(1);
     await selectKind("钉钉");
     await act(async () => {
       resolvePoll({ status: "success", token: "stale-token" });
-      await pending;
     });
     expect(screen.getByLabelText("Client ID")).toBeInTheDocument();
     expect(
@@ -159,14 +157,9 @@ describe("channel QR lifecycle (#2314)", () => {
           url === "/agents/ag1/channels" && init?.method === "POST",
       ),
     ).toHaveLength(0);
-    const pollCalls = api.mock.calls.filter(([url]) =>
-      url.endsWith("weixin/qrcode/poll"),
-    ).length;
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 3100));
+      await vi.advanceTimersByTimeAsync(3000);
     });
-    expect(
-      api.mock.calls.filter(([url]) => url.endsWith("weixin/qrcode/poll")),
-    ).toHaveLength(pollCalls);
+    expect(polls()).toHaveLength(1);
   });
 });
