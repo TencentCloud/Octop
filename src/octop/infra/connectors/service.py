@@ -51,6 +51,7 @@ from octop.infra.connectors.gateway.feishu_user_auth import (
 )
 from octop.infra.connectors.oauth import refresh_oauth_credentials
 from octop.infra.connectors.oauth.registry import refresh_custom_mcp_oauth
+from octop.infra.connectors.wps_auth import refresh_cnb_oauth_token_async
 from octop.infra.db.repos.connectors import ConnectorRepo, ConnectorRow
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -158,6 +159,29 @@ class ConnectorService:
     ) -> dict[str, Any]:
         if kind == "qcc":
             return await self._fresh_qcc(instance_id)
+        if kind == "cnb":
+            creds = self.decrypt(instance_id)
+            refresh = str(creds.get("refresh_token") or "").strip()
+            expires_at = creds.get("expires_at")
+            if not refresh or expires_at is None or isinstance(expires_at, bool):
+                return creds
+            try:
+                exp = int(expires_at)
+            except (TypeError, ValueError):
+                return creds
+            if exp > int(time.time()) + 120:
+                return creds
+            try:
+                refreshed = await refresh_cnb_oauth_token_async(
+                    base_url=str(creds.get("base_url") or ""),
+                    refresh_token=refresh,
+                    client_id=str(creds.get("oauth_client_id") or "cnb_cli"),
+                )
+            except Exception:
+                return creds
+            creds.update(refreshed)
+            self.encrypt_and_store(instance_id=instance_id, payload=creds)
+            return creds
         creds = self.decrypt(instance_id)
         entry = get_catalog_entry(kind)
         if entry is None or entry.auth_kind != "oauth2":

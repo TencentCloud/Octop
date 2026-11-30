@@ -1284,6 +1284,36 @@
     "body_required": "评论内容不能为空。",
     "unknown_tool": "未知的 Gitea 工具：{name}"
   },
+  "cnb": {
+    "invalid_base_url": "CNB API 地址不能包含用户名、密码、查询参数或片段。",
+    "token_required": "请填写有效的 CNB 个人访问令牌。",
+    "http_error": "CNB 请求失败：HTTP {status}。{reason}",
+    "network_error": "无法连接 CNB，请检查 API 地址和网络连通。",
+    "invalid_response": "CNB 返回了无效的接口响应。",
+    "invalid_repo": "请提供有效的 CNB 仓库路径（如 org/repo 或 org/group/repo）。",
+    "invalid_number": "请提供有效的 Issue 或 PR 编号。",
+    "invalid_path": "请提供有效的仓库文件路径。",
+    "body_required": "评论内容不能为空。",
+    "unknown_tool": "未知的 CNB 工具：{name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS 知识库服务地址不能包含用户名、密码、查询参数或片段。",
+    "token_required": "请填写有效的 WPS 知识库访问令牌（X-Kwiki-Auth）。",
+    "invalid_kuids": "知识库 KUID 须为逗号分隔的字符串或列表，且只能包含字母、数字、下划线和连字符。",
+    "http_error": "WPS 知识库请求失败：HTTP {status}。{reason}",
+    "api_error": "WPS 知识库接口返回错误（code {code}）：{reason}",
+    "network_error": "无法连接 WPS 知识库，请检查服务地址和网络连通。",
+    "invalid_response": "WPS 知识库返回了无效的接口响应。",
+    "empty_ask_response": "WPS 知识库智能问答返回了空响应。",
+    "invalid_id": "请提供有效的 {field}。",
+    "field_required": "请提供 {field}。",
+    "kuid_or_name_required": "kuid 与 name 至少需要提供一个。",
+    "invalid_filename": "请提供有效的文件名（不能包含路径分隔符）。",
+    "upload_content_required": "请提供 content（UTF-8 文本）或 content_base64（二选一）。",
+    "upload_too_large": "上传文件超过 5 MiB 大小限制。",
+    "invalid_base64": "content_base64 不是有效的 Base64 数据。",
+    "unknown_tool": "未知的 WPS 知识库工具：{name}"
+  },
   "migrate": {
     "not_found": "未找到 {source} 的安装目录，请用 --from 指定。",
     "nothing": "在 {home} 中没有找到可迁移的内容。",
