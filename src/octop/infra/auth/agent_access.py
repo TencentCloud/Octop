@@ -14,6 +14,10 @@ from urllib.parse import unquote
 
 from octop.infra.auth.tokens import AGENT_TOKEN_TTL_SECONDS, PURPOSE_AGENT, sign_token
 
+# Set on the turn only when the speaker is that Octop user (Dashboard, CLI, MCP).
+# ``configurable.user`` is also the agent owner for IM, so the tool must not use it.
+OCTOP_API_USER_KEY = "octop_api_user"
+
 # Credentials, sign-in, and instance setup stay with the person at the keyboard.
 _DENIED_PREFIXES = (
     "/api/auth/",

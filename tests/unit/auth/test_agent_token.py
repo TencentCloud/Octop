@@ -17,7 +17,12 @@ from tests.support.auth import bootstrap_admin
 from octop.api.app import build_app
 from octop.api.deps import resolve_user_from_token
 from octop.infra.agents.octop_api import build_octop_api_tool, is_write_call
-from octop.infra.auth.agent_access import agent_request_allowed, mint_agent_token, routed_path
+from octop.infra.auth.agent_access import (
+    OCTOP_API_USER_KEY,
+    agent_request_allowed,
+    mint_agent_token,
+    routed_path,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 
@@ -123,12 +128,39 @@ async def test_agent_token_dies_with_password_change(srv) -> None:
 async def test_tool_calls_api_as_turn_user(srv) -> None:
     user_id, _ = _admin_token(srv)
     tool = build_octop_api_tool(srv.services.repos)
-    with _turn(user=user_id, agent_id="main"):
+    with _turn(**{OCTOP_API_USER_KEY: user_id, "agent_id": "main"}):
         me = json.loads(await tool.ainvoke({"method": "GET", "path": "/api/auth/me"}))
         blocked = json.loads(await tool.ainvoke({"method": "POST", "path": "/api/auth/login"}))
     assert me["status"] == 200
     assert me["body"]["username"] == "admin"
     assert "not available" in blocked["error"]
+
+
+@pytest.mark.asyncio
+async def test_tool_ignores_agent_owner_identity(srv) -> None:
+    """IM stores the agent owner in ``configurable.user``. That is not an API actor."""
+    user_id, _ = _admin_token(srv)
+    tool = build_octop_api_tool(srv.services.repos)
+    with _turn(user=user_id, agent_id="main"):
+        out = json.loads(await tool.ainvoke({"method": "GET", "path": "/api/auth/me"}))
+    assert "no confirmed Octop user" in out["error"]
+
+
+@pytest.mark.asyncio
+async def test_tool_cannot_escalate_to_another_user(srv) -> None:
+    from tests.support.auth import TEST_PASSWORD
+
+    from octop.infra.users.identity import Role
+
+    admin_id, _ = _admin_token(srv)
+    alice = await srv.user_manager.create(username="alice", password=TEST_PASSWORD, role=Role.USER)
+    tool = build_octop_api_tool(srv.services.repos)
+    with _turn(**{OCTOP_API_USER_KEY: alice.id, "user": admin_id, "agent_id": "main"}):
+        me = json.loads(await tool.ainvoke({"method": "GET", "path": "/api/auth/me"}))
+        users = json.loads(await tool.ainvoke({"method": "GET", "path": "/api/users"}))
+    assert me["status"] == 200
+    assert me["body"]["username"] == "alice"
+    assert users["status"] == 403
 
 
 @pytest.mark.asyncio
@@ -156,7 +188,7 @@ async def test_encoded_login_path_is_refused_by_tool_and_server(srv) -> None:
     user_id, token = _admin_token(srv)
     login = {"username": "admin", "password": TEST_PASSWORD}
     tool = build_octop_api_tool(srv.services.repos)
-    with _turn(user=user_id, agent_id="main"):
+    with _turn(**{OCTOP_API_USER_KEY: user_id, "agent_id": "main"}):
         out = json.loads(
             await tool.ainvoke({"method": "POST", "path": "/api/%61uth/login", "body": login})
         )
@@ -180,7 +212,7 @@ async def test_encoded_login_path_is_refused_by_tool_and_server(srv) -> None:
 async def test_agent_cannot_write_app_config(srv) -> None:
     user_id, token = _admin_token(srv)
     tool = build_octop_api_tool(srv.services.repos)
-    with _turn(user=user_id, agent_id="main"):
+    with _turn(**{OCTOP_API_USER_KEY: user_id, "agent_id": "main"}):
         read = json.loads(await tool.ainvoke({"method": "GET", "path": "/api/admin/app-config"}))
         structured = json.loads(
             await tool.ainvoke(

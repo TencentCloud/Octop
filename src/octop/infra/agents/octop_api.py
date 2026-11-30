@@ -1,7 +1,9 @@
 """``octop_api``: call the Octop HTTP API as the user of the current conversation.
 
-Identity comes from the turn (``configurable.user`` / ``configurable.agent_id``,
-set by Octop, never by the model). Each call mints a short-lived ``agent`` token
+Identity comes from ``configurable.octop_api_user`` and ``configurable.agent_id``.
+Octop sets the user only for a Dashboard, CLI, or MCP turn whose speaker is
+that Octop account. IM turns keep ``configurable.user`` as the agent owner, so
+this tool ignores that field. Each call mints a short-lived ``agent`` token
 for that user (:mod:`octop.infra.auth.agent_access`) and sends the request to the
 running app in-process, so the token never enters the model context and no port
 or TLS setup is involved. Reads run freely; writes go through tool approval.
@@ -19,6 +21,7 @@ from langgraph.config import get_config
 from pydantic import Field
 
 from octop.infra.auth.agent_access import (
+    OCTOP_API_USER_KEY,
     READ_METHODS,
     agent_request_allowed,
     mint_agent_token,
@@ -32,8 +35,9 @@ _MAX_RESPONSE_CHARS = 20_000
 _METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 
 _DESCRIPTION = (
-    "Call the Octop HTTP API as the user you are talking to, with exactly that user's "
-    "permissions. path starts with /api/ and may include a query string, e.g. "
+    "Call the Octop HTTP API as the confirmed user of this Dashboard, CLI, or MCP "
+    "conversation, with exactly that user's permissions. It does not run for IM "
+    "channels. path starts with /api/ and may include a query string, e.g. "
     "GET /api/agents or GET /api/cron/jobs?agent_id=... . "
     "GET /api/openapi.json lists every route (it is large; read it once and keep what you need). "
     "Sign-in, passwords, MFA, setup, TLS, security settings, and the terminal are not available, "
@@ -53,10 +57,10 @@ def bind_loopback_app(app: Any) -> None:
 
 def _turn_identity() -> tuple[int, str]:
     cfg = get_config().get("configurable") or {}
-    user_raw = cfg.get("user")
+    user_raw = cfg.get(OCTOP_API_USER_KEY)
     agent_id = cfg.get("agent_id")
     if user_raw is None or not agent_id:
-        raise PermissionError("no signed-in user for this conversation")
+        raise PermissionError("this conversation has no confirmed Octop user; use the Dashboard")
     return int(user_raw), str(agent_id)
 
 
