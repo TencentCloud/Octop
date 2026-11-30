@@ -73,23 +73,44 @@ def build_probe_chat_model(
         model_data["api_fallback"] = api_fallback
     elif api_mode is not None and api_mode != "responses":
         model_data["api_fallback"] = "none"
-    model = ModelConfig.from_dict(model_data)
-
+    from octop.infra.agents.providers.codex_apply import is_chatgpt_plan_row
     from octop.infra.agents.providers.store import resolve_provider_stream_usage
 
-    provider = ProviderConfig(
-        id=row.name,
-        name=row.name,
-        protocol=protocol,
-        base_url=base_url,
-        api_key=row.api_key or "",
-        headers=headers,
-        stream_usage=resolve_provider_stream_usage(
+    chatgpt_plan = is_chatgpt_plan_row(name=row.name, base_url=base_url, extra=extra)
+    if chatgpt_plan and api_mode is None:
+        model_data["api_mode"] = "responses"
+        model_data["api_fallback"] = "none"
+    model = ModelConfig.from_dict(model_data)
+
+    provider_kwargs: dict[str, Any] = {
+        "id": row.name,
+        "name": row.name,
+        "protocol": protocol,
+        "base_url": base_url,
+        "api_key": row.api_key or "",
+        "headers": headers,
+        "stream_usage": resolve_provider_stream_usage(
             provider_name=row.name,
             extra=extra,
         ),
-    )
-    return build_chat_model(provider, model)
+    }
+    has_chatgpt_plan_field = "chatgpt_plan" in ProviderConfig.__dataclass_fields__
+    if chatgpt_plan and has_chatgpt_plan_field:
+        provider_kwargs["chatgpt_plan"] = True
+    provider = ProviderConfig(**provider_kwargs)
+    chat = build_chat_model(provider, model)
+    if chatgpt_plan and not has_chatgpt_plan_field:
+        # Graceful fallback when running against an octop-harness version that
+        # predates ProviderConfig.chatgpt_plan.
+        for attr, val in (
+            ("store", False),
+            ("streaming", True),
+            ("use_previous_response_id", False),
+            ("output_version", "responses/v1"),
+        ):
+            if hasattr(chat, attr):
+                setattr(chat, attr, val)
+    return chat
 
 
 def make_probe_provider_row(
@@ -373,6 +394,12 @@ async def fetch_openai_compatible_models(
             "ok": False,
             "error": "response is not valid JSON (expected OpenAI-compatible /models)",
         }
+
+    if isinstance(payload, dict) and isinstance(payload.get("models"), list):
+        from octop.infra.agents.providers.codex_oauth import parse_chatgpt_model_catalog
+
+        catalog = parse_chatgpt_model_catalog(payload)
+        return {"ok": True, "models": catalog}
 
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, list):

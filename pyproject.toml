@@ -232,3 +232,6 @@ markers = [
 filterwarnings = [
     "ignore::starlette.exceptions.StarletteDeprecationWarning",
 ]
+
+[tool.uv.sources]
+octop-harness = { path = "../octop-harness", editable = true }
