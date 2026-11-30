@@ -27,7 +27,6 @@ from octop.infra.agents.providers.codex_oauth import (
     USAGE_SETTINGS_URL,
     ChatGPTOAuthError,
     complete_authorization,
-    fetch_chatgpt_models,
     get_valid_access_token,
     has_legacy_token,
     load_credentials,
@@ -643,29 +642,37 @@ async def admin_fetch_provider_models(
             "ok": False,
             "error": "fetch models is only supported for openai-compatible providers",
         }
+    name = (body.name or "").strip() or None
+    base_url = (body.base_url or "").strip() or None
     extra = _extra_dict(body.extra_json)
-    if body.provider_id is not None:
-        stored = server.services.provider_repo.get(body.provider_id)
-        if stored is not None:
-            await _maybe_refresh_codex_row(server, stored)
-    elif is_chatgpt_plan_row(
-        name=(body.name or "").strip() or None,
-        base_url=(body.base_url or "").strip() or None,
-        extra=extra,
-    ):
+    extra_json = body.extra_json
+    stored = (
+        server.services.provider_repo.get(body.provider_id)
+        if body.provider_id is not None
+        else None
+    )
+    if stored is not None:
+        stored_extra = parse_provider_extra(stored)
+        if is_chatgpt_plan_row(name=stored.name, base_url=stored.base_url, extra=stored_extra):
+            # The stored OAuth token may only go where the stored binding points,
+            # whatever the editor draft says. Drafts omit ``auth_mode``.
+            name, base_url = stored.name, stored.base_url
+            extra, extra_json = stored_extra, stored.extra_json
+        await _maybe_refresh_codex_row(server, stored)
+    elif is_chatgpt_plan_row(name=name, base_url=base_url, extra=extra):
         fresh = await asyncio.to_thread(get_valid_access_token, server.services.paths)
         if fresh:
             sync_refreshed_codex_api_key(server.services, server.services.paths, fresh)
     api_key = _resolve_provider_secret(server, typed=body.api_key, provider_id=body.provider_id)
     if not api_key:
         return {"ok": False, "error": "api_key is required"}
-    draft = SimpleNamespace(extra_json=body.extra_json)
+    draft = SimpleNamespace(extra_json=extra_json)
     return await fetch_openai_compatible_models(
-        base_url=(body.base_url or "").strip() or None,
+        base_url=base_url,
         api_key=api_key,
         extra_headers=provider_headers(draft) or None,
         locale=resolve_request_locale(request),
-        provider_name=(body.name or "").strip() or None,
+        provider_name=name,
         extra=extra,
     )
 
@@ -743,13 +750,7 @@ async def _complete_codex_oauth_flow(
             }
             return False, "Unexpected error while completing sign-in.", None
 
-        models: list[dict[str, Any]] | None = None
-        try:
-            models = await asyncio.to_thread(fetch_chatgpt_models, cred["access_token"])
-        except Exception as exc:
-            logger.info("ChatGPT model catalog fetch fell back to defaults: %s", exc)
-
-        pid = apply_codex_credentials(server.services, paths, cred, models=models)
+        pid = apply_codex_credentials(server.services, paths, cred)
         if server.app_runtime is not None:
             await server.app_runtime.agent_registry.on_provider_changed(
                 provider_name=CODEX_PROVIDER_NAME,
@@ -832,7 +833,9 @@ async def codex_oauth_start(
     }
 
 
-@admin_router.post("/codex-oauth/callback", summary="Complete Sign in with ChatGPT via pasted callback URL")
+@admin_router.post(
+    "/codex-oauth/callback", summary="Complete Sign in with ChatGPT via pasted callback URL"
+)
 async def codex_oauth_callback(
     body: CodexOAuthCallbackBody,
     user: Any = Depends(require_permission("providers")),
@@ -858,7 +861,11 @@ async def codex_oauth_pending(
     del server
     flow = get_pending_oauth_registry().get(state_id)
     if flow is None:
-        return {"status": "error", "code": "not_found", "error": "OAuth session not found or expired"}
+        return {
+            "status": "error",
+            "code": "not_found",
+            "error": "OAuth session not found or expired",
+        }
     if flow.user_id != user.id:
         raise OctopError(ErrorCode.FORBIDDEN, "not your oauth session")
     return dict(flow.result)

@@ -14,7 +14,6 @@ import pytest
 
 from octop.infra.agents.providers.codex_apply import (
     CHATGPT_PLAN_AUTH_MODE,
-    CODEX_MODELS,
     CODEX_PROVIDER_NAME,
     apply_codex_credentials,
     is_chatgpt_plan_row,
@@ -384,12 +383,7 @@ def test_apply_codex_credentials_writes_official_openai_base_url(tmp_path: Path)
         refresh_token="rt-live",
         scopes=[PLAN_USAGE_SCOPE],
     )
-    pid = apply_codex_credentials(
-        services,
-        paths,
-        cred,
-        models=[{"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol"}],
-    )
+    pid = apply_codex_credentials(services, paths, cred)
     assert pid == 7
     assert created["name"] == CODEX_PROVIDER_NAME
     assert created["base_url"] == CHATGPT_PLAN_BASE_URL
@@ -398,18 +392,9 @@ def test_apply_codex_credentials_writes_official_openai_base_url(tmp_path: Path)
     assert extra["auth_mode"] == CHATGPT_PLAN_AUTH_MODE
     assert "headers" not in extra
     assert is_chatgpt_plan_row(name="custom", base_url=CHATGPT_PLAN_BASE_URL, extra=extra) is True
-    models = json.loads(str(created["models_json"]))
-    assert models == [
-        {
-            "id": "gpt-6.2-sol",
-            "name": "GPT-6.2 Sol",
-            "enabled": True,
-            "input": ["text"],
-            "api_mode": "responses",
-        }
-    ]
-    assert active == [(CODEX_PROVIDER_NAME, "gpt-6.2-sol")]
-    assert any(m["id"] == "gpt-5.4" for m in CODEX_MODELS)
+    # Binding must not write a (soon stale) model list or pick an active model.
+    assert json.loads(str(created["models_json"])) == []
+    assert active == []
 
 
 @pytest.mark.asyncio

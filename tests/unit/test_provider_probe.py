@@ -84,14 +84,18 @@ async def test_fetch_models_supports_chatgpt_plan_catalog() -> None:
 
         async def get(self, url: str, headers: dict[str, str]) -> Any:
             assert url == "https://api.openai.com/v1/models"
-            assert headers["Authorization"] == "Bearer oauth-token"
+            assert headers == {"Authorization": "Bearer oauth-token"}
             return fake_resp
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=_FakeClient()):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient",
+        return_value=_FakeClient(),
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.openai.com/v1",
             api_key="oauth-token",
             provider_name="openai-codex",
+            extra={"auth_mode": "chatgpt_plan"},
         )
     assert result == {
         "ok": True,

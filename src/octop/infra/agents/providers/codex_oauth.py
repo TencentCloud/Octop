@@ -691,11 +691,3 @@ def parse_chatgpt_model_catalog(payload: Any) -> list[dict[str, Any]]:
         seen.add(slug)
         out.append({"id": slug, "name": str(item.get("display_name") or slug)})
     return out
-
-
-def fetch_chatgpt_models(access_token: str) -> list[dict[str, Any]]:
-    """Return the signed-in account's listable models in server order."""
-    response = _get(MODELS_URL, headers={"Authorization": f"Bearer {access_token}"})
-    if response.status_code >= 400:
-        raise ChatGPTOAuthError("models_failed", status=response.status_code)
-    return parse_chatgpt_model_catalog(_json_or_empty(response))

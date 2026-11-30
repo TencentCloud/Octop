@@ -126,15 +126,9 @@ async def test_admin_codex_oauth_start_and_manual_callback(env: Any) -> None:
         refresh_token="rt-live",
         scopes=[PLAN_USAGE_SCOPE],
     )
-    with (
-        patch(
-            "octop.api.routers.providers.complete_authorization",
-            return_value=fake_cred,
-        ),
-        patch(
-            "octop.api.routers.providers.fetch_chatgpt_models",
-            return_value=[{"id": "gpt-5.4", "name": "GPT-5.4"}],
-        ),
+    with patch(
+        "octop.api.routers.providers.complete_authorization",
+        return_value=fake_cred,
     ):
         cb = await client.post(
             "/api/admin/providers/codex-oauth/callback",

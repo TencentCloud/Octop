@@ -306,29 +306,7 @@ def load_provider_presets() -> list[dict[str, Any]]:
                 "protocol": "openai",
                 "api_key_prefix": "",
                 "auth_method": "codex_oauth",
-                "models": [
-                    {
-                        "id": "gpt-5.4",
-                        "name": "GPT-5.4",
-                        "enabled": True,
-                        "input": ["text"],
-                        "api_mode": "responses",
-                    },
-                    {
-                        "id": "gpt-5.4-mini",
-                        "name": "GPT-5.4 mini",
-                        "enabled": True,
-                        "input": ["text"],
-                        "api_mode": "responses",
-                    },
-                    {
-                        "id": "gpt-5.5",
-                        "name": "GPT-5.5",
-                        "enabled": True,
-                        "input": ["text"],
-                        "api_mode": "responses",
-                    },
-                ],
+                "models": [],  # account-specific; fetched on demand, never bundled
                 "logo_id": "openai",
             },
         )
@@ -373,4 +351,9 @@ def load_provider_presets() -> list[dict[str, Any]]:
             if profile is not None:
                 model["reasoning"] = True
                 model["reasoning_config"] = profile
+    # The host owns OAuth binding; bundled templates cannot claim which models an
+    # account can use.
+    for preset in out:
+        if preset.get("id") == "openai-codex":
+            preset["models"] = []
     return out
