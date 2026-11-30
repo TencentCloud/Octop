@@ -411,24 +411,42 @@ describe("<McpAccess />", () => {
       await screen.findByDisplayValue("omcp_live_plaintext_value"),
     ).toBeInTheDocument();
     expect(screen.getByText(/只显示这一次/)).toBeInTheDocument();
-    for (const [name, marker] of [
-      ["macOS / Linux", "read -rs"],
-      ["Windows", "Read-Host"],
-      ["交给 AI", "Token"],
-      ["手动配置", "<TOKEN>"],
-    ]) {
-      await user.click(screen.getByRole("tab", { name }));
-      const panel = screen.getByRole("tabpanel", { name });
-      const command =
-        within(panel).getByRole<HTMLTextAreaElement>("textbox").value;
-      expect(command).toContain(marker);
-      expect(command).not.toContain("omcp_live_plaintext_value");
-      await user.click(within(panel).getByRole("button", { name: "复制命令" }));
-      expect(copyMock).toHaveBeenLastCalledWith(command);
-    }
-    // The list is refreshed after a successful create.
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   });
+
+  it.each([
+    ["macOS / Linux", "read -rs"],
+    ["Windows", "Read-Host"],
+    ["交给 AI", "Token"],
+    ["手动配置", "<TOKEN>"],
+  ])(
+    "copies the %s setup command without exposing the token",
+    async (name, marker) => {
+      const plaintext = "omcp_live_plaintext_value";
+      api.create.mockResolvedValue({ token: activeToken, plaintext });
+      const user = userEvent.setup();
+      render(<McpAccess />);
+      await user.click(
+        await screen.findByRole("button", { name: /创建 Token/ }),
+      );
+      await user.type(
+        await screen.findByRole("textbox", { name: "名称" }),
+        "CLI",
+      );
+      await user.click(screen.getByRole("button", { name: /^创\s*建$/ }));
+
+      const dialog = within(
+        await screen.findByRole("dialog", { name: "Token 已创建" }),
+      );
+      await user.click(dialog.getByRole("tab", { name }));
+      const panel = within(dialog.getByRole("tabpanel", { name }));
+      const command = panel.getByRole<HTMLTextAreaElement>("textbox").value;
+      expect(command).toContain(marker);
+      expect(command).not.toContain(plaintext);
+      await user.click(panel.getByRole("button", { name: "复制命令" }));
+      expect(copyMock).toHaveBeenLastCalledWith(command);
+    },
+  );
 
   it("signs a read-only client token for the selected space without binding the expert", async () => {
     vi.mocked(memorySharingApi.spaces).mockResolvedValue({
