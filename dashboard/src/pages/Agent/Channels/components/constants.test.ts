@@ -290,3 +290,35 @@ describe("plugin channel catalogue reconciliation", () => {
     }
   });
 });
+
+describe("Telegram group policy", () => {
+  it("exposes group activation and allowed chat ids", () => {
+    const fields = CHANNEL_FIELDS.telegram ?? [];
+    expect(fields.find((f) => f.name === "group_activation")).toMatchObject({
+      type: "select",
+    });
+    expect(fields.find((f) => f.name === "allowed_chat_ids")).toMatchObject({
+      type: "textarea",
+    });
+    expect(
+      fields.find((f) => f.name === "allow_unaddressed_commands"),
+    ).toMatchObject({ type: "switch" });
+  });
+
+  it("keeps negative group ids and rejects junk", () => {
+    expect(
+      normalizeChannelFieldValue(
+        "allowed_chat_ids",
+        "-1001234567890, -1001234567891\n-1001234567890",
+      ),
+    ).toEqual(["-1001234567890", "-1001234567891"]);
+    expect(() =>
+      normalizeChannelFieldValue("allowed_chat_ids", "@mygroup"),
+    ).toThrow();
+    // The gateway rejects id zero; do not let it reach the config.
+    expect(() => normalizeChannelFieldValue("allowed_chat_ids", "0")).toThrow();
+    expect(() =>
+      normalizeChannelFieldValue("allowed_chat_ids", "-0"),
+    ).toThrow();
+  });
+});

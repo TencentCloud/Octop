@@ -202,6 +202,13 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
               },
             }
           : {}),
+        // Match the gateway defaults so unset keys are not shown as off/blank.
+        ...(kind === "telegram"
+          ? {
+              allow_unaddressed_commands: true,
+              group_activation: "always",
+            }
+          : {}),
       };
       setSecretsSet([]);
       setDrawerInitialValues(defaults);
@@ -247,10 +254,17 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
         }
         setSecretsSet([...kept]);
         const formCfg: Record<string, unknown> = {};
+        const switchFields = new Set(
+          (CHANNEL_FIELDS[row.kind as ChannelKey] ?? [])
+            .filter((field) => field.type === "switch")
+            .map((field) => field.name),
+        );
         for (const [k, v] of Object.entries(cfg)) {
           if (v === undefined || v === null) continue;
           if (kept.has(k) || passwordNames.has(k) || k === "client_secret")
             continue;
+          // ``enabled`` belongs to the row, not the channel config.
+          if (k === "enabled") continue;
           if (row.kind === "qq" && k === "show_progress") continue;
           if (
             CHANNEL_DISPLAY_CONFIG_KEYS.includes(
@@ -277,12 +291,21 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
           ) {
             formCfg[k] = v;
           } else if (typeof v === "string") formCfg[k] = v;
-          else if (typeof v === "number" || typeof v === "boolean")
-            formCfg[k] = String(v);
+          else if (typeof v === "boolean")
+            formCfg[k] = switchFields.has(k) ? v : String(v);
+          else if (typeof v === "number") formCfg[k] = String(v);
           else formCfg[k] = JSON.stringify(v);
         }
         if (row.kind === "qq" && !formCfg.group_context) {
           formCfg.group_context = { ...DEFAULT_QQ_GROUP_CONTEXT_CONFIG };
+        }
+        if (row.kind === "telegram") {
+          if (formCfg.allow_unaddressed_commands === undefined) {
+            formCfg.allow_unaddressed_commands = true;
+          }
+          if (formCfg.group_activation === undefined) {
+            formCfg.group_activation = "always";
+          }
         }
         const next: ChannelFormValues = {
           kind: row.kind as ChannelKey,

@@ -42,6 +42,19 @@ import {
 import type { ChannelRow } from "../useChannels";
 import styles from "../index.module.less";
 import { channelApi } from "../../../../api/modules/channel";
+const DRAFT_SECRET_PATTERN = /(token|secret|password|api_key|apikey)/i;
+
+/** Drafts outlive a closed drawer: never park credentials in them. */
+function withoutSecrets(
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (DRAFT_SECRET_PATTERN.test(key)) continue;
+    out[key] = value;
+  }
+  return out;
+}
 import {
   clearFormDraft,
   loadFormDraft,
@@ -1338,6 +1351,7 @@ export function ChannelDrawer({
       for (const [k, v] of Object.entries(rest)) {
         if (
           k === "name" ||
+          k === "enabled" ||
           k === "c2c_streaming" ||
           v === undefined ||
           v === null ||
@@ -1967,7 +1981,7 @@ export function ChannelDrawer({
             if (!restoringDraftRef.current && draftScope) {
               saveFormDraft(
                 draftScope,
-                all as unknown as Record<string, unknown>,
+                withoutSecrets(all as unknown as Record<string, unknown>),
               );
             }
           }}

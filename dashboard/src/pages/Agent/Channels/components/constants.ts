@@ -740,16 +740,11 @@ export function normalizeChannelFieldValue(
       ? value
       : String(value ?? "")
           .trim()
-          .split(/[,\s]+/)
+          .split(/[,，\s]+/)
           .filter(Boolean);
-    if (
-      entries.some(
-        (entry) =>
-          !(fieldName === "allowed_chat_ids" ? /^-?\d+$/ : /^\d+$/).test(
-            String(entry),
-          ),
-      )
-    ) {
+    // Telegram chat ids are nonzero and may be negative (-100…).
+    const pattern = fieldName === "allowed_chat_ids" ? /^-?[1-9]\d*$/ : /^\d+$/;
+    if (entries.some((entry) => !pattern.test(String(entry)))) {
       throw new Error("Invalid channel ID");
     }
     return [...new Set(entries.map(String))];

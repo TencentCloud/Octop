@@ -574,6 +574,59 @@ describe("<ChannelsPanel /> create-flow default", () => {
     });
   });
 
+  it("round-trips Telegram group policy and clears a modelled field", async () => {
+    const row = { id: "t1", kind: "telegram", name: "telegram", enabled: true };
+    api.mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") return row;
+      if (url.endsWith("/t1"))
+        return {
+          ...row,
+          config: {
+            bot_token: "123456:ABC",
+            group_activation: "mention",
+            allowed_chat_ids: ["-1001234567890"],
+            allow_unaddressed_commands: false,
+            http_proxy: "http://proxy.example:1",
+          },
+        };
+      return [row];
+    });
+    render(<ChannelsPanel agentId="ag1" />);
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: /channels\.showMoreChannels/,
+      }),
+    );
+    await userEvent.click(
+      (await screen.findAllByText("channels.label_telegram"))[0],
+    );
+    expect(
+      await screen.findByLabelText("channels.telegram_group_activation"),
+    ).toBeInTheDocument();
+    expect(
+      screen
+        .getByLabelText("channels.telegram_allow_unaddressed_commands")
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(
+      screen.getByLabelText("channels.telegram_allowed_chat_ids"),
+    ).toHaveValue(
+      "-1001234567890",
+    );
+    await userEvent.clear(screen.getByLabelText("HTTP Proxy"));
+    await userEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() => {
+      const patch = api.mock.calls.find(([, init]) => init?.method === "PATCH");
+      expect(patch).toBeDefined();
+      const config = JSON.parse(String(patch![1]!.body)).config;
+      expect(config).toMatchObject({
+        group_activation: "mention",
+        allowed_chat_ids: ["-1001234567890"],
+        allow_unaddressed_commands: false,
+      });
+      expect(config).not.toHaveProperty("http_proxy");
+    });
+  });
   it("still honors a deliberate opt-out: unchecking fires the alignment PATCH", async () => {
     await openTelegramCreateDrawer();
 
