@@ -588,8 +588,7 @@ class Gateway:
                 raise ValueError(f"session is {session.channel_type!r} but has no channel_id bound")
             return session.channel_id
         channel_id = session.channel_id
-        manager = self._require_channel_manager()
-        if channel_id and manager.get_channel(channel_id) is not None:
+        if channel_id and self.get_channel(channel_id) is not None:
             return channel_id
         locale = resolve_user_locale(
             user_repo=self._repos.user_repo,

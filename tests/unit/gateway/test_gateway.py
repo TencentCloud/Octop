@@ -249,7 +249,6 @@ async def test_saving_any_channel_rebinds_dm_sessions_only(tmp_path: Path) -> No
     assert sessions.get(feishu_dm).channel_metadata["context_token"] == "keep-me"
     assert sessions.get(feishu_group).channel_id == "platform-group-channel"
     assert sessions.get(qq_dm).channel_id == "stale-qq"
-    gw._channel_manager.get_channel.return_value = None
     with pytest.raises(ValueError, match="已解绑"):
         gw._channel_id_for_session(sessions.get(feishu_dm))
 
