@@ -79,6 +79,9 @@ def test_resolve_expert_icon_url_uses_scene_for_skillhub() -> None:
         )
         == "/experts/avatars/scene-healthcare.svg"
     )
+    assert resolve_expert_icon_url("engineering", "/experts/avatars/scene-tech.svg") == (
+        "/experts/avatars/engineering.svg"
+    )
     assert resolve_expert_icon_url("stock-assistant", None) == (
         "/experts/avatars/stock-assistant.svg"
     )
@@ -93,6 +96,7 @@ def test_bundled_avatar_ids_discovered_from_public_dir() -> None:
         _BUNDLED_AVATAR_IDS,
         bundled_avatars_dir,
         discover_bundled_avatar_ids,
+        featured_expert_template_ids,
     )
 
     avatars = bundled_avatars_dir()
@@ -101,8 +105,10 @@ def test_bundled_avatar_ids_discovered_from_public_dir() -> None:
     assert "stock-assistant" in discovered
     assert "scene-healthcare" in discovered
     assert discovered == _BUNDLED_AVATAR_IDS
-    # Empty / missing dir falls back without crashing.
-    assert "scene-default" in discover_bundled_avatar_ids(avatars / "missing")
+    assert featured_expert_template_ids() <= discovered
+    packaged = discover_bundled_avatar_ids(avatars / "missing")
+    assert featured_expert_template_ids() <= packaged
+    assert "scene-default" in packaged
 
 
 def test_skillhub_market_manifest_gets_scene_icon_url(tmp_path: Path) -> None:

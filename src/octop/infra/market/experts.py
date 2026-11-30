@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from octop.infra.agents.experts.portraits import featured_expert_portrait_url
 from octop.infra.market.normalize import order_slugs, pick_localized, valid_id
 from octop.infra.market.source import cached
 
@@ -35,7 +36,7 @@ def list_market_experts(
     scene_key = scene.strip().lower()
     needle = query.strip().lower()
     filtered = [
-        item
+        _with_featured_portrait(item)
         for item in items
         if (not scene_key or str(item.get("scene") or "") == scene_key)
         and (not needle or needle in _haystack(item))
@@ -48,8 +49,13 @@ def get_market_expert(slug: str) -> dict[str, Any] | None:
         return None
     for item in cached("experts"):
         if item.get("slug") == slug:
-            return item
+            return _with_featured_portrait(item)
     return None
+
+
+def _with_featured_portrait(item: dict[str, Any]) -> dict[str, Any]:
+    portrait = featured_expert_portrait_url(str(item.get("slug") or item.get("id") or ""))
+    return {**item, "icon_url": portrait} if portrait else item
 
 
 def _haystack(item: dict[str, Any]) -> str:

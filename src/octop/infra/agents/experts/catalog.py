@@ -20,6 +20,11 @@ from typing import Any, cast
 
 from octop_harness.backends.workspace import BackendWorkspace
 
+from octop.infra.agents.experts.portraits import (
+    FEATURED_EXPERT_TEMPLATE_IDS,
+    builtin_expert_avatar_url,
+    featured_expert_portrait_url,
+)
 from octop.infra.agents.manager import AgentCreateSpec
 from octop.infra.agents.workspace.dir import DEFAULT_SYSTEM_FILES_PATH
 from octop.infra.errors import ErrorCode, OctopError
@@ -53,30 +58,10 @@ def _manifest_read_paths(workspace: Any) -> tuple[str, ...]:
     return tuple(paths)
 
 
-# Bundled illustrated portraits live in the dashboard public assets tree.
-_BUILTIN_AVATAR_URL_TEMPLATE = "/experts/avatars/{expert_id}.svg"
-
 # Fallback when the dashboard avatars directory is not on disk (packaged installs).
-_FALLBACK_BUNDLED_AVATAR_IDS = frozenset(
+_FALLBACK_BUNDLED_AVATAR_IDS = FEATURED_EXPERT_TEMPLATE_IDS | frozenset(
     {
-        "ai-coding-coach",
-        "ai-safety-guardian",
-        "business-operations",
-        "clinical-learning-subscription",
-        "cvm-ai-doctor",
-        "cvm-cluster-doctor",
         "default",
-        "general-assistant",
-        "karpathy-knowledge-base",
-        "meituan-living-assistant",
-        "multi-agent-orchestrator",
-        "news-trend",
-        "office-automation",
-        "parenting-companion",
-        "stock-assistant",
-        "superpowers-methodology",
-        "tencentcloud-api",
-        "wechat-ops",
         "scene-content-creation",
         "scene-data",
         "scene-default",
@@ -460,11 +445,6 @@ def read_text_file_contents(expert_dir: Path, paths: list[str]) -> list[dict[str
     return out
 
 
-def builtin_expert_avatar_url(expert_id: str) -> str:
-    """Public dashboard URL for a bundled expert portrait."""
-    return _BUILTIN_AVATAR_URL_TEMPLATE.format(expert_id=expert_id)
-
-
 def scene_expert_avatar_url(scene: str | None) -> str | None:
     """Portrait URL for a SkillHub scene, or None when no bundled art exists."""
     key = f"scene-{(scene or '').strip().lower()}"
@@ -494,6 +474,9 @@ def resolve_expert_icon_url(
     SkillHub market templates reuse scene portraits; unknown ids do **not** get
     a fabricated ``/experts/avatars/<id>.svg`` path (that 404s in the UI).
     """
+    featured = featured_expert_portrait_url(expert_id)
+    if featured:
+        return featured
     text = str(manifest_icon_url or "").strip()
     if text:
         avatar_id = _avatar_id_from_url(text)
@@ -899,37 +882,6 @@ class ExpertCatalog:
 def default_library_root() -> Path:
     """Return the in-package library directory."""
     return Path(__file__).parent / "library"
-
-
-# Templates listed in the built-in library before the expert market replaced
-# that tab (22 cards; the blank ``default`` seed was never shown). Matching is
-# by id, not by whatever still happens to live under ``library/``.
-FEATURED_EXPERT_TEMPLATE_IDS = frozenset(
-    {
-        "ai-coding-coach",
-        "ai-safety-guardian",
-        "business-operations",
-        "clinical-learning-subscription",
-        "cowork-plugin-management",
-        "cvm-ai-doctor",
-        "cvm-cluster-doctor",
-        "design",
-        "engineering",
-        "general-assistant",
-        "karpathy-knowledge-base",
-        "meituan-living-assistant",
-        "multi-agent-orchestrator",
-        "news-trend",
-        "office-automation",
-        "ops-engineer",
-        "parenting-companion",
-        "productivity",
-        "stock-assistant",
-        "superpowers-methodology",
-        "tencentcloud-api",
-        "wechat-ops",
-    }
-)
 
 
 def featured_expert_template_ids() -> frozenset[str]:

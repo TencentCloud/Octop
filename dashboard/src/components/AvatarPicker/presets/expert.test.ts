@@ -5,15 +5,24 @@ import { EXPERT_AVATAR_PRESETS, canonicalExpertPresetId } from "./expert";
 const visible = new Set(EXPERT_AVATAR_PRESETS.map((preset) => preset.id));
 
 describe("expert avatar presets", () => {
+  it("keeps distinct portraits selected when reopening the picker", () => {
+    for (const id of [
+      "ai-coding-coach",
+      "news-trend",
+      "stock-assistant",
+      "scene-design",
+      "portrait-tutor",
+    ]) {
+      expect(visible.has(id)).toBe(true);
+      expect(canonicalExpertPresetId(id)).toBe(id);
+    }
+  });
+
   it("collapses portraits that reuse another tile", () => {
     const aliases: Record<string, string> = {
-      "scene-design": "general-assistant",
-      "ai-coding-coach": "scene-tech",
       "scene-finance": "scene-office",
-      "stock-assistant": "scene-office",
       "scene-legal": "scene-education",
       "scene-content-creation": "scene-marketing",
-      "news-trend": "scene-marketing",
       "scene-media": "scene-marketing",
     };
     for (const [id, canonical] of Object.entries(aliases)) {
