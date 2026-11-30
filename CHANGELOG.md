@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 修复
+- 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
+
 ## [1.0.3b8] - 2026-11-27
 
 ### 新增
