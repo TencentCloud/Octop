@@ -12,16 +12,20 @@ import pytest
 from octop.config import OctopConfig
 from octop.infra.connectors import builder, probe
 from octop.infra.connectors.builder import (
-    EASTMONEY_MXDS_MCP_URL,
+    EASTMONEY_FINSKILLSHUB_BASE_URL,
     KDOCS_MCP_URL,
     KDOCS_SKILL_VERSION,
     _redact_mcp_configs_for_log,
     build_http_mcp_spec,
     build_mcp_server_configs_for_user,
+    normalize_eastmoney_mxds_api_key,
     validate_create_credentials,
 )
 from octop.infra.connectors.catalog import ConnectorCatalogEntry, LocalizedText, get_catalog_entry
+from octop.infra.connectors.crypto import encrypt_credentials
+from octop.infra.connectors.gateway.adapters import eastmoney_mxds
 from octop.infra.connectors.gateway.langchain import build_gateway_langchain_tools
+from octop.infra.connectors.gateway.protocol import handle_mcp_request
 from octop.infra.connectors.service import ConnectorService
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
@@ -215,18 +219,26 @@ def test_eastmoney_mxds_catalog_credentials_and_spec() -> None:
     entry = get_catalog_entry("eastmoney-mxds")
     assert entry is not None
     assert entry.category == "professional"
-    assert entry.mcp_mode == "remote"
+    assert entry.mcp_mode == "gateway"
     assert entry.auth_kind == "api_key"
-    assert entry.remote_transport == "streamable_http"
+    assert "finskillshub" in entry.doc_url
+    assert entry.quick_auth_url and "finskillshub" in entry.quick_auth_url
 
-    payload = validate_create_credentials("eastmoney-mxds", {"api_key": "  em-secret-key  "})
-    assert payload == {"api_key": "em-secret-key"}
-    assert "internal_token" not in payload
+    assert normalize_eastmoney_mxds_api_key("  mkt_abc123  ") == "mkt_abc123"
+    assert normalize_eastmoney_mxds_api_key('MX_APIKEY="mkt_abc123"') == "mkt_abc123"
+    assert normalize_eastmoney_mxds_api_key('export EM_API_KEY="mkt_abc123"') == "mkt_abc123"
+    assert normalize_eastmoney_mxds_api_key("apikey: mkt_abc123") == "mkt_abc123"
+    assert normalize_eastmoney_mxds_api_key("Bearer mkt_abc123") == "mkt_abc123"
 
-    with pytest.raises(ValueError, match="api_key is required"):
-        validate_create_credentials("eastmoney-mxds", {"api_key": "  "})
-    with pytest.raises(ValueError, match="control characters"):
-        validate_create_credentials("eastmoney-mxds", {"api_key": "bad\nkey"})
+    payload = validate_create_credentials(
+        "eastmoney-mxds", {"api_key": '  MX_APIKEY="mkt_secret"  '}
+    )
+    assert payload["api_key"] == "mkt_secret"
+    assert payload["internal_token"]
+
+    for bad in ("  ", "Bearer   ", "bad\nkey", "has space"):
+        with pytest.raises(ValueError, match="MX_APIKEY"):
+            validate_create_credentials("eastmoney-mxds", {"api_key": bad})
 
     spec = build_http_mcp_spec(
         entry=entry,
@@ -234,49 +246,405 @@ def test_eastmoney_mxds_catalog_credentials_and_spec() -> None:
         creds=payload,
         config=OctopConfig(),
     )
-    assert spec == {
-        "transport": "http",
-        "url": EASTMONEY_MXDS_MCP_URL,
-        "headers": {
-            "Accept": "application/json, text/event-stream",
-            "em_api_key": "em-secret-key",
-        },
-    }
+    assert spec["transport"] == "http"
+    assert (
+        f"/api/internal/mcp/eastmoney-mxds/inst1?token={payload['internal_token']}" in spec["url"]
+    )
+
+
+class _FakeEastmoneyResponse:
+    def __init__(self, status_code: int, body: Any) -> None:
+        self.status_code = status_code
+        self._body = body
+        self.is_redirect = 300 <= status_code < 400
+        self.text = body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)
+
+    def json(self) -> Any:
+        if isinstance(self._body, str):
+            raise ValueError("not json")
+        return self._body
 
 
 @pytest.mark.asyncio
-async def test_eastmoney_mxds_probe_dispatches_to_streamable(
+async def test_eastmoney_mxds_probe_success_and_error_mapping(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    seen: dict[str, object] = {}
+    calls: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
+    mode = {"case": "ok"}
 
-    async def _fake(url: str, headers: dict[str, str], *, kind: str) -> dict[str, object]:
-        seen.update(url=url, headers=headers, kind=kind)
-        return {
-            "ok": True,
-            "tool_count": 1,
-            "tools": [{"name": "mx_ashare_finance_data", "description": ""}],
-        }
+    class FakeClient:
+        def __init__(self, **kwargs: Any) -> None:
+            del kwargs
 
-    monkeypatch.setattr("octop.infra.connectors.probe.probe_streamable_http_mcp", _fake)
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def post(
+            self,
+            url: str,
+            *,
+            headers: dict[str, Any],
+            json: dict[str, Any],
+        ) -> _FakeEastmoneyResponse:
+            calls.append((url, headers, json))
+            if mode["case"] == "bad_key":
+                return _FakeEastmoneyResponse(
+                    200,
+                    {
+                        "success": False,
+                        "status": 114,
+                        "code": 114,
+                        "message": "API密钥不存在或已失效",
+                        "data": None,
+                    },
+                )
+            if mode["case"] == "quota":
+                return _FakeEastmoneyResponse(
+                    200,
+                    {"status": 113, "code": 113, "message": "今日调用次数已达上限"},
+                )
+            return _FakeEastmoneyResponse(
+                200,
+                {
+                    "status": 0,
+                    "code": 0,
+                    "message": "OK",
+                    "data": {"securityCount": 1},
+                },
+            )
+
+    monkeypatch.setattr(eastmoney_mxds.httpx, "Client", FakeClient)
     entry = get_catalog_entry("eastmoney-mxds")
     assert entry is not None
 
-    out = await probe.probe_connector(
+    ok_out = await probe.probe_connector(
         entry,
-        {"api_key": "em-key"},
+        {"api_key": 'MX_APIKEY="mkt_valid"'},
         instance_id="probe",
         config=OctopConfig(),
     )
-    assert out["ok"] is True
-    assert seen == {
-        "url": EASTMONEY_MXDS_MCP_URL,
-        "headers": {
-            "Accept": "application/json, text/event-stream",
-            "em_api_key": "em-key",
+    assert ok_out["ok"] is True
+    assert ok_out["tool_count"] == 5
+    assert [t["name"] for t in ok_out["tools"]] == [
+        "query_financial_data",
+        "search_financial_news",
+        "screen_stocks",
+        "get_watchlist",
+        "manage_watchlist",
+    ]
+    assert calls[0][0] == f"{EASTMONEY_FINSKILLSHUB_BASE_URL}/api/claw/self-select/get"
+    assert calls[0][1]["apikey"] == "mkt_valid"
+    assert calls[0][2] == {}
+
+    mode["case"] = "bad_key"
+    bad_zh = await probe.probe_connector(
+        entry,
+        {"api_key": "mkt_wrong", "_locale": "zh"},
+        instance_id="probe",
+        config=OctopConfig(),
+    )
+    assert bad_zh["ok"] is False
+    assert "无效或已失效" in bad_zh["error"]
+    assert "API密钥不存在或已失效" in bad_zh["error"]
+
+    bad_en = await probe.probe_connector(
+        entry,
+        {"api_key": "mkt_wrong", "_locale": "en"},
+        instance_id="probe",
+        config=OctopConfig(),
+    )
+    assert bad_en["ok"] is False
+    assert "invalid or expired" in bad_en["error"]
+
+    mode["case"] = "quota"
+    quota_res = await probe.probe_connector(
+        entry,
+        {"api_key": "mkt_secret_quota", "_locale": "zh"},
+        instance_id="probe",
+        config=OctopConfig(),
+    )
+    assert quota_res["ok"] is False
+    assert "上限" in quota_res["error"]
+    assert "mkt_secret_quota" not in quota_res["error"]
+
+
+def test_eastmoney_mxds_gateway_tools_format_and_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs: Any) -> None:
+            del kwargs
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def post(
+            self,
+            url: str,
+            *,
+            headers: dict[str, Any],
+            json: dict[str, Any],
+        ) -> _FakeEastmoneyResponse:
+            assert headers["apikey"] == "mkt_live"
+            calls.append((url, json))
+            if url.endswith("/api/claw/query"):
+                points = [f"d{i}" for i in range(130)]
+                prices = [str(10 + i) for i in range(130)]
+                return _FakeEastmoneyResponse(
+                    200,
+                    {
+                        "success": True,
+                        "status": 0,
+                        "code": 0,
+                        "data": {
+                            "status": 0,
+                            "code": 0,
+                            "data": {
+                                "protocolType": "SEARCH_DATA",
+                                "searchDataResultDTO": {
+                                    "questionId": "q-1",
+                                    "dataTableDTOList": [
+                                        {
+                                            "code": "300059.SZ",
+                                            "entityName": "东方财富(300059.SZ)",
+                                            "title": "东方财富最新价",
+                                            "dataType": "行情数据",
+                                            "table": {
+                                                "headName": points,
+                                                "325898": prices,
+                                            },
+                                            "nameMap": {
+                                                "headNameSub": "日期",
+                                                "325898": "收盘价",
+                                            },
+                                            "indicatorOrder": ["325898"],
+                                        }
+                                    ],
+                                    "entityTagDTOList": [{"secuCode": "300059"}],
+                                },
+                                "tableTruncated": False,
+                            },
+                        },
+                    },
+                )
+            if url.endswith("/api/claw/news-search"):
+                items = [
+                    {
+                        "code": f"AP{i}",
+                        "title": f"研报 {i}",
+                        "date": "2026-11-30",
+                        "informationType": "REPORT",
+                        "insName": "华创证券",
+                        "content": "A" * 500,
+                        "jumpUrl": f"https://ai.eastmoney.com/{i}",
+                    }
+                    for i in range(5)
+                ]
+                return _FakeEastmoneyResponse(
+                    200,
+                    {
+                        "status": 0,
+                        "code": 0,
+                        "data": {
+                            "status": 0,
+                            "code": 0,
+                            "data": {"llmSearchResponse": {"data": items}},
+                        },
+                    },
+                )
+            if url.endswith("/api/claw/stock-screen"):
+                return _FakeEastmoneyResponse(
+                    200,
+                    {
+                        "status": 0,
+                        "code": 0,
+                        "data": {
+                            "status": 0,
+                            "code": 0,
+                            "data": {
+                                "selectType": "A_STOCK",
+                                "securityCount": 1,
+                                "partialResults": "|1|300059|东方财富|",
+                                "allResults": {
+                                    "result": {
+                                        "total": 1,
+                                        "columns": [
+                                            {"key": "SECURITY_CODE", "title": "代码", "unit": ""}
+                                        ],
+                                        "dataList": [
+                                            {
+                                                "SECURITY_CODE": "300059",
+                                                "SECURITY_SHORT_NAME": "东方财富",
+                                            }
+                                        ],
+                                    }
+                                },
+                            },
+                        },
+                    },
+                )
+            if url.endswith("/api/claw/self-select/get"):
+                rows = [{"SECURITY_CODE": f"60000{i}"} for i in range(4)]
+                return _FakeEastmoneyResponse(
+                    200,
+                    {
+                        "status": 0,
+                        "code": 0,
+                        "data": {
+                            "securityCount": 4,
+                            "allResults": {
+                                "result": {
+                                    "total": 4,
+                                    "columns": [{"key": "SECURITY_CODE", "title": "代码"}],
+                                    "dataList": rows,
+                                }
+                            },
+                        },
+                    },
+                )
+            if url.endswith("/api/claw/self-select/manage"):
+                return _FakeEastmoneyResponse(
+                    200,
+                    {
+                        "status": 0,
+                        "code": 0,
+                        "message": "OK",
+                        "data": {"action": "add", "secCode": "600519"},
+                    },
+                )
+            raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(eastmoney_mxds.httpx, "Client", FakeClient)
+    creds = {"api_key": "mkt_live", "_locale": "zh"}
+
+    q_out = json.loads(
+        eastmoney_mxds.call_tool(creds, "query_financial_data", {"query": "东方财富最新价"})
+    )
+    assert q_out["questionId"] == "q-1"
+    table = q_out["tables"][0]
+    assert table["truncated"] is True
+    assert len(table["columns"]["日期"]) == 120
+    assert len(table["columns"]["收盘价"]) == 120
+    assert calls[-1] == (
+        f"{EASTMONEY_FINSKILLSHUB_BASE_URL}/api/claw/query",
+        {"toolQuery": "东方财富最新价"},
+    )
+
+    n_out = json.loads(
+        eastmoney_mxds.call_tool(
+            creds,
+            "search_financial_news",
+            {"query": "茅台研报", "limit": 2, "max_content_chars": 200},
+        )
+    )
+    assert n_out["total_returned"] == 5
+    assert n_out["truncated"] is True
+    assert len(n_out["items"]) == 2
+    assert n_out["items"][0]["content_truncated"] is True
+    assert len(n_out["items"][0]["content"]) == 200
+
+    s_out = json.loads(
+        eastmoney_mxds.call_tool(
+            creds,
+            "screen_stocks",
+            {"keyword": "创业板", "page_no": 2, "page_size": 5},
+        )
+    )
+    assert s_out["total"] == 1
+    assert s_out["dataList"][0]["SECURITY_CODE"] == "300059"
+    assert calls[-1] == (
+        f"{EASTMONEY_FINSKILLSHUB_BASE_URL}/api/claw/stock-screen",
+        {"keyword": "创业板", "pageNo": 2, "pageSize": 5},
+    )
+
+    w_out = json.loads(eastmoney_mxds.call_tool(creds, "get_watchlist", {"limit": 2}))
+    assert w_out["total"] == 4
+    assert len(w_out["dataList"]) == 2
+    assert w_out["rows_truncated"] is True
+
+    mcp_res = handle_mcp_request(
+        kind="eastmoney-mxds",
+        creds=creds,
+        body={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "manage_watchlist",
+                "arguments": {"query": "把贵州茅台添加到我的自选股列表"},
+            },
         },
-        "kind": "eastmoney-mxds",
-    }
+    )
+    assert mcp_res["result"]["isError"] is False
+    m_out = json.loads(mcp_res["result"]["content"][0]["text"])
+    assert m_out["data"]["secCode"] == "600519"
+
+    with pytest.raises(ValueError, match="未知"):
+        eastmoney_mxds.call_tool(creds, "missing_tool", {})
+    with pytest.raises(ValueError, match="query"):
+        eastmoney_mxds.call_tool(creds, "query_financial_data", {"query": "  "})
+
+
+@pytest.mark.asyncio
+async def test_connector_service_backfills_internal_token_for_legacy_eastmoney(
+    tmp_path: Any,
+) -> None:
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    with pool.transaction() as conn:
+        conn.execute(
+            "INSERT INTO users(id, username, password_hash, role, created_at) "
+            "VALUES (1, 'u', 'h', 'admin', 0)"
+        )
+    repo = ConnectorRepo(pool)
+    secret_repo = SecretRepo(pool)
+    svc = ConnectorService(
+        repo=repo,
+        secret_repo=secret_repo,
+        settings_repo=SettingsRepo(pool),
+        config=OctopConfig(),
+    )
+    repo.create(
+        instance_id="legacy-em",
+        user_id=1,
+        kind="eastmoney-mxds",
+        display_name="东方财富妙想",
+        mcp_server_name="eastmoney-mxds__legacy-em",
+    )
+    repo.upsert_credentials(
+        instance_id="legacy-em",
+        blob=encrypt_credentials(
+            secret_repo, {"api_key": "mkt_legacy", "instance_id": "legacy-em"}
+        ),
+        expires_at=None,
+    )
+
+    refreshed = await svc.ensure_fresh_credentials("legacy-em", "eastmoney-mxds")
+    assert refreshed["api_key"] == "mkt_legacy"
+    assert refreshed["internal_token"]
+    persisted = svc.decrypt("legacy-em")
+    assert persisted["internal_token"] == refreshed["internal_token"]
+
+    entry = get_catalog_entry("eastmoney-mxds")
+    assert entry is not None
+    tools = build_gateway_langchain_tools(
+        entry=entry,
+        instance_id="legacy-em",
+        mcp_server_name="eastmoney-mxds__legacy-em",
+        creds=refreshed,
+        display_name="东方财富妙想",
+    )
+    assert len(tools) == 5
+    assert all(tool.description.startswith("[东方财富妙想] ") for tool in tools)
+    pool.close()
 
 
 def test_redact_mcp_configs_for_log_covers_custom_secret_headers() -> None:
@@ -297,6 +665,7 @@ def test_redact_mcp_configs_for_log_covers_custom_secret_headers() -> None:
                 "headers": {
                     "Accept": "application/json",
                     "User-Agent": "octop-connector/0.1",
+                    "apikey": "secret-apikey",
                     "WyHeader": "mcp_token=secret-wy",
                     "X-Tencent-Meeting-Token": "secret-meet",
                     "x-api-key": "secret-ynote",
@@ -315,7 +684,14 @@ def test_redact_mcp_configs_for_log_covers_custom_secret_headers() -> None:
     mixed_headers = redacted["mixed__1"]["headers"]
     assert mixed_headers["Accept"] == "application/json"
     assert mixed_headers["User-Agent"] == "octop-connector/0.1"
-    for key in ("WyHeader", "X-Tencent-Meeting-Token", "x-api-key", "em_api_key", "X-Kwiki-Auth"):
+    for key in (
+        "apikey",
+        "WyHeader",
+        "X-Tencent-Meeting-Token",
+        "x-api-key",
+        "em_api_key",
+        "X-Kwiki-Auth",
+    ):
         assert mixed_headers[key] == "***"
 
 

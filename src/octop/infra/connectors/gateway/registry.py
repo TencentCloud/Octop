@@ -10,6 +10,7 @@ from octop.infra.connectors.gateway.adapters import (
     cnb,
     ctrip_wendao,
     dingtalk_cli,
+    eastmoney_mxds,
     feishu_cli,
     fliggy,
     gitea,
@@ -56,6 +57,7 @@ _ADAPTERS: dict[str, GatewayAdapter] = {
     "ragflow": ragflow,
     "gitea": gitea,
     "cnb": cnb,
+    "eastmoney-mxds": eastmoney_mxds,
     "wps-knowledgebase": wps_knowledgebase,
 }
 

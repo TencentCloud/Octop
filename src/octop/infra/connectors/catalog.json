@@ -952,24 +952,23 @@
       "kind": "eastmoney-mxds",
       "name": { "en": "Eastmoney Miaoxiang", "zh": "东方财富妙想" },
       "description": {
-        "en": "Official MCP: query A-share/HK/US stocks, funds, bonds, macro indicators, stock screening, news, and announcements",
-        "zh": "官方 MCP：查询 A 股/港美股、基金、债券、宏观指标、条件选股、研报新闻与公告披露"
+        "en": "Eastmoney Miaoxiang Skills: query A-share/HK/US stocks, funds, bonds, financials, stock screening, research/news/announcements, and watchlist",
+        "zh": "官方妙想 Skills：查询 A 股/港美股、基金、债券行情与财务数据，条件选股，研报新闻公告检索与自选股管理"
       },
       "auth_kind": "api_key",
-      "doc_url": "https://mxapi.eastmoney.com/mxds/doc/mcp-install.md",
+      "doc_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
       "icon": "eastmoney-mxds",
       "color": "#0049fd",
       "phase": "available",
-      "mcp_mode": "remote",
+      "mcp_mode": "gateway",
       "category": "professional",
       "quick_auth_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
-      "guide_url": "https://mxapi.eastmoney.com/mxds/doc/mcp-install.md",
+      "guide_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
       "manual_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
       "auth_hint": {
-        "en": "Sign in to the Eastmoney Miaoxiang Skills platform to obtain your EM_API_KEY and paste it below (Miaoxiang v2 OAuth is restricted to pre-registered partner clients; third-party clients authenticate via em_api_key against https://mxapi.eastmoney.com/mxds/mcp).",
-        "zh": "打开东方财富妙想 Skills 平台登录并获取 EM_API_KEY 后粘贴到下方（妙想 v2 OAuth 仅对 WorkBuddy 等预注册合作端开放，第三方客户端统一通过 em_api_key 接入 https://mxapi.eastmoney.com/mxds/mcp）。"
-      },
-      "remote_transport": "streamable_http"
+        "en": "Open the Eastmoney Miaoxiang Skills page, sign in to obtain your MX_APIKEY, and paste the key (or MX_APIKEY=...) below.",
+        "zh": "打开东方财富妙想 Skills 页面登录并领取/复制 API Key（MX_APIKEY），粘贴到下方即可（支持直接粘贴密钥或 MX_APIKEY=... 片段）。"
+      }
     },
     {
       "kind": "cnb",

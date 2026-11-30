@@ -1314,6 +1314,17 @@
     "invalid_base64": "content_base64 不是有效的 Base64 数据。",
     "unknown_tool": "未知的 WPS 知识库工具：{name}"
   },
+  "eastmoney_mxds": {
+    "api_key_required": "请填写有效的东方财富妙想 API Key（MX_APIKEY）。",
+    "auth_error": "东方财富妙想 API Key 无效或已失效：{reason}",
+    "quota_exceeded": "东方财富妙想今日调用次数已达上限：{reason}",
+    "http_error": "东方财富妙想接口请求失败：HTTP {status}。{reason}",
+    "api_error": "东方财富妙想接口返回错误（code {code}）：{reason}",
+    "network_error": "无法连接东方财富妙想服务，请检查网络连通。",
+    "invalid_response": "东方财富妙想返回了无效的接口响应。",
+    "field_required": "请提供 {field}。",
+    "unknown_tool": "未知的东方财富妙想工具：{name}"
+  },
   "migrate": {
     "not_found": "未找到 {source} 的安装目录，请用 --from 指定。",
     "nothing": "在 {home} 中没有找到可迁移的内容。",

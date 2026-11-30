@@ -89,7 +89,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-_LOCALIZED_PROBE_KINDS = frozenset({"agently-cli", "cnb", "gitea", "ragflow", "wps-knowledgebase"})
+_LOCALIZED_PROBE_KINDS = frozenset(
+    {"agently-cli", "cnb", "eastmoney-mxds", "gitea", "ragflow", "wps-knowledgebase"}
+)
 
 
 class CreateInstanceBody(BaseModel):

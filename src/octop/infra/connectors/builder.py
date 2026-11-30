@@ -29,12 +29,13 @@ _MCP_STREAMABLE_HTTP_ACCEPT = "application/json, text/event-stream"
 DIDI_MCP_BASE_URL = "https://mcp.didichuxing.com/mcp-servers"
 KDOCS_MCP_URL = "https://mcp-center.wps.cn/skill_hub/mcp"
 KDOCS_SKILL_VERSION = "1.6.14"
-EASTMONEY_MXDS_MCP_URL = "https://mxapi.eastmoney.com/mxds/mcp"
+EASTMONEY_FINSKILLSHUB_BASE_URL = "https://mkapi2.dfcfs.com/finskillshub"
 CNB_DEFAULT_BASE_URL = "https://api.cnb.cool"
 WPS_KNOWLEDGEBASE_DEFAULT_BASE_URL = "https://zhishi.wps.cn"
 
 _SENSITIVE_HEADER_NAMES = frozenset(
     {
+        "apikey",
         "authorization",
         "cookie",
         "em_api_key",
@@ -234,6 +235,26 @@ def normalize_wps_knowledgebase_kuids(raw: Any) -> list[str]:
     return _normalize_safe_id_list(raw, "wps_knowledgebase.invalid_kuids")
 
 
+def normalize_eastmoney_mxds_api_key(raw: str) -> str:
+    """Extract MX_APIKEY from pasted env vars, headers, or Bearer snippets."""
+    token = raw.strip().strip("\"'`")
+    match = re.search(
+        r"(?:MX_APIKEY|EASTMONEY_APIKEY|EM_API_KEY|em_api_key|apikey)\s*[=:]\s*['\"]?([^\s'\"`,;]+)['\"]?",
+        token,
+        re.IGNORECASE,
+    )
+    if match:
+        token = match.group(1).strip().strip("\"'`")
+    lower = token.lower()
+    if lower == "bearer":
+        token = ""
+    elif lower.startswith("bearer "):
+        token = token[7:].strip().strip("\"'`")
+    if not token or any(ch.isspace() or ch in "\r\n\x00" for ch in token):
+        raise ValueError(tr("eastmoney_mxds.api_key_required"))
+    return token
+
+
 def mcp_server_name(kind: str, instance_id: str) -> str:
     return f"{kind}__{instance_id}"
 
@@ -364,16 +385,6 @@ def _build_remote_spec_base(entry: ConnectorCatalogEntry, creds: dict[str, Any])
             "transport": "http",
             "url": f"{DIDI_MCP_BASE_URL}?key={quote(api_key, safe='')}",
             "headers": _mcp_http_headers(),
-        }
-    if entry.kind == "eastmoney-mxds":
-        api_key = str(creds.get("api_key") or "").strip()
-        return {
-            "transport": "http",
-            "url": EASTMONEY_MXDS_MCP_URL,
-            "headers": {
-                **_mcp_http_headers(),
-                "em_api_key": api_key,
-            },
         }
     if entry.kind == "dify":
         url = validate_mcp_http_url(str(creds.get("mcp_url") or ""))
@@ -642,6 +653,11 @@ def validate_create_credentials(
                 "cli_config_key": str(credentials.get("cli_config_key") or "").strip()
                 or new_ulid(),
             }
+        if entry.kind == "eastmoney-mxds":
+            api_key = normalize_eastmoney_mxds_api_key(
+                str(credentials.get("api_key") or credentials.get("token") or "")
+            )
+            return {"api_key": api_key, "internal_token": new_internal_token()}
         api_key = str(credentials.get("api_key") or "").strip()
         if not api_key:
             raise ValueError("api_key is required")
@@ -660,10 +676,6 @@ def validate_create_credentials(
                 "元典需使用 sk_ 开头的 API Key，请登录 https://open.chineselaw.com/profile 获取"
             )
         if entry.kind == "didi":
-            return {"api_key": api_key}
-        if entry.kind == "eastmoney-mxds":
-            if any(char in api_key for char in "\r\n\x00"):
-                raise ValueError("api_key cannot contain control characters")
             return {"api_key": api_key}
         internal_token = new_internal_token()
         out = {"api_key": api_key, "internal_token": internal_token}
