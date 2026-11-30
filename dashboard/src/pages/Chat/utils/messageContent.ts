@@ -1,5 +1,5 @@
-import type { ChatMessage } from "../hooks/useChat";
-import { isBrowserToolName, isWriteToolName } from "../constants";
+import type { ChatMessage, DecisionNotice } from "../hooks/useChat";
+import { isBrowserToolName } from "../constants";
 
 const THINKING_TAG_RE = /<(?:think|thinking)>[\s\S]*?<\/(?:think|thinking)>/gi;
 const THINKING_OPEN_RE = /<(?:think|thinking)>/i;
@@ -63,13 +63,16 @@ export interface ThinkingProcessItem {
 
 export type ProcessStep =
   | { kind: "thinking"; item: ThinkingProcessItem }
-  | { kind: "tool"; message: ChatMessage };
+  | { kind: "tool"; message: ChatMessage }
+  | { kind: "decision"; notice: DecisionNotice };
 
 export interface AssistantTurnSplit {
   tools: ChatMessage[];
   thinkings: ThinkingProcessItem[];
   processSteps: ProcessStep[];
   answerMessage: ChatMessage | null;
+  /** Stream failures stay out of the answer so the error box is only the error. */
+  errorMessages?: ChatMessage[];
 }
 
 function joinAnswerParts(parts: string[]): string {
@@ -121,6 +124,11 @@ export function splitAssistantTurn(
   const thinkings: ThinkingProcessItem[] = [];
   const processSteps: ProcessStep[] = [];
   const textParts: string[] = [];
+  const errorMessages: ChatMessage[] = [];
+  const decision = messages.find((item) => item.decision)?.decision;
+  if (decision) {
+    processSteps.push({ kind: "decision", notice: decision });
+  }
   let answerTemplate: ChatMessage | null = null;
   let answerStreaming = false;
 
@@ -139,6 +147,16 @@ export function splitAssistantTurn(
     if (msg.toolData) {
       tools.push(msg);
       processSteps.push({ kind: "tool", message: msg });
+      continue;
+    }
+    if (msg.status === "error") {
+      const errorText =
+        textContent.trim() || msg.errorInfo?.message?.trim() || "";
+      errorMessages.push({
+        ...msg,
+        content: errorText,
+        contentBlocks: undefined,
+      });
       continue;
     }
     if (textContent.trim()) {
@@ -174,7 +192,7 @@ export function splitAssistantTurn(
         }
       : null;
 
-  return { tools, thinkings, processSteps, answerMessage };
+  return { tools, thinkings, processSteps, answerMessage, errorMessages };
 }
 
 export function toAnswerOnlyMessage(message: ChatMessage): ChatMessage {
@@ -205,19 +223,6 @@ export function turnUsedBrowserTool(split: AssistantTurnSplit): boolean {
   return (split?.tools ?? []).some((msg) =>
     isBrowserToolName(msg.toolData?.name),
   );
-}
-
-/** True when this message is a workspace file write/edit tool call. */
-function messageUsesFileTool(msg: ChatMessage): boolean {
-  return isWriteToolName(msg.toolData?.name);
-}
-
-/** True when this assistant turn invoked a workspace file write/edit tool. */
-export function turnUsedFileTool(split: AssistantTurnSplit): boolean {
-  if ((split?.tools ?? []).some((msg) => messageUsesFileTool(msg))) {
-    return true;
-  }
-  return (split?.answerMessage?.editedFiles?.length ?? 0) > 0;
 }
 
 /** Index of the most recent assistant turn that invoked a browser tool, or -1. */

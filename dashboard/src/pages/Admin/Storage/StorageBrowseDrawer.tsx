@@ -15,6 +15,7 @@ import {
   nodeKey,
   pathFromKey,
 } from "../../../utils/fileTreeNodes";
+import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import { workspaceEntryPath } from "../../../utils/workspacePath";
 import FileViewer from "../../Agent/Workspace/components/FileViewer";
 import {
@@ -25,6 +26,7 @@ import {
 import { getDocKind } from "../../Agent/Workspace/utils/docKind";
 import { isProbablyText } from "../../Agent/Workspace/utils/fileKind";
 import { getMediaKind } from "../../Agent/Workspace/utils/mediaKind";
+import { getModelKind } from "../../Agent/Workspace/utils/modelKind";
 import { storageBrowseError } from "./storageProbeMessage";
 import type { StorageBackendRow } from "./useStorageBackends";
 import styles from "./storage.module.less";
@@ -66,7 +68,10 @@ function storageFileUrl(
 
 function canPreviewPath(path: string): boolean {
   return Boolean(
-    getMediaKind(path) || getDocKind(path) || isProbablyText(path),
+    getMediaKind(path) ||
+      getDocKind(path) ||
+      getModelKind(path) ||
+      isProbablyText(path),
   );
 }
 
@@ -253,12 +258,7 @@ export function StorageBrowseDrawer({
       const blob = await requestBlob(
         storageFileUrl(backend.id, path, "download"),
       );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveBlobAsFile(blob, filename);
     } catch (err) {
       message.error(storageBrowseError(err, t));
     }
@@ -275,7 +275,7 @@ export function StorageBrowseDrawer({
     abortRef.current = abort;
     setPreviewPath(path);
     setContent("");
-    if (getMediaKind(path) || getDocKind(path)) return;
+    if (getMediaKind(path) || getDocKind(path) || getModelKind(path)) return;
     setFileLoading(true);
     try {
       const r = await request<{ content: string }>(
@@ -302,6 +302,7 @@ export function StorageBrowseDrawer({
   const fillPreview =
     previewPath != null &&
     (getDocKind(previewPath) != null ||
+      getModelKind(previewPath) != null ||
       previewNeedsFillLayout(getPreviewKind(previewPath)));
 
   return (
@@ -314,7 +315,7 @@ export function StorageBrowseDrawer({
       open={open}
       onClose={onClose}
       destroyOnHidden
-      width={480}
+      width={520}
       extra={
         <button
           type="button"

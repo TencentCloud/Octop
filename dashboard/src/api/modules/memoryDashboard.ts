@@ -11,6 +11,20 @@
 
 import { request } from "../request";
 
+export interface StrongMemoryFile {
+  content: string;
+  exists: boolean;
+}
+
+export interface ManualMemoryReview {
+  status: string;
+  conflicts: number;
+  duplicates: number;
+  checked: number;
+  remaining: number;
+  candidate_ids: string[];
+}
+
 // ---------------------------------------------------------------------------
 // Wire types
 // ---------------------------------------------------------------------------
@@ -26,6 +40,7 @@ export type Importance = "low" | "medium" | "high";
 export type Confidence = "low" | "medium" | "high";
 
 export interface AtomItem {
+  raw_event_ids?: string[];
   id: string;
   entity_id: string;
   candidate_id: string;
@@ -88,6 +103,24 @@ export interface ListRawEventsBody {
 }
 
 export type ExtractTriggerMode = "idle" | "interval";
+export type MemoryOverrideMode = "inherit" | "custom";
+
+export interface GlobalMemoryDefaults {
+  aux_model: string | null;
+  aux_model_usable?: boolean;
+  extract_keep_rules: string;
+  extract_skip_rules: string;
+  supported_call_options?: string[];
+  affected_agent_count?: number;
+}
+
+export interface EffectiveMemoryExtractConfig {
+  aux_model: string | null;
+  aux_model_configured?: string | null;
+  aux_model_usable?: boolean;
+  extract_keep_rules: string;
+  extract_skip_rules: string;
+}
 
 export interface ExtractConfig {
   /** Missing on older Octop API processes; absence keeps the historical enabled default. */
@@ -96,11 +129,46 @@ export interface ExtractConfig {
   extract_trigger_mode: ExtractTriggerMode;
   extract_idle_seconds: number;
   extract_interval_seconds: number;
+  /** Whether extraction model inherits global defaults or uses an expert override. */
+  aux_model_mode?: MemoryOverrideMode;
   /**
    * "provider/model" ref used for extraction / promotion. null/absent = AUTO
    * (follow the chat model); send "" to reset back to AUTO.
    */
   aux_model?: string | null;
+  /** Whether memory keep/skip rules inherit global defaults or use an expert override. */
+  extract_rules_mode?: MemoryOverrideMode;
+  extract_keep_rules?: string;
+  extract_skip_rules?: string;
+  /** Read-only global default summary for display in the expert settings UI. */
+  global_defaults?: GlobalMemoryDefaults;
+  /** Read-only effective values resolved from expert override + global defaults. */
+  effective?: EffectiveMemoryExtractConfig;
+  /**
+   * Read timeout (seconds) for light memory calls (extraction). null/absent =
+   * harness default (120s); send 0 to reset back to the default.
+   */
+  extract_light_timeout_s?: number | null;
+  /**
+   * Read timeout (seconds) for heavy memory calls (promotion / page regen).
+   * null/absent = harness default (300s); send 0 to reset.
+   */
+  extract_heavy_timeout_s?: number | null;
+  /**
+   * Output budget for candidate/episode extraction. null/absent = 2048;
+   * send 0 to reset. Positive values are clamped to 128..65536.
+   */
+  extract_max_tokens?: number | null;
+  /**
+   * Vendor-specific request extras for OpenAI-compatible endpoints (thinking
+   * controls). null/absent = unset; send {} to reset.
+   */
+  extract_extra_body?: Record<string, unknown> | null;
+  /** Read-only capability list from the installed memory runtime. */
+  supported_call_options?: string[];
+  extract_thinking?: "auto" | "off" | "on";
+  extract_max_retries?: number;
+  extract_retry_backoff_s?: number;
 }
 
 export interface EntityItem {
@@ -196,6 +264,7 @@ export type CandidateStatus =
   | "rejected";
 
 export interface CandidateItem {
+  payload?: { evidence_quotes?: Record<string, string> };
   id: string;
   raw_event_ids: string[];
   candidate_type: AtomKind;
@@ -261,6 +330,13 @@ export interface LastExtractRun {
   failure_reason?: string | null;
 }
 
+export interface CodexReviewRun {
+  timestamp: string;
+  status: "captured" | "finished_without_proposal" | "proposed";
+  model?: string | null;
+  proposals: number;
+}
+
 export interface StatsCounts {
   raw_events: number;
   atoms: number;
@@ -272,6 +348,7 @@ export interface StatsCounts {
   entities_delta_7d: number;
   episodes_delta_7d: number;
   last_extract_run?: LastExtractRun | null;
+  last_codex_review?: CodexReviewRun | null;
 }
 
 export interface StatsAtomKindsResponse {
@@ -380,7 +457,180 @@ const post = <T>(path: string, body?: unknown) =>
     body: JSON.stringify(body ?? {}),
   });
 
+export interface SqliteCountCheck {
+  table: string;
+  rows: number | null;
+  status: "ok" | "missing" | "timed_out";
+  elapsed_ms: number;
+}
+
+export interface MemoryStorageInspection {
+  backend: string;
+  scope: "agent" | "shared_database";
+  maintenance_supported: boolean;
+  blocked_reason:
+    | "postgres"
+    | "shared_sqlite"
+    | "shared_namespace"
+    | "incompatible"
+    | null;
+  checked_at: number;
+  elapsed_ms?: number | null;
+  file_check_ms?: number | null;
+  checkpoints_available?: boolean | null;
+  memory_counts?: SqliteCountCheck[];
+  checkpoint_counts?: SqliteCountCheck[];
+  namespace?: string | null;
+  namespace_tables?: { table: string; rows: number; row_bytes: number }[];
+  cleanup_preview?: {
+    candidates: number;
+    journal: number;
+    total: number;
+    limit_per_table: number;
+    candidate_days: number;
+    journal_days: number;
+  } | null;
+  file_size: number | null;
+  wal_size: number | null;
+  reclaimable_bytes: number | null;
+  auto_vacuum_enabled: boolean | null;
+  checkpoint_retention_enabled?: boolean | null;
+  checkpoint_keep_last?: number | null;
+  checkpoint_keep_days?: number | null;
+  checkpoint_backup_before_prune?: "first" | "always" | "off" | null;
+  checkpoint_backup_keep_days?: number | null;
+  checkpoint_vacuum_recommended?: boolean | null;
+  tables: {
+    table: string;
+    exists: boolean;
+    live_tuples: number | null;
+    dead_tuples: number | null;
+  }[];
+}
+
+export interface PostgresStorageReport {
+  backend: "postgres";
+  operation: "namespace_cleanup";
+  namespace: string;
+  candidates_deleted: number;
+  journal_deleted: number;
+  total_deleted: number;
+  limit_per_table: number;
+  backup_path: string | null;
+  backup_bytes: number;
+  physical_space_reclaimed: false;
+}
+
+export interface MemoryStorageJob {
+  job_id: string;
+  backend?: string | null;
+  operation?: string | null;
+  restored_backup_id?: string | null;
+  scope: "agent";
+  phase: string;
+  started_at: number;
+  updated_at: number;
+  backup_path?: string | null;
+  scanned?: number | null;
+  total?: number | null;
+  error?: string | null;
+  report?:
+    | PostgresStorageReport
+    | {
+        backend: "sqlite";
+        operation: "restore";
+        restored_backup_id: string;
+        backup_path: string;
+        backup_bytes: number;
+        elapsed_ms: number;
+      }
+    | {
+        backend?: "sqlite";
+        before: { file_bytes: number; wal_bytes: number };
+        after: { file_bytes: number; wal_bytes: number };
+        backup_path: string;
+        backup_bytes: number;
+        stats: { scanned: number; rewritten: number };
+        inspection_before?: MemoryStorageInspection;
+        inspection_after?: MemoryStorageInspection;
+      }
+    | null;
+}
+
+export interface MemoryStorageStatus {
+  busy: boolean;
+  job: MemoryStorageJob | null;
+}
+
+export interface SqliteBackup {
+  backup_id: string;
+  created_at: number;
+  size_bytes: number;
+  kind: "before_restore" | "before_maintenance";
+}
+
 export const memoryDashboardApi = {
+  checkStorage: (aid: string) =>
+    request<MemoryStorageInspection>(`/agents/${aid}/memory/storage/check`),
+  storageBackups: (aid: string) =>
+    request<SqliteBackup[]>(`/agents/${aid}/memory/storage/backups`),
+  deleteStorageBackup: (aid: string, backupId: string) =>
+    request<void>(`/agents/${aid}/memory/storage/backups`, {
+      method: "DELETE",
+      body: JSON.stringify({ confirmed: true, backup_id: backupId }),
+    }),
+  restoreStorage: (aid: string, backupId: string) =>
+    request<MemoryStorageStatus>(`/agents/${aid}/memory/storage/restore`, {
+      method: "POST",
+      body: JSON.stringify({ confirmed: true, backup_id: backupId }),
+    }),
+  storageMaintenanceStatus: (aid: string) =>
+    request<MemoryStorageStatus>(`/agents/${aid}/memory/storage/maintenance`),
+  startStorageMaintenance: (aid: string) =>
+    request<MemoryStorageStatus>(`/agents/${aid}/memory/storage/maintenance`, {
+      method: "POST",
+      body: JSON.stringify({ confirmed: true }),
+    }),
+
+  getStrongMemory: (agentId: string) =>
+    request<StrongMemoryFile>(
+      `/agents/${encodeURIComponent(agentId)}/memory/strong`,
+    ),
+
+  putStrongMemory: (agentId: string, content: string) =>
+    request<StrongMemoryFile>(
+      `/agents/${encodeURIComponent(agentId)}/memory/strong`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ content }),
+      },
+    ),
+
+  getUserProfile: (agentId: string) =>
+    request<StrongMemoryFile>(
+      `/agents/${encodeURIComponent(agentId)}/memory/user`,
+    ),
+
+  putUserProfile: (agentId: string, content: string) =>
+    request<StrongMemoryFile>(
+      `/agents/${encodeURIComponent(agentId)}/memory/user`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ content }),
+      },
+    ),
+
+  getManualMemoryReview: (agentId: string) =>
+    request<ManualMemoryReview>(
+      `/agents/${encodeURIComponent(agentId)}/memory/manual-review`,
+    ),
+
+  reviewManualMemory: (agentId: string) =>
+    post<ManualMemoryReview>(
+      `/agents/${encodeURIComponent(agentId)}/memory/manual-review`,
+      {},
+    ),
+
   // listings
   listAtoms: (aid: string, body?: ListAtomsBody) =>
     post<ListAtomsResponse>(`${base(aid)}/atoms/list`, body),
@@ -524,6 +774,23 @@ export const memoryDashboardApi = {
 
   putExtractConfig: (aid: string, body: Partial<ExtractConfig>) =>
     request<ExtractConfig>(`${base(aid)}/extract-config`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  // global default memory settings (Admin → Memory)
+  getGlobalMemoryDefaults: () =>
+    request<GlobalMemoryDefaults>("/settings/memory-defaults"),
+
+  putGlobalMemoryDefaults: (
+    body: Partial<
+      Pick<
+        GlobalMemoryDefaults,
+        "aux_model" | "extract_keep_rules" | "extract_skip_rules"
+      >
+    >,
+  ) =>
+    request<GlobalMemoryDefaults>("/settings/memory-defaults", {
       method: "PUT",
       body: JSON.stringify(body),
     }),

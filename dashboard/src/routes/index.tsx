@@ -27,6 +27,7 @@ const AdvancedSettingsPage = lazy(
   () => import("../pages/Settings/AdvancedSettings"),
 );
 const AdminStoragePage = lazy(() => import("../pages/Admin/Storage"));
+const AdminMemoryPage = lazy(() => import("../pages/Admin/Memory"));
 const AdminPluginsPage = lazy(() => import("../pages/Admin/Plugins"));
 const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
 
@@ -72,6 +73,7 @@ export const pathToKey: Record<string, string> = {
   "/workbench": "workbench",
   "/workbench/terminal": "workbench",
   "/workbench/browser": "workbench",
+  "/workbench/cloud": "workbench",
   "/terminal": "workbench",
   "/remote-browser": "workbench",
   "/remote-desktop": "remote-desktop",
@@ -84,10 +86,12 @@ export const pathToKey: Record<string, string> = {
   "/subagents": "personalization",
   "/mbti": "personalization",
   "/memory": "personalization",
+  "/tokens": "personalization",
   // Admin
   "/admin/models": "models",
   // Admin
   "/admin/users": "admin-users",
+  "/admin/memory": "admin-memory",
   "/admin/backend": "admin-storage",
   "/admin/plugins": "admin-plugins",
   "/admin/advanced": "admin-advanced",
@@ -101,6 +105,7 @@ export const FULLSCREEN_PATHS = new Set([
   "/workbench",
   "/workbench/terminal",
   "/workbench/browser",
+  "/workbench/cloud",
   "/chat",
   "/remote-desktop",
   "/remote-desktop/desktop",
@@ -177,6 +182,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/workbench", element: null },
   { path: "/workbench/terminal", element: null },
   { path: "/workbench/browser", element: null },
+  { path: "/workbench/cloud", element: null },
   {
     path: "/terminal",
     element: <RedirectPreserveSearch to="/workbench/terminal" />,
@@ -210,6 +216,10 @@ export const routeConfigs: RouteConfig[] = [
     path: "/memory",
     element: <RedirectPreserveSearch to="/personalization/memory" />,
   },
+  {
+    path: "/tokens",
+    element: <RedirectPreserveSearch to="/personalization/memory/mcp" />,
+  },
   { path: "/workspace", element: <Navigate to="/experts" replace /> },
 
   // Settings
@@ -226,6 +236,7 @@ export const routeConfigs: RouteConfig[] = [
     element: <Navigate to="/admin/models" replace />,
   },
   { path: "/models", element: <Navigate to="/admin/models" replace /> },
+  { path: "/admin/memory", element: <AdminMemoryPage /> },
   { path: "/admin/backend", element: <AdminStoragePage /> },
   {
     path: "/admin/audit",

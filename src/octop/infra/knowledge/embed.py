@@ -70,7 +70,12 @@ def _embed_remote_batched(
                 },
             )
             response.raise_for_status()
-            out.append(list(response.json()["data"]["embedding"]))
+            payload = response.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            vector = data.get("embedding") if isinstance(data, dict) else None
+            if not isinstance(vector, list) or not vector:
+                raise RuntimeError("knowledge multimodal embedding response has invalid embedding")
+            out.append(vector)
         return out
     for start in range(0, len(texts), _KNOWLEDGE_EMBEDDING_BATCH_LIMIT):
         batch = texts[start : start + _KNOWLEDGE_EMBEDDING_BATCH_LIMIT]
@@ -83,7 +88,22 @@ def _embed_remote_batched(
         data = response.json().get("data")
         if not isinstance(data, list):
             raise RuntimeError("knowledge embedding response has no data")
-        out.extend(list(item["embedding"]) for item in data)
+        ordered: list[list[float] | None] = [None] * len(batch)
+        for item in data:
+            if not isinstance(item, dict):
+                raise RuntimeError("knowledge embedding response has invalid data item")
+            index = item.get("index")
+            if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(batch):
+                raise RuntimeError("knowledge embedding response has invalid index")
+            if ordered[index] is not None:
+                raise RuntimeError("knowledge embedding response has duplicate index")
+            embedding = item.get("embedding")
+            if not isinstance(embedding, list):
+                raise RuntimeError("knowledge embedding response has invalid embedding")
+            ordered[index] = list(embedding)
+        if any(embedding is None for embedding in ordered):
+            raise RuntimeError("knowledge embedding response has missing index")
+        out.extend(embedding for embedding in ordered if embedding is not None)
     if len(out) != len(texts):
         raise RuntimeError("knowledge embedding count mismatch")
     return out

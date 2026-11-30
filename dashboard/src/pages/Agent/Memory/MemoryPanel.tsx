@@ -10,9 +10,11 @@ import {
   Bell,
   Heart,
   Inbox,
+  KeyRound,
   LayoutDashboard,
   MessageSquare,
   Network,
+  Pin,
   ScrollText,
   Settings,
   User,
@@ -31,12 +33,17 @@ import CandidatesReview from "./CandidatesReview";
 import MemoryTree from "./MemoryTree";
 import ProactiveConfig from "./ProactiveConfig";
 import MemorySettings from "./MemorySettings";
+import StrongMemory from "./StrongMemory";
+import McpAccess from "./McpAccess";
 
 import memoryDashboardApi from "../../../api/modules/memoryDashboard";
+import { useAgent } from "../../../context/AgentContext";
 import styles from "./index.module.less";
 
 type MemoryTab =
   | "overview"
+  | "strong"
+  | "userFile"
   | "profile"
   | "library"
   | "episodes"
@@ -74,6 +81,18 @@ const TABS: TabDef[] = [
     labelKey: "memory.tabs.library",
     fallback: "记忆树",
     icon: Network,
+  },
+  {
+    key: "strong",
+    labelKey: "memory.tabs.strong",
+    fallback: "强记忆",
+    icon: Pin,
+  },
+  {
+    key: "userFile",
+    labelKey: "memory.tabs.userFile",
+    fallback: "用户档案",
+    icon: User,
   },
   {
     key: "episodes",
@@ -118,13 +137,29 @@ export interface MemoryPanelProps {
   agentId: string | null;
   /** Stretch tabs to fill parent height (desktop PageShell / drawer). */
   fill?: boolean;
+  /** Account-level terminal access, enabled on the main memory page only. */
+  mcpAccess?: { active: boolean; onChange: (active: boolean) => void };
+}
+
+/** Memory tabs. Managed experts use the same pages; memory stays off until enabled. */
+export function memoryTabsForKind(
+  kind: string | null | undefined,
+): readonly TabDef[] {
+  void kind;
+  return TABS;
 }
 
 export default function MemoryPanel({
   agentId,
   fill = true,
+  mcpAccess,
 }: MemoryPanelProps) {
   const { t } = useTranslation();
+  const { agents } = useAgent();
+  const agentKind = agents.find((agent) => agent.agent_id === agentId)?.kind;
+  const tabs = useMemo(() => memoryTabsForKind(agentKind), [agentKind]);
+  const conversationsOnly =
+    tabs.length === 1 && tabs[0]?.key === "conversations";
 
   const [activeTab, setActiveTab] = useState<MemoryTab>("overview");
   const [libraryView, setLibraryView] = useState<LibraryView>("tree");
@@ -135,7 +170,7 @@ export default function MemoryPanel({
   const [expandKey, setExpandKey] = useState(0);
 
   useEffect(() => {
-    if (!agentId) {
+    if (!agentId || conversationsOnly) {
       setPendingCount(0);
       return;
     }
@@ -151,7 +186,7 @@ export default function MemoryPanel({
     return () => {
       cancelled = true;
     };
-  }, [agentId, activeTab]);
+  }, [agentId, activeTab, conversationsOnly]);
 
   const tabItems = useMemo(() => {
     if (!agentId) return [];
@@ -208,7 +243,7 @@ export default function MemoryPanel({
       </div>
     );
 
-    return TABS.map((tab) => {
+    return tabs.map((tab) => {
       const showBadge = tab.showPendingBadge && pendingCount > 0;
       const label = (
         <TabLabel icon={tab.icon}>
@@ -228,6 +263,25 @@ export default function MemoryPanel({
               onViewConversations={() => setActiveTab("conversations")}
               onReviewCandidates={() => setActiveTab("candidates")}
               onOpenSettings={() => setActiveTab("settings")}
+            />
+          );
+          break;
+        case "strong":
+          children = (
+            <StrongMemory
+              key={agentId}
+              agentId={agentId}
+              onReviewCandidates={() => setActiveTab("candidates")}
+            />
+          );
+          break;
+        case "userFile":
+          children = (
+            <StrongMemory
+              key={`${agentId}:user`}
+              agentId={agentId}
+              document="user"
+              onReviewCandidates={() => setActiveTab("candidates")}
             />
           );
           break;
@@ -275,25 +329,57 @@ export default function MemoryPanel({
 
       return { key: tab.key, label, children };
     });
-  }, [agentId, expandEntityId, expandKey, libraryView, pendingCount, t]);
+  }, [agentId, expandEntityId, expandKey, libraryView, pendingCount, t, tabs]);
 
-  if (!agentId) {
-    return (
-      <Empty
-        description={t("memory.noAgentSelected")}
-        style={{ marginTop: 64 }}
-      />
-    );
+  const noAgent = (
+    <Empty
+      description={t("memory.noAgentSelected")}
+      style={{ marginTop: 64 }}
+    />
+  );
+  if (!agentId && !mcpAccess) return noAgent;
+
+  const items = agentId
+    ? [...tabItems]
+    : [
+        {
+          key: "overview",
+          label: (
+            <TabLabel icon={LayoutDashboard}>
+              {t("memory.tabs.overview", "概览")}
+            </TabLabel>
+          ),
+          children: noAgent,
+        },
+      ];
+  if (mcpAccess) {
+    items.splice(1, 0, {
+      key: "mcp",
+      label: (
+        <TabLabel icon={KeyRound}>{t("memory.tabs.mcp", "共享记忆")}</TabLabel>
+      ),
+      children: <McpAccess />,
+    });
   }
 
+  const currentMemoryTab = conversationsOnly
+    ? "conversations"
+    : agentId
+    ? activeTab
+    : "overview";
   return (
     <Tabs
       className={styles.memoryTabs}
       style={fill ? undefined : { height: "auto" }}
-      activeKey={activeTab}
-      onChange={(k) => setActiveTab(k as MemoryTab)}
+      activeKey={mcpAccess?.active ? "mcp" : currentMemoryTab}
+      onChange={(key) => {
+        if (key !== "mcp") setActiveTab(key as MemoryTab);
+        if (mcpAccess && mcpAccess.active !== (key === "mcp")) {
+          mcpAccess.onChange(key === "mcp");
+        }
+      }}
       destroyOnHidden
-      items={tabItems}
+      items={items}
     />
   );
 }

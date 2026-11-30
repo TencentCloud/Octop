@@ -14,6 +14,12 @@ from pathlib import Path
 import pytest
 
 posix_only = pytest.mark.skipif(os.name != "posix", reason="bash helpers")
+# 飞牛停服务按 Linux 进程树实现。macOS 也是 posix，但没有 /proc，
+# 读子进程和按树杀进程都会落空。
+linux_proc = pytest.mark.skipif(
+    not Path("/proc").is_dir(),
+    reason="FnOS native stop walks /proc",
+)
 
 REPO = Path(__file__).resolve().parents[2]
 COMMON_SH = REPO / "scripts" / "fnos" / "common.sh"
@@ -105,11 +111,15 @@ def test_native_main_stop_releases_listen_port() -> None:
     ]
     assert "exit 1" in abort_fn
     assert 'printf "%s" "$octop_pid" > "${PID_FILE}"' in text
+    assert 'STOP_WAIT_ROUNDS="${OCTOP_STOP_WAIT_ROUNDS:-100}"' in text
     helpers = COMMON_SH.read_text(encoding="utf-8")
     assert "pgrep -P" in helpers
     assert "ss -ltnp" in helpers
     assert "pgrep -f -- 'octop.cli.main run'" in helpers
     assert "OCTOP_INSTALL_MODE=fpk-native" in helpers
+    assert 'wait_rounds="${OCTOP_PORT_FREE_WAIT_ROUNDS:-50}"' in helpers
+    launcher = (FNOS_NATIVE / "app" / "bin" / "octop").read_text(encoding="utf-8")
+    assert 'chattr +C "$OCTOP_HOME"' in launcher
 
 
 def test_native_manifest_does_not_block_start_on_stale_port() -> None:
@@ -144,7 +154,7 @@ free_octop_ports {port}
             proc.wait(timeout=3)
 
 
-@posix_only
+@linux_proc
 def test_free_octop_ports_kills_orphan_child(tmp_path: Path) -> None:
     """Killing only the wrapper (old stop) leaves the listener; free_octop_ports must catch it."""
     port = _free_tcp_port()
@@ -175,7 +185,7 @@ free_octop_ports {port}
             wrapper.wait(timeout=3)
 
 
-@posix_only
+@linux_proc
 def test_octop_kill_pid_tree_stops_child_listener() -> None:
     port = _free_tcp_port()
     wrapper = _start_wrapper_listener(port)
@@ -200,7 +210,7 @@ fi
             wrapper.wait(timeout=3)
 
 
-@posix_only
+@linux_proc
 def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None:
     if shutil.which("python3") is None:
         pytest.skip("python3 required")

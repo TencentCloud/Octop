@@ -4,15 +4,26 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from octop_harness.config import ModelConfig, ProviderConfig
 
-from octop.infra.agents.providers.model_flags import is_chat_eligible_model, is_vision_model
-from octop.infra.agents.providers.opencode_session import session_header_for_provider
+from octop.infra.agents.providers.headers import (
+    assemble_provider_headers,
+    session_header_for_provider,
+)
+from octop.infra.agents.providers.model_flags import (
+    has_vision_name_hint,
+    is_chat_eligible_model,
+    is_local_runtime_provider,
+    is_rerank_model,
+    is_vision_model,
+)
 from octop.infra.agents.providers.reasoning import reasoning_capability
 
 if TYPE_CHECKING:
+    from octop.infra.crypto.sealed_repos import SealedProviderRepo
     from octop.infra.db.repos.agents import AgentRow
     from octop.infra.db.repos.providers import ProviderRepo
 
@@ -24,24 +35,217 @@ KIND_TO_PROTOCOL: dict[str, str] = {
     "gemini": "openai",
 }
 
+_PRESET_PROVIDER_KEYS: frozenset[str] | None = None
+
+
+def _preset_provider_keys() -> frozenset[str]:
+    """Lowercased bundled preset ids and display names."""
+    global _PRESET_PROVIDER_KEYS
+    if _PRESET_PROVIDER_KEYS is None:
+        from octop.infra.agents.providers.presets import load_provider_presets
+
+        keys: set[str] = set()
+        for preset in load_provider_presets():
+            for raw in (preset.get("id"), preset.get("name")):
+                if isinstance(raw, str) and raw.strip():
+                    keys.add(raw.strip().lower())
+        _PRESET_PROVIDER_KEYS = frozenset(keys)
+    return _PRESET_PROVIDER_KEYS
+
+
+def resolve_provider_stream_usage(
+    *,
+    provider_name: str | None,
+    extra: dict[str, Any] | None = None,
+) -> bool:
+    """Whether ChatOpenAI should send ``stream_options.include_usage``.
+
+    Harness defaults this on so streamed replies carry token usage. Strict
+    OpenAI-compatible stacks (Huawei MindIE, older relays) 422 on that field.
+    Custom providers therefore default off; bundled presets stay on.
+    ``extra_json.stream_usage`` always wins.
+    """
+    if extra is not None and "stream_usage" in extra:
+        return bool(extra["stream_usage"])
+    name = (provider_name or "").strip().lower()
+    return bool(name) and name in _preset_provider_keys()
+
+
+def merge_stream_usage_extra(
+    extra_json: str | None,
+    stream_usage: bool | None,
+) -> str | None:
+    """Write ``stream_usage`` into *extra_json*. ``None`` leaves the blob unchanged."""
+    if stream_usage is None:
+        return extra_json
+    extra: dict[str, Any] = {}
+    if extra_json:
+        try:
+            parsed = json.loads(extra_json)
+            if isinstance(parsed, dict):
+                extra = dict(parsed)
+        except json.JSONDecodeError:
+            extra = {}
+    extra["stream_usage"] = bool(stream_usage)
+    return json.dumps(extra)
+
+
+def merge_default_model_extra(extra_json: str | None, model: str | None) -> str | None:
+    """Write or clear the connection-test model inside *extra_json*.
+
+    A blank value removes ``default_model`` so the settings form can stay empty.
+    Other keys in the blob are left in place.
+    """
+    extra: dict[str, Any] = {}
+    if extra_json:
+        try:
+            parsed = json.loads(extra_json)
+            if isinstance(parsed, dict):
+                extra = dict(parsed)
+        except json.JSONDecodeError:
+            extra = {}
+    cleaned = (model or "").strip()
+    if cleaned:
+        extra["default_model"] = cleaned
+    else:
+        extra.pop("default_model", None)
+    return json.dumps(extra) if extra else None
+
+
+def merge_provider_purpose_extra(
+    extra_json: str | None,
+    purpose: str | None,
+) -> str | None:
+    """Write ``purpose`` (``chat`` / ``embedding``) into *extra_json*.
+
+    ``None`` leaves the blob unchanged. Unknown values are ignored.
+    """
+    if purpose is None:
+        return extra_json
+    normalized = purpose.strip().lower()
+    if normalized not in {"chat", "embedding"}:
+        return extra_json
+    extra: dict[str, Any] = {}
+    if extra_json:
+        try:
+            parsed = json.loads(extra_json)
+            if isinstance(parsed, dict):
+                extra = dict(parsed)
+        except json.JSONDecodeError:
+            extra = {}
+    extra["purpose"] = normalized
+    return json.dumps(extra)
+
+
+def resolve_provider_purpose(
+    *,
+    provider_name: str | None,
+    provider_api_key: str | None = None,
+    extra: dict[str, Any] | None = None,
+    models: list[dict[str, Any]] | None = None,
+) -> str:
+    """Return the UI purpose for a provider: ``embedding`` or ``chat``."""
+    from octop.infra.agents.providers.model_flags import is_embedding_provider
+
+    if is_embedding_provider(
+        provider_name=provider_name,
+        provider_api_key=provider_api_key,
+        extra=extra,
+        models=models,
+    ):
+        return "embedding"
+    return "chat"
+
+
+def stamp_embedding_models(models: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    """Mark models in an embedding service while preserving its rerankers."""
+    if models is None:
+        return None
+    stamped: list[dict[str, Any]] = []
+    for model in models:
+        entry = dict(model)
+        if is_rerank_model(entry):
+            entry.pop("embedding", None)
+            entry["task"] = "rerank"
+        else:
+            entry["embedding"] = True
+            entry["task"] = "embedding"
+        stamped.append(entry)
+    return stamped
+
+
+def _provider_extra_dict(row: Any) -> dict[str, Any]:
+    raw = getattr(row, "extra_json", None)
+    if not isinstance(raw, str) or not raw.strip():
+        return {}
+    try:
+        extra = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return extra if isinstance(extra, dict) else {}
+
+
+def sync_provider_preset_models(provider_repo: ProviderRepo | SealedProviderRepo) -> int:
+    """Append newly bundled cloud models, enabled, without replacing user settings."""
+    from octop.infra.agents.providers.presets import load_provider_presets
+
+    presets = load_provider_presets()
+    added = 0
+    for row in provider_repo.list_all():
+        if is_local_runtime_provider(row.name, provider_api_key=row.api_key):
+            continue
+        models = row.get_models()
+        purpose = resolve_provider_purpose(
+            provider_name=row.name,
+            provider_api_key=row.api_key,
+            extra=_provider_extra_dict(row),
+            models=models,
+        )
+        preset = next(
+            (
+                p
+                for p in presets
+                if row.name in {p["id"], p["name"]}
+                and KIND_TO_PROTOCOL.get(row.kind, row.kind) == p["protocol"]
+                and (row.base_url or "").strip().rstrip("/")
+                == (p.get("base_url") or "").strip().rstrip("/")
+                and purpose == (p.get("purpose") or "chat")
+            ),
+            None,
+        )
+        if preset is None:
+            continue
+        existing = {model["id"] for model in models}
+        missing = [
+            dict(model, enabled=True) for model in preset["models"] if model["id"] not in existing
+        ]
+        if missing:
+            provider_repo.update(row.id, models_json=json.dumps([*models, *missing]))
+            added += len(missing)
+    return added
+
+
+@dataclass(frozen=True)
+class AutoRouteCandidate:
+    """One usable model and its effective prompt capacity."""
+
+    ref: str
+    max_input_tokens: int
+
 
 def _infer_model_input_modalities(
     model_id: str,
     explicit: list[str] | None = None,
 ) -> list[str]:
-    """Merge stored ``input`` with id-based heuristics (vision/audio)."""
-    lower = model_id.lower()
-    inputs: set[str] = set(explicit or ["text"])
-    inputs.add("text")
-    if (
-        "-vl" in lower
-        or "vision" in lower
-        or "-image" in lower
-        or "gpt-4o" in lower
-        or "gpt-4.1" in lower
-        or "claude-3" in lower
-        or "gemini" in lower
-    ):
+    """Return explicit ``input`` modalities, or infer from *model_id* when omitted."""
+    cleaned = [str(m).strip().lower() for m in (explicit or []) if str(m).strip()]
+    if cleaned:
+        inputs: set[str] = set(cleaned)
+        inputs.add("text")
+        return sorted(inputs)
+    lower = model_id.strip().lower()
+    inputs = {"text"}
+    if has_vision_name_hint(lower):
         inputs.add("image")
     if "audio" in lower or "whisper" in lower:
         inputs.add("audio")
@@ -104,7 +308,7 @@ class ProviderStore:
 
     def __init__(
         self,
-        provider_repo: ProviderRepo,
+        provider_repo: ProviderRepo | SealedProviderRepo,
     ) -> None:
         self._provider_repo = provider_repo
 
@@ -140,14 +344,20 @@ class ProviderStore:
             ]
             if not models:
                 continue
-            headers: dict[str, str] = {}
-            if row.extra_json:
-                try:
-                    extra = json.loads(row.extra_json)
-                    if isinstance(extra, dict) and isinstance(extra.get("headers"), dict):
-                        headers = {str(k): str(v) for k, v in extra["headers"].items()}
-                except Exception:
-                    pass
+            extra = _provider_extra_dict(row)
+            raw_headers = extra.get("headers")
+            stored_headers = (
+                {str(k): str(v) for k, v in raw_headers.items()}
+                if isinstance(raw_headers, dict)
+                else {}
+            )
+            headers = assemble_provider_headers(
+                row.name,
+                stored_headers,
+                base_url=row.base_url,
+                extra=extra,
+                probe=False,
+            )
             out.append(
                 ProviderConfig(
                     id=row.name,
@@ -157,7 +367,11 @@ class ProviderStore:
                     name=row.name,
                     models=models,
                     headers=headers,
-                    session_header=session_header_for_provider(row.name, row.base_url),
+                    session_header=session_header_for_provider(row.name, row.base_url, extra=extra),
+                    stream_usage=resolve_provider_stream_usage(
+                        provider_name=row.name,
+                        extra=extra,
+                    ),
                 )
             )
         return out
@@ -167,7 +381,7 @@ class ProviderStore:
         data = dict(raw)
         model_id = str(data.get("id") or "")
         explicit = data.get("input")
-        inputs = list(explicit) if isinstance(explicit, list) else ["text"]
+        inputs = [str(m) for m in explicit] if isinstance(explicit, list) else None
         data["input"] = _infer_model_input_modalities(model_id, inputs)
         # ModelConfig keeps total context, prompt cap, and output cap distinct,
         # while still accepting legacy rows that only contain one context key.
@@ -228,6 +442,39 @@ class ProviderStore:
                 if model_id:
                     return f"{row.name}/{model_id}"
         return None
+
+    def list_auto_route_candidates(
+        self,
+        *,
+        needs_multimodal: bool,
+    ) -> list[AutoRouteCandidate]:
+        """Return stable, usable candidates for one automatic route."""
+        candidates: list[AutoRouteCandidate] = []
+        for row in self.iter_usable_rows():
+            for model in row.get_models():
+                if not is_chat_eligible_model(
+                    model,
+                    provider_name=row.name,
+                    provider_api_key=row.api_key,
+                ):
+                    continue
+                if needs_multimodal and not _model_dict_supports_image(model):
+                    continue
+                model_id = str(model.get("id") or "").strip()
+                if not model_id:
+                    continue
+                raw_capacity = model.get("max_input_tokens") or model.get("context_window") or 0
+                try:
+                    capacity = max(0, int(raw_capacity))
+                except (TypeError, ValueError):
+                    capacity = 0
+                candidates.append(
+                    AutoRouteCandidate(
+                        ref=f"{row.name}/{model_id}",
+                        max_input_tokens=capacity,
+                    )
+                )
+        return candidates
 
     def is_model_ref_usable(self, ref: str) -> bool:
         """Return True when *ref* points at a chat-eligible model on a usable provider."""
@@ -298,6 +545,7 @@ class ProviderStore:
 
 
 __all__ = [
+    "AutoRouteCandidate",
     "KIND_TO_PROTOCOL",
     "ProviderStore",
     "clear_stale_pins_for_provider",

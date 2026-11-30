@@ -36,19 +36,28 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_owner, require_agent_owner_row
 from octop.api.common.memory_client import call_memory_rpc
-from octop.api.deps import current_user, get_server
+from octop.api.common.memory_model import validate_memory_model_ref
+from octop.api.deps import current_user, get_server, require_permission
+from octop.infra.agents.manager import memory_extract_supported_options
+from octop.infra.agents.settings.memory_defaults import (
+    MAX_EXTRACT_RULE_CHARS,
+    GlobalMemoryDefaults,
+    MemoryOverrideMode,
+    normalize_rule_text,
+    resolve_effective_memory_defaults,
+)
 from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_permission("memory"))])
 
 # Defaults mirror ``HarnessAgentConfig`` (octop_harness.config). Kept in sync
 # manually — the dashboard writes these into the agent's ``config_json`` under
@@ -56,6 +65,8 @@ router = APIRouter()
 # back when constructing the agent.
 _EXTRACT_DEFAULTS: dict[str, Any] = {
     "memory_enabled": True,
+    "memory_capture_enabled": True,
+    "memory_recall_inject_enabled": True,
     "extract_on_session_end": True,
     "extract_trigger_mode": "idle",
     "extract_idle_seconds": 300.0,
@@ -63,11 +74,29 @@ _EXTRACT_DEFAULTS: dict[str, Any] = {
     # Model ref ("provider/model") used for extraction / promotion; None → AUTO
     # (follow the agent's effective chat model).
     "aux_model": None,
+    "aux_model_mode": "inherit",
+    # Retention / skip guidance for memory extraction (TencentCloud/Octop#2963).
+    "extract_rules_mode": "inherit",
+    "extract_keep_rules": "",
+    "extract_skip_rules": "",
+    # Aux-call options (TencentCloud/Octop#1360): how long a memory call may
+    # wait and how much it may generate. None → harness defaults. These are
+    # independent of the idle/interval trigger above, which only decides when
+    # extraction fires.
+    "extract_light_timeout_s": None,
+    "extract_heavy_timeout_s": None,
+    "extract_max_tokens": None,
+    "extract_extra_body": None,
+    "extract_thinking": "auto",
+    "extract_max_retries": 2,
+    "extract_retry_backoff_s": 1.0,
 }
 # Guard rails so a bad UI value can't schedule a hot loop or a never-firing timer.
 _MIN_IDLE_SECONDS = 60.0  # UI minimum: one minute; zero must not disable extraction
 _MIN_INTERVAL_SECONDS = 300.0  # 5 min floor for the fixed-interval sweep
 _MAX_SECONDS = 7 * 24 * 3600.0  # 7 days
+_MIN_AUX_TIMEOUT_SECONDS = 30.0  # below this even a warm-up cannot finish
+_MAX_AUX_TOKENS = 65536
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +208,12 @@ class _ExtractConfigBody(BaseModel):
     """
 
     memory_enabled: bool | None = None
+    memory_capture_enabled: bool | None = Field(
+        default=None, description="Automatically record conversation events in memory"
+    )
+    memory_recall_inject_enabled: bool | None = Field(
+        default=None, description="Automatically inject recalled memory into the agent context"
+    )
     extract_on_session_end: bool | None = None
     extract_trigger_mode: str | None = Field(default=None, description="idle / interval")
     extract_idle_seconds: float | None = Field(
@@ -187,9 +222,82 @@ class _ExtractConfigBody(BaseModel):
     extract_interval_seconds: float | None = Field(
         default=None, description="mode=interval: seconds between sweeps"
     )
+    aux_model_mode: MemoryOverrideMode | None = Field(
+        default=None,
+        description="'inherit' follows global defaults; 'custom' uses this expert's aux_model",
+    )
     aux_model: str | None = Field(
         default=None,
-        description="'provider/model' ref for extraction; '' resets to AUTO",
+        description="'provider/model' ref for extraction; '' or null resets to AUTO",
+    )
+    extract_rules_mode: MemoryOverrideMode | None = Field(
+        default=None,
+        description="'inherit' follows global memory rules; 'custom' uses this expert's rules",
+    )
+    extract_keep_rules: str | None = Field(
+        default=None,
+        description=(
+            "Custom retention guidance describing information worth keeping "
+            f"(at most {MAX_EXTRACT_RULE_CHARS} chars)."
+        ),
+    )
+    extract_skip_rules: str | None = Field(
+        default=None,
+        description=(
+            "Custom guidance describing information to skip during extraction "
+            f"(at most {MAX_EXTRACT_RULE_CHARS} chars)."
+        ),
+    )
+    extract_light_timeout_s: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description=(
+            "Read timeout in seconds for light memory calls (extraction); "
+            "0 resets to the harness default. Distinct from the idle trigger."
+        ),
+    )
+    extract_heavy_timeout_s: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description=(
+            "Read timeout in seconds for heavy memory calls (promotion / "
+            "page regen); 0 resets to the harness default."
+        ),
+    )
+    extract_max_tokens: int | None = Field(
+        default=None,
+        description=(
+            "Output budget for candidate and episode extraction (128..65536). "
+            "0 resets to the built-in 2048 tokens."
+        ),
+    )
+    extract_extra_body: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Vendor-specific request extras for OpenAI-compatible endpoints "
+            "(e.g. thinking controls or reasoning_effort); applied only to the "
+            "first selected model, not fallback models. {} resets to unset."
+        ),
+    )
+
+    extract_thinking: Literal["auto", "off", "on"] | None = Field(
+        default=None,
+        description="Memory-only thinking: auto/off for supported models; on keeps the model default.",
+    )
+    extract_max_retries: int | None = Field(
+        default=None,
+        ge=0,
+        le=10,
+        strict=True,
+        description="Extra attempts per model for transient failures. 0 disables retries; default 2.",
+    )
+    extract_retry_backoff_s: float | None = Field(
+        default=None,
+        ge=0,
+        le=60,
+        strict=True,
+        allow_inf_nan=False,
+        description="Base retry delay in seconds; doubles per retry, capped at 60s. Default 1.",
     )
 
 
@@ -773,7 +881,58 @@ def _read_extract_config(row: Any) -> dict[str, Any]:
     for key in _EXTRACT_DEFAULTS:
         if key in stored:
             out[key] = stored[key]
+    resolved = resolve_effective_memory_defaults(stored)
+    out["aux_model_mode"] = resolved.aux_model_mode
+    out["aux_model"] = resolved.aux_model
+    out["extract_rules_mode"] = resolved.extract_rules_mode
+    out["extract_keep_rules"] = resolved.extract_keep_rules
+    out["extract_skip_rules"] = resolved.extract_skip_rules
     return out
+
+
+def _extract_config_response(
+    merged: dict[str, Any],
+    *,
+    global_defaults: GlobalMemoryDefaults,
+    providers: Any,
+) -> dict[str, Any]:
+    """Attach global defaults summary, resolved effective values, and capabilities."""
+    resolved = resolve_effective_memory_defaults(merged, global_defaults)
+    global_aux = global_defaults.aux_model
+    global_aux_usable = bool(providers.is_model_ref_usable(global_aux)) if global_aux else True
+    effective_aux = resolved.effective_aux_model
+    effective_aux_usable = (
+        bool(providers.is_model_ref_usable(effective_aux)) if effective_aux else True
+    )
+    return {
+        **merged,
+        "aux_model_mode": resolved.aux_model_mode,
+        "aux_model": resolved.aux_model,
+        "extract_rules_mode": resolved.extract_rules_mode,
+        "extract_keep_rules": resolved.extract_keep_rules,
+        "extract_skip_rules": resolved.extract_skip_rules,
+        "global_defaults": {
+            "aux_model": global_aux,
+            "aux_model_usable": global_aux_usable,
+            "extract_keep_rules": global_defaults.extract_keep_rules,
+            "extract_skip_rules": global_defaults.extract_skip_rules,
+        },
+        "effective": {
+            "aux_model": effective_aux if effective_aux_usable else None,
+            "aux_model_configured": effective_aux,
+            "aux_model_usable": effective_aux_usable,
+            "extract_keep_rules": resolved.effective_keep_rules,
+            "extract_skip_rules": resolved.effective_skip_rules,
+        },
+        "supported_call_options": memory_extract_supported_options(),
+    }
+
+
+def _coerce_rule_text(name: str, value: Any) -> str:
+    try:
+        return normalize_rule_text(value, strict=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"{name}: {exc}") from exc
 
 
 def _coerce_seconds(value: Any, *, minimum: float) -> float:
@@ -785,17 +944,27 @@ def _coerce_seconds(value: Any, *, minimum: float) -> float:
     return seconds
 
 
-def _validated_aux_model(value: Any, providers: Any) -> str | None:
-    """Normalize an ``aux_model`` patch value: empty / "auto" → None (AUTO)."""
-    ref = str(value).strip()
-    if not ref or ref.lower() == "auto":
+def _coerce_aux_timeout(value: Any) -> float | None:
+    """Clamp an aux read timeout; ``<= 0`` resets to the harness default."""
+    seconds = float(value)
+    if seconds <= 0:
         return None
-    if not providers.is_model_ref_usable(ref):
-        raise HTTPException(
-            status_code=400,
-            detail=f"aux_model {ref!r} is not an enabled model on a usable provider",
-        )
-    return ref
+    return min(3600.0, _coerce_seconds(seconds, minimum=_MIN_AUX_TIMEOUT_SECONDS))
+
+
+def _coerce_aux_max_tokens(value: Any) -> int | None:
+    """Clamp the aux completion budget; ``<= 0`` resets to automatic."""
+    tokens = int(value)
+    if tokens <= 0:
+        return None
+    return max(128, min(tokens, _MAX_AUX_TOKENS))
+
+
+def _coerce_aux_extra_body(value: Any) -> dict[str, Any] | None:
+    """Normalize the aux ``extra_body``; empty object resets to unset."""
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=400, detail="extract_extra_body must be a JSON object")
+    return dict(value) or None
 
 
 @router.get("/agents/{agent_id}/memory/extract-config")
@@ -805,9 +974,14 @@ async def get_extract_config(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Return the agent's extraction-trigger configuration (with defaults)."""
+    """Return memory extraction timing, inheritance modes, and independent call options."""
     row = require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
-    return _read_extract_config(row)
+    registry = server.app_runtime.agent_registry
+    return _extract_config_response(
+        _read_extract_config(row),
+        global_defaults=registry.get_global_memory_defaults(),
+        providers=registry.providers,
+    )
 
 
 @router.put("/agents/{agent_id}/memory/extract-config")
@@ -829,10 +1003,12 @@ async def put_extract_config(
     assert_agent_owner(row, user)
 
     merged = _read_extract_config(row)
+    fields_set = body.model_fields_set
     patch = body.model_dump(exclude_none=True)
 
-    if "memory_enabled" in patch:
-        merged["memory_enabled"] = bool(patch["memory_enabled"])
+    for key in ("memory_enabled", "memory_capture_enabled", "memory_recall_inject_enabled"):
+        if key in patch:
+            merged[key] = bool(patch[key])
     if "extract_on_session_end" in patch:
         merged["extract_on_session_end"] = bool(patch["extract_on_session_end"])
     if "extract_trigger_mode" in patch:
@@ -850,8 +1026,61 @@ async def put_extract_config(
         merged["extract_interval_seconds"] = _coerce_seconds(
             patch["extract_interval_seconds"], minimum=_MIN_INTERVAL_SECONDS
         )
-    if "aux_model" in patch:
-        merged["aux_model"] = _validated_aux_model(patch["aux_model"], registry.providers)
+
+    # Extraction model inheritance / custom override (#2963)
+    if "aux_model_mode" in fields_set and body.aux_model_mode is not None:
+        if body.aux_model_mode == "inherit":
+            merged["aux_model_mode"] = "inherit"
+            merged["aux_model"] = None
+        else:
+            merged["aux_model_mode"] = "custom"
+            if "aux_model" in fields_set:
+                merged["aux_model"] = validate_memory_model_ref(body.aux_model, registry, user.id)
+    elif "aux_model" in patch:
+        # Backward-compatible callers that only send ``aux_model``.
+        validated = validate_memory_model_ref(body.aux_model, registry, user.id)
+        merged["aux_model"] = validated
+        merged["aux_model_mode"] = "custom" if validated is not None else "inherit"
+
+    # Memory retention/skip rules inheritance / custom override (#2963)
+    if "extract_rules_mode" in fields_set and body.extract_rules_mode is not None:
+        if body.extract_rules_mode == "inherit":
+            merged["extract_rules_mode"] = "inherit"
+            merged["extract_keep_rules"] = ""
+            merged["extract_skip_rules"] = ""
+        else:
+            merged["extract_rules_mode"] = "custom"
+            if "extract_keep_rules" in fields_set:
+                merged["extract_keep_rules"] = _coerce_rule_text(
+                    "extract_keep_rules", body.extract_keep_rules
+                )
+            if "extract_skip_rules" in fields_set:
+                merged["extract_skip_rules"] = _coerce_rule_text(
+                    "extract_skip_rules", body.extract_skip_rules
+                )
+    elif "extract_keep_rules" in fields_set or "extract_skip_rules" in fields_set:
+        if "extract_keep_rules" in fields_set:
+            merged["extract_keep_rules"] = _coerce_rule_text(
+                "extract_keep_rules", body.extract_keep_rules
+            )
+        if "extract_skip_rules" in fields_set:
+            merged["extract_skip_rules"] = _coerce_rule_text(
+                "extract_skip_rules", body.extract_skip_rules
+            )
+        if merged["extract_keep_rules"] or merged["extract_skip_rules"]:
+            merged["extract_rules_mode"] = "custom"
+
+    if "extract_light_timeout_s" in patch:
+        merged["extract_light_timeout_s"] = _coerce_aux_timeout(patch["extract_light_timeout_s"])
+    if "extract_heavy_timeout_s" in patch:
+        merged["extract_heavy_timeout_s"] = _coerce_aux_timeout(patch["extract_heavy_timeout_s"])
+    if "extract_max_tokens" in patch:
+        merged["extract_max_tokens"] = _coerce_aux_max_tokens(patch["extract_max_tokens"])
+    if "extract_extra_body" in patch:
+        merged["extract_extra_body"] = _coerce_aux_extra_body(patch["extract_extra_body"])
+    for key in ("extract_thinking", "extract_max_retries", "extract_retry_backoff_s"):
+        if key in patch:
+            merged[key] = patch[key]
 
     try:
         cfg = json.loads(row.config_json or "{}")
@@ -865,7 +1094,11 @@ async def put_extract_config(
     cfg["memory"] = mem_section
 
     await registry.update(agent_id, config_json=json.dumps(cfg))
-    return merged
+    return _extract_config_response(
+        merged,
+        global_defaults=registry.get_global_memory_defaults(),
+        providers=registry.providers,
+    )
 
 
 __all__ = ["router"]

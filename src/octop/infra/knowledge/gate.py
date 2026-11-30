@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from typing import Any
 
-from octop.infra.agents.providers.model_flags import is_embedding_model
 from octop.infra.agents.providers.onnx_service import (
     embedding_prerequisites_ok_for_model,
     is_model_downloaded,
     local_embedding_deps_available,
     require_embedding_prerequisites_for_model,
 )
+from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.params import get_advanced_settings
+
+logger = logging.getLogger(__name__)
 
 _FEATURE_ENABLED_KEY = "knowledge_bases_enabled"
 _EMBEDDING_BACKEND_KEY = "knowledge_embedding_backend"
@@ -43,21 +46,7 @@ def _provider_for_settings(provider_repo: Any, provider_id: str) -> Any | None:
 
 
 def _remote_ready(provider: Any | None, model: str) -> bool:
-    return bool(
-        provider
-        and provider.enabled
-        and provider.api_key
-        and provider.base_url
-        and any(
-            str(candidate.get("id") or "").strip() == model
-            and is_embedding_model(
-                candidate,
-                provider_name=provider.name,
-                provider_api_key=getattr(provider, "api_key", None),
-            )
-            for candidate in provider.get_models()
-        )
-    )
+    return any(candidate["id"] == model for candidate in remote_models(provider, "embedding"))
 
 
 def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict[str, Any]:
@@ -91,6 +80,29 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
         },
         **get_advanced_settings(settings_get),
     }
+
+
+def warn_if_local_embedding_deps_missing(
+    settings_get: SettingsGet,
+    provider_repo: Any = None,
+) -> None:
+    """Log when a persisted local knowledge base cannot import its runtime.
+
+    Packages installed into a container writable layer disappear on recreate
+    while settings and indexes on the data volume remain. Startup should say
+    so instead of leaving the feature silently unusable.
+    """
+    capability = get_capability(settings_get, provider_repo)
+    if not capability["feature_enabled"] or capability["backend"] != "onnx":
+        return
+    if capability["checks"]["deps_available"]:
+        return
+    logger.warning(
+        "Knowledge base is enabled with local ONNX embeddings, but fastembed is not "
+        "importable. Settings, indexes, and downloaded models on the data volume are "
+        "unchanged. Use an image built with the local-embedding extra; packages "
+        "installed into the container writable layer are discarded on recreate."
+    )
 
 
 def set_feature_enabled(

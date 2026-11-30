@@ -1,4 +1,8 @@
-import { App, Switch, Tag, Tooltip, Typography } from "antd";
+import { App, Switch, Tooltip, Typography } from "antd";
+import {
+  SharedAvatarMark,
+  SharedResourceBadge,
+} from "../../../components/SharedResourceBadge";
 
 import { Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +13,10 @@ import {
   type ConnectorInstance,
 } from "../../../api/modules/connectors";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import {
+  CONNECTOR_AVATAR_PRESETS,
+  ResourceAvatar,
+} from "../../../components/AvatarPicker";
 import { ConnectorLogo, connectorAccent } from "./connectorDefs";
 import styles from "./index.module.less";
 
@@ -78,30 +86,43 @@ export function ConnectorInstanceCard({
     >
       <div className={styles.typeCardBody}>
         <div className={styles.typeCardHeader}>
-          <div className={styles.typeCardIconLarge}>
-            <ConnectorLogo
-              kind={instance.kind}
-              icon={catalogEntry?.icon}
-              size={40}
-            />
-          </div>
+          <SharedAvatarMark
+            shared={instance.shared}
+            owned={isOwner}
+            ownerName={ownerLabel}
+          >
+            <div className={styles.typeCardIconLarge}>
+              {instance.kind === "custom-mcp" &&
+              (instance.avatar_url || instance.avatar_icon) ? (
+                <ResourceAvatar
+                  url={instance.avatar_url}
+                  icon={instance.avatar_icon}
+                  presets={CONNECTOR_AVATAR_PRESETS}
+                  className={styles.customMcpAvatarMark}
+                />
+              ) : (
+                <ConnectorLogo
+                  kind={instance.kind}
+                  icon={catalogEntry?.icon}
+                  size={40}
+                />
+              )}
+            </div>
+          </SharedAvatarMark>
           <div className={styles.typeCardTitleCol}>
-            <Typography.Text
-              className={styles.typeCardTitle}
-              ellipsis={{ tooltip: instance.display_name }}
-            >
-              {instance.display_name}
-            </Typography.Text>
-            {instance.shared ? (
-              <Tag color="blue" className={styles.instanceCardTag}>
-                {isOwner || !ownerLabel
-                  ? t("connectors.sharedBadge", "共享")
-                  : t("connectors.sharedFrom", {
-                      name: ownerLabel,
-                      defaultValue: `来自 ${ownerLabel}`,
-                    })}
-              </Tag>
-            ) : null}
+            <div className={styles.typeCardTitleRow}>
+              <Typography.Text
+                className={styles.typeCardTitle}
+                ellipsis={{ tooltip: instance.display_name }}
+              >
+                {instance.display_name}
+              </Typography.Text>
+              <SharedResourceBadge
+                shared={instance.shared && isOwner}
+                owned
+                ownerName={ownerLabel}
+              />
+            </div>
           </div>
           <div
             className={styles.instanceCardHeaderActions}

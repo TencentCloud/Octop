@@ -10,18 +10,22 @@ import {
   Select,
   Spin,
   Switch,
+  Tooltip,
 } from "antd";
-import { Activity } from "lucide-react";
+import { Activity, CircleHelp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import type { Rule } from "antd/es/form";
 import { QRCodeSVG } from "qrcode.react";
+import cx from "classnames";
 import {
+  isPluginChannelKind,
   CHANNEL_FIELDS,
   CHANNEL_ICONS,
   CHANNEL_KEYS,
   CHANNEL_LABELS,
+  CHANNEL_DESCRIPTIONS,
   CHANNEL_LABEL_KEYS,
   CHANNEL_URLS,
   DEFAULT_CHANNEL_DISPLAY_CONFIG,
@@ -143,6 +147,7 @@ interface ChannelDrawerProps {
   editing: ChannelRow | null;
   loadingConfig: boolean;
   initialValues: ChannelFormValues | undefined;
+  secretsSet?: string[];
   form: FormInstance<ChannelFormValues>;
   saving: boolean;
   onDelete?: () => void;
@@ -160,26 +165,76 @@ interface ChannelDrawerProps {
   agentId: string;
 }
 
-function FormItemForField({
+export function FormItemForField({
   field,
   disabled = false,
+  editing = false,
+  secretKept = false,
+  helpInTooltip = false,
 }: {
   field: ChannelField;
+  editing?: boolean;
   disabled?: boolean;
+  /** Stored secret stays on the server; an empty field means keep it. */
+  secretKept?: boolean;
+  /** Slack and WhatsApp show field help on the label question mark. */
+  helpInTooltip?: boolean;
 }) {
   const { t } = useTranslation();
   const label = field.label.startsWith("channels.")
     ? t(field.label)
     : field.label;
+  const isBuiltinHelp = Boolean(field.helpKey?.startsWith("channels."));
+  const help = field.helpKey ? t(field.helpKey) : undefined;
+  const helpInQuestion = Boolean(help) && (helpInTooltip || !isBuiltinHelp);
+  const extra = help && !helpInQuestion ? help : undefined;
+  const fieldLabel = helpInQuestion ? (
+    <span>
+      {label}{" "}
+      <Tooltip title={help}>
+        <span
+          role="img"
+          aria-label={`${label}: ?`}
+          tabIndex={0}
+          className={styles.fieldHelp}
+        >
+          <CircleHelp size={14} />
+        </span>
+      </Tooltip>
+    </span>
+  ) : (
+    label
+  );
+  const initialValue = editing ? field.legacyDefaultValue : field.defaultValue;
+  if (field.type === "select") {
+    const optionPrefix = field.optionLabelPrefix ?? "channels.telegram_option_";
+    return (
+      <Form.Item
+        name={field.name}
+        label={fieldLabel}
+        initialValue={initialValue}
+        extra={extra}
+      >
+        <Select
+          disabled={disabled}
+          options={field.options?.map((value) => ({
+            value,
+            label: t(`${optionPrefix}${value}`),
+          }))}
+        />
+      </Form.Item>
+    );
+  }
   if (field.type === "switch") {
     return (
       <Form.Item
         name={field.name}
-        label={label}
+        label={fieldLabel}
+        initialValue={initialValue}
         valuePropName="checked"
-        extra={field.helpKey ? t(field.helpKey) : undefined}
+        extra={extra}
       >
-        <Switch />
+        <Switch disabled={disabled} />
       </Form.Item>
     );
   }
@@ -189,14 +244,15 @@ function FormItemForField({
       : field.type === "textarea" || field.type === "json"
       ? Input.TextArea
       : Input;
-  const rules: Rule[] = field.required
-    ? [
-        {
-          required: true,
-          message: t("channels.fieldRequired", { label }),
-        },
-      ]
-    : [];
+  const rules: Rule[] =
+    field.required && !(secretKept && field.type === "password")
+      ? [
+          {
+            required: true,
+            message: t("channels.fieldRequired", { label }),
+          },
+        ]
+      : [];
   if (field.type === "json") {
     rules.push({
       validator: async (_: unknown, value: unknown) => {
@@ -213,23 +269,34 @@ function FormItemForField({
   }
   if (
     field.name === "allowed_channel_ids" ||
-    field.name === "allowed_user_ids"
+    field.name === "allowed_user_ids" ||
+    field.name === "allowed_chat_ids"
   ) {
     rules.push({
       validator: async (_: unknown, value: unknown) => {
         try {
           normalizeChannelFieldValue(field.name, value);
         } catch {
-          throw new Error(t("channels.discordInvalidIds"));
+          throw new Error(
+            t(
+              field.name === "allowed_chat_ids"
+                ? "channels.telegramInvalidChatIds"
+                : "channels.discordInvalidIds",
+            ),
+          );
         }
       },
     });
   }
   return (
-    <Form.Item name={field.name} label={label} rules={rules}>
+    <Form.Item name={field.name} label={fieldLabel} rules={rules} extra={extra}>
       <Input1
         disabled={disabled}
-        placeholder={field.placeholder}
+        placeholder={
+          secretKept && field.type === "password"
+            ? t("common.unchanged")
+            : field.placeholder
+        }
         {...(field.type === "textarea" || field.type === "json"
           ? { rows: 5 }
           : {})}
@@ -266,9 +333,11 @@ function PolicyTagGroup<T extends string>({
         return (
           <button
             key={option.value}
-            className={`${styles.qqGroupPolicyTag} ${
-              checked ? styles.qqGroupPolicyTagChecked : ""
-            } ${option.disabled ? styles.qqGroupPolicyTagDisabled : ""}`}
+            className={cx(
+              styles.qqGroupPolicyTag,
+              checked && styles.qqGroupPolicyTagChecked,
+              option.disabled && styles.qqGroupPolicyTagDisabled,
+            )}
             type="button"
             role="radio"
             aria-checked={checked}
@@ -309,6 +378,14 @@ function QqGroupContextPolicyFields({
     ["group_context", "activation"],
     form,
   );
+  const watchedOwnerCommandsOnly = Form.useWatch(
+    ["group_context", "owner_commands_only"],
+    form,
+  );
+  const watchedOwnerToolsOnly = Form.useWatch(
+    ["group_context", "owner_tools_only"],
+    form,
+  );
   const policy = normalizeQqGroupContextConfig(
     form.getFieldValue("group_context"),
   );
@@ -318,6 +395,14 @@ function QqGroupContextPolicyFields({
     policy.visibility) as QqGroupVisibility;
   const activation = (watchedActivation ??
     policy.activation) as QqGroupActivation;
+  const ownerCommandsOnly =
+    typeof watchedOwnerCommandsOnly === "boolean"
+      ? watchedOwnerCommandsOnly
+      : policy.owner_commands_only;
+  const ownerToolsOnly =
+    typeof watchedOwnerToolsOnly === "boolean"
+      ? watchedOwnerToolsOnly
+      : policy.owner_tools_only;
 
   const updatePolicy = (patch: Partial<QqGroupContextConfig>) => {
     form.setFieldValue("group_context", {
@@ -337,7 +422,11 @@ function QqGroupContextPolicyFields({
 
   return (
     <div className={styles.qqGroupPolicy}>
-      <div className={styles.qqGroupPolicyHeader}>
+      <div
+        className={`${styles.qqGroupPolicyHeader} ${
+          enabled ? "" : styles.qqGroupPolicyHeaderCollapsed
+        }`}
+      >
         <div>
           <div className={styles.qqGroupPolicyTitle}>
             {t("channels.qqGroupPolicyTitle")}
@@ -351,7 +440,7 @@ function QqGroupContextPolicyFields({
           valuePropName="checked"
           noStyle
         >
-          <Switch />
+          <Switch aria-label={t("channels.qqGroupContextEnabled")} />
         </Form.Item>
       </div>
 
@@ -421,8 +510,43 @@ function QqGroupContextPolicyFields({
           </div>
 
           <Form.Item
+            name={["group_context", "owner_commands_only"]}
+            label={t("channels.qqGroupOwnerCommandsOnly")}
+            tooltip={t("channels.qqGroupOwnerCommandsOnlyDesc")}
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name={["group_context", "owner_tools_only"]}
+            label={t("channels.qqGroupOwnerToolsOnly")}
+            tooltip={t("channels.qqGroupOwnerToolsOnlyDesc")}
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name={["group_context", "owner_ids"]}
+            label={t("channels.qqGroupOwnerIds")}
+            extra={
+              <div className={styles.qqGroupPolicyDescription}>
+                {t("channels.qqGroupOwnerIdsHelp")}
+              </div>
+            }
+          >
+            <Select
+              mode="tags"
+              open={false}
+              suffixIcon={null}
+              disabled={!ownerCommandsOnly && !ownerToolsOnly}
+              tokenSeparators={[",", "，", " ", "\n"]}
+              placeholder={t("channels.qqGroupOwnerIdsPlaceholder")}
+            />
+          </Form.Item>
+          <Form.Item
             name={["group_context", "clear_after_reply"]}
             label={t("channels.qqGroupClearAfterReply")}
+            className={styles.qqGroupPolicyClearAfterReply}
             tooltip={t("channels.qqGroupClearAfterReplyDesc")}
             valuePropName="checked"
           >
@@ -520,10 +644,12 @@ export function ChannelDrawer({
   onTest,
   testing,
   agentId,
+  secretsSet = [],
 }: ChannelDrawerProps) {
   const { t } = useTranslation();
   const allowAllDiscordChannels =
     Form.useWatch("allow_all_channels", form) !== false;
+  const slackReplyInThread = Form.useWatch("reply_in_thread", form) !== false;
   const isEdit = editing !== null;
   const [selectedKind, setSelectedKind] = useState<ChannelKey>(
     initialValues?.kind ?? "feishu",
@@ -531,6 +657,7 @@ export function ChannelDrawer({
   const [configMode, setConfigMode] = useState<"quick" | "manual">("quick");
   const [qrState, setQrState] = useState<QrPhase>({ phase: "idle" });
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const qrSessionRef = useRef(0);
   const autoSaveTriggeredRef = useRef(false);
   const [autoSaveFailed, setAutoSaveFailed] = useState(false);
 
@@ -545,11 +672,15 @@ export function ChannelDrawer({
   const restoringDraftRef = useRef(false);
 
   const stopPolling = useCallback(() => {
+    // Invalidate pending generation/poll requests as well as the timer.
+    qrSessionRef.current += 1;
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => stopPolling, [stopPolling]);
 
   const resetQr = useCallback(() => {
     stopPolling();
@@ -593,20 +724,24 @@ export function ChannelDrawer({
   // Restore session draft after server/default values are applied.
   useEffect(() => {
     if (!open || loadingConfig || !draftScope) return;
+    if (form.getFieldValue("kind") !== selectedKind) return;
     const draft = loadFormDraft<ChannelFormValues>(draftScope);
-    if (!draft) return;
+    // Older versions saved the new kind under the previous kind's scope.
+    if (!draft || (draft.kind && draft.kind !== selectedKind)) return;
     restoringDraftRef.current = true;
     form.setFieldsValue(draft);
     if (draft.kind) setSelectedKind(draft.kind);
     restoringDraftRef.current = false;
-  }, [open, loadingConfig, draftScope, form]);
+  }, [open, loadingConfig, draftScope, form, selectedKind]);
 
   // ── QQ Bot Flow ────────────────────────────────────────────────────────
   const startQqQr = async () => {
     stopPolling();
+    const session = qrSessionRef.current;
     setQrState({ phase: "loading" });
     try {
       const res = await channelApi.qqQrcodeGenerate(agentId);
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "qq_ready",
         qrcodeUrl: res.qrcode_url,
@@ -615,6 +750,7 @@ export function ChannelDrawer({
       const timer = setInterval(async () => {
         try {
           const poll = await channelApi.qqQrcodePoll(agentId, res.qrcode_token);
+          if (session !== qrSessionRef.current) return;
           if (poll.status === "success" && poll.app_id && poll.secret) {
             stopPolling();
             setQrState({
@@ -635,6 +771,7 @@ export function ChannelDrawer({
       }, 2000);
       pollTimerRef.current = timer;
     } catch (e: unknown) {
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "error",
         reason: e instanceof Error ? e.message : String(e),
@@ -645,9 +782,11 @@ export function ChannelDrawer({
   // ── WeCom Flow ─────────────────────────────────────────────────────────
   const startWecomQr = async () => {
     stopPolling();
+    const session = qrSessionRef.current;
     setQrState({ phase: "loading" });
     try {
       const res = await channelApi.wecomQrcodeGenerate(agentId);
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "wecom_ready",
         authUrl: res.auth_url,
@@ -656,6 +795,7 @@ export function ChannelDrawer({
       const timer = setInterval(async () => {
         try {
           const poll = await channelApi.wecomQrcodePoll(agentId, res.scode);
+          if (session !== qrSessionRef.current) return;
           if (poll.status === "success" && poll.bot_id && poll.secret) {
             stopPolling();
             setQrState({
@@ -676,6 +816,7 @@ export function ChannelDrawer({
       }, 2000);
       pollTimerRef.current = timer;
     } catch (e: unknown) {
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "error",
         reason: e instanceof Error ? e.message : String(e),
@@ -686,9 +827,11 @@ export function ChannelDrawer({
   // ── WeChat Flow ─────────────────────────────────────────────────────────
   const startWeixinQr = async () => {
     stopPolling();
+    const session = qrSessionRef.current;
     setQrState({ phase: "loading" });
     try {
       const res = await channelApi.weixinQrcodeGenerate(agentId);
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "weixin_ready",
         qrcodeUrl: res.qrcode_url,
@@ -700,6 +843,7 @@ export function ChannelDrawer({
             agentId,
             res.qrcode_token,
           );
+          if (session !== qrSessionRef.current) return;
           if (poll.status === "success" && poll.token) {
             stopPolling();
             setQrState({
@@ -721,6 +865,7 @@ export function ChannelDrawer({
       }, 3000);
       pollTimerRef.current = timer;
     } catch (e: unknown) {
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "error",
         reason: e instanceof Error ? e.message : String(e),
@@ -731,9 +876,11 @@ export function ChannelDrawer({
   // ── DingTalk Flow ───────────────────────────────────────────────────────
   const startDingtalkQr = async () => {
     stopPolling();
+    const session = qrSessionRef.current;
     setQrState({ phase: "loading" });
     try {
       const res = await channelApi.dingtalkQrcodeGenerate(agentId);
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "dingtalk_ready",
         qrcodeUrl: res.qrcode_url,
@@ -749,6 +896,7 @@ export function ChannelDrawer({
               agentId,
               res.registration_id,
             );
+            if (session !== qrSessionRef.current) return;
             if (poll.status === "success" && poll.channel_id) {
               stopPolling();
               setQrState({
@@ -777,6 +925,7 @@ export function ChannelDrawer({
       );
       pollTimerRef.current = timer;
     } catch (e: unknown) {
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "error",
         reason: e instanceof Error ? e.message : String(e),
@@ -787,13 +936,16 @@ export function ChannelDrawer({
   // ── Feishu Flow ─────────────────────────────────────────────────────────
   const startFeishuCreator = async (platform: "feishu" | "lark" = "feishu") => {
     stopPolling();
+    const session = qrSessionRef.current;
     setQrState({
       phase: "feishu_creating",
       message: t("channels.feishuCreating"),
     });
     try {
       await channelApi.feishuBotCreatorStart(agentId, { platform });
+      if (session !== qrSessionRef.current) return;
     } catch (e: unknown) {
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "error",
         reason: e instanceof Error ? e.message : String(e),
@@ -803,6 +955,7 @@ export function ChannelDrawer({
     const timer = setInterval(async () => {
       try {
         const poll = await channelApi.feishuBotCreatorPoll(agentId);
+        if (session !== qrSessionRef.current) return;
         if (poll.qr_url) {
           setQrState((prev) =>
             prev.phase === "feishu_progress" || prev.phase === "feishu_done"
@@ -843,13 +996,16 @@ export function ChannelDrawer({
   // ── YuanBao Flow ────────────────────────────────────────────────────────
   const startYuanbaoCreator = async () => {
     stopPolling();
+    const session = qrSessionRef.current;
     setQrState({
       phase: "yuanbao_creating",
       message: t("channels.yuanbaoStarting"),
     });
     try {
       await channelApi.yuanbaoBotCreatorStart(agentId, {});
+      if (session !== qrSessionRef.current) return;
     } catch (e: unknown) {
+      if (session !== qrSessionRef.current) return;
       setQrState({
         phase: "error",
         reason: e instanceof Error ? e.message : String(e),
@@ -859,6 +1015,7 @@ export function ChannelDrawer({
     const timer = setInterval(async () => {
       try {
         const poll = await channelApi.yuanbaoBotCreatorPoll(agentId);
+        if (session !== qrSessionRef.current) return;
         if (poll.scan_code) {
           setQrState({
             phase: "yuanbao_scan",
@@ -903,8 +1060,8 @@ export function ChannelDrawer({
     if (!open || isEdit || loadingConfig) return;
     if (configMode !== "quick" && selectedKind !== "weixin") return;
     if (qrState.phase !== "idle") return;
-    // Wait until local kind matches the card that opened the drawer.
-    if (initialValues?.kind && selectedKind !== initialValues.kind) return;
+    // Wait for open-time kind sync, while allowing later manual switches.
+    if (selectedKind !== form.getFieldValue("kind")) return;
 
     switch (selectedKind) {
       case "qq":
@@ -938,6 +1095,7 @@ export function ChannelDrawer({
     selectedKind,
     qrState.phase,
     initialValues?.kind,
+    form,
   ]);
 
   // ── Form ────────────────────────────────────────────────────────────────
@@ -1005,7 +1163,7 @@ export function ChannelDrawer({
 
   // Auto-save when QR quick-config completes — channel is usable immediately.
   useEffect(() => {
-    if (isEdit || saving || autoSaveTriggeredRef.current) return;
+    if (!open || isEdit || saving || autoSaveTriggeredRef.current) return;
 
     const s = qrState;
     let payload: {
@@ -1096,6 +1254,7 @@ export function ChannelDrawer({
     );
   }, [
     qrState,
+    open,
     isEdit,
     saving,
     submitChannel,
@@ -1150,7 +1309,7 @@ export function ChannelDrawer({
   };
 
   const handleClose = () => {
-    stopPolling();
+    resetQr();
     if (selectedKind === "feishu")
       void channelApi.feishuBotCreatorStop(agentId).catch(() => {});
     if (selectedKind === "yuanbao")
@@ -1724,8 +1883,9 @@ export function ChannelDrawer({
   // ── Render ──────────────────────────────────────────────────────────────
   return (
     <Drawer
-      width={460}
+      width={520}
       placement="right"
+      className={styles.channelDrawer}
       title={
         <div className={styles.drawerTitle}>
           {CHANNEL_ICONS[selectedKind] && (
@@ -1798,7 +1958,12 @@ export function ChannelDrawer({
           initialValues={initialValues}
           onFinish={handleFinish}
           onValuesChange={(changed, all) => {
-            if (changed.kind) setSelectedKind(changed.kind as ChannelKey);
+            if (changed.kind) {
+              resetQr();
+              setSelectedKind(changed.kind as ChannelKey);
+              // A kind switch must not overwrite the outgoing kind's draft.
+              return;
+            }
             if (!restoringDraftRef.current && draftScope) {
               saveFormDraft(
                 draftScope,
@@ -1812,7 +1977,10 @@ export function ChannelDrawer({
               className={styles.configModeSwitch}
               block
               value={configMode}
-              onChange={(v) => setConfigMode(v as "quick" | "manual")}
+              onChange={(v) => {
+                resetQr();
+                setConfigMode(v as "quick" | "manual");
+              }}
               options={[
                 { label: t("channels.quickConfig"), value: "quick" },
                 { label: t("channels.manualConfig"), value: "manual" },
@@ -1823,7 +1991,6 @@ export function ChannelDrawer({
           <Form.Item name="kind" hidden>
             <Input />
           </Form.Item>
-          {selectedKind === "qq" && <QqGroupContextPolicyFields form={form} />}
 
           {(configMode === "quick" || isQuickOnly) &&
             supportsQuickConfig &&
@@ -1840,21 +2007,28 @@ export function ChannelDrawer({
 
           {(configMode === "manual" || isEdit || !supportsQuickConfig) && (
             <>
-              {introUrl && (
+              {(introUrl || CHANNEL_DESCRIPTIONS[selectedKind]) && (
                 <div className={styles.channelIntroBanner}>
                   <div className={styles.bannerText}>
                     <div className={styles.bannerDesc}>
-                      {t(`channels.intro_${selectedKind}`, kindLabel)}
+                      {CHANNEL_DESCRIPTIONS[selectedKind] ||
+                        t(`channels.intro_${selectedKind}`, kindLabel)}
                     </div>
-                    <a
-                      href={introUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.bannerLink}
-                    >
-                      {t("channels.getCredentials")}
-                      <span className={styles.bannerLinkArrow}>&#8250;</span>
-                    </a>
+                    {introUrl && (
+                      <a
+                        href={introUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.bannerLink}
+                      >
+                        {t(
+                          isPluginChannelKind(selectedKind)
+                            ? "channels.viewPluginConfig"
+                            : "channels.getCredentials",
+                        )}
+                        <span className={styles.bannerLinkArrow}>&#8250;</span>
+                      </a>
+                    )}
                   </div>
                 </div>
               )}
@@ -1887,15 +2061,31 @@ export function ChannelDrawer({
                   style={{ marginBottom: 16 }}
                 />
               )}
+              {selectedKind === "telegram" && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message={t("channels.telegramSetupHelp")}
+                  style={{ marginBottom: 16 }}
+                />
+              )}
               {hasSchema ? (
                 fields!.map((f) => (
                   <FormItemForField
                     key={f.name}
                     field={f}
+                    editing={isEdit}
+                    helpInTooltip={
+                      selectedKind === "slack" || selectedKind === "whatsapp"
+                    }
+                    secretKept={secretsSet.includes(f.name)}
                     disabled={
-                      selectedKind === "discord" &&
-                      f.name === "allowed_channel_ids" &&
-                      allowAllDiscordChannels
+                      (selectedKind === "discord" &&
+                        f.name === "allowed_channel_ids" &&
+                        allowAllDiscordChannels) ||
+                      (selectedKind === "slack" &&
+                        f.name === "reply_broadcast" &&
+                        !slackReplyInThread)
                     }
                   />
                 ))
@@ -1939,6 +2129,7 @@ export function ChannelDrawer({
           )}
 
           <DisplaySettingsFields />
+          {selectedKind === "qq" && <QqGroupContextPolicyFields form={form} />}
         </Form>
       )}
     </Drawer>
