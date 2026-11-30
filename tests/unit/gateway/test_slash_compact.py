@@ -358,6 +358,7 @@ async def test_compact_reports_actual_backup_and_reason(ctx, dispatcher):
     text = "\n".join(sink.lines)
     assert f"本次摘要实际使用 {backup}" in text
     assert f"{primary} 失败" in text and "402" in text
+    assert not manager.is_auto_route_model_available(primary)
     assert "/experts?compactModel=a1" in text
 
 

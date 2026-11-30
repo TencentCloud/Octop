@@ -113,6 +113,8 @@ async def cmd_compact(
         await sink.text(settings_hint(ctx, route.scope))
         return
 
+    for failure in result.model_failures:
+        ctx.agent_manager.record_compaction_failure(failure.model_ref, failure.reason)
     reason = result.reason
     if reason == "nothing_to_compact":
         await sink.text(tr("compact.nothing", lang, short=tid[-6:]))

@@ -21,6 +21,7 @@ from octop_harness.registry import AgentEntry
 from octop_harness.security.models import SecurityPolicy
 from octop_memory import MemoryService
 
+from octop.i18n import tr
 from octop.i18n.domains.agents import (
     AGENT_START_TIMEOUT,
     NO_MODELS_CONFIGURED,
@@ -36,7 +37,7 @@ from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
-from octop.infra.agents.providers.health import ModelHealthRegistry
+from octop.infra.agents.providers.health import FailureScope, ModelHealthRegistry
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.security import SecuritySettingsStore, ToolGuardRulesStore
 from octop.infra.agents.security.hitl_session import (
@@ -52,6 +53,8 @@ from octop.infra.agents.settings.cls_observability import (
     ClsObservabilitySettingsStore,
     env_cls_enabled,
     env_cls_harness_config,
+    env_cls_settings,
+    probe_env_cls_connection,
 )
 from octop.infra.agents.settings.compaction import (
     COMPACTION_CONFIG_KEY,
@@ -887,6 +890,26 @@ class AgentManager:
         if env_cls_enabled():
             return "cls_env"
         return "none"
+
+    def effective_cls_settings(self) -> tuple[str, ClsObservabilitySettings]:
+        backend = self.active_observability_backend()
+        if backend == "cls_env":
+            return backend, env_cls_settings()
+        return backend, self._cls_observability.load()
+
+    async def test_effective_cls_connection(self, locale: str) -> dict[str, Any]:
+        backend, cfg = self.effective_cls_settings()
+        if not cfg.can_probe:
+            key = "environment_incomplete" if backend == "cls_env" else "saved_incomplete"
+            return {
+                "ok": False,
+                "api_ok": None,
+                "otlp_ok": None,
+                "error": tr(f"cls_cli.{key}", locale),
+            }
+        if backend == "cls_env":
+            return await probe_env_cls_connection(cfg)
+        return await self._cls_observability.test_connection()
 
     def _resolve_observability_harness_config(self) -> Any | None:
         cls_cfg = self._cls_observability.harness_config()
@@ -2396,6 +2419,11 @@ class AgentManager:
                 return candidate.ref
         return None
 
+    def record_compaction_failure(self, ref: str, reason: str) -> None:
+        """Share definitive credential/billing failures with automatic chat routing."""
+        if reason in {"http_401", "http_402"}:
+            self._model_health.record_failure(ref, kind=reason, scope=FailureScope.PROVIDER)
+
     def is_auto_route_model_available(self, ref: str) -> bool:
         """Return whether a usable model can start an automatic route now."""
         return self._providers.is_model_ref_usable(ref) and self._model_health.is_routable(ref)
@@ -3370,6 +3398,7 @@ class AgentManager:
         providers: list[MediaProviderUpdate],
         default_image_provider: str | None,
         default_video_provider: str | None,
+        default_three_d_provider: str | None = None,
     ) -> MediaGenerationSettings:
         """Persist media settings and rebuild running harness agents."""
         view = self._media_generation.save(
@@ -3377,6 +3406,7 @@ class AgentManager:
             providers=providers,
             default_image_provider=default_image_provider,
             default_video_provider=default_video_provider,
+            default_three_d_provider=default_three_d_provider,
         )
         await self.reload_all()
         return view
