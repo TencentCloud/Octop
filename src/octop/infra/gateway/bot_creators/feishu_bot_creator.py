@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-# Copyright (C) 2025 Tencent. All rights reserved.
-#
-# This software is independently developed by Tencent Lighthouse Team.
-# Unauthorized copying, modification, distribution, or commercial use
-# of this software, in whole or in part, is strictly prohibited.
-# Violators will be held liable under applicable laws.
+# Copyright (C) 2025 Tencent.
+# SPDX-License-Identifier: MIT
 #
 # Author: Tencent Lighthouse Team
 """Feishu / Lark Open Platform — scan-to-create app via lark-oapi.
