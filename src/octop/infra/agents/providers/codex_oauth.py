@@ -57,7 +57,11 @@ CHATGPT_PLAN_BASE_URL = "https://api.openai.com/v1"
 MODELS_URL = f"{CHATGPT_PLAN_BASE_URL}/models"
 USAGE_SETTINGS_URL = "https://chatgpt.com/settings/usage"
 IDENTITY_SCOPES: tuple[str, ...] = ("openid", "profile", "email")
-PLAN_USAGE_SCOPES: tuple[str, ...] = ("offline_access", "resource.invoke", "chatgpt.tokens.use.direct")
+PLAN_USAGE_SCOPES: tuple[str, ...] = (
+    "offline_access",
+    "resource.invoke",
+    "chatgpt.tokens.use.direct",
+)
 PLAN_USAGE_SCOPE = "chatgpt.tokens.use.direct"
 CALLBACK_HOST = "127.0.0.1"
 CALLBACK_PATH = "/auth/callback"
@@ -197,7 +201,9 @@ def clear_session_tokens(paths: PathLayout) -> None:
 
 
 def plan_usage_enabled(cred: ChatGPTCredentials | None) -> bool:
-    return bool(cred and cred.get("access_token") and PLAN_USAGE_SCOPE in (cred.get("scopes") or []))
+    return bool(
+        cred and cred.get("access_token") and PLAN_USAGE_SCOPE in (cred.get("scopes") or [])
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -321,8 +327,9 @@ class AuthorizationRequest:
     # Mirrors @siwc/local ChatGPTConfig.sendHostId (defaults to False until
     # the authorization deployment requires ext_agent_host_id).
     send_host_id: bool = field(
-        default_factory=lambda: os.environ.get("OCTOP_CHATGPT_SEND_HOST_ID", "").strip()
-        in {"1", "true", "yes"}
+        default_factory=lambda: (
+            os.environ.get("OCTOP_CHATGPT_SEND_HOST_ID", "").strip() in {"1", "true", "yes"}
+        )
     )
     state: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     nonce: str = field(default_factory=lambda: secrets.token_urlsafe(32))
@@ -370,7 +377,9 @@ def new_authorization_request(
     host_id = load_or_create_host_id(paths)
     saved = None if new_account else load_credentials(paths)
     if saved is None:
-        return AuthorizationRequest(redirect_uri=redirect_uri, host_id=host_id, force_consent=force_consent)
+        return AuthorizationRequest(
+            redirect_uri=redirect_uri, host_id=host_id, force_consent=force_consent
+        )
     return AuthorizationRequest(
         redirect_uri=redirect_uri,
         host_id=host_id,
@@ -500,13 +509,17 @@ def complete_authorization(
     returned_client = params.get("client_id") or ""
     if request.is_registration:
         if not returned_client or returned_client == DYNAMIC_CLIENT_ID:
-            raise ChatGPTOAuthError("registration_incomplete", "Callback did not include an issued client_id")
+            raise ChatGPTOAuthError(
+                "registration_incomplete", "Callback did not include an issued client_id"
+            )
         client_id = returned_client
         _persist_issued_client_id(paths, client_id, request.host_id)
     else:
         client_id = request.client_id or ""
         if returned_client and returned_client != client_id:
-            raise ChatGPTOAuthError("client_mismatch", "Callback client_id does not match this account")
+            raise ChatGPTOAuthError(
+                "client_mismatch", "Callback client_id does not match this account"
+            )
 
     body = exchange_code(request, code=code, client_id=client_id)
     claims = validate_id_token(str(body["id_token"]), client_id=client_id, nonce=request.nonce)
@@ -546,7 +559,9 @@ _refresh_lock = threading.Lock()
 
 def is_token_valid(cred: ChatGPTCredentials) -> bool:
     expires_at = int(cred.get("expires_at") or 0)
-    return bool(cred.get("access_token")) and time.time() * 1000 < expires_at - TOKEN_EXPIRY_BUFFER_MS
+    return (
+        bool(cred.get("access_token")) and time.time() * 1000 < expires_at - TOKEN_EXPIRY_BUFFER_MS
+    )
 
 
 def refresh_credentials(paths: PathLayout, cred: ChatGPTCredentials) -> ChatGPTCredentials:
@@ -565,21 +580,29 @@ def refresh_credentials(paths: PathLayout, cred: ChatGPTCredentials) -> ChatGPTC
             },
         )
     except httpx.HTTPError as exc:
-        raise ChatGPTOAuthRefreshError(f"ChatGPT token refresh failed: {exc}", reason="network") from exc
+        raise ChatGPTOAuthRefreshError(
+            f"ChatGPT token refresh failed: {exc}", reason="network"
+        ) from exc
     body = _json_or_empty(response)
     if response.status_code >= 400:
         code = _error_code(body)
         if code in _UNUSABLE_REFRESH_CODES:
             clear_session_tokens(paths)
-            raise ChatGPTOAuthRefreshError("ChatGPT session expired; sign in again", reason="reauth_required")
+            raise ChatGPTOAuthRefreshError(
+                "ChatGPT session expired; sign in again", reason="reauth_required"
+            )
         if code == "invalid_client":
-            raise ChatGPTOAuthRefreshError("ChatGPT OAuth client is invalid", reason="invalid_client")
+            raise ChatGPTOAuthRefreshError(
+                "ChatGPT OAuth client is invalid", reason="invalid_client"
+            )
         raise ChatGPTOAuthRefreshError(
             f"ChatGPT token refresh failed (HTTP {response.status_code})",
             reason="upstream",
         )
     if not body.get("access_token"):
-        raise ChatGPTOAuthRefreshError("Refresh response is missing access_token", reason="upstream")
+        raise ChatGPTOAuthRefreshError(
+            "Refresh response is missing access_token", reason="upstream"
+        )
     updated = ChatGPTCredentials(**cred)  # type: ignore[typeddict-item]
     updated["access_token"] = str(body["access_token"])
     updated["refresh_token"] = str(body.get("refresh_token") or refresh_token)

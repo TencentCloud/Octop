@@ -108,9 +108,7 @@ class LoopbackCallbackServer:
                     await writer.drain()
                     return
                 params = {
-                    k: v[0]
-                    for k, v in parse_qs(parsed.query, keep_blank_values=True).items()
-                    if v
+                    k: v[0] for k, v in parse_qs(parsed.query, keep_blank_values=True).items() if v
                 }
                 ok, detail, redirect_url = await on_callback(params)
                 if redirect_url:
