@@ -603,7 +603,7 @@ def refresh_credentials(paths: PathLayout, cred: ChatGPTCredentials) -> ChatGPTC
         raise ChatGPTOAuthRefreshError(
             "Refresh response is missing access_token", reason="upstream"
         )
-    updated = ChatGPTCredentials(**cred)  # type: ignore[typeddict-item]
+    updated = ChatGPTCredentials(**cred)
     updated["access_token"] = str(body["access_token"])
     updated["refresh_token"] = str(body.get("refresh_token") or refresh_token)
     updated["expires_in"] = int(body.get("expires_in") or 3600)
