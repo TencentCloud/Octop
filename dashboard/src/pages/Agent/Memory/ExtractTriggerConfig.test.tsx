@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { CurrentUserProvider } from "../../../hooks/useCurrentUser";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../../api/modules/memoryDashboard", () => ({
@@ -39,6 +39,18 @@ const idleConfig = {
 beforeEach(() => {
   vi.clearAllMocks();
   providers.listResolvedModels.mockResolvedValue([]);
+});
+
+// Unmount and drain pending timers/passive effects (antd motion, the storage
+// poll) while jsdom still exists. Otherwise the last test's late unmount can
+// run after environment teardown and surface as an unhandled
+// "`document` global ... is not defined anymore" error that fails CI even
+// though every test passed.
+afterEach(async () => {
+  cleanup();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 });
 
 describe("<MemorySettings />", () => {
