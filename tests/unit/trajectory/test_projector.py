@@ -99,6 +99,18 @@ def test_project_tool_result_emits_tool_event_with_result() -> None:
     assert ev.event_id == "T1:11:tool:call_1"
 
 
+def test_unidentified_legacy_tool_result_uses_frame_id() -> None:
+    events = project_harness_chunk(
+        {"type": "tool_result", "id": "legacy", "messages": [{"type": "tool", "content": "ok"}]},
+        agent_id="A1",
+        thread_id="T1",
+        seq=11,
+    )
+    assert [event.payload for event in events] == [
+        {"call_id": "legacy", "name": "tool", "result": "ok"}
+    ]
+
+
 def test_project_session_user_fact_emits_user_event() -> None:
     chunk = _load_fixture("session_user.json")
     events = project_harness_chunk(chunk, agent_id="A1", thread_id="T1", seq=5)

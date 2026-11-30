@@ -384,3 +384,44 @@ def test_record_model_system_prompt_stores_full_text_once_per_turn(tmp_path: Pat
     listed = service.list_events("T1", before_seq=None, limit=20, kinds=["context"])
     prompts = [event for event in listed if event.payload.get("source") == "model_system"]
     assert [event.payload["content"] for event in prompts] == [prompt, "second turn prompt"]
+
+
+def test_parallel_fragments_and_batched_results_keep_one_row_per_execution(tmp_path: Path) -> None:
+    service, _ = _service(tmp_path)
+    for repeat in range(2):
+        ids = [f"{repeat}-{index}" for index in range(2)]
+        for index, call_id in enumerate(ids):
+            service.observe_chunk(
+                "A1",
+                "T1",
+                {
+                    "type": "tool_call_chunk",
+                    "id": call_id,
+                    "index": index,
+                    "name": "fetch",
+                    "args": "query=",
+                },
+            )
+        for index in reversed(range(2)):
+            service.observe_chunk(
+                "A1", "T1", {"type": "tool_call_chunk", "index": index, "args": ids[index]}
+            )
+        service.observe_chunk(
+            "A1",
+            "T1",
+            {
+                "type": "tool_result",
+                "messages": [
+                    {"role": "user", "content": "request"},
+                    *[
+                        {"tool_call_id": ref, "name": "fetch", "content": "result:" + ref}
+                        for ref in ids
+                    ],
+                ],
+            },
+        )
+    service.finish_turn("T1")
+    events = service.list_events("T1", before_seq=None, limit=20, kinds=["tool"])
+    assert [(e.payload["call_id"], e.payload["args"], e.payload["result"]) for e in events] == [
+        (ref, "query=" + ref, "result:" + ref) for ref in ("0-0", "0-1", "1-0", "1-1")
+    ]

@@ -87,19 +87,42 @@ def _project_harness_chunk(
         ]
 
     if ctype == "tool_result":
-        call_id, name, result = _tool_result_fields(chunk)
+        results = []
+        messages = chunk.get("messages")
+        if isinstance(messages, list) and messages:
+            # An update can carry several parallel results or a full history.
+            # Only the trailing tool batch completed in this update.
+            for message in reversed(messages):
+                call_id = _message_attr(message, "tool_call_id")
+                if not call_id:
+                    break
+                results.append(
+                    (
+                        str(call_id),
+                        str(_message_attr(message, "name") or "tool"),
+                        _message_attr(message, "content"),
+                    )
+                )
+            results.reverse()
+        if not results:
+            message = messages[-1] if isinstance(messages, list) and messages else None
+            role = _message_attr(message, "role") or _message_attr(message, "type")
+            if message is None or role in (None, "tool"):
+                call_id = str(chunk.get("id") or chunk.get("tool_call_id") or chunk.get("index", 0))
+                name = str(_message_attr(message, "name") or chunk.get("name") or "tool")
+                content = _message_attr(message, "content")
+                results.append(
+                    (call_id, name, chunk.get("content") if content is None else content)
+                )
         return [
             _event(
                 **common,
                 kind="tool",
                 suffix=f"tool:{call_id}",
                 summary=f"tool {name}",
-                payload={
-                    "call_id": call_id,
-                    "name": name,
-                    "result": result,
-                },
+                payload={"call_id": call_id, "name": name, "result": result},
             )
+            for call_id, name, result in results
         ]
 
     if ctype == "token":
@@ -198,27 +221,6 @@ def _project_harness_chunk(
         ]
 
     return []
-
-
-def _tool_result_fields(chunk: dict[str, Any]) -> tuple[str, str, Any]:
-    call_id = str(chunk.get("id") or chunk.get("tool_call_id") or chunk.get("index", 0))
-    name = str(chunk.get("name") or "tool")
-    result: Any = chunk.get("content")
-    messages = chunk.get("messages")
-    if isinstance(messages, list):
-        for message in messages:
-            msg_id = _message_attr(message, "tool_call_id")
-            msg_name = _message_attr(message, "name")
-            msg_content = _message_attr(message, "content")
-            if msg_id:
-                call_id = str(msg_id)
-            if isinstance(msg_name, str) and msg_name:
-                name = msg_name
-            if msg_content is not None:
-                result = msg_content
-            if msg_id or msg_content is not None:
-                break
-    return call_id, name, result
 
 
 def _message_attr(message: Any, key: str) -> Any:

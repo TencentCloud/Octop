@@ -1550,7 +1550,17 @@ function handleHarnessChunk(
     case "tool_result":
       // Keep the speaker live across the tool→next-token gap.
       markSpeakerLive(state, speaker);
-      closeToolCall(state, chunk.messages, sessionId, speaker);
+      {
+        const identified = chunk.messages.filter((msg) =>
+          extractToolCallIdFromResult([msg]),
+        );
+        if (identified.length) {
+          for (const msg of identified)
+            closeToolCall(state, [msg], sessionId, speaker);
+        } else {
+          closeToolCall(state, chunk.messages, sessionId, speaker);
+        }
+      }
       break;
     case "done":
       if (!chunk.team_wrapup) {
@@ -2467,6 +2477,9 @@ function closeToolCall(
       if (
         m.role === "assistant" &&
         m.toolData &&
+        (!toolCallId ||
+          !m.toolData.callId ||
+          m.toolData.callId.startsWith("idx-")) &&
         m.status === "streaming" &&
         sameStreamingSpeaker(
           m.speakerAgentId,
