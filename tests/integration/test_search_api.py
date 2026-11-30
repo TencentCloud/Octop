@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
+
+import httpx
+
+from octop.infra.utils import search_probe
 
 
 async def test_search_test_requires_auth(env: Any) -> None:
@@ -48,4 +53,46 @@ async def test_search_test_tavily_ok(env: Any) -> None:
     assert body["success"] is True
     assert body["provider_id"] == "tavily"
     assert body["result_count"] == 1
+    assert isinstance(body["response_time_ms"], int)
+
+
+async def test_search_test_kimi_ok(env: Any, monkeypatch: Any) -> None:
+    c, _srv, auth = env
+    seen: list[str] = []
+    real_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        assert request.url == "https://api.moonshot.cn/v1/tools/search"
+        assert request.headers.get("Authorization") == "Bearer sk-kimi-test"
+        assert json.loads(request.content) == {
+            "text_query": "octop connectivity probe",
+            "limit": 1,
+            "include_content": False,
+        }
+        return httpx.Response(
+            200,
+            json={"search_results": [{"title": "Octop", "url": "https://example.com"}]},
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    def client_factory(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        kwargs = dict(kwargs)
+        kwargs["transport"] = transport
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(search_probe.httpx, "AsyncClient", client_factory)
+    r = await c.post(
+        "/api/search/kimi/test",
+        headers=auth,
+        json={"env_vars": {"MOONSHOT_API_KEY": "sk-kimi-test"}},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert seen == ["https://api.moonshot.cn/v1/tools/search"]
+    assert body["success"] is True
+    assert body["provider_id"] == "kimi"
+    assert body["result_count"] == 1
+    assert body["message"] == "Kimi search test successful"
     assert isinstance(body["response_time_ms"], int)

@@ -34,6 +34,10 @@ _REQUIRED: dict[str, tuple[str, ...]] = {
     "kimi": ("MOONSHOT_API_KEY",),
     "yuanbao": ("TENCENTCLOUD_WSA_APIKEY",),
 }
+_KIMI_ENDPOINTS: tuple[str, str] = (
+    "https://api.moonshot.cn/v1/tools/search",
+    "https://api.moonshot.ai/v1/tools/search",
+)
 
 
 async def probe_search_provider(
@@ -139,17 +143,24 @@ async def _google(client: httpx.AsyncClient, api_key: str, cse_id: str) -> dict[
 
 
 async def _kimi(client: httpx.AsyncClient, api_key: str) -> dict[str, Any]:
-    response = await client.post(
-        "https://api.moonshot.cn/v1/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": "moonshot-v1-128k",
-            "messages": [{"role": "user", "content": _TEST_QUERY}],
-            "tools": [{"type": "web_search"}],
-            "temperature": 0.3,
-        },
-    )
-    return _from_kimi(response)
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "text_query": _TEST_QUERY,
+        "limit": 1,
+        "include_content": False,
+    }
+    response = await client.post(_KIMI_ENDPOINTS[0], headers=headers, json=payload)
+    if response.status_code == 401:
+        try:
+            fallback = await client.post(_KIMI_ENDPOINTS[1], headers=headers, json=payload)
+        except httpx.HTTPError:
+            fallback = None
+        if fallback is not None and fallback.status_code != 401:
+            response = fallback
+    return _from_response(response, provider="Kimi", results_key="search_results")
 
 
 def _from_response(
@@ -244,27 +255,6 @@ async def _yuanbao(client: httpx.AsyncClient, api_key: str) -> dict[str, Any]:
         "success": True,
         "result_count": count,
         "message": "Yuanbao search test successful",
-    }
-
-
-def _from_kimi(response: httpx.Response) -> dict[str, Any]:
-    fail = _http_failure(response)
-    if fail is not None:
-        return fail
-    try:
-        payload = response.json()
-    except ValueError:
-        return {"success": False, "error": "invalid JSON response", "error_type": "unknown"}
-    choices = payload.get("choices") if isinstance(payload, dict) else None
-    content = None
-    if isinstance(choices, list) and choices:
-        message = choices[0].get("message") if isinstance(choices[0], dict) else None
-        if isinstance(message, dict):
-            content = message.get("content")
-    return {
-        "success": True,
-        "result_count": 1 if content else 0,
-        "message": "Kimi search test successful",
     }
 
 
