@@ -29,6 +29,9 @@
 - 升级 `octop-harness` 至 1.0.13，升级 `octop-memory` 至 1.0.7。
 - 支持通过 `octop.extensions` 为 Octop 安装扩展包。
 
+### 修复
+- 工作区 ZIP 导出压缩与封包、导入解压及 replace 清理移到工作线程，避免阻塞 API、聊天流与 WebSocket 共用的事件循环；导出逐个读取并压缩文件。
+
 ## [1.0.3b7] - 2026-11-17
 
 ### 新增
