@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import secrets
 from typing import Any
@@ -19,6 +18,7 @@ from octop.infra.connectors.catalog import (
 )
 from octop.infra.connectors.custom_mcp import validate_mcp_http_url
 from octop.infra.connectors.mail_servers import resolve_mail_servers
+from octop.infra.utils.host_dirs import assert_safe_host_file
 from octop.infra.utils.ulid import new_ulid
 
 # MCP Streamable HTTP transport (Notion, etc.) requires both content types.
@@ -71,6 +71,24 @@ def normalize_ragflow_base_url(raw: str) -> str:
     path = parsed.path.rstrip("/")
     if not path.endswith("/api/v1"):
         path = f"{path}/api/v1"
+    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+
+
+def normalize_gitea_base_url(raw: str) -> str:
+    """Accept a Gitea origin or its `/api/v1` root; store the origin."""
+    url = validate_mcp_http_url(raw)
+    parsed = urlsplit(url)
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(tr("gitea.invalid_base_url"))
+    path = parsed.path.rstrip("/")
+    suffix = "/api/v1"
+    if path.endswith(suffix):
+        path = path[: -len(suffix)]
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
@@ -143,6 +161,11 @@ def agents_mcp_url(*, config: OctopConfig, token: str) -> str:
 def files_mcp_url(*, config: OctopConfig, token: str) -> str:
     """Loopback URL for ``send_file_to_user`` on a managed ACP session."""
     return _loopback_mcp_url(config, "files", token)
+
+
+def team_workspace_mcp_url(*, config: OctopConfig, token: str) -> str:
+    """Loopback URL for host-workspace file tools on a managed team turn."""
+    return _loopback_mcp_url(config, "team-workspace", token)
 
 
 def cron_mcp_url(*, config: OctopConfig, token: str) -> str:
@@ -285,6 +308,16 @@ def _build_remote_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> d
                 "x-api-key": api_key,
             },
         }
+    if entry.kind == "github":
+        token = str(creds.get("token") or creds.get("access_token") or "").strip()
+        return {
+            "transport": "http",
+            "url": "https://api.githubcopilot.com/mcp/",
+            "headers": {
+                **_mcp_http_headers(),
+                "Authorization": f"Bearer {token}",
+            },
+        }
     if is_mcp_oauth_remote(entry):
         access_token = str(creds.get("access_token") or creds.get("token") or "").strip()
         mcp_url = (entry.mcp_url or "").strip()
@@ -343,9 +376,7 @@ def _obsidian_cli_credentials(credentials: dict[str, Any]) -> dict[str, Any]:
     binary_path = str(credentials.get("binary_path") or "").strip()
     if binary_path:
         _reject_obsidian_control_chars("binary_path", binary_path)
-        if not os.path.isfile(binary_path):
-            raise ValueError("binary_path must be an existing file")
-        out["binary_path"] = binary_path
+        out["binary_path"] = assert_safe_host_file(binary_path, restrict_to_home=False)
     return out
 
 
@@ -600,6 +631,16 @@ def validate_create_credentials(
             if "/mcp/server/" not in mcp_url or not mcp_url.rstrip("/").endswith("/mcp"):
                 raise ValueError("mcp_url must be a Dify MCP Server URL ending in /mcp")
             return {"mcp_url": mcp_url}
+        if entry.kind == "gitea":
+            base_url = normalize_gitea_base_url(str(credentials.get("base_url") or ""))
+            token = str(credentials.get("token") or credentials.get("api_key") or "").strip()
+            if not token or any(char in token for char in "\r\n\x00"):
+                raise ValueError(tr("gitea.token_required"))
+            return {
+                "base_url": base_url,
+                "token": token,
+                "internal_token": new_internal_token(),
+            }
         raise ValueError(f"unsupported custom_fields connector kind: {kind}")
 
     raise ValueError(f"unsupported auth_kind: {entry.auth_kind}")

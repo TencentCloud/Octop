@@ -151,7 +151,7 @@ describe("history failures", () => {
 
   const sendTime = 1_700_000_000_000;
 
-  it.each([undefined, sendTime + 1_000])(
+  it.each([undefined, sendTime - 1_000, sendTime + 1_000])(
     "keeps a message sent while the history request is still in flight (old timestamp %s)",
     async (timestamp) => {
       const history = deferredHistory();
