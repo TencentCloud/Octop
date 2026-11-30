@@ -2730,7 +2730,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
     { name = "octop-gateway", specifier = ">=1.0.5" },
-    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], editable = "../octop-harness" },
+    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.13" },
     { name = "octop-memory", specifier = ">=1.0.8" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2827,8 +2827,8 @@ wheels = [
 
 [[package]]
 name = "octop-harness"
-version = "1.0.14"
-source = { editable = "../octop-harness" }
+version = "1.0.13"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepagents" },
     { name = "httpx" },
@@ -2844,6 +2844,10 @@ dependencies = [
     { name = "octop-browser" },
     { name = "octop-memory" },
     { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/12/99/4ac00a27fbefd6d5b82814e7570733423ff27e73d3bd1430844b69a09689/octop_harness-1.0.13.tar.gz", hash = "sha256:5b9262c0054d94b458b3e03c833cd870bb85d16521a19ee63b33f9d513cdafd8", size = 1064107, upload-time = "2026-11-26T13:04:05.734Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/88/93/dcff063388524d7e374a16c9b38ff546b24229fdff26d96c783f8669e9c5/octop_harness-1.0.13-py3-none-any.whl", hash = "sha256:96d55c25e77e6ff25755d611021ff600c2a53f50a8e5ebe9c9eb3453c36501f9", size = 1265887, upload-time = "2026-11-26T13:04:04.263Z" },
 ]
 
 [package.optional-dependencies]
@@ -2871,84 +2875,6 @@ cubesandbox-native = [
 remote-backends = [
     { name = "deepagents-backends" },
     { name = "psycopg", extra = ["binary"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "agent-client-protocol", marker = "extra == 'acp'", specifier = ">=0.9.0" },
-    { name = "agent-client-protocol", marker = "extra == 'all'", specifier = ">=0.9.0" },
-    { name = "click", marker = "extra == 'cli'", specifier = ">=8.1" },
-    { name = "cos-python-sdk-v5", marker = "extra == 'all'", specifier = ">=1.9" },
-    { name = "cos-python-sdk-v5", marker = "extra == 'object-storage'", specifier = ">=1.9" },
-    { name = "cubesandbox", marker = "extra == 'cubesandbox-native'", specifier = ">=0.8,<0.9" },
-    { name = "deepagents", specifier = ">=0.7.35,<0.8" },
-    { name = "deepagents-backends", marker = "python_full_version >= '3.12' and extra == 'all'", specifier = ">=0.2" },
-    { name = "deepagents-backends", marker = "python_full_version >= '3.12' and extra == 'remote-backends'", specifier = ">=0.2" },
-    { name = "docker", marker = "extra == 'all'", specifier = ">=7.0" },
-    { name = "docker", marker = "extra == 'docker'", specifier = ">=7.0" },
-    { name = "e2b", marker = "extra == 'cubesandbox'", specifier = ">=2.64,<3" },
-    { name = "esdk-obs-python", marker = "extra == 'all'", specifier = ">=3.24" },
-    { name = "esdk-obs-python", marker = "extra == 'object-storage'", specifier = ">=3.24" },
-    { name = "google-api-python-client", marker = "extra == 'all'", specifier = ">=2.0" },
-    { name = "google-api-python-client", marker = "extra == 'web-search-all'", specifier = ">=2.0" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "langchain", specifier = ">=1.4.2,<2.0" },
-    { name = "langchain-anthropic", specifier = ">=1.7.2,<2.0" },
-    { name = "langchain-aws", marker = "extra == 'all'", specifier = ">=0.2" },
-    { name = "langchain-aws", marker = "extra == 'bedrock'", specifier = ">=0.2" },
-    { name = "langchain-community", marker = "extra == 'all'", specifier = ">=0.3" },
-    { name = "langchain-community", marker = "extra == 'web-search-all'", specifier = ">=0.3" },
-    { name = "langchain-core", specifier = ">=1.6.3,<2.0" },
-    { name = "langchain-mcp-adapters", specifier = ">=0.3.0" },
-    { name = "langchain-openai", specifier = ">=1.3.3,<2.0" },
-    { name = "langchain-tavily", marker = "extra == 'all'", specifier = ">=0.1" },
-    { name = "langchain-tavily", marker = "extra == 'web-search-all'", specifier = ">=0.1" },
-    { name = "langfuse", marker = "extra == 'all'", specifier = ">=4.9.0" },
-    { name = "langfuse", marker = "extra == 'observability'", specifier = ">=4.9.0" },
-    { name = "langgraph", specifier = ">=1.0,<2.0" },
-    { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
-    { name = "markdownify", specifier = ">=0.13" },
-    { name = "mcp", specifier = ">=1.27.1,<3" },
-    { name = "mss", marker = "extra == 'all'", specifier = ">=9.0" },
-    { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
-    { name = "octop-browser", specifier = ">=0.9.9" },
-    { name = "octop-memory", specifier = ">=1.0.8" },
-    { name = "opensandbox", marker = "extra == 'opensandbox'", specifier = ">=0.1.16,<1.2" },
-    { name = "oss2", marker = "extra == 'all'", specifier = ">=2.18" },
-    { name = "oss2", marker = "extra == 'object-storage'", specifier = ">=2.18" },
-    { name = "pillow", marker = "extra == 'all'", specifier = ">=13.0.0" },
-    { name = "pillow", marker = "extra == 'desktop'", specifier = ">=13.0.0" },
-    { name = "prompt-toolkit", marker = "extra == 'cli'", specifier = ">=3.0" },
-    { name = "psutil", marker = "extra == 'acp'", specifier = ">=5.9" },
-    { name = "psutil", marker = "extra == 'all'", specifier = ">=5.9" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'all'", specifier = ">=3.2" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'remote-backends'", specifier = ">=3.2" },
-    { name = "pynput", marker = "extra == 'all'", specifier = ">=1.7" },
-    { name = "pynput", marker = "extra == 'desktop'", specifier = ">=1.7" },
-    { name = "python-dotenv", marker = "extra == 'cli'", specifier = ">=1.0" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rich", marker = "extra == 'cli'", specifier = ">=13.0" },
-]
-provides-extras = ["cli", "bedrock", "remote-backends", "docker", "opensandbox", "cubesandbox", "cubesandbox-native", "observability", "acp", "desktop", "web-search-all", "object-storage", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "agent-client-protocol", specifier = ">=0.9.0" },
-    { name = "click", specifier = ">=8.1" },
-    { name = "langfuse", specifier = ">=4.9.0" },
-    { name = "mss", specifier = ">=9.0" },
-    { name = "mypy", specifier = ">=1.11" },
-    { name = "octop-browser", specifier = ">=0.9.9" },
-    { name = "pre-commit", specifier = ">=3.8" },
-    { name = "prompt-toolkit", specifier = ">=3.0" },
-    { name = "psutil", specifier = ">=5.9" },
-    { name = "pytest", specifier = ">=8.0" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "pytest-cov", specifier = ">=5.0" },
-    { name = "python-dotenv", specifier = ">=1.0" },
-    { name = "rich", specifier = ">=13.0" },
-    { name = "ruff", specifier = ">=0.6" },
-    { name = "types-requests" },
 ]
 
 [[package]]
