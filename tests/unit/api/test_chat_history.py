@@ -241,6 +241,47 @@ async def test_list_threads_derives_has_messages_from_db() -> None:
 
 
 @pytest.mark.asyncio
+async def test_ready_empty_history_paginates_only_this_threads_transcript(tmp_path: Path) -> None:
+    server = MagicMock()
+    registry = server.app_runtime.agent_registry
+    registry.workspace_for_agent.return_value = None
+    registry.resolve_workspace_dir.return_value = tmp_path
+    registry.get_config.return_value = {"system_files_path": ".octop"}
+    server.app_runtime.gateway.thread_registry.get_thread.return_value = MagicMock(
+        agent_id="agt",
+        user_id=1,
+        created_at=1,
+        last_active=10,
+        artifacts=(),
+    )
+    repo = server.services.thread_message_repo
+    repo.projection_status.return_value = "ready"
+    repo.page.return_value = ([], False)
+    repo.head.return_value = 0
+    sessions = tmp_path / ".octop" / "sessions"
+    sessions.mkdir(parents=True)
+    records = [
+        {"thread_id": "wanted", "role": "user", "content": "first"},
+        {"thread_id": "other", "role": "user", "content": "private"},
+        {"role": "user", "content": "unattributed"},
+        {"thread_id": "wanted", "role": "assistant", "content": "second"},
+    ]
+    for record in records:
+        record["ts"] = "1970-01-01T00:00:08Z"
+    (sessions / "one.jsonl").write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    kwargs = {"user": MagicMock(id=1), "server": server}
+    first = await history_mod.get_thread_history("agt", "wanted", limit=1, **kwargs)
+    older = await history_mod.get_thread_history("agt", "wanted", limit=1, offset=1, **kwargs)
+    assert [msg["content"][0]["text"] for msg in first["messages"]] == ["second"]
+    assert [msg["content"][0]["text"] for msg in older["messages"]] == ["first"]
+    assert first["has_more"] and not older["has_more"]
+    repo.head.return_value = 2
+    assert not (await history_mod.get_thread_history("agt", "wanted", offset=2, **kwargs))[
+        "messages"
+    ]
+
+
+@pytest.mark.asyncio
 async def test_get_thread_history_returns_has_more(monkeypatch: pytest.MonkeyPatch) -> None:
     server = MagicMock()
     row = MagicMock(agent_id="agt_1", user_id=1, artifacts=())
