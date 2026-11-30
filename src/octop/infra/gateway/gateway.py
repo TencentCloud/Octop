@@ -549,6 +549,26 @@ class Gateway:
             if ThreadRegistry.is_virtual_channel(session.channel_type):
                 self._bump_virtual_session(session, title_source or text)
 
+    async def push_session_content(
+        self,
+        session: SessionRow,
+        parts: list[ContentPart],
+    ) -> None:
+        """Deliver files/images to a resolved session using the text routing rules.
+
+        Proactive media (cron attachments, team-member replies) needs the same
+        channel resolution as :meth:`push_session_text`. Keeping it here avoids
+        a second copy that could drift — e.g. an IM session with no channel_id
+        must raise the same clear error instead of silently routing to "".
+        """
+        channel_id = self._channel_id_for_session(session)
+        await self.push_content(
+            session.channel_type,
+            channel_id,
+            self._resolve_push_subject(session),
+            parts,
+        )
+
     @staticmethod
     def _channel_id_for_session(session: SessionRow) -> str:
         if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:

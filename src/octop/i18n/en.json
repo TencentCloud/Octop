@@ -786,6 +786,10 @@
       "timeout": "The script ran longer than {seconds} seconds.",
       "failed": "Script failed (exit {code}): {detail}",
       "unreadable": "Could not read workspace script {path}."
+    },
+    "media": {
+      "push_failed": "Couldn't send {files} here; the files are saved in the agent's workspace.",
+      "push_failed_unknown": "the generated files"
     }
   },
   "agents": {

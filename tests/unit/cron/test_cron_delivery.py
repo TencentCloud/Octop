@@ -983,17 +983,16 @@ async def test_agent_media_tool_result_pushes_files_to_im(_fake_read_file_url) -
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
     gateway.push_session_text = AsyncMock()
-    gateway.push_content = AsyncMock()
+    gateway.push_session_content = AsyncMock()
 
     service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=MagicMock())
     await service.deliver(_command(task_type="agent", prompt="run"))
 
     gateway.push_session_text.assert_awaited_once()
-    gateway.push_content.assert_awaited_once()
-    push_args = gateway.push_content.await_args
-    assert push_args.args[0] == "feishu"
-    assert push_args.args[1] == "ch-1"
-    parts = push_args.args[3]
+    gateway.push_session_content.assert_awaited_once()
+    push_args = gateway.push_session_content.await_args
+    assert push_args.args[0] is session
+    parts = push_args.args[1]
     assert len(parts) == 1
     assert parts[0].filename == "report.md"
     gateway.notify_dashboard_push.assert_not_called()
@@ -1020,13 +1019,13 @@ async def test_agent_media_skipped_without_workspace() -> None:
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
     gateway.push_session_text = AsyncMock()
-    gateway.push_content = AsyncMock()
+    gateway.push_session_content = AsyncMock()
 
     service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=MagicMock())
     await service.deliver(_command(task_type="agent", prompt="run"))
 
     gateway.push_session_text.assert_awaited_once()
-    gateway.push_content.assert_not_awaited()
+    gateway.push_session_content.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -1063,18 +1062,18 @@ async def test_agent_non_delivery_tool_result_pushes_nothing(_fake_read_file_url
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
     gateway.push_session_text = AsyncMock()
-    gateway.push_content = AsyncMock()
+    gateway.push_session_content = AsyncMock()
 
     service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=MagicMock())
     await service.deliver(_command(task_type="agent", prompt="run"))
 
     gateway.push_session_text.assert_awaited_once()
-    gateway.push_content.assert_not_awaited()
+    gateway.push_session_content.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_agent_media_push_failure_does_not_break_delivery(_fake_read_file_url) -> None:
-    """A failed channel media push must not fail the whole cron run."""
+    """A failed media push leaves a visible notice and does not fail the run."""
     session = _session(channel_type="feishu")
 
     async def _stream(_aid: str, _request: dict):
@@ -1094,10 +1093,50 @@ async def test_agent_media_push_failure_does_not_break_delivery(_fake_read_file_
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
     gateway.push_session_text = AsyncMock()
-    gateway.push_content = AsyncMock(side_effect=RuntimeError("channel gone"))
+    gateway.push_session_content = AsyncMock(side_effect=RuntimeError("channel gone"))
 
-    service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=MagicMock())
+    repos = MagicMock()
+    repos.user_repo.get.return_value = MagicMock(locale="en")
+    service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=repos)
     await service.deliver(_command(task_type="agent", prompt="run"))
 
-    gateway.push_session_text.assert_awaited_once()
-    gateway.push_content.assert_awaited_once()
+    gateway.push_session_content.assert_awaited_once()
+    # Summary text + failure notice, in that order.
+    assert gateway.push_session_text.await_count == 2
+    texts = [call.args[1] for call in gateway.push_session_text.await_args_list]
+    assert texts[0] == "报告已生成"
+    assert "report.md" in texts[1]
+    assert "workspace" in texts[1]
+
+
+@pytest.mark.asyncio
+async def test_agent_media_failure_notice_push_failure_still_succeeds(_fake_read_file_url) -> None:
+    """Even a failing notice must not turn a completed cron run into an error."""
+    session = _session(channel_type="feishu")
+
+    async def _stream(_aid: str, _request: dict):
+        yield {"type": "tool_call_chunk", "id": "call1", "name": "send_file_to_user", "args": "{}"}
+        yield _media_tool_chunk()
+        yield {"type": "token", "content": "报告已生成"}
+
+    agent_manager = MagicMock()
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
+    agent_manager.stream = _stream
+    agent_manager.get_row = MagicMock(return_value=None)
+    agent_manager.get_agent.return_value.workspace = MagicMock()
+
+    gateway = MagicMock()
+    gateway.run_in_session = _run_locked
+    gateway.require_session = MagicMock(return_value=session)
+    gateway.push_session_text = AsyncMock(side_effect=RuntimeError("channel fully gone"))
+    gateway.push_session_content = AsyncMock(side_effect=RuntimeError("channel gone"))
+
+    repos = MagicMock()
+    repos.user_repo.get.return_value = MagicMock(locale="en")
+    service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=repos)
+    # The summary push itself would fail here; use a scenario where only the
+    # notice fails by making the summary push succeed first.
+    gateway.push_session_text = AsyncMock(side_effect=[None, RuntimeError("notice channel gone")])
+    await service.deliver(_command(task_type="agent", prompt="run"))
+    assert gateway.push_session_text.await_count == 2

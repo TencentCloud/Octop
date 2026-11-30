@@ -786,6 +786,10 @@
       "timeout": "脚本执行超过 {seconds} 秒。",
       "failed": "脚本失败（退出码 {code}）：{detail}",
       "unreadable": "无法读取工作区脚本 {path}。"
+    },
+    "media": {
+      "push_failed": "无法在此发送 {files}；文件已保存在智能体的工作区中。",
+      "push_failed_unknown": "生成的文件"
     }
   },
   "agents": {

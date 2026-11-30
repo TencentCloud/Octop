@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, HumanMessage
-from octop_gateway.models import ChannelSubject, ContentPart
+from octop_gateway.models import ContentPart, FileContent
 
 from octop.i18n import tr
 from octop.infra.agents.security.hitl_session import HitlSessionPolicy, ephemeral_hitl_policy
@@ -16,13 +16,11 @@ from octop.infra.cron.script_run import ScriptRunError, run_cron_script
 from octop.infra.cron.session_target import pinned_thread_id
 from octop.infra.cron.task_type import CronTaskType, normalize_cron_task_type
 from octop.infra.db.repos.threads import ThreadRow
-from octop.infra.gateway.cli import CLI_CHANNEL_ID
 from octop.infra.gateway.media.tool_media import note_live_tool_call
 from octop.infra.gateway.process import build_harness_request
 from octop.infra.gateway.process.message_keys import COMPOSER_CTX_KEY, build_composer_context
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
 from octop.infra.gateway.threads import ThreadRegistry
-from octop.infra.gateway.ws import WS_CHANNEL_ID
 from octop.infra.history.projection import TurnHistoryTracker, message_inputs
 from octop.infra.utils.llm_text import strip_thinking
 from octop.infra.utils.locale import resolve_user_locale
@@ -494,14 +492,14 @@ class CronDeliveryService:
         media_parts: list[ContentPart],
         command: CronDeliveryCommand,
     ) -> None:
-        """Deliver collected files/images after the text summary."""
+        """Deliver collected files/images after the text summary.
+
+        Routing goes through ``Gateway.push_session_content`` so it stays
+        identical to text pushes; a channel-media failure is best-effort but
+        leaves a visible note in the chat instead of silently dropping files.
+        """
         try:
-            await self._gateway.push_content(
-                session.channel_type,
-                self._channel_id_for_media(session),
-                self._resolve_media_subject(session),
-                media_parts,
-            )
+            await self._gateway.push_session_content(session, media_parts)
         except Exception:
             logger.warning(
                 "cron media push failed cron=%s thread=%s",
@@ -509,30 +507,30 @@ class CronDeliveryService:
                 session.thread_id,
                 exc_info=True,
             )
-
-    def _channel_id_for_media(self, session: SessionRow) -> str:
-        """Channel routing id for media push (same resolution as push_text)."""
-        if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
-            return WS_CHANNEL_ID
-        if session.channel_type == ThreadRegistry.CHANNEL_CLI:
-            return CLI_CHANNEL_ID
-        return str(session.channel_id or "")
-
-    def _resolve_media_subject(self, session: SessionRow) -> ChannelSubject:
-        """Mirror ``Gateway._resolve_push_subject`` for the media path."""
-        subject = session.to_channel_subject()
-        if not ThreadRegistry.is_virtual_channel(session.channel_type):
-            return subject
-        metadata = dict(subject.metadata or {})
-        metadata["thread_id"] = session.thread_id
-        return ChannelSubject(
-            subject_id=subject.subject_id,
-            first_seen=subject.first_seen,
-            last_seen=subject.last_seen,
-            display_name=subject.display_name,
-            chat_type=subject.chat_type,
-            metadata=metadata,
-        )
+            names = ", ".join(
+                part.filename
+                for part in media_parts
+                if isinstance(part, FileContent) and part.filename
+            )
+            locale = resolve_user_locale(
+                user_repo=self._repos.user_repo,
+                user_id=session.user_id,
+                channel_type=session.channel_type,
+            )
+            notice = tr(
+                "cron.media.push_failed",
+                locale,
+                files=names or tr("cron.media.push_failed_unknown", locale),
+            )
+            try:
+                await self._gateway.push_session_text(session, notice)
+            except Exception:
+                logger.warning(
+                    "cron media failure notice push failed cron=%s thread=%s",
+                    command.cron_id,
+                    session.thread_id,
+                    exc_info=True,
+                )
 
     async def _notify_best_effort(
         self,
