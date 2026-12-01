@@ -78,10 +78,13 @@ def build_probe_chat_model(
     elif api_mode is not None and api_mode != "responses":
         model_data["api_fallback"] = "none"
     from octop.infra.agents.providers.codex_apply import is_chatgpt_plan_row
-    from octop.infra.agents.providers.store import resolve_provider_stream_usage
+    from octop.infra.agents.providers.store import (
+        chatgpt_oauth_config_kwargs,
+        resolve_provider_stream_usage,
+    )
 
-    chatgpt_plan = is_chatgpt_plan_row(name=row.name, base_url=base_url, extra=extra)
-    if chatgpt_plan and api_mode is None:
+    chatgpt_oauth = is_chatgpt_plan_row(name=row.name, base_url=base_url, extra=extra)
+    if chatgpt_oauth and api_mode is None:
         model_data["api_mode"] = "responses"
         model_data["api_fallback"] = "none"
     model = ModelConfig.from_dict(model_data)
@@ -98,14 +101,13 @@ def build_probe_chat_model(
             extra=extra,
         ),
     }
-    has_chatgpt_plan_field = "chatgpt_plan" in ProviderConfig.__dataclass_fields__
-    if chatgpt_plan and has_chatgpt_plan_field:
-        provider_kwargs["chatgpt_plan"] = True
+    oauth_kwargs = chatgpt_oauth_config_kwargs(enabled=chatgpt_oauth)
+    provider_kwargs.update(oauth_kwargs)
     provider = ProviderConfig(**provider_kwargs)
     chat = build_chat_model(provider, model)
-    if chatgpt_plan and not has_chatgpt_plan_field:
+    if chatgpt_oauth and not oauth_kwargs:
         # Graceful fallback when running against an octop-harness version that
-        # predates ProviderConfig.chatgpt_plan.
+        # predates both auth_mode and chatgpt_plan.
         for attr, val in (
             ("store", False),
             ("streaming", True),
