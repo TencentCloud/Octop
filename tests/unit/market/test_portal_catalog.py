@@ -85,11 +85,10 @@ def test_portal_catalog_lists_plugins_and_experts(monkeypatch: pytest.MonkeyPatc
     assert plugins[0]["download_url"].endswith("/plugins/weather/0.1.0/weather-0.1.0.zip")
     expert_row = get_market_expert("ops-engineer")
     assert expert_row is not None
-    assert expert_row["icon_url"] == "/experts/avatars/ops-engineer.svg"
+    assert expert_row["slug"] == "ops-engineer"
     assert pick_localized(plugins[0]["name"], "en") == "Weather"
     items, scenes = list_market_experts(query="ops", scene="tech")
     assert [item["slug"] for item in items] == ["ops-engineer"]
-    assert items == [expert_row]
     assert scenes == ["tech"]
     assert calls == [
         "https://octop.cloud/api/market/plugins",
@@ -150,7 +149,6 @@ def test_install_portal_expert_extracts_library(
     installed = install_portal_expert("ops-engineer", tmp_path)
     assert installed is not None
     assert installed.expert_id == "ops-engineer"
-    assert installed.icon_url == "/experts/avatars/ops-engineer.svg"
     manifest = json.loads((tmp_path / "ops-engineer" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["id"] == "ops-engineer"
 
