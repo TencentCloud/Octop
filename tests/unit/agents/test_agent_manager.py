@@ -2878,7 +2878,7 @@ async def test_reload_agent_does_not_block_event_loop(
 
 def test_build_mcp_configs_registers_gateway_without_transport(manager: AgentManager) -> None:
     """Gateway connectors register a name-only placeholder; tools inject in-process."""
-    from octop.infra.connectors.builder import mcp_server_name
+    from octop.infra.connectors.builder import _harness_supports_mcp_meta_key, mcp_server_name
     from octop.infra.connectors.crypto import encrypt_credentials
     from octop.infra.utils.ulid import new_ulid
 
@@ -2906,7 +2906,12 @@ def test_build_mcp_configs_registers_gateway_without_transport(manager: AgentMan
 
     configs = manager._build_harness_config(manager.get_row(agent_id) or _row()).mcp_server_configs
     assert mcp_name in configs
-    assert configs[mcp_name] == {}
+    assert "transport" not in configs[mcp_name]
+    if _harness_supports_mcp_meta_key("display_name"):
+        assert configs[mcp_name].get("display_name") == "IMA"
+        assert "腾讯 IMA" in str(configs[mcp_name].get("server_description") or "")
+    else:
+        assert configs[mcp_name] == {}
 
 
 def test_build_mcp_configs_shared_agent_uses_connector_user_override(manager: AgentManager) -> None:

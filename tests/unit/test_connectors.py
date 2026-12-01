@@ -210,7 +210,13 @@ def test_obsidian_cli_catalog_and_credentials(tmp_path: Path):
     assert entry.category == "knowledge"
     kinds = [item.kind for item in list_catalog()]
     assert kinds.index("obsidian-cli") < kinds.index("weknora")
-    assert kinds[-4:] == ["weknora", "dify", "github", "gitea"]
+    assert kinds.index("weknora") < kinds.index("dify")
+    assert kinds.index("dify") < kinds.index("github")
+    assert kinds.index("github") < kinds.index("gitea")
+    assert "kdocs" in kinds
+    assert "eastmoney-mxds" in kinds
+    assert "cnb" in kinds
+    assert "wps-knowledgebase" in kinds
 
     binary = tmp_path / "obsidian"
     binary.write_text("", encoding="utf-8")
