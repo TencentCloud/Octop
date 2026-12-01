@@ -226,48 +226,59 @@ async def test_kimi_empty_results_ok(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_kimi_falls_back_to_intl_on_401(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_kimi_intl_region_calls_ai_endpoint_only(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(str(request.url))
-        if request.url.host == "api.moonshot.cn":
-            return httpx.Response(401, text="invalid auth")
         assert request.url == "https://api.moonshot.ai/v1/tools/search"
         assert request.headers.get("Authorization") == "Bearer intl-key"
+        assert request.headers.get("Content-Type") == "application/json"
+        assert json.loads(request.content) == {
+            "text_query": "octop connectivity probe",
+            "limit": 1,
+            "include_content": False,
+        }
         return httpx.Response(200, json={"search_results": [{"url": "https://example.com"}]})
 
     _patch_client(monkeypatch, httpx.MockTransport(handler))
     result = await search_probe.probe_search_provider(
         "kimi",
-        {"MOONSHOT_API_KEY": "intl-key"},
+        {"MOONSHOT_API_KEY": "intl-key", "MOONSHOT_SEARCH_REGION": " INTL "},
     )
-    assert seen == [
-        "https://api.moonshot.cn/v1/tools/search",
-        "https://api.moonshot.ai/v1/tools/search",
-    ]
+    assert seen == ["https://api.moonshot.ai/v1/tools/search"]
     assert result["success"] is True
     assert result["result_count"] == 1
+    assert result["message"] == "Kimi search test successful"
 
 
 @pytest.mark.asyncio
-async def test_kimi_intl_fallback_surfaces_non_401_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "api.moonshot.cn":
-            return httpx.Response(401, text="invalid auth")
-        return httpx.Response(402, text="insufficient balance")
-
-    _patch_client(monkeypatch, httpx.MockTransport(handler))
+async def test_kimi_invalid_region_returns_invalid_config() -> None:
     result = await search_probe.probe_search_provider(
         "kimi",
-        {"MOONSHOT_API_KEY": "intl-key"},
+        {"MOONSHOT_API_KEY": "kimi-key", "MOONSHOT_SEARCH_REGION": "eu"},
     )
     assert result["success"] is False
-    assert result["error_type"] == "insufficient_balance"
+    assert result["error_type"] == "invalid_config"
+    assert "MOONSHOT_SEARCH_REGION" in (result.get("error") or "")
 
 
 @pytest.mark.asyncio
-async def test_kimi_both_regions_401_returns_auth_error(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("env_vars", "expected_url"),
+    [
+        ({"MOONSHOT_API_KEY": "bad-cn-key"}, "https://api.moonshot.cn/v1/tools/search"),
+        (
+            {"MOONSHOT_API_KEY": "bad-intl-key", "MOONSHOT_SEARCH_REGION": "intl"},
+            "https://api.moonshot.ai/v1/tools/search",
+        ),
+    ],
+)
+async def test_kimi_401_does_not_cross_region_retry(
+    monkeypatch: pytest.MonkeyPatch,
+    env_vars: dict[str, str],
+    expected_url: str,
+) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -275,34 +286,25 @@ async def test_kimi_both_regions_401_returns_auth_error(monkeypatch: pytest.Monk
         return httpx.Response(401, text="invalid auth")
 
     _patch_client(monkeypatch, httpx.MockTransport(handler))
-    result = await search_probe.probe_search_provider(
-        "kimi",
-        {"MOONSHOT_API_KEY": "bad-key"},
-    )
-    assert seen == [
-        "https://api.moonshot.cn/v1/tools/search",
-        "https://api.moonshot.ai/v1/tools/search",
-    ]
+    result = await search_probe.probe_search_provider("kimi", env_vars)
+    assert seen == [expected_url]
     assert result["success"] is False
     assert result["error_type"] == "auth_error"
+    assert env_vars["MOONSHOT_API_KEY"] not in (result.get("error") or "")
 
 
 @pytest.mark.asyncio
-async def test_kimi_intl_fallback_network_error_preserves_cn_auth_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_kimi_network_error_redacts_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "api.moonshot.cn":
-            return httpx.Response(401, text="invalid auth")
-        raise httpx.ConnectError("network down", request=request)
+        raise httpx.ConnectError("connect failed (sk-secret-kimi)", request=request)
 
     _patch_client(monkeypatch, httpx.MockTransport(handler))
     result = await search_probe.probe_search_provider(
         "kimi",
-        {"MOONSHOT_API_KEY": "cn-key"},
+        {"MOONSHOT_API_KEY": "sk-secret-kimi"},
     )
     assert result["success"] is False
-    assert result["error_type"] == "auth_error"
+    assert "sk-secret-kimi" not in (result.get("error") or "")
 
 
 @pytest.mark.asyncio

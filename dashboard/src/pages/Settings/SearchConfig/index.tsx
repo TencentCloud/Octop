@@ -1,5 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
-import { App, Button, Drawer, Form, Input, Typography, Spin } from "antd";
+import {
+  App,
+  Button,
+  Drawer,
+  Form,
+  Input,
+  Radio,
+  Typography,
+  Spin,
+} from "antd";
 
 import {
   Activity,
@@ -19,12 +28,25 @@ import styles from "./index.module.less";
 
 const { Text } = Typography;
 
+type KimiSearchRegion = "cn" | "intl";
+
+const KIMI_REGION_ENV_KEY = "MOONSHOT_SEARCH_REGION";
+const KIMI_DOCS_URLS: Record<KimiSearchRegion, string> = {
+  cn: "https://platform.moonshot.cn/",
+  intl: "https://platform.moonshot.ai/",
+};
+
+function normalizeKimiRegion(raw?: string): KimiSearchRegion {
+  return raw?.trim().toLowerCase() === "intl" ? "intl" : "cn";
+}
+
 interface SearchProvider {
   id: string;
   name: string;
   descriptionKey: string;
   docs_url?: string;
   required_keys: string[];
+  optional_keys?: string[];
   configured: boolean;
 }
 
@@ -65,8 +87,9 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     id: "kimi",
     name: "Kimi (Moonshot)",
     descriptionKey: "setupWizard.search.providers.kimi.desc",
-    docs_url: "https://platform.moonshot.cn/",
+    docs_url: KIMI_DOCS_URLS.cn,
     required_keys: ["MOONSHOT_API_KEY"],
+    optional_keys: [KIMI_REGION_ENV_KEY],
     configured: false,
   },
   {
@@ -104,6 +127,16 @@ function ConfigureDrawer({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const watchedKimiRegion = Form.useWatch(KIMI_REGION_ENV_KEY, form) as
+    | string
+    | undefined;
+
+  const activeDocsUrl =
+    provider.id === "kimi"
+      ? KIMI_DOCS_URLS[
+          normalizeKimiRegion(watchedKimiRegion ?? envVars[KIMI_REGION_ENV_KEY])
+        ]
+      : provider.docs_url;
 
   useEffect(() => {
     if (!open) return;
@@ -111,17 +144,34 @@ function ConfigureDrawer({
     provider.required_keys.forEach((key) => {
       if (envVars[key]) initialValues[key] = envVars[key];
     });
+    if (provider.id === "kimi") {
+      initialValues[KIMI_REGION_ENV_KEY] = normalizeKimiRegion(
+        envVars[KIMI_REGION_ENV_KEY],
+      );
+    }
     form.setFieldsValue(initialValues);
-  }, [envVars, provider.required_keys, form, open]);
+  }, [envVars, provider.id, provider.required_keys, form, open]);
+
+  const collectProviderEnvs = (
+    values: Record<string, string>,
+  ): Record<string, string> => {
+    const nextEnvs = { ...envVars };
+    provider.required_keys.forEach((key) => {
+      if (values[key]) nextEnvs[key] = values[key];
+    });
+    if (provider.id === "kimi") {
+      nextEnvs[KIMI_REGION_ENV_KEY] = normalizeKimiRegion(
+        values[KIMI_REGION_ENV_KEY],
+      );
+    }
+    return nextEnvs;
+  };
 
   const handleSave = async () => {
     try {
       setSaving(true);
       const values = (await form.validateFields()) as Record<string, string>;
-      const allEnvs = { ...envVars };
-      provider.required_keys.forEach((key) => {
-        if (values[key]) allEnvs[key] = values[key];
-      });
+      const allEnvs = collectProviderEnvs(values);
       await envsApi.batchSaveEnvs(allEnvs);
       message.success(
         t("setupWizard.search.saveSuccess", { name: provider.name }),
@@ -140,10 +190,7 @@ function ConfigureDrawer({
     try {
       setTesting(true);
       const values = (await form.validateFields()) as Record<string, string>;
-      const testEnvs = { ...envVars };
-      provider.required_keys.forEach((key) => {
-        if (values[key]) testEnvs[key] = values[key];
-      });
+      const testEnvs = collectProviderEnvs(values);
       const result = await api.testSearch(provider.id, testEnvs);
       if (result.success) {
         message.success(
@@ -180,7 +227,11 @@ function ConfigureDrawer({
       onOk: async () => {
         try {
           setRevoking(true);
-          for (const key of provider.required_keys) {
+          const keysToDelete = [
+            ...provider.required_keys,
+            ...(provider.optional_keys ?? []).filter((key) => key in envVars),
+          ];
+          for (const key of keysToDelete) {
             await envsApi.deleteEnv(key);
           }
           message.success(
@@ -231,6 +282,21 @@ function ConfigureDrawer({
     >
       <div className={styles.drawerHint}>{t(provider.descriptionKey)}</div>
       <Form form={form} layout="vertical" requiredMark={false}>
+        {provider.id === "kimi" ? (
+          <Form.Item
+            name={KIMI_REGION_ENV_KEY}
+            label={t("setupWizard.search.kimiRegionLabel")}
+            initialValue="cn"
+            extra={t("setupWizard.search.kimiRegionHint")}
+          >
+            <Radio.Group>
+              <Radio value="cn">{t("setupWizard.search.kimiRegionCn")}</Radio>
+              <Radio value="intl">
+                {t("setupWizard.search.kimiRegionIntl")}
+              </Radio>
+            </Radio.Group>
+          </Form.Item>
+        ) : null}
         {provider.required_keys.map((key) => (
           <Form.Item
             key={key}
@@ -246,11 +312,11 @@ function ConfigureDrawer({
               key === "GOOGLE_CSE_ID" ? (
                 <span>
                   {t("setupWizard.search.googleCseIdHint")}
-                  {provider.docs_url ? (
+                  {activeDocsUrl ? (
                     <>
                       {" · "}
                       <a
-                        href={provider.docs_url}
+                        href={activeDocsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
@@ -259,9 +325,9 @@ function ConfigureDrawer({
                     </>
                   ) : null}
                 </span>
-              ) : provider.docs_url && key === provider.required_keys[0] ? (
+              ) : activeDocsUrl && key === provider.required_keys[0] ? (
                 <a
-                  href={provider.docs_url}
+                  href={activeDocsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

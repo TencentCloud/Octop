@@ -34,10 +34,25 @@ _REQUIRED: dict[str, tuple[str, ...]] = {
     "kimi": ("MOONSHOT_API_KEY",),
     "yuanbao": ("TENCENTCLOUD_WSA_APIKEY",),
 }
-_KIMI_ENDPOINTS: tuple[str, str] = (
-    "https://api.moonshot.cn/v1/tools/search",
-    "https://api.moonshot.ai/v1/tools/search",
-)
+_KIMI_REGION_ENDPOINTS: dict[str, str] = {
+    "cn": "https://api.moonshot.cn/v1/tools/search",
+    "intl": "https://api.moonshot.ai/v1/tools/search",
+}
+
+
+def _redact_secrets(message: str, env_vars: Mapping[str, str]) -> str:
+    redacted = message
+    for key in _REQUIRED.get("google", ()) + (
+        "TAVILY_API_KEY",
+        "BRAVE_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "MOONSHOT_API_KEY",
+        "TENCENTCLOUD_WSA_APIKEY",
+    ):
+        secret = str(env_vars.get(key, "")).strip()
+        if secret:
+            redacted = redacted.replace(secret, "[REDACTED]")
+    return redacted
 
 
 async def probe_search_provider(
@@ -61,7 +76,11 @@ async def probe_search_provider(
             "error_type": "timeout",
         }
     except Exception as exc:  # noqa: BLE001 — surface as probe failure
-        outcome = {"success": False, "error": str(exc), "error_type": "unknown"}
+        outcome = {
+            "success": False,
+            "error": _redact_secrets(str(exc), env_vars),
+            "error_type": "unknown",
+        }
 
     return {
         "provider_id": provider_id,
@@ -86,6 +105,18 @@ async def _probe(provider_id: str, env_vars: Mapping[str, str]) -> dict[str, Any
             "error_type": "invalid_config",
         }
 
+    kimi_endpoint = _KIMI_REGION_ENDPOINTS["cn"]
+    if provider_id == "kimi":
+        raw_region = str(env_vars.get("MOONSHOT_SEARCH_REGION", "")).strip().lower() or "cn"
+        resolved = _KIMI_REGION_ENDPOINTS.get(raw_region)
+        if resolved is None:
+            return {
+                "success": False,
+                "error": f"invalid MOONSHOT_SEARCH_REGION: {raw_region!r} (expected 'cn' or 'intl')",
+                "error_type": "invalid_config",
+            }
+        kimi_endpoint = resolved
+
     creds = {k: str(env_vars[k]).strip() for k in _REQUIRED[provider_id]}
     async with httpx.AsyncClient(timeout=_TIMEOUT_S) as client:
         if provider_id == "tavily":
@@ -97,7 +128,7 @@ async def _probe(provider_id: str, env_vars: Mapping[str, str]) -> dict[str, Any
         if provider_id == "google":
             return await _google(client, creds["GOOGLE_API_KEY"], creds["GOOGLE_CSE_ID"])
         if provider_id == "kimi":
-            return await _kimi(client, creds["MOONSHOT_API_KEY"])
+            return await _kimi(client, creds["MOONSHOT_API_KEY"], kimi_endpoint)
         return await _yuanbao(client, creds["TENCENTCLOUD_WSA_APIKEY"])
 
 
@@ -142,24 +173,19 @@ async def _google(client: httpx.AsyncClient, api_key: str, cse_id: str) -> dict[
     return _from_google(response)
 
 
-async def _kimi(client: httpx.AsyncClient, api_key: str) -> dict[str, Any]:
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "text_query": _TEST_QUERY,
-        "limit": 1,
-        "include_content": False,
-    }
-    response = await client.post(_KIMI_ENDPOINTS[0], headers=headers, json=payload)
-    if response.status_code == 401:
-        try:
-            fallback = await client.post(_KIMI_ENDPOINTS[1], headers=headers, json=payload)
-        except httpx.HTTPError:
-            fallback = None
-        if fallback is not None and fallback.status_code != 401:
-            response = fallback
+async def _kimi(client: httpx.AsyncClient, api_key: str, endpoint: str) -> dict[str, Any]:
+    response = await client.post(
+        endpoint,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "text_query": _TEST_QUERY,
+            "limit": 1,
+            "include_content": False,
+        },
+    )
     return _from_response(response, provider="Kimi", results_key="search_results")
 
 
