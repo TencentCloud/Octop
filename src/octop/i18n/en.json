@@ -742,6 +742,7 @@
     "ask_user_question": "Ask the user",
     "generate_image": "Generate image",
     "generate_video": "Generate video",
+    "generate_3d": "Generate 3D model",
     "bilibili_search_anime": "Search Bilibili anime",
     "search_arxiv": "Search arXiv papers"
   },
@@ -776,6 +777,7 @@
   "channel": {
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
+    "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
