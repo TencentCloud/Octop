@@ -537,6 +537,11 @@ def create_channel_offline(
         )
         row = svc.channel_repo.get(channel_id)
         assert row is not None
+        svc.session_repo.assign_dm_channel(
+            agent_id=row.agent_id,
+            channel_type=row.kind,
+            channel_id=row.channel_id,
+        )
         return _channel_row_to_dict(row)
 
 
@@ -561,6 +566,11 @@ def patch_channel_offline(
         )
         updated = svc.channel_repo.get(channel_id)
         assert updated is not None
+        svc.session_repo.assign_dm_channel(
+            agent_id=updated.agent_id,
+            channel_type=updated.kind,
+            channel_id=updated.channel_id,
+        )
         return _channel_row_to_dict(updated)
 
 
@@ -570,6 +580,11 @@ def delete_channel_offline(agent_id: str, channel_id: str, *, home: Path | None 
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.NOT_FOUND, f"channel {channel_id!r} not found")
         svc.channel_repo.delete(channel_id)
+        svc.session_repo.clear_dm_channel(
+            agent_id=row.agent_id,
+            channel_type=row.kind,
+            channel_id=row.channel_id,
+        )
 
 
 # ── Threads ──────────────────────────────────────────────────────────────────
