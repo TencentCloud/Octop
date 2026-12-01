@@ -738,6 +738,7 @@
     "ask_user_question": "向你提问",
     "generate_image": "生成图片",
     "generate_video": "生成视频",
+    "generate_3d": "生成 3D 模型",
     "bilibili_search_anime": "搜索番剧",
     "search_arxiv": "查询 arXiv 论文"
   },
@@ -772,6 +773,7 @@
   "channel": {
     "tool_hint_start": "🔧 正在调用工具：{tool_name}",
     "tool_hint_end": "✅ {tool_name} 已完成",
+    "delivery_unbound": "该通道已解绑，无法向这个私聊投递。",
     "runtime": {
       "disabled": "频道已停用",
       "unregistered": "未注册",
