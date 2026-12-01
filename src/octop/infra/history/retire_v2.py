@@ -19,10 +19,13 @@ from octop.infra.agents.memory.thread_cleanup import workspace_for_agent_row
 from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.db.repos._base import now_ts
 from octop.infra.db.repos.thread_messages import ThreadMessageInput, ThreadMessageRow
+from octop.infra.history.checkpoint import read_checkpoint_messages
 from octop.infra.history.projection import _role, message_input
 from octop.infra.history.trajectory.types import TrajectoryKind
 
 if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
+
     from octop.infra.agents.manager import AgentManager
     from octop.infra.db.pool import DatabasePool
     from octop.infra.utils.paths import PathLayout
@@ -368,8 +371,7 @@ def _read_checkpoint(
 ) -> list[Any]:
     from octop_memory.storage.backends.sqlite_checkpoint import CompactSqliteSaver  # noqa: PLC0415
 
-    config = anchor["checkpoint_config"]
-    ref = config["configurable"]
+    ref = anchor["checkpoint_config"]["configurable"]
     checkpoint_id = ref["checkpoint_id"]
     if (
         ref["thread_id"] != thread_id
@@ -377,7 +379,7 @@ def _read_checkpoint(
         or not checkpoint_id
     ):
         raise ValueError("invalid checkpoint anchor")
-    config = {
+    config: RunnableConfig = {
         "configurable": {
             "thread_id": thread_id,
             "checkpoint_ns": "",
@@ -408,7 +410,7 @@ def _read_checkpoint(
         ) as conn:
             conn.execute("SET default_transaction_read_only=on")
             conn.execute("SET search_path TO octop_memory, public")
-            messages = _checkpoint_messages(PostgresSaver(conn), config)
+            messages = read_checkpoint_messages(PostgresSaver(conn), config)
             if messages is not None:
                 return messages
     candidates = [host_system_dir(workspace, cfg) / "checkpoints.sqlite"]
@@ -423,43 +425,10 @@ def _read_checkpoint(
                 continue
             saver = CompactSqliteSaver(conn)
             saver.is_setup = True  # Read existing rows without running saver setup.
-            messages = _checkpoint_messages(saver, config)
+            messages = read_checkpoint_messages(saver, config)
             if messages is not None:
                 return messages
     raise ValueError(f"checkpoint anchor {checkpoint_id} is unavailable")
-
-
-def _checkpoint_messages(saver: Any, config: dict[str, Any]) -> list[Any] | None:
-    from deepagents._messages_reducer import _messages_delta_reducer  # noqa: PLC0415
-    from langgraph.channels.delta import DeltaChannel  # noqa: PLC0415
-    from langgraph.pregel._checkpoint import channels_from_checkpoint  # noqa: PLC0415
-
-    record = saver.get_tuple(config)
-    if record is None:
-        return None
-    parent = record
-    seen = {record.checkpoint["id"]}
-    # A missing delta parent must not turn a truncated transcript into a
-    # successful migration. A stored full seed ends the dependency walk.
-    while "messages" not in parent.checkpoint["channel_values"] and parent.parent_config:
-        parent = saver.get_tuple(parent.parent_config)
-        if parent is None or parent.checkpoint["id"] in seen:
-            raise ValueError("checkpoint anchor has a missing or cyclic message ancestor")
-        seen.add(parent.checkpoint["id"])
-    channels, _ = channels_from_checkpoint(
-        {
-            "messages": DeltaChannel(
-                lambda state, writes: _messages_delta_reducer(state, list(writes)), list
-            )
-        },
-        record.checkpoint,
-        saver=saver,
-        config=record.config,
-    )
-    messages = channels["messages"].get()
-    if not isinstance(messages, list):
-        raise ValueError("checkpoint anchor has invalid messages")
-    return messages
 
 
 def _archive_migrated_files(path: Path, marker: Path) -> None:

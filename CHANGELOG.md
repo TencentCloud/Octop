@@ -6,7 +6,10 @@
 
 ## [Unreleased]
 
+- Restore SQLite delta checkpoint history from its parent messages when the latest checkpoint has no full snapshot.
+
 ### 修复
+- 新建对话后的消息会发往新会话，已有会话中进行的回复会继续。重新打开历史时，回复和工具消息按原回合显示。
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
 
 ## [1.0.3b8] - 2026-11-27
