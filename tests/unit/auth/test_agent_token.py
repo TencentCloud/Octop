@@ -239,3 +239,67 @@ async def test_agent_cannot_write_app_config(srv) -> None:
         )
     assert put_form.status_code == 403
     assert put_raw.status_code == 403
+
+
+def test_tool_schema_keeps_top_level_object_type_for_body() -> None:
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    tool = build_octop_api_tool(SimpleNamespace())
+    openai_schema = convert_to_openai_tool(tool)
+    params = openai_schema["function"]["parameters"]
+    assert params["required"] == ["method", "path"]
+    assert params["properties"]["body"] == {
+        "type": "object",
+        "additionalProperties": True,
+        "description": "JSON request body for POST, PUT, or PATCH (omit for GET or DELETE).",
+    }
+
+
+@pytest.mark.asyncio
+async def test_tool_accepts_json_string_body_and_serves_compact_openapi(srv) -> None:
+    from octop.infra.agents.octop_api import octop_api_turn_scope
+
+    user_id, _ = _admin_token(srv)
+    tool = build_octop_api_tool(srv.services.repos)
+
+    with octop_api_turn_scope(user_id=user_id, agent_id="main"):
+        index = json.loads(await tool.ainvoke({"method": "GET", "path": "/api/openapi.json"}))
+        detail = json.loads(
+            await tool.ainvoke({"method": "GET", "path": "/api/openapi.json?path=/api/agents"})
+        )
+        bad_body = json.loads(
+            await tool.ainvoke({"method": "POST", "path": "/api/agents", "body": "{not json"})
+        )
+
+    assert index["status"] == 200
+    routes_joined = "\n".join(index["body"]["routes"])
+    assert "/api/agents" in routes_joined
+    assert "/api/auth/login" not in routes_joined
+    assert "/api/terminal/sessions" not in routes_joined
+    assert detail["status"] == 200
+    assert "POST" in detail["body"]["paths"]["/api/agents"]
+    assert "AgentCreateBody" in detail["body"]["schemas"]
+    assert "valid JSON" in bad_body["error"]
+
+
+def test_openapi_view_stays_valid_json_when_the_match_is_huge() -> None:
+    from octop.infra.agents.octop_api import _MAX_RESPONSE_CHARS, _render_openapi_view
+
+    class _App:
+        def openapi(self) -> dict[str, object]:
+            huge = "x" * 30_000
+            paths = {
+                f"/api/group{group}/item{item}": {"get": {"summary": huge}}
+                for group in range(40)
+                for item in range(8)
+            }
+            paths["/api/agents"] = {"post": {"summary": huge, "requestBody": {"description": huge}}}
+            return {"openapi": "3.1.0", "paths": paths, "components": {"schemas": {}}}
+
+    index = _render_openapi_view(_App(), "/api/openapi.json")
+    detail = _render_openapi_view(_App(), "/api/openapi.json?path=/api/agents")
+    assert index is not None and detail is not None
+    assert len(index) <= _MAX_RESPONSE_CHARS
+    assert len(detail) <= _MAX_RESPONSE_CHARS
+    assert json.loads(index)["status"] == 200
+    assert json.loads(detail)["body"]["truncated"] is True

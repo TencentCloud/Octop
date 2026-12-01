@@ -4263,6 +4263,19 @@ class AgentManager:
                     row.agent_id,
                     exc_info=True,
                 )
+            if getattr(row, "template_name", None) == "general-assistant":
+                try:
+                    from octop.infra.agents.experts.supplements import (  # noqa: PLC0415
+                        install_supplements,
+                    )
+
+                    await install_supplements(ws)
+                except Exception:
+                    logger.warning(
+                        "Agent %s: failed to sync supplement skills",
+                        row.agent_id,
+                        exc_info=True,
+                    )
             if self._plugin_manager is not None:
                 agent_plugins = self.get_config(row.agent_id).get("plugins")
                 await asyncio.to_thread(

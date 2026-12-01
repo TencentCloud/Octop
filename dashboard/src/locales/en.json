@@ -2010,6 +2010,7 @@
     },
     "ask": {
       "title": "A few questions first",
+      "openPrompt": "Type your preference below, or click \"You decide\" to continue with sensible defaults.",
       "other": "Something else…",
       "freeTextPlaceholder": "Type your answer",
       "next": "Next",

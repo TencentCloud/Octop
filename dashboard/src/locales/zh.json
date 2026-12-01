@@ -2010,6 +2010,7 @@
     },
     "ask": {
       "title": "先问几个问题",
+      "openPrompt": "请直接输入你的要求，或点击「你决定」让我按合理默认继续。",
       "other": "其他…",
       "freeTextPlaceholder": "输入你的答案",
       "next": "下一个",
