@@ -89,7 +89,7 @@ class ThreadMessageRepo:
         return ts if ts > 0 else None
 
     def threads_with_messages(self, thread_ids: Sequence[str]) -> set[str]:
-        """Which of *thread_ids* actually have projected messages.
+        """Which threads have projected messages or a recorded user turn.
 
         The dashboard used to infer this from ``title`` / ``last_active``,
         which marks threads that were created and named but never received a
@@ -102,8 +102,10 @@ class ThreadMessageRepo:
         with self._db.connect() as conn:
             rows = conn.execute(
                 f"SELECT DISTINCT thread_id FROM thread_messages "  # noqa: S608 - placeholders only
-                f"WHERE thread_id IN ({placeholders})",
-                tuple(ids),
+                f"WHERE thread_id IN ({placeholders}) "
+                f"UNION SELECT thread_id FROM trajectory_events "
+                f"WHERE kind = 'user' AND thread_id IN ({placeholders})",
+                (*ids, *ids),
             ).fetchall()
         return {str(row[0]) for row in rows}
 

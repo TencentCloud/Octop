@@ -17,6 +17,7 @@ from langchain_core.runnables import RunnableConfig
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.i18n.domains.attachment import attachment_empty_image
 from octop.infra.agents.threads.context_breakdown import usage_dict_from_message
+from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
     history_attachments_from_message,
@@ -531,7 +532,11 @@ async def _backfill_thread_projection(
         from octop.infra.history.projection import message_inputs  # noqa: PLC0415
 
         projected = await asyncio.to_thread(message_inputs, list(raw))
-        await asyncio.to_thread(repo.replace_all, thread_id, projected)
+        if projected:
+            await asyncio.to_thread(repo.replace_all, thread_id, projected)
+        else:
+            # An empty checkpoint/transcript cannot supersede existing history.
+            await asyncio.to_thread(repo.mark_projection, thread_id, "ready")
     except Exception as exc:
         logger.exception("history projection backfill failed for thread=%s", thread_id)
         await asyncio.to_thread(
@@ -730,7 +735,9 @@ async def _iter_session_jsonl_sources(
 
     sources: list[tuple[str, str]] = []
     local_workspace = resolve_agent_workspace_dir(server, agent_id)
-    sessions_dir = Path(local_workspace) / "sessions"
+    sessions_dir = host_system_dir(local_workspace, registry.get_config(agent_id)) / "sessions"
+    if not sessions_dir.is_dir():
+        sessions_dir = local_workspace / "sessions"
     if sessions_dir.is_dir():
         for path in sorted(sessions_dir.glob("*.jsonl"), reverse=True):
             try:
@@ -749,6 +756,7 @@ async def _load_thread_messages_from_sessions(
     *,
     user: Any,
     offset: int = 0,
+    require_thread_id: bool = False,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Fallback when LangGraph checkpoints lack a ``messages`` channel."""
     row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
@@ -770,6 +778,8 @@ async def _load_thread_messages_from_sessions(
                 continue
             role = obj.get("role")
             if role not in ("user", "assistant"):
+                continue
+            if require_thread_id and obj.get("thread_id") != thread_id:
                 continue
             if not _entry_matches_thread(
                 obj,

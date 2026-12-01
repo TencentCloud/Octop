@@ -19,6 +19,7 @@ from octop.api.routers.chat.serialize import (
     _backfill_thread_projection,
     _clamp_history_limit,
     _load_projected_thread_messages,
+    _load_thread_messages_from_sessions,
 )
 from octop.i18n import error_message
 from octop.infra.agents.security.hitl_session import parse_hitl_session_policy
@@ -507,6 +508,18 @@ async def get_thread_history(
             offset=page_offset,
             user=user,
         )
+        # A completed turn can have a durable transcript even if projection failed.
+        # A past-the-end page of a healthy projection must stay empty.
+        if not messages and row.last_active and projection_repo.head(thread_id) == 0:
+            messages, has_more = await _load_thread_messages_from_sessions(
+                server,
+                agent_id,
+                thread_id,
+                page_limit,
+                offset=page_offset,
+                user=user,
+                require_thread_id=True,
+            )
     effective_uid = as_user if as_user is not None else user.id
     _attach_message_authors(server, messages, owner_user_id=row.user_id)
     hitl_pending = pending_hitl_payload(
