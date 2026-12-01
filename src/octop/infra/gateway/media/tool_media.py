@@ -956,11 +956,15 @@ async def block_to_content_part(
             mime_type=mime or None,
         )
     if btype == "video":
-        return VideoContent(
-            url=url_field,
-            local_path=local_path,
-            data=data_field,
-            mime_type=mime or None,
+        # Gateway releases without an optional filename ignore the extra field.
+        return VideoContent.model_validate(
+            {
+                "url": url_field,
+                "filename": filename,
+                "local_path": local_path,
+                "data": data_field,
+                "mime_type": mime or None,
+            }
         )
     if btype == "audio":
         return AudioContent(
