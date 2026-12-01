@@ -404,7 +404,7 @@ function AgentAvatar({
     <ManagedAvatarMark runner={managedRunner}>
       <span
         className={styles.probeAvatar}
-        style={{ color: color || "var(--fn-color-brand, #e85d75)" }}
+        style={{ color: color || "var(--fn-color-brand, #000000)" }}
         aria-label={name}
       >
         <ExpertIcon

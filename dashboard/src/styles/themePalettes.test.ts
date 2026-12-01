@@ -36,12 +36,12 @@ describe("theme palettes", () => {
     ]);
   });
 
-  it("keeps the historic Elegant Rose default brand tokens", () => {
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimary).toBe("#E85D75");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#D14A62");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#B83A50");
-    expect(ANTD_BRAND_TOKENS.rose.dark.colorPrimary).toBe("#F08B9A");
-    expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#F08B9A");
+  it("uses black / white monochrome default brand tokens", () => {
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimary).toBe("#000000");
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#262626");
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#000000");
+    expect(ANTD_BRAND_TOKENS.rose.dark.colorPrimary).toBe("#FFFFFF");
+    expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#FFFFFF");
   });
 
   it.each(VALID_PALETTES.filter((palette) => palette !== "rose"))(

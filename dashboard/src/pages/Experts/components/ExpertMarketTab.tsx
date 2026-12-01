@@ -448,9 +448,7 @@ export default function ExpertMarketTab({
                         className={styles.agentCard2Icon}
                         style={{
                           color: accent,
-                          background: expert.icon_url
-                            ? "transparent"
-                            : `${accent}1a`,
+                          background: `${accent}1a`,
                         }}
                       >
                         <ExpertIcon

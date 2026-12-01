@@ -25,11 +25,35 @@
     /* Figma: 1px right stroke #000 8% (RailEdgeControl only draws on hover). */
     border-right: 1px solid
       color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+    transition: border-right-color 0.15s ease;
+
+    &:hover {
+      border-right-color: color-mix(
+        in srgb,
+        var(--fn-text-primary) 12%,
+        transparent
+      );
+    }
+  }
+
+  /* Edge control is a sibling of .sidebar — keep the stroke in sync on hover. */
+  &:has(.chatRailEdgeOpen:hover) .sidebar {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
   }
 }
 
 .chatRailEdgeOpen {
   right: -8px;
+  --rail-edge-line-hover: color-mix(
+    in srgb,
+    var(--fn-text-primary) 12%,
+    transparent
+  );
+  --rail-edge-line-hover-opacity: 1;
 }
 
 .chatRailEdgeClosed {
@@ -68,6 +92,15 @@
   border: none;
   border-right: 1px solid
     color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  transition: border-right-color 0.15s ease;
+
+  &:hover {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
+  }
 
   @media (max-width: 767px) {
     left: 16px;
@@ -915,8 +948,7 @@
   width: 28px;
   height: 28px;
   /* Figma: 1px #000 8% stroke, transparent fill. */
-  border: 1px solid
-    color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
   background: transparent;
 }
 

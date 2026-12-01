@@ -22,8 +22,17 @@
   transition:
     width var(--fn-transition),
     min-width var(--fn-transition),
-    opacity var(--fn-transition);
+    opacity var(--fn-transition),
+    border-right-color 0.15s ease;
   overflow: hidden;
+
+  &:hover {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
+  }
 
   @media (max-width: 767px) {
     position: fixed;

@@ -44,7 +44,7 @@ export const PALETTE_STORAGE_KEY = LEGACY_PALETTE_STORAGE_KEY;
 
 /** Swatch color shown in the palette picker (light brand). */
 export const PALETTE_SWATCH: Record<ThemePalette, string> = {
-  rose: "#E85D75",
+  rose: "#000000",
   tech: "#4B74FA",
   indigo: "#6366F1",
   teal: "#0D9488",
@@ -53,6 +53,11 @@ export const PALETTE_SWATCH: Record<ThemePalette, string> = {
   amber: "#F59E0B",
   slate: "#64748B",
   custom: DEFAULT_CUSTOM_COLOR, // live swatch is provided by the picker UI
+};
+
+/** Historic swatch hexes that still resolve to a curated palette key. */
+export const PALETTE_HEX_ALIASES: Record<string, ThemePalette> = {
+  "#e85d75": "rose", // Elegant Rose before the black default
 };
 
 type AntdBrandTokens = {
@@ -76,23 +81,23 @@ export const ANTD_BRAND_TOKENS: Record<
 > = {
   rose: {
     light: {
-      colorPrimary: "#E85D75",
-      colorPrimaryHover: "#D14A62",
-      colorPrimaryActive: "#B83A50",
-      colorLink: "#E85D75",
+      colorPrimary: "#000000",
+      colorPrimaryHover: "#262626",
+      colorPrimaryActive: "#000000",
+      colorLink: "#000000",
     },
     dark: {
-      colorPrimary: "#F08B9A",
-      colorPrimaryBg: "rgba(232, 93, 117, 0.12)",
-      colorPrimaryBgHover: "rgba(232, 93, 117, 0.16)",
-      colorPrimaryBorder: "rgba(232, 93, 117, 0.25)",
-      colorPrimaryBorderHover: "rgba(232, 93, 117, 0.35)",
-      colorPrimaryHover: "#F5A8B4",
-      colorPrimaryActive: "#E85D75",
-      colorPrimaryText: "#F08B9A",
-      colorPrimaryTextHover: "#F5A8B4",
-      colorPrimaryTextActive: "#E85D75",
-      colorLink: "#F08B9A",
+      colorPrimary: "#FFFFFF",
+      colorPrimaryBg: "rgba(255, 255, 255, 0.12)",
+      colorPrimaryBgHover: "rgba(255, 255, 255, 0.16)",
+      colorPrimaryBorder: "rgba(255, 255, 255, 0.25)",
+      colorPrimaryBorderHover: "rgba(255, 255, 255, 0.35)",
+      colorPrimaryHover: "#E5E5E5",
+      colorPrimaryActive: "#FFFFFF",
+      colorPrimaryText: "#FFFFFF",
+      colorPrimaryTextHover: "#E5E5E5",
+      colorPrimaryTextActive: "#FFFFFF",
+      colorLink: "#FFFFFF",
     },
   },
   tech: {

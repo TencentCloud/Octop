@@ -337,11 +337,7 @@ export const AgentCard = memo(function AgentCard({
             >
               <div
                 className={styles.agentCard2Icon}
-                style={{
-                  color: accent,
-                  background:
-                    iconUrl ?? agent.icon_url ? "transparent" : `${accent}1a`,
-                }}
+                style={{ color: accent, background: `${accent}1a` }}
               >
                 <ExpertIcon
                   iconUrl={iconUrl ?? agent.icon_url}

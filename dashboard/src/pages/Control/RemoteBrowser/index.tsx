@@ -215,8 +215,8 @@ function BookmarkBar({
         overflowX: "auto",
         padding: "2px 8px",
         scrollbarWidth: "none",
-        background: "var(--fn-bg-secondary)",
-        borderBottom: "1px solid var(--fn-border-secondary)",
+        background: "var(--fn-bg-primary, #fff)",
+        borderBottom: "none",
         minHeight: 28,
       }}
     >
