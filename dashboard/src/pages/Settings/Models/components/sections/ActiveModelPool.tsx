@@ -13,7 +13,11 @@ import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { request } from "../../../../../api/request";
 import { preferencesApi } from "../../../../../api/modules/preferences";
-import type { ProviderRow, ResolvedModel } from "../../useProviders";
+import {
+  providerHasCredential,
+  type ProviderRow,
+  type ResolvedModel,
+} from "../../useProviders";
 import { ModelMetaTags } from "../../modelMeta";
 import { modelOptionLabel } from "../../../../../utils/modelOptions";
 import styles from "../../index.module.less";
@@ -58,7 +62,7 @@ export function ActiveModelPool({
   const providerHasKey = useMemo(() => {
     const map = new Map<number, boolean>();
     for (const p of providers) {
-      map.set(p.id, !!p.api_key);
+      map.set(p.id, providerHasCredential(p));
     }
     return map;
   }, [providers]);
