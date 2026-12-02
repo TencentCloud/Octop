@@ -447,56 +447,56 @@ function ActiveAgentCard({
       {/* Skip the (padded) sessions container entirely when there is nothing
           to show, so the card bottom matches the collapsed row spacing. */}
       {!sessionsEnabled || sessions.length !== 0 || showExpandMore ? (
-      <div className={styles.agentCardSessions}>
-        {!sessionsEnabled ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.agentNotRunningHint")}
-          </div>
-        ) : sessions.length === 0 ? null : filteredSessions.length === 0 ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.noSearchResults", "没有匹配的会话")}
-          </div>
-        ) : (
-          <>
-            {filteredSessions.map((s) => (
-              <SessionItem
-                key={s.id}
-                session={s}
-                isActive={activeId === s.id}
-                workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
-                onSelect={(id) => onSelect(id, agent.agent_id)}
-                onDelete={onDelete}
-                onRename={onRename}
-                onPin={onPin}
-                onContribute={onContribute}
-                shareable={Boolean(agent.is_shared)}
-                onShare={
-                  onShare ? (id) => onShare(id, agent.agent_id) : undefined
-                }
-                onFork={(id) => onFork(id, agent.agent_id)}
-                forkDisabled={
-                  activeId === s.id ? activeForkDisabled : undefined
-                }
-                forkDisabledHint={
-                  activeId === s.id ? activeForkDisabledHint : undefined
-                }
-              />
-            ))}
-            {showExpandMore ? (
-              <button
-                type="button"
-                className={styles.sessionLoadMore}
-                onClick={onLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore
-                  ? t("common.loading")
-                  : t("chat.expandMore", "展开更多")}
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
+        <div className={styles.agentCardSessions}>
+          {!sessionsEnabled ? (
+            <div className={styles.agentCardSessionsEmpty}>
+              {t("chat.agentNotRunningHint")}
+            </div>
+          ) : sessions.length === 0 ? null : filteredSessions.length === 0 ? (
+            <div className={styles.agentCardSessionsEmpty}>
+              {t("chat.noSearchResults", "没有匹配的会话")}
+            </div>
+          ) : (
+            <>
+              {filteredSessions.map((s) => (
+                <SessionItem
+                  key={s.id}
+                  session={s}
+                  isActive={activeId === s.id}
+                  workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
+                  onSelect={(id) => onSelect(id, agent.agent_id)}
+                  onDelete={onDelete}
+                  onRename={onRename}
+                  onPin={onPin}
+                  onContribute={onContribute}
+                  shareable={Boolean(agent.is_shared)}
+                  onShare={
+                    onShare ? (id) => onShare(id, agent.agent_id) : undefined
+                  }
+                  onFork={(id) => onFork(id, agent.agent_id)}
+                  forkDisabled={
+                    activeId === s.id ? activeForkDisabled : undefined
+                  }
+                  forkDisabledHint={
+                    activeId === s.id ? activeForkDisabledHint : undefined
+                  }
+                />
+              ))}
+              {showExpandMore ? (
+                <button
+                  type="button"
+                  className={styles.sessionLoadMore}
+                  onClick={onLoadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore
+                    ? t("common.loading")
+                    : t("chat.expandMore", "展开更多")}
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
       ) : null}
     </div>
   );

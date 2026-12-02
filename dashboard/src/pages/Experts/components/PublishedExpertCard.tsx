@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "antd";
 import { Download, Zap } from "lucide-react";
+import cx from "classnames";
 import { ExpertIcon } from "./iconForName";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import styles from "../index.module.less";
@@ -24,12 +25,14 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
       onClick={() => onInstall(expert)}
       style={{ "--expert-accent": accent } as React.CSSProperties}
     >
-      <div className={styles.marketCardHeader}>
+      <div
+        className={cx(styles.agentCard2Header, styles.agentCard2HeaderCentered)}
+      >
         <div
           className={styles.agentCard2Icon}
           style={{
             color: accent,
-            background: expert.icon_url ? "transparent" : `${accent}1a`,
+            background: `${accent}1a`,
           }}
         >
           <ExpertIcon
@@ -38,22 +41,22 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
             size={expert.icon_url ? 42 : 22}
           />
         </div>
-        <div className={styles.agentCardTitleBlock}>
+        <div className={styles.agentCard2TitleBlock}>
           <div className={styles.marketCardTitleRow}>
-            <div className={styles.agentCardName}>{expert.name}</div>
-            {expert.creator_username && (
+            <div className={styles.agentCard2Name}>{expert.name}</div>
+            {expert.creator_username ? (
               <span className={styles.marketMeta}>
                 {t("experts.published.by", { name: expert.creator_username })}
               </span>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
-      <div className={styles.agentCardDesc}>
+      <div className={styles.agentCard2Desc}>
         {expert.description || "\u00a0"}
       </div>
-      <div className={styles.marketCardFooter}>
-        <div className={styles.marketCardFooterStart}>
+      <div className={styles.agentCard2Footer}>
+        <div className={styles.agentCard2Chips}>
           <span className={styles.marketMeta}>
             <Zap size={13} />
             {t("experts.marketSkillCount", { count: expert.skill_count ?? 0 })}
@@ -63,6 +66,7 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
           size="small"
           type="primary"
           icon={<Download size={14} />}
+          className={styles.marketCreateBtn}
           onClick={(event) => {
             event.stopPropagation();
             onInstall(expert);

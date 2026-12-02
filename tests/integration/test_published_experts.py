@@ -352,7 +352,7 @@ async def test_published_list_keeps_public_portrait_without_upload(
     env: tuple[Any, Any, dict[str, str]],
 ) -> None:
     client, server, owner_auth, peer_auth, source_agent_id = await _owner_and_peer(env)
-    portrait = "/experts/avatars/scene-healthcare.svg"
+    portrait = "/experts/avatars/cvm-ai-doctor.svg"
     server.services.agent_repo.update_config(source_agent_id, icon_url=portrait)
 
     published = await client.post(

@@ -1,4 +1,4 @@
-import { Dropdown, Switch, Tag, Tooltip } from "antd";
+import { Dropdown, Switch, Tooltip } from "antd";
 import type { MenuProps } from "antd";
 import {
   Pencil,
@@ -10,7 +10,26 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CronJobSpecOutput } from "../../../../api/types";
-import styles from "../index.module.less";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardMoreBtn,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardOutlineBtn,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
 import {
   CHANNEL_ICONS,
   CHANNEL_LABEL_KEYS,
@@ -30,7 +49,6 @@ import {
 
 type CronJob = CronJobSpecOutput;
 
-// Accent color per status
 const ENABLED_ACCENT = "#22c55e";
 const DISABLED_ACCENT = "#8c8c8c";
 
@@ -121,163 +139,121 @@ export function CronJobCard({
     },
   ];
 
+  const infoHint = [
+    triggerLabel,
+    lastRunAt
+      ? `${t("cronJobs.col.lastRunAt")}: ${formatCronTimestamp(
+          lastRunAt,
+          timeZone,
+        )}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div
-      className={styles.cronCard}
-      style={{ "--cron-accent": accent } as React.CSSProperties}
-    >
-      {/* Header */}
-      <div className={styles.cronCardHeader}>
-        {/* Channel icon box */}
+    <OctopCard style={{ "--cron-accent": accent } as React.CSSProperties}>
+      <OctopCardHeader>
         <Tooltip title={label}>
-          <div
-            className={styles.cronCardIcon}
-            style={{ color: accent, background: `${accent}1a` }}
-          >
+          <OctopCardIcon style={{ color: accent, background: `${accent}1a` }}>
             {icon ? (
               <img src={icon} alt={label} style={{ width: 22, height: 22 }} />
             ) : (
               <Clock size={22} />
             )}
-          </div>
+          </OctopCardIcon>
         </Tooltip>
-
-        {/* Title block */}
-        <div className={styles.cronCardTitleBlock}>
-          <div className={styles.cronCardName}>{job.name || job.id}</div>
-          <div className={styles.cronCardId}>
-            <span className={styles.cronCardIdLabel}>ID</span>
-            <span className={styles.cronCardIdValue}>{job.id}</span>
-          </div>
-          <div className={styles.cronCardMeta}>
-            {/* Status pill */}
-            <div
-              className={styles.cronCardStatus}
-              style={{
-                color: pillColor,
-                background: `${pillColor}1a`,
-              }}
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName>{job.name || job.id}</OctopCardName>
+            <OctopCardState
+              style={{ color: pillColor, background: `${pillColor}1a` }}
             >
-              <span
-                className={styles.cronCardStatusDot}
-                style={{ background: pillColor }}
-              />
               {statusLabel}
-            </div>
-            {/* Task type tag */}
-            <Tag style={{ fontSize: 11, margin: 0 }}>
+            </OctopCardState>
+            <OctopCardFlag>
               {taskType === "text"
                 ? t("cronJobs.form.taskTypeText")
                 : taskType === "script"
                 ? t("cronJobs.form.taskTypeScriptShort")
                 : t("cronJobs.form.taskTypeAgent")}
-            </Tag>
-          </div>
-        </div>
-
-        <Tooltip title={job.enabled ? t("common.disable") : t("common.enable")}>
-          <Switch
-            size="small"
-            checked={job.enabled}
-            onChange={() => onToggleEnabled(job)}
-            className={styles.cronCardSwitch}
-            aria-label={job.enabled ? t("common.disable") : t("common.enable")}
+            </OctopCardFlag>
+          </OctopCardNameRow>
+          <OctopCardId
+            value={job.id}
+            label={t("skills.idLabel")}
+            copyTitle={t("skills.copyId")}
           />
-        </Tooltip>
-      </div>
-
-      {/* Prompt / description */}
-      <p className={styles.cronCardDesc}>{prompt || "\u00a0"}</p>
-
-      {/* Cron schedule + last run info */}
-      <div className={styles.cronCardInfo}>
-        <span className={styles.cronCardInfoItem}>
-          <Clock size={11} style={{ flexShrink: 0 }} />
-          <code className={styles.cronCardCode}>{triggerLabel}</code>
-        </span>
-        {lastRunAt && (
-          <span className={styles.cronCardInfoItem}>
-            <span className={styles.cronCardInfoLabel}>
-              {t("cronJobs.col.lastRunAt")}:
-            </span>
-            <span>{formatCronTimestamp(lastRunAt, timeZone)}</span>
-          </span>
-        )}
-        {lastStatus && (
-          <Tag
-            color={statusTag?.color ?? "default"}
-            style={{ fontSize: 11, margin: 0 }}
-          >
-            {statusTag ? t(statusTag.labelKey) : lastStatus}
-          </Tag>
-        )}
-      </div>
-
-      {/* Error row */}
-      {lastStatus === "error" && lastError && (
-        <div className={styles.cronCardErrorWrap}>
+        </OctopCardTitleBlock>
+        <OctopCardHeaderActions>
           <Tooltip
-            title={lastError}
-            mouseEnterDelay={0.3}
-            overlayStyle={{ maxWidth: 360 }}
+            title={job.enabled ? t("common.disable") : t("common.enable")}
           >
-            <div className={styles.cronCardError}>
-              <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span className={styles.cronCardErrorText}>{lastError}</span>
-            </div>
+            <Switch
+              size="small"
+              checked={job.enabled}
+              onChange={() => onToggleEnabled(job)}
+              aria-label={
+                job.enabled ? t("common.disable") : t("common.enable")
+              }
+            />
           </Tooltip>
-        </div>
-      )}
+        </OctopCardHeaderActions>
+      </OctopCardHeader>
 
-      {/* Footer actions */}
-      <div className={styles.cronCardFooter}>
-        <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
-          <button
-            type="button"
-            className={styles.cronCardEditBtn}
-            disabled={job.enabled}
-            onClick={() => onEdit(job)}
-            aria-label={t("common.edit")}
-          >
-            <Pencil size={13} />
-          </button>
-        </Tooltip>
+      <OctopCardDesc title={prompt || undefined}>
+        {prompt || "\u00a0"}
+        {lastStatus === "error" && lastError
+          ? ` · ${lastError}`
+          : lastStatus
+          ? ` · ${statusTag ? t(statusTag.labelKey) : lastStatus}`
+          : ""}
+      </OctopCardDesc>
 
-        <Dropdown
-          menu={{ items: moreMenuItems }}
-          placement="bottomLeft"
-          trigger={["click"]}
-        >
-          <Tooltip title={t("common.more", "更多")} mouseEnterDelay={0.5}>
-            <button
-              type="button"
-              className={styles.cronCardEditBtn}
-              aria-label={t("common.more", "更多")}
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
+            <OctopCardIconBtn
+              disabled={job.enabled}
+              onClick={() => onEdit(job)}
+              aria-label={t("common.edit")}
             >
-              <MoreHorizontal size={13} />
-            </button>
+              <Pencil size={13} />
+            </OctopCardIconBtn>
           </Tooltip>
-        </Dropdown>
-
-        <div className={styles.cronCardFooterActions}>
-          <button
-            type="button"
-            className={styles.cronCardToggleBtn}
-            onClick={() => onToggleEnabled(job)}
+          <Dropdown
+            menu={{ items: moreMenuItems }}
+            placement="bottomLeft"
+            trigger={["click"]}
           >
+            <Tooltip title={t("common.more", "更多")} mouseEnterDelay={0.5}>
+              <OctopCardMoreBtn aria-label={t("common.more", "更多")}>
+                <MoreHorizontal size={13} />
+              </OctopCardMoreBtn>
+            </Tooltip>
+          </Dropdown>
+          {infoHint ? (
+            <OctopCardHint title={infoHint}>
+              <Clock size={11} style={{ marginRight: 4 }} />
+              {infoHint}
+            </OctopCardHint>
+          ) : null}
+          {lastStatus === "error" && lastError ? (
+            <Tooltip title={lastError}>
+              <AlertCircle size={13} color="#ff4d4f" />
+            </Tooltip>
+          ) : null}
+        </OctopCardFooterStart>
+        <OctopCardFooterRight>
+          <OctopCardOutlineBtn onClick={() => onToggleEnabled(job)}>
             {job.enabled ? t("common.disable") : t("common.enable")}
-          </button>
-          <button
-            type="button"
-            className={styles.cronCardRunBtn}
-            style={{ color: accent, borderColor: `${accent}55` }}
-            onClick={() => onExecuteNow(job)}
-          >
+          </OctopCardOutlineBtn>
+          <OctopCardOutlineBtn onClick={() => onExecuteNow(job)}>
             <Play size={13} />
             {t("cronJobs.executeNow")}
-          </button>
-        </div>
-      </div>
-    </div>
+          </OctopCardOutlineBtn>
+        </OctopCardFooterRight>
+      </OctopCardFooter>
+    </OctopCard>
   );
 }

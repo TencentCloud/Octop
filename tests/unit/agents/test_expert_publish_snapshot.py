@@ -449,7 +449,7 @@ async def test_export_snapshot_keeps_public_portrait_url(tmp_path: Path) -> None
         label_en="Scene Expert",
         welcome_message_zh="",
         welcome_message_en="",
-        icon_url="/experts/avatars/scene-healthcare.svg",
+        icon_url="/experts/avatars/cvm-ai-doctor.svg",
     )
 
     destination = tmp_path / "scene-expert"
@@ -461,7 +461,7 @@ async def test_export_snapshot_keeps_public_portrait_url(tmp_path: Path) -> None
     )
 
     manifest = json.loads((destination / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-    assert manifest["icon_url"] == "/experts/avatars/scene-healthcare.svg"
+    assert manifest["icon_url"] == "/experts/avatars/cvm-ai-doctor.svg"
 
 
 def test_published_creation_imports_when_psycopg_has_no_libpq(

@@ -167,9 +167,9 @@ def test_read_snapshot_avatar_and_display_url(tmp_path) -> None:
         display_published_expert_icon_url(
             expert_id="pexp1",
             snapshot_dir=tmp_path,
-            fallback_icon_url="/experts/avatars/scene-healthcare.svg",
+            fallback_icon_url="/experts/avatars/cvm-ai-doctor.svg",
         )
-        == "/experts/avatars/scene-healthcare.svg"
+        == "/experts/avatars/cvm-ai-doctor.svg"
     )
     assert (
         display_published_expert_icon_url(
@@ -192,7 +192,7 @@ def test_read_snapshot_avatar_and_display_url(tmp_path) -> None:
             expert_id="pexp1",
             snapshot_dir=tmp_path,
             updated_at="2026-01-01T00:00:00Z",
-            fallback_icon_url="/experts/avatars/scene-healthcare.svg",
+            fallback_icon_url="/experts/avatars/cvm-ai-doctor.svg",
         )
         == "/api/experts/published/pexp1/avatar?v=2026-01-01T00:00:00Z"
     )
@@ -241,7 +241,7 @@ async def test_materialize_remote_icon_url_writes_workspace_avatar(
             registry,
             "agt1",
             workspace,
-            "/experts/avatars/scene-healthcare.svg",
+            "/experts/avatars/cvm-ai-doctor.svg",
         )
         is False
     )

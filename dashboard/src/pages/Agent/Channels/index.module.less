@@ -92,11 +92,12 @@
 
 .channelsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
+  padding: 20px 0 40px;
 
-  @media (max-width: 767px) {
+  @media (max-width: 640px) {
     grid-template-columns: 1fr;
     gap: 12px;
   }

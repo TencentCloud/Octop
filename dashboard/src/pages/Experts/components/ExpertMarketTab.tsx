@@ -440,7 +440,8 @@ export default function ExpertMarketTab({
                     ) : null}
                     <div
                       className={cx(
-                        styles.marketCardHeader,
+                        styles.agentCard2Header,
+                        styles.agentCard2HeaderCentered,
                         featured && styles.marketCardHeaderFeatured,
                       )}
                     >
@@ -457,15 +458,17 @@ export default function ExpertMarketTab({
                           size={expert.icon_url ? 42 : 22}
                         />
                       </div>
-                      <div className={styles.agentCardTitleBlock}>
-                        <div className={styles.agentCardName}>{label}</div>
+                      <div className={styles.agentCard2TitleBlock}>
+                        <div className={styles.agentCard2NameRow}>
+                          <div className={styles.agentCard2Name}>{label}</div>
+                        </div>
                       </div>
                     </div>
-                    <div className={styles.agentCardDesc}>
+                    <div className={styles.agentCard2Desc}>
                       {desc || t("experts.noMarketDescription")}
                     </div>
-                    <div className={styles.marketCardFooter}>
-                      <div className={styles.marketCardFooterStart}>
+                    <div className={styles.agentCard2Footer}>
+                      <div className={styles.agentCard2Chips}>
                         <span className={styles.marketMeta}>
                           <Zap size={13} />
                           {t("experts.marketSkillCount", {
@@ -475,12 +478,12 @@ export default function ExpertMarketTab({
                               0,
                           })}
                         </span>
-                        {installed && (
+                        {installed ? (
                           <div className={styles.expertInstalledLabel}>
                             <CheckCircle size={12} />
                             {t("experts.installedBadge")}
                           </div>
-                        )}
+                        ) : null}
                       </div>
                       <Button
                         size="small"

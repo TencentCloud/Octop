@@ -1,7 +1,7 @@
 /* ===================================================================
    Octop Design System v3 – CSS Custom Properties
    Default brand: Black #000000
-   Palettes via html[data-palette="rose|tech|indigo|teal|violet|emerald|amber|slate"]
+   Palettes via html[data-palette="rose|crimson|tech|indigo|teal|violet|emerald|slate"]
    Mode via html[data-theme="light|dark"]
    =================================================================== */
 
@@ -761,75 +761,75 @@ html[data-palette="emerald"][data-theme="dark"] {
   --fn-sidebar-item-active-text: #34d399;
 }
 
-/* ---------- AMBER (#F59E0B) ---------- */
-html[data-palette="amber"]:not([data-theme="dark"]) {
-  --fn-bg-hover: rgba(245, 158, 11, 0.04);
-  --fn-bg-active: rgba(245, 158, 11, 0.08);
-  --fn-bg-selected: rgba(245, 158, 11, 0.06);
-  --fn-text-brand: #b45309;
-  --fn-logo-color: #b45309;
-  --fn-border-focus: #b45309;
-  --fn-color-brand: #b45309;
-  --fn-color-brand-hover: #92400e;
-  --fn-color-brand-soft: #92400e;
-  --fn-color-brand-bg: rgba(245, 158, 11, 0.06);
-  --fn-color-brand-light: #fffbeb;
-  --fn-color-brand-shadow: rgba(245, 158, 11, 0.15);
-  --fn-color-brand-glow: rgba(245, 158, 11, 0.08);
+/* ---------- CRIMSON (#E85D75) ---------- */
+html[data-palette="crimson"]:not([data-theme="dark"]) {
+  --fn-bg-hover: rgba(232, 93, 117, 0.04);
+  --fn-bg-active: rgba(232, 93, 117, 0.08);
+  --fn-bg-selected: rgba(232, 93, 117, 0.06);
+  --fn-text-brand: #e85d75;
+  --fn-logo-color: #e85d75;
+  --fn-border-focus: #e85d75;
+  --fn-color-brand: #e85d75;
+  --fn-color-brand-hover: #d14a62;
+  --fn-color-brand-soft: #c9435c;
+  --fn-color-brand-bg: rgba(232, 93, 117, 0.06);
+  --fn-color-brand-light: #fef1f3;
+  --fn-color-brand-shadow: rgba(232, 93, 117, 0.15);
+  --fn-color-brand-glow: rgba(232, 93, 117, 0.08);
   --fn-assistant-bubble-bg-gradient: linear-gradient(
     135deg,
-    rgba(255, 251, 235, 0.7) 0%,
+    rgba(254, 241, 243, 0.7) 0%,
     rgba(255, 255, 255, 0.35) 50%,
-    rgba(254, 243, 199, 0.45) 100%
+    rgba(252, 231, 235, 0.45) 100%
   );
-  --fn-assistant-bubble-border: rgba(245, 158, 11, 0.14);
-  --fn-assistant-glow-color: 245, 158, 11;
-  --fn-tag-channel-text: #b45309;
-  --fn-shadow-brand: 0 4px 14px rgba(245, 158, 11, 0.18);
-  --fn-shadow-brand-lg: 0 8px 24px rgba(245, 158, 11, 0.24);
-  --fn-row-selected-bg: rgba(245, 158, 11, 0.05);
-  --fn-row-selected-hover: rgba(245, 158, 11, 0.09);
-  --fn-row-selected-alt-bg: rgba(245, 158, 11, 0.04);
-  --fn-row-selected-alt-hover: rgba(245, 158, 11, 0.08);
-  --fn-row-selected-border: #b45309;
-  --fn-sidebar-item-active-bg: #fffbeb;
-  --fn-sidebar-item-active: rgba(245, 158, 11, 0.08);
-  --fn-sidebar-item-active-text: #b45309;
+  --fn-assistant-bubble-border: rgba(232, 93, 117, 0.14);
+  --fn-assistant-glow-color: 232, 93, 117;
+  --fn-tag-channel-text: #e85d75;
+  --fn-shadow-brand: 0 4px 14px rgba(232, 93, 117, 0.18);
+  --fn-shadow-brand-lg: 0 8px 24px rgba(232, 93, 117, 0.24);
+  --fn-row-selected-bg: rgba(232, 93, 117, 0.05);
+  --fn-row-selected-hover: rgba(232, 93, 117, 0.09);
+  --fn-row-selected-alt-bg: rgba(232, 93, 117, 0.04);
+  --fn-row-selected-alt-hover: rgba(232, 93, 117, 0.08);
+  --fn-row-selected-border: #e85d75;
+  --fn-sidebar-item-active-bg: #fef1f3;
+  --fn-sidebar-item-active: rgba(232, 93, 117, 0.08);
+  --fn-sidebar-item-active-text: #e85d75;
 }
 
-html[data-palette="amber"][data-theme="dark"] {
-  --fn-bg-hover: rgba(245, 158, 11, 0.1);
-  --fn-bg-active: rgba(245, 158, 11, 0.16);
-  --fn-bg-selected: rgba(245, 158, 11, 0.12);
-  --fn-text-brand: #fbbf24;
-  --fn-logo-color: #fbbf24;
-  --fn-border-focus: #fbbf24;
-  --fn-color-brand: #b45309;
-  --fn-color-brand-hover: #92400e;
-  --fn-color-brand-soft: #92400e;
-  --fn-color-brand-bg: rgba(245, 158, 11, 0.14);
-  --fn-color-brand-light: rgba(245, 158, 11, 0.18);
-  --fn-color-brand-shadow: rgba(245, 158, 11, 0.28);
-  --fn-color-brand-glow: rgba(245, 158, 11, 0.1);
+html[data-palette="crimson"][data-theme="dark"] {
+  --fn-bg-hover: rgba(232, 93, 117, 0.1);
+  --fn-bg-active: rgba(232, 93, 117, 0.16);
+  --fn-bg-selected: rgba(232, 93, 117, 0.12);
+  --fn-text-brand: #f48a9b;
+  --fn-logo-color: #f48a9b;
+  --fn-border-focus: #f48a9b;
+  --fn-color-brand: #e85d75;
+  --fn-color-brand-hover: #d14a62;
+  --fn-color-brand-soft: #c9435c;
+  --fn-color-brand-bg: rgba(232, 93, 117, 0.14);
+  --fn-color-brand-light: rgba(232, 93, 117, 0.18);
+  --fn-color-brand-shadow: rgba(232, 93, 117, 0.28);
+  --fn-color-brand-glow: rgba(232, 93, 117, 0.1);
   --fn-assistant-bubble-bg-gradient: linear-gradient(
     135deg,
-    rgba(251, 191, 36, 0.12) 0%,
+    rgba(244, 138, 155, 0.12) 0%,
     rgba(255, 255, 255, 0.04) 50%,
-    rgba(251, 191, 36, 0.08) 100%
+    rgba(244, 138, 155, 0.08) 100%
   );
-  --fn-assistant-bubble-border: rgba(251, 191, 36, 0.16);
-  --fn-assistant-glow-color: 251, 191, 36;
-  --fn-tag-channel-text: #fbbf24;
-  --fn-shadow-brand: 0 4px 14px rgba(245, 158, 11, 0.24);
-  --fn-shadow-brand-lg: 0 8px 24px rgba(245, 158, 11, 0.32);
-  --fn-row-selected-bg: rgba(245, 158, 11, 0.12);
-  --fn-row-selected-hover: rgba(245, 158, 11, 0.18);
-  --fn-row-selected-alt-bg: rgba(245, 158, 11, 0.1);
-  --fn-row-selected-alt-hover: rgba(245, 158, 11, 0.15);
-  --fn-row-selected-border: #fbbf24;
-  --fn-sidebar-item-active-bg: rgba(245, 158, 11, 0.16);
-  --fn-sidebar-item-active: rgba(245, 158, 11, 0.16);
-  --fn-sidebar-item-active-text: #fbbf24;
+  --fn-assistant-bubble-border: rgba(244, 138, 155, 0.16);
+  --fn-assistant-glow-color: 244, 138, 155;
+  --fn-tag-channel-text: #f48a9b;
+  --fn-shadow-brand: 0 4px 14px rgba(232, 93, 117, 0.24);
+  --fn-shadow-brand-lg: 0 8px 24px rgba(232, 93, 117, 0.32);
+  --fn-row-selected-bg: rgba(232, 93, 117, 0.12);
+  --fn-row-selected-hover: rgba(232, 93, 117, 0.18);
+  --fn-row-selected-alt-bg: rgba(232, 93, 117, 0.1);
+  --fn-row-selected-alt-hover: rgba(232, 93, 117, 0.15);
+  --fn-row-selected-border: #f48a9b;
+  --fn-sidebar-item-active-bg: rgba(232, 93, 117, 0.16);
+  --fn-sidebar-item-active: rgba(232, 93, 117, 0.16);
+  --fn-sidebar-item-active-text: #f48a9b;
 }
 
 /* ---------- SLATE (#64748B) ---------- */

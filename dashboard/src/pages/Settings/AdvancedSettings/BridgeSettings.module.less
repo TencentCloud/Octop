@@ -152,13 +152,21 @@
   text-overflow: ellipsis;
 }
 
+.cardBodySection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 20px 12px;
+  min-width: 0;
+}
+
 .backendCardInfo {
   font-size: 12px;
   color: var(--fn-text-secondary);
-  line-height: 22px;
+  line-height: 18px;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -166,16 +174,18 @@
 .infoRow {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
   max-width: 100%;
+  min-height: 20px;
 }
 
 .infoLabel {
   color: var(--fn-text-tertiary);
-  min-width: 68px;
-  flex-shrink: 0;
-  font-size: 11px;
+  flex: 0 0 4.5em;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .peerSecret {
@@ -290,25 +300,26 @@
 }
 
 .meta {
-  margin: 8px 0 0;
+  margin: 0;
   color: var(--fn-text-secondary, #6b7280);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.5;
   word-break: break-word;
 }
 
 .explain {
-  margin: 12px 0 0;
+  margin: 0;
   color: var(--fn-text-tertiary, #9ca3af);
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 1.5;
   word-break: break-word;
 }
 
 .metaError {
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--fn-color-danger, #ef4444);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
   word-break: break-word;
 }
 
@@ -386,26 +397,29 @@
 
 .agentList {
   list-style: none;
-  margin: 2px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .agentList > li + li {
   border-top: 1px solid var(--fn-border-secondary, #e5e7eb);
+  padding-top: 4px;
 }
 
 .agentRowBtn {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   margin: 0;
-  padding: 8px 4px;
+  padding: 4px 0;
   text-align: left;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--fn-text-primary, #111827);
   cursor: pointer;

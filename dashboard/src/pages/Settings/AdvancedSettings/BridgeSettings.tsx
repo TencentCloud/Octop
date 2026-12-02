@@ -25,7 +25,6 @@ import type { ColumnsType } from "antd/es/table";
 import { message } from "@/utils/antdMessage";
 import {
   Activity,
-  CheckCircle,
   Eye,
   EyeOff,
   Globe,
@@ -41,7 +40,6 @@ import {
   Trash2,
   Unplug,
   User,
-  AlertCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -93,6 +91,22 @@ import {
   maskPeerAddress,
   peerHostLabel,
 } from "./bridgePeerLabel";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import { TabPanelHeader } from "./TabPanelHeader";
 import styles from "./BridgeSettings.module.less";
 
@@ -331,7 +345,7 @@ function InboundPeerFacts({
   return (
     <>
       <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>{addressLabel}:</span>
+        <span className={styles.infoLabel}>{addressLabel}</span>
         <PeerSecretValue
           connectionId={row.connection_id}
           field="address"
@@ -346,7 +360,7 @@ function InboundPeerFacts({
       {sourceIp ? (
         <div className={styles.infoRow}>
           <span className={styles.infoLabel}>
-            {t("advancedSettings.bridge.peerIp")}:
+            {t("advancedSettings.bridge.peerIp")}
           </span>
           <PeerSecretValue
             connectionId={row.connection_id}
@@ -360,7 +374,7 @@ function InboundPeerFacts({
         </div>
       ) : null}
       <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>{accountLabel}:</span>
+        <span className={styles.infoLabel}>{accountLabel}</span>
         <PeerSecretValue
           connectionId={row.connection_id}
           field="account"
@@ -845,30 +859,43 @@ function BridgeConnectionCard({
   const connected = row.status === "connected";
   const addressLabel = t("advancedSettings.bridge.peerUrl");
   const accountLabel = t("advancedSettings.bridge.peerAccount");
+  const notes = row.notes?.trim() || "";
   return (
-    <section
-      className={styles.backendCard}
-      style={{ "--catalog-accent": BRIDGE_ACCENT } as CSSProperties}
-    >
-      <div className={styles.backendCardHeader}>
-        <div className={styles.backendCardTitle}>
-          <SharedAvatarMark
-            shared={row.shared}
-            owned={isOwnedConnection(row)}
-            ownerName={bridgeOwnerLabel(row)}
+    <OctopCard style={{ "--catalog-accent": BRIDGE_ACCENT } as CSSProperties}>
+      <OctopCardHeader>
+        <SharedAvatarMark
+          shared={row.shared}
+          owned={isOwnedConnection(row)}
+          ownerName={bridgeOwnerLabel(row)}
+        >
+          <OctopCardIcon
+            style={{
+              color: "var(--fn-color-brand)",
+              background:
+                "color-mix(in srgb, var(--fn-color-brand) 10%, transparent)",
+            }}
           >
-            <div className={styles.backendCardIcon}>
-              <BridgeConnectionAvatar
-                iconUrl={row.icon_url}
-                iconName={row.icon_name}
-                size={18}
-              />
-            </div>
-          </SharedAvatarMark>
-          <div className={styles.backendCardName}>
-            <span className={styles.backendCardNameText}>
+            <BridgeConnectionAvatar
+              iconUrl={row.icon_url}
+              iconName={row.icon_name}
+              size={22}
+            />
+          </OctopCardIcon>
+        </SharedAvatarMark>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName title={row.display_name}>
               {row.display_name}
-            </span>
+            </OctopCardName>
+            <OctopCardState
+              style={
+                connected
+                  ? { color: "#088f50", background: "#e7f8f0" }
+                  : { color: "#d97706", background: "rgba(217, 119, 6, 0.12)" }
+              }
+            >
+              {connectionStatusText(row, t)}
+            </OctopCardState>
             {isInboundConnection(row) ? (
               <Tag style={{ marginInlineEnd: 0 }}>
                 {t("advancedSettings.bridge.inboundTag")}
@@ -879,72 +906,79 @@ function BridgeConnectionCard({
               owned
               ownerName={bridgeOwnerLabel(row)}
             />
-          </div>
-        </div>
-        <div
-          className={connected ? styles.statusBadgeOk : styles.statusBadgeWarn}
-        >
-          {connected ? <CheckCircle size={11} /> : <AlertCircle size={11} />}
-          <span>{connectionStatusText(row, t)}</span>
-        </div>
-      </div>
-
-      {row.notes?.trim() ? (
-        <div className={styles.backendCardNote}>{row.notes}</div>
-      ) : null}
-
-      <div className={styles.backendCardInfo}>
-        {isInboundConnection(row) ? (
-          <InboundPeerFacts
-            row={row}
-            privacy={privacy}
-            onToggleReveal={actions.onToggleReveal}
+          </OctopCardNameRow>
+          <OctopCardId
+            value={row.connection_id}
+            label={t("skills.idLabel")}
+            copyTitle={t("skills.copyId")}
           />
-        ) : (
-          <>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>{addressLabel}:</span>
-              <PeerSecretValue
-                connectionId={row.connection_id}
-                field="address"
-                fieldLabel={addressLabel}
-                plain={peerHostLabel(row.peer_base_url)}
-                maskedText={maskPeerAddress(peerHostLabel(row.peer_base_url))}
-                title={row.peer_base_url}
-                privacy={privacy}
-                onToggle={actions.onToggleReveal}
-              />
-            </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>{accountLabel}:</span>
-              <PeerSecretValue
-                connectionId={row.connection_id}
-                field="account"
-                fieldLabel={accountLabel}
-                plain={row.peer_username}
-                maskedText={maskPeerAccount(row.peer_username)}
-                privacy={privacy}
-                onToggle={actions.onToggleReveal}
-              />
-            </div>
-          </>
-        )}
-        {isInboundConnection(row) ? (
-          <p className={styles.explain}>
-            {connected
-              ? t("advancedSettings.bridge.inboundHint")
-              : t("advancedSettings.bridge.inboundOfflineHint")}
-          </p>
-        ) : null}
-        {row.last_error ? (
-          <p className={styles.metaError}>
-            {formatBridgeLastError(row.last_error, t)}
-          </p>
-        ) : null}
+        </OctopCardTitleBlock>
+      </OctopCardHeader>
+
+      <OctopCardDesc compact title={notes || undefined}>
+        {notes || "\u00a0"}
+      </OctopCardDesc>
+
+      <div className={styles.cardBodySection}>
+        <div className={styles.backendCardInfo}>
+          {isInboundConnection(row) ? (
+            <InboundPeerFacts
+              row={row}
+              privacy={privacy}
+              onToggleReveal={actions.onToggleReveal}
+            />
+          ) : (
+            <>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>{addressLabel}</span>
+                <PeerSecretValue
+                  connectionId={row.connection_id}
+                  field="address"
+                  fieldLabel={addressLabel}
+                  plain={peerHostLabel(row.peer_base_url)}
+                  maskedText={maskPeerAddress(peerHostLabel(row.peer_base_url))}
+                  title={row.peer_base_url}
+                  privacy={privacy}
+                  onToggle={actions.onToggleReveal}
+                />
+              </div>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>{accountLabel}</span>
+                <PeerSecretValue
+                  connectionId={row.connection_id}
+                  field="account"
+                  fieldLabel={accountLabel}
+                  plain={row.peer_username}
+                  maskedText={maskPeerAccount(row.peer_username)}
+                  privacy={privacy}
+                  onToggle={actions.onToggleReveal}
+                />
+              </div>
+            </>
+          )}
+          {isInboundConnection(row) ? (
+            <p className={styles.explain}>
+              {connected
+                ? t("advancedSettings.bridge.inboundHint")
+                : t("advancedSettings.bridge.inboundOfflineHint")}
+            </p>
+          ) : null}
+          {row.last_error ? (
+            <p className={styles.metaError}>
+              {formatBridgeLastError(row.last_error, t)}
+            </p>
+          ) : null}
+        </div>
+
+        <RemoteAgentsBlock
+          row={row}
+          agents={agents}
+          onOpen={actions.onOpenAgent}
+        />
       </div>
 
-      <div className={styles.backendCardActions}>
-        <div className={styles.backendActionsLeft}>
+      <OctopCardFooter>
+        <OctopCardFooterStart>
           {isOwnedConnection(row) && !isInboundConnection(row) ? (
             <AutoReconnectControl
               row={row}
@@ -953,18 +987,17 @@ function BridgeConnectionCard({
               onToggle={actions.onToggleAutoReconnect}
             />
           ) : null}
-        </div>
-        <div className={styles.backendActionsRight}>
+        </OctopCardFooterStart>
+        <OctopCardFooterRight>
           {isOwnedConnection(row) ? (
             <>
               <Tooltip title={t("common.edit")}>
-                <Button
-                  size="small"
-                  type="text"
-                  icon={<Pencil size={14} />}
+                <OctopCardIconBtn
                   aria-label={t("common.edit")}
                   onClick={() => actions.onEdit(row)}
-                />
+                >
+                  <Pencil size={14} />
+                </OctopCardIconBtn>
               </Tooltip>
               <BridgeDisconnectButton
                 row={row}
@@ -981,15 +1014,9 @@ function BridgeConnectionCard({
               />
             </>
           ) : null}
-        </div>
-      </div>
-
-      <RemoteAgentsBlock
-        row={row}
-        agents={agents}
-        onOpen={actions.onOpenAgent}
-      />
-    </section>
+        </OctopCardFooterRight>
+      </OctopCardFooter>
+    </OctopCard>
   );
 }
 
@@ -1788,7 +1815,7 @@ export default function BridgeSettingsPanel({
                   {t("resourceAudience.empty")}
                 </div>
               ) : showCardView ? (
-                <div className={styles.cardGrid}>
+                <OctopCardGrid className={styles.cardGrid}>
                   {visibleRows.map((row) => (
                     <BridgeConnectionCard
                       key={row.connection_id}
@@ -1798,7 +1825,7 @@ export default function BridgeSettingsPanel({
                       privacy={privacy}
                     />
                   ))}
-                </div>
+                </OctopCardGrid>
               ) : (
                 <div className={styles.tableWrap}>
                   <Table<BridgeConnection>

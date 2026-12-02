@@ -4,13 +4,11 @@ import { message } from "@/utils/antdMessage";
 
 import {
   Activity,
-  Blocks,
   CheckCircle2,
   ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
-  Link2,
   Plug,
   Plus,
   RefreshCw,
@@ -55,6 +53,7 @@ import {
   type ConnectorInstanceDetail,
   type FeishuUserAuthStartResult,
 } from "../../../api/modules/connectors";
+import { OctopCardGrid } from "../../../components/OctopCard";
 import { ConnectorCard } from "./ConnectorCard";
 import { AgentlyAuth } from "./AgentlyAuth";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
@@ -2739,8 +2738,8 @@ function ConnectorConfigDrawer({
 type ConnectorTab = "enabled" | "builtin";
 
 const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
-  { key: "enabled", labelKey: "connectors.tabEnabled", icon: Link2 },
-  { key: "builtin", labelKey: "connectors.tabBuiltin", icon: Blocks },
+  { key: "enabled", labelKey: "connectors.tabEnabled" },
+  { key: "builtin", labelKey: "connectors.tabBuiltin" },
 ];
 
 export default function ConnectorsPage() {
@@ -3063,7 +3062,7 @@ export default function ConnectorsPage() {
                     {t("connectors.categoryEmpty")}
                   </div>
                 ) : (
-                  <div className={styles.typeGrid}>
+                  <OctopCardGrid className={styles.typeGrid}>
                     {categoryInstances.map((instance) => (
                       <ConnectorInstanceCard
                         key={instance.instance_id}
@@ -3088,7 +3087,7 @@ export default function ConnectorsPage() {
                         onChanged={handleSaved}
                       />
                     ))}
-                  </div>
+                  </OctopCardGrid>
                 )}
               </>
             )}
@@ -3123,7 +3122,7 @@ export default function ConnectorsPage() {
               {t("connectors.categoryEmpty")}
             </div>
           ) : (
-            <div className={styles.typeGrid}>
+            <OctopCardGrid className={styles.typeGrid}>
               {visibleCatalog.map((entry) => {
                 const connected = connectedByKind.get(entry.kind);
                 return (
@@ -3136,7 +3135,7 @@ export default function ConnectorsPage() {
                   />
                 );
               })}
-            </div>
+            </OctopCardGrid>
           )}
         </>
       )}

@@ -5,20 +5,6 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Empty, Segmented, Tabs } from "antd";
-import type { LucideIcon } from "lucide-react";
-import {
-  Bell,
-  Heart,
-  Inbox,
-  KeyRound,
-  LayoutDashboard,
-  MessageSquare,
-  Network,
-  Pin,
-  ScrollText,
-  Settings,
-  User,
-} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import TabLabel from "../../../components/TabLabel";
 
@@ -59,7 +45,6 @@ interface TabDef {
   key: MemoryTab;
   labelKey: string;
   fallback: string;
-  icon: LucideIcon;
   showPendingBadge?: boolean;
 }
 
@@ -68,68 +53,57 @@ const TABS: TabDef[] = [
     key: "overview",
     labelKey: "memory.tabs.overview",
     fallback: "概览",
-    icon: LayoutDashboard,
   },
   {
     key: "profile",
     labelKey: "memory.tabs.profile",
     fallback: "用户画像",
-    icon: User,
   },
   {
     key: "library",
     labelKey: "memory.tabs.library",
     fallback: "记忆树",
-    icon: Network,
   },
   {
     key: "strong",
     labelKey: "memory.tabs.strong",
     fallback: "强记忆",
-    icon: Pin,
   },
   {
     key: "userFile",
     labelKey: "memory.tabs.userFile",
     fallback: "用户档案",
-    icon: User,
   },
   {
     key: "episodes",
     labelKey: "memory.tabs.episodes",
     fallback: "情绪日记",
-    icon: Heart,
   },
   {
     key: "candidates",
     labelKey: "memory.tabs.candidates",
     fallback: "记忆沉淀",
     showPendingBadge: true,
-    icon: Inbox,
   },
   {
     key: "journal",
     labelKey: "memory.tabs.journal",
     fallback: "整理记录",
-    icon: ScrollText,
   },
   {
     key: "conversations",
     labelKey: "memory.conversationHistory",
     fallback: "对话记录",
-    icon: MessageSquare,
   },
   {
     key: "proactive",
     labelKey: "memory.tabs.proactive",
     fallback: "主动关心",
-    icon: Bell,
   },
   {
     key: "settings",
     labelKey: "memory.tabs.settings",
     fallback: "设置",
-    icon: Settings,
   },
 ];
 
@@ -246,7 +220,7 @@ export default function MemoryPanel({
     return tabs.map((tab) => {
       const showBadge = tab.showPendingBadge && pendingCount > 0;
       const label = (
-        <TabLabel icon={tab.icon}>
+        <TabLabel>
           {t(tab.labelKey, tab.fallback)}
           {showBadge ? (
             <span className={styles.tabBadge}>{pendingCount}</span>
@@ -344,20 +318,14 @@ export default function MemoryPanel({
     : [
         {
           key: "overview",
-          label: (
-            <TabLabel icon={LayoutDashboard}>
-              {t("memory.tabs.overview", "概览")}
-            </TabLabel>
-          ),
+          label: <TabLabel>{t("memory.tabs.overview", "概览")}</TabLabel>,
           children: noAgent,
         },
       ];
   if (mcpAccess) {
     items.splice(1, 0, {
       key: "mcp",
-      label: (
-        <TabLabel icon={KeyRound}>{t("memory.tabs.mcp", "共享记忆")}</TabLabel>
-      ),
+      label: <TabLabel>{t("memory.tabs.mcp", "共享记忆")}</TabLabel>,
       children: <McpAccess />,
     });
   }

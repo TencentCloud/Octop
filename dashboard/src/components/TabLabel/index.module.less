@@ -15,9 +15,10 @@
   min-width: 0;
   display: flex;
   gap: 4px;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--fn-border-primary);
+  /* Ant Design Tabs already draws `.ant-tabs-nav::before` — do not add a
+     second container border (that was the “extra line” on Connectors). */
   padding-bottom: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -26,6 +27,11 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/** Experts-like density when TabBar is used inside PageShell.Tabbed. */
+.tabBarPlainAnt {
+  margin-bottom: 0;
 }
 
 /**

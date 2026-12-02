@@ -398,7 +398,7 @@ export const AgentCard = memo(function AgentCard({
               <PublishTemplateButton
                 agent={agent}
                 published={publishedExpert}
-                onChanged={onPublishedChange}
+                onChanged={onPublishedChange ?? (() => {})}
                 buttonClassName={styles.agentCard2More}
               />
               <AgentMoreActions

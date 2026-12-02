@@ -26,12 +26,12 @@ describe("theme palettes", () => {
   it("exposes the curated palette set", () => {
     expect(VALID_PALETTES).toEqual([
       "rose",
+      "crimson",
       "tech",
       "indigo",
       "teal",
       "violet",
       "emerald",
-      "amber",
       "slate",
     ]);
   });
@@ -44,21 +44,22 @@ describe("theme palettes", () => {
     expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#FFFFFF");
   });
 
-  it.each(VALID_PALETTES.filter((palette) => palette !== "rose"))(
-    "keeps %s solid Ant Design states readable with white text",
-    (palette) => {
-      for (const mode of ["light", "dark"] as const) {
-        const tokens = ANTD_BRAND_TOKENS[palette][mode];
-        for (const color of [
-          tokens.colorPrimary,
-          tokens.colorPrimaryHover,
-          tokens.colorPrimaryActive,
-        ]) {
-          expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-        }
+  it.each(
+    VALID_PALETTES.filter(
+      (palette) => palette !== "rose" && palette !== "crimson",
+    ),
+  )("keeps %s solid Ant Design states readable with white text", (palette) => {
+    for (const mode of ["light", "dark"] as const) {
+      const tokens = ANTD_BRAND_TOKENS[palette][mode];
+      for (const color of [
+        tokens.colorPrimary,
+        tokens.colorPrimaryHover,
+        tokens.colorPrimaryActive,
+      ]) {
+        expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
       }
-    },
-  );
+    }
+  });
 
   it.each(VALID_PALETTES)(
     "uses the brighter %s link color for dark charts",

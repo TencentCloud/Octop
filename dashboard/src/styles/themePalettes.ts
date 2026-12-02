@@ -2,23 +2,23 @@
 
 export type ThemePalette =
   | "rose"
+  | "crimson"
   | "tech"
   | "indigo"
   | "teal"
   | "violet"
   | "emerald"
-  | "amber"
   | "slate"
   | "custom";
 
 export const VALID_PALETTES: ThemePalette[] = [
   "rose",
+  "crimson",
   "tech",
   "indigo",
   "teal",
   "violet",
   "emerald",
-  "amber",
   "slate",
 ];
 
@@ -45,19 +45,20 @@ export const PALETTE_STORAGE_KEY = LEGACY_PALETTE_STORAGE_KEY;
 /** Swatch color shown in the palette picker (light brand). */
 export const PALETTE_SWATCH: Record<ThemePalette, string> = {
   rose: "#000000",
+  crimson: "#E85D75",
   tech: "#4B74FA",
   indigo: "#6366F1",
   teal: "#0D9488",
   violet: "#7C3AED",
   emerald: "#10B981",
-  amber: "#F59E0B",
   slate: "#64748B",
   custom: DEFAULT_CUSTOM_COLOR, // live swatch is provided by the picker UI
 };
 
 /** Historic swatch hexes that still resolve to a curated palette key. */
 export const PALETTE_HEX_ALIASES: Record<string, ThemePalette> = {
-  "#e85d75": "rose", // Elegant Rose before the black default
+  "#e85d75": "crimson", // Elegant Rose → red palette after black became default
+  "#f59e0b": "slate", // removed amber → nearest remaining swatch
 };
 
 type AntdBrandTokens = {
@@ -98,6 +99,27 @@ export const ANTD_BRAND_TOKENS: Record<
       colorPrimaryTextHover: "#E5E5E5",
       colorPrimaryTextActive: "#FFFFFF",
       colorLink: "#FFFFFF",
+    },
+  },
+  crimson: {
+    light: {
+      colorPrimary: "#E85D75",
+      colorPrimaryHover: "#D14A62",
+      colorPrimaryActive: "#B83A50",
+      colorLink: "#E85D75",
+    },
+    dark: {
+      colorPrimary: "#F08B9A",
+      colorPrimaryBg: "rgba(232, 93, 117, 0.12)",
+      colorPrimaryBgHover: "rgba(232, 93, 117, 0.16)",
+      colorPrimaryBorder: "rgba(232, 93, 117, 0.25)",
+      colorPrimaryBorderHover: "rgba(232, 93, 117, 0.35)",
+      colorPrimaryHover: "#F5A8B4",
+      colorPrimaryActive: "#E85D75",
+      colorPrimaryText: "#F08B9A",
+      colorPrimaryTextHover: "#F5A8B4",
+      colorPrimaryTextActive: "#E85D75",
+      colorLink: "#F08B9A",
     },
   },
   tech: {
@@ -203,27 +225,6 @@ export const ANTD_BRAND_TOKENS: Record<
       colorPrimaryTextHover: "#6EE7B7",
       colorPrimaryTextActive: "#10B981",
       colorLink: "#34D399",
-    },
-  },
-  amber: {
-    light: {
-      colorPrimary: "#B45309",
-      colorPrimaryHover: "#92400E",
-      colorPrimaryActive: "#78350F",
-      colorLink: "#B45309",
-    },
-    dark: {
-      colorPrimary: "#B45309",
-      colorPrimaryBg: "rgba(245, 158, 11, 0.14)",
-      colorPrimaryBgHover: "rgba(245, 158, 11, 0.2)",
-      colorPrimaryBorder: "rgba(245, 158, 11, 0.3)",
-      colorPrimaryBorderHover: "rgba(245, 158, 11, 0.4)",
-      colorPrimaryHover: "#92400E",
-      colorPrimaryActive: "#78350F",
-      colorPrimaryText: "#FBBF24",
-      colorPrimaryTextHover: "#FCD34D",
-      colorPrimaryTextActive: "#F59E0B",
-      colorLink: "#FBBF24",
     },
   },
   slate: {
