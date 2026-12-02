@@ -1,0 +1,107 @@
+.catalog {
+  margin-bottom: 16px;
+  color: var(--mem-ink);
+  min-width: 0;
+}
+.bar {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  border-bottom: 1px solid var(--mem-line);
+}
+.bar button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 12px;
+  min-height: 39px;
+  border: 0;
+  background: none;
+  color: var(--mem-muted);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover {
+    color: var(--mem-accent);
+    background: var(--mem-canvas);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--mem-accent);
+    outline-offset: -2px;
+  }
+}
+.bar > button[aria-pressed="true"],
+.sources > button[data-current="true"] {
+  font-weight: 600;
+  color: var(--mem-accent);
+  box-shadow: inset 0 -2px var(--mem-brand);
+}
+.count {
+  color: var(--mem-accent);
+  background: var(--mem-wash);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  font-size: 11px;
+}
+.sources {
+  position: relative;
+  margin-inline-start: auto;
+}
+.choices {
+  position: absolute;
+  z-index: 12;
+  inset: calc(100% + 3px) 0 auto auto;
+  padding: 4px;
+  min-width: 132px;
+  background: var(--mem-sheet);
+  border: 1px solid var(--mem-line);
+  border-radius: 8px;
+  box-shadow: var(--fn-shadow-md);
+  button {
+    width: 100%;
+    justify-content: start;
+    border-radius: 4px;
+  }
+  button[aria-pressed="true"] {
+    color: var(--mem-accent);
+    background: var(--mem-wash);
+  }
+}
+.compact {
+  display: none;
+}
+@container memory (max-width: 550px) {
+  .catalog {
+    margin-bottom: 12px;
+  }
+  .bar {
+    display: none;
+  }
+  .compact {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--mem-line);
+  }
+  .compact > span {
+    color: var(--mem-muted);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .compact select {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 8px;
+    min-height: 38px;
+    border: 1px solid var(--mem-line);
+    border-radius: 6px;
+    color: var(--mem-ink);
+    background: var(--mem-sheet);
+    font: inherit;
+  }
+}

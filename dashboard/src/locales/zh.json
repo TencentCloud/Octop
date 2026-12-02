@@ -4741,6 +4741,7 @@
     "activeHoursEndRequired": "请选择结束时间",
     "activeHoursStart": "关心时段 · 开始",
     "activeHoursStartRequired": "请选择开始时间",
+    "schedule": "时段与频率",
     "episodeBannerText": "Octop 会从你的情绪日记中挑选合适的时机，主动发来一句关心。你可以在「情绪日记」中查看哪些记录会被参考。",
     "intervalOrderError": "最短间隔不能大于最长间隔",
     "maxIntervalHours": "最长间隔（小时）",
@@ -5101,6 +5102,35 @@
     "disableProtectionDesc": "输入当前密码以确认关闭保护。关闭后任何人都可以无需密码访问控制台。"
   },
   "memory": {
+    "care": {
+      "when": "在关心时段内，等对话闲下来再联系你。",
+      "window": "关心时段",
+      "intensity": "强度 {{count}}"
+    },
+    "topicBrowser": {
+      "open": "查看完整记忆树",
+      "top": "按记忆数量展示前 {{n}} 个主题，共 {{total}} 个",
+      "loaded": "已载入 {{n}} 条记忆",
+      "loadFailed": "主题加载失败。",
+      "empty": "还没有记忆主题。产生长期记忆后，主题会显示在这里。",
+      "alias": "也叫 {{names}}",
+      "dirty": "待刷新",
+      "atomFailed": "记忆加载失败。",
+      "branchEmpty": "此主题暂无记忆。",
+      "openTopic": "在记忆库中查看此主题"
+    },
+    "workspace": {
+      "care": "情绪与关心",
+      "account": "当前账号",
+      "library": "记忆库",
+      "all": "全部记忆",
+      "pending": "待确认",
+      "expert": "当前专家",
+      "global": "全局默认",
+      "sharing": "共享与接入",
+      "saveExpert": "保存专家设置",
+      "saveGlobal": "保存全局默认"
+    },
     "title": "记忆",
     "description": "查看 Octop 记下的重点：来源、内容，以及待处理的记忆草稿。",
     "conversationHistory": "对话记录",
@@ -5424,6 +5454,10 @@
       "lightTimeoutSuffix": "秒（0 为默认 120；范围 30–3600）",
       "heavyTimeoutLabel": "整理请求超时",
       "heavyTimeoutSuffix": "秒（0 为默认 300；范围 30–3600）",
+      "unsavedChanges": "有未保存的更改",
+      "enableOnSave": "保存后开启",
+      "disableOnSave": "保存后关闭",
+      "timingHelp": "提炼时机与请求超时的区别",
       "timeoutVsIdleNote": "空闲时间只决定何时开始提炼；请求超时决定每次请求最多等多久。超时或临时服务错误会按设置重试，重试和模型回退可能延长总耗时。思考参数仅在模型支持时生效。",
       "thinkingLabel": "提炼思考模式",
       "thinkingAuto": "自动（已适配模型关闭思考）",
@@ -5438,7 +5472,9 @@
       "extraBodyInvalid": "模型扩展参数必须是有效的 JSON 对象",
       "upgradeHint": "请配套更新记忆运行组件（octop-harness）。当前不可用的设置已禁用，更新后会恢复。",
       "upgradeRequired": "当前版本尚不支持全部调用设置",
-      "callParametersTitle": "提炼调用参数"
+      "callParametersTitle": "提炼调用参数",
+      "builtinKeepSummary": "默认保留稳定的偏好、明确的决定、后续任务和可复用的经验。",
+      "builtinSkipSummary": "默认跳过一次性提问、寒暄、未经确认的猜测，以及重试或超时等临时运行信息。"
     },
     "overview": {
       "dashboardTitle": "记忆概览",
@@ -5457,6 +5493,7 @@
       "turnsTitle": "近 7 天对话轮次",
       "turnsEmpty": "近 7 天暂无对话轮次",
       "turns": "对话轮次",
+      "pipelineUnavailable": "暂时无法读取记忆流水线。",
       "growthTitle": "近 7 天记忆增长",
       "growthEmpty": "近 7 天暂无新增",
       "processingStatus": "处理状态",
@@ -5586,6 +5623,7 @@
     "entitySummary": "主题摘要",
     "episodeDetail": "情绪日记详情",
     "episodes": {
+      "empty": "还没有情绪日记",
       "disclaimer": "这里记录你与 Octop 相处中的情绪和小故事。它不会用于常规对话引用，只会帮 Octop 更好地关心你，并用于周 / 月小结。"
     },
     "candidates": {
@@ -5916,6 +5954,70 @@
       "details": "手动文档优先。相同档案快照中的 {{count}} 条重复记忆不再重复注入；已确认的冲突转为候选，旧记忆停用并保留原始证据。核对基于已保存的 USER.md 和 MEMORY.md。",
       "openCandidates": "查看候选",
       "uncertain": "部分信息无法确定，原记忆保持不变。请补充明确档案后重新检查。"
+    },
+    "digest": {
+      "recent": "最近记住",
+      "viewAll": "查看全部记忆",
+      "empty": "还没有在用的长期记忆。首次沉淀后，记住的内容会出现在这里。",
+      "failed": "暂时无法读取最近记忆。",
+      "retry": "重试",
+      "newAtoms": "近 7 天新增 {{n}} 条",
+      "newTopics": "近 7 天新增 {{n}} 个主题",
+      "loading": "正在读取类型分布…",
+      "kindsFailed": "暂时无法读取类型分布。",
+      "kinds": "类型分布",
+      "unknown": "未分类",
+      "count": "{{n}} 条",
+      "sample": "分布按接口返回的 10,000 条在用记忆计算。"
+    },
+    "libraryNav": {
+      "title": "记忆库导航",
+      "more": "更多视图",
+      "profiles": "画像与档案",
+      "records": "来源与记录",
+      "pending": "{{count}} 条待处理草稿",
+      "pending_one": "{{count}} 条待处理草稿",
+      "pending_other": "{{count}} 条待处理草稿"
+    },
+    "summary": {
+      "title": "用户画像",
+      "full": "完整画像",
+      "digestTitle": "记忆摘要",
+      "weekDelta": "7 天 +{{n}}",
+      "scope": "{{topics}} 个主题 · {{episodes}} 段对话片段",
+      "currentTask": "近期任务",
+      "alreadyShown": "最近的记录已列在上方。",
+      "pipelineHelp": "处理流程说明",
+      "expand": "展开完整画像",
+      "collapse": "收起画像",
+      "morePrefs": "已记录的偏好",
+      "topicPrefs": "来自各个记忆主题",
+      "prefs": "当前专家记下的个人偏好",
+      "failed": "暂时无法读取用户画像。",
+      "empty": "还没有可明确归到你名下的偏好。",
+      "file": "编辑用户档案",
+      "strong": "编辑强记忆",
+      "task": "近期记下的任务",
+      "judge": "需要你判断",
+      "review": "{{n}} 条待复核",
+      "conflict": "{{n}} 条可能冲突",
+      "recentMatch": "已在用户画像中展示，查看这条记忆"
+    },
+    "catalog": {
+      "documents": "记忆文档",
+      "fileChoice": "选择文档",
+      "choose": "库内栏目",
+      "browse": "返回浏览记忆树",
+      "draft": "未保存",
+      "auditDetails": "核对详情",
+      "action": "操作类型",
+      "forgotten": "已忘记",
+      "hostWrite": "宿主写入",
+      "sessionStart": "会话开始",
+      "sessionEnd": "会话结束",
+      "compaction": "上下文压缩",
+      "manual": "手动录入",
+      "total": "{{n}} 条"
     }
   },
   "personalization": {

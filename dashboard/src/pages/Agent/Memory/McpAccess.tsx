@@ -756,6 +756,9 @@ export default function McpAccess() {
         </span>
         <div>
           <h2>{t("memory.sharing.title", "共享记忆")}</h2>
+          <Typography.Text type="secondary">
+            {t("memory.workspace.account", "当前账号")}
+          </Typography.Text>
           <p>
             {t(
               "memory.mcp.description",

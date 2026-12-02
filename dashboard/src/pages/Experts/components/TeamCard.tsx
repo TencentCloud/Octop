@@ -21,7 +21,7 @@ import {
 import cx from "classnames";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import MemoryCatalogDrawer from "./MemoryCatalogDrawer";
+import { memoryPaths } from "../../../routes/memoryPaths";
 import { teamsApi } from "../../../api/modules/teams";
 import { request } from "../../../api/request";
 import type { OctopAgent } from "../../../context/AgentContext";
@@ -148,7 +148,6 @@ export const TeamCard = memo(function TeamCard({
   const [actionLoading, setActionLoading] = useState(false);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [channelCatalogOpen, setChannelCatalogOpen] = useState(false);
-  const [memoryCatalogOpen, setMemoryCatalogOpen] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const members = useMemo(
@@ -491,7 +490,10 @@ export const TeamCard = memo(function TeamCard({
               <button
                 type="button"
                 className={styles.agentCard2Chip}
-                onClick={() => setMemoryCatalogOpen(true)}
+                onClick={() => {
+                  setActiveAgent(agent.agent_id);
+                  navigate(memoryPaths.library);
+                }}
               >
                 <Notebook size={12} />
                 {t("experts.teams.memoryBtn")}
@@ -544,12 +546,6 @@ export const TeamCard = memo(function TeamCard({
         agentId={agent.agent_id}
         open={channelCatalogOpen}
         onClose={() => setChannelCatalogOpen(false)}
-      />
-      <MemoryCatalogDrawer
-        agentId={agent.agent_id}
-        open={memoryCatalogOpen}
-        onClose={() => setMemoryCatalogOpen(false)}
-        title={t("experts.teams.memoryTitle")}
       />
     </>
   );
