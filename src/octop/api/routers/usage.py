@@ -71,6 +71,9 @@ def _summary_or_raise(
     agent_id: str | None,
     window: str,
     granularity: str,
+    source: str | None = None,
+    model: str | None = None,
+    max_buckets: int | None = None,
 ) -> dict[str, Any]:
     try:
         return cast(
@@ -81,6 +84,9 @@ def _summary_or_raise(
                 window=window,
                 granularity=granularity,
                 timezone=_server_timezone(server),
+                source=source,
+                model=model,
+                max_buckets=max_buckets,
             ),
         )
     except ValueError as exc:
@@ -212,15 +218,27 @@ def _export_response(
     user_id: int | None,
     agent_id: str | None,
     window: str,
+    source: str | None = None,
+    model: str | None = None,
 ) -> StreamingResponse:
     timezone = _server_timezone(server)
     locale = resolve_request_locale(request)
     try:
+        total_rows = server.services.usage_repo.count_detail(
+            user_id=user_id,
+            agent_id=agent_id,
+            window=window,
+            timezone=timezone,
+            source=source,
+            model=model,
+        )
         rows = server.services.usage_repo.list_detail(
             user_id=user_id,
             agent_id=agent_id,
             window=window,
             timezone=timezone,
+            source=source,
+            model=model,
         )
     except ValueError as exc:
         raise OctopError(ErrorCode.INTERNAL_ERROR, str(exc), status=400) from exc
@@ -231,6 +249,8 @@ def _export_response(
         agent_id=agent_id,
         window=window,
         granularity="by_day",
+        source=source,
+        model=model,
     )["buckets"]
     by_agent = _summary_or_raise(
         server=server,
@@ -238,6 +258,8 @@ def _export_response(
         agent_id=agent_id,
         window=window,
         granularity="by_agent",
+        source=source,
+        model=model,
     )["buckets"]
     by_model = _summary_or_raise(
         server=server,
@@ -245,6 +267,8 @@ def _export_response(
         agent_id=agent_id,
         window=window,
         granularity="by_model",
+        source=source,
+        model=model,
     )["buckets"]
 
     payload = build_usage_xlsx(
@@ -256,12 +280,19 @@ def _export_response(
         usernames=_username_map(server),
         timezone=timezone,
         locale=locale,
+        total_detail_rows=total_rows,
     )
     filename = _export_filename(window, locale=locale)
+    headers = {
+        "Content-Disposition": content_disposition(filename),
+        "X-Octop-Export-Truncated": "true" if total_rows > len(rows) else "false",
+        "X-Octop-Export-Total-Rows": str(total_rows),
+        "X-Octop-Export-Rows": str(len(rows)),
+    }
     return StreamingResponse(
         BytesIO(payload),
         media_type=_XLSX_MEDIA,
-        headers={"Content-Disposition": content_disposition(filename)},
+        headers=headers,
     )
 
 
@@ -271,6 +302,9 @@ async def user_summary(
     granularity: str = "by_day",
     agent_id: str | None = None,
     as_user: int | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    max_buckets: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
@@ -284,6 +318,9 @@ async def user_summary(
             agent_id=agent_id,
             window=window,
             granularity=granularity,
+            source=source,
+            model=model,
+            max_buckets=max_buckets,
         ),
     )
 
@@ -298,6 +335,8 @@ async def user_export(
     window: str = "last_30d",
     agent_id: str | None = None,
     as_user: int | None = None,
+    source: str | None = None,
+    model: str | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
@@ -309,6 +348,8 @@ async def user_export(
         user_id=user_id,
         agent_id=agent_id,
         window=window,
+        source=source,
+        model=model,
     )
 
 
@@ -323,11 +364,14 @@ async def admin_summary(
     granularity: str = "by_day",
     user_id: int | None = None,
     agent_id: str | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    max_buckets: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Global usage roll-up. Optional ``user_id`` / ``agent_id`` narrow
-    the scope; absent both fields mean *all rows*. Admin only."""
+    """Global usage roll-up. Optional ``user_id`` / ``agent_id`` / ``source`` / ``model`` narrow
+    the scope; absent filters mean *all rows*. Admin only."""
     if not user.is_admin:
         raise OctopError(ErrorCode.FORBIDDEN, "admin required")
     return _present_summary(
@@ -338,6 +382,9 @@ async def admin_summary(
             agent_id=agent_id,
             window=window,
             granularity=granularity,
+            source=source,
+            model=model,
+            max_buckets=max_buckets,
         ),
     )
 
@@ -352,6 +399,8 @@ async def admin_export(
     window: str = "last_30d",
     user_id: int | None = None,
     agent_id: str | None = None,
+    source: str | None = None,
+    model: str | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
@@ -363,4 +412,6 @@ async def admin_export(
         user_id=user_id,
         agent_id=agent_id,
         window=window,
+        source=source,
+        model=model,
     )
