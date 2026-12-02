@@ -4741,6 +4741,7 @@
     "activeHoursEndRequired": "Select an end time",
     "activeHoursStart": "Care hours · start",
     "activeHoursStartRequired": "Select a start time",
+    "schedule": "Hours and frequency",
     "episodeBannerText": "Octop picks a good moment from your episodes to send a caring message. See which entries are referenced in \"Episodes\".",
     "intervalOrderError": "Minimum interval cannot exceed maximum interval",
     "maxIntervalHours": "Max interval (hours)",
@@ -5101,6 +5102,35 @@
     "disableProtectionDesc": "Enter your current password to confirm disabling protection. After this, anyone can access the console without a password."
   },
   "memory": {
+    "care": {
+      "when": "Octop reaches out during care hours, once the conversation is quiet.",
+      "window": "Care hours",
+      "intensity": "Intensity {{count}}"
+    },
+    "topicBrowser": {
+      "open": "View full tree",
+      "top": "Top {{n}} of {{total}} topics by memory count",
+      "loaded": "{{n}} memories loaded",
+      "loadFailed": "Could not load topics.",
+      "empty": "No memory topics yet. Topics appear when long-term memories are created.",
+      "alias": "Also known as {{names}}",
+      "dirty": "Pending refresh",
+      "atomFailed": "Could not load memories.",
+      "branchEmpty": "No memories in this topic yet.",
+      "openTopic": "Open this topic in the library"
+    },
+    "workspace": {
+      "care": "Mood and care",
+      "account": "Current account",
+      "library": "Memory library",
+      "all": "All memories",
+      "pending": "Awaiting review",
+      "expert": "Current expert",
+      "global": "Global defaults",
+      "sharing": "Sharing and access",
+      "saveExpert": "Save expert settings",
+      "saveGlobal": "Save global defaults"
+    },
     "title": "Memory",
     "description": "View and manage agent conversation history and daily logs.",
     "conversationHistory": "Conversations",
@@ -5510,6 +5540,10 @@
       "lightTimeoutSuffix": "seconds (0 = default 120; range 30–3600)",
       "heavyTimeoutLabel": "Consolidation request timeout",
       "heavyTimeoutSuffix": "seconds (0 = default 300; range 30–3600)",
+      "unsavedChanges": "Unsaved changes",
+      "enableOnSave": "On after saving",
+      "disableOnSave": "Off after saving",
+      "timingHelp": "How extraction timing and request timeouts differ",
       "timeoutVsIdleNote": "Idle time decides when extraction starts; request timeout limits each attempt. Timeouts and transient service errors are retried as configured. Retries and model fallback can extend the total time. Thinking options apply only where supported.",
       "thinkingLabel": "Extraction thinking mode",
       "thinkingAuto": "Automatic (disable on supported models)",
@@ -5524,7 +5558,9 @@
       "extraBodyInvalid": "Model parameters must be a valid JSON object",
       "upgradeHint": "Update the memory runtime (octop-harness) alongside Octop. Unavailable settings are disabled until the update.",
       "upgradeRequired": "This version does not support every call option",
-      "callParametersTitle": "Extraction call parameters"
+      "callParametersTitle": "Extraction call parameters",
+      "builtinKeepSummary": "By default, retain lasting preferences, clear decisions, follow-up tasks and reusable lessons.",
+      "builtinSkipSummary": "By default, skip one-off questions, small talk, unconfirmed guesses and temporary conditions such as retries or timeouts."
     },
     "overview": {
       "dashboardTitle": "Memory overview",
@@ -5555,6 +5591,7 @@
       "turnsTitle": "Conversation turns · 7 days",
       "turnsEmpty": "No conversation turns in the last 7 days",
       "turns": "Turns",
+      "pipelineUnavailable": "The memory pipeline is temporarily unavailable.",
       "growthTitle": "Memory growth · 7 days",
       "growthEmpty": "No new memories in the last 7 days",
       "atomsDelta7dShort": "added in 7 days",
@@ -5670,6 +5707,7 @@
       "tool": "Tool"
     },
     "episodes": {
+      "empty": "No journal entries yet",
       "disclaimer": "This diary keeps the emotions and little stories from your time with Octop. It is not quoted in regular chats — it only helps Octop care for you better and feeds the weekly / monthly recaps."
     },
     "importance": {
@@ -5916,6 +5954,70 @@
       "details": "Manual documents take priority. {{count}} duplicate memories are omitted from recall when the session snapshot matches. Confirmed conflicts become review candidates; old facts are retired and source evidence is preserved. Review uses the saved USER.md and MEMORY.md.",
       "openCandidates": "Review candidates",
       "uncertain": "Some comparisons are uncertain. Original memories are unchanged. Clarify the manual documents and retry."
+    },
+    "digest": {
+      "recent": "Recently remembered",
+      "viewAll": "View all memories",
+      "empty": "No active long-term memories yet. The first saved memory will appear here.",
+      "failed": "Recent memories could not be loaded.",
+      "retry": "Retry",
+      "newAtoms": "{{n}} added in 7 days",
+      "newTopics": "{{n}} new topics in 7 days",
+      "loading": "Loading memory types…",
+      "kindsFailed": "Memory types could not be loaded.",
+      "kinds": "Type breakdown",
+      "unknown": "Unclassified",
+      "count": "{{n}}",
+      "sample": "This breakdown covers the 10,000 active memories returned by the API."
+    },
+    "libraryNav": {
+      "title": "Memory library navigation",
+      "more": "More views",
+      "profiles": "Profiles and instructions",
+      "records": "Sources and history",
+      "pending": "Pending drafts ({{count}})",
+      "pending_one": "{{count}} pending draft",
+      "pending_other": "{{count}} pending drafts"
+    },
+    "summary": {
+      "title": "User profile",
+      "full": "Full profile",
+      "digestTitle": "Memory summary",
+      "weekDelta": "7d +{{n}}",
+      "scope": "{{topics}} topics · {{episodes}} conversation excerpts",
+      "currentTask": "Recent task",
+      "alreadyShown": "The latest records are shown above.",
+      "pipelineHelp": "How processing works",
+      "expand": "Expand full profile",
+      "collapse": "Collapse profile",
+      "morePrefs": "Saved preferences",
+      "topicPrefs": "Across memory topics",
+      "prefs": "Personal preferences saved by this expert",
+      "failed": "The profile could not be loaded.",
+      "empty": "No saved preferences are clearly attributed to you yet.",
+      "file": "Edit personal profile",
+      "strong": "Edit strong memory",
+      "task": "Recently recorded task",
+      "judge": "Needs your decision",
+      "review": "To review ({{n}})",
+      "conflict": "Possible conflicts ({{n}})",
+      "recentMatch": "Shown in your profile · View this memory"
+    },
+    "catalog": {
+      "documents": "Memory documents",
+      "fileChoice": "Select a document",
+      "choose": "Library section",
+      "browse": "Back to browsing the memory tree",
+      "draft": "Unsaved",
+      "auditDetails": "Review details",
+      "action": "Action type",
+      "forgotten": "Forgotten",
+      "hostWrite": "Host write",
+      "sessionStart": "Session start",
+      "sessionEnd": "Session end",
+      "compaction": "Context compaction",
+      "manual": "Manual entry",
+      "total": "Total {{n}}"
     }
   },
   "personalization": {

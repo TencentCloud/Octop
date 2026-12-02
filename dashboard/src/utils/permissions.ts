@@ -1,3 +1,5 @@
+import { legacyCarePaths, memoryPaths } from "../routes/memoryPaths";
+
 /** Client-side helpers mirroring backend ``user_has_permission``. */
 
 export type PermissionHolder = {
@@ -25,6 +27,7 @@ export const PERM = {
     "agent_plugins",
     "mbti",
     "memory",
+    "memory_defaults",
   ],
   channels: ["channels"],
   connectors: ["connector_enabled", "connector_builtin", "connector_custom"],
@@ -90,7 +93,7 @@ export const PERSONALIZATION_TAB_PERMISSIONS = {
   tools: "tools",
   plugins: "agent_plugins",
   mbti: "mbti",
-  memory: "memory",
+  memory: ["memory", "memory_defaults"],
   channels: "channels",
 } as const;
 
@@ -120,7 +123,6 @@ export const NAV_PERMISSIONS = {
   acp: "admin",
   "admin-users": PERM.usersPage,
   models: PERM.modelsPage,
-  "admin-memory": PERM.memoryDefaults,
   "admin-storage": PERM.storage,
   "admin-plugins": PERM.plugins,
   "admin-security": PERM.securityPage,
@@ -220,7 +222,22 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   ) {
     return PERM.modelsPage;
   }
-  if (pathname.startsWith("/admin/memory")) {
+  const memoryPath = pathname.replace(/\/$/, "");
+  if (
+    memoryPath === memoryPaths.overview ||
+    memoryPath === memoryPaths.library ||
+    memoryPath === memoryPaths.care ||
+    memoryPath === legacyCarePaths.proactive ||
+    memoryPath === legacyCarePaths.episodes ||
+    memoryPath === memoryPaths.mcp ||
+    memoryPath === memoryPaths.settings ||
+    memoryPath === "/memory"
+  )
+    return PERM.memory;
+  if (
+    memoryPath === memoryPaths.global ||
+    pathname.startsWith("/admin/memory")
+  ) {
     return PERM.memoryDefaults;
   }
   if (pathname.startsWith("/admin/backend")) {
