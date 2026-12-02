@@ -1777,6 +1777,7 @@ export default function UsersListPanel() {
   const [pendingUserIcon, setPendingUserIcon] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [ldapEnabled, setLdapEnabled] = useState(false);
   const [form] = Form.useForm<CreateValues>();
   const directoryAccount = Form.useWatch("directory", form) === true;
   const [editTarget, setEditTarget] = useState<UserRow | null>(null);
@@ -2147,6 +2148,10 @@ export default function UsersListPanel() {
       .list()
       .then(setUserRoles)
       .catch(() => setUserRoles([]));
+    authApi
+      .getLdapStatus()
+      .then((status) => setLdapEnabled(status.enabled))
+      .catch(() => setLdapEnabled(false));
     fetchFilesystemDefaults()
       .then((defaults) => {
         setFsTreeRoots(
@@ -2987,14 +2992,16 @@ export default function UsersListPanel() {
                 autoComplete="email"
               />
             </Form.Item>
-            <Form.Item
-              name="directory"
-              label={t("adminUsers.formDirectory")}
-              extra={t("adminUsers.formDirectoryHint")}
-              valuePropName="checked"
-            >
-              <Switch />
-            </Form.Item>
+            {ldapEnabled && (
+              <Form.Item
+                name="directory"
+                label={t("adminUsers.formDirectory")}
+                extra={t("adminUsers.formDirectoryHint")}
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+            )}
             {!directoryAccount && (
               <>
                 <Form.Item
