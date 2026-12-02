@@ -594,6 +594,7 @@
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{used}/{quota}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{used}/{quota}）。",
     "BACKEND_TYPE_NOT_ALLOWED": "该账号不能使用这些后端类型：{types}。",
+    "CRON_SCRIPT_BACKEND_UNSUPPORTED": "当前专家的存储后端不支持执行脚本定时任务，请改用支持命令执行的本地命令行或沙箱后端。",
     "CAPTCHA_REQUIRED": "此服务器登录需要验证码令牌。",
     "CAPTCHA_FAILED": "验证码校验失败，请重试。",
     "CONFIG_FILE_CORRUPT": "无法更新 {path}：该文件不是合法 JSON（{detail}）。请修正语法后重试；现有配置未被改动。",
@@ -839,6 +840,7 @@
       "script_done": "脚本 {name} 已执行，没有输出。"
     },
     "script": {
+      "backend_unsupported": "当前专家的后端不支持执行脚本任务，或远程沙箱尚未运行。",
       "interpreter_missing": "未找到 {runtime} 解释器，无法执行脚本。",
       "timeout": "脚本执行超过 {seconds} 秒。",
       "failed": "脚本失败（退出码 {code}）：{detail}",

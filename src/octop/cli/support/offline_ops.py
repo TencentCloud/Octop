@@ -14,6 +14,7 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
+from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import normalize_cron_task
 from octop.infra.cron.trigger import build_trigger
@@ -243,6 +244,12 @@ def create_cron_offline(
     with open_cli_services(home) as svc:
         if svc.agent_repo.get(agent_id) is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        if task.task_type == "script":
+            assert_cron_script_allowed(
+                svc.repos,
+                agent_id=agent_id,
+                user_id=user_id,
+            )
         if pinned:
             thread = svc.thread_repo.get(pinned)
             if thread is None or thread.agent_id != agent_id:

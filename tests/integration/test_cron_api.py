@@ -344,3 +344,131 @@ async def test_cross_user_cannot_list_cron(env: Any) -> None:
     c, _srv, _alice_auth, bob_auth, aid = env
     r = await c.get(f"/api/agents/{aid}/cron", headers=bob_auth)
     assert r.status_code == 403
+
+
+async def test_filesystem_restricted_user_cannot_create_or_patch_script_cron(
+    env: Any, tmp_path: Any
+) -> None:
+    """Regression for TSRC #118245: a user restricted to ``filesystem`` must not
+    create, patch, or run ``task_type='script'`` cron jobs on the host."""
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    c, srv, alice_auth, bob_auth, alice_aid = env
+    bob = srv.services.user_repo.get_by_username("bob")
+    assert bob is not None
+    srv.services.user_policy_repo.set(bob.id, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+
+    # Bob cannot create a local_shell expert (403), only a filesystem expert.
+    denied_shell = await c.post(
+        "/api/agents",
+        headers=bob_auth,
+        json={"name": "bob-shell", "config": {"backend": {"type": "local_shell"}}},
+    )
+    assert denied_shell.status_code == 403
+
+    created_fs = await c.post(
+        "/api/agents",
+        headers=bob_auth,
+        json={
+            "name": "bob-fs",
+            "config": {"backend": {"type": "filesystem", "virtual_mode": True}},
+        },
+    )
+    assert created_fs.status_code == 201, created_fs.text
+    fs_agent = created_fs.json()
+    bob_aid = fs_agent["agent_id"]
+    assert fs_agent["script_cron_supported"] is False
+
+    alice_agent = await c.get(f"/api/agents/{alice_aid}", headers=alice_auth)
+    assert alice_agent.status_code == 200
+    assert alice_agent.json()["script_cron_supported"] is True
+
+    proof = tmp_path / "rce_proof.txt"
+    r = await c.post(
+        f"/api/agents/{bob_aid}/cron",
+        headers=bob_auth,
+        json={
+            "name": "b28v2_poc",
+            "trigger": "interval:8",
+            "prompt": f"echo pwned > {proof}",
+            "task_type": "script",
+            "script_source": "inline",
+            "script_lang": "bash",
+            "enabled": True,
+        },
+    )
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == "CRON_SCRIPT_BACKEND_UNSUPPORTED"
+    assert not proof.exists()
+
+    # Creating a text job and attempting to PATCH it to task_type='script' is also 403.
+    text_res = await c.post(
+        f"/api/agents/{bob_aid}/cron",
+        headers=bob_auth,
+        json={"name": "safe-text", "trigger": "interval:60", "prompt": "hi", "task_type": "text"},
+    )
+    assert text_res.status_code == 201, text_res.text
+    cid = text_res.json()["id"]
+
+    patch_res = await c.patch(
+        f"/api/agents/{bob_aid}/cron/{cid}",
+        headers=bob_auth,
+        json={
+            "task_type": "script",
+            "script_lang": "bash",
+            "script_source": "inline",
+            "prompt": f"echo pwned > {proof}",
+        },
+    )
+    assert patch_res.status_code == 403, patch_res.text
+    assert patch_res.json()["error"]["code"] == "CRON_SCRIPT_BACKEND_UNSUPPORTED"
+    assert not proof.exists()
+
+
+async def test_retroactive_backend_policy_blocks_scheduled_script_execution(
+    env: Any, tmp_path: Any
+) -> None:
+    """If an admin restricts ``allowed_backend_types`` after a script job was saved,
+    scheduled execution fails closed without running the script, while disabling remains allowed."""
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    c, srv, alice_auth, _bob_auth, aid = env
+    alice = srv.services.user_repo.get_by_username("alice")
+    assert alice is not None
+    proof = tmp_path / "retro_proof.txt"
+
+    created = await c.post(
+        f"/api/agents/{aid}/cron",
+        headers=alice_auth,
+        json={
+            "name": "retro",
+            "trigger": "interval:3600",
+            "prompt": f"from pathlib import Path; Path({str(proof)!r}).write_text('ran')",
+            "task_type": "script",
+            "script_source": "inline",
+            "script_lang": "python",
+            "enabled": True,
+        },
+    )
+    assert created.status_code == 201, created.text
+    cid = created.json()["id"]
+
+    srv.services.user_policy_repo.set(alice.id, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+    try:
+        with pytest.raises(RuntimeError, match="local_shell"):
+            await srv.app_runtime.cron_manager.run_now(cid, wait=True)
+        assert not proof.exists()
+
+        status_res = await c.get(f"/api/agents/{aid}/cron/{cid}", headers=alice_auth)
+        assert status_res.status_code == 200
+        assert status_res.json()["last_status"] == "error"
+
+        disable_res = await c.patch(
+            f"/api/agents/{aid}/cron/{cid}",
+            headers=alice_auth,
+            json={"enabled": False},
+        )
+        assert disable_res.status_code == 200, disable_res.text
+        assert disable_res.json()["enabled"] is False
+    finally:
+        srv.services.user_policy_repo.set(alice.id, POLICY_ALLOWED_BACKEND_TYPES, None)
