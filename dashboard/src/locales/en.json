@@ -7736,6 +7736,7 @@
     "groupAccessKnowledge": "Knowledge bases",
     "groupAccessBridges": "Cloud collab",
     "groupAccessExperts": "Experts",
+    "groupAccessPublishedExperts": "Published templates",
     "groupAccessMissing": "Resource no longer exists",
     "groupAccessMore": "+{{count}}",
     "groupMembers": "Members",

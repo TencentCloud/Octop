@@ -12,6 +12,8 @@ import {
 import type { OctopAgent } from "../../../context/AgentContext";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { pickLocale } from "../../../utils/localizedText";
+import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
+import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import styles from "../index.module.less";
 
 export interface PublishExpertDrawerProps {
@@ -42,10 +44,18 @@ export default function PublishExpertDrawer({
   const [form] = Form.useForm<PublishFormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [prefillLoading, setPrefillLoading] = useState(false);
+  const [visibility, setVisibility] = useState<ResourceVisibilityMode>("all");
+  const [groupIds, setGroupIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    const nextVisibility: ResourceVisibilityMode =
+      mode === "refresh" && published ? published.visibility ?? "all" : "all";
+    setVisibility(nextVisibility);
+    setGroupIds(
+      nextVisibility === "groups" && published ? published.group_ids ?? [] : [],
+    );
 
     const loadDefaults = async () => {
       setPrefillLoading(true);
@@ -91,6 +101,8 @@ export default function PublishExpertDrawer({
       zh: values.welcome_zh?.trim() || "",
       en: values.welcome_en?.trim() || "",
     },
+    visibility,
+    group_ids: visibility === "groups" ? groupIds : [],
   });
 
   const handleSubmit = async () => {
@@ -203,6 +215,16 @@ export default function PublishExpertDrawer({
               placeholder={t("experts.table.description")}
             />
           </Form.Item>
+          <ResourceVisibilityFormItem
+            allowOwner
+            visibility={visibility}
+            groupIds={groupIds}
+            onChange={(next) => {
+              setVisibility(next.visibility);
+              setGroupIds(next.groupIds);
+            }}
+            disabled={prefillLoading || submitting}
+          />
           <Form.Item
             name="welcome_zh"
             label={t("experts.published.fieldWelcomeZh")}

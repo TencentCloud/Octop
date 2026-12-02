@@ -22,6 +22,7 @@ STORAGE_FEATURE_KEY = "feature"  # legacy feature-wide key; prefer backend name
 RESOURCE_PLUGIN = "plugin"
 RESOURCE_BRIDGE = "bridge"
 RESOURCE_EXPERT = "expert"
+RESOURCE_PUBLISHED_EXPERT = "published_expert"
 
 RESOURCE_TYPES = frozenset(
     {
@@ -33,6 +34,7 @@ RESOURCE_TYPES = frozenset(
         RESOURCE_PLUGIN,
         RESOURCE_BRIDGE,
         RESOURCE_EXPERT,
+        RESOURCE_PUBLISHED_EXPERT,
     }
 )
 
@@ -264,6 +266,36 @@ def expert_visible_to(
     )
 
 
+def published_expert_visible_to(
+    repos: Any,
+    row: Any,
+    *,
+    user_id: int,
+    is_admin: bool,
+) -> bool:
+    """Creator and admin always pass; others follow the template audience."""
+    if is_admin:
+        return True
+    if str(getattr(row, "created_by", "")) == str(user_id):
+        return True
+    visibility = str(getattr(row, "visibility", VISIBILITY_ALL) or VISIBILITY_ALL)
+    if visibility == VISIBILITY_ALL:
+        return True
+    if visibility == VISIBILITY_OWNER:
+        return False
+    key = str(getattr(row, "id", ""))
+    # Grants cascade-delete with groups; do not fall back to public.
+    if not repos.resource_group_grant_repo.group_ids(RESOURCE_PUBLISHED_EXPERT, key):
+        return False
+    return GroupAccess(repos).allows(
+        user_id=user_id,
+        is_admin=False,
+        resource_type=RESOURCE_PUBLISHED_EXPERT,
+        resource_key=key,
+        is_owner=False,
+    )
+
+
 def empty_group_access() -> dict[str, Any]:
     return {
         "connectors": [],
@@ -274,6 +306,7 @@ def empty_group_access() -> dict[str, Any]:
         "knowledge_bases": [],
         "bridges": [],
         "experts": [],
+        "published_experts": [],
     }
 
 
@@ -381,6 +414,17 @@ def group_access_by_group(repos: Any) -> dict[str, dict[str, Any]]:
     plugin_grants = keys(RESOURCE_PLUGIN)
     bridge_grants = keys(RESOURCE_BRIDGE)
     expert_grants = keys(RESOURCE_EXPERT)
+    published_grants = keys(RESOURCE_PUBLISHED_EXPERT)
+    published_rows = list(repos.published_expert_repo.list_all())
+    published_catalog = {
+        row.id: row.name
+        for row in published_rows
+        if row.visibility != VISIBILITY_OWNER
+        and (row.visibility != VISIBILITY_GROUPS or published_grants.get(row.id))
+    }
+    published_private = {
+        row.id: row.name for row in published_rows if row.visibility == VISIBILITY_OWNER
+    }
     agent_rows = list(repos.agent_repo.list_all())
     shared_experts = {
         row.agent_id: row.name for row in agent_rows if int(getattr(row, "is_shared", 0) or 0) == 1
@@ -473,6 +517,14 @@ def group_access_by_group(repos: Any) -> dict[str, dict[str, Any]]:
             private_audience="owner",
             known={row.agent_id for row in agent_rows},
             grants=expert_grants,
+            group_id=group_id,
+        )
+        summary["published_experts"] = _resource_items(
+            catalog=published_catalog,
+            private=published_private,
+            private_audience="owner",
+            known={row.id for row in published_rows},
+            grants=published_grants,
             group_id=group_id,
         )
         out[group_id] = summary
