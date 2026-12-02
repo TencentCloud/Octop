@@ -82,9 +82,7 @@ describe("<SearchConfigPage />", () => {
   });
 
   it("renders Kimi fields from settingsFields, updates docs link, and probes/saves via settings API", async () => {
-    api.listEnvs.mockResolvedValue([
-      { key: "MOONSHOT_SEARCH_REGION", value: "cn" },
-    ] as never);
+    api.listEnvs.mockResolvedValue([] as never);
     api.batchSaveEnvs.mockResolvedValue([] as never);
     searchApi.saveSearchSettings.mockResolvedValue({ region: "intl" });
     searchApi.testSearch.mockResolvedValue({
@@ -150,7 +148,6 @@ describe("<SearchConfigPage />", () => {
   it("loads persisted settings and clears both env secrets and settings on revoke", async () => {
     api.listEnvs.mockResolvedValue([
       { key: "MOONSHOT_API_KEY", value: "sk-intl-key" },
-      { key: "MOONSHOT_SEARCH_REGION", value: "intl" },
     ] as never);
     searchApi.getSearchSettings.mockResolvedValue({ region: "intl" });
     api.deleteEnv.mockResolvedValue([] as never);
@@ -181,7 +178,7 @@ describe("<SearchConfigPage />", () => {
 
     await waitFor(() => {
       expect(api.deleteEnv).toHaveBeenCalledWith("MOONSHOT_API_KEY");
-      expect(api.deleteEnv).toHaveBeenCalledWith("MOONSHOT_SEARCH_REGION");
+      expect(api.deleteEnv).toHaveBeenCalledTimes(1);
       expect(searchApi.deleteSearchSettings).toHaveBeenCalledWith("kimi");
     });
   });

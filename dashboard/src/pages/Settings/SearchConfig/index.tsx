@@ -63,8 +63,6 @@ interface SearchProvider {
   descriptionKey: string;
   docs_url?: string;
   settingsFields: SearchSettingsField[];
-  /** Legacy env keys to remove on save/revoke when migrating a field out of env. */
-  legacyEnvKeys?: string[];
   configured: boolean;
 }
 
@@ -144,7 +142,6 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
         storage: "env",
       },
     ],
-    legacyEnvKeys: ["MOONSHOT_SEARCH_REGION"],
     configured: false,
   },
   {
@@ -260,9 +257,6 @@ function ConfigureDrawer({
     envFields.forEach((field) => {
       if (values[field.name]) nextEnvs[field.name] = values[field.name];
     });
-    provider.legacyEnvKeys?.forEach((key) => {
-      delete nextEnvs[key];
-    });
     return nextEnvs;
   };
 
@@ -284,7 +278,7 @@ function ConfigureDrawer({
     try {
       setSaving(true);
       const values = (await form.validateFields()) as Record<string, string>;
-      if (envFields.length > 0 || (provider.legacyEnvKeys?.length ?? 0) > 0) {
+      if (envFields.length > 0) {
         const allEnvs = collectProviderEnvs(values);
         await envsApi.batchSaveEnvs(allEnvs);
       }
@@ -349,11 +343,6 @@ function ConfigureDrawer({
           setRevoking(true);
           for (const field of envFields) {
             await envsApi.deleteEnv(field.name);
-          }
-          for (const legacyKey of provider.legacyEnvKeys ?? []) {
-            if (legacyKey in envVars) {
-              await envsApi.deleteEnv(legacyKey);
-            }
           }
           if (settingsFields.length > 0) {
             await api.deleteSearchSettings(provider.id);
