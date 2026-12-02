@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 新增
+- 专家支持配置“可使用模型”列表；默认模型必须从列表中选择，聊天模型选择器按列表过滤，保存配置时默认模型不在列表内会回落 Auto。
+
 ### 修复
 - 工作区压缩包不再打包或写回 Octop 自己的 SQLite `-shm` 文件。Windows 上覆盖正在使用的 `memory.sqlite-shm` 会让导入失败；数据库和 WAL 仍会导入。
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
