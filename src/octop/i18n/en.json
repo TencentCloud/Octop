@@ -1083,6 +1083,8 @@
     "member_file_mounts": "These directories are read-only and stay on your own skill and subagent directories. Read them at these exact paths:\n{paths}"
   },
   "bridge": {
+    "inbound_display_name": "{name}'s Octop",
+    "inbound_default_notes": "Opened by the peer. You can only change the display name, icon, and description. Chat history stays on the expert’s side.",
     "local_directory_relative": "The local directory must be an absolute path on this Octop machine.",
     "local_directory_missing": "The local directory does not exist, or is not a folder.",
     "local_file_target": "Read and write files in the local directory the user selected: {directory}. That directory is on the Octop that started this chat, not in your private workspace. If an earlier instruction names a different working directory, use this one for this turn. ls, read_file, write_file, edit_file, glob, grep, delete, and send_file_to_user all apply there, and relative paths resolve from that directory. Your skills, memory, and connectors stay your own.",

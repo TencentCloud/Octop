@@ -207,6 +207,10 @@ function ExpertIconImage({
     needsAuthBlobFetch(url) ||
     url.startsWith("blob:") ||
     url.includes("/experts/avatars/");
+  // When a fill class is provided (e.g. list/card portrait slot), let CSS
+  // size the image so uploads match the container — an inline ``size`` that
+  // is smaller than the slot makes photos look undersized vs Lucide presets.
+  const fillSlot = Boolean(className);
   return (
     <img
       src={src}
@@ -214,8 +218,8 @@ function ExpertIconImage({
       className={className}
       onError={() => setImgFailed(true)}
       style={{
-        width: size,
-        height: size,
+        width: fillSlot ? "100%" : size,
+        height: fillSlot ? "100%" : size,
         objectFit: cover ? "cover" : "contain",
         display: "block",
         borderRadius: "inherit",

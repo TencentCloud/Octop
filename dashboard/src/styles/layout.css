@@ -453,27 +453,43 @@ html[data-theme="dark"] .octop-ant-empty-description {
   color: var(--fn-text-tertiary) !important;
 }
 
-/* Inputs */
+/* Inputs — leave focused border to Ant Design tokens (thin ring). */
 html[data-theme="dark"] .ant-input,
-html[data-theme="dark"] .octop-ant-input,
+html[data-theme="dark"] .octop-input,
 html[data-theme="dark"] .ant-input-affix-wrapper,
-html[data-theme="dark"] .octop-ant-input-affix-wrapper {
+html[data-theme="dark"] .octop-input-affix-wrapper {
   background-color: var(--fn-bg-primary) !important;
-  border-color: var(--fn-border-input) !important;
   color: var(--fn-text-primary) !important;
 }
 
+html[data-theme="dark"] .ant-input:not(:focus):not(.ant-input-focused),
+html[data-theme="dark"] .octop-input:not(:focus):not(.octop-input-focused),
+html[data-theme="dark"]
+  .ant-input-affix-wrapper:not(.ant-input-affix-wrapper-focused),
+html[data-theme="dark"]
+  .octop-input-affix-wrapper:not(.octop-input-affix-wrapper-focused) {
+  border-color: var(--fn-border-input) !important;
+}
+
 html[data-theme="dark"] .ant-input::placeholder,
-html[data-theme="dark"] .octop-ant-input::placeholder {
+html[data-theme="dark"] .octop-input::placeholder {
   color: var(--fn-text-placeholder) !important;
 }
 
 /* Select */
 html[data-theme="dark"] .ant-select-selector,
-html[data-theme="dark"] .octop-ant-select-selector {
+html[data-theme="dark"] .octop-select-selector {
   background-color: var(--fn-bg-primary) !important;
-  border-color: var(--fn-border-input) !important;
   color: var(--fn-text-primary) !important;
+}
+
+html[data-theme="dark"]
+  .ant-select:not(.ant-select-focused)
+  .ant-select-selector,
+html[data-theme="dark"]
+  .octop-select:not(.octop-select-focused)
+  .octop-select-selector {
+  border-color: var(--fn-border-input) !important;
 }
 
 html[data-theme="dark"] .ant-select-dropdown,
@@ -493,10 +509,16 @@ html[data-theme="dark"] .octop-ant-select-item-option-selected {
 
 /* InputNumber */
 html[data-theme="dark"] .ant-input-number,
-html[data-theme="dark"] .octop-ant-input-number {
+html[data-theme="dark"] .octop-input-number {
   background-color: var(--fn-bg-primary) !important;
-  border-color: var(--fn-border-input) !important;
   color: var(--fn-text-primary) !important;
+}
+
+html[data-theme="dark"]
+  .ant-input-number:not(.ant-input-number-focused):not(:focus-within),
+html[data-theme="dark"]
+  .octop-input-number:not(.octop-input-number-focused):not(:focus-within) {
+  border-color: var(--fn-border-input) !important;
 }
 
 /* Modal */
@@ -572,15 +594,27 @@ html[data-theme="dark"] .octop-ant-tag {
   border-color: var(--fn-border-primary) !important;
 }
 
-/* Switch */
+/* Switch — ConfigProvider prefixCls is `octop` → `.octop-switch`.
+   Monochrome dark brand is near-white; keep the handle dark so the knob
+   stays visible on the checked track. */
 html[data-theme="dark"] .ant-switch,
+html[data-theme="dark"] .octop-switch,
 html[data-theme="dark"] .octop-ant-switch {
-  background: var(--fn-text-quaternary) !important;
+  background: rgba(255, 255, 255, 0.22) !important;
 }
 
 html[data-theme="dark"] .ant-switch-checked,
+html[data-theme="dark"] .octop-switch-checked,
 html[data-theme="dark"] .octop-ant-switch-checked {
-  background: var(--fn-color-brand) !important;
+  background: var(--fn-btn-solid-bg) !important;
+}
+
+html[data-theme="dark"] .ant-switch-checked .ant-switch-handle::before,
+html[data-theme="dark"] .octop-switch-checked .octop-switch-handle::before,
+html[data-theme="dark"]
+  .octop-ant-switch-checked
+  .octop-ant-switch-handle::before {
+  background: var(--fn-btn-solid-text) !important;
 }
 
 /* ---- Mobile responsive ---- */
@@ -618,6 +652,10 @@ html[data-theme="dark"] .octop-ant-switch-checked {
   #root .lucide[width="24"] {
     width: 26px !important;
     height: 26px !important;
+  }
+  #root .lucide[width="26"] {
+    width: 28px !important;
+    height: 28px !important;
   }
   #root .lucide[width="28"] {
     width: 30px !important;

@@ -63,10 +63,12 @@
 
   @media (max-width: 767px) {
     padding: 6px 12px 6px;
-    /* Shell now paints under the home indicator. Keep buttons above it
-       (or above the keyboard); do not add both. */
-    padding-bottom: calc(
-      6px + max(env(safe-area-inset-bottom, 0px), var(--keyboard-offset, 0px))
+    /* Shell paints under the home indicator. Clear it (or the keyboard),
+       without stacking an extra 6px that leaves a dead band under the
+       action row. */
+    padding-bottom: max(
+      env(safe-area-inset-bottom, 0px),
+      var(--keyboard-offset, 0px)
     );
     transition: padding-bottom 0.15s ease;
   }
@@ -97,32 +99,30 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  /* Figma 904:19936 — white card, 0.5px #000 8% stroke, 16px radius,
-     dual drop shadow, 16px top / 20px side padding. */
-  background: #fff;
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  /* Elevated composer card: theme tokens so dark mode stays readable. */
+  background: var(--fn-bg-elevated);
+  border: 0.5px solid var(--fn-card-border-subtle);
   border-radius: 16px;
   padding: 16px 20px;
-  box-shadow:
-    0 4px 8px 0 rgba(0, 0, 0, 0.03),
-    0 8px 24px -8px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--fn-shadow-sm);
   transition:
     border-color var(--fn-transition-fast),
     box-shadow var(--fn-transition-fast);
 
   &:hover,
   &:focus-within {
-    /* Hover/focus spec: 0.5px #ccc stroke, rest unchanged. */
-    border-color: #ccc;
+    /* Keep the idle shadow — bumping to md reads as a thick black rim in dark mode. */
+    border-color: var(--fn-border-input);
     border-radius: 16px;
-    background: #fff;
-    box-shadow:
-      0 4px 8px 0 rgba(0, 0, 0, 0.03),
-      0 8px 24px -8px rgba(0, 0, 0, 0.05);
+    background: var(--fn-bg-elevated);
+    box-shadow: var(--fn-shadow-sm);
   }
 
   @media (max-width: 767px) {
-    padding: 12px 14px;
+    /* Drop the desktop min-height — it leaves empty space under the
+       action buttons on a short mobile composer. */
+    min-height: 0;
+    padding: 10px 12px;
   }
 }
 
@@ -212,6 +212,7 @@
     gap: 4px;
     flex: 1 1 auto;
     min-width: 0;
+    padding-top: 0;
     overflow-x: auto;
     overflow-y: visible;
     scrollbar-width: none;
@@ -282,7 +283,7 @@
 
   &:hover {
     /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
-    background: #f9f9f9;
+    background: var(--fn-bg-hover);
   }
 
   &:disabled {
@@ -413,7 +414,7 @@
 
   &:hover {
     /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
-    background: #f9f9f9;
+    background: var(--fn-bg-hover);
   }
 
   &:focus-visible {
@@ -438,7 +439,7 @@
   padding: 0;
 
   &:hover {
-    background: #f9f9f9;
+    background: var(--fn-bg-hover);
   }
 }
 

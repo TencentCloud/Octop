@@ -206,7 +206,7 @@ export function StorageBackendCard({
         }
       >
         <OctopCardHeader>
-          <OctopCardIcon style={{ color: accent, background: `${accent}1a` }}>
+          <OctopCardIcon style={{ color: accent, background: "transparent" }}>
             {icon}
           </OctopCardIcon>
           <OctopCardTitleBlock>

@@ -8,50 +8,41 @@
   padding: 24px 0 8px;
 }
 
-.pageToolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-  min-height: 32px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.pageToolbarStart {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  min-width: 0;
-}
-
-.pageToolbarActions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-  min-width: 0;
-  max-width: 100%;
-}
-
-/* ── Toolbar (storage-style) ───────────────────────────────────── */
+/* ── Toolbar (matches Experts page) ─────────────────────────────── */
 
 .gridToolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 0 0;
+  padding: 0;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gridToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.gridToolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .filterEmpty {
   padding: 28px 12px 12px;
   text-align: center;
+  font-size: 13px;
+  color: var(--fn-text-tertiary);
+}
+
+.filterEmptyDesc {
+  margin-top: 8px;
   font-size: 13px;
   color: var(--fn-text-tertiary);
 }
@@ -65,6 +56,74 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.toolbarBtnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  border: 1px solid var(--fn-btn-solid-bg);
+  background: var(--fn-btn-solid-bg);
+  color: var(--fn-btn-solid-text, #fff);
+  border-radius: var(--fn-radius-md);
+  cursor: pointer;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.toolbarIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover:not(:disabled) {
+    color: var(--fn-color-brand);
+    border-color: var(--fn-color-brand);
+    background: var(--fn-color-brand-light, #e6f4ff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@keyframes bridgeSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  animation: bridgeSpin 0.9s linear infinite;
 }
 
 /* ── Card grid (mirrors Admin Storage) ─────────────────────────── */
@@ -152,12 +211,51 @@
   text-overflow: ellipsis;
 }
 
+.cardIconImage {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.cardDesc {
+  margin: 6px 20px 4px;
+}
+
 .cardBodySection {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 8px 20px 12px;
+  margin: 4px 20px 12px;
   min-width: 0;
+}
+
+/* Text+icon footer actions need room to wrap on narrow phones. */
+.cardFooter {
+  @media (max-width: 767px) {
+    height: auto;
+    min-height: 48px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.cardFooterActions {
+  @media (max-width: 767px) {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: 0;
+
+    :global(button) {
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+  }
 }
 
 .backendCardInfo {
@@ -169,47 +267,6 @@
   gap: 2px;
   flex: 0 0 auto;
   min-width: 0;
-}
-
-.infoRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 20px;
-}
-
-.infoLabel {
-  color: var(--fn-text-tertiary);
-  flex: 0 0 4.5em;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.peerSecret {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  flex: 1;
-}
-
-.peerSecretText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.peerRevealBtn {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  color: var(--fn-text-tertiary);
 }
 
 .backendCardNote {
@@ -395,6 +452,18 @@
   gap: 8px;
 }
 
+.agentsBlock {
+  min-width: 0;
+}
+
+.agentsHeading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--fn-text-tertiary);
+}
+
 .agentList {
   list-style: none;
   margin: 0;
@@ -504,7 +573,7 @@
 }
 
 .probeName {
-  font-weight: 600;
+  font-weight: 400;
   font-size: 14px;
   line-height: 1.3;
   color: var(--fn-text-primary, #111827);

@@ -491,8 +491,8 @@ export function InstalledPluginsPanel() {
                   onKeyDown={(e) => e.key === "Enter" && setDetail(row)}
                 >
                   <OctopCardHeader>
-                    <OctopCardIcon>
-                      <PluginIconView icon={row.icon} size={42} />
+                    <OctopCardIcon style={{ background: "transparent" }}>
+                      <PluginIconView icon={row.icon} size={44} />
                     </OctopCardIcon>
                     <OctopCardTitleBlock>
                       <OctopCardNameRow>

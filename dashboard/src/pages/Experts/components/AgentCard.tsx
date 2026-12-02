@@ -36,6 +36,7 @@ import {
   isAgentModelConfigError,
   shortAgentError,
 } from "../../../utils/agentError";
+import { agentStateStyle } from "../../../utils/agentStateStyle";
 import { apiErrorMessage } from "../../../utils/apiError";
 import styles from "../index.module.less";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
@@ -53,19 +54,6 @@ import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
-
-const STATE_META: Record<string, { color: string; bg: string }> = {
-  running: { color: "#088f50", bg: "#e7f8f0" },
-  stopped: { color: "rgba(0,0,0,0.6)", bg: "rgba(0,0,0,0.04)" },
-  created: { color: "rgba(0,0,0,0.6)", bg: "rgba(0,0,0,0.04)" },
-  failed: { color: "#d93026", bg: "#fdecec" },
-  starting: { color: "#1a73e8", bg: "#e8f0fe" },
-  stopping: { color: "#1a73e8", bg: "#e8f0fe" },
-};
-
-function getStateMeta(state: string) {
-  return STATE_META[state] ?? STATE_META.stopped;
-}
 
 const TRANSIENT = new Set(["starting", "stopping"]);
 
@@ -306,7 +294,7 @@ export const AgentCard = memo(function AgentCard({
   }, [reloadInstalledSubagents]);
 
   const accent = accentColor || "#6366f1";
-  const meta = getStateMeta(localState);
+  const stateChrome = agentStateStyle(localState);
   const friendlyError = formatAgentError(localError, t);
   const cardError = shortAgentError(localError, t);
   const modelConfigError = isAgentModelConfigError(localError);
@@ -335,14 +323,16 @@ export const AgentCard = memo(function AgentCard({
                   : null
               }
             >
-              <div
-                className={styles.agentCard2Icon}
-                style={{ color: accent, background: `${accent}1a` }}
-              >
+              <div className={styles.agentCard2Icon} style={{ color: accent }}>
                 <ExpertIcon
                   iconUrl={iconUrl ?? agent.icon_url}
                   iconName={iconName ?? agent.icon_name}
-                  size={iconUrl ?? agent.icon_url ? 42 : 22}
+                  size={iconUrl ?? agent.icon_url ? 44 : 26}
+                  className={
+                    iconUrl ?? agent.icon_url
+                      ? styles.agentCard2IconFill
+                      : undefined
+                  }
                 />
               </div>
             </ManagedAvatarMark>
@@ -351,10 +341,7 @@ export const AgentCard = memo(function AgentCard({
           <div className={styles.agentCard2TitleBlock}>
             <div className={styles.agentCard2NameRow}>
               <div className={styles.agentCard2Name}>{agent.name}</div>
-              <div
-                className={styles.agentCard2State}
-                style={{ color: meta.color, background: meta.bg }}
-              >
+              <div className={styles.agentCard2State} style={stateChrome}>
                 {formatAgentState(localState, t)}
               </div>
               {memorySlimming && (
@@ -365,7 +352,7 @@ export const AgentCard = memo(function AgentCard({
                 owned
                 ownerName={agent.owner_username}
               />
-              <RemoteExpertHint agent={agent} />
+              <RemoteExpertHint agent={agent} compact />
             </div>
             <div className={styles.agentCardIdRow}>
               <Tooltip title={t("experts.copyAgentId")}>

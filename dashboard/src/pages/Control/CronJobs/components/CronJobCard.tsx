@@ -7,13 +7,13 @@ import {
   MoreHorizontal,
   Clock,
   AlertCircle,
+  CircleHelp,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CronJobSpecOutput } from "../../../../api/types";
 import {
   OctopCard,
   OctopCardDesc,
-  OctopCardFlag,
   OctopCardFooter,
   OctopCardFooterRight,
   OctopCardFooterStart,
@@ -40,11 +40,14 @@ import {
   formatCronTimestamp,
   pinnedThreadId,
 } from "../cronDisplay";
+import styles from "../index.module.less";
 import {
   formatTriggerText,
+  isOnceTrigger,
   lastRunStatusTag,
   oneShotPhase,
   oneShotPhaseLabelKey,
+  scheduleFieldFromTrigger,
 } from "../onceSchedule";
 
 type CronJob = CronJobSpecOutput;
@@ -118,15 +121,31 @@ export function CronJobCard({
     ? t("common.enabled")
     : t("common.disabled");
   const statusTag = lastStatus ? lastRunStatusTag(lastStatus) : null;
-  const triggerLabel = formatTriggerText(job.schedule?.cron, {
+  const rawTrigger = job.schedule?.cron ?? "";
+  const triggerLabel = formatTriggerText(rawTrigger, {
     mail: t("cronJobs.form.agentlyNewMail"),
     once: t("cronJobs.form.scheduleModeOnce"),
   });
+  const scheduleDisplay =
+    rawTrigger &&
+    !rawTrigger.startsWith("agently:") &&
+    !isOnceTrigger(rawTrigger)
+      ? scheduleFieldFromTrigger(rawTrigger)
+      : triggerLabel;
+  const scheduleHelp = `${t("cronJobs.form.cronTooltip")}\n${t(
+    "cronJobs.form.cronExamples",
+  )}`;
 
   const taskType =
     job.task_type === "text" || job.task_type === "script"
       ? job.task_type
       : "agent";
+  const taskTypeLabel =
+    taskType === "text"
+      ? t("cronJobs.form.taskTypeText")
+      : taskType === "script"
+      ? t("cronJobs.form.taskTypeScriptShort")
+      : t("cronJobs.form.taskTypeAgent");
 
   const moreMenuItems: MenuProps["items"] = [
     {
@@ -139,27 +158,32 @@ export function CronJobCard({
     },
   ];
 
-  const infoHint = [
-    triggerLabel,
-    lastRunAt
-      ? `${t("cronJobs.col.lastRunAt")}: ${formatCronTimestamp(
-          lastRunAt,
-          timeZone,
-        )}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const lastRunHint = lastRunAt
+    ? `${t("cronJobs.col.lastRunAt")}: ${formatCronTimestamp(
+        lastRunAt,
+        timeZone,
+      )}`
+    : null;
 
   return (
-    <OctopCard style={{ "--cron-accent": accent } as React.CSSProperties}>
+    <OctopCard>
       <OctopCardHeader>
         <Tooltip title={label}>
-          <OctopCardIcon style={{ color: accent, background: `${accent}1a` }}>
+          <OctopCardIcon style={{ background: "transparent" }}>
             {icon ? (
-              <img src={icon} alt={label} style={{ width: 22, height: 22 }} />
+              <img
+                src={icon}
+                alt={label}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  display: "block",
+                  borderRadius: "inherit",
+                }}
+              />
             ) : (
-              <Clock size={22} />
+              <Clock size={26} />
             )}
           </OctopCardIcon>
         </Tooltip>
@@ -171,13 +195,6 @@ export function CronJobCard({
             >
               {statusLabel}
             </OctopCardState>
-            <OctopCardFlag>
-              {taskType === "text"
-                ? t("cronJobs.form.taskTypeText")
-                : taskType === "script"
-                ? t("cronJobs.form.taskTypeScriptShort")
-                : t("cronJobs.form.taskTypeAgent")}
-            </OctopCardFlag>
           </OctopCardNameRow>
           <OctopCardId
             value={job.id}
@@ -198,10 +215,51 @@ export function CronJobCard({
               }
             />
           </Tooltip>
+          <Dropdown
+            menu={{ items: moreMenuItems }}
+            placement="bottomRight"
+            trigger={["click"]}
+          >
+            <Tooltip title={t("common.more", "更多")} mouseEnterDelay={0.5}>
+              <OctopCardMoreBtn aria-label={t("common.more", "更多")}>
+                <MoreHorizontal size={13} />
+              </OctopCardMoreBtn>
+            </Tooltip>
+          </Dropdown>
         </OctopCardHeaderActions>
       </OctopCardHeader>
 
-      <OctopCardDesc title={prompt || undefined}>
+      <div className={styles.cardMetaTop}>
+        <div className={styles.infoRow}>
+          <span className={styles.infoLabel}>
+            {t("cronJobs.cardMessageType")}
+          </span>
+          <span className={styles.infoValue} title={taskTypeLabel}>
+            {taskTypeLabel}
+          </span>
+        </div>
+        <div className={styles.scheduleLine} title={scheduleDisplay}>
+          <span className={styles.scheduleLabel}>
+            {t("cronJobs.cardSchedule")}:
+          </span>
+          <span className={styles.scheduleValue}>{scheduleDisplay}</span>
+          <Tooltip
+            title={
+              <span className={styles.scheduleHelpTip}>{scheduleHelp}</span>
+            }
+          >
+            <button
+              type="button"
+              className={styles.scheduleHelpBtn}
+              aria-label={t("cronJobs.form.cronTooltip")}
+            >
+              <CircleHelp size={13} />
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+
+      <OctopCardDesc compact title={prompt || undefined}>
         {prompt || "\u00a0"}
         {lastStatus === "error" && lastError
           ? ` · ${lastError}`
@@ -221,21 +279,10 @@ export function CronJobCard({
               <Pencil size={13} />
             </OctopCardIconBtn>
           </Tooltip>
-          <Dropdown
-            menu={{ items: moreMenuItems }}
-            placement="bottomLeft"
-            trigger={["click"]}
-          >
-            <Tooltip title={t("common.more", "更多")} mouseEnterDelay={0.5}>
-              <OctopCardMoreBtn aria-label={t("common.more", "更多")}>
-                <MoreHorizontal size={13} />
-              </OctopCardMoreBtn>
-            </Tooltip>
-          </Dropdown>
-          {infoHint ? (
-            <OctopCardHint title={infoHint}>
+          {lastRunHint ? (
+            <OctopCardHint title={lastRunHint}>
               <Clock size={11} style={{ marginRight: 4 }} />
-              {infoHint}
+              {lastRunHint}
             </OctopCardHint>
           ) : null}
           {lastStatus === "error" && lastError ? (

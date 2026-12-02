@@ -92,7 +92,7 @@ function CronJobsEmptyState({
 function CronJobsPage() {
   const { t } = useTranslation();
   const { isMobile, viewMode, setViewMode, showCardView } =
-    useCardTableView("table");
+    useCardTableView("card");
   const navigate = useNavigate();
   const { activeAgentId, activeAgent } = useAgent();
   const canManageJobs = activeAgent?.is_owner === true;

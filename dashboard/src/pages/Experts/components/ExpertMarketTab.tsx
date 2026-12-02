@@ -447,15 +447,17 @@ export default function ExpertMarketTab({
                     >
                       <div
                         className={styles.agentCard2Icon}
-                        style={{
-                          color: accent,
-                          background: `${accent}1a`,
-                        }}
+                        style={{ color: accent }}
                       >
                         <ExpertIcon
                           iconUrl={expert.icon_url}
                           iconName={expert.icon_name || "zap"}
-                          size={expert.icon_url ? 42 : 22}
+                          size={expert.icon_url ? 44 : 26}
+                          className={
+                            expert.icon_url
+                              ? styles.agentCard2IconFill
+                              : undefined
+                          }
                         />
                       </div>
                       <div className={styles.agentCard2TitleBlock}>

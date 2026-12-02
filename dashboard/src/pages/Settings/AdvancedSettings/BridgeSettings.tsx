@@ -25,8 +25,6 @@ import type { ColumnsType } from "antd/es/table";
 import { message } from "@/utils/antdMessage";
 import {
   Activity,
-  Eye,
-  EyeOff,
   Globe,
   LayoutGrid,
   List,
@@ -72,6 +70,7 @@ import { useAgent } from "../../../context/AgentContext";
 import { useCardTableView } from "../../../hooks/useCardTableView";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { agentStateStyle } from "../../../utils/agentStateStyle";
 import { ExpertIcon } from "../../Experts/components/iconForName";
 import {
   ManagedAvatarMark,
@@ -85,13 +84,6 @@ import {
   type BridgeRemoteAgent,
 } from "../../../api/modules/bridge";
 import {
-  inboundPeerAddress,
-  inboundSourceIp,
-  maskPeerAccount,
-  maskPeerAddress,
-  peerHostLabel,
-} from "./bridgePeerLabel";
-import {
   OctopCard,
   OctopCardDesc,
   OctopCardFooter,
@@ -100,19 +92,38 @@ import {
   OctopCardGrid,
   OctopCardHeader,
   OctopCardIcon,
-  OctopCardIconBtn,
   OctopCardId,
   OctopCardName,
   OctopCardNameRow,
+  OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
 } from "../../../components/OctopCard";
+import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
+import PageShell from "../../../layouts/PageShell";
 import { TabPanelHeader } from "./TabPanelHeader";
 import styles from "./BridgeSettings.module.less";
 
 const BRIDGE_ACCENT = "var(--fn-color-brand)";
 const DEFAULT_BRIDGE_ICON = DEFAULT_BRIDGE_AVATAR_ICON;
 const MAX_BRIDGE_CONNECTIONS = 10;
+
+type BridgeScope = "all" | "outbound" | "inbound";
+
+const BRIDGE_SCOPE_TABS: TabBarItem<BridgeScope>[] = [
+  { key: "all", labelKey: "advancedSettings.bridge.tabAll" },
+  { key: "outbound", labelKey: "advancedSettings.bridge.tabOutbound" },
+  { key: "inbound", labelKey: "advancedSettings.bridge.tabInbound" },
+];
+
+function matchesBridgeScope(
+  row: BridgeConnection,
+  scope: BridgeScope,
+): boolean {
+  if (scope === "outbound") return !row.inbound;
+  if (scope === "inbound") return Boolean(row.inbound);
+  return true;
+}
 
 function visibilityFromRow(row: {
   visibility?: ResourceVisibilityMode | null;
@@ -156,16 +167,21 @@ function BridgeConnectionAvatar({
   iconUrl,
   iconName,
   size = 18,
+  fillClassName,
 }: {
   iconUrl?: string | null;
   iconName?: string | null;
   size?: number;
+  /** When set, uploaded photos fill this CSS slot instead of the Lucide size. */
+  fillClassName?: string;
 }) {
+  const photo = Boolean(iconUrl?.trim());
   return (
     <ExpertIcon
       iconUrl={iconUrl}
       iconName={iconName || DEFAULT_BRIDGE_ICON}
-      size={size}
+      size={photo && fillClassName ? 44 : size}
+      className={photo ? fillClassName : undefined}
     />
   );
 }
@@ -201,193 +217,6 @@ function connectionStatusText(
     return t("advancedSettings.bridge.status.offline");
   }
   return t(`advancedSettings.bridge.status.${row.status}`);
-}
-
-type PeerSecret = "address" | "account" | "ip";
-
-interface BridgePrivacy {
-  hidePeerInfo: boolean;
-  isRevealed: (connectionId: string, field: PeerSecret) => boolean;
-}
-
-/** The edit drawer is the data surface, so it always shows unmasked values. */
-const PLAIN_PRIVACY: BridgePrivacy = {
-  hidePeerInfo: false,
-  isRevealed: () => false,
-};
-
-function revealKey(connectionId: string, field: PeerSecret): string {
-  return `${connectionId}:${field}`;
-}
-
-/**
- * Per-field reveal for peer address, account, and source IP.
- * Reveals are session-only, so a reload always comes back masked.
- */
-function useBridgePeerPrivacy() {
-  const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-
-  const toggleReveal = useCallback(
-    (connectionId: string, field: PeerSecret) => {
-      const key = revealKey(connectionId, field);
-      setRevealedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-      });
-    },
-    [],
-  );
-
-  const isRevealed = useCallback(
-    (connectionId: string, field: PeerSecret) =>
-      revealedIds.has(revealKey(connectionId, field)),
-    [revealedIds],
-  );
-
-  return { toggleReveal, isRevealed };
-}
-
-/** True when this field must stay masked. */
-function shouldMaskPeer(
-  privacy: BridgePrivacy,
-  connectionId: string,
-  field: PeerSecret,
-): boolean {
-  return privacy.hidePeerInfo && !privacy.isRevealed(connectionId, field);
-}
-
-function PeerRevealButton({
-  masked,
-  fieldLabel,
-  onToggle,
-}: {
-  masked: boolean;
-  fieldLabel: string;
-  onToggle: () => void;
-}) {
-  const { t } = useTranslation();
-  const action = t(
-    masked
-      ? "advancedSettings.bridge.revealPeerInfo"
-      : "advancedSettings.bridge.hidePeerInfoAgain",
-  );
-  const label = `${action} ${fieldLabel}`;
-  return (
-    <Tooltip title={action}>
-      <Button
-        className={styles.peerRevealBtn}
-        size="small"
-        type="text"
-        aria-label={label}
-        aria-pressed={!masked}
-        icon={masked ? <Eye size={14} /> : <EyeOff size={14} />}
-        onClick={onToggle}
-      />
-    </Tooltip>
-  );
-}
-
-function PeerSecretValue({
-  connectionId,
-  field,
-  fieldLabel,
-  plain,
-  maskedText,
-  title,
-  privacy,
-  onToggle,
-}: {
-  connectionId: string;
-  field: PeerSecret;
-  fieldLabel: string;
-  plain: string;
-  maskedText: string;
-  title?: string;
-  privacy: BridgePrivacy;
-  onToggle: (connectionId: string, field: PeerSecret) => void;
-}) {
-  const hidden = shouldMaskPeer(privacy, connectionId, field);
-  const text = plain ? (hidden ? maskedText : plain) : "—";
-  return (
-    <span className={styles.peerSecret}>
-      <span className={styles.peerSecretText} title={title}>
-        {text}
-      </span>
-      {privacy.hidePeerInfo && plain ? (
-        <PeerRevealButton
-          masked={hidden}
-          fieldLabel={fieldLabel}
-          onToggle={() => onToggle(connectionId, field)}
-        />
-      ) : null}
-    </span>
-  );
-}
-
-function InboundPeerFacts({
-  row,
-  privacy,
-  onToggleReveal,
-}: {
-  row: BridgeConnection;
-  privacy: BridgePrivacy;
-  onToggleReveal: (connectionId: string, field: PeerSecret) => void;
-}) {
-  const { t } = useTranslation();
-  const address = inboundPeerAddress(row);
-  const sourceIp = inboundSourceIp(row);
-  const addressLabel = t("advancedSettings.bridge.peerUrl");
-  const accountLabel = t("advancedSettings.bridge.peerAccount");
-  return (
-    <>
-      <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>{addressLabel}</span>
-        <PeerSecretValue
-          connectionId={row.connection_id}
-          field="address"
-          fieldLabel={addressLabel}
-          plain={address ? peerHostLabel(address) : ""}
-          maskedText={address ? maskPeerAddress(peerHostLabel(address)) : ""}
-          title={address || undefined}
-          privacy={privacy}
-          onToggle={onToggleReveal}
-        />
-      </div>
-      {sourceIp ? (
-        <div className={styles.infoRow}>
-          <span className={styles.infoLabel}>
-            {t("advancedSettings.bridge.peerIp")}
-          </span>
-          <PeerSecretValue
-            connectionId={row.connection_id}
-            field="ip"
-            fieldLabel={t("advancedSettings.bridge.peerIp")}
-            plain={sourceIp}
-            maskedText={maskPeerAddress(sourceIp)}
-            privacy={privacy}
-            onToggle={onToggleReveal}
-          />
-        </div>
-      ) : null}
-      <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>{accountLabel}</span>
-        <PeerSecretValue
-          connectionId={row.connection_id}
-          field="account"
-          fieldLabel={accountLabel}
-          plain={row.peer_username}
-          maskedText={maskPeerAccount(row.peer_username)}
-          title={t("advancedSettings.bridge.peerAccountHint")}
-          privacy={privacy}
-          onToggle={onToggleReveal}
-        />
-      </div>
-    </>
-  );
 }
 
 function InboundLockedControl({ children }: { children: ReactNode }) {
@@ -579,13 +408,22 @@ function RemoteAgentsBlock({
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const heading = (
+    <div className={styles.agentsHeading}>
+      {t("advancedSettings.bridge.agentsHeading", {
+        name: row.display_name,
+        count: agents.length,
+      })}
+    </div>
+  );
   if (agents.length > 0) {
     const visible =
       expanded || agents.length <= CARD_AGENT_PREVIEW_LIMIT
         ? agents
         : agents.slice(0, CARD_AGENT_PREVIEW_LIMIT);
     return (
-      <>
+      <div className={styles.agentsBlock}>
+        {heading}
         <ul className={styles.agentList}>
           {visible.map((agent) => (
             <AgentListItem
@@ -622,12 +460,15 @@ function RemoteAgentsBlock({
           expanded={expanded}
           onToggle={() => setExpanded((open) => !open)}
         />
-      </>
+      </div>
     );
   }
   if (row.status === "connected") {
     return (
-      <p className={styles.meta}>{t("advancedSettings.bridge.noAgents")}</p>
+      <div className={styles.agentsBlock}>
+        {heading}
+        <p className={styles.meta}>{t("advancedSettings.bridge.noAgents")}</p>
+      </div>
     );
   }
   return null;
@@ -644,7 +485,6 @@ interface ConnectionActions {
     enabled: boolean,
   ) => Promise<void>;
   onOpenAgent: (agentId: string) => void;
-  onToggleReveal: (connectionId: string, field: PeerSecret) => void;
 }
 
 function BridgeDisconnectButton({
@@ -664,59 +504,80 @@ function BridgeDisconnectButton({
 }) {
   const { t } = useTranslation();
   const inbound = isInboundConnection(row);
-  const buttonType = link ? "link" : "text";
+  const connectLabel = t("advancedSettings.bridge.connect");
+  const disconnectLabel = t("advancedSettings.bridge.disconnect");
   if (inbound) {
+    const label = connected ? disconnectLabel : connectLabel;
+    const icon = connected ? <Unplug size={14} /> : <Cloudy size={14} />;
     return (
       <InboundLockedControl>
-        <Button
-          size="small"
-          type={buttonType}
-          disabled
-          icon={connected ? <Unplug size={14} /> : <Cloudy size={14} />}
-        >
-          {t(
-            connected
-              ? "advancedSettings.bridge.disconnect"
-              : "advancedSettings.bridge.connect",
-          )}
-        </Button>
+        {link ? (
+          <Button size="small" type="link" disabled icon={icon}>
+            {label}
+          </Button>
+        ) : (
+          <OctopCardOutlineBtn disabled aria-label={label}>
+            {icon}
+            {label}
+          </OctopCardOutlineBtn>
+        )}
       </InboundLockedControl>
     );
   }
   if (!connected) {
+    if (link) {
+      return (
+        <Button
+          size="small"
+          type="link"
+          icon={<Cloudy size={14} />}
+          loading={busy}
+          disabled={busy}
+          onClick={() => void onConnect(row)}
+        >
+          {connectLabel}
+        </Button>
+      );
+    }
     return (
-      <Button
-        size="small"
-        type={buttonType}
-        icon={<Cloudy size={14} />}
-        loading={busy}
+      <OctopCardOutlineBtn
         disabled={busy}
+        aria-label={connectLabel}
         onClick={() => void onConnect(row)}
       >
-        {t("advancedSettings.bridge.connect")}
-      </Button>
+        <Cloudy size={14} />
+        {connectLabel}
+      </OctopCardOutlineBtn>
     );
   }
+  const disconnectBtn = link ? (
+    <Button
+      size="small"
+      type="link"
+      icon={<Unplug size={14} />}
+      loading={busy}
+      disabled={busy}
+    >
+      {disconnectLabel}
+    </Button>
+  ) : (
+    <OctopCardOutlineBtn disabled={busy} aria-label={disconnectLabel}>
+      <Unplug size={14} />
+      {disconnectLabel}
+    </OctopCardOutlineBtn>
+  );
   return (
     <Popconfirm
       title={t("advancedSettings.bridge.disconnectTitle")}
       description={t("advancedSettings.bridge.disconnectDesc", {
         name: row.display_name,
       })}
-      okText={t("advancedSettings.bridge.disconnect")}
+      okText={disconnectLabel}
       cancelText={t("common.cancel")}
       okButtonProps={{ danger: true }}
       onConfirm={() => void onDisconnect(row)}
     >
-      <Button
-        size="small"
-        type={buttonType}
-        icon={<Unplug size={14} />}
-        loading={busy}
-        disabled={busy}
-      >
-        {t("advancedSettings.bridge.disconnect")}
-      </Button>
+      {disconnectBtn}
     </Popconfirm>
   );
 }
@@ -737,23 +598,28 @@ function BridgeDeleteButton({
   const { t } = useTranslation();
   const inbound = isInboundConnection(row);
   const locked = inbound && connected;
-  const button = (
+  const deleteLabel = t("common.delete");
+  const button = link ? (
     <Button
       size="small"
-      type={link ? "link" : "text"}
+      type="link"
       danger
       disabled={locked || busy}
       loading={busy}
       icon={<Trash2 size={14} />}
-      aria-label={t("advancedSettings.bridge.delete")}
+      aria-label={deleteLabel}
     >
-      {link ? t("common.delete") : null}
+      {deleteLabel}
     </Button>
-  );
-  const trigger = link ? (
-    button
   ) : (
-    <Tooltip title={t("advancedSettings.bridge.delete")}>{button}</Tooltip>
+    <OctopCardOutlineBtn
+      danger
+      disabled={locked || busy}
+      aria-label={deleteLabel}
+    >
+      <Trash2 size={14} />
+      {deleteLabel}
+    </OctopCardOutlineBtn>
   );
   if (locked) {
     return <InboundLockedControl>{button}</InboundLockedControl>;
@@ -767,12 +633,12 @@ function BridgeDeleteButton({
           : "advancedSettings.bridge.deleteConfirmDesc",
         { name: row.display_name },
       )}
-      okText={t("common.delete")}
+      okText={deleteLabel}
       cancelText={t("common.cancel")}
       okButtonProps={{ danger: true }}
       onConfirm={() => void onDelete(row)}
     >
-      {trigger}
+      {button}
     </Popconfirm>
   );
 }
@@ -848,18 +714,21 @@ function BridgeConnectionCard({
   row,
   agents,
   actions,
-  privacy,
 }: {
   row: BridgeConnection;
   agents: BridgeRemoteAgent[];
   actions: ConnectionActions;
-  privacy: BridgePrivacy;
 }) {
   const { t } = useTranslation();
   const connected = row.status === "connected";
-  const addressLabel = t("advancedSettings.bridge.peerUrl");
-  const accountLabel = t("advancedSettings.bridge.peerAccount");
-  const notes = row.notes?.trim() || "";
+  const notes =
+    row.notes?.trim() ||
+    (isInboundConnection(row) ? t("advancedSettings.bridge.inboundHint") : "");
+  const errorLine = row.last_error ? (
+    <p className={styles.metaError}>
+      {formatBridgeLastError(row.last_error, t)}
+    </p>
+  ) : null;
   return (
     <OctopCard style={{ "--catalog-accent": BRIDGE_ACCENT } as CSSProperties}>
       <OctopCardHeader>
@@ -871,14 +740,15 @@ function BridgeConnectionCard({
           <OctopCardIcon
             style={{
               color: "var(--fn-color-brand)",
-              background:
-                "color-mix(in srgb, var(--fn-color-brand) 10%, transparent)",
+              background: "transparent",
+              boxShadow: "none",
             }}
           >
             <BridgeConnectionAvatar
               iconUrl={row.icon_url}
               iconName={row.icon_name}
-              size={22}
+              size={26}
+              fillClassName={styles.cardIconImage}
             />
           </OctopCardIcon>
         </SharedAvatarMark>
@@ -890,8 +760,12 @@ function BridgeConnectionCard({
             <OctopCardState
               style={
                 connected
-                  ? { color: "#088f50", background: "#e7f8f0" }
-                  : { color: "#d97706", background: "rgba(217, 119, 6, 0.12)" }
+                  ? agentStateStyle("running")
+                  : {
+                      color: "var(--fn-color-warning-text)",
+                      background:
+                        "color-mix(in srgb, var(--fn-color-warning) 16%, transparent)",
+                    }
               }
             >
               {connectionStatusText(row, t)}
@@ -915,60 +789,18 @@ function BridgeConnectionCard({
         </OctopCardTitleBlock>
       </OctopCardHeader>
 
-      <OctopCardDesc compact title={notes || undefined}>
+      <OctopCardDesc
+        compact
+        className={styles.cardDesc}
+        title={notes || undefined}
+      >
         {notes || "\u00a0"}
       </OctopCardDesc>
 
       <div className={styles.cardBodySection}>
-        <div className={styles.backendCardInfo}>
-          {isInboundConnection(row) ? (
-            <InboundPeerFacts
-              row={row}
-              privacy={privacy}
-              onToggleReveal={actions.onToggleReveal}
-            />
-          ) : (
-            <>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>{addressLabel}</span>
-                <PeerSecretValue
-                  connectionId={row.connection_id}
-                  field="address"
-                  fieldLabel={addressLabel}
-                  plain={peerHostLabel(row.peer_base_url)}
-                  maskedText={maskPeerAddress(peerHostLabel(row.peer_base_url))}
-                  title={row.peer_base_url}
-                  privacy={privacy}
-                  onToggle={actions.onToggleReveal}
-                />
-              </div>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>{accountLabel}</span>
-                <PeerSecretValue
-                  connectionId={row.connection_id}
-                  field="account"
-                  fieldLabel={accountLabel}
-                  plain={row.peer_username}
-                  maskedText={maskPeerAccount(row.peer_username)}
-                  privacy={privacy}
-                  onToggle={actions.onToggleReveal}
-                />
-              </div>
-            </>
-          )}
-          {isInboundConnection(row) ? (
-            <p className={styles.explain}>
-              {connected
-                ? t("advancedSettings.bridge.inboundHint")
-                : t("advancedSettings.bridge.inboundOfflineHint")}
-            </p>
-          ) : null}
-          {row.last_error ? (
-            <p className={styles.metaError}>
-              {formatBridgeLastError(row.last_error, t)}
-            </p>
-          ) : null}
-        </div>
+        {errorLine ? (
+          <div className={styles.backendCardInfo}>{errorLine}</div>
+        ) : null}
 
         <RemoteAgentsBlock
           row={row}
@@ -977,7 +809,7 @@ function BridgeConnectionCard({
         />
       </div>
 
-      <OctopCardFooter>
+      <OctopCardFooter className={styles.cardFooter}>
         <OctopCardFooterStart>
           {isOwnedConnection(row) && !isInboundConnection(row) ? (
             <AutoReconnectControl
@@ -988,17 +820,16 @@ function BridgeConnectionCard({
             />
           ) : null}
         </OctopCardFooterStart>
-        <OctopCardFooterRight>
+        <OctopCardFooterRight className={styles.cardFooterActions}>
           {isOwnedConnection(row) ? (
             <>
-              <Tooltip title={t("common.edit")}>
-                <OctopCardIconBtn
-                  aria-label={t("common.edit")}
-                  onClick={() => actions.onEdit(row)}
-                >
-                  <Pencil size={14} />
-                </OctopCardIconBtn>
-              </Tooltip>
+              <OctopCardOutlineBtn
+                aria-label={t("common.edit")}
+                onClick={() => actions.onEdit(row)}
+              >
+                <Pencil size={14} />
+                {t("common.edit")}
+              </OctopCardOutlineBtn>
               <BridgeDisconnectButton
                 row={row}
                 connected={connected}
@@ -1036,13 +867,10 @@ export default function BridgeSettingsPanel({
   const isMobile = useIsMobile();
   const { refresh: refreshAgents } = useAgent();
   const { viewMode, setViewMode, showCardView } = useCardTableView("card");
-  const { toggleReveal, isRevealed } = useBridgePeerPrivacy();
-  const privacy = useMemo<BridgePrivacy>(
-    () => ({ hidePeerInfo: true, isRevealed }),
-    [isRevealed],
-  );
   const [audience, setAudience] = useState<ResourceAudience>("all");
+  const [scope, setScope] = useState<BridgeScope>("all");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const busyRef = useRef<string | null>(null);
   const [rows, setRows] = useState<BridgeConnection[]>([]);
@@ -1127,7 +955,11 @@ export default function BridgeSettingsPanel({
       setEditGroupIds(share.groupIds);
       editForm.setFieldsValue({
         display_name: row.display_name,
-        notes: row.notes ?? "",
+        notes:
+          row.notes?.trim() ||
+          (isInboundConnection(row)
+            ? t("advancedSettings.bridge.inboundHint")
+            : ""),
         icon_name: row.icon_name || DEFAULT_BRIDGE_ICON,
         icon_url: row.icon_url || "",
         peer_base_url: row.peer_base_url,
@@ -1136,7 +968,7 @@ export default function BridgeSettingsPanel({
       });
       setEditOpen(true);
     },
-    [editForm],
+    [editForm, t],
   );
 
   const closeEditDrawer = () => {
@@ -1483,9 +1315,6 @@ export default function BridgeSettingsPanel({
       onOpenAgent: (agentId) => {
         navigate(`/chat/${encodeURIComponent(agentId)}`);
       },
-      onToggleReveal: (connectionId, field) => {
-        toggleReveal(connectionId, field);
-      },
     }),
     [
       busyId,
@@ -1497,7 +1326,6 @@ export default function BridgeSettingsPanel({
       runOnRow,
       syncConnectionAgents,
       t,
-      toggleReveal,
     ],
   );
 
@@ -1537,51 +1365,6 @@ export default function BridgeSettingsPanel({
             </div>
           </div>
         ),
-      },
-      {
-        title: t("advancedSettings.bridge.peerUrl"),
-        dataIndex: "peer_base_url",
-        key: "peer_base_url",
-        ellipsis: true,
-        render: (url: string, row) => {
-          const address = isInboundConnection(row)
-            ? inboundPeerAddress(row)
-            : url;
-          const label = t("advancedSettings.bridge.peerUrl");
-          return (
-            <PeerSecretValue
-              connectionId={row.connection_id}
-              field="address"
-              fieldLabel={label}
-              plain={address}
-              maskedText={address ? maskPeerAddress(address) : ""}
-              title={address || undefined}
-              privacy={privacy}
-              onToggle={actions.onToggleReveal}
-            />
-          );
-        },
-      },
-      {
-        title: t("advancedSettings.bridge.peerAccount"),
-        dataIndex: "peer_username",
-        key: "peer_username",
-        width: 160,
-        ellipsis: true,
-        render: (name: string, row) => {
-          const label = t("advancedSettings.bridge.peerAccount");
-          return (
-            <PeerSecretValue
-              connectionId={row.connection_id}
-              field="account"
-              fieldLabel={label}
-              plain={name}
-              maskedText={name ? maskPeerAccount(name) : ""}
-              privacy={privacy}
-              onToggle={actions.onToggleReveal}
-            />
-          );
-        },
       },
       {
         title: t("advancedSettings.bridge.colStatus"),
@@ -1656,7 +1439,7 @@ export default function BridgeSettingsPanel({
         },
       },
     ],
-    [actions, agentsByConn, privacy, t],
+    [actions, agentsByConn, t],
   );
 
   const viewToggle = (
@@ -1687,18 +1470,22 @@ export default function BridgeSettingsPanel({
     />
   );
 
+  const scopedRows = useMemo(
+    () => rows.filter((row) => matchesBridgeScope(row, scope)),
+    [rows, scope],
+  );
   const visibleRows = useMemo(
     () =>
-      rows.filter((row) =>
+      scopedRows.filter((row) =>
         matchesResourceAudience(audience, {
           owned: isOwnedConnection(row),
           shared: row.shared,
         }),
       ),
-    [audience, rows],
+    [audience, scopedRows],
   );
   const audienceFilter =
-    rows.length > 0 ? (
+    scopedRows.length > 0 ? (
       <ResourceAudienceFilter
         value={audience}
         onChange={(value) => setAudience(value as ResourceAudience)}
@@ -1706,154 +1493,197 @@ export default function BridgeSettingsPanel({
     ) : null;
 
   const atConnectionLimit = rows.length >= MAX_BRIDGE_CONNECTIONS;
-  const headerActions = (
+  const showAddButton = scope !== "inbound";
+
+  const handleToolbarRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await reload({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing, reload]);
+
+  const listToolbar = (
+    <div className={styles.gridToolbar}>
+      <div className={styles.gridToolbarLeft}>
+        <span className={styles.gridCount}>
+          {t("advancedSettings.bridge.totalConnections", {
+            count: visibleRows.length,
+          })}
+        </span>
+        {audienceFilter}
+      </div>
+      <div className={styles.gridToolbarRight}>
+        {viewToggle}
+        <Tooltip title={t("common.refresh")}>
+          <button
+            type="button"
+            className={styles.toolbarIconBtn}
+            disabled={refreshing}
+            onClick={() => void handleToolbarRefresh()}
+          >
+            <RefreshCw
+              size={14}
+              className={refreshing ? styles.spinning : undefined}
+            />
+          </button>
+        </Tooltip>
+        {showAddButton ? (
+          <Tooltip
+            title={
+              atConnectionLimit
+                ? t("advancedSettings.bridge.addDisabled", {
+                    limit: MAX_BRIDGE_CONNECTIONS,
+                  })
+                : undefined
+            }
+          >
+            <span>
+              <button
+                type="button"
+                className={styles.toolbarBtnPrimary}
+                disabled={atConnectionLimit}
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus size={14} />
+                {t("advancedSettings.bridge.add")}
+              </button>
+            </span>
+          </Tooltip>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  const listBody = loading ? (
+    <div className={styles.loading}>
+      <Spin />
+    </div>
+  ) : rows.length === 0 ? (
+    <StreamSetupGuide
+      className={styles.emptyGuide}
+      wide
+      plain
+      icon={<OctopEmptyMascot />}
+      title={t("advancedSettings.bridge.emptyTitle")}
+      description={t("advancedSettings.bridge.emptyDesc")}
+      steps={[
+        {
+          label: t("advancedSettings.bridge.emptyGuideStepWhat"),
+          detail: t("advancedSettings.bridge.emptyGuideStepWhatDetail"),
+        },
+        {
+          label: t("advancedSettings.bridge.emptyGuideStepHow"),
+          detail: t("advancedSettings.bridge.emptyGuideStepHowDetail"),
+        },
+        {
+          label: t("advancedSettings.bridge.emptyGuideStepChat"),
+          detail: t("advancedSettings.bridge.emptyGuideStepChatDetail"),
+        },
+      ]}
+      primaryAction={{
+        label: t("advancedSettings.bridge.add"),
+        onClick: () => setCreateOpen(true),
+        icon: <Plus size={14} />,
+        disabled: atConnectionLimit,
+        title: atConnectionLimit
+          ? t("advancedSettings.bridge.addDisabled", {
+              limit: MAX_BRIDGE_CONNECTIONS,
+            })
+          : undefined,
+      }}
+    />
+  ) : (
     <>
-      {rows.length > 0 ? viewToggle : null}
-      <Button icon={<RefreshCw size={14} />} onClick={() => void reload()}>
-        {t("common.refresh")}
-      </Button>
-      <Tooltip
-        title={
-          atConnectionLimit
-            ? t("advancedSettings.bridge.addDisabled", {
-                limit: MAX_BRIDGE_CONNECTIONS,
-              })
-            : undefined
-        }
-      >
-        <Button
-          type="primary"
-          icon={<Plus size={14} />}
-          disabled={atConnectionLimit}
-          onClick={() => setCreateOpen(true)}
-        >
-          {t("advancedSettings.bridge.add")}
-        </Button>
-      </Tooltip>
+      {listToolbar}
+      {scopedRows.length === 0 ? (
+        <div className={styles.filterEmpty}>
+          {scope === "inbound"
+            ? t("advancedSettings.bridge.emptyInboundTitle")
+            : scope === "outbound"
+            ? t("advancedSettings.bridge.emptyOutboundTitle")
+            : t("resourceAudience.empty")}
+          {scope === "inbound" || scope === "outbound" ? (
+            <div className={styles.filterEmptyDesc}>
+              {scope === "inbound"
+                ? t("advancedSettings.bridge.emptyInboundDesc")
+                : t("advancedSettings.bridge.emptyOutboundDesc")}
+            </div>
+          ) : null}
+        </div>
+      ) : visibleRows.length === 0 ? (
+        <div className={styles.filterEmpty}>{t("resourceAudience.empty")}</div>
+      ) : showCardView ? (
+        <OctopCardGrid className={styles.cardGrid}>
+          {visibleRows.map((row) => (
+            <BridgeConnectionCard
+              key={row.connection_id}
+              row={row}
+              agents={agentsByConn[row.connection_id] || []}
+              actions={actions}
+            />
+          ))}
+        </OctopCardGrid>
+      ) : (
+        <div className={styles.tableWrap}>
+          <Table<BridgeConnection>
+            rowKey="connection_id"
+            size="middle"
+            pagination={false}
+            columns={columns}
+            dataSource={visibleRows}
+            scroll={{ x: 900 }}
+            expandable={{
+              expandedRowRender: (row) => (
+                <RemoteAgentsBlock
+                  row={row}
+                  agents={agentsByConn[row.connection_id] || []}
+                  onOpen={actions.onOpenAgent}
+                />
+              ),
+              rowExpandable: (row) =>
+                row.status === "connected" ||
+                (agentsByConn[row.connection_id] || []).length > 0,
+            }}
+          />
+        </div>
+      )}
     </>
   );
 
+  const panelBody = !createOnly ? (
+    asPage ? (
+      <PageShell.Tabbed
+        title={t("pageShell.bridge.title")}
+        subtitle={t("pageShell.bridge.subtitle")}
+        tabBar={
+          <TabBar
+            plain
+            tabs={BRIDGE_SCOPE_TABS}
+            activeKey={scope}
+            onChange={setScope}
+          />
+        }
+      >
+        {listBody}
+      </PageShell.Tabbed>
+    ) : (
+      <>
+        <TabPanelHeader
+          icon={<Share2 size={18} strokeWidth={1.8} />}
+          title={t("advancedSettings.bridge.title")}
+          description={t("advancedSettings.bridge.description")}
+        />
+        {listBody}
+      </>
+    )
+  ) : null;
+
   return (
     <>
-      {!createOnly ? (
-        <>
-          {asPage ? (
-            <div className={styles.pageToolbar}>
-              <div className={styles.pageToolbarStart}>
-                <span className={styles.gridCount}>
-                  {!loading && rows.length > 0
-                    ? t("advancedSettings.bridge.totalConnections", {
-                        count: visibleRows.length,
-                      })
-                    : null}
-                </span>
-                {audienceFilter}
-              </div>
-              <div className={styles.pageToolbarActions}>{headerActions}</div>
-            </div>
-          ) : (
-            <TabPanelHeader
-              icon={<Share2 size={18} strokeWidth={1.8} />}
-              title={t("advancedSettings.bridge.title")}
-              description={t("advancedSettings.bridge.description")}
-              actions={headerActions}
-            />
-          )}
-
-          {loading ? (
-            <div className={styles.loading}>
-              <Spin />
-            </div>
-          ) : rows.length === 0 ? (
-            <StreamSetupGuide
-              className={styles.emptyGuide}
-              wide
-              plain
-              icon={<OctopEmptyMascot />}
-              title={t("advancedSettings.bridge.emptyTitle")}
-              description={t("advancedSettings.bridge.emptyDesc")}
-              steps={[
-                {
-                  label: t("advancedSettings.bridge.emptyGuideStepWhat"),
-                  detail: t("advancedSettings.bridge.emptyGuideStepWhatDetail"),
-                },
-                {
-                  label: t("advancedSettings.bridge.emptyGuideStepHow"),
-                  detail: t("advancedSettings.bridge.emptyGuideStepHowDetail"),
-                },
-                {
-                  label: t("advancedSettings.bridge.emptyGuideStepChat"),
-                  detail: t("advancedSettings.bridge.emptyGuideStepChatDetail"),
-                },
-              ]}
-              primaryAction={{
-                label: t("advancedSettings.bridge.add"),
-                onClick: () => setCreateOpen(true),
-                icon: <Plus size={14} />,
-                disabled: atConnectionLimit,
-                title: atConnectionLimit
-                  ? t("advancedSettings.bridge.addDisabled", {
-                      limit: MAX_BRIDGE_CONNECTIONS,
-                    })
-                  : undefined,
-              }}
-            />
-          ) : (
-            <>
-              {!asPage ? (
-                <div className={styles.gridToolbar}>
-                  <span className={styles.gridCount}>
-                    {t("advancedSettings.bridge.totalConnections", {
-                      count: visibleRows.length,
-                    })}
-                  </span>
-                  {audienceFilter}
-                </div>
-              ) : null}
-              {visibleRows.length === 0 ? (
-                <div className={styles.filterEmpty}>
-                  {t("resourceAudience.empty")}
-                </div>
-              ) : showCardView ? (
-                <OctopCardGrid className={styles.cardGrid}>
-                  {visibleRows.map((row) => (
-                    <BridgeConnectionCard
-                      key={row.connection_id}
-                      row={row}
-                      agents={agentsByConn[row.connection_id] || []}
-                      actions={actions}
-                      privacy={privacy}
-                    />
-                  ))}
-                </OctopCardGrid>
-              ) : (
-                <div className={styles.tableWrap}>
-                  <Table<BridgeConnection>
-                    rowKey="connection_id"
-                    size="middle"
-                    pagination={false}
-                    columns={columns}
-                    dataSource={visibleRows}
-                    scroll={{ x: 900 }}
-                    expandable={{
-                      expandedRowRender: (row) => (
-                        <RemoteAgentsBlock
-                          row={row}
-                          agents={agentsByConn[row.connection_id] || []}
-                          onOpen={actions.onOpenAgent}
-                        />
-                      ),
-                      rowExpandable: (row) =>
-                        row.status === "connected" ||
-                        (agentsByConn[row.connection_id] || []).length > 0,
-                    }}
-                  />
-                </div>
-              )}
-            </>
-          )}
-        </>
-      ) : null}
+      {panelBody}
 
       <Drawer
         title={t("advancedSettings.bridge.add")}
@@ -2276,19 +2106,6 @@ export default function BridgeSettingsPanel({
               }
             />
           </div>
-
-          {editTarget && isInboundConnection(editTarget) ? (
-            <div className={styles.createSection}>
-              <div className={styles.createSectionTitle}>
-                {t("advancedSettings.bridge.sectionRemote")}
-              </div>
-              <InboundPeerFacts
-                row={editTarget}
-                privacy={PLAIN_PRIVACY}
-                onToggleReveal={() => {}}
-              />
-            </div>
-          ) : null}
 
           {editTarget && !isInboundConnection(editTarget) ? (
             <div className={styles.createSection}>

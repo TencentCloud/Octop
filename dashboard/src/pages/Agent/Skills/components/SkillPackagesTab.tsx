@@ -327,15 +327,17 @@ export default function SkillPackagesTab({
               <OctopCardHeader>
                 <OctopCardIcon
                   style={{
-                    color: "#8B5CF6",
-                    backgroundColor: "#8B5CF618",
+                    color: "var(--fn-color-brand)",
+                    backgroundColor: "transparent",
                   }}
                 >
                   <PackageIcon
                     iconUrl={pack.icon_url}
                     iconName={pack.icon_name}
-                    size={pack.icon_url ? 42 : 22}
-                    imageClassName={styles.packageIconImage}
+                    size={pack.icon_url ? 44 : 26}
+                    imageClassName={
+                      pack.icon_url ? styles.packageIconImage : undefined
+                    }
                   />
                 </OctopCardIcon>
                 <OctopCardTitleBlock>

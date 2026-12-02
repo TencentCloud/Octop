@@ -142,15 +142,21 @@ export function ChannelCard({
       onMouseLeave={onMouseLeave}
     >
       <OctopCardHeader centered>
-        <OctopCardIcon>
+        <OctopCardIcon style={{ background: "transparent" }}>
           {icon ? (
             <img
               src={icon}
               alt={label}
-              style={{ width: 42, height: 42, objectFit: "contain" }}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                display: "block",
+                borderRadius: "inherit",
+              }}
             />
           ) : (
-            <CheckCircle size={22} />
+            <CheckCircle size={26} />
           )}
         </OctopCardIcon>
         <OctopCardTitleBlock>

@@ -92,12 +92,18 @@ export function ACPCard({
       onMouseLeave={onMouseLeave}
     >
       <OctopCardHeader centered>
-        <OctopCardIcon>
+        <OctopCardIcon style={{ background: "transparent" }}>
           <img
             src={icon}
             alt={label}
             className={runnerKey === "pi" ? acpStyles.invertOnDark : undefined}
-            style={{ width: 42, height: 42, objectFit: "contain" }}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              display: "block",
+              borderRadius: "inherit",
+            }}
           />
         </OctopCardIcon>
         <OctopCardTitleBlock>

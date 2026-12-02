@@ -40,6 +40,12 @@ describe("theme palettes", () => {
     expect(ANTD_BRAND_TOKENS.rose.light.colorPrimary).toBe("#000000");
     expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#262626");
     expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#000000");
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryBg).toBe(
+      "rgba(0, 0, 0, 0.06)",
+    );
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryBorder).toBe(
+      "rgba(0, 0, 0, 0.15)",
+    );
     expect(ANTD_BRAND_TOKENS.rose.dark.colorPrimary).toBe("#FFFFFF");
     expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#FFFFFF");
   });

@@ -400,8 +400,8 @@ export default function ToolsPanel({
                   className={cx(anyUnavailable && pluginStyles.cardDisabled)}
                 >
                   <OctopCardHeader>
-                    <OctopCardIcon>
-                      <PluginIconView icon={group.icon} size={42} />
+                    <OctopCardIcon style={{ background: "transparent" }}>
+                      <PluginIconView icon={group.icon} size={44} />
                     </OctopCardIcon>
                     <OctopCardTitleBlock>
                       <OctopCardNameRow>

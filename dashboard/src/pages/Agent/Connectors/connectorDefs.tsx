@@ -75,18 +75,25 @@ export function ConnectorLogo({
     const Icon = kind === "agently-cli" ? Mail : Cable;
     return (
       <Icon
-        size={size}
+        size={size >= 40 ? 26 : size}
         className={styles.connectorMcpFallbackIcon}
         aria-hidden
       />
     );
   }
+  const fillSlot = size >= 40;
   return (
     <img
       src={src}
       alt=""
       className={styles.connectorLogo}
-      style={{ width: size, height: size }}
+      style={{
+        width: fillSlot ? "100%" : size,
+        height: fillSlot ? "100%" : size,
+        display: "block",
+        borderRadius: fillSlot ? "inherit" : undefined,
+        objectFit: "contain",
+      }}
       draggable={false}
     />
   );
