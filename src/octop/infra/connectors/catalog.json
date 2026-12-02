@@ -894,6 +894,185 @@
           "secret": true
         }
       ]
+    },
+    {
+      "kind": "kdocs",
+      "name": { "en": "KDocs (WPS Cloud Docs)", "zh": "金山文档" },
+      "description": {
+        "en": "Official MCP: search, read, create, and edit KDocs smart docs, spreadsheets, forms, and personal knowledge bases",
+        "zh": "官方 MCP：检索、读写与编辑金山文档/智能文档、表格、收集表与个人知识库"
+      },
+      "auth_kind": "personal_token",
+      "doc_url": "https://www.kdocs.cn/latest",
+      "icon": "kdocs",
+      "color": "#0062ff",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "office",
+      "quick_auth_url": "https://mcp-center.wps.cn/kdocs-auth/auth-guide",
+      "guide_url": "https://www.kdocs.cn/latest",
+      "manual_url": "https://www.kdocs.cn/latest",
+      "auth_hint": {
+        "en": "Click One-Click Authorize to sign in with a personal WPS account in the browser and auto-fill the token (enterprise accounts are not supported), or paste an MCP token manually",
+        "zh": "点击「一键授权」在浏览器登录 WPS 个人账号后将自动填入访问 Token（不支持企业账号），也可手动粘贴 Token"
+      },
+      "allowed_tools": [
+        "search_files",
+        "search_folders",
+        "list_my_files",
+        "list_files",
+        "list_latest_items",
+        "get_file_info",
+        "get_file_link",
+        "read_file",
+        "create_file_with_content",
+        "create_empty_file",
+        "create_folder",
+        "rename_file",
+        "move_file",
+        "copy_file",
+        "otl.insert_content",
+        "otl.block_query",
+        "otl.block_update",
+        "sheet.get_sheets_info",
+        "sheet.get_range_data",
+        "sheet.update_range_data",
+        "sheet.add_row",
+        "form.lite.create_draft",
+        "form.lite.publish_draft",
+        "aippt.execute",
+        "kwiki.list_knowledge_views",
+        "kwiki.get_knowledge_view",
+        "kwiki.list_items",
+        "kwiki.import_cloud_doc"
+      ],
+      "remote_transport": "streamable_http"
+    },
+    {
+      "kind": "eastmoney-mxds",
+      "name": { "en": "Eastmoney Miaoxiang", "zh": "东方财富妙想" },
+      "description": {
+        "en": "Eastmoney Miaoxiang Skills: query A-share/HK/US stocks, funds, bonds, financials, stock screening, research/news/announcements, and watchlist",
+        "zh": "官方妙想 Skills：查询 A 股/港美股、基金、债券行情与财务数据，条件选股，研报新闻公告检索与自选股管理"
+      },
+      "auth_kind": "api_key",
+      "doc_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
+      "icon": "eastmoney-mxds",
+      "color": "#0049fd",
+      "phase": "available",
+      "mcp_mode": "gateway",
+      "category": "professional",
+      "quick_auth_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
+      "guide_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
+      "manual_url": "https://marketing.dfcfs.com/views/finskillshub/indexZfdcxNpu?appfenxiang=1",
+      "auth_hint": {
+        "en": "Open the Eastmoney Miaoxiang Skills page, sign in to obtain your MX_APIKEY, and paste the key (or MX_APIKEY=...) below.",
+        "zh": "打开东方财富妙想 Skills 页面登录并领取/复制 API Key（MX_APIKEY），粘贴到下方即可（支持直接粘贴密钥或 MX_APIKEY=... 片段）。"
+      }
+    },
+    {
+      "kind": "cnb",
+      "name": { "en": "CNB", "zh": "CNB 代码托管" },
+      "description": {
+        "en": "CNB Git & DevOps: browse repositories, issues, comments, pull requests, build logs, and files",
+        "zh": "CNB 代码托管与构建平台：浏览仓库、Issue、评论、PR、云原生构建日志与文件（写评论操作建议仅在可信代理中启用）"
+      },
+      "auth_kind": "custom_fields",
+      "doc_url": "https://docs.cnb.cool/",
+      "icon": "cnb",
+      "color": "#f76945",
+      "phase": "available",
+      "mcp_mode": "gateway",
+      "category": "professional",
+      "quick_auth_url": "https://cnb.cool/profile/token",
+      "guide_url": "https://docs.cnb.cool/",
+      "manual_url": "https://cnb.cool/profile/token",
+      "auth_hint": {
+        "en": "Click \"One-Click Authorize\" to sign in via CNB device authorization (auto-fills and refreshes your token), or create a personal access token manually and paste it below (defaults to https://api.cnb.cool). Do not enable default_open in shared IM groups when write scopes are granted.",
+        "zh": "点击「一键授权」通过 CNB 设备码完成登录（授权后自动回填并支持自动续期），也可在 CNB 个人设置手动创建访问令牌粘贴到下方（默认连接 https://api.cnb.cool）。含写权限时勿在共享 IM 群默认开启。"
+      },
+      "credential_fields": [
+        {
+          "key": "base_url",
+          "label": { "en": "API URL", "zh": "API 地址" },
+          "field_type": "url",
+          "required": false,
+          "placeholder": "https://api.cnb.cool",
+          "help": {
+            "en": "Optional self-hosted CNB API origin; leave blank for https://api.cnb.cool",
+            "zh": "可选的自建 CNB API 地址；留空则默认使用 https://api.cnb.cool"
+          }
+        },
+        {
+          "key": "token",
+          "label": { "en": "Personal Access Token", "zh": "个人访问令牌" },
+          "field_type": "password",
+          "required": true,
+          "placeholder": "cnb token",
+          "help": {
+            "en": "Paste your CNB Bearer token; stored encrypted per user",
+            "zh": "在 CNB 个人设置创建访问令牌后粘贴至此，按用户加密保存"
+          },
+          "secret": true
+        }
+      ]
+    },
+    {
+      "kind": "wps-knowledgebase",
+      "name": { "en": "WPS Knowledge Base", "zh": "WPS 知识库" },
+      "description": {
+        "en": "WPS Cloud Knowledge Base (Kwiki): RAG Q&A (SSE), browse spaces and files, convert Markdown to OTL, upload and organize docs",
+        "zh": "WPS 云端知识库（Kwiki）：智能问答（SSE）、检索文件与正文、Markdown 转智能文档及上传整理（含写操作，共享 IM 群勿开默认启用）"
+      },
+      "auth_kind": "custom_fields",
+      "doc_url": "https://zhishi.wps.cn",
+      "icon": "wps-knowledgebase",
+      "color": "#f65a29",
+      "phase": "available",
+      "mcp_mode": "gateway",
+      "category": "knowledge",
+      "guide_url": "https://zhishi.wps.cn",
+      "manual_url": "https://zhishi.wps.cn",
+      "auth_hint": {
+        "en": "Click One-Click Authorize to sign in with your WPS account and auto-fill the X-Kwiki-Auth token, or paste one manually. Optionally limit default knowledge-base KUIDs; avoid default_open on shared IM groups.",
+        "zh": "点击「一键授权」通过 WPS 账号登录并自动填入 X-Kwiki-Auth 访问令牌，也可手动粘贴；含写入能力，勿在共享 IM 群默认开启。"
+      },
+      "credential_fields": [
+        {
+          "key": "token",
+          "label": { "en": "Access Token (X-Kwiki-Auth)", "zh": "访问令牌（X-Kwiki-Auth）" },
+          "field_type": "password",
+          "required": true,
+          "placeholder": "X_KWIKI_AUTH token",
+          "help": {
+            "en": "Accepts the raw token or an X_KWIKI_AUTH=... / X-Kwiki-Auth: ... snippet; stored encrypted per user",
+            "zh": "支持直接粘贴令牌或 X_KWIKI_AUTH=... / X-Kwiki-Auth: ...，按用户加密保存"
+          },
+          "secret": true
+        },
+        {
+          "key": "knowledge_view_kuids",
+          "label": { "en": "Default knowledge-base KUIDs", "zh": "默认知识库 KUID" },
+          "field_type": "tags",
+          "required": false,
+          "placeholder": "0s_123456, 0sOVd8PU",
+          "help": {
+            "en": "Optional comma-separated knowledge-base KUIDs (0s...); leave empty to query all spaces",
+            "zh": "可选填逗号分隔的知识库 KUID（0s 开头）；留空则默认在全库范围问答"
+          }
+        },
+        {
+          "key": "base_url",
+          "label": { "en": "Service URL", "zh": "服务地址" },
+          "field_type": "url",
+          "required": false,
+          "placeholder": "https://zhishi.wps.cn",
+          "help": {
+            "en": "Optional custom WPS Knowledge Base host; leave blank for https://zhishi.wps.cn",
+            "zh": "可选的自定义 WPS 知识库域名；留空则默认使用 https://zhishi.wps.cn"
+          }
+        }
+      ]
     }
   ]
 }

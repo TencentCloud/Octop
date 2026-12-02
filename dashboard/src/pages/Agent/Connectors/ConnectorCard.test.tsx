@@ -7,10 +7,13 @@
  *     ConnectorInstanceCard.test.tsx; jsdom cannot measure truncation)
  */
 
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-import type { ConnectorCatalogEntry } from "../../../api/modules/connectors";
+import type {
+  ConnectorCatalogEntry,
+  ConnectorInstance,
+} from "../../../api/modules/connectors";
 import { ConnectorCard } from "./ConnectorCard";
 
 const LONG_NAME =
@@ -57,5 +60,63 @@ describe("<ConnectorCard />", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toContain(
       "openalex.svg",
     );
+  });
+
+  it.each(["kdocs", "eastmoney-mxds", "cnb", "wps-knowledgebase"])(
+    "resolves an official logo asset for %s",
+    (kind) => {
+      const { container } = render(
+        <ConnectorCard
+          entry={makeEntry({ kind, name: kind, icon: kind })}
+          onConfigure={() => undefined}
+        />,
+      );
+
+      const src = container.querySelector("img")?.getAttribute("src") ?? "";
+      expect(
+        src.startsWith("data:image/svg+xml,") || src.includes(`${kind}.svg`),
+      ).toBe(true);
+    },
+  );
+
+  it("shows connected state, opens existing instance on click, and triggers create on add", () => {
+    const entry = makeEntry({
+      kind: "kdocs",
+      name: "金山文档",
+      icon: "kdocs",
+    });
+    const instance: ConnectorInstance = {
+      instance_id: "inst-kdocs-1",
+      kind: "kdocs",
+      display_name: "金山文档",
+      status: "active",
+      mcp_server_name: "kdocs-1",
+      has_credentials: true,
+      shared: false,
+      owner_user_id: 1,
+      can_manage: true,
+      created_at: 0,
+      updated_at: 0,
+    };
+    const onConfigure = vi.fn();
+
+    render(
+      <ConnectorCard
+        entry={entry}
+        connectedCount={1}
+        connectedInstance={instance}
+        onConfigure={onConfigure}
+      />,
+    );
+
+    expect(screen.getByText("已连接")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("金山文档"));
+    expect(onConfigure).toHaveBeenLastCalledWith(entry, instance);
+
+    const addBtn = screen.getByText("添加").closest("button");
+    expect(addBtn).not.toBeNull();
+    fireEvent.click(addBtn!);
+    expect(onConfigure).toHaveBeenCalledTimes(2);
+    expect(onConfigure).toHaveBeenLastCalledWith(entry, null);
   });
 });

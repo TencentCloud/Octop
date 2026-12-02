@@ -36,6 +36,10 @@ export const INLINE_CREDENTIAL_GUIDE_KINDS = new Set(["qq-mail"]);
 export const HIDE_INLINE_FIELD_GUIDE_KINDS = new Set([
   "github",
   "gitea",
+  "cnb",
+  "kdocs",
+  "eastmoney-mxds",
+  "wps-knowledgebase",
   "tencent-ima",
   "tencent-lexiang",
   "tencent-meeting",

@@ -18,7 +18,12 @@ from octop.infra.connectors.auth_status import (
     custom_auth_status,
 )
 from octop.infra.connectors.builder import build_http_mcp_spec, mcp_server_name, new_internal_token
-from octop.infra.connectors.catalog import get_catalog_entry, uses_internal_http_mcp
+from octop.infra.connectors.catalog import (
+    ConnectorCatalogEntry,
+    get_catalog_entry,
+    is_inprocess_gateway,
+    uses_internal_http_mcp,
+)
 from octop.infra.connectors.crypto import decrypt_credentials, encrypt_credentials
 from octop.infra.connectors.custom_mcp import (
     CUSTOM_MCP_DISPLAY_NAME,
@@ -51,6 +56,7 @@ from octop.infra.connectors.gateway.feishu_user_auth import (
 )
 from octop.infra.connectors.oauth import refresh_oauth_credentials
 from octop.infra.connectors.oauth.registry import refresh_custom_mcp_oauth
+from octop.infra.connectors.wps_auth import refresh_cnb_oauth_token_async
 from octop.infra.db.repos.connectors import ConnectorRepo, ConnectorRow
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -130,7 +136,7 @@ class ConnectorService:
         row = self._repo.get(instance_id)
         if row is not None:
             entry = get_catalog_entry(row.kind)
-            if entry is not None and uses_internal_http_mcp(entry):
+            if entry is not None and (uses_internal_http_mcp(entry) or is_inprocess_gateway(entry)):
                 existing = (
                     decrypt_credentials(self._secret_repo, row.credential_blob)
                     if row.credential_blob
@@ -151,6 +157,24 @@ class ConnectorService:
         blob = encrypt_credentials(self._secret_repo, stored)
         self._repo.upsert_credentials(instance_id=instance_id, blob=blob, expires_at=exp)
 
+    def _backfill_internal_token(
+        self,
+        instance_id: str,
+        entry: ConnectorCatalogEntry | None,
+        creds: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Backfill internal_token when a connector migrates from remote to gateway/internal."""
+        if (
+            creds
+            and entry is not None
+            and (uses_internal_http_mcp(entry) or is_inprocess_gateway(entry))
+            and not str(creds.get("internal_token") or "").strip()
+        ):
+            updated = {**creds, "internal_token": new_internal_token()}
+            self.encrypt_and_store(instance_id=instance_id, payload=updated)
+            return updated
+        return creds
+
     async def ensure_fresh_credentials(
         self,
         instance_id: str,
@@ -158,8 +182,30 @@ class ConnectorService:
     ) -> dict[str, Any]:
         if kind == "qcc":
             return await self._fresh_qcc(instance_id)
-        creds = self.decrypt(instance_id)
         entry = get_catalog_entry(kind)
+        creds = self._backfill_internal_token(instance_id, entry, self.decrypt(instance_id))
+        if kind == "cnb":
+            refresh = str(creds.get("refresh_token") or "").strip()
+            expires_at = creds.get("expires_at")
+            if not refresh or expires_at is None or isinstance(expires_at, bool):
+                return creds
+            try:
+                exp = int(expires_at)
+            except (TypeError, ValueError):
+                return creds
+            if exp > int(time.time()) + 120:
+                return creds
+            try:
+                refreshed = await refresh_cnb_oauth_token_async(
+                    base_url=str(creds.get("base_url") or ""),
+                    refresh_token=refresh,
+                    client_id=str(creds.get("oauth_client_id") or "cnb_cli"),
+                )
+            except Exception:
+                return creds
+            creds.update(refreshed)
+            self.encrypt_and_store(instance_id=instance_id, payload=creds)
+            return creds
         if entry is None or entry.auth_kind != "oauth2":
             return creds
         expires_at = creds.get("expires_at")

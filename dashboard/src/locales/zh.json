@@ -7895,6 +7895,7 @@
     "oauthCancelled": "已取消授权",
     "authorizing": "正在等待授权…",
     "openAuthorizePage": "打开授权页",
+    "baseUrlSchemeRequired": "API 地址需以 https:// 或 http:// 开头（留空将使用官方默认地址）",
     "pasteMcpUrl": "粘贴 MCP 地址",
     "probeNeedSecretAfterConfigChange": "连接配置已修改，请重新填写密钥后再探测",
     "smartPaste": "智能粘贴",

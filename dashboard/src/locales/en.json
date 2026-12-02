@@ -7895,6 +7895,7 @@
     "oauthCancelled": "Authorization cancelled",
     "authorizing": "Waiting for authorization…",
     "openAuthorizePage": "Open authorization page",
+    "baseUrlSchemeRequired": "API URL must start with https:// or http:// (leave blank to use the official default)",
     "pasteMcpUrl": "Paste MCP URL",
     "probeNeedSecretAfterConfigChange": "Connection changed — re-enter the secret before probing",
     "smartPaste": "Smart paste",
