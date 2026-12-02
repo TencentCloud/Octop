@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
@@ -26,6 +26,7 @@ from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_s
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.experts.avatar import (
+    avatar_etag,
     display_published_expert_icon_url,
     public_portrait_icon_url,
 )
@@ -606,6 +607,7 @@ async def list_published_experts(
 )
 async def get_published_expert_avatar(
     expert_id: str,
+    request: Request,
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> Response:
@@ -615,7 +617,17 @@ async def get_published_expert_avatar(
     if found is None:
         raise OctopError(ErrorCode.NOT_FOUND, "avatar not uploaded")
     data, media_type = found
-    return Response(content=data, media_type=media_type)
+    etag = avatar_etag(data)
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "ETag": etag,
+    }
+    if_none_match = request.headers.get("if-none-match", "")
+    if if_none_match == "*" or any(
+        tag.strip().removeprefix("W/") == etag for tag in if_none_match.split(",")
+    ):
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=media_type, headers=headers)
 
 
 @router.get("/experts/published/{expert_id}", summary="Get published expert template detail")
