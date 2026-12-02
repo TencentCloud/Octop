@@ -36,7 +36,7 @@ def test_schema_version_includes_user_groups(repos: RepoBundle) -> None:
             row["name"]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 27
+    assert version == 28
     assert {"user_group", "user_group_member", "resource_group_grant"}.issubset(names)
 
 
@@ -412,6 +412,41 @@ def test_group_access_summary_includes_everyone_and_group_grants(repos: RepoBund
         {"key": "openai/mini", "label": "Mini · openai", "missing": False, "audience": "all"}
     ]
     assert other_summary["skill_packages"] == summary["skill_packages"]
+
+
+def test_group_access_summary_lists_published_experts(repos: RepoBundle) -> None:
+    from octop.infra.users.groups import (
+        RESOURCE_PUBLISHED_EXPERT,
+        group_access_by_group,
+    )
+
+    owner = _user(repos, "owner")
+    member = _user(repos, "member")
+    group = repos.user_group_repo.create(name="creators", description=None)
+    repos.user_group_member_repo.add(group.user_group_id, member)
+    row = repos.published_expert_repo.create(
+        id="01PUBLISHEDEXPERT000000000",
+        slug="team-expert",
+        name="Team Expert",
+        created_by=str(owner),
+        visibility="groups",
+    )
+    GroupAccess(repos).set_visibility(
+        RESOURCE_PUBLISHED_EXPERT,
+        row.id,
+        "groups",
+        [group.user_group_id],
+    )
+
+    items = group_access_by_group(repos)[group.user_group_id]["published_experts"]
+    assert items == [
+        {
+            "key": row.id,
+            "label": "Team Expert",
+            "missing": False,
+            "audience": "groups",
+        }
+    ]
 
 
 def test_private_shared_flag_reports_owner(repos: RepoBundle) -> None:
