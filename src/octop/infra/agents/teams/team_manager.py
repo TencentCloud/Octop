@@ -164,6 +164,7 @@ class TeamManager:
         thread_registry: ThreadRegistry,
         user_repo: UserRepo,
         thread_message_repo: Any | None = None,
+        usage_repo: Any | None = None,
         gateway: Any | None = None,
         hitl_coordinator: Any | None = None,
     ) -> None:
@@ -171,6 +172,7 @@ class TeamManager:
         self._thread_registry = thread_registry
         self._user_repo = user_repo
         self._thread_message_repo = thread_message_repo
+        self._usage_repo = usage_repo
         self._gateway = gateway
         self._hitl = hitl_coordinator
         self._hitl_waiters: dict[str, asyncio.Future[list[dict[str, Any]]]] = {}
@@ -413,6 +415,9 @@ class TeamManager:
         """
         payload = _chat_request_payload(request, speaker_id)
         member_tid = str(payload.get("thread_id") or "").strip()
+        from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
+
+        usage_tracker = UsageTracker()
         text_parts: list[str] = []
         reasoning_parts: list[str] = []
         relayed_visible = False
@@ -501,6 +506,7 @@ class TeamManager:
                 async for chunk in agen:
                     if not isinstance(chunk, dict):
                         continue
+                    usage_tracker.observe(chunk)
                     kind = str(chunk.get("type") or "")
                     if kind == "tool_call_chunk":
                         saw_tool_call = True
@@ -600,6 +606,45 @@ class TeamManager:
                     turn_id=room_turn_id,
                 )
             finally:
+                if self._usage_repo is not None and usage_tracker.usage is not None:
+                    room_row = (
+                        self._thread_registry.get_thread(room_thread_id) if room_thread_id else None
+                    )
+                    speaker_row = self._agent_manager.get_row(speaker_id)
+                    raw_uid = payload.get("user_id")
+                    parsed_uid = (
+                        _octop_user_id(raw_uid) if isinstance(raw_uid, (str, int)) else None
+                    )
+                    uid = parsed_uid or 0
+                    if uid <= 0 and room_row is not None:
+                        uid = int(getattr(room_row, "user_id", 0) or 0)
+                    if uid <= 0 and speaker_row is not None:
+                        uid = int(getattr(speaker_row, "user_id", 0) or 0)
+                    if uid > 0:
+                        model_ref = str(payload.get("model") or "").strip() or None
+                        if not model_ref and room_row is not None:
+                            model_ref = getattr(room_row, "model_ref", None)
+                        if not model_ref:
+                            agent_inst = self._agent_manager.get_agent(speaker_id)
+                            cfg = (
+                                getattr(agent_inst, "config", None)
+                                if agent_inst is not None
+                                else None
+                            )
+                            model_ref = (
+                                getattr(cfg, "default_model", None) if cfg is not None else None
+                            )
+                        usage_payload = dict(usage_tracker.usage)
+                        if not usage_payload.get("model") and model_ref:
+                            usage_payload["model"] = str(model_ref)
+                        record_turn_usage(
+                            self._usage_repo,
+                            agent_id=speaker_id,
+                            user_id=uid,
+                            thread_id=room_thread_id or member_tid,
+                            usage=usage_payload,
+                            source="team",
+                        )
                 await self._clear_live_member(room_thread_id, speaker_id)
                 self._release_room_turn(
                     room_thread_id,
