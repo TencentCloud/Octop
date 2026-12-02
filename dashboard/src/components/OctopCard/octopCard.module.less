@@ -11,7 +11,9 @@
   min-height: 196px;
   transition: transform 0.2s;
 
-  @media (max-width: 640px) {
+  /* Match useIsMobile (767). Keep cards shrinkable so PageShell's
+     overflow-x:hidden does not clip the right-side controls. */
+  @media (max-width: 767px) {
     min-width: 0;
   }
 
@@ -28,7 +30,7 @@
     transition-duration: 0.05s;
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 767px) {
     &:hover {
       transform: none;
     }
@@ -41,9 +43,11 @@
   row-gap: 16px;
   column-gap: 12px;
   padding: 20px 0 40px;
+  width: 100%;
+  min-width: 0;
 
-  @media (max-width: 640px) {
-    grid-template-columns: 1fr;
+  @media (max-width: 767px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -54,6 +58,11 @@
   gap: 12px;
   padding: 19px 20px 0;
   min-width: 0;
+
+  @media (max-width: 767px) {
+    padding: 16px 14px 0;
+    gap: 10px;
+  }
 }
 
 /* No ID / second line — name vertically centers with the 44px icon. */
@@ -70,11 +79,22 @@
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  background: transparent;
+}
+
+/** Uploaded / portrait images: fill the 44px icon slot edge-to-edge. */
+.iconFill {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .titleBlock {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .nameRow {
@@ -187,7 +207,7 @@
 
 .desc {
   font-size: 13px;
-  color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
+  color: var(--fn-card-desc-text);
   line-height: 22px;
   margin: 16px 20px 0;
   height: 44px;
@@ -198,11 +218,11 @@
   word-break: break-word;
 }
 
-/* Dense cards with extra body rows under the desc — don't reserve empty line. */
+/* Dense cards with extra body rows above the desc — don't reserve empty line. */
 .descCompact {
   height: auto;
   min-height: 0;
-  margin: 12px 20px 0;
+  margin: 6px 20px 12px;
   -webkit-line-clamp: 2;
 }
 
@@ -215,8 +235,16 @@
   padding: 0 20px;
   margin-top: auto;
   min-width: 0;
-  background: var(--fn-bg-secondary, #fbfbfb);
-  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
+  background: var(--fn-bg-secondary);
+  border-top: 1px solid var(--fn-card-border-subtle);
+
+  @media (max-width: 767px) {
+    height: auto;
+    min-height: 48px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 
 .footerStart {
@@ -233,6 +261,15 @@
   gap: 8px;
   flex-shrink: 0;
   margin-left: auto;
+  min-width: 0;
+
+  @media (max-width: 767px) {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: 0;
+  }
 }
 
 .chips {
@@ -248,12 +285,12 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--fn-card-border-subtle);
   border-radius: 4px;
   background: transparent;
   cursor: pointer;
   font-size: 12px;
-  color: #999;
+  color: var(--fn-text-tertiary);
   line-height: 20px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -264,7 +301,7 @@
   }
 
   &:hover:not(:disabled) {
-    background: rgba(0, 0, 0, 0.03);
+    background: var(--fn-bg-hover);
   }
 
   &:disabled {
@@ -284,16 +321,22 @@
   font-weight: 500;
   line-height: 21px;
   border-radius: 6px;
-  border: 0.923px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.12));
-  background: var(--fn-bg-primary, #fff);
-  color: var(--fn-text-secondary, rgba(0, 0, 0, 0.7));
+  border: 0.923px solid var(--fn-card-border-subtle);
+  background: var(--fn-bg-primary);
+  color: var(--fn-text-secondary);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   transition: box-shadow 0.16s ease;
 
+  @media (max-width: 767px) {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
   &:hover:not(:disabled) {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--fn-shadow-sm);
   }
 
   &:disabled {
@@ -321,14 +364,14 @@
   height: 32px;
   padding: 0;
   border-radius: 6px;
-  border: 0.923px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.12));
-  background: var(--fn-bg-primary, #fff);
+  border: 0.923px solid var(--fn-card-border-subtle);
+  background: var(--fn-bg-primary);
   color: var(--fn-text-tertiary);
   cursor: pointer;
   transition: box-shadow 0.16s ease;
 
   &:hover:not(:disabled) {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--fn-shadow-sm);
   }
 
   &:disabled {
@@ -346,11 +389,11 @@
   justify-content: center;
   border: none;
   background: transparent;
-  color: var(--fn-text-secondary, rgba(0, 0, 0, 0.6));
+  color: var(--fn-text-secondary);
   cursor: pointer;
 
   &:hover {
-    background: rgba(0, 0, 0, 0.04);
+    background: var(--fn-bg-hover);
   }
 }
 
@@ -375,7 +418,7 @@
 
 .hint {
   font-size: 12px;
-  color: #999;
+  color: var(--fn-text-tertiary);
   line-height: 20px;
   min-width: 0;
   white-space: nowrap;

@@ -112,7 +112,7 @@ export function ConnectorInstanceCard({
           owned={isOwner}
           ownerName={ownerLabel}
         >
-          <OctopCardIcon style={{ color: accent, background: `${accent}1a` }}>
+          <OctopCardIcon style={{ color: accent, background: "transparent" }}>
             {instance.kind === "custom-mcp" &&
             (instance.avatar_url || instance.avatar_icon) ? (
               <ResourceAvatar
@@ -125,7 +125,7 @@ export function ConnectorInstanceCard({
               <ConnectorLogo
                 kind={instance.kind}
                 icon={catalogEntry?.icon}
-                size={42}
+                size={44}
               />
             )}
           </OctopCardIcon>

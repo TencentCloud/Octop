@@ -59,7 +59,7 @@ export const CatalogTypeCard = memo(function CatalogTypeCard({
       <OctopCardHeader centered={!tag}>
         <OctopCardIcon
           style={
-            plainIcon ? undefined : { color: accent, background: `${accent}18` }
+            plainIcon ? undefined : { color: accent, background: "transparent" }
           }
         >
           {icon}

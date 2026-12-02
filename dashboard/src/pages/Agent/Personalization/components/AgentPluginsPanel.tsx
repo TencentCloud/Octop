@@ -308,8 +308,8 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
                 onKeyDown={(e) => e.key === "Enter" && setDetailId(plugin.id)}
               >
                 <OctopCardHeader>
-                  <OctopCardIcon>
-                    <PluginIconView icon={plugin.icon} size={42} />
+                  <OctopCardIcon style={{ background: "transparent" }}>
+                    <PluginIconView icon={plugin.icon} size={44} />
                   </OctopCardIcon>
                   <OctopCardTitleBlock>
                     <OctopCardNameRow>

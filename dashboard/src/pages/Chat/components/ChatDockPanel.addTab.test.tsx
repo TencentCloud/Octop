@@ -95,7 +95,7 @@ describe("ChatDockPanel add-tab menu", () => {
     expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
 
     await user.click(addBtn);
-    await user.click(await screen.findByText("文件变更"));
+    await user.click(await screen.findByText("制品"));
     expect(onOpenFiles).toHaveBeenCalledTimes(1);
 
     await user.click(addBtn);

@@ -17,6 +17,8 @@ import {
   OctopCardNameRow,
   OctopCardTitleBlock,
 } from "../../components/OctopCard";
+import { PackageIcon } from "./PackageIcon";
+import styles from "./index.module.less";
 
 interface PackageSkillCardProps {
   skill: SkillPackageSkill;
@@ -25,7 +27,7 @@ interface PackageSkillCardProps {
   onDelete?: () => void;
 }
 
-const DEFAULT_COLOR = "#8B5CF6";
+const DEFAULT_COLOR = "var(--fn-color-brand)";
 
 export function PackageSkillCard({
   skill,
@@ -38,7 +40,6 @@ export function PackageSkillCard({
   const emoji = skill.emoji;
   const displayName = skill.name;
   const displayDesc = skill.description || t("skills.noDescription");
-  const iconBg = `${DEFAULT_COLOR}18`;
 
   return (
     <OctopCard
@@ -52,24 +53,19 @@ export function PackageSkillCard({
         <OctopCardIcon
           style={{
             color: DEFAULT_COLOR,
-            backgroundColor: iconUrl ? "transparent" : iconBg,
+            backgroundColor: "transparent",
           }}
         >
           {iconUrl ? (
-            <img
-              src={iconUrl}
-              alt=""
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 6,
-                objectFit: "cover",
-              }}
+            <PackageIcon
+              iconUrl={iconUrl}
+              size={44}
+              imageClassName={styles.cardIconImage}
             />
           ) : emoji ? (
-            <span style={{ fontSize: 22, lineHeight: 1 }}>{emoji}</span>
+            <span style={{ fontSize: 26, lineHeight: 1 }}>{emoji}</span>
           ) : (
-            <FileCode2 size={22} strokeWidth={2} />
+            <FileCode2 size={26} strokeWidth={2} />
           )}
         </OctopCardIcon>
         <OctopCardTitleBlock>

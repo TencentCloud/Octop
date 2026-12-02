@@ -62,17 +62,12 @@ export const ExpertCard = memo(function ExpertCard({
           !sceneName && styles.agentCard2HeaderCentered,
         )}
       >
-        <div
-          className={styles.agentCard2Icon}
-          style={{
-            color: accent,
-            background: `${accent}1a`,
-          }}
-        >
+        <div className={styles.agentCard2Icon} style={{ color: accent }}>
           <ExpertIcon
             iconUrl={portraitUrl}
             iconName={expert.icon_name}
-            size={hasPortrait ? 42 : 22}
+            size={hasPortrait ? 44 : 26}
+            className={hasPortrait ? styles.agentCard2IconFill : undefined}
           />
         </div>
         <div className={styles.agentCard2TitleBlock}>

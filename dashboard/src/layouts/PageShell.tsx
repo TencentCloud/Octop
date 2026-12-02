@@ -10,7 +10,7 @@ import {
 } from "../utils/desktopChrome";
 import styles from "./PageShell.module.less";
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 /** One option for URL-synced path tabs (Workbench / Personalization). */
 export interface PathTabOption {
@@ -173,19 +173,7 @@ function PageShell({
           >
             {title}
           </Title>
-          {subtitle && (
-            <Text
-              type="secondary"
-              style={{
-                fontSize: 13,
-                marginTop: 4,
-                display: "block",
-                color: "rgba(0, 0, 0, 0.9)",
-              }}
-            >
-              {subtitle}
-            </Text>
-          )}
+          {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         {titleActions && (
           <div style={{ flexShrink: 0, paddingTop: 2 }}>{titleActions}</div>

@@ -25,23 +25,18 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
+  catalogIconChrome,
+  CATALOG_ICON_GLYPH,
+  CATALOG_ICON_PHOTO,
+  octopCardStyles,
 } from "../../../components/OctopCard";
 import { request } from "../../../api/request";
 import type { OctopAgent } from "../../../context/AgentContext";
 import MbtiPersonaTag from "../../../components/MbtiPersonaTag";
 import { formatAgentError } from "../../../utils/agentError";
-import { iconForName } from "../../Experts/components/iconForName";
+import { agentStateStyle } from "../../../utils/agentStateStyle";
+import { ExpertIcon } from "../../Experts/components/iconForName";
 import styles from "./agents.module.less";
-
-const STATE_META: Record<string, { color: string; bg: string }> = {
-  running: { color: "#088f50", bg: "#e7f8f0" },
-  stopped: { color: "rgba(0,0,0,0.6)", bg: "rgba(0,0,0,0.04)" },
-  created: { color: "rgba(0,0,0,0.6)", bg: "rgba(0,0,0,0.04)" },
-  failed: { color: "#d93026", bg: "#fdecec" },
-  error: { color: "#d93026", bg: "#fdecec" },
-  starting: { color: "#1a73e8", bg: "#e8f0fe" },
-  stopping: { color: "#1a73e8", bg: "#e8f0fe" },
-};
 
 const STARTABLE = new Set(["stopped", "created", "error", "failed"]);
 
@@ -59,7 +54,7 @@ export const AdminAgentCard = memo(function AdminAgentCard({
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const accent = agent.color || "#6366f1";
-  const meta = STATE_META[agent.state] ?? STATE_META.stopped;
+  const stateChrome = agentStateStyle(agent.state);
 
   const onAct = useCallback(
     async (action: "start" | "stop" | "reload") => {
@@ -101,8 +96,13 @@ export const AdminAgentCard = memo(function AdminAgentCard({
   return (
     <OctopCard style={{ "--agent-accent": accent } as CSSProperties}>
       <OctopCardHeader>
-        <OctopCardIcon style={{ color: accent, background: `${accent}1a` }}>
-          {iconForName(agent.icon_name, 22)}
+        <OctopCardIcon style={catalogIconChrome(accent)}>
+          <ExpertIcon
+            iconUrl={agent.icon_url}
+            iconName={agent.icon_name}
+            size={agent.icon_url ? CATALOG_ICON_PHOTO : CATALOG_ICON_GLYPH}
+            className={agent.icon_url ? octopCardStyles.iconFill : undefined}
+          />
         </OctopCardIcon>
         <OctopCardTitleBlock>
           <OctopCardNameRow>
@@ -118,7 +118,7 @@ export const AdminAgentCard = memo(function AdminAgentCard({
             ) : (
               <OctopCardName title={agent.name}>{agent.name}</OctopCardName>
             )}
-            <OctopCardState style={{ color: meta.color, background: meta.bg }}>
+            <OctopCardState style={stateChrome}>
               {t(`adminAgents.state.${agent.state}`, agent.state)}
             </OctopCardState>
           </OctopCardNameRow>

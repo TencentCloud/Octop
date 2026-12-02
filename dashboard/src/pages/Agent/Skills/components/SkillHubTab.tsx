@@ -462,14 +462,15 @@ export default function SkillHubTab({
                         src={skill.iconUrl}
                         alt=""
                         style={{
-                          width: 42,
-                          height: 42,
-                          borderRadius: 6,
+                          width: "100%",
+                          height: "100%",
+                          borderRadius: "inherit",
                           objectFit: "cover",
+                          display: "block",
                         }}
                       />
                     ) : (
-                      <Zap size={22} fill="currentColor" />
+                      <Zap size={26} fill="currentColor" />
                     )}
                   </OctopCardIcon>
                   <OctopCardTitleBlock>

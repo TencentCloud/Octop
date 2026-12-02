@@ -226,6 +226,10 @@ function ExpertIconImage({
     needsAuthBlobFetch(url) ||
     url.startsWith("blob:") ||
     url.includes("/experts/avatars/");
+  // When a fill class is provided (e.g. list/card portrait slot), stretch
+  // the fade frame to the parent instead of a fixed ``size`` so uploads
+  // match Lucide presets in the 44px catalog chrome.
+  const fillSlot = Boolean(className);
   const imageClass = [
     fadeRef.current ? (shown ? styles.photoShown : styles.photo) : styles.still,
     className,
@@ -235,7 +239,11 @@ function ExpertIconImage({
   return (
     <span
       className={styles.frame}
-      style={{ width: size, height: size }}
+      style={
+        fillSlot
+          ? { width: "100%", height: "100%" }
+          : { width: size, height: size }
+      }
       aria-hidden
     >
       <span className={styles.pending} />

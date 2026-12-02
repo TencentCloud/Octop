@@ -872,8 +872,9 @@
   @media (max-width: 767px) {
     padding-top: 6px;
     padding-inline: 12px;
-    padding-bottom: calc(
-      6px + max(env(safe-area-inset-bottom, 0px), var(--keyboard-offset, 0px))
+    padding-bottom: max(
+      env(safe-area-inset-bottom, 0px),
+      var(--keyboard-offset, 0px)
     );
   }
 }
@@ -895,30 +896,25 @@
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
-  /* 16px radius, 0.5px #000 8% stroke, dual shadow,
-     16px top / 20px side padding. */
   border-radius: 16px;
   padding: 16px 20px;
-  background: #fff;
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow:
-    0 4px 8px 0 rgba(0, 0, 0, 0.03),
-    0 8px 24px -8px rgba(0, 0, 0, 0.05);
+  background: var(--fn-bg-elevated);
+  border: 0.5px solid var(--fn-card-border-subtle);
+  box-shadow: var(--fn-shadow-sm);
 
   @media (max-width: 767px) {
-    padding: 12px 14px;
+    min-height: 0;
+    padding: 10px 12px;
   }
 }
 
 .inputWrapper:hover,
 .inputWrapper:focus-within {
-  /* Hover/focus spec: 0.5px #ccc stroke, rest unchanged. */
-  border-color: #ccc;
+  /* Keep the idle shadow — bumping to md reads as a thick black rim in dark mode. */
+  border-color: var(--fn-border-input);
   border-radius: 16px;
-  background: #fff;
-  box-shadow:
-    0 4px 8px 0 rgba(0, 0, 0, 0.03),
-    0 8px 24px -8px rgba(0, 0, 0, 0.05);
+  background: var(--fn-bg-elevated);
+  box-shadow: var(--fn-shadow-sm);
 }
 
 .textarea {
@@ -954,8 +950,7 @@
 
 .secondaryBtn:hover,
 .newChatBtn:hover {
-  /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
-  background: #f9f9f9;
+  background: var(--fn-bg-hover);
 }
 
 .sendBtn {

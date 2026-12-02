@@ -76,6 +76,8 @@ html[data-theme="light"] {
   /* ---- Brand (black) ---- */
   --fn-color-brand: #000000;
   --fn-color-brand-hover: #262626;
+  /* Text/icon on solid brand fills (pills, switches). */
+  --fn-on-brand: #ffffff;
   --fn-color-brand-soft: #262626;
   --fn-accent: var(--fn-color-brand);
   --fn-primary: var(--fn-color-brand);
@@ -126,6 +128,16 @@ html[data-theme="light"] {
   --fn-color-file-word: #3b82f6;
   --fn-color-file-ppt: #ef4444;
   --fn-color-file-image: #ec4899;
+
+  /* ---- Agent runtime pills (Experts / Admin) ---- */
+  --fn-agent-state-running-fg: #088f50;
+  --fn-agent-state-running-bg: #e7f8f0;
+  --fn-agent-state-transient-fg: #1a73e8;
+  --fn-agent-state-transient-bg: #e8f0fe;
+  --fn-agent-state-failed-fg: #d93026;
+  --fn-agent-state-failed-bg: #fdecec;
+  --fn-agent-state-stopped-fg: rgba(0, 0, 0, 0.6);
+  --fn-agent-state-stopped-bg: rgba(0, 0, 0, 0.04);
 
   /* ---- Tags ---- */
   --fn-tag-local-bg: #eff6ff;
@@ -276,6 +288,7 @@ html[data-theme="dark"] {
   /* ---- Brand (white on dark) ---- */
   --fn-color-brand: #ffffff;
   --fn-color-brand-hover: #e5e5e5;
+  --fn-on-brand: #0a0a0a;
   --fn-color-brand-soft: #e5e5e5;
   --fn-accent: var(--fn-color-brand);
   --fn-primary: var(--fn-color-brand);
@@ -327,6 +340,16 @@ html[data-theme="dark"] {
   --fn-color-file-ppt: #f87171;
   --fn-color-file-image: #f472b6;
 
+  /* ---- Agent runtime pills (Experts / Admin) ---- */
+  --fn-agent-state-running-fg: #34d399;
+  --fn-agent-state-running-bg: rgba(52, 211, 153, 0.16);
+  --fn-agent-state-transient-fg: #60a5fa;
+  --fn-agent-state-transient-bg: rgba(96, 165, 250, 0.16);
+  --fn-agent-state-failed-fg: #f87171;
+  --fn-agent-state-failed-bg: rgba(248, 113, 113, 0.16);
+  --fn-agent-state-stopped-fg: rgba(255, 255, 255, 0.65);
+  --fn-agent-state-stopped-bg: rgba(255, 255, 255, 0.08);
+
   /* ---- Tags ---- */
   --fn-tag-local-bg: rgba(59, 130, 246, 0.1);
   --fn-tag-local-text: #60a5fa;
@@ -360,9 +383,10 @@ html[data-theme="dark"] {
   /* ---- Sidebar ---- */
   --fn-sidebar-width: 240px;
   --fn-sidebar-bg: #141414;
-  --fn-btn-solid-bg: #ffffff;
-  --fn-btn-solid-bg-hover: rgba(255, 255, 255, 0.85);
-  --fn-btn-solid-text: #000000;
+  /* Soft off-white — pure #fff primary blocks glare on dark surfaces. */
+  --fn-btn-solid-bg: #e8e8ed;
+  --fn-btn-solid-bg-hover: #f3f3f7;
+  --fn-btn-solid-text: #0a0a0a;
   --fn-btn-outline-bg: transparent;
   --fn-btn-outline-bg-hover: rgba(255, 255, 255, 0.06);
   --fn-btn-outline-text: rgba(255, 255, 255, 0.7);
@@ -450,6 +474,7 @@ html[data-palette="tech"][data-theme="dark"] {
   --fn-logo-color: #7b9bfc;
   --fn-border-focus: #7b9bfc;
   --fn-color-brand: #3a5fe0;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #2e4fd4;
   --fn-color-brand-soft: #2e4fd4;
   --fn-color-brand-bg: rgba(75, 116, 250, 0.14);
@@ -521,6 +546,7 @@ html[data-palette="indigo"][data-theme="dark"] {
   --fn-logo-color: #818cf8;
   --fn-border-focus: #818cf8;
   --fn-color-brand: #4f46e5;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #4338ca;
   --fn-color-brand-soft: #4338ca;
   --fn-color-brand-bg: rgba(99, 102, 241, 0.14);
@@ -592,6 +618,7 @@ html[data-palette="teal"][data-theme="dark"] {
   --fn-logo-color: #2dd4bf;
   --fn-border-focus: #2dd4bf;
   --fn-color-brand: #0f766e;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #115e59;
   --fn-color-brand-soft: #115e59;
   --fn-color-brand-bg: rgba(13, 148, 136, 0.14);
@@ -663,6 +690,7 @@ html[data-palette="violet"][data-theme="dark"] {
   --fn-logo-color: #a78bfa;
   --fn-border-focus: #a78bfa;
   --fn-color-brand: #7c3aed;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #6d28d9;
   --fn-color-brand-soft: #6d28d9;
   --fn-color-brand-bg: rgba(124, 58, 237, 0.14);
@@ -734,6 +762,7 @@ html[data-palette="emerald"][data-theme="dark"] {
   --fn-logo-color: #34d399;
   --fn-border-focus: #34d399;
   --fn-color-brand: #047857;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #065f46;
   --fn-color-brand-soft: #065f46;
   --fn-color-brand-bg: rgba(16, 185, 129, 0.14);
@@ -805,6 +834,7 @@ html[data-palette="crimson"][data-theme="dark"] {
   --fn-logo-color: #f48a9b;
   --fn-border-focus: #f48a9b;
   --fn-color-brand: #e85d75;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #d14a62;
   --fn-color-brand-soft: #c9435c;
   --fn-color-brand-bg: rgba(232, 93, 117, 0.14);
@@ -876,6 +906,7 @@ html[data-palette="slate"][data-theme="dark"] {
   --fn-logo-color: #94a3b8;
   --fn-border-focus: #94a3b8;
   --fn-color-brand: #475569;
+  --fn-on-brand: #ffffff;
   --fn-color-brand-hover: #334155;
   --fn-color-brand-soft: #334155;
   --fn-color-brand-bg: rgba(148, 163, 184, 0.14);
@@ -918,7 +949,14 @@ html[data-theme="dark"] body {
 }
 
 /* ---- Smooth selection ---- */
+/* Soft brand wash — solid `--fn-color-brand` (black default) reads as a
+   heavy black block. Keep text color so contrast stays natural. */
 ::selection {
-  background: var(--fn-color-brand);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--fn-color-brand) 18%, transparent);
+  color: inherit;
+}
+
+::-moz-selection {
+  background: color-mix(in srgb, var(--fn-color-brand) 18%, transparent);
+  color: inherit;
 }

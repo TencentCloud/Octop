@@ -6,8 +6,8 @@ import pytest
 
 from tests.support.auth import create_user, resolve_user_id
 
-_LEAD = "/experts/avatars/team-lead.svg"
-_CIRCLE = "/experts/avatars/team-circle.svg"
+_LEAD = "/experts/avatars/team-1.svg"
+_CIRCLE = "/experts/avatars/team-2.svg"
 
 
 @pytest.fixture

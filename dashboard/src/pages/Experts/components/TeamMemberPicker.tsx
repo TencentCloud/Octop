@@ -113,7 +113,10 @@ export default function TeamMemberPicker({
     for (const item of experts) map.set(item.agent_id, item);
     return map;
   }, [experts]);
-  const renderMember = (option: { value?: string | number; label?: ReactNode }) => {
+  const renderMember = (option: {
+    value?: string | number;
+    label?: ReactNode;
+  }) => {
     const expert = byId.get(String(option.value));
     return expert ? <MemberOptionLabel expert={expert} /> : option.label;
   };

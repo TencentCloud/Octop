@@ -86,6 +86,12 @@ export const ANTD_BRAND_TOKENS: Record<
       colorPrimaryHover: "#262626",
       colorPrimaryActive: "#000000",
       colorLink: "#000000",
+      /* Without these, Ant Design derives #404040 / #262626 for selected
+         surfaces (Select / Table / Menu / DatePicker range) — too abrupt. */
+      colorPrimaryBg: "rgba(0, 0, 0, 0.06)",
+      colorPrimaryBgHover: "rgba(0, 0, 0, 0.1)",
+      colorPrimaryBorder: "rgba(0, 0, 0, 0.15)",
+      colorPrimaryBorderHover: "rgba(0, 0, 0, 0.25)",
     },
     dark: {
       colorPrimary: "#FFFFFF",
@@ -361,19 +367,25 @@ export function customBrandTokens(hex: string): {
   const { solid, onDark } = deriveCustomBrandColors(hex);
   const solidHover = mixHex(solid, "#000000", 0.1);
   const solidActive = mixHex(solid, "#000000", 0.2);
+  const solidRgb = hexToRgb(solid).join(", ");
   return {
     light: {
       colorPrimary: solid,
       colorPrimaryHover: solidHover,
       colorPrimaryActive: solidActive,
       colorLink: solid,
+      /* Soft fills so near-black customs don't derive #404040 selected rows. */
+      colorPrimaryBg: `rgba(${solidRgb}, 0.06)`,
+      colorPrimaryBgHover: `rgba(${solidRgb}, 0.1)`,
+      colorPrimaryBorder: `rgba(${solidRgb}, 0.15)`,
+      colorPrimaryBorderHover: `rgba(${solidRgb}, 0.25)`,
     },
     dark: {
       colorPrimary: solid,
-      colorPrimaryBg: `rgba(${hexToRgb(solid).join(", ")}, 0.12)`,
-      colorPrimaryBgHover: `rgba(${hexToRgb(solid).join(", ")}, 0.16)`,
-      colorPrimaryBorder: `rgba(${hexToRgb(solid).join(", ")}, 0.25)`,
-      colorPrimaryBorderHover: `rgba(${hexToRgb(solid).join(", ")}, 0.35)`,
+      colorPrimaryBg: `rgba(${solidRgb}, 0.12)`,
+      colorPrimaryBgHover: `rgba(${solidRgb}, 0.16)`,
+      colorPrimaryBorder: `rgba(${solidRgb}, 0.25)`,
+      colorPrimaryBorderHover: `rgba(${solidRgb}, 0.35)`,
       colorPrimaryHover: mixHex(onDark, "#FFFFFF", 0.12),
       colorPrimaryActive: solid,
       colorPrimaryText: onDark,
@@ -417,6 +429,7 @@ export function customPaletteCssVars(hex: string, isDark: boolean): string {
 --fn-color-brand: ${solid};
 --fn-color-brand-hover: ${mixHex(solid, "#000000", 0.1)};
 --fn-color-brand-soft: ${mixHex(solid, "#000000", 0.1)};
+--fn-on-brand: #ffffff;
 --fn-color-brand-bg: rgba(${rgb}, 0.14);
 --fn-color-brand-light: rgba(${rgb}, 0.18);
 --fn-color-brand-shadow: rgba(${rgb}, 0.28);
@@ -447,6 +460,7 @@ export function customPaletteCssVars(hex: string, isDark: boolean): string {
 --fn-color-brand: ${solid};
 --fn-color-brand-hover: ${mixHex(solid, "#000000", 0.1)};
 --fn-color-brand-soft: ${mixHex(solid, "#000000", 0.1)};
+--fn-on-brand: #ffffff;
 --fn-color-brand-bg: rgba(${rgb}, 0.06);
 --fn-color-brand-light: ${mixHex(solid, "#FFFFFF", 0.88)};
 --fn-color-brand-shadow: rgba(${rgb}, 0.15);

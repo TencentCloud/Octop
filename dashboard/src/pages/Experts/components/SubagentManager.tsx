@@ -407,7 +407,9 @@ export default function SubagentManager({
             >
               <OctopCardHeader>
                 <OctopCardIcon style={subagentAccentIconStyle(accent)}>
-                  {item.emoji ?? "🤖"}
+                  <span style={{ fontSize: 26, lineHeight: 1 }}>
+                    {item.emoji ?? "🤖"}
+                  </span>
                 </OctopCardIcon>
                 <OctopCardTitleBlock>
                   <OctopCardNameRow>
@@ -508,7 +510,9 @@ export default function SubagentManager({
             >
               <OctopCardHeader>
                 <OctopCardIcon style={subagentAccentIconStyle(accent)}>
-                  {subagent.emoji ?? "🤖"}
+                  <span style={{ fontSize: 26, lineHeight: 1 }}>
+                    {subagent.emoji ?? "🤖"}
+                  </span>
                 </OctopCardIcon>
                 <OctopCardTitleBlock>
                   <OctopCardNameRow>

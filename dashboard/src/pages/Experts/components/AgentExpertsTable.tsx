@@ -328,13 +328,14 @@ export default function AgentExpertsTable({
                 className={styles.tableIcon}
                 style={{
                   color: row.color || "#6366f1",
-                  background: `${row.color || "#6366f1"}1a`,
+                  background: "transparent",
                 }}
               >
                 <ExpertIcon
                   iconUrl={row.icon_url}
                   iconName={row.icon_name}
                   size={row.icon_url ? 28 : 16}
+                  className={row.icon_url ? styles.tableIconFill : undefined}
                 />
               </span>
             </ManagedAvatarMark>
@@ -345,7 +346,7 @@ export default function AgentExpertsTable({
             owned={!isSharedExpertViewer(row)}
             ownerName={row.owner_username}
           />
-          <RemoteExpertHint agent={row} />
+          <RemoteExpertHint agent={row} compact />
         </div>
       ),
     },

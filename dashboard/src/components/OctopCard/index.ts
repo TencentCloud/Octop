@@ -23,3 +23,9 @@ export {
   OctopCardId,
   octopCardStyles,
 } from "./OctopCard";
+export {
+  CATALOG_ICON_GLYPH,
+  CATALOG_ICON_PHOTO,
+  catalogIconChrome,
+  catalogIconSize,
+} from "./catalogIcon";

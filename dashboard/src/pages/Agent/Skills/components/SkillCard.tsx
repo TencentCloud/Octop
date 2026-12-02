@@ -52,7 +52,7 @@ interface SkillCardProps {
 }
 
 const DEFAULT_COLOR = "#8B5CF6";
-const FILE_ICON_SIZE = 16;
+const FILE_ICON_SIZE = 26;
 
 const getFileIcon = (filePath: string) => {
   const extension = filePath.split(".").pop()?.toLowerCase() || "";
@@ -176,13 +176,13 @@ const CustomizedSkillIcon = () => (
 
 const renderSkillIcon = (skill: SkillSpec) => {
   if (skill.emoji) {
-    return <span style={{ fontSize: 22, lineHeight: 1 }}>{skill.emoji}</span>;
+    return <span style={{ fontSize: 26, lineHeight: 1 }}>{skill.emoji}</span>;
   }
   if (skill.kind === "workspace") {
     return (
       <>
         <CustomizedSkillIcon />
-        <Sparkles size={22} style={{ stroke: "url(#customSkillGradient)" }} />
+        <Sparkles size={26} style={{ stroke: "url(#customSkillGradient)" }} />
       </>
     );
   }
@@ -209,10 +209,9 @@ export function SkillCard({
     .filter(Boolean)
     .join(" ");
   const tileVisual = isBuiltin
-    ? resolveBuiltinSkillIcon(skill.slug, skill.emoji, 42, tileLabel)
-    : resolveFigurativeSkillIcon(skill.slug, skill.emoji, tileLabel, 42);
+    ? resolveBuiltinSkillIcon(skill.slug, skill.emoji, 44, tileLabel)
+    : resolveFigurativeSkillIcon(skill.slug, skill.emoji, tileLabel, 44);
   const iconColor = tileVisual?.color ?? DEFAULT_COLOR;
-  const iconBg = `${iconColor}18`;
   const displayDesc = skill.description;
   const hubIcon = skill.iconUrl;
 
@@ -245,8 +244,7 @@ export function SkillCard({
         <OctopCardIcon
           style={{
             color: iconColor,
-            backgroundColor:
-              hubIcon || tileVisual?.image ? "transparent" : iconBg,
+            backgroundColor: "transparent",
           }}
         >
           {hubIcon ? (
@@ -254,10 +252,11 @@ export function SkillCard({
               src={hubIcon}
               alt=""
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 6,
+                width: "100%",
+                height: "100%",
+                borderRadius: "inherit",
                 objectFit: "cover",
+                display: "block",
               }}
             />
           ) : tileVisual ? (

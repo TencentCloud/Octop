@@ -1083,6 +1083,8 @@
     "member_file_mounts": "以下目录只读，仍是你自己的技能和子代理目录。请按这些路径原样读取：\n{paths}"
   },
   "bridge": {
+    "inbound_display_name": "{name} 的 Octop",
+    "inbound_default_notes": "由对端发起。本侧只能改显示名、图标和描述。对话记录在专家所在侧。",
     "local_directory_relative": "本地目录必须是这台 Octop 上的绝对路径。",
     "local_directory_missing": "本地目录不存在，或不是一个文件夹。",
     "local_file_target": "本次文件读写使用用户指定的本地目录 {directory}。这个目录在发起对话的那台 Octop 上，不在你自己的工作区里。前面如果写了别的工作目录，本轮以这个目录为准。ls、read_file、write_file、edit_file、glob、grep、delete 和 send_file_to_user 都作用在这个目录，相对路径从这里解析。技能、记忆和连接器仍是你自己的。",

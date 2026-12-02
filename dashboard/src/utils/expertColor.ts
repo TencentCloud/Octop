@@ -112,13 +112,13 @@ export function resolveSubagentAccent(
   return DEFAULT_SUBAGENT_ACCENT;
 }
 
-/** Icon chip background that works for both hex and named CSS colors. */
+/** Icon chrome for subagent cards — color only, no tinted chip. */
 export function subagentAccentIconStyle(accent: string): {
   color: string;
   background: string;
 } {
   return {
     color: accent,
-    background: `color-mix(in srgb, ${accent} 10%, transparent)`,
+    background: "transparent",
   };
 }

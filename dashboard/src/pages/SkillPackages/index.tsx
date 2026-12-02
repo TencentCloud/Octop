@@ -770,8 +770,10 @@ export default function SkillPackagesPage() {
                             <PackageIcon
                               iconUrl={item.icon_url}
                               iconName={item.icon_name}
-                              size={24}
-                              imageClassName={styles.listIconImage}
+                              size={item.icon_url ? 28 : 22}
+                              imageClassName={
+                                item.icon_url ? styles.listIconImage : undefined
+                              }
                             />
                           </span>
                         </SharedAvatarMark>

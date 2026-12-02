@@ -123,7 +123,7 @@ const DockAddTabButton: React.FC<{
     if (addTab.onOpenFiles) {
       next.push({
         key: "files",
-        label: t("chat.dockFileList", "文件变更"),
+        label: t("chat.dockFileList", "制品"),
         icon: <FilePen size={14} />,
         extra: check("files"),
       });
@@ -412,8 +412,8 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           const label =
             tab.kind === "files" ? (
               <>
-                <FolderOpen size={16} strokeWidth={2} aria-hidden />
-                <span>{t("chat.dockFileList", "文件变更")}</span>
+                <FilePen size={16} strokeWidth={2} aria-hidden />
+                <span>{t("chat.dockFileList", "制品")}</span>
               </>
             ) : tab.kind === "workspace" ? (
               <>

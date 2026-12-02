@@ -265,10 +265,10 @@ export function PluginMarketPanel() {
             return (
               <OctopCard key={row.id}>
                 <OctopCardHeader>
-                  <OctopCardIcon>
+                  <OctopCardIcon style={{ background: "transparent" }}>
                     <PluginIconView
                       icon={row.icon}
-                      size={42}
+                      size={44}
                       crossOrigin="anonymous"
                       fadeIn
                     />

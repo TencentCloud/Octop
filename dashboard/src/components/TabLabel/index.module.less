@@ -32,6 +32,15 @@
 /** Experts-like density when TabBar is used inside PageShell.Tabbed. */
 .tabBarPlainAnt {
   margin-bottom: 0;
+
+  /* Ant Design Tabs defaults to 16px under the nav — that stacks with
+     tabbedBody padding and leaves card toolbars floating too far. Keep a
+     modest gap so form TabPanelHeader titles (Security / Advanced) do not
+     sit flush under the ink bar. */
+  :global(.octop-tabs-nav),
+  :global(.ant-tabs-nav) {
+    margin-bottom: 8px !important;
+  }
 }
 
 /**

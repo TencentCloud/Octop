@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Empty, Spin } from "antd";
-import { Download } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Empty, Spin, Tooltip } from "antd";
+import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -27,7 +27,9 @@ import {
 } from "../../components/OctopCard";
 import { pickLocale } from "../../utils/localizedText";
 import { showApiError } from "../../utils/showApiToast";
+import skillStyles from "../Agent/Skills/index.module.less";
 import { PackageIcon } from "./PackageIcon";
+import styles from "./index.module.less";
 
 interface SkillPackageMarketPanelProps {
   onCreated: (pkg: SkillPackageDetail) => void;
@@ -38,15 +40,35 @@ export function SkillPackageMarketPanel({
 }: SkillPackageMarketPanelProps) {
   const { t, i18n } = useTranslation();
   const [items, setItems] = useState<MarketExpert[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [importingSlug, setImportingSlug] = useState<string | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
   const lang = i18n.language.startsWith("zh") ? "zh" : "en";
 
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (silent) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const response = await expertMarketApi.list("");
+      setItems(response.items);
+    } catch (error) {
+      showApiError(
+        error,
+        tRef.current("skillPackages.loadFailed"),
+        tRef.current,
+      );
+    } finally {
+      if (silent) setRefreshing(false);
+      else setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    const load = async () => {
+    void (async () => {
       setLoading(true);
       try {
         const response = await expertMarketApi.list("");
@@ -62,8 +84,7 @@ export function SkillPackageMarketPanel({
       } finally {
         if (active) setLoading(false);
       }
-    };
-    void load();
+    })();
     return () => {
       active = false;
     };
@@ -90,79 +111,91 @@ export function SkillPackageMarketPanel({
     );
   }
 
-  if (items.length === 0) {
-    return <Empty description={t("skillPackages.marketEmpty")} />;
-  }
-
   return (
     <div>
-      <p
-        style={{
-          margin: "0 0 8px",
-          fontSize: 13,
-          color: "var(--fn-text-secondary)",
-        }}
-      >
-        {t("skillPackages.fromSkillHubHint")}
-      </p>
-      <OctopCardGrid>
-        {items.map((expert) => {
-          const name = pickLocale(expert.label, lang) || expert.slug;
-          const description = pickLocale(expert.description, lang);
-          const skillCount =
-            expert.skill_count ?? expert.skill_slugs?.length ?? 0;
-          return (
-            <OctopCard key={expert.slug}>
-              <OctopCardHeader>
-                <OctopCardIcon
-                  style={{
-                    color: "#8B5CF6",
-                    backgroundColor: expert.icon_url
-                      ? "transparent"
-                      : "#8B5CF618",
-                  }}
-                >
-                  <PackageIcon
-                    iconUrl={expert.icon_url ?? undefined}
-                    iconName={expert.icon_name ?? undefined}
-                    size={expert.icon_url ? 42 : 22}
-                  />
-                </OctopCardIcon>
-                <OctopCardTitleBlock>
-                  <OctopCardNameRow>
-                    <OctopCardName>{name}</OctopCardName>
-                    <OctopCardFlag>
-                      {t("skillPackages.skillCount", { count: skillCount })}
-                    </OctopCardFlag>
-                  </OctopCardNameRow>
-                  <OctopCardId
-                    value={expert.slug}
-                    label={t("skills.idLabel")}
-                    copyTitle={t("skills.copyId")}
-                  />
-                </OctopCardTitleBlock>
-              </OctopCardHeader>
-              <OctopCardDesc title={description || undefined}>
-                {description || t("skillPackages.noDescription")}
-              </OctopCardDesc>
-              <OctopCardFooter>
-                <OctopCardFooterStart />
-                <OctopCardFooterRight>
-                  <OctopCardOutlineBtn
-                    disabled={Boolean(importingSlug)}
-                    onClick={() => void importSkillset(expert)}
+      <div className={skillStyles.gridToolbar}>
+        <span className={skillStyles.gridCount}>
+          {t("skillPackages.marketTotal", { count: items.length })}
+        </span>
+        <div className={skillStyles.gridToolbarRight}>
+          <Tooltip title={t("common.refresh")}>
+            <button
+              type="button"
+              className={skillStyles.toolbarIconBtn}
+              disabled={refreshing}
+              onClick={() => void load({ silent: true })}
+            >
+              <RefreshCw
+                size={14}
+                className={refreshing ? skillStyles.spinning : undefined}
+              />
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+      {items.length === 0 ? (
+        <Empty description={t("skillPackages.marketEmpty")} />
+      ) : (
+        <OctopCardGrid>
+          {items.map((expert) => {
+            const name = pickLocale(expert.label, lang) || expert.slug;
+            const description = pickLocale(expert.description, lang);
+            const skillCount =
+              expert.skill_count ?? expert.skill_slugs?.length ?? 0;
+            return (
+              <OctopCard key={expert.slug}>
+                <OctopCardHeader>
+                  <OctopCardIcon
+                    style={{
+                      color: "var(--fn-color-brand)",
+                      backgroundColor: "transparent",
+                    }}
                   >
-                    <Download size={13} />
-                    {importingSlug === expert.slug
-                      ? t("common.loading")
-                      : t("skillPackages.addAsPackage")}
-                  </OctopCardOutlineBtn>
-                </OctopCardFooterRight>
-              </OctopCardFooter>
-            </OctopCard>
-          );
-        })}
-      </OctopCardGrid>
+                    <PackageIcon
+                      iconUrl={expert.icon_url ?? undefined}
+                      iconName={expert.icon_name ?? undefined}
+                      size={expert.icon_url ? 44 : 26}
+                      imageClassName={
+                        expert.icon_url ? styles.cardIconImage : undefined
+                      }
+                    />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{name}</OctopCardName>
+                      <OctopCardFlag>
+                        {t("skillPackages.skillCount", { count: skillCount })}
+                      </OctopCardFlag>
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={expert.slug}
+                      label={t("skills.idLabel")}
+                      copyTitle={t("skills.copyId")}
+                    />
+                  </OctopCardTitleBlock>
+                </OctopCardHeader>
+                <OctopCardDesc title={description || undefined}>
+                  {description || t("skillPackages.noDescription")}
+                </OctopCardDesc>
+                <OctopCardFooter>
+                  <OctopCardFooterStart />
+                  <OctopCardFooterRight>
+                    <OctopCardOutlineBtn
+                      disabled={Boolean(importingSlug)}
+                      onClick={() => void importSkillset(expert)}
+                    >
+                      <Download size={13} />
+                      {importingSlug === expert.slug
+                        ? t("common.loading")
+                        : t("skillPackages.addAsPackage")}
+                    </OctopCardOutlineBtn>
+                  </OctopCardFooterRight>
+                </OctopCardFooter>
+              </OctopCard>
+            );
+          })}
+        </OctopCardGrid>
+      )}
     </div>
   );
 }

@@ -28,17 +28,12 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
       <div
         className={cx(styles.agentCard2Header, styles.agentCard2HeaderCentered)}
       >
-        <div
-          className={styles.agentCard2Icon}
-          style={{
-            color: accent,
-            background: `${accent}1a`,
-          }}
-        >
+        <div className={styles.agentCard2Icon} style={{ color: accent }}>
           <ExpertIcon
             iconUrl={expert.icon_url}
             iconName={expert.icon_name}
-            size={expert.icon_url ? 42 : 22}
+            size={expert.icon_url ? 44 : 26}
+            className={expert.icon_url ? styles.agentCard2IconFill : undefined}
           />
         </div>
         <div className={styles.agentCard2TitleBlock}>

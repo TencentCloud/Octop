@@ -41,6 +41,7 @@ import {
   shortAgentError,
 } from "../../../utils/agentError";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { agentStateStyle } from "../../../utils/agentStateStyle";
 import { TEAM_ICON_NAME, teamPortraitUrl } from "../../../utils/teamAgent";
 import {
   incomingShareProps,
@@ -53,23 +54,16 @@ import {
 } from "../../../utils/remoteExpert";
 import styles from "../index.module.less";
 
-const STATE_META: Record<
-  string,
-  { color: string; bg: string; spin?: boolean }
-> = {
-  running: { color: "#52c41a", bg: "rgba(82,196,26,0.12)" },
-  stopped: { color: "#8c8c8c", bg: "rgba(140,140,140,0.10)" },
-  created: { color: "#8c8c8c", bg: "rgba(140,140,140,0.10)" },
-  failed: { color: "#ff4d4f", bg: "rgba(255,77,79,0.10)" },
-  starting: { color: "#1677ff", bg: "rgba(22,119,255,0.10)", spin: true },
-  stopping: { color: "#1677ff", bg: "rgba(22,119,255,0.10)", spin: true },
-};
+const TRANSIENT = new Set(["starting", "stopping"]);
 
 function getStateMeta(state: string) {
-  return STATE_META[state] ?? STATE_META.stopped;
+  const chrome = agentStateStyle(state);
+  return {
+    color: String(chrome.color),
+    bg: String(chrome.background),
+    spin: TRANSIENT.has(state),
+  };
 }
-
-const TRANSIENT = new Set(["starting", "stopping"]);
 const MAX_VISIBLE_MEMBERS = 6;
 
 export interface TeamCardProps {
@@ -307,7 +301,10 @@ export const TeamCard = memo(function TeamCard({
               <ExpertIcon
                 iconUrl={teamPortraitUrl(agent.icon_url)}
                 iconName={TEAM_ICON_NAME}
-                size={agent.icon_url ? 42 : 22}
+                size={agent.icon_url ? 44 : 26}
+                className={
+                  agent.icon_url ? styles.agentCard2IconFill : undefined
+                }
               />
             </div>
           </SharedAvatarMark>
@@ -319,7 +316,7 @@ export const TeamCard = memo(function TeamCard({
                 <Users size={10} strokeWidth={2.4} aria-hidden />
                 {t("chat.teamBadge")}
               </span>
-              <RemoteExpertHint agent={agent} />
+              <RemoteExpertHint agent={agent} compact />
               <Tooltip title={formatAgentState(localState, t)}>
                 <span
                   className={

@@ -14,13 +14,14 @@ function storageBrandIcon(kind: string): ReactNode {
     <img
       src={src}
       alt=""
-      width={36}
-      height={36}
+      width={44}
+      height={44}
       draggable={false}
       style={{
-        width: 36,
-        height: 36,
-        borderRadius: 8,
+        width: "100%",
+        height: "100%",
+        display: "block",
+        borderRadius: "inherit",
         objectFit:
           kind === "opensandbox" || kind === "cubesandbox"
             ? "contain"
@@ -30,26 +31,9 @@ function storageBrandIcon(kind: string): ReactNode {
   );
 }
 
-/** Lucide glyph on a brand tile (ISC; no hand-drawn asset). */
-function storageLucideIcon(Icon: LucideIcon, background: string): ReactNode {
-  return (
-    <span
-      aria-hidden
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: 36,
-        height: 36,
-        borderRadius: 8,
-        background,
-        color: "#fff",
-        flexShrink: 0,
-      }}
-    >
-      <Icon size={20} strokeWidth={2} />
-    </span>
-  );
+/** Lucide glyph for catalog icon slot (ISC; no hand-drawn asset). */
+function storageLucideIcon(Icon: LucideIcon, color: string): ReactNode {
+  return <Icon size={26} strokeWidth={2} color={color} aria-hidden />;
 }
 
 export interface StorageBackendRow {
