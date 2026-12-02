@@ -1,11 +1,12 @@
 /**
  * SearchConfig.test.tsx — search provider settings page.
  *
- * Covers the search-source hint introduced for #109 and Kimi region selection:
+ * Covers the search-source hint introduced for #109 and data-driven settingsFields:
  *   - no provider configured → built-in search hint is shown
  *   - a provider configured → it is shown as the current search source
- *   - Kimi drawer reads/writes region via SettingsRepo (/search/kimi/settings)
- *     while keeping MOONSHOT_API_KEY in env
+ *   - providers with storage="settings" fields (e.g. Kimi region) read/write/delete
+ *     via /search/{id}/settings while keeping storage="env" secrets in env
+ *   - secret-only providers (e.g. Tavily) use only env + testSearch without settings API calls
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -80,8 +81,10 @@ describe("<SearchConfigPage />", () => {
     expect(screen.getByText("DeepSeek Search")).toBeInTheDocument();
   });
 
-  it("defaults Kimi region to China and probes/saves International via search settings API", async () => {
-    api.listEnvs.mockResolvedValue([] as never);
+  it("renders Kimi fields from settingsFields, updates docs link, and probes/saves via settings API", async () => {
+    api.listEnvs.mockResolvedValue([
+      { key: "MOONSHOT_SEARCH_REGION", value: "cn" },
+    ] as never);
     api.batchSaveEnvs.mockResolvedValue([] as never);
     searchApi.saveSearchSettings.mockResolvedValue({ region: "intl" });
     searchApi.testSearch.mockResolvedValue({
@@ -109,9 +112,17 @@ describe("<SearchConfigPage />", () => {
     );
     expect(cnRadio).toBeChecked();
     expect(intlRadio).not.toBeChecked();
+    expect(
+      screen.getByRole("link", { name: "setupWizard.search.getApiKey" }),
+    ).toHaveAttribute("href", "https://platform.moonshot.cn/");
 
     fireEvent.click(intlRadio);
     expect(intlRadio).toBeChecked();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("link", { name: "setupWizard.search.getApiKey" }),
+      ).toHaveAttribute("href", "https://platform.moonshot.ai/"),
+    );
 
     const keyInput = screen.getByLabelText("MOONSHOT_API_KEY");
     fireEvent.change(keyInput, { target: { value: "sk-intl-key" } });
@@ -136,9 +147,10 @@ describe("<SearchConfigPage />", () => {
     });
   });
 
-  it("loads persisted region and resets search.kimi on revoke", async () => {
+  it("loads persisted settings and clears both env secrets and settings on revoke", async () => {
     api.listEnvs.mockResolvedValue([
       { key: "MOONSHOT_API_KEY", value: "sk-intl-key" },
+      { key: "MOONSHOT_SEARCH_REGION", value: "intl" },
     ] as never);
     searchApi.getSearchSettings.mockResolvedValue({ region: "intl" });
     api.deleteEnv.mockResolvedValue([] as never);
@@ -169,7 +181,51 @@ describe("<SearchConfigPage />", () => {
 
     await waitFor(() => {
       expect(api.deleteEnv).toHaveBeenCalledWith("MOONSHOT_API_KEY");
+      expect(api.deleteEnv).toHaveBeenCalledWith("MOONSHOT_SEARCH_REGION");
       expect(searchApi.deleteSearchSettings).toHaveBeenCalledWith("kimi");
     });
+  });
+
+  it("keeps secret-only providers on env storage without calling search settings API", async () => {
+    api.listEnvs.mockResolvedValue([] as never);
+    api.batchSaveEnvs.mockResolvedValue([] as never);
+    searchApi.testSearch.mockResolvedValue({
+      success: true,
+      provider_id: "tavily",
+      response_time_ms: 80,
+      result_count: 1,
+    });
+
+    render(
+      <App>
+        <SearchConfigPage />
+      </App>,
+    );
+    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByText("Tavily"));
+
+    const keyInput = await screen.findByLabelText("TAVILY_API_KEY");
+    expect(
+      screen.getByRole("link", { name: "setupWizard.search.getApiKey" }),
+    ).toHaveAttribute("href", "https://app.tavily.com/");
+    fireEvent.change(keyInput, { target: { value: "tvly-secret" } });
+
+    fireEvent.click(screen.getByText("advancedSettings.search.probe"));
+    await waitFor(() =>
+      expect(searchApi.testSearch).toHaveBeenCalledWith(
+        "tavily",
+        { TAVILY_API_KEY: "tvly-secret" },
+        undefined,
+      ),
+    );
+
+    fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => {
+      expect(api.batchSaveEnvs).toHaveBeenCalledWith({
+        TAVILY_API_KEY: "tvly-secret",
+      });
+    });
+    expect(searchApi.saveSearchSettings).not.toHaveBeenCalled();
   });
 });

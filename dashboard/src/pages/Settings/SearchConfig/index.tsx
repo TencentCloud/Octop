@@ -21,30 +21,50 @@ import {
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { envsApi } from "../../../api/modules/env";
-import api, { type KimiSearchRegion } from "../../../api";
+import api, { type SearchProviderSettings } from "../../../api";
 import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
 import { apiErrorMessage } from "../../../utils/apiError";
 import styles from "./index.module.less";
 
 const { Text } = Typography;
 
-const KIMI_REGION_FIELD = "region";
-const KIMI_LEGACY_ENV_KEY = "MOONSHOT_SEARCH_REGION";
-const KIMI_DOCS_URLS: Record<KimiSearchRegion, string> = {
-  cn: "https://platform.moonshot.cn/",
-  intl: "https://platform.moonshot.ai/",
-};
+type FieldStorage = "settings" | "env";
 
-function normalizeKimiRegion(raw?: string): KimiSearchRegion {
-  return raw?.trim().toLowerCase() === "intl" ? "intl" : "cn";
+interface SearchFieldOption {
+  value: string;
+  labelKey: string;
+  docsUrl?: string;
 }
+
+interface SearchRadioField {
+  name: string;
+  type: "radio";
+  storage: FieldStorage;
+  labelKey: string;
+  hintKey?: string;
+  defaultValue: string;
+  options: SearchFieldOption[];
+}
+
+interface SearchSecretField {
+  name: string;
+  type: "secret";
+  storage: FieldStorage;
+  labelKey?: string;
+  hintKey?: string;
+  defaultValue?: string;
+}
+
+type SearchSettingsField = SearchRadioField | SearchSecretField;
 
 interface SearchProvider {
   id: string;
   name: string;
   descriptionKey: string;
   docs_url?: string;
-  required_keys: string[];
+  settingsFields: SearchSettingsField[];
+  /** Legacy env keys to remove on save/revoke when migrating a field out of env. */
+  legacyEnvKeys?: string[];
   configured: boolean;
 }
 
@@ -54,7 +74,9 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "Tavily",
     descriptionKey: "setupWizard.search.providers.tavily.desc",
     docs_url: "https://app.tavily.com/",
-    required_keys: ["TAVILY_API_KEY"],
+    settingsFields: [
+      { name: "TAVILY_API_KEY", type: "secret", storage: "env" },
+    ],
     configured: false,
   },
   {
@@ -62,7 +84,7 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "Brave Search",
     descriptionKey: "setupWizard.search.providers.brave.desc",
     docs_url: "https://api.search.brave.com/",
-    required_keys: ["BRAVE_API_KEY"],
+    settingsFields: [{ name: "BRAVE_API_KEY", type: "secret", storage: "env" }],
     configured: false,
   },
   {
@@ -70,7 +92,9 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "DeepSeek Search",
     descriptionKey: "setupWizard.search.providers.deepseek.desc",
     docs_url: "https://api-docs.deepseek.com/guides/search/",
-    required_keys: ["DEEPSEEK_API_KEY"],
+    settingsFields: [
+      { name: "DEEPSEEK_API_KEY", type: "secret", storage: "env" },
+    ],
     configured: false,
   },
   {
@@ -78,15 +102,49 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "Google Search",
     descriptionKey: "setupWizard.search.providers.google.desc",
     docs_url: "https://programmablesearchengine.google.com/",
-    required_keys: ["GOOGLE_API_KEY", "GOOGLE_CSE_ID"],
+    settingsFields: [
+      { name: "GOOGLE_API_KEY", type: "secret", storage: "env" },
+      {
+        name: "GOOGLE_CSE_ID",
+        type: "secret",
+        storage: "env",
+        hintKey: "setupWizard.search.googleCseIdHint",
+      },
+    ],
     configured: false,
   },
   {
     id: "kimi",
     name: "Kimi (Moonshot)",
     descriptionKey: "setupWizard.search.providers.kimi.desc",
-    docs_url: KIMI_DOCS_URLS.cn,
-    required_keys: ["MOONSHOT_API_KEY"],
+    settingsFields: [
+      {
+        name: "region",
+        type: "radio",
+        storage: "settings",
+        labelKey: "setupWizard.search.kimiRegionLabel",
+        hintKey: "setupWizard.search.kimiRegionHint",
+        defaultValue: "cn",
+        options: [
+          {
+            value: "cn",
+            labelKey: "setupWizard.search.kimiRegionCn",
+            docsUrl: "https://platform.moonshot.cn/",
+          },
+          {
+            value: "intl",
+            labelKey: "setupWizard.search.kimiRegionIntl",
+            docsUrl: "https://platform.moonshot.ai/",
+          },
+        ],
+      },
+      {
+        name: "MOONSHOT_API_KEY",
+        type: "secret",
+        storage: "env",
+      },
+    ],
+    legacyEnvKeys: ["MOONSHOT_SEARCH_REGION"],
     configured: false,
   },
   {
@@ -94,10 +152,37 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "元宝搜索",
     descriptionKey: "setupWizard.search.providers.yuanbao.desc",
     docs_url: "https://cloud.tencent.com/document/product/1806/130615",
-    required_keys: ["TENCENTCLOUD_WSA_APIKEY"],
+    settingsFields: [
+      { name: "TENCENTCLOUD_WSA_APIKEY", type: "secret", storage: "env" },
+    ],
     configured: false,
   },
 ];
+
+function envFieldsOf(provider: SearchProvider): SearchSettingsField[] {
+  return provider.settingsFields.filter((field) => field.storage === "env");
+}
+
+function settingsFieldsOf(provider: SearchProvider): SearchSettingsField[] {
+  return provider.settingsFields.filter(
+    (field) => field.storage === "settings",
+  );
+}
+
+function resolveFieldValue(
+  field: SearchSettingsField,
+  raw: unknown,
+): string | undefined {
+  const str = typeof raw === "string" ? raw.trim() : "";
+  if (field.type === "radio") {
+    const normalized = str.toLowerCase();
+    const matched = field.options.find(
+      (opt) => opt.value.toLowerCase() === normalized,
+    );
+    return matched ? matched.value : field.defaultValue;
+  }
+  return str || field.defaultValue;
+}
 
 function searchProviderLogo(providerId: string): string {
   return getProviderLogo(providerId) ?? customProviderLogo;
@@ -106,7 +191,7 @@ function searchProviderLogo(providerId: string): string {
 interface ConfigureDrawerProps {
   provider: SearchProvider;
   envVars: Record<string, string>;
-  kimiRegion: KimiSearchRegion;
+  savedSettings: SearchProviderSettings;
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -115,7 +200,7 @@ interface ConfigureDrawerProps {
 function ConfigureDrawer({
   provider,
   envVars,
-  kimiRegion,
+  savedSettings,
   open,
   onClose,
   onSaved,
@@ -126,50 +211,86 @@ function ConfigureDrawer({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [revoking, setRevoking] = useState(false);
-  const watchedKimiRegion = Form.useWatch(KIMI_REGION_FIELD, form) as
-    | string
-    | undefined;
+  const watchedValues = (Form.useWatch([], form) ?? {}) as Record<
+    string,
+    unknown
+  >;
 
-  const activeDocsUrl =
-    provider.id === "kimi"
-      ? KIMI_DOCS_URLS[normalizeKimiRegion(watchedKimiRegion ?? kimiRegion)]
-      : provider.docs_url;
+  const envFields = envFieldsOf(provider);
+  const settingsFields = settingsFieldsOf(provider);
+  const firstSecretFieldName = provider.settingsFields.find(
+    (field) => field.type === "secret",
+  )?.name;
+
+  const activeDocsUrl = (() => {
+    for (const field of provider.settingsFields) {
+      if (field.type !== "radio") continue;
+      const currentValue = resolveFieldValue(
+        field,
+        watchedValues[field.name] ?? savedSettings[field.name],
+      );
+      const matched = field.options.find((opt) => opt.value === currentValue);
+      if (matched?.docsUrl) return matched.docsUrl;
+    }
+    return provider.docs_url;
+  })();
 
   useEffect(() => {
     if (!open) return;
     const initialValues: Record<string, string> = {};
-    provider.required_keys.forEach((key) => {
-      if (envVars[key]) initialValues[key] = envVars[key];
+    provider.settingsFields.forEach((field) => {
+      if (field.storage === "env") {
+        if (envVars[field.name]) {
+          initialValues[field.name] = envVars[field.name];
+        }
+      } else {
+        const resolved = resolveFieldValue(field, savedSettings[field.name]);
+        if (resolved !== undefined) {
+          initialValues[field.name] = resolved;
+        }
+      }
     });
-    if (provider.id === "kimi") {
-      initialValues[KIMI_REGION_FIELD] = normalizeKimiRegion(kimiRegion);
-    }
     form.setFieldsValue(initialValues);
-  }, [envVars, kimiRegion, provider.id, provider.required_keys, form, open]);
+  }, [envVars, savedSettings, provider.settingsFields, form, open]);
 
   const collectProviderEnvs = (
     values: Record<string, string>,
   ): Record<string, string> => {
     const nextEnvs = { ...envVars };
-    provider.required_keys.forEach((key) => {
-      if (values[key]) nextEnvs[key] = values[key];
+    envFields.forEach((field) => {
+      if (values[field.name]) nextEnvs[field.name] = values[field.name];
     });
-    if (provider.id === "kimi") {
-      delete nextEnvs[KIMI_LEGACY_ENV_KEY];
-    }
+    provider.legacyEnvKeys?.forEach((key) => {
+      delete nextEnvs[key];
+    });
     return nextEnvs;
+  };
+
+  const collectProviderSettings = (
+    values: Record<string, string>,
+  ): SearchProviderSettings | undefined => {
+    if (settingsFields.length === 0) return undefined;
+    const nextSettings: SearchProviderSettings = {};
+    settingsFields.forEach((field) => {
+      const resolved = resolveFieldValue(field, values[field.name]);
+      if (resolved !== undefined) {
+        nextSettings[field.name] = resolved;
+      }
+    });
+    return nextSettings;
   };
 
   const handleSave = async () => {
     try {
       setSaving(true);
       const values = (await form.validateFields()) as Record<string, string>;
-      const allEnvs = collectProviderEnvs(values);
-      await envsApi.batchSaveEnvs(allEnvs);
-      if (provider.id === "kimi") {
-        await api.saveSearchSettings("kimi", {
-          region: normalizeKimiRegion(values[KIMI_REGION_FIELD]),
-        });
+      if (envFields.length > 0 || (provider.legacyEnvKeys?.length ?? 0) > 0) {
+        const allEnvs = collectProviderEnvs(values);
+        await envsApi.batchSaveEnvs(allEnvs);
+      }
+      const nextSettings = collectProviderSettings(values);
+      if (nextSettings) {
+        await api.saveSearchSettings(provider.id, nextSettings);
       }
       message.success(
         t("setupWizard.search.saveSuccess", { name: provider.name }),
@@ -189,10 +310,7 @@ function ConfigureDrawer({
       setTesting(true);
       const values = (await form.validateFields()) as Record<string, string>;
       const testEnvs = collectProviderEnvs(values);
-      const probeSettings =
-        provider.id === "kimi"
-          ? { region: normalizeKimiRegion(values[KIMI_REGION_FIELD]) }
-          : undefined;
+      const probeSettings = collectProviderSettings(values);
       const result = await api.testSearch(provider.id, testEnvs, probeSettings);
       if (result.success) {
         message.success(
@@ -229,14 +347,16 @@ function ConfigureDrawer({
       onOk: async () => {
         try {
           setRevoking(true);
-          for (const key of provider.required_keys) {
-            await envsApi.deleteEnv(key);
+          for (const field of envFields) {
+            await envsApi.deleteEnv(field.name);
           }
-          if (provider.id === "kimi") {
-            if (KIMI_LEGACY_ENV_KEY in envVars) {
-              await envsApi.deleteEnv(KIMI_LEGACY_ENV_KEY);
+          for (const legacyKey of provider.legacyEnvKeys ?? []) {
+            if (legacyKey in envVars) {
+              await envsApi.deleteEnv(legacyKey);
             }
-            await api.deleteSearchSettings("kimi");
+          }
+          if (settingsFields.length > 0) {
+            await api.deleteSearchSettings(provider.id);
           }
           message.success(
             t("setupWizard.search.revokeSuccess", { name: provider.name }),
@@ -286,66 +406,71 @@ function ConfigureDrawer({
     >
       <div className={styles.drawerHint}>{t(provider.descriptionKey)}</div>
       <Form form={form} layout="vertical" requiredMark={false}>
-        {provider.id === "kimi" ? (
-          <Form.Item
-            name={KIMI_REGION_FIELD}
-            label={t("setupWizard.search.kimiRegionLabel")}
-            initialValue="cn"
-            extra={t("setupWizard.search.kimiRegionHint")}
-          >
-            <Radio.Group>
-              <Radio value="cn">{t("setupWizard.search.kimiRegionCn")}</Radio>
-              <Radio value="intl">
-                {t("setupWizard.search.kimiRegionIntl")}
-              </Radio>
-            </Radio.Group>
-          </Form.Item>
-        ) : null}
-        {provider.required_keys.map((key) => (
-          <Form.Item
-            key={key}
-            name={key}
-            label={key}
-            rules={[
-              {
-                required: true,
-                message: t("setupWizard.search.required", { key }),
-              },
-            ]}
-            extra={
-              key === "GOOGLE_CSE_ID" ? (
-                <span>
-                  {t("setupWizard.search.googleCseIdHint")}
-                  {activeDocsUrl ? (
-                    <>
-                      {" · "}
-                      <a
-                        href={activeDocsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {t("setupWizard.search.getApiKey")}
-                      </a>
-                    </>
-                  ) : null}
-                </span>
-              ) : activeDocsUrl && key === provider.required_keys[0] ? (
-                <a
-                  href={activeDocsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {t("setupWizard.search.getApiKey")}
-                </a>
-              ) : undefined
-            }
-          >
-            <Input.Password
-              placeholder={t("setupWizard.search.required", { key })}
-              autoComplete="off"
-            />
-          </Form.Item>
-        ))}
+        {provider.settingsFields.map((field) => {
+          if (field.type === "radio") {
+            return (
+              <Form.Item
+                key={field.name}
+                name={field.name}
+                label={t(field.labelKey)}
+                initialValue={field.defaultValue}
+                extra={field.hintKey ? t(field.hintKey) : undefined}
+              >
+                <Radio.Group>
+                  {field.options.map((option) => (
+                    <Radio key={option.value} value={option.value}>
+                      {t(option.labelKey)}
+                    </Radio>
+                  ))}
+                </Radio.Group>
+              </Form.Item>
+            );
+          }
+
+          const fieldLabel = field.labelKey ? t(field.labelKey) : field.name;
+          const docsLink = activeDocsUrl ? (
+            <a href={activeDocsUrl} target="_blank" rel="noopener noreferrer">
+              {t("setupWizard.search.getApiKey")}
+            </a>
+          ) : null;
+          const extra = field.hintKey ? (
+            <span>
+              {t(field.hintKey)}
+              {docsLink ? (
+                <>
+                  {" · "}
+                  {docsLink}
+                </>
+              ) : null}
+            </span>
+          ) : field.name === firstSecretFieldName ? (
+            docsLink ?? undefined
+          ) : undefined;
+
+          return (
+            <Form.Item
+              key={field.name}
+              name={field.name}
+              label={fieldLabel}
+              rules={[
+                {
+                  required: true,
+                  message: t("setupWizard.search.required", {
+                    key: fieldLabel,
+                  }),
+                },
+              ]}
+              extra={extra}
+            >
+              <Input.Password
+                placeholder={t("setupWizard.search.required", {
+                  key: fieldLabel,
+                })}
+                autoComplete="off"
+              />
+            </Form.Item>
+          );
+        })}
       </Form>
       {provider.configured ? (
         <Button
@@ -367,30 +492,51 @@ export default function SearchConfigPage() {
     useState<SearchProvider[]>(SEARCH_PROVIDERS);
   const [loading, setLoading] = useState(true);
   const [envVars, setEnvVars] = useState<Record<string, string>>({});
-  const [kimiRegion, setKimiRegion] = useState<KimiSearchRegion>("cn");
+  const [providerSettings, setProviderSettings] = useState<
+    Record<string, SearchProviderSettings>
+  >({});
   const [editing, setEditing] = useState<SearchProvider | null>(null);
 
   const fetchEnvVars = useCallback(async () => {
     try {
       setLoading(true);
-      const [envs, kimiSettings] = await Promise.all([
+      const providersWithSettings = SEARCH_PROVIDERS.filter(
+        (p) => settingsFieldsOf(p).length > 0,
+      );
+      const [envs, ...loadedSettings] = await Promise.all([
         envsApi.listEnvs(),
-        typeof api.getSearchSettings === "function"
-          ? api
-              .getSearchSettings("kimi")
-              .catch(() => ({ region: "cn" as const }))
-          : Promise.resolve({ region: "cn" as const }),
+        ...providersWithSettings.map((p) =>
+          typeof api.getSearchSettings === "function"
+            ? api
+                .getSearchSettings(p.id)
+                .catch(() => ({}) as SearchProviderSettings)
+            : Promise.resolve({} as SearchProviderSettings),
+        ),
       ]);
       const envMap: Record<string, string> = {};
       envs.forEach((env) => {
         envMap[env.key] = env.value;
       });
       setEnvVars(envMap);
-      setKimiRegion(normalizeKimiRegion(kimiSettings?.region));
+
+      const settingsMap: Record<string, SearchProviderSettings> = {};
+      providersWithSettings.forEach((p, idx) => {
+        const rawSettings = loadedSettings[idx] ?? {};
+        const normalized: SearchProviderSettings = {};
+        settingsFieldsOf(p).forEach((field) => {
+          const resolved = resolveFieldValue(field, rawSettings[field.name]);
+          if (resolved !== undefined) {
+            normalized[field.name] = resolved;
+          }
+        });
+        settingsMap[p.id] = normalized;
+      });
+      setProviderSettings(settingsMap);
+
       setProviders(
         SEARCH_PROVIDERS.map((p) => ({
           ...p,
-          configured: p.required_keys.every((key) => !!envMap[key]),
+          configured: envFieldsOf(p).every((field) => !!envMap[field.name]),
         })),
       );
     } catch (err) {
@@ -551,7 +697,7 @@ export default function SearchConfigPage() {
         <ConfigureDrawer
           provider={editing}
           envVars={envVars}
-          kimiRegion={kimiRegion}
+          savedSettings={providerSettings[editing.id] ?? {}}
           open
           onClose={() => setEditing(null)}
           onSaved={() => void fetchEnvVars()}

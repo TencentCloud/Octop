@@ -172,11 +172,7 @@ export interface OllamaDownloadTaskResponse {
 
 /* ---- Search provider settings & connectivity ---- */
 
-export type KimiSearchRegion = "cn" | "intl";
-
-export interface SearchProviderSettings {
-  region: KimiSearchRegion;
-}
+export type SearchProviderSettings = Record<string, string>;
 
 export interface TestSearchResponse {
   success: boolean;
