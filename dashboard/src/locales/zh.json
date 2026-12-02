@@ -373,6 +373,9 @@
   },
   "skillPackages": {
     "title": "技能包",
+    "myTab": "我的技能包",
+    "marketTab": "技能包市场",
+    "marketEmpty": "市场暂无技能包",
     "packageNav": "技能包导航",
     "subtitle": "创建和维护可复用的技能包，添加技能后挂载到专家",
     "createPackage": "创建技能包",
@@ -1405,6 +1408,12 @@
       "yolo": "YOLO",
       "yoloHint": "新会话默认不审批。底层智能体会直接执行，包括改文件和运行命令。对话里仍可改回每次审批。",
       "sessionModeHint": "按当前托管智能体提供的模式。新对话默认用这里的选择，单个对话里还可以改。"
+    },
+    "chips": {
+      "workspace": "工作区",
+      "subagents": "子智能体",
+      "skills": "技能",
+      "startChat": "开始对话"
     }
   },
   "subagents": {
@@ -1434,6 +1443,8 @@
     "updateSuccess": "子智能体已保存",
     "updateFailed": "保存子智能体失败",
     "slugLabel": "标识 (Slug)",
+    "idLabel": "ID",
+    "copyId": "点击复制 ID",
     "slugHint": "对应工作区 agents/ 下的文件名。仅支持小写字母、数字、连字符和下划线。",
     "slugPlaceholder": "例如：research-assistant",
     "slugPattern": "请使用小写字母、数字、连字符或下划线，且以字母或数字开头",
@@ -2613,6 +2624,8 @@
     "presentationDisplayName": "展示名称",
     "presentationSummary": "简短描述",
     "noDescription": "暂无描述",
+    "idLabel": "ID",
+    "copyId": "点击复制 ID",
     "createSkill": "创建技能",
     "viewSkill": "查看技能",
     "editSkill": "编辑技能",
@@ -3078,6 +3091,7 @@
     "botPrefix": "机器人前缀",
     "notSet": "未设置",
     "clickCardToEdit": "点击卡片进行编辑",
+    "clickToEdit": "点击编辑此频道",
     "settings": "设置",
     "channelSettings": "通道设置",
     "openPlatform": "开放平台",
@@ -4821,13 +4835,13 @@
     "themeLight": "浅色",
     "themeDark": "深色",
     "palette": {
-      "rose": "玫瑰",
+      "rose": "黑色",
+      "crimson": "红色",
       "tech": "科技",
       "indigo": "靛蓝",
       "teal": "青绿",
       "violet": "紫罗兰",
       "emerald": "翠绿",
-      "amber": "琥珀",
       "slate": "石墨",
       "custom": "自定义颜色"
     },
@@ -7692,7 +7706,7 @@
       "deleteConfirmHint": "已保存的服务器将立即删除；尚未保存的配置只会从当前编辑中移除。"
     },
     "configuredBadge": "已连接",
-    "clickToConnect": "点击连接",
+    "clickToConnect": "点击连接此连接器",
     "noInstancesHint": "在「服务目录」中选择服务并完成授权",
     "browseCatalog": "浏览服务目录",
     "noInstances": "暂无连接",
@@ -7849,7 +7863,7 @@
     "probeToolsHint": "连接正常，获取以下工具列表（共 {{count}} 个）",
     "probeToolsEmpty": "连接正常，但未发现可用工具",
     "supportedTools": "支持的工具",
-    "clickToManage": "点击管理连接",
+    "clickToManage": "点击管理此连接",
     "test": "测试",
     "testOk": "连接正常",
     "testFailed": "测试失败",
@@ -7933,6 +7947,7 @@
     "intro_custom": "自定义智能体：{{command}}",
     "runnerNeedsConfig": "已启用，待配置命令",
     "clickCardToConfigure": "请先点击卡片配置启动命令",
+    "clickToConfigure": "点击配置此智能体",
     "create": "添加智能体",
     "createTitle": "添加外部智能体",
     "editTitle": "编辑智能体",
@@ -8089,6 +8104,7 @@
     "colRequires": "依赖",
     "colPluginId": "插件 ID",
     "viewDetails": "查看详情",
+    "clickToViewDetails": "点击查看插件详情",
     "detailTitle": "插件详情",
     "detailInfo": "基本信息",
     "detailEnableHint": "启用后插件会在服务端加载，工具默认对专家可用。",

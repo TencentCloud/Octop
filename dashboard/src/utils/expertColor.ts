@@ -1,5 +1,6 @@
 import {
   DEFAULT_PALETTE,
+  PALETTE_HEX_ALIASES,
   PALETTE_SWATCH,
   VALID_PALETTES,
   normalizeHexColor,
@@ -41,6 +42,8 @@ export function resolveExpertPalette(
 ): ThemePalette {
   if (!color) return DEFAULT_PALETTE;
   const normalized = color.trim().toLowerCase();
+  const alias = PALETTE_HEX_ALIASES[normalized];
+  if (alias) return alias;
   for (const key of VALID_PALETTES) {
     if (PALETTE_SWATCH[key].toLowerCase() === normalized) {
       return key;
@@ -74,6 +77,8 @@ export function parseStoredColor(
   if (!color) return null;
   const normalized = normalizeHexColor(color);
   if (!normalized) return null;
+  const alias = PALETTE_HEX_ALIASES[normalized];
+  if (alias) return alias;
   for (const key of VALID_PALETTES) {
     if (PALETTE_SWATCH[key].toLowerCase() === normalized) return key;
   }
