@@ -394,6 +394,10 @@ function CronJobsPage() {
         open={drawerOpen}
         editingJob={editingJob}
         activeAgentId={activeAgentId}
+        scriptSupported={
+          activeAgent?.script_cron_supported ??
+          (activeAgent?.kind !== "managed" && activeAgent?.kind !== "team")
+        }
         cronTimezone={cronTimezone}
         form={form}
         onClose={handleDrawerClose}

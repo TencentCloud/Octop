@@ -38,6 +38,7 @@ from octop.infra.agents.settings.runtime_limits import (
     AGENT_RUNTIME_CONFIG_KEYS,
     agent_runtime_values,
 )
+from octop.infra.cron.script_policy import can_agent_run_cron_script
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.permissions import user_has_permission
@@ -254,6 +255,11 @@ def _row_dict(
         payload["bootstrap_pending"] = bootstrap_pending
     repos = getattr(getattr(server, "services", None), "repos", None)
     if repos is not None:
+        payload["script_cron_supported"] = can_agent_run_cron_script(
+            repos,
+            row=row,
+            user_id=viewer_user_id,
+        )
         payload.update(
             GroupAccess(repos).visibility(
                 RESOURCE_EXPERT,

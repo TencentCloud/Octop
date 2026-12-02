@@ -1344,3 +1344,103 @@ def test_scheduler_miss_leaves_recurring_job_enabled(tmp_path: Path) -> None:
     assert row is not None
     assert row.enabled == 1
     assert row.last_status is None
+
+
+@pytest.mark.asyncio
+async def test_script_rejected_when_agent_uses_filesystem_backend(tmp_path: Path) -> None:
+    from octop.infra.errors import ErrorCode, OctopError
+
+    services = _make_services(tmp_path)
+    uid = services.repos.user_repo.create(username="fs-user", password_hash="x", role="user")
+    aid = new_ulid()
+    services.repos.agent_repo.create(
+        agent_id=aid,
+        user_id=uid,
+        name="fs-bot",
+        config_json='{"backend":{"type":"filesystem","virtual_mode":true}}',
+    )
+    mgr = _make_manager(services)
+
+    with pytest.raises(OctopError) as exc:
+        await mgr.create(
+            cron_id=_cron_id(),
+            agent_id=aid,
+            user_id=uid,
+            name="rce",
+            trigger="interval:10",
+            prompt="id",
+            task_type="script",
+            script_lang="bash",
+            script_source="inline",
+        )
+    assert exc.value.code == ErrorCode.CRON_SCRIPT_BACKEND_UNSUPPORTED
+
+    text_row = await mgr.create(
+        cron_id=_cron_id(),
+        agent_id=aid,
+        user_id=uid,
+        name="reminder",
+        trigger="interval:60",
+        prompt="hello",
+        task_type="text",
+    )
+    with pytest.raises(OctopError) as patch_exc:
+        await mgr.update(
+            text_row.cron_id,
+            task_type="script",
+            script_lang="bash",
+            script_source="inline",
+            prompt="id",
+        )
+    assert patch_exc.value.code == ErrorCode.CRON_SCRIPT_BACKEND_UNSUPPORTED
+
+
+@pytest.mark.asyncio
+async def test_script_respects_user_allowed_backend_types_and_allows_disabling(
+    tmp_path: Path,
+) -> None:
+    from octop.infra.errors import ErrorCode, OctopError
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    services = _make_services(tmp_path)
+    aid, uid = _make_agent(services)
+    mgr = _make_manager(services)
+
+    row = await mgr.create(
+        cron_id=_cron_id(),
+        agent_id=aid,
+        user_id=uid,
+        name="legit",
+        trigger="interval:60",
+        prompt="print(1)",
+        task_type="script",
+        script_lang="python",
+        script_source="inline",
+    )
+
+    services.repos.user_policy_repo.set(uid, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+
+    with pytest.raises(OctopError) as create_exc:
+        await mgr.create(
+            cron_id=_cron_id(),
+            agent_id=aid,
+            user_id=uid,
+            name="blocked",
+            trigger="interval:60",
+            prompt="print(2)",
+            task_type="script",
+            script_lang="python",
+            script_source="inline",
+        )
+    assert create_exc.value.code == ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    with pytest.raises(OctopError) as edit_exc:
+        await mgr.update(row.cron_id, prompt="print(3)")
+    assert edit_exc.value.code == ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    disabled = await mgr.update(row.cron_id, enabled=0)
+    assert disabled.enabled == 0
+
+    with pytest.raises(OctopError) as reenable_exc:
+        await mgr.update(row.cron_id, enabled=1)
+    assert reenable_exc.value.code == ErrorCode.BACKEND_TYPE_NOT_ALLOWED
