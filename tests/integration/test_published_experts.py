@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from tests.support.auth import create_user
+from tests.support.auth import create_user, resolve_user_id
 
 posix_only = pytest.mark.skipif(
     os.name != "posix", reason="local_shell backend workspace file ops unsupported on Windows"
@@ -433,3 +433,100 @@ async def test_admin_cannot_publish_another_users_agent(
         json={"name": "Admin must not publish"},
     )
     assert published.status_code == 403, published.text
+
+
+async def test_owner_scope_is_hidden_from_peers(
+    env: tuple[Any, Any, dict[str, str]],
+) -> None:
+    client, _server, owner_auth, peer_auth, source_agent_id = await _owner_and_peer(env)
+    admin_auth = env[2]
+
+    published = await client.post(
+        f"/api/agents/{source_agent_id}/publish-expert",
+        headers=owner_auth,
+        json={"name": "Owner only", "visibility": "owner", "group_ids": []},
+    )
+    assert published.status_code == 201, published.text
+    expert_id = published.json()["id"]
+    assert published.json()["visibility"] == "owner"
+
+    assert (await client.get("/api/experts/published", headers=peer_auth)).json() == []
+    assert (
+        await client.get(f"/api/experts/published/{expert_id}", headers=peer_auth)
+    ).status_code == 404
+    assert (
+        await client.post(
+            f"/api/experts/published/{expert_id}/install",
+            headers=peer_auth,
+            json={"name": "Hidden install"},
+        )
+    ).status_code == 404
+
+    owner_list = (await client.get("/api/experts/published", headers=owner_auth)).json()
+    assert [row["id"] for row in owner_list] == [expert_id]
+    admin_list = (await client.get("/api/experts/published", headers=admin_auth)).json()
+    assert expert_id in [row["id"] for row in admin_list]
+
+    refreshed = await client.post(
+        f"/api/experts/published/{expert_id}/refresh",
+        headers=owner_auth,
+        json={"visibility": "all"},
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["visibility"] == "all"
+    peer_list = (await client.get("/api/experts/published", headers=peer_auth)).json()
+    assert [row["id"] for row in peer_list] == [expert_id]
+
+
+async def test_group_scope_uses_membership_and_hides_after_group_deletion(
+    env: tuple[Any, Any, dict[str, str]],
+) -> None:
+    client, _server, owner_auth, peer_auth, source_agent_id = await _owner_and_peer(env)
+    admin_auth = env[2]
+    outsider_auth = await create_user(client, admin_auth, username="publish_outsider")
+    peer_id = await resolve_user_id(client, admin_auth, "publish_peer")
+
+    group = await client.post(
+        "/api/user-groups",
+        headers=admin_auth,
+        json={"name": "publish-crew"},
+    )
+    assert group.status_code == 201, group.text
+    group_id = group.json()["user_group_id"]
+    members = await client.put(
+        f"/api/user-groups/{group_id}/members",
+        headers=admin_auth,
+        json={"user_ids": [peer_id]},
+    )
+    assert members.status_code == 200, members.text
+
+    published = await client.post(
+        f"/api/agents/{source_agent_id}/publish-expert",
+        headers=owner_auth,
+        json={
+            "name": "Group only",
+            "visibility": "groups",
+            "group_ids": [group_id],
+        },
+    )
+    assert published.status_code == 201, published.text
+    expert_id = published.json()["id"]
+    assert published.json()["visibility"] == "groups"
+    assert published.json()["group_ids"] == [group_id]
+
+    peer_list = (await client.get("/api/experts/published", headers=peer_auth)).json()
+    assert [row["id"] for row in peer_list] == [expert_id]
+    assert (await client.get("/api/experts/published", headers=outsider_auth)).json() == []
+    assert (
+        await client.get(f"/api/experts/published/{expert_id}", headers=outsider_auth)
+    ).status_code == 404
+
+    admin_list = (await client.get("/api/experts/published", headers=admin_auth)).json()
+    assert expert_id in [row["id"] for row in admin_list]
+
+    deleted = await client.delete(f"/api/user-groups/{group_id}", headers=admin_auth)
+    assert deleted.status_code == 204, deleted.text
+    peer_list = (await client.get("/api/experts/published", headers=peer_auth)).json()
+    assert expert_id not in [row["id"] for row in peer_list]
+    owner_list = (await client.get("/api/experts/published", headers=owner_auth)).json()
+    assert expert_id in [row["id"] for row in owner_list]

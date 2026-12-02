@@ -21,6 +21,7 @@ class PublishedExpertRow:
     color: str
     created_at: int
     updated_at: int
+    visibility: str = "all"
 
     @classmethod
     def from_row(cls, r: DbRow) -> PublishedExpertRow:
@@ -36,6 +37,7 @@ class PublishedExpertRow:
             color=r["color"],
             created_at=int(r["created_at"]),
             updated_at=int(r["updated_at"]),
+            visibility=str(r["visibility"] or "all"),
         )
 
 
@@ -84,14 +86,15 @@ class PublishedExpertRepo:
         source_agent_id: str | None = None,
         icon_name: str = "",
         color: str = "",
+        visibility: str = "all",
     ) -> PublishedExpertRow:
         ts = now_ts()
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO published_experts("
                 "published_expert_id, slug, name, description, created_by, "
-                "source_agent_id, icon_name, color, created_at, updated_at"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "source_agent_id, icon_name, color, created_at, updated_at, visibility"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     id,
                     slug,
@@ -103,6 +106,7 @@ class PublishedExpertRepo:
                     color,
                     ts,
                     ts,
+                    visibility,
                 ),
             )
         row = self.get(id)
@@ -139,6 +143,18 @@ class PublishedExpertRepo:
             conn.execute(
                 f"UPDATE published_experts SET {', '.join(fields)} WHERE published_expert_id = ?",
                 tuple(values),
+            )
+        row = self.get(expert_id)
+        if row is None:
+            raise RuntimeError(f"published expert update failed: {expert_id}")
+        return row
+
+    def update_visibility(self, expert_id: str, visibility: str) -> PublishedExpertRow:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE published_experts SET visibility = ?, updated_at = ? "
+                "WHERE published_expert_id = ?",
+                (visibility, now_ts(), expert_id),
             )
         row = self.get(expert_id)
         if row is None:

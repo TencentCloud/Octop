@@ -45,6 +45,13 @@ from octop.infra.agents.manager import AgentCreateSpec
 from octop.infra.db.repos.published_experts import PublishedExpertRow
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.history.trajectory.settings import apply_enable_trajectory
+from octop.infra.users.groups import (
+    RESOURCE_PUBLISHED_EXPERT,
+    VISIBILITY_ALL,
+    VISIBILITY_GROUPS,
+    GroupAccess,
+    published_expert_visible_to,
+)
 from octop.infra.users.identity import User
 from octop.infra.utils.ulid import new_ulid
 
@@ -224,6 +231,38 @@ def require_published_expert(services: Any, expert_id: str) -> PublishedExpertRo
     return cast(PublishedExpertRow, row)
 
 
+def require_visible_published_expert(
+    services: Any, expert_id: str, user: User
+) -> PublishedExpertRow:
+    """Return a template the caller may view; hidden templates are a 404."""
+    row = require_published_expert(services, expert_id)
+    repos = getattr(services, "repos", None)
+    if repos is not None and not published_expert_visible_to(
+        repos,
+        row,
+        user_id=user.id,
+        is_admin=bool(user.is_admin),
+    ):
+        raise OctopError(ErrorCode.NOT_FOUND, f"published expert {expert_id!r} not found")
+    return row
+
+
+def _set_published_visibility(
+    services: Any,
+    expert_id: str,
+    visibility: str,
+    group_ids: list[str] | None,
+) -> None:
+    repos = getattr(services, "repos", None)
+    if repos is None:
+        return
+    access = GroupAccess(repos)
+    if visibility == VISIBILITY_GROUPS:
+        access.set_visibility(RESOURCE_PUBLISHED_EXPERT, expert_id, visibility, group_ids or [])
+    else:
+        access.clear(RESOURCE_PUBLISHED_EXPERT, expert_id)
+
+
 def snapshot_welcome_message(snapshot_dir: Path) -> tuple[str, str]:
     return _manifest_welcome(_read_snapshot_manifest(snapshot_dir))
 
@@ -247,6 +286,8 @@ async def publish_agent_expert(
     welcome_message_en: str = "",
     quick_prompts: tuple[dict[str, Any], ...] = (),
     task_examples: dict[str, list[str]] | None = None,
+    visibility: str = VISIBILITY_ALL,
+    group_ids: list[str] | None = None,
 ) -> PublishedExpertRow:
     """Snapshot an owned agent workspace into a globally installable expert template."""
     repo = services.published_expert_repo
@@ -279,6 +320,9 @@ async def publish_agent_expert(
         quick_prompts=resolved_quick_prompts,
         task_examples=resolved_task_examples,
     )
+    repos = getattr(services, "repos", None)
+    if repos is not None:
+        GroupAccess(repos).validate_visibility(visibility, group_ids)
     try:
         await _write_published_snapshot(
             services,
@@ -287,19 +331,19 @@ async def publish_agent_expert(
             metadata,
             resolved_slug,
         )
-        return cast(
-            PublishedExpertRow,
-            repo.create(
-                id=expert_id,
-                slug=resolved_slug,
-                name=name,
-                description=resolved_description,
-                created_by=str(user.id),
-                source_agent_id=source.agent_id,
-                icon_name=icon_name,
-                color=color,
-            ),
+        created = repo.create(
+            id=expert_id,
+            slug=resolved_slug,
+            name=name,
+            description=resolved_description,
+            created_by=str(user.id),
+            source_agent_id=source.agent_id,
+            icon_name=icon_name,
+            color=color,
+            visibility=visibility,
         )
+        _set_published_visibility(services, created.id, visibility, group_ids)
+        return cast(PublishedExpertRow, created)
     except _DB_INTEGRITY_ERRORS as exc:
         await asyncio.to_thread(_discard_snapshot, services, expert_id)
         raise OctopError.localized(
@@ -326,10 +370,16 @@ async def refresh_published_expert(
     welcome_message_en: str | None = None,
     quick_prompts: tuple[dict[str, Any], ...] | None = None,
     task_examples: dict[str, list[str]] | None = None,
+    visibility: str | None = None,
+    group_ids: list[str] | None = None,
 ) -> PublishedExpertRow:
     """Replace a published snapshot using its still-owned source agent workspace."""
     row = require_published_expert(services, expert_id)
     assert_can_mutate_published(row, user)
+    if visibility is not None:
+        repos = getattr(services, "repos", None)
+        if repos is not None:
+            GroupAccess(repos).validate_visibility(visibility, group_ids)
     if row.source_agent_id is None:
         raise OctopError(ErrorCode.NOT_FOUND, "published expert source agent not found")
 
@@ -374,22 +424,26 @@ async def refresh_published_expert(
         ),
         row.slug,
     )
-    return cast(
-        PublishedExpertRow,
-        services.published_expert_repo.update_snapshot_meta(
-            row.id,
-            icon_name=icon_name,
-            color=color,
-            name=resolved_name,
-            description=resolved_description,
-        ),
+    updated = services.published_expert_repo.update_snapshot_meta(
+        row.id,
+        icon_name=icon_name,
+        color=color,
+        name=resolved_name,
+        description=resolved_description,
     )
+    if visibility is not None:
+        _set_published_visibility(services, row.id, visibility, group_ids)
+        updated = services.published_expert_repo.update_visibility(row.id, visibility)
+    return cast(PublishedExpertRow, updated)
 
 
 async def unpublish_expert(*, services: Any, user: User, expert_id: str) -> None:
     """Remove a published expert's listing and snapshot without deleting installed forks."""
     row = require_published_expert(services, expert_id)
     assert_can_mutate_published(row, user)
+    repos = getattr(services, "repos", None)
+    if repos is not None:
+        GroupAccess(repos).clear(RESOURCE_PUBLISHED_EXPERT, row.id)
     services.published_expert_repo.delete(row.id)
     await asyncio.to_thread(_discard_snapshot, services, row.id)
 
@@ -408,7 +462,7 @@ async def install_published_expert(
     snapshot does not copy them from the publisher's source agent. The installer
     may pass their own lists on this request.
     """
-    row = require_published_expert(services, expert_id)
+    row = require_visible_published_expert(services, expert_id, user)
     repo = _control_files(services)
     staging: Path | None = None
     if repo is not None:
