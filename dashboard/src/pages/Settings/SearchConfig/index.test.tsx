@@ -4,8 +4,8 @@
  * Covers the search-source hint introduced for #109 and Kimi region selection:
  *   - no provider configured → built-in search hint is shown
  *   - a provider configured → it is shown as the current search source
- *   - Kimi drawer defaults region to China ("cn"), passes selected region to
- *     probe/save, and deletes MOONSHOT_SEARCH_REGION on revoke
+ *   - Kimi drawer reads/writes region via SettingsRepo (/search/kimi/settings)
+ *     while keeping MOONSHOT_API_KEY in env
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -22,6 +22,9 @@ vi.mock("../../../api/modules/env", () => ({
 
 vi.mock("../../../api", () => ({
   default: {
+    getSearchSettings: vi.fn(),
+    saveSearchSettings: vi.fn(),
+    deleteSearchSettings: vi.fn(),
     testSearch: vi.fn(),
   },
 }));
@@ -39,6 +42,7 @@ function envResp(keys: string[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  searchApi.getSearchSettings.mockResolvedValue({ region: "cn" });
 });
 
 describe("<SearchConfigPage />", () => {
@@ -76,9 +80,10 @@ describe("<SearchConfigPage />", () => {
     expect(screen.getByText("DeepSeek Search")).toBeInTheDocument();
   });
 
-  it("defaults Kimi region to China and probes/saves International when selected", async () => {
+  it("defaults Kimi region to China and probes/saves International via search settings API", async () => {
     api.listEnvs.mockResolvedValue([] as never);
     api.batchSaveEnvs.mockResolvedValue([] as never);
+    searchApi.saveSearchSettings.mockResolvedValue({ region: "intl" });
     searchApi.testSearch.mockResolvedValue({
       success: true,
       provider_id: "kimi",
@@ -113,27 +118,31 @@ describe("<SearchConfigPage />", () => {
 
     fireEvent.click(screen.getByText("advancedSettings.search.probe"));
     await waitFor(() =>
-      expect(searchApi.testSearch).toHaveBeenCalledWith("kimi", {
-        MOONSHOT_API_KEY: "sk-intl-key",
-        MOONSHOT_SEARCH_REGION: "intl",
-      }),
+      expect(searchApi.testSearch).toHaveBeenCalledWith(
+        "kimi",
+        { MOONSHOT_API_KEY: "sk-intl-key" },
+        { region: "intl" },
+      ),
     );
 
     fireEvent.click(screen.getByText("common.save"));
-    await waitFor(() =>
+    await waitFor(() => {
       expect(api.batchSaveEnvs).toHaveBeenCalledWith({
         MOONSHOT_API_KEY: "sk-intl-key",
-        MOONSHOT_SEARCH_REGION: "intl",
-      }),
-    );
+      });
+      expect(searchApi.saveSearchSettings).toHaveBeenCalledWith("kimi", {
+        region: "intl",
+      });
+    });
   });
 
-  it("deletes both MOONSHOT_API_KEY and MOONSHOT_SEARCH_REGION when revoking Kimi", async () => {
+  it("loads persisted region and resets search.kimi on revoke", async () => {
     api.listEnvs.mockResolvedValue([
       { key: "MOONSHOT_API_KEY", value: "sk-intl-key" },
-      { key: "MOONSHOT_SEARCH_REGION", value: "intl" },
     ] as never);
+    searchApi.getSearchSettings.mockResolvedValue({ region: "intl" });
     api.deleteEnv.mockResolvedValue([] as never);
+    searchApi.deleteSearchSettings.mockResolvedValue({ region: "cn" });
 
     render(
       <App>
@@ -143,6 +152,11 @@ describe("<SearchConfigPage />", () => {
     await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
     fireEvent.click(screen.getByText("common.edit"));
+    const intlRadio = await screen.findByLabelText(
+      "setupWizard.search.kimiRegionIntl",
+    );
+    expect(intlRadio).toBeChecked();
+
     const revokeButtons = await screen.findAllByText(
       "setupWizard.search.revoke",
     );
@@ -155,7 +169,7 @@ describe("<SearchConfigPage />", () => {
 
     await waitFor(() => {
       expect(api.deleteEnv).toHaveBeenCalledWith("MOONSHOT_API_KEY");
-      expect(api.deleteEnv).toHaveBeenCalledWith("MOONSHOT_SEARCH_REGION");
+      expect(searchApi.deleteSearchSettings).toHaveBeenCalledWith("kimi");
     });
   });
 });

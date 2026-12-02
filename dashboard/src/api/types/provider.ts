@@ -170,7 +170,13 @@ export interface OllamaDownloadTaskResponse {
   result: OllamaModelResponse | null;
 }
 
-/* ---- Test search connectivity ---- */
+/* ---- Search provider settings & connectivity ---- */
+
+export type KimiSearchRegion = "cn" | "intl";
+
+export interface SearchProviderSettings {
+  region: KimiSearchRegion;
+}
 
 export interface TestSearchResponse {
   success: boolean;

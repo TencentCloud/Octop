@@ -58,15 +58,17 @@ def _redact_secrets(message: str, env_vars: Mapping[str, str]) -> str:
 async def probe_search_provider(
     provider_id: str,
     env_vars: Mapping[str, str],
+    *,
+    settings: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run a one-shot search against ``provider_id`` using ``env_vars``.
+    """Run a one-shot search against ``provider_id`` using ``env_vars`` and ``settings``.
 
     Returns a dict matching the dashboard ``TestSearchResponse`` shape.
     """
     started = time.perf_counter()
     try:
         outcome = await asyncio.wait_for(
-            _probe(provider_id, env_vars),
+            _probe(provider_id, env_vars, settings=settings),
             timeout=_TIMEOUT_S,
         )
     except TimeoutError:
@@ -89,7 +91,12 @@ async def probe_search_provider(
     }
 
 
-async def _probe(provider_id: str, env_vars: Mapping[str, str]) -> dict[str, Any]:
+async def _probe(
+    provider_id: str,
+    env_vars: Mapping[str, str],
+    *,
+    settings: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     if provider_id not in _KNOWN:
         return {
             "success": False,
@@ -107,12 +114,15 @@ async def _probe(provider_id: str, env_vars: Mapping[str, str]) -> dict[str, Any
 
     kimi_endpoint = _KIMI_REGION_ENDPOINTS["cn"]
     if provider_id == "kimi":
-        raw_region = str(env_vars.get("MOONSHOT_SEARCH_REGION", "")).strip().lower() or "cn"
+        raw_region_val = settings.get("region") if settings is not None else None
+        raw_region = (
+            str(raw_region_val).strip().lower() if raw_region_val is not None else ""
+        ) or "cn"
         resolved = _KIMI_REGION_ENDPOINTS.get(raw_region)
         if resolved is None:
             return {
                 "success": False,
-                "error": f"invalid MOONSHOT_SEARCH_REGION: {raw_region!r} (expected 'cn' or 'intl')",
+                "error": f"invalid Kimi search region: {raw_region!r} (expected 'cn' or 'intl')",
                 "error_type": "invalid_config",
             }
         kimi_endpoint = resolved

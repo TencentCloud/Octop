@@ -244,7 +244,8 @@ async def test_kimi_intl_region_calls_ai_endpoint_only(monkeypatch: pytest.Monke
     _patch_client(monkeypatch, httpx.MockTransport(handler))
     result = await search_probe.probe_search_provider(
         "kimi",
-        {"MOONSHOT_API_KEY": "intl-key", "MOONSHOT_SEARCH_REGION": " INTL "},
+        {"MOONSHOT_API_KEY": "intl-key"},
+        settings={"region": " INTL "},
     )
     assert seen == ["https://api.moonshot.ai/v1/tools/search"]
     assert result["success"] is True
@@ -256,27 +257,25 @@ async def test_kimi_intl_region_calls_ai_endpoint_only(monkeypatch: pytest.Monke
 async def test_kimi_invalid_region_returns_invalid_config() -> None:
     result = await search_probe.probe_search_provider(
         "kimi",
-        {"MOONSHOT_API_KEY": "kimi-key", "MOONSHOT_SEARCH_REGION": "eu"},
+        {"MOONSHOT_API_KEY": "kimi-key"},
+        settings={"region": "eu"},
     )
     assert result["success"] is False
     assert result["error_type"] == "invalid_config"
-    assert "MOONSHOT_SEARCH_REGION" in (result.get("error") or "")
+    assert "region" in (result.get("error") or "")
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("env_vars", "expected_url"),
+    ("settings", "expected_url"),
     [
-        ({"MOONSHOT_API_KEY": "bad-cn-key"}, "https://api.moonshot.cn/v1/tools/search"),
-        (
-            {"MOONSHOT_API_KEY": "bad-intl-key", "MOONSHOT_SEARCH_REGION": "intl"},
-            "https://api.moonshot.ai/v1/tools/search",
-        ),
+        (None, "https://api.moonshot.cn/v1/tools/search"),
+        ({"region": "intl"}, "https://api.moonshot.ai/v1/tools/search"),
     ],
 )
 async def test_kimi_401_does_not_cross_region_retry(
     monkeypatch: pytest.MonkeyPatch,
-    env_vars: dict[str, str],
+    settings: dict[str, str] | None,
     expected_url: str,
 ) -> None:
     seen: list[str] = []
@@ -286,11 +285,15 @@ async def test_kimi_401_does_not_cross_region_retry(
         return httpx.Response(401, text="invalid auth")
 
     _patch_client(monkeypatch, httpx.MockTransport(handler))
-    result = await search_probe.probe_search_provider("kimi", env_vars)
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "bad-kimi-key"},
+        settings=settings,
+    )
     assert seen == [expected_url]
     assert result["success"] is False
     assert result["error_type"] == "auth_error"
-    assert env_vars["MOONSHOT_API_KEY"] not in (result.get("error") or "")
+    assert "bad-kimi-key" not in (result.get("error") or "")
 
 
 @pytest.mark.asyncio

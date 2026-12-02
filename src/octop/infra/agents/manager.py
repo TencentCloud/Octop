@@ -5222,9 +5222,6 @@ class AgentManager:
         harness_fields: dict[str, Any] = {}
         if "decision" in _HARNESS_AGENT_CONFIG_FIELDS:
             harness_fields["decision"] = self._decision.harness_config()
-        if "kimi_search_region" in _HARNESS_AGENT_CONFIG_FIELDS:
-            raw_kimi_region = os.getenv("MOONSHOT_SEARCH_REGION", "").strip().lower()
-            harness_fields["kimi_search_region"] = "intl" if raw_kimi_region == "intl" else "cn"
 
         harness_cfg = HarnessAgentConfig(
             name=self._runtime_memory_namespace(row.agent_id),
