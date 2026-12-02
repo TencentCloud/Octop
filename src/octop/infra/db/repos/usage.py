@@ -14,6 +14,7 @@ from octop.infra.db.repos._base import (
     DbRow,
     insert_returning_id,
     now_ts,
+    sql_in_placeholders,
     sql_unix_day_bucket,
 )
 
@@ -22,6 +23,15 @@ _DAY_WINDOW_RE = re.compile(r"^day:(\d{4}-\d{2}-\d{2})$")
 _MONTH_WINDOW_RE = re.compile(r"^month:(\d{4}-\d{2})$")
 _RANGE_WINDOW_RE = re.compile(r"^range:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$")
 DETAIL_EXPORT_LIMIT = 50_000
+BACKGROUND_SOURCES = ("memory_extract", "proactive_care", "compaction")
+
+
+def _row_str(r: DbRow, key: str) -> str:
+    try:
+        val = r[key]
+    except (KeyError, IndexError):
+        return ""
+    return str(val or "")
 
 
 @dataclass(frozen=True)
@@ -41,6 +51,8 @@ class UsageRow:
     total_tokens: int
     model_calls: int
     source: str
+    agent_name: str = ""
+    username: str = ""
 
     @classmethod
     def from_row(cls, r: DbRow) -> UsageRow:
@@ -60,6 +72,8 @@ class UsageRow:
             total_tokens=r["total_tokens"],
             model_calls=r["model_calls"],
             source=r["source"],
+            agent_name=_row_str(r, "agent_name"),
+            username=_row_str(r, "username"),
         )
 
 
@@ -136,9 +150,34 @@ def resolve_usage_window(
     return now_ts_val - 30 * _DAY_S, end_open
 
 
+def _normalize_source_filter(source: str | None) -> str | None:
+    if source is None:
+        return None
+    cleaned = source.strip().lower()
+    if not cleaned or cleaned == "all":
+        return None
+    return cleaned
+
+
 class UsageRepo:
     def __init__(self, db: DatabasePool):
         self._db = db
+        self._has_snapshot_cols: bool | None = None
+
+    def _supports_snapshot_columns(self, conn: Any) -> bool:
+        if self._has_snapshot_cols is not None:
+            return self._has_snapshot_cols
+        if self._db.dialect == "postgresql":
+            rows = conn.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'usage_log' AND column_name IN ('agent_name', 'username')"
+            ).fetchall()
+            cols = {str(r["column_name"]) for r in rows}
+        else:
+            rows = conn.execute("PRAGMA table_info(usage_log)").fetchall()
+            cols = {str(r["name"]) for r in rows}
+        self._has_snapshot_cols = {"agent_name", "username"}.issubset(cols)
+        return self._has_snapshot_cols
 
     # --- write -----------------------------------------------------------
 
@@ -200,8 +239,14 @@ class UsageRepo:
         agent_id: str | None,
         window: str,
         timezone: str,
+        source: str | None = None,
+        model: str | None = None,
+        range_override: tuple[int, int] | None = None,
     ) -> tuple[str, list[Any], int, int]:
-        start, end = resolve_usage_window(window, timezone=timezone)
+        if range_override is not None:
+            start, end = range_override
+        else:
+            start, end = resolve_usage_window(window, timezone=timezone)
         where: list[str] = ["ts >= ?", "ts < ?"]
         params: list[Any] = [start, end]
         if user_id is not None:
@@ -210,6 +255,16 @@ class UsageRepo:
         if agent_id is not None:
             where.append("agent_id = ?")
             params.append(agent_id)
+        norm_source = _normalize_source_filter(source)
+        if norm_source == "background":
+            where.append(f"source IN ({sql_in_placeholders(len(BACKGROUND_SOURCES))})")
+            params.extend(BACKGROUND_SOURCES)
+        elif norm_source is not None:
+            where.append("source = ?")
+            params.append(norm_source)
+        if model is not None and model.strip() and model.strip().lower() != "all":
+            where.append("model = ?")
+            params.append(model.strip())
         return " AND ".join(where), params, start, end
 
     def summary(
@@ -479,6 +534,121 @@ class UsageRepo:
                 [*params, cap],
             ).fetchall()
         return [UsageRow.from_row(r) for r in rows]
+
+    def list_rows_in_range(
+        self,
+        *,
+        user_id: int | None = None,
+        agent_id: str | None = None,
+        start: int,
+        end: int,
+        source: str | None = None,
+        model: str | None = None,
+    ) -> list[UsageRow]:
+        """Read-only scan of ``usage_log`` within explicit ``[start, end)`` bounds."""
+        where_sql, params, _s, _e = self._scope_filter(
+            user_id=user_id,
+            agent_id=agent_id,
+            window="all",
+            timezone="UTC",
+            source=source,
+            model=model,
+            range_override=(start, end),
+        )
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT *
+                FROM usage_log
+                WHERE {where_sql}
+                ORDER BY ts ASC, id ASC
+                """,
+                params,
+            ).fetchall()
+        return [UsageRow.from_row(r) for r in rows]
+
+    def list_ledger_page(
+        self,
+        *,
+        user_id: int | None = None,
+        agent_id: str | None = None,
+        window: str = "last_30d",
+        timezone: str = "UTC",
+        source: str | None = None,
+        model: str | None = None,
+        query: str | None = None,
+        limit: int = 30,
+        offset: int = 0,
+    ) -> tuple[list[UsageRow], int]:
+        """Paginated newest-first ledger rows with optional substring search."""
+        where_sql, params, _start, _end = self._scope_filter(
+            user_id=user_id,
+            agent_id=agent_id,
+            window=window,
+            timezone=timezone,
+            source=source,
+            model=model,
+        )
+        safe_limit = max(1, min(int(limit), 200))
+        safe_offset = max(0, int(offset))
+        with self._db.connect() as conn:
+            q = (query or "").strip().lower()
+            if q:
+                like = f"%{q}%"
+                if self._supports_snapshot_columns(conn):
+                    where_sql += (
+                        " AND ("
+                        "LOWER(model) LIKE ? OR LOWER(agent_id) LIKE ? "
+                        "OR LOWER(agent_name) LIKE ? OR LOWER(username) LIKE ? "
+                        "OR LOWER(source) LIKE ? OR LOWER(thread_id) LIKE ?"
+                        ")"
+                    )
+                    params.extend([like, like, like, like, like, like])
+                else:
+                    where_sql += (
+                        " AND ("
+                        "LOWER(model) LIKE ? OR LOWER(agent_id) LIKE ? "
+                        "OR LOWER(source) LIKE ? OR LOWER(thread_id) LIKE ?"
+                        ")"
+                    )
+                    params.extend([like, like, like, like])
+            cnt_row = conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM usage_log WHERE {where_sql}",
+                params,
+            ).fetchone()
+            total = int(cnt_row["cnt"] if cnt_row is not None else 0)
+            rows = conn.execute(
+                f"""
+                SELECT *
+                FROM usage_log
+                WHERE {where_sql}
+                ORDER BY ts DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                [*params, safe_limit, safe_offset],
+            ).fetchall()
+        return [UsageRow.from_row(r) for r in rows], total
+
+    def lifetime_total_tokens(
+        self,
+        *,
+        user_id: int | None = None,
+        agent_id: str | None = None,
+    ) -> int:
+        where: list[str] = ["1 = 1"]
+        params: list[Any] = []
+        if user_id is not None:
+            where.append("user_id = ?")
+            params.append(user_id)
+        if agent_id is not None:
+            where.append("agent_id = ?")
+            params.append(agent_id)
+        with self._db.connect() as conn:
+            row = conn.execute(
+                f"SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE {' AND '.join(where)}",
+                params,
+            ).fetchone()
+        return int(row["total"] if row is not None else 0)
 
     def thread_totals(self, *, agent_id: str, thread_id: str) -> dict[str, int]:
         """Aggregate token usage for a single thread."""

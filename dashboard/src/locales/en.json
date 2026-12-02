@@ -3398,7 +3398,166 @@
     "modelCalls": "Model Calls",
     "question": "Question",
     "answer": "Answer",
-    "dataDisclaimer": "Figures are for reference only. Some token usage is not counted yet, such as memory summarization and recall."
+    "dataDisclaimer": "Figures are for reference only. Some token usage is not counted yet, such as memory summarization and recall.",
+    "studio": {
+      "pageSubtitle": "Full-scope ledger across chat, teams, cron, and background memory/care calls with context health diagnostics",
+      "allModels": "All models",
+      "deletedBadge": "Deleted",
+      "otherItems": "Other ({{count}})",
+      "recordsCount": "{{count}} records",
+      "vsPrevPeriod": "vs previous period",
+      "avgCallsPerRow": "Avg {{avg}} model calls / record",
+      "exportTruncatedNotice": "Export capped at the latest {{exported}} of {{total}} rows. Narrow the date range for complete detail.",
+      "disclaimer": "Figures combine Octop usage ledger and trajectory logs; deleted experts and users retain snapshot history.",
+      "tabs": {
+        "overview": "Overview",
+        "requests": "Requests",
+        "sessions": "Sessions",
+        "context": "Context"
+      },
+      "health": {
+        "excellent": "High hit",
+        "normal": "Normal"
+      },
+      "sources": {
+        "all": "All sources",
+        "chat": "Chat",
+        "team": "Team",
+        "cron": "Cron",
+        "background": "Background",
+        "memory_extract": "Memory extract",
+        "proactive_care": "Proactive care",
+        "compaction": "Compaction"
+      },
+      "split": {
+        "model": "Model",
+        "provider": "Provider",
+        "agent": "Expert",
+        "source": "Source",
+        "user": "User"
+      },
+      "metric": {
+        "tokens": "Tokens",
+        "calls": "Calls",
+        "cacheRead": "Cache read",
+        "reasoning": "Reasoning"
+      },
+      "anatomy": {
+        "title": "Token Anatomy",
+        "subtitle": "Five-part breakdown of cache read, uncached input, cache write, regular output, and reasoning",
+        "cacheRead": "Cache read",
+        "uncachedInput": "Uncached input",
+        "cacheWrite": "Cache write",
+        "regularOutput": "Regular output",
+        "reasoning": "Reasoning",
+        "inputOutputRatio": "In {{input}} · Out {{output}}"
+      },
+      "trend": {
+        "title": "Trend & Dimension Split",
+        "subtitle": "Click any item on the right to isolate its daily trajectory",
+        "isolatedHint": "Series isolated — click again to restore full view",
+        "modeBar": "Stacked bar chart",
+        "modeArea": "Smooth area spline",
+        "clickToIsolate": "Click to isolate / restore"
+      },
+      "calendar": {
+        "title": "52-Week Activity Calendar",
+        "subtitle": "{{active}} / {{total}} active days",
+        "modeDots": "Dots",
+        "modeTiles": "Tiles",
+        "modeCumulative": "Cumulative",
+        "less": "Less",
+        "more": "More",
+        "currentStreak": "Current streak",
+        "longestStreak": "Longest streak",
+        "activeDays": "Active days",
+        "peakDay": "Peak day",
+        "lifetimeTotal": "Lifetime total",
+        "daysUnit": "{{count}}d"
+      },
+      "overview": {
+        "topModelsTitle": "Top Models",
+        "topModelsSub": "Ranked by token volume with tail folded for 100% conservation",
+        "insightsTitle": "Usage Insights",
+        "insightsSub": "Snapshot of cache efficiency, reasoning share, tool volume, and automation mix",
+        "insightCache": "Cache hit rate",
+        "insightActiveScope": "{{experts}} experts · {{models}} models",
+        "insightReasoning": "Reasoning / output",
+        "insightTools": "Tool calls",
+        "insightAutoShare": "Non-chat share",
+        "insightAutoDetail": "Team {{team}}% · Cron {{cron}}% · BG {{bg}}%",
+        "channelMix": "Channels"
+      },
+      "ledger": {
+        "title": "Request Ledger",
+        "subtitle": "Newest first · {{total}} records total",
+        "searchPlaceholder": "Search expert / model / source / thread ID...",
+        "colTime": "Time",
+        "colUser": "User",
+        "colSource": "Source"
+      },
+      "sessions": {
+        "totalSessions": "Active sessions",
+        "medianP90": "Median {{median}} · P90 {{p90}}",
+        "sessionTokens": "Session tokens",
+        "chatTeamMix": "Chat {{chat}} · Team {{team}}",
+        "toolCalls": "Tool calls",
+        "avgLatency": "Avg latency",
+        "activeFootprint": "Experts / Channels",
+        "distTitle": "Session Distribution",
+        "distSub": "Session token share by expert or channel",
+        "topTitle": "Top Sessions",
+        "topSub": "Sort by total tokens, conversation turns, or total tool duration",
+        "sortTokens": "Tokens",
+        "sortTurns": "Turns",
+        "sortToolDur": "Tool time",
+        "toolsTitle": "High-Frequency Tools & Latency",
+        "toolsSub": "Call frequency and true execution duration from trajectory timestamps",
+        "noToolData": "No tool trajectory records in this range",
+        "recentTitle": "Recent Sessions",
+        "recentSub": "{{total}} matching sessions",
+        "searchPlaceholder": "Search title / expert / model / channel...",
+        "lastActive": "Last active",
+        "deletedSession": "Deleted session",
+        "untitledSession": "Untitled session",
+        "unnamedTool": "Unnamed tool"
+      },
+      "context": {
+        "expertsTitle": "Expert Context Health",
+        "expertsSub": "Composite score across cache efficiency (35), lean start (25), turn growth (20), and headroom (20)",
+        "insightHeavyStart": "has a heavy initial prompt ({{start}} / {{window}} window). Consider trimming system prompts, tools, or injected memory.",
+        "insightLowCache": "has low cache hit rate ({{hit}}%, score {{score}}). Check if dynamic prompt prefixes break prompt caching.",
+        "typicalInput": "Typical input",
+        "peakInput": "Peak input",
+        "startInput": "First-turn input",
+        "avgGrowth": "Avg growth / turn",
+        "windowLimit": "Context window",
+        "watermarksTitle": "Session Context Watermarks & Compaction",
+        "watermarksSub": "Input saturation trajectory for high-watermark sessions (80% warning line & green compaction drops)",
+        "compactionCount": "{{count}} compactions",
+        "peakLabel": "Peak",
+        "sub": {
+          "cache": "Cache",
+          "lean_start": "Lean start",
+          "growth": "Growth",
+          "headroom": "Headroom"
+        },
+        "comp": {
+          "system": "System",
+          "tools": "Tools",
+          "memory": "Memory",
+          "tool_results": "Tool results",
+          "conversation": "Conversation"
+        },
+        "tag": {
+          "cache_friendly": "Cache friendly",
+          "cache_low": "Low cache",
+          "lean_start": "Lean start",
+          "heavy_start": "Heavy start",
+          "compacted": "Compacted {{value}}×"
+        }
+      }
+    }
   },
   "sessions": {
     "title": "Sessions",
