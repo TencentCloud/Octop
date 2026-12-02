@@ -1231,6 +1231,8 @@
     "patchFailed": "Failed to save changes",
     "defaultModelLabel": "Default Model",
     "defaultModelPlaceholder": "Select a model",
+    "allowedModelsLabel": "Usable Models",
+    "allowedModelsPlaceholder": "Select models (no limit if none selected)",
     "defaultModeLabel": "Default Conversation Mode",
     "defaultModeHint": "Ask / Plan / Craft mode for new conversations; Craft is the full-execution mode. Existing conversations are unaffected.",
     "skillPackagesLabel": "Optional Skill Packages",

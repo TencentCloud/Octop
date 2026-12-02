@@ -3,6 +3,7 @@ import {
   modelNameLabel,
   modelOptionValue,
   modelRefLabel,
+  readAllowedModelRefs,
 } from "./modelOptions";
 
 describe("modelRefLabel", () => {
@@ -46,5 +47,20 @@ describe("modelNameLabel", () => {
     ];
     expect(modelNameLabel("Huawei/deepseek-v3", models)).toBe("DeepSeek V3");
     expect(modelNameLabel("Huawei/deepseek-v3")).toBe("deepseek-v3");
+  });
+});
+
+describe("readAllowedModelRefs", () => {
+  it("trims refs, drops invalid entries, and deduplicates", () => {
+    expect(
+      readAllowedModelRefs({
+        models: ["openai/gpt-4o", " openai/gpt-4o ", "", "bad", 3],
+      }),
+    ).toEqual(["openai/gpt-4o"]);
+  });
+
+  it("returns an empty list for missing or malformed config", () => {
+    expect(readAllowedModelRefs(undefined)).toEqual([]);
+    expect(readAllowedModelRefs({ models: "openai/gpt-4o" })).toEqual([]);
   });
 });

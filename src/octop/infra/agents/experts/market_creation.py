@@ -29,6 +29,7 @@ class SkillHubMarketAgentCreateOptions:
     name: str | None = None
     description: str | None = None
     providers: list[str] | None = None
+    models: list[str] | None = None
     default_model: str | None = None
     backend: dict[str, Any] | None = None
     workspace_dir: str | None = None
@@ -146,6 +147,8 @@ async def create_agent_from_skillhub_skillset(
     }
     if options.providers:
         config_extra["providers"] = list(options.providers)
+    if options.models:
+        config_extra["models"] = list(options.models)
     if options.backend:
         config_extra["backend"] = options.backend
     from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir  # noqa: PLC0415
