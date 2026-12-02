@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends
 
 from octop.api.deps import get_server, require_permission
+from octop.infra.agents.settings.search import sync_search_settings_env
 from octop.infra.desktop import shell_owned_env_key
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.env_file import (
@@ -48,6 +49,8 @@ def _restore_secret_sentinel(cleaned: dict[str, str], previous: dict[str, str]) 
 
 def _after_env_sync(server: Any, previous: dict[str, str], new: dict[str, str]) -> None:
     """Sync process env; reload agents only when search-tool keys change."""
+    services = getattr(server, "services", None)
+    sync_search_settings_env(getattr(services, "settings_repo", None))
     runtime = getattr(server, "app_runtime", None)
     registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
     if registry is None:
