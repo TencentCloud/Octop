@@ -50,6 +50,62 @@ describe("cron form mapping", () => {
     expect(body.mcp_servers).toEqual([]);
   });
 
+  it("routes to a chosen channel while keeping latest/pinned semantics", () => {
+    const base = buildDefaultFormValues("UTC");
+    const channel = "agent:telegram:123:dm";
+
+    // Channel + latest: follow that channel's newest conversation.
+    const latest = toOctopCreateBody({
+      ...base,
+      session_key: channel,
+      session_target: "latest",
+    });
+    expect(latest.session_key).toBe(channel);
+
+    // A history pick still wins over the channel and pins the conversation.
+    const pinned = toOctopCreateBody({
+      ...base,
+      session_key: channel,
+      session_target: "t1",
+    });
+    expect(pinned.session_key).toBe("thread:t1");
+
+    // Fresh thread keeps the channel and drops the pin.
+    const fresh = toOctopCreateBody({
+      ...base,
+      session_key: channel,
+      session_target: "t1",
+      fresh_thread: true,
+    });
+    expect(fresh.session_key).toBe(channel);
+
+    // No channel keeps the previous Dashboard behavior.
+    const dashboard = toOctopCreateBody({
+      ...base,
+      session_key: "",
+      session_target: "latest",
+    });
+    expect(dashboard.session_key).toBe("latest");
+  });
+
+  it("keeps a stored channel when editing a job", () => {
+    const job = {
+      id: "c2",
+      name: "digest",
+      enabled: true,
+      schedule: { type: "cron", cron: "0 9 * * *", timezone: "UTC" },
+      task_type: "agent",
+      request: {
+        input: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+      },
+      meta: { octop_session_key: "agent:telegram:123:dm" },
+    } as CronJobSpecOutput;
+
+    const values = jobToFormValues(job, "UTC");
+    expect(values.session_key).toBe("agent:telegram:123:dm");
+    expect(toOctopCreateBody(values).session_key).toBe("agent:telegram:123:dm");
+  });
+
   it("sends allow-all only for an agent job", () => {
     const agent = toOctopCreateBody({
       ...buildDefaultFormValues("UTC"),

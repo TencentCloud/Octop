@@ -137,6 +137,10 @@ export function JobDrawer({
   const scheduleMode = Form.useWatch("_scheduleMode", form);
   const freshThread = Form.useWatch("fresh_thread", form);
   const sessionTarget = Form.useWatch("session_target", form);
+  const sessionKeyValue = Form.useWatch("session_key", form) as
+    | string
+    | null
+    | undefined;
   const taskType = Form.useWatch("task_type", form);
   const scriptSource = Form.useWatch("script_source", form);
   const scriptLang = Form.useWatch("script_lang", form);
@@ -153,7 +157,7 @@ export function JobDrawer({
   const [models, setModels] = useState<ModelPickerOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [historyOptions, setHistoryOptions] = useState<
-    Array<{ label: string; value: string }>
+    Array<{ label: string; value: string; sessionKey: string }>
   >([]);
   const [targetSessionOptions, setTargetSessionOptions] = useState<
     Array<{ label: string; value: string }>
@@ -176,8 +180,39 @@ export function JobDrawer({
     [t],
   );
 
+  const channelSessionKey = (sessionKeyValue ?? "").trim();
+
+  /** Channel sessions the job can deliver to; empty means the Dashboard. */
+  const sessionChannelOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const option of historyOptions) {
+      if (channelFromSessionKey(option.sessionKey) === "dashboard") continue;
+      if (!seen.has(option.sessionKey)) {
+        seen.set(option.sessionKey, option.label);
+      }
+    }
+    // A stored key that no visible thread references (for example an explicit
+    // dashboard key from the API) still needs a label in the select.
+    if (channelSessionKey && !seen.has(channelSessionKey)) {
+      const channel = channelFromSessionKey(channelSessionKey);
+      const labelKey =
+        CHANNEL_LABEL_KEYS[channel as keyof typeof CHANNEL_LABEL_KEYS];
+      seen.set(channelSessionKey, labelKey ? t(labelKey) : channel);
+    }
+    return [
+      { value: "", label: t("cronJobs.form.sessionChannelDefault") },
+      ...[...seen.entries()].map(([value, label]) => ({ value, label })),
+    ];
+  }, [channelSessionKey, historyOptions, t]);
+
   const sessionSelectOptions = useMemo(() => {
-    const history = [...historyOptions];
+    // No channel picked keeps the original "any history" list, so pinning a
+    // conversation from another channel still works.
+    const history = channelSessionKey
+      ? historyOptions.filter(
+          (option) => option.sessionKey === channelSessionKey,
+        )
+      : [...historyOptions];
     if (
       sessionTarget &&
       sessionTarget !== LATEST_SESSION_TARGET &&
@@ -185,6 +220,7 @@ export function JobDrawer({
     ) {
       history.unshift({
         value: sessionTarget,
+        sessionKey: "",
         label: `${t("cronJobs.form.sessionKeyHistory")} · ${sessionTarget.slice(
           -6,
         )}`,
@@ -199,7 +235,7 @@ export function JobDrawer({
       latest,
       { label: t("cronJobs.form.sessionKeyHistory"), options: history },
     ];
-  }, [historyOptions, sessionTarget, t]);
+  }, [channelSessionKey, historyOptions, sessionTarget, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -245,7 +281,11 @@ export function JobDrawer({
     octopThreadsApi
       .list(activeAgentId, 100)
       .then((threads) => {
-        const options: Array<{ label: string; value: string }> = [];
+        const options: Array<{
+          label: string;
+          value: string;
+          sessionKey: string;
+        }> = [];
         for (const th of threads || []) {
           if (th.owned === false) continue;
           const title = th.title?.trim();
@@ -256,6 +296,7 @@ export function JobDrawer({
           const channelName = labelKey ? t(labelKey) : channel;
           options.push({
             value: th.thread_id,
+            sessionKey: th.session_key,
             label: title
               ? `${channelName} · ${title}`
               : `${channelName} · ${th.thread_id.slice(-6)}`,
@@ -266,6 +307,17 @@ export function JobDrawer({
       .catch(() => setHistoryOptions([]))
       .finally(() => setSessionsLoading(false));
   }, [open, activeAgentId, t]);
+
+  // A pinned job stores only ``thread:{id}``; resolve and show its channel
+  // once the history list knows which session owns that conversation.
+  useEffect(() => {
+    if (!open || !editingJob) return;
+    if (form.getFieldValue("session_key")) return;
+    const target = form.getFieldValue("session_target");
+    if (!target || target === LATEST_SESSION_TARGET) return;
+    const owner = historyOptions.find((option) => option.value === target);
+    if (owner) form.setFieldValue("session_key", owner.sessionKey);
+  }, [editingJob, form, historyOptions, open]);
 
   useEffect(() => {
     if (!open || !activeAgentId) {
@@ -965,6 +1017,33 @@ export function JobDrawer({
               title={t("cronJobs.form.sectionRouting")}
               description={t("cronJobs.form.sectionRoutingDesc")}
             />
+
+            <Form.Item
+              name="session_key"
+              label={t("cronJobs.form.sessionChannel")}
+              tooltip={t("cronJobs.form.sessionChannelTooltip")}
+              extra={t("cronJobs.form.sessionChannelHint")}
+            >
+              <Select
+                showSearch
+                allowClear
+                loading={sessionsLoading}
+                options={sessionChannelOptions}
+                optionFilterProp="label"
+                placeholder={t("cronJobs.form.sessionChannelDefault")}
+                onChange={(value: string | undefined) => {
+                  const target = form.getFieldValue("session_target");
+                  if (!target || target === LATEST_SESSION_TARGET) return;
+                  // Keep the pin only while it belongs to the chosen channel.
+                  const owner = historyOptions.find(
+                    (option) => option.value === target,
+                  )?.sessionKey;
+                  if (owner !== undefined && owner !== (value ?? "")) {
+                    form.setFieldValue("session_target", LATEST_SESSION_TARGET);
+                  }
+                }}
+              />
+            </Form.Item>
 
             <Form.Item
               name="session_target"
