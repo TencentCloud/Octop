@@ -372,9 +372,9 @@ def build_usage_xlsx(
             [
                 _format_local_time(row.ts, tz=tz),
                 row.user_id,
-                usernames.get(row.user_id, ""),
+                usernames.get(row.user_id) or row.username or "",
                 row.agent_id,
-                agent_names.get(row.agent_id, row.agent_id),
+                agent_names.get(row.agent_id) or row.agent_name or row.agent_id,
                 row.thread_id,
                 row.model,
                 row.input_tokens,
@@ -510,7 +510,8 @@ def build_usage_xlsx(
         ],
         records=[
             [
-                agent_names.get(str(bucket.get("key") or ""), str(bucket.get("key") or "")),
+                agent_names.get(str(bucket.get("key") or ""))
+                or str(bucket.get("label") or bucket.get("key") or ""),
                 str(bucket.get("key") or ""),
                 int(bucket.get("input_tokens") or 0),
                 int(bucket.get("output_tokens") or 0),

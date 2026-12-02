@@ -41,9 +41,12 @@ class UsageRow:
     total_tokens: int
     model_calls: int
     source: str
+    agent_name: str = ""
+    username: str = ""
 
     @classmethod
     def from_row(cls, r: DbRow) -> UsageRow:
+        keys = r.keys() if hasattr(r, "keys") else ()
         return cls(
             id=r["id"],
             ts=r["ts"],
@@ -60,6 +63,8 @@ class UsageRow:
             total_tokens=r["total_tokens"],
             model_calls=r["model_calls"],
             source=r["source"],
+            agent_name=str(r["agent_name"] or "") if "agent_name" in keys else "",
+            username=str(r["username"] or "") if "username" in keys else "",
         )
 
 
@@ -157,6 +162,8 @@ class UsageRepo:
         model: str = "",
         thread_id: str = "",
         source: str = "chat",
+        agent_name: str = "",
+        username: str = "",
         ts: int | None = None,
     ) -> int:
         """Append one usage row. Returns the new row id."""
@@ -168,8 +175,9 @@ class UsageRepo:
                     ts, agent_id, user_id, thread_id, model,
                     input_tokens, uncached_input_tokens,
                     cache_read_tokens, cache_write_tokens,
-                    output_tokens, reasoning_tokens, total_tokens, model_calls, source
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    output_tokens, reasoning_tokens, total_tokens, model_calls, source,
+                    agent_name, username
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ts or now_ts(),
@@ -188,6 +196,8 @@ class UsageRepo:
                     int(input_tokens) + int(output_tokens),
                     int(model_calls),
                     source,
+                    agent_name,
+                    username,
                 ),
             )
 
@@ -307,6 +317,7 @@ class UsageRepo:
                     f"""
                     SELECT
                         agent_id           AS bucket,
+                        MAX(NULLIF(agent_name, '')) AS snap_label,
                         SUM(input_tokens)  AS input_tokens,
                         SUM(uncached_input_tokens) AS uncached_input_tokens,
                         SUM(cache_read_tokens) AS cache_read_tokens,
@@ -326,7 +337,7 @@ class UsageRepo:
                 buckets = [
                     {
                         "key": r["bucket"],
-                        "label": r["bucket"],
+                        "label": str(r["snap_label"] or r["bucket"]),
                         "input_tokens": int(r["input_tokens"] or 0),
                         "uncached_input_tokens": int(r["uncached_input_tokens"] or 0),
                         "cache_read_tokens": int(r["cache_read_tokens"] or 0),
@@ -381,6 +392,7 @@ class UsageRepo:
                     f"""
                     SELECT
                         user_id            AS bucket,
+                        MAX(NULLIF(username, '')) AS snap_label,
                         SUM(input_tokens)  AS input_tokens,
                         SUM(uncached_input_tokens) AS uncached_input_tokens,
                         SUM(cache_read_tokens) AS cache_read_tokens,
@@ -400,7 +412,7 @@ class UsageRepo:
                 buckets = [
                     {
                         "key": str(int(r["bucket"])),
-                        "label": str(int(r["bucket"])),
+                        "label": str(r["snap_label"] or int(r["bucket"])),
                         "input_tokens": int(r["input_tokens"] or 0),
                         "uncached_input_tokens": int(r["uncached_input_tokens"] or 0),
                         "cache_read_tokens": int(r["cache_read_tokens"] or 0),
@@ -461,14 +473,14 @@ class UsageRepo:
                     input_tokens, uncached_input_tokens,
                     cache_read_tokens, cache_write_tokens,
                     output_tokens, reasoning_tokens, total_tokens,
-                    model_calls, source
+                    model_calls, source, agent_name, username
                 FROM (
                     SELECT
                         id, ts, agent_id, user_id, thread_id, model,
                         input_tokens, uncached_input_tokens,
                         cache_read_tokens, cache_write_tokens,
                         output_tokens, reasoning_tokens, total_tokens,
-                        model_calls, source
+                        model_calls, source, agent_name, username
                     FROM usage_log
                     WHERE {where_sql}
                     ORDER BY ts DESC, id DESC
