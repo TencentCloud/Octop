@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { connectorsApi } from "../../../api/modules/connectors";
 import { providerApi } from "../../../api/modules/provider";
 import { preferencesApi } from "../../../api/modules/preferences";
@@ -15,6 +15,10 @@ import { useAgent } from "../../../context/AgentContext";
 import { useAcpSessionModes } from "../../../hooks/useAcpSessionModes";
 import { isUnattendedSessionMode } from "../../../api/modules/acp";
 import { activeModelToRef } from "./useChatContextWindow";
+import {
+  modelOptionValue,
+  readAllowedModelRefs,
+} from "../../../utils/modelOptions";
 import {
   hasSavedConnectors,
   loadSavedConnectors,
@@ -106,6 +110,10 @@ export function useChatComposerResources(
   const expertMcpServers = teamHost ? [] : expert?.mcp_servers;
   const expertKnowledgeBaseIds = expert?.knowledge_base_ids;
   const expertDefaultModel = (expert?.default_model || "").trim() || null;
+  const expertAllowedModelRefs = useMemo(
+    () => readAllowedModelRefs(expert?.config),
+    [expert?.config],
+  );
   const expertMcpKey = (expertMcpServers ?? []).join("\0");
   const expertKbKey = (expertKnowledgeBaseIds ?? []).join("\0");
   const isNewSession = !activeThreadId || isPendingThread(activeThreadId);
@@ -134,10 +142,17 @@ export function useChatComposerResources(
   } | null>(null);
   const modelsReady =
     modelCatalog !== null && modelCatalog.agentId === resolvedAgentId;
-  const availableModels =
-    modelCatalog && modelCatalog.agentId === resolvedAgentId
-      ? modelCatalog.models
-      : EMPTY_MODELS;
+  const availableModels = useMemo(() => {
+    if (!modelCatalog || modelCatalog.agentId !== resolvedAgentId) {
+      return EMPTY_MODELS;
+    }
+    if (expertAllowedModelRefs.length === 0) {
+      return modelCatalog.models;
+    }
+    return modelCatalog.models.filter((model) =>
+      expertAllowedModelRefs.includes(modelOptionValue(model)),
+    );
+  }, [modelCatalog, resolvedAgentId, expertAllowedModelRefs]);
   const [activeModelRef, setActiveModelRef] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [preferredModel, setPreferredModel] = useState<string | null>(null);
