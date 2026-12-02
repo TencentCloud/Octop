@@ -773,6 +773,7 @@
   "channel": {
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
+    "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -892,7 +893,8 @@
     "extracted_header": "[Attachment text: {filename}]",
     "empty_message": "[empty message]",
     "empty_image": "User sent an image.",
-    "image_unavailable": "[Attachment] Image could not be loaded for the model."
+    "image_unavailable": "[Attachment] Image could not be loaded for the model.",
+    "image_rejected": "[Image could not be processed and was omitted]"
   },
   "knowledge": {
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
@@ -1283,6 +1285,47 @@
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
   },
+  "cnb": {
+    "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid CNB Personal Access Token is required.",
+    "http_error": "CNB request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach CNB. Check the API URL and network connection.",
+    "invalid_response": "CNB returned an invalid API response.",
+    "invalid_repo": "A valid CNB repository path (e.g. org/repo or org/group/repo) is required.",
+    "invalid_number": "A valid issue or pull request number is required.",
+    "invalid_path": "A valid repository file path is required.",
+    "body_required": "Comment text must not be empty.",
+    "unknown_tool": "Unknown CNB tool: {name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS Knowledge Base URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid WPS Knowledge Base access token (X-Kwiki-Auth) is required.",
+    "invalid_kuids": "Knowledge base KUIDs must be a comma-separated string or list containing only letters, digits, underscores, and hyphens.",
+    "http_error": "WPS Knowledge Base request failed: HTTP {status}. {reason}",
+    "api_error": "WPS Knowledge Base request failed (code {code}): {reason}",
+    "network_error": "Unable to reach WPS Knowledge Base. Check the service URL and network connection.",
+    "invalid_response": "WPS Knowledge Base returned an invalid API response.",
+    "empty_ask_response": "WPS Knowledge Base returned an empty answer stream.",
+    "invalid_id": "A valid {field} is required.",
+    "field_required": "{field} is required.",
+    "kuid_or_name_required": "Provide at least one of kuid or name.",
+    "invalid_filename": "A valid file name without path separators is required.",
+    "upload_content_required": "Provide either content (UTF-8 text) or content_base64 (not both).",
+    "upload_too_large": "Uploaded file exceeds the 5 MiB size limit.",
+    "invalid_base64": "content_base64 is not valid base64 data.",
+    "unknown_tool": "Unknown WPS Knowledge Base tool: {name}"
+  },
+  "eastmoney_mxds": {
+    "api_key_required": "A valid Eastmoney Miaoxiang API Key (MX_APIKEY) is required.",
+    "auth_error": "Eastmoney Miaoxiang API Key is invalid or expired: {reason}",
+    "quota_exceeded": "Eastmoney Miaoxiang daily request quota exceeded: {reason}",
+    "http_error": "Eastmoney Miaoxiang request failed: HTTP {status}. {reason}",
+    "api_error": "Eastmoney Miaoxiang API error (code {code}): {reason}",
+    "network_error": "Unable to reach Eastmoney Miaoxiang service. Check your network connection.",
+    "invalid_response": "Eastmoney Miaoxiang returned an invalid API response.",
+    "field_required": "{field} is required.",
+    "unknown_tool": "Unknown Eastmoney Miaoxiang tool: {name}"
+  },
   "migrate": {
     "not_found": "No {source} installation was found. Pass its directory with --from.",
     "nothing": "Nothing to migrate was found in {home}.",
@@ -1333,5 +1376,8 @@
     "summary_dry_run": "{migrated} to migrate, {skipped} skipped, {failed} failed.",
     "dry_run_hint": "Dry run: nothing was written. Run again without --dry-run to apply.",
     "restart_hint": "If `octop run` is running, restart it to load the migrated providers and channels."
+  },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
   }
 }

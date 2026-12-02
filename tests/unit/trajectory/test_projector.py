@@ -19,6 +19,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from langchain_core.messages import HumanMessage, ToolMessage
+
 from octop.infra.history.trajectory.projector import project_harness_chunk
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -108,6 +110,29 @@ def test_unidentified_legacy_tool_result_uses_frame_id() -> None:
     )
     assert [event.payload for event in events] == [
         {"call_id": "legacy", "name": "tool", "result": "ok"}
+    ]
+
+
+def test_video_attachments_preserve_current_parallel_results_only() -> None:
+    media = HumanMessage(
+        content=[{"type": "image", "url": "frame.jpg"}],
+        additional_kwargs={"read_file_media_result": True},
+    )
+    chunk = {
+        "type": "tool_result",
+        "messages": [
+            ToolMessage(content="old result", tool_call_id="old"),
+            HumanMessage(content="read two videos"),
+            ToolMessage(content="first result", tool_call_id="first"),
+            media,
+            ToolMessage(content="second result", tool_call_id="second"),
+            media,
+        ],
+    }
+    events = project_harness_chunk(chunk, agent_id="A1", thread_id="T1", seq=11)
+    assert [(event.payload["call_id"], event.payload["result"]) for event in events] == [
+        ("first", "first result"),
+        ("second", "second result"),
     ]
 
 

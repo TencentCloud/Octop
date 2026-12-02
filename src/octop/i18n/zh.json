@@ -773,6 +773,7 @@
   "channel": {
     "tool_hint_start": "🔧 正在调用工具：{tool_name}",
     "tool_hint_end": "✅ {tool_name} 已完成",
+    "delivery_unbound": "该通道已解绑，无法向这个私聊投递。",
     "runtime": {
       "disabled": "频道已停用",
       "unregistered": "未注册",
@@ -892,7 +893,8 @@
     "extracted_header": "[附件正文：{filename}]",
     "empty_message": "[空消息]",
     "empty_image": "用户发送了图片。",
-    "image_unavailable": "[附件] 图片无法加载到模型。"
+    "image_unavailable": "[附件] 图片无法加载到模型。",
+    "image_rejected": "[图片无法识别，已忽略]"
   },
   "knowledge": {
     "invalid_advanced_settings": "请检查分块与检索参数的取值范围。分块重叠必须小于分块大小。",
@@ -1283,6 +1285,47 @@
     "body_required": "评论内容不能为空。",
     "unknown_tool": "未知的 Gitea 工具：{name}"
   },
+  "cnb": {
+    "invalid_base_url": "CNB API 地址不能包含用户名、密码、查询参数或片段。",
+    "token_required": "请填写有效的 CNB 个人访问令牌。",
+    "http_error": "CNB 请求失败：HTTP {status}。{reason}",
+    "network_error": "无法连接 CNB，请检查 API 地址和网络连通。",
+    "invalid_response": "CNB 返回了无效的接口响应。",
+    "invalid_repo": "请提供有效的 CNB 仓库路径（如 org/repo 或 org/group/repo）。",
+    "invalid_number": "请提供有效的 Issue 或 PR 编号。",
+    "invalid_path": "请提供有效的仓库文件路径。",
+    "body_required": "评论内容不能为空。",
+    "unknown_tool": "未知的 CNB 工具：{name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS 知识库服务地址不能包含用户名、密码、查询参数或片段。",
+    "token_required": "请填写有效的 WPS 知识库访问令牌（X-Kwiki-Auth）。",
+    "invalid_kuids": "知识库 KUID 须为逗号分隔的字符串或列表，且只能包含字母、数字、下划线和连字符。",
+    "http_error": "WPS 知识库请求失败：HTTP {status}。{reason}",
+    "api_error": "WPS 知识库接口返回错误（code {code}）：{reason}",
+    "network_error": "无法连接 WPS 知识库，请检查服务地址和网络连通。",
+    "invalid_response": "WPS 知识库返回了无效的接口响应。",
+    "empty_ask_response": "WPS 知识库智能问答返回了空响应。",
+    "invalid_id": "请提供有效的 {field}。",
+    "field_required": "请提供 {field}。",
+    "kuid_or_name_required": "kuid 与 name 至少需要提供一个。",
+    "invalid_filename": "请提供有效的文件名（不能包含路径分隔符）。",
+    "upload_content_required": "请提供 content（UTF-8 文本）或 content_base64（二选一）。",
+    "upload_too_large": "上传文件超过 5 MiB 大小限制。",
+    "invalid_base64": "content_base64 不是有效的 Base64 数据。",
+    "unknown_tool": "未知的 WPS 知识库工具：{name}"
+  },
+  "eastmoney_mxds": {
+    "api_key_required": "请填写有效的东方财富妙想 API Key（MX_APIKEY）。",
+    "auth_error": "东方财富妙想 API Key 无效或已失效：{reason}",
+    "quota_exceeded": "东方财富妙想今日调用次数已达上限：{reason}",
+    "http_error": "东方财富妙想接口请求失败：HTTP {status}。{reason}",
+    "api_error": "东方财富妙想接口返回错误（code {code}）：{reason}",
+    "network_error": "无法连接东方财富妙想服务，请检查网络连通。",
+    "invalid_response": "东方财富妙想返回了无效的接口响应。",
+    "field_required": "请提供 {field}。",
+    "unknown_tool": "未知的东方财富妙想工具：{name}"
+  },
   "migrate": {
     "not_found": "未找到 {source} 的安装目录，请用 --from 指定。",
     "nothing": "在 {home} 中没有找到可迁移的内容。",
@@ -1333,5 +1376,8 @@
     "summary_dry_run": "将迁移 {migrated} 项，跳过 {skipped} 项，失败 {failed} 项。",
     "dry_run_hint": "预演模式：没有写入任何内容。去掉 --dry-run 后再运行即可执行迁移。",
     "restart_hint": "如果 `octop run` 正在运行，请重启以加载迁移的模型供应商和通道。"
+  },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "已跳过 {count} 个 SQLite 共享内存文件，SQLite 会根据数据库和 WAL 重新生成。"
   }
 }

@@ -93,6 +93,10 @@ def _project_harness_chunk(
             # An update can carry several parallel results or a full history.
             # Only the trailing tool batch completed in this update.
             for message in reversed(messages):
+                # read_file attaches video frames in a synthetic HumanMessage.
+                extra = _message_attr(message, "additional_kwargs")
+                if isinstance(extra, dict) and extra.get("read_file_media_result") is True:
+                    continue
                 call_id = _message_attr(message, "tool_call_id")
                 if not call_id:
                     break

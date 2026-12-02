@@ -1,15 +1,18 @@
 import tencentArdot from "./tencent-ardot.png";
 import baiduMap from "./baidu-map.png";
+import cnb from "./cnb.svg";
 import ctripWendao from "./ctrip-wendao.png";
 import didi from "./didi.svg";
 import dingtalkCli from "./dingtalk-cli.png";
 import dida365 from "./dida365.png";
 import dify from "./dify.svg";
+import eastmoneyMxds from "./eastmoney-mxds.svg";
 import agentlyCli from "./agently-cli.png";
 import feishuCli from "./feishu-cli.png";
 import fliggy from "./fliggy.png";
 import github from "./github.svg";
 import gitea from "./gitea.svg";
+import kdocs from "./kdocs.svg";
 import meituanTravel from "./meituan-travel.png";
 import notion from "./notion.png";
 import obsidianCli from "./obsidian-cli.svg";
@@ -27,6 +30,7 @@ import tencentWeiyun from "./tencent-weiyun.png";
 import wechatReading from "./wechat-reading.png";
 import wecomCli from "./wecom-cli.png";
 import weknora from "./weknora.svg";
+import wpsKnowledgebase from "./wps-knowledgebase.svg";
 import youdaoNote from "./youdao-note.png";
 import yuandian from "./yuandian.png";
 import yuqueMcp from "./yuque-mcp.png";
@@ -42,6 +46,7 @@ export const CONNECTOR_LOGOS: Record<string, string> = {
   didi,
   github,
   gitea,
+  cnb,
   "meituan-travel": meituanTravel,
   yuandian,
   "tencent-ima": tencentIma,
@@ -63,7 +68,10 @@ export const CONNECTOR_LOGOS: Record<string, string> = {
   "youdao-note": youdaoNote,
   "tencent-weiyun": tencentWeiyun,
   weknora,
+  "wps-knowledgebase": wpsKnowledgebase,
   "yuque-mcp": yuqueMcp,
+  kdocs,
+  "eastmoney-mxds": eastmoneyMxds,
 };
 
 export function getConnectorLogo(kind: string): string | undefined {
