@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 新增
+- 发布专家模板时可选择「谁可以使用」：仅自己、所有人或指定用户分组；更新模板时可调整，已安装的专家副本不受影响（#2608）。
+
 ### 修复
 - 工作区压缩包不再打包或写回 Octop 自己的 SQLite `-shm` 文件。Windows 上覆盖正在使用的 `memory.sqlite-shm` 会让导入失败；数据库和 WAL 仍会导入。
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。

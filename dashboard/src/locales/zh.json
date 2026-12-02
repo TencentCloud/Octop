@@ -978,11 +978,13 @@
       "install": "安装",
       "installFailed": "安装模板失败",
       "drawerTitle": "发布专家模板",
+      "drawerHint": "仅打包专家配置 Markdown（SOUL / IDENTITY 等）、Skills 与子专家定义；对话记忆、上传文件、内置 Skills 等运行时数据不会包含。",
       "fieldName": "模板名称",
       "fieldDescription": "模板描述",
       "fieldWelcomeZh": "中文引导语",
       "fieldWelcomeEn": "英文引导语",
-      "fieldWelcomePlaceholder": "聊天欢迎页展示的一行引导语"
+      "fieldWelcomePlaceholder": "聊天欢迎页展示的一行引导语",
+      "visibilityHint": "仅自己：只有你和管理员能看到并安装。所有人：其他登录用户都能看到并安装，不能修改模板。指定用户分组：只有这些分组的成员能看到并安装。"
     },
     "noExperts": "暂无可用专家",
     "selectExpertHint": "请从左侧选择一个专家以查看详情",
