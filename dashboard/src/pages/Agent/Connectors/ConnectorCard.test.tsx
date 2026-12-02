@@ -2,9 +2,8 @@
  * ConnectorCard.test.tsx — catalog card title ellipsis (issue #626 follow-up).
  *
  * What we cover:
- *   - catalog titles render via Typography ellipsis so a truncated name
- *     shows the full text on hover (same hook-class approach as
- *     ConnectorInstanceCard.test.tsx; jsdom cannot measure truncation)
+ *   - catalog titles use OctopCardName with native `title` + CSS ellipsis
+ *     (jsdom cannot measure truncation; assert title + name class instead)
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -42,7 +41,8 @@ describe("<ConnectorCard />", () => {
     render(<ConnectorCard entry={makeEntry()} onConfigure={() => undefined} />);
 
     const title = screen.getByText(LONG_NAME);
-    expect(title.className).toContain("typography-ellipsis");
+    expect(title.getAttribute("title")).toBe(LONG_NAME);
+    expect(title.className).toMatch(/name/);
   });
 
   it("renders the OpenAlex catalog logo instead of the generic MCP fallback", () => {
