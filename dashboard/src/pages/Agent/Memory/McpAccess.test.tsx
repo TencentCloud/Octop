@@ -227,7 +227,7 @@ describe("<McpAccess />", () => {
     const prompt = screen.getByRole<HTMLTextAreaElement>("textbox", {
       name: "Codex 接入提示词",
     });
-    expect(prompt.value).toContain("v1.0.7");
+    expect(prompt.value).toContain("v1.0.8");
     expect(prompt.value).toContain("/api/memory-mcp/codex-review");
     expect(api.rotate).not.toHaveBeenCalled();
   });
