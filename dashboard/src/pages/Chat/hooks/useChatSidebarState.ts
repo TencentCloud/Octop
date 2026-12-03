@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { MOBILE_BREAKPOINT } from "../../../hooks/useIsMobile";
 import { beginPointerDragSession } from "../../../hooks/usePointerDragSession";
 
 export const CHAT_SIDEBAR_KEY = "octop:chat-sidebar:open";
@@ -60,10 +61,14 @@ function setSidebarOpenGlobal(value: boolean | ((prev: boolean) => boolean)) {
   const next = typeof value === "function" ? value(sidebarOpen) : value;
   if (next === sidebarOpen) return;
   sidebarOpen = next;
-  try {
-    localStorage.setItem(CHAT_SIDEBAR_KEY, String(next));
-  } catch {
-    /* ignore */
+  // The mobile rail is a drawer that closes on every pick; saving that would
+  // hide the rail on desktop too, since all tabs share the key.
+  if (window.innerWidth >= MOBILE_BREAKPOINT) {
+    try {
+      localStorage.setItem(CHAT_SIDEBAR_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
   }
   for (const fn of sidebarListeners) {
     try {
