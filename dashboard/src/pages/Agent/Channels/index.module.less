@@ -30,7 +30,7 @@
   min-height: 0;
   overflow: auto;
   /* Keep card hover translateY(-2px) inside the scrollport. */
-  padding-top: 8px;
+  padding-top: 2px;
   /* Keep rightmost cards clear of the vertical scrollbar. */
   padding-right: 12px;
   padding-bottom: 8px;
@@ -92,12 +92,19 @@
 
 .channelsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  /* Narrower than the expert 320px track so ~1960px fits five cards, and
+     1fr still stretches them across the row. */
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
+  padding: 4px 0 40px;
 
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -139,6 +146,18 @@
     background: var(--fn-bg-primary);
     border: 1px solid var(--fn-card-border-normal);
     box-shadow: var(--fn-card-shadow-normal);
+  }
+}
+
+.fieldHelp {
+  display: inline-flex;
+  color: var(--fn-text-tertiary);
+  vertical-align: middle;
+}
+
+.channelDrawer {
+  :global(.ant-form-item-tooltip) {
+    color: var(--fn-text-tertiary);
   }
 }
 

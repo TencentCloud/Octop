@@ -50,10 +50,30 @@ import {
 } from "../../../plugins/toolRenderers";
 import { updateToolPluginIndex } from "../../../plugins/toolRenderers/toolPluginIndex";
 import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import styles from "./index.module.less";
 import { PluginIconView } from "./PluginIconView";
 import { PluginGroupTag } from "./PluginGroupTag";
-import { PluginCardMeta } from "./PluginCardMeta";
+import { PluginCapabilities } from "./PluginCapabilities";
+import { PluginDetailIdentity } from "./PluginDetailIdentity";
+import { formatPluginCounts } from "./pluginCounts";
 import { notifyPluginsChanged, PLUGINS_CHANGED_EVENT } from "./pluginsEvents";
 
 const { Text, Paragraph } = Typography;
@@ -62,6 +82,12 @@ async function syncPluginUis(rows: InstalledPlugin[]): Promise<void> {
   ensureBuiltinToolRenderers();
   updateToolPluginIndex(rows);
   await reloadPluginToolUis(rows);
+}
+
+function statusLabel(row: InstalledPlugin, t: (key: string) => string) {
+  if (row.error) return t("plugins.statusError");
+  if (row.enabled === false) return t("plugins.statusDisabled");
+  return row.loaded ? t("plugins.statusLoaded") : t("plugins.statusIdle");
 }
 
 function statusTag(row: InstalledPlugin, t: (key: string) => string) {
@@ -82,6 +108,16 @@ function statusTag(row: InstalledPlugin, t: (key: string) => string) {
       {row.loaded ? t("plugins.statusLoaded") : t("plugins.statusIdle")}
     </Tag>
   );
+}
+
+function statusPill(row: InstalledPlugin, t: (key: string) => string) {
+  const label = statusLabel(row, t);
+  const style = row.error
+    ? { color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }
+    : row.enabled !== false && row.loaded
+    ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+    : undefined;
+  return <OctopCardState style={style}>{label}</OctopCardState>;
 }
 
 /** Server-wide plugin install, reload, enable, detail, and uninstall surface. */
@@ -416,159 +452,148 @@ export function InstalledPluginsPanel() {
         </div>
       </div>
 
-      {showCardView ? (
-        loading ? (
-          <div className={styles.loadingSkeleton}>
-            <CardSkeleton count={3} />
-          </div>
-        ) : plugins.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={
-              <div className={styles.emptyWithAction}>
-                <div>{t("plugins.empty")}</div>
-                <div className={styles.emptyHint}>{t("plugins.emptyHint")}</div>
-                <Button
-                  type="primary"
-                  icon={<Store size={16} />}
-                  onClick={() =>
-                    setSearchParams({ tab: "market" }, { replace: true })
-                  }
-                >
-                  {t("plugins.goToMarket")}
-                </Button>
-              </div>
-            }
-          />
-        ) : (
-          <div className={styles.cardGrid}>
-            {plugins.map((row) => {
-              const enabled = row.enabled !== false;
-              return (
-                <article
-                  key={row.id}
-                  className={cx(styles.card, !enabled && styles.cardDisabled)}
-                >
-                  <div className={styles.cardBody}>
-                    <div className={styles.cardTop}>
-                      <PluginIconView
-                        icon={row.icon}
-                        size={32}
-                        className={styles.cardIcon}
-                      />
-                      <div className={styles.cardTitleCol}>
-                        <h3 className={styles.cardName}>
-                          {row.name || row.id}
-                        </h3>
-                        <PluginCardMeta
-                          kind={row.kind}
-                          group={row.group}
-                          version={row.version}
-                          trailing={statusTag(row, t)}
+      <div className={styles.listScroll}>
+        {showCardView ? (
+          loading ? (
+            <div className={styles.loadingSkeleton}>
+              <CardSkeleton count={3} />
+            </div>
+          ) : plugins.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                <div className={styles.emptyWithAction}>
+                  <div>{t("plugins.empty")}</div>
+                  <div className={styles.emptyHint}>
+                    {t("plugins.emptyHint")}
+                  </div>
+                  <Button
+                    type="primary"
+                    icon={<Store size={16} />}
+                    onClick={() =>
+                      setSearchParams({ tab: "market" }, { replace: true })
+                    }
+                  >
+                    {t("plugins.goToMarket")}
+                  </Button>
+                </div>
+              }
+            />
+          ) : (
+            <OctopCardGrid className={styles.cardGrid}>
+              {plugins.map((row) => {
+                const enabled = row.enabled !== false;
+                const desc =
+                  row.error || row.description || t("plugins.noDescription");
+                const counts = formatPluginCounts(row, t);
+                return (
+                  <OctopCard
+                    key={row.id}
+                    clickable
+                    className={cx(!enabled && styles.cardDisabled)}
+                    onClick={() => setDetail(row)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === "Enter" && setDetail(row)}
+                  >
+                    <OctopCardHeader>
+                      <OctopCardIcon style={{ background: "transparent" }}>
+                        <PluginIconView icon={row.icon} size={44} />
+                      </OctopCardIcon>
+                      <OctopCardTitleBlock>
+                        <OctopCardNameRow>
+                          <OctopCardName>{row.name || row.id}</OctopCardName>
+                          {statusPill(row, t)}
+                        </OctopCardNameRow>
+                        <OctopCardId
+                          value={row.id}
+                          label={t("skills.idLabel")}
+                          copyTitle={t("skills.copyId")}
                         />
+                      </OctopCardTitleBlock>
+                      <OctopCardHeaderActions
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Switch
+                          size="small"
+                          checked={enabled}
+                          loading={togglingId === row.id}
+                          disabled={!!row.error}
+                          onChange={(checked) =>
+                            void handleToggleEnabled(row, checked)
+                          }
+                        />
+                      </OctopCardHeaderActions>
+                    </OctopCardHeader>
+                    <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                    <OctopCardFooter>
+                      <OctopCardFooterStart>
+                        {counts ? (
+                          <OctopCardHint title={counts}>{counts}</OctopCardHint>
+                        ) : null}
+                      </OctopCardFooterStart>
+                      <OctopCardFooterRight
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Popconfirm
+                          title={t("plugins.uninstallConfirm", { id: row.id })}
+                          onConfirm={() => void handleUninstall(row.id)}
+                        >
+                          <OctopCardIconBtn aria-label={t("plugins.uninstall")}>
+                            <Trash2 size={14} />
+                          </OctopCardIconBtn>
+                        </Popconfirm>
+                      </OctopCardFooterRight>
+                    </OctopCardFooter>
+                  </OctopCard>
+                );
+              })}
+            </OctopCardGrid>
+          )
+        ) : (
+          <ResizableTable
+            storageKey="admin-plugins"
+            className={styles.table}
+            rowKey="id"
+            loading={loading}
+            columns={columns}
+            dataSource={plugins}
+            pagination={false}
+            scroll={{ x: 960 }}
+            locale={{
+              emptyText: (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={
+                    <div className={styles.emptyWithAction}>
+                      <div>{t("plugins.empty")}</div>
+                      <div className={styles.emptyHint}>
+                        {t("plugins.emptyHint")}
                       </div>
-                    </div>
-                    <p className={styles.cardDesc}>
-                      {row.error ||
-                        row.description ||
-                        t("plugins.noDescription")}
-                    </p>
-                  </div>
-                  <div className={styles.cardFooter}>
-                    <button
-                      type="button"
-                      className={styles.detailLink}
-                      onClick={() => setDetail(row)}
-                    >
-                      {t("plugins.viewDetails")}
-                    </button>
-                    <span className={styles.cardFooterSpacer} />
-                    <Switch
-                      size="small"
-                      checked={enabled}
-                      loading={togglingId === row.id}
-                      disabled={!!row.error}
-                      onChange={(checked) =>
-                        void handleToggleEnabled(row, checked)
-                      }
-                    />
-                    <Popconfirm
-                      title={t("plugins.uninstallConfirm", { id: row.id })}
-                      onConfirm={() => void handleUninstall(row.id)}
-                    >
                       <Button
-                        type="text"
-                        danger
-                        size="small"
-                        className={styles.iconBtn}
-                        icon={<Trash2 size={15} />}
-                        aria-label={t("plugins.uninstall")}
-                      />
-                    </Popconfirm>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )
-      ) : (
-        <ResizableTable
-          storageKey="admin-plugins"
-          className={styles.table}
-          rowKey="id"
-          loading={loading}
-          columns={columns}
-          dataSource={plugins}
-          pagination={false}
-          scroll={{ x: 960 }}
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  <div className={styles.emptyWithAction}>
-                    <div>{t("plugins.empty")}</div>
-                    <div className={styles.emptyHint}>
-                      {t("plugins.emptyHint")}
+                        type="primary"
+                        icon={<Store size={16} />}
+                        onClick={() =>
+                          setSearchParams({ tab: "market" }, { replace: true })
+                        }
+                      >
+                        {t("plugins.goToMarket")}
+                      </Button>
                     </div>
-                    <Button
-                      type="primary"
-                      icon={<Store size={16} />}
-                      onClick={() =>
-                        setSearchParams({ tab: "market" }, { replace: true })
-                      }
-                    >
-                      {t("plugins.goToMarket")}
-                    </Button>
-                  </div>
-                }
-              />
-            ),
-          }}
-        />
-      )}
+                  }
+                />
+              ),
+            }}
+          />
+        )}
+      </div>
 
       <Drawer
-        title={
-          detail ? (
-            <div className={styles.drawerTitleBar}>
-              <PluginIconView icon={detail.icon} size={32} />
-              <div className={styles.drawerTitleMeta}>
-                <div className={styles.drawerTitleText}>
-                  {detail.name || detail.id}
-                </div>
-                <div className={styles.drawerTitleId}>{detail.id}</div>
-              </div>
-            </div>
-          ) : (
-            t("plugins.detailTitle")
-          )
-        }
+        title={t("plugins.detailTitle")}
         open={!!detail}
         onClose={() => setDetail(null)}
         width={520}
         destroyOnHidden
-        styles={{ body: { paddingTop: 12, paddingBottom: 24 } }}
       >
         {detail ? (
           <div className={styles.drawerContent}>
@@ -581,44 +606,77 @@ export function InstalledPluginsPanel() {
               />
             ) : null}
 
-            <p className={styles.drawerDesc}>
-              {detail.description || t("plugins.noDescription")}
-            </p>
-
-            <PluginCardMeta
-              kind={detail.kind}
-              group={detail.group}
+            <PluginDetailIdentity
+              icon={detail.icon}
+              name={detail.name}
+              id={detail.id}
+              description={detail.description}
               version={detail.version}
-              trailing={
-                <>
-                  {statusTag(detail, t)}
-                  {detail.ui?.entry ? (
-                    <Tag color="blue" bordered={false}>
-                      {t("plugins.hasUi")}
-                    </Tag>
-                  ) : null}
-                </>
-              }
+              trailing={statusTag(detail, t)}
+            >
+              <div className={styles.detailList}>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>
+                    {t("plugins.colPath")}
+                  </span>
+                  <span className={cx(styles.detailValue, styles.detailMono)}>
+                    {detail.path || "—"}
+                  </span>
+                </div>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>
+                    {t("plugins.colUi")}
+                  </span>
+                  <span className={cx(styles.detailValue, styles.detailMono)}>
+                    {detail.ui?.entry || "—"}
+                  </span>
+                </div>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>
+                    {t("plugins.colRequires")}
+                  </span>
+                  <span className={styles.detailValue}>
+                    {(detail.requires || []).length > 0 ? (
+                      <span className={styles.requiresTags}>
+                        {detail.requires!.map((req) => (
+                          <Tag key={req}>{req}</Tag>
+                        ))}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </span>
+                </div>
+              </div>
+            </PluginDetailIdentity>
+
+            <PluginCapabilities
+              tools={detail.tools}
+              skills={detail.skills}
+              hooks={detail.hooks}
+              uiWindows={detail.ui_windows}
             />
 
-            <div className={styles.drawerEnableRow}>
-              <div className={styles.drawerEnableText}>
-                <span className={styles.drawerEnableLabel}>
-                  {t("plugins.colEnabled")}
-                </span>
-                <span className={styles.drawerEnableHint}>
-                  {t("plugins.detailEnableHint")}
-                </span>
+            <section className={styles.drawerSection}>
+              <div className={styles.drawerEnableRow}>
+                <div className={styles.drawerEnableText}>
+                  <span className={styles.drawerSectionTitle}>
+                    {t("plugins.colEnabled")}
+                  </span>
+                  <span className={styles.drawerEnableHint}>
+                    {t("plugins.detailEnableHint")}
+                  </span>
+                </div>
+                <Switch
+                  checked={detail.enabled !== false}
+                  loading={togglingId === detail.id}
+                  disabled={!!detail.error}
+                  onChange={(checked) =>
+                    void handleToggleEnabled(detail, checked)
+                  }
+                />
               </div>
-              <Switch
-                checked={detail.enabled !== false}
-                loading={togglingId === detail.id}
-                disabled={!!detail.error}
-                onChange={(checked) =>
-                  void handleToggleEnabled(detail, checked)
-                }
-              />
-            </div>
+            </section>
 
             <ResourceVisibilityCollapse
               allowOwner={false}
@@ -658,46 +716,6 @@ export function InstalledPluginsPanel() {
                   });
               }}
             />
-
-            <section className={styles.drawerSection}>
-              <h4 className={styles.drawerSectionTitle}>
-                {t("plugins.detailInfo")}
-              </h4>
-              <div className={styles.detailList}>
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>
-                    {t("plugins.colPath")}
-                  </span>
-                  <span className={cx(styles.detailValue, styles.detailMono)}>
-                    {detail.path || "—"}
-                  </span>
-                </div>
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>
-                    {t("plugins.colUi")}
-                  </span>
-                  <span className={cx(styles.detailValue, styles.detailMono)}>
-                    {detail.ui?.entry || "—"}
-                  </span>
-                </div>
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>
-                    {t("plugins.colRequires")}
-                  </span>
-                  <span className={styles.detailValue}>
-                    {(detail.requires || []).length > 0 ? (
-                      <span className={styles.requiresTags}>
-                        {detail.requires!.map((req) => (
-                          <Tag key={req}>{req}</Tag>
-                        ))}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </span>
-                </div>
-              </div>
-            </section>
           </div>
         ) : null}
       </Drawer>

@@ -80,8 +80,12 @@ export function apiErrorMessage(
     if (translated !== key) {
       const reason = parsed.details?.reason;
       if (typeof reason === "string" && reason.trim()) {
+        const trimmedReason = reason.trim();
+        if (translated.includes(trimmedReason)) {
+          return translated;
+        }
         const base = translated.replace(/[。.]\s*$/, "");
-        return `${base}：${reason.trim()}`;
+        return `${base}：${trimmedReason}`;
       }
       // Prefer server detail when it carries more than the generic code message.
       if (

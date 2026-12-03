@@ -1844,6 +1844,131 @@ async def test_fan_in_persists_member_turn_without_dispatch_prompt(
 
 
 @pytest.mark.asyncio
+async def test_fan_in_saves_member_writes_on_the_host_workspace(
+    processor_env: dict, tmp_path: Path
+) -> None:
+    from langchain_core.messages import AIMessage
+    from octop_harness.teams.util import PeerCall
+
+    processor = processor_env["processor"]
+    processor._agent_repo.create(agent_id="host", user_id=1, name="Host", kind="team")
+    repo = MagicMock()
+    repo.append_if_ready = MagicMock(return_value=1)
+    processor.replace_thread_message_repo(repo)
+    workspace = tmp_path / "host-ws"
+    processor._agent_manager.resolve_workspace_dir = lambda _agent_id: workspace
+    change = {
+        "path": "notes.md",
+        "before": "old",
+        "after": "new",
+        "write_count": 1,
+        "tool_names": ["write_file"],
+    }
+    call = PeerCall(
+        from_agent_id="host",
+        to_agent_id="child",
+        user_id=1,
+        message="ask",
+        source_thread_id="thr_parent",
+        source_session_key=None,
+    )
+    await processor.teams.fan_in_peer_turn(
+        PeerCall(
+            from_agent_id="child",
+            to_agent_id="child",
+            user_id=1,
+            message="ask",
+            source_thread_id="thr_parent",
+            source_session_key=None,
+        ),
+        [AIMessage(content="wrote notes", id="msg-skip")],
+        host_file_changes=[change],
+    )
+    assert not (workspace / ".octop").exists()
+
+    await processor.teams.fan_in_peer_turn(
+        call,
+        [AIMessage(content="wrote notes", id="msg-final")],
+        live_streamed=True,
+        host_file_changes=[change],
+    )
+    saved = json.loads(
+        (workspace / ".octop" / "file_checkpoints" / "thr_parent" / "msg-final.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert saved["changes"] == [change]
+
+
+@pytest.mark.asyncio
+async def test_member_stream_drops_host_writes_when_the_turn_fails(processor_env: dict) -> None:
+    from octop_harness.request import ChatRequest
+
+    from octop.infra.agents.teams.host_checkpoints import (
+        note_team_host_write,
+        take_team_host_writes,
+    )
+
+    processor = processor_env["processor"]
+
+    async def fake_stream(_agent_id: str, _request: dict[str, object]) -> object:
+        if False:
+            yield {}
+        raise RuntimeError("boom")
+
+    processor._agent_manager.stream = fake_stream
+    note_team_host_write(
+        host_id="parent",
+        room_thread="thr_parent",
+        speaker_id="child",
+        path="notes.md",
+        before="old",
+        after="new",
+        tool_name="write_file",
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        await processor.teams.stream_peer_to_room(
+            ChatRequest(messages="task", thread_id="thr_parent~child", agent_id="child", user="1"),
+            room_thread_id="thr_parent",
+            speaker_id="child",
+        )
+    assert take_team_host_writes("thr_parent", "child") == []
+
+
+@pytest.mark.asyncio
+async def test_member_stream_returns_host_writes_for_fan_in(processor_env: dict) -> None:
+    from octop_harness.request import ChatRequest
+
+    from octop.infra.agents.teams.host_checkpoints import (
+        note_team_host_write,
+        take_team_host_writes,
+    )
+
+    processor = processor_env["processor"]
+
+    async def fake_stream(_agent_id: str, _request: dict[str, object]) -> object:
+        yield {"type": "token", "content": "done"}
+
+    processor._agent_manager.stream = fake_stream
+    note_team_host_write(
+        host_id="parent",
+        room_thread="thr_parent",
+        speaker_id="child",
+        path="notes.md",
+        before="old",
+        after="new",
+        tool_name="write_file",
+    )
+    result = await processor.teams.stream_peer_to_room(
+        ChatRequest(messages="task", thread_id="thr_parent~child", agent_id="child", user="1"),
+        room_thread_id="thr_parent",
+        speaker_id="child",
+    )
+    assert result["team_host_file_changes"][0]["path"] == "notes.md"
+    assert take_team_host_writes("thr_parent", "child") == []
+
+
+@pytest.mark.asyncio
 async def test_fan_in_stamps_edited_files_on_room_history(
     processor_env: dict,
 ) -> None:

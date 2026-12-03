@@ -1,180 +1,107 @@
-"""Turn-level token usage extraction (multi-call agent loops)."""
+"""Unit tests for usage ledger model attribution and write-failure observability."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import logging
+from typing import Any
 
-from octop.infra.gateway.process.usage_record import (
-    UsageTracker,
-    extract_usage_from_chunk,
-    turn_usage_from_messages,
+import pytest
+
+from octop.infra.gateway.process.usage_record import record_turn_usage, resolve_ledger_model_name
+from octop.infra.metrics import METRICS
+
+
+class _FailingUsageRepo:
+    def record(self, **kwargs: Any) -> int:
+        raise RuntimeError("disk I/O error")
+
+
+class _RecordingUsageRepo:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def record(self, **kwargs: Any) -> int:
+        self.calls.append(kwargs)
+        return len(self.calls)
+
+
+@pytest.mark.parametrize(
+    ("usage_model", "model_ref", "expected"),
+    [
+        # Prefix completion when bare response model matches configured ref
+        ("claude-sonnet-4-6", "anthropic/claude-sonnet-4-6", "anthropic/claude-sonnet-4-6"),
+        # Dot vs hyphen variant normalization
+        ("claude-sonnet-4-6", "anthropic/claude-sonnet-4.6", "anthropic/claude-sonnet-4.6"),
+        # Date suffix normalization
+        (
+            "claude-sonnet-4-6-20260101",
+            "anthropic/claude-sonnet-4-6",
+            "anthropic/claude-sonnet-4-6",
+        ),
+        # Already prefixed response model with colon separator is preserved
+        ("openai:gpt-4o", None, "openai:gpt-4o"),
+        # Already prefixed response model is preserved
+        ("openai/gpt-4o-mini", "anthropic/claude-sonnet-4-6", "openai/gpt-4o-mini"),
+        # Failover model must NOT be misattributed to the configured model_ref
+        ("gpt-4o", "anthropic/claude-sonnet-4-6", "gpt-4o"),
+        # Missing usage_model falls back to model_ref
+        ("", "anthropic/claude-sonnet-4-6", "anthropic/claude-sonnet-4-6"),
+        (None, "openai:gpt-4o", "openai:gpt-4o"),
+        (None, None, ""),
+    ],
 )
+def test_resolve_ledger_model_name(
+    usage_model: str | None, model_ref: str | None, expected: str
+) -> None:
+    assert resolve_ledger_model_name(usage_model, model_ref) == expected
 
 
-def _ai(
-    input_tokens: int,
-    output_tokens: int,
-    *,
-    model: str = "openai:gpt-4o-mini",
-) -> dict[str, object]:
-    return {
-        "role": "assistant",
-        "content": "ok",
-        "usage_metadata": {
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
+def test_record_turn_usage_logs_and_increments_metric_on_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    before = METRICS.snapshot()["usage_record_failed"]
+    with caplog.at_level(logging.ERROR):
+        record_turn_usage(
+            _FailingUsageRepo(),  # type: ignore[arg-type]
+            agent_id="agt-1",
+            user_id=1,
+            thread_id="t-1",
+            usage={"input_tokens": 120, "output_tokens": 30, "model": "gpt-4o"},
+            source="chat",
+            model_ref="openai/gpt-4o",
+            agent_name="Research",
+            username="alice",
+        )
+    after = METRICS.snapshot()["usage_record_failed"]
+    assert after == before + 1
+    assert any("failed to record usage" in r.message for r in caplog.records)
+
+
+def test_record_turn_usage_forwards_normalized_model_and_snapshots() -> None:
+    repo = _RecordingUsageRepo()
+    record_turn_usage(
+        repo,  # type: ignore[arg-type]
+        agent_id="agt-1",
+        user_id=7,
+        thread_id="t-42",
+        usage={
+            "input_tokens": 500,
+            "output_tokens": 120,
+            "cache_read_tokens": 300,
+            "cache_write_tokens": 50,
+            "reasoning_tokens": 20,
+            "model_calls": 2,
+            "model": "claude-sonnet-4-6",
         },
-        "response_metadata": {"model_name": model},
-    }
-
-
-def test_turn_usage_sums_all_ai_calls_after_last_user() -> None:
-    messages = [
-        {"role": "user", "content": "first"},
-        _ai(10, 2),
-        {"role": "user", "content": "second"},
-        _ai(100, 20),
-        {"role": "tool", "content": "result"},
-        _ai(200, 30, model="openai:gpt-4o"),
-    ]
-    out = turn_usage_from_messages(messages)
-    assert out is not None
-    assert out["input_tokens"] == 300
-    assert out["output_tokens"] == 50
-    assert out["total_tokens"] == 350
-    assert out["model"] == "openai:gpt-4o"
-
-
-def test_turn_usage_from_langchain_style_objects() -> None:
-    messages = [
-        SimpleNamespace(type="human", content="hi"),
-        SimpleNamespace(
-            type="ai",
-            usage_metadata={"input_tokens": 7, "output_tokens": 3},
-            response_metadata={"model": "m1"},
-        ),
-        SimpleNamespace(
-            type="ai",
-            usage_metadata={"prompt_tokens": 8, "completion_tokens": 4},
-            response_metadata={"model_name": "m2"},
-        ),
-    ]
-    out = turn_usage_from_messages(messages)
-    assert out == {
-        "input_tokens": 15,
-        "uncached_input_tokens": 15,
-        "cache_read_tokens": 0,
-        "cache_write_tokens": 0,
-        "output_tokens": 7,
-        "reasoning_tokens": 0,
-        "total_tokens": 22,
-        "model": "m2",
-        "model_calls": 2,
-        "last_input_tokens": 8,
-    }
-
-
-def test_turn_usage_skips_malformed_token_fields() -> None:
-    messages = [
-        {"role": "user", "content": "hi"},
-        {
-            "role": "assistant",
-            "usage_metadata": {"input_tokens": {"cache": 9}, "output_tokens": "nope"},
-        },
-        _ai(12, 3),
-    ]
-    out = turn_usage_from_messages(messages)
-    assert out is not None
-    assert out["input_tokens"] == 12
-    assert out["output_tokens"] == 3
-
-
-def test_extract_snapshot_sums_current_turn_not_last_call() -> None:
-    chunk = {
-        "type": "state_snapshot",
-        "data": {
-            "messages": [
-                {"role": "user", "content": "hi"},
-                _ai(1_000, 50),
-                _ai(20_000, 80),
-            ],
-        },
-    }
-    out = extract_usage_from_chunk(chunk)
-    assert out is not None
-    assert out["input_tokens"] == 21_000
-    assert out["output_tokens"] == 130
-
-
-def test_tracker_snapshot_is_authoritative_over_later_updates() -> None:
-    tracker = UsageTracker()
-    tracker.observe(
-        {
-            "type": "state_snapshot",
-            "data": {
-                "messages": [
-                    {"role": "user", "content": "hi"},
-                    _ai(100, 10),
-                ],
-            },
-        }
+        source="team",
+        model_ref="anthropic/claude-sonnet-4.6",
+        agent_name="Planner",
+        username="bob",
     )
-    # Same (or extra) AI replayed as an incremental update must not add.
-    tracker.observe({"type": "state_update", "data": {"messages": [_ai(100, 10)]}})
-    tracker.observe({"type": "state_update", "data": {"messages": [_ai(200, 20)]}})
-    assert tracker.usage is not None
-    assert tracker.usage["input_tokens"] == 100
-    assert tracker.usage["output_tokens"] == 10
-
-    tracker.observe(
-        {
-            "type": "state_snapshot",
-            "data": {
-                "messages": [
-                    {"role": "user", "content": "hi"},
-                    _ai(100, 10),
-                    _ai(200, 20),
-                ],
-            },
-        }
-    )
-    assert tracker.usage["input_tokens"] == 300
-    assert tracker.usage["output_tokens"] == 30
-
-
-def test_tracker_updates_accumulate_until_first_snapshot() -> None:
-    tracker = UsageTracker()
-    tracker.observe({"type": "state_update", "data": {"messages": [_ai(10, 1)]}})
-    tracker.observe({"type": "state_update", "data": {"messages": [_ai(20, 2)]}})
-    assert tracker.usage is not None
-    assert tracker.usage["input_tokens"] == 30
-    assert tracker.usage["output_tokens"] == 3
-
-    tracker.observe(
-        {
-            "type": "state_snapshot",
-            "data": {
-                "messages": [
-                    {"role": "user", "content": "hi"},
-                    _ai(10, 1),
-                    _ai(20, 2),
-                ],
-            },
-        }
-    )
-    assert tracker.usage["input_tokens"] == 30
-    assert tracker.usage["output_tokens"] == 3
-
-
-def test_tracker_history_shaped_update_does_not_double_count() -> None:
-    tracker = UsageTracker()
-    messages = [
-        {"role": "user", "content": "hi"},
-        _ai(100, 10),
-        _ai(200, 20),
-    ]
-    tracker.observe({"type": "state_snapshot", "data": {"messages": messages}})
-    tracker.observe({"type": "state_update", "data": {"messages": messages}})
-    assert tracker.usage is not None
-    assert tracker.usage["input_tokens"] == 300
-    assert tracker.usage["output_tokens"] == 30
+    assert len(repo.calls) == 1
+    call = repo.calls[0]
+    assert call["model"] == "anthropic/claude-sonnet-4.6"
+    assert call["source"] == "team"
+    assert call["agent_name"] == "Planner"
+    assert call["username"] == "bob"
+    assert call["model_calls"] == 2

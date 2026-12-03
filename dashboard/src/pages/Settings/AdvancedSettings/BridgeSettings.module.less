@@ -8,50 +8,41 @@
   padding: 24px 0 8px;
 }
 
-.pageToolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-  min-height: 32px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.pageToolbarStart {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  min-width: 0;
-}
-
-.pageToolbarActions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-  min-width: 0;
-  max-width: 100%;
-}
-
-/* ── Toolbar (storage-style) ───────────────────────────────────── */
+/* ── Toolbar (matches Experts page) ─────────────────────────────── */
 
 .gridToolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 0 0;
+  padding: 0;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gridToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.gridToolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .filterEmpty {
   padding: 28px 12px 12px;
   text-align: center;
+  font-size: 13px;
+  color: var(--fn-text-tertiary);
+}
+
+.filterEmptyDesc {
+  margin-top: 8px;
   font-size: 13px;
   color: var(--fn-text-tertiary);
 }
@@ -67,11 +58,78 @@
   gap: 4px;
 }
 
+.toolbarBtnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  border: 1px solid var(--fn-btn-solid-bg);
+  background: var(--fn-btn-solid-bg);
+  color: var(--fn-btn-solid-text, #fff);
+  border-radius: var(--fn-radius-md);
+  cursor: pointer;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.toolbarIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover:not(:disabled) {
+    color: var(--fn-color-brand);
+    border-color: var(--fn-color-brand);
+    background: var(--fn-color-brand-light, #e6f4ff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@keyframes bridgeSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  animation: bridgeSpin 0.9s linear infinite;
+}
+
 /* ── Card grid (mirrors Admin Storage) ─────────────────────────── */
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
   align-items: start;
@@ -79,11 +137,22 @@
   width: 100%;
   min-width: 0;
 
-  /* `1fr` is minmax(auto, 1fr): a long peer URL or the action row keeps
-     the track wider than the viewport, and PageShell clips overflow-x
-     on mobile so the card's right edge (status + buttons) disappears. */
+  /* Same specificity as OctopCardGrid's `.grid`, so double the class.
+     `min()` keeps a single column on narrow panes. `min-width: 0` on the
+     cards stops a longer footer (重新连接 vs 断开) from widening one track. */
+  && {
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  }
+
+  > * {
+    width: 100%;
+    min-width: 0;
+  }
+
   @media (max-width: 767px) {
-    grid-template-columns: minmax(0, 1fr);
+    && {
+      grid-template-columns: minmax(0, 1fr);
+    }
     gap: 12px;
   }
 }
@@ -152,54 +221,70 @@
   text-overflow: ellipsis;
 }
 
+.cardIconImage {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.cardDesc {
+  margin: 6px 20px 4px;
+}
+
+.cardBodySection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 20px 12px;
+  min-width: 0;
+}
+
+/* Reconnect is wider than Disconnect. Buttons may wrap; card width stays on the grid. */
+.cardFooter {
+  && {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 767px) {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+}
+
+.cardFooterActions {
+  && {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+    row-gap: 8px;
+  }
+
+  @media (max-width: 767px) {
+    flex: 1 1 auto;
+    gap: 6px;
+    margin-left: 0;
+
+    :global(button) {
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+  }
+}
+
 .backendCardInfo {
   font-size: 12px;
   color: var(--fn-text-secondary);
-  line-height: 22px;
+  line-height: 18px;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
   flex: 0 0 auto;
   min-width: 0;
-}
-
-.infoRow {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.infoLabel {
-  color: var(--fn-text-tertiary);
-  min-width: 68px;
-  flex-shrink: 0;
-  font-size: 11px;
-}
-
-.peerSecret {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  flex: 1;
-}
-
-.peerSecretText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.peerRevealBtn {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  color: var(--fn-text-tertiary);
 }
 
 .backendCardNote {
@@ -241,10 +326,16 @@
   max-width: 100%;
 }
 
+.cardHeaderActions {
+  align-self: center;
+}
+
 .autoReconnectInline {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--fn-text-secondary);
   cursor: default;
@@ -290,25 +381,26 @@
 }
 
 .meta {
-  margin: 8px 0 0;
+  margin: 0;
   color: var(--fn-text-secondary, #6b7280);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.5;
   word-break: break-word;
 }
 
 .explain {
-  margin: 12px 0 0;
+  margin: 0;
   color: var(--fn-text-tertiary, #9ca3af);
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 1.5;
   word-break: break-word;
 }
 
 .metaError {
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--fn-color-danger, #ef4444);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
   word-break: break-word;
 }
 
@@ -384,28 +476,43 @@
   gap: 8px;
 }
 
+.agentsBlock {
+  min-width: 0;
+}
+
+.agentsHeading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--fn-text-tertiary);
+}
+
 .agentList {
   list-style: none;
-  margin: 2px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .agentList > li + li {
   border-top: 1px solid var(--fn-border-secondary, #e5e7eb);
+  padding-top: 4px;
 }
 
 .agentRowBtn {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   margin: 0;
-  padding: 8px 4px;
+  padding: 4px 0;
   text-align: left;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--fn-text-primary, #111827);
   cursor: pointer;
@@ -415,7 +522,7 @@
 .agentRowBtn:hover {
   background: color-mix(
     in srgb,
-    var(--catalog-accent, var(--fn-color-brand, #e85d75)) 6%,
+    var(--catalog-accent, var(--fn-color-brand, #000000)) 6%,
     transparent
   );
 }
@@ -423,7 +530,7 @@
 .probeItem,
 .connectedAgentBtn {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   width: 100%;
   text-align: left;
@@ -469,10 +576,10 @@
 }
 
 .connectedAgentBtn:hover {
-  border-color: var(--catalog-accent, var(--fn-color-brand, #e85d75));
+  border-color: var(--catalog-accent, var(--fn-color-brand, #000000));
   background: color-mix(
     in srgb,
-    var(--catalog-accent, var(--fn-color-brand, #e85d75)) 6%,
+    var(--catalog-accent, var(--fn-color-brand, #000000)) 6%,
     var(--fn-bg-secondary, #f7f8fa)
   );
 }
@@ -490,7 +597,7 @@
 }
 
 .probeName {
-  font-weight: 600;
+  font-weight: 400;
   font-size: 14px;
   line-height: 1.3;
   color: var(--fn-text-primary, #111827);

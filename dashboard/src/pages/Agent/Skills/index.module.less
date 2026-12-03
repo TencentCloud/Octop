@@ -65,19 +65,51 @@
 }
 
 // Reusable tabbed surface — fills its container (page body or drawer body).
+// Uses antd Tabs pinned nav + scrolling pane, same layout as the Experts page.
 .skillsTabs {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+
+  :global(.octop-tabs),
+  :global(.ant-tabs) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :global(.octop-tabs-nav),
+  :global(.ant-tabs-nav) {
+    flex-shrink: 0;
+    margin-bottom: 12px;
+  }
+
+  :global(.octop-tabs-content-holder),
+  :global(.ant-tabs-content-holder) {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    /* Keep card tops / hover translateY inside the scrollport. */
+    padding-right: 12px;
+  }
+
+  :global(.octop-tabs-content),
+  :global(.ant-tabs-content) {
+    height: 100% !important;
+  }
+
+  @media (max-width: 767px) {
+    :global(.octop-tabs-content-holder),
+    :global(.ant-tabs-content-holder) {
+      padding-right: 0;
+    }
+  }
 }
 
 .skillsTabsContent {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
   padding-top: 6px;
-  padding-right: 12px;
 
   @media (max-width: 767px) {
     padding-right: 0;
@@ -275,15 +307,16 @@
   padding: 6px 14px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid var(--fn-color-brand);
+  /* Neutral outline, same tokens as the Experts page toolbar buttons. */
+  border: 1px solid var(--fn-btn-outline-border);
   background: transparent;
-  color: var(--fn-color-brand);
+  color: var(--fn-btn-outline-text);
   border-radius: var(--fn-radius-md);
   cursor: pointer;
   transition: background 0.15s;
 
   &:hover {
-    background: var(--fn-color-brand-light, #e6f4ff);
+    background: var(--fn-btn-outline-bg-hover);
   }
 
   &:disabled {
@@ -303,9 +336,9 @@
   padding: 6px 14px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid var(--fn-color-brand);
-  background: var(--fn-color-brand);
-  color: #fff;
+  border: 1px solid var(--fn-btn-solid-bg);
+  background: var(--fn-btn-solid-bg);
+  color: var(--fn-btn-solid-text, #fff);
   border-radius: var(--fn-radius-md);
   cursor: pointer;
   transition: opacity 0.15s;
@@ -495,37 +528,53 @@
   }
 }
 
+/* Same track as Channels. Doubled class on the card beats OctopCard's 320px floor. */
+#channels-card-grid() {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
 .skillsGrid {
   #skills-grid-layout();
 }
 
-// Shared card chrome for installed + SkillHub marketplace grids.
+.channelWidthGrid {
+  #channels-card-grid();
+}
+
+.shrinkCard {
+  && {
+    min-width: 0;
+  }
+}
+
+// Shared card chrome aligned with components/OctopCard (Experts language).
 #skills-card-shell() {
   background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-card-border-normal);
+  border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
-  box-shadow: var(--fn-card-shadow-normal);
   cursor: pointer;
   overflow: hidden;
   outline: none;
-  transition:
-    transform 0.25s ease,
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
+  min-height: 196px;
+  transition: transform 0.2s;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 22%,
-      var(--fn-card-border-normal)
-    );
+    transform: translateY(-1px);
 
     @media (max-width: 767px) {
       transform: none;
-      box-shadow: var(--fn-card-shadow-normal);
-      border-color: var(--fn-card-border-normal);
     }
   }
 
@@ -827,28 +876,29 @@
 }
 
 .hubGrid {
-  #skills-grid-layout();
+  #channels-card-grid();
 }
 
 .hubCard {
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 0;
   #skills-card-shell();
-  gap: 8px;
 }
 
 .hubCardHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  padding: 19px 20px 0;
+  min-width: 0;
 }
 
 .hubCardName {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--fn-text-primary);
+  line-height: 24px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -858,9 +908,10 @@
 
 .hubCardDesc {
   font-size: 13px;
-  color: var(--fn-text-secondary);
-  line-height: 1.55;
-  flex: 1;
+  color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
+  line-height: 22px;
+  margin: 16px 20px 0;
+  height: 44px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -872,7 +923,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  height: 48px;
+  padding: 0 20px;
+  background: var(--fn-bg-secondary, #fbfbfb);
+  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
+
+  :global(.octop-btn) {
+    height: 32px;
+    padding: 0 16px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 21px;
+    border-radius: 6px;
+    color: var(--fn-text-secondary, rgba(0, 0, 0, 0.7)) !important;
+    background: var(--fn-bg-primary, #fff) !important;
+    border: 0.923px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.12)) !important;
+    box-shadow: none !important;
+
+    &:not(:disabled):hover {
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+    }
+  }
 }
 
 .hubCardStat {
@@ -881,21 +953,22 @@
   gap: 4px;
   font-size: 12px;
   color: var(--fn-text-tertiary);
+  line-height: 20px;
   white-space: nowrap;
 }
 
 .hubCardIcon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   object-fit: cover;
   flex-shrink: 0;
 }
 
 .hubCardIconFallback {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;

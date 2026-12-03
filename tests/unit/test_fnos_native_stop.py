@@ -258,6 +258,9 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
         "TRIM_TEMP_LOGFILE": str(pkgvar / "appcenter.log"),
         "OCTOP_PORT": str(port),
         "OCTOP_START_WAIT_SECS": "10",
+        # Keep stop's TERM wait shorter than the subprocess timeout so the
+        # KILL fallback can still run when the fake listener ignores TERM.
+        "OCTOP_STOP_WAIT_ROUNDS": "25",
     }
     start = subprocess.run(
         ["bash", str(cmd / "main"), "start"],
@@ -276,7 +279,7 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
             check=False,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=30,
         )
         assert stop.returncode == 0, stop.stderr or (pkgvar / "info.log").read_text(
             encoding="utf-8"
@@ -300,7 +303,7 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
             env=env,
             check=False,
             capture_output=True,
-            timeout=20,
+            timeout=30,
         )
         pid_file = pkgvar / "octop.pid"
         if pid_file.is_file():

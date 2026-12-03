@@ -56,50 +56,40 @@ export const ExpertCard = memo(function ExpertCard({
         } as React.CSSProperties
       }
     >
-      {/* Icon + title */}
-      <div className={styles.expertTemplateHeader}>
-        <div
-          className={cx(
-            styles.agentCardIcon,
-            hasPortrait && styles.agentCardPortrait,
-          )}
-          style={
-            hasPortrait
-              ? undefined
-              : {
-                  color: accent,
-                  background: `${accent}18`,
-                }
-          }
-        >
+      <div
+        className={cx(
+          styles.agentCard2Header,
+          !sceneName && styles.agentCard2HeaderCentered,
+        )}
+      >
+        <div className={styles.agentCard2Icon} style={{ color: accent }}>
           <ExpertIcon
             iconUrl={portraitUrl}
             iconName={expert.icon_name}
-            size={hasPortrait ? 44 : 20}
+            size={hasPortrait ? 44 : 26}
+            className={hasPortrait ? styles.agentCard2IconFill : undefined}
           />
         </div>
-        <div className={styles.agentCardTitleBlock}>
-          <div className={styles.agentCardName}>{label}</div>
+        <div className={styles.agentCard2TitleBlock}>
+          <div className={styles.agentCard2Name}>{label}</div>
           {sceneName ? (
             <span className={styles.expertSceneBadge}>{sceneName}</span>
           ) : null}
         </div>
       </div>
 
-      {/* Description */}
-      <div className={styles.agentCardDesc}>{desc || "\u00a0"}</div>
+      <div className={styles.agentCard2Desc}>{desc || "\u00a0"}</div>
 
-      {/* Footer */}
-      <div className={styles.expertCardFooter}>
+      <div className={styles.agentCard2Footer}>
         <div className={styles.expertCardHint}>
           {t("experts.createFromTemplate")}
         </div>
-        {isInstalled && (
+        {isInstalled ? (
           <div className={styles.expertInstalledLabel}>
             <CheckCircle size={12} />
             {t("experts.installedBadge")}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

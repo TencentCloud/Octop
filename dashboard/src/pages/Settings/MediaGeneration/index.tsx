@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   App,
-  AutoComplete,
   Button,
   Card,
   Empty,
@@ -12,11 +11,11 @@ import {
   Select,
   Space,
   Switch,
-  Tag,
   Tooltip,
   Typography,
 } from "antd";
 import {
+  Box,
   CheckCircle2,
   Images,
   Pencil,
@@ -27,7 +26,22 @@ import {
   Zap,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 
 import {
   mediaGenerationApi,
@@ -61,8 +75,10 @@ interface ProviderFormValues {
   api_key: string;
   image_enabled: boolean;
   video_enabled: boolean;
+  three_d_enabled: boolean;
   image_model: string;
   video_model: string;
+  three_d_model: string;
 }
 
 function nextProviderId(
@@ -111,6 +127,11 @@ export function buildProviderDraft(
     base_url: trimmedFormString(validated.base_url),
     image_model: trimmedFormString(merged.image_model),
     video_model: trimmedFormString(merged.video_model),
+    three_d_enabled:
+      typeof merged.three_d_enabled === "boolean"
+        ? merged.three_d_enabled
+        : editingProvider.three_d_enabled,
+    three_d_model: trimmedFormString(merged.three_d_model),
     api_key: trimmedFormString(validated.api_key),
   };
 }
@@ -124,8 +145,10 @@ function providerInput(provider: MediaProviderDraft): MediaProviderInput {
     base_url: provider.base_url,
     image_enabled: provider.image_enabled,
     video_enabled: provider.video_enabled,
+    three_d_enabled: provider.three_d_enabled,
     image_model: provider.image_model,
     video_model: provider.video_model,
+    three_d_model: provider.three_d_model,
     api_key: provider.api_key.trim() || null,
   };
 }
@@ -150,15 +173,21 @@ function normalizeRoutes(
   providers: MediaProviderDraft[],
   imageRoute: string | null,
   videoRoute: string | null,
+  threeDRoute: string | null,
 ): Pick<
   MediaGenerationDraft,
-  "default_image_provider" | "default_video_provider"
+  | "default_image_provider"
+  | "default_video_provider"
+  | "default_three_d_provider"
 > {
   const imageProviders = providers.filter(
     (item) => item.enabled && item.image_enabled && hasCredential(item),
   );
   const videoProviders = providers.filter(
     (item) => item.enabled && item.video_enabled && hasCredential(item),
+  );
+  const threeDProviders = providers.filter(
+    (item) => item.enabled && item.three_d_enabled && hasCredential(item),
   );
   return {
     default_image_provider: imageProviders.some(
@@ -171,11 +200,85 @@ function normalizeRoutes(
     )
       ? videoRoute
       : videoProviders[0]?.id ?? null,
+    default_three_d_provider: threeDProviders.some(
+      (item) => item.id === threeDRoute,
+    )
+      ? threeDRoute
+      : threeDProviders[0]?.id ?? null,
   };
 }
 
 function providerLogo(provider: MediaProviderName): string {
   return getProviderLogo(provider) ?? customProviderLogo;
+}
+
+interface ModelSelectorProps {
+  value?: string;
+  onChange?: (value: string) => void;
+  models: string[];
+  placeholder?: string;
+  customOptionLabel: (model: string) => string;
+}
+
+/**
+ * Searchable Select that always opens the full model list on click while still
+ * letting users enter and pick an arbitrary custom model ID.
+ */
+function ModelSelector({
+  value,
+  onChange,
+  models,
+  placeholder,
+  customOptionLabel,
+}: ModelSelectorProps) {
+  const [search, setSearch] = useState("");
+  const trimmedSearch = search.trim();
+  const options = useMemo(() => {
+    const items: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const model of models) {
+      if (!seen.has(model)) {
+        seen.add(model);
+        items.push({ value: model, label: model });
+      }
+    }
+    if (value && !seen.has(value)) {
+      seen.add(value);
+      items.unshift({ value, label: value });
+    }
+    if (trimmedSearch && !seen.has(trimmedSearch)) {
+      items.unshift({
+        value: trimmedSearch,
+        label: customOptionLabel(trimmedSearch),
+      });
+    }
+    return items;
+  }, [models, value, trimmedSearch, customOptionLabel]);
+
+  return (
+    <Select
+      showSearch
+      allowClear
+      style={{ width: "100%" }}
+      value={value || undefined}
+      options={options}
+      placeholder={placeholder}
+      optionFilterProp="value"
+      filterOption={(input, option) =>
+        String(option?.value ?? "")
+          .toLowerCase()
+          .includes(input.trim().toLowerCase())
+      }
+      onSearch={setSearch}
+      onChange={(next) => {
+        setSearch("");
+        onChange?.(next ?? "");
+      }}
+      onDropdownVisibleChange={(open) => {
+        if (!open) setSearch("");
+      }}
+    />
+  );
 }
 
 export function MediaGenerationSettingsPanel() {
@@ -187,7 +290,12 @@ export function MediaGenerationSettingsPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
-  const [hoveredCard, setHoveredCard] = useState<string | null>(null);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [fetchedModels, setFetchedModels] = useState<{
+    image_models: string[];
+    video_models: string[];
+    three_d_models: string[];
+  } | null>(null);
   const [providerModalOpen, setProviderModalOpen] = useState(false);
   const [providerModalMode, setProviderModalMode] =
     useState<ProviderModalMode>("create");
@@ -229,6 +337,7 @@ export function MediaGenerationSettingsPanel() {
           providers: next.providers.map(providerInput),
           default_image_provider: next.default_image_provider,
           default_video_provider: next.default_video_provider,
+          default_three_d_provider: next.default_three_d_provider,
         });
         setConfig(draftSettings(saved));
         message.success(t("mediaGeneration.saved"));
@@ -250,6 +359,7 @@ export function MediaGenerationSettingsPanel() {
       if (!config) return null;
       const preset = presetMap.get(providerName);
       if (!preset) return null;
+      const supportsThreeD = preset.three_d_models.length > 0;
       return {
         id: nextProviderId(providerName, config.providers),
         provider: providerName,
@@ -258,8 +368,10 @@ export function MediaGenerationSettingsPanel() {
         base_url: preset.base_url,
         image_enabled: true,
         video_enabled: true,
+        three_d_enabled: supportsThreeD,
         image_model: preset.image_models[0] || "",
         video_model: preset.video_models[0] || "",
+        three_d_model: preset.three_d_models[0] || "",
         api_key_set: false,
         configured: false,
         api_key: "",
@@ -274,6 +386,7 @@ export function MediaGenerationSettingsPanel() {
   ) => {
     setProviderModalMode(mode);
     setEditingProvider(provider);
+    setFetchedModels(null);
     form.setFieldsValue({
       provider: provider.provider,
       display_name: provider.display_name,
@@ -281,8 +394,10 @@ export function MediaGenerationSettingsPanel() {
       api_key: "",
       image_enabled: provider.image_enabled,
       video_enabled: provider.video_enabled,
+      three_d_enabled: provider.three_d_enabled,
       image_model: provider.image_model,
       video_model: provider.video_model,
+      three_d_model: provider.three_d_model,
     });
     setProviderModalOpen(true);
   };
@@ -296,14 +411,17 @@ export function MediaGenerationSettingsPanel() {
     const next = makeProvider(providerName);
     if (!next) return;
     setEditingProvider(next);
+    setFetchedModels(null);
     form.setFieldsValue({
       provider: next.provider,
       display_name: next.display_name,
       base_url: next.base_url,
       image_enabled: next.image_enabled,
       video_enabled: next.video_enabled,
+      three_d_enabled: next.three_d_enabled,
       image_model: next.image_model,
       video_model: next.video_model,
+      three_d_model: next.three_d_model,
     });
   };
 
@@ -335,6 +453,7 @@ export function MediaGenerationSettingsPanel() {
       providers,
       config.default_image_provider,
       config.default_video_provider,
+      config.default_three_d_provider,
     );
     if (await persist({ ...config, providers, ...routes })) {
       setProviderModalOpen(false);
@@ -343,7 +462,7 @@ export function MediaGenerationSettingsPanel() {
 
   const handleTest = async (
     provider: MediaProviderDraft,
-    kind: "credentials" | "image" | "video",
+    kind: "credentials" | "image" | "video" | "3d",
   ) => {
     const testId = `${provider.id}:${kind}`;
     setTesting(testId);
@@ -362,7 +481,9 @@ export function MediaGenerationSettingsPanel() {
             ? "mediaGeneration.testSuccess"
             : kind === "image"
             ? "mediaGeneration.imageTestSuccess"
-            : "mediaGeneration.videoTestSuccess",
+            : kind === "video"
+            ? "mediaGeneration.videoTestSuccess"
+            : "mediaGeneration.threeDTestSuccess",
         ),
       );
     } catch (err) {
@@ -374,9 +495,55 @@ export function MediaGenerationSettingsPanel() {
     }
   };
 
-  const handleModalTest = async (kind: "credentials" | "image" | "video") => {
+  const handleModalTest = async (
+    kind: "credentials" | "image" | "video" | "3d",
+  ) => {
     const provider = await providerFromForm();
     if (provider) await handleTest(provider, kind);
+  };
+
+  const handleFetchModels = async () => {
+    const provider = await providerFromForm();
+    if (!provider) return;
+    setFetchingModels(true);
+    try {
+      const result = await mediaGenerationApi.fetchModels(
+        providerInput(provider),
+      );
+      if (!result.ok) {
+        message.error(result.error || t("mediaGeneration.fetchModelsFailed"));
+        return;
+      }
+      setFetchedModels({
+        image_models: result.image_models,
+        video_models: result.video_models,
+        three_d_models: result.three_d_models,
+      });
+      if (result.three_d_models.length > 0) {
+        message.success(
+          t("mediaGeneration.fetchModelsSuccess", {
+            imageCount: result.image_models.length,
+            videoCount: result.video_models.length,
+            threeDCount: result.three_d_models.length,
+          }),
+        );
+      } else {
+        message.success(
+          t("mediaGeneration.fetchModelsSuccessNo3d", {
+            imageCount: result.image_models.length,
+            videoCount: result.video_models.length,
+          }),
+        );
+      }
+    } catch (err) {
+      message.error(
+        err instanceof Error
+          ? err.message
+          : t("mediaGeneration.fetchModelsFailed"),
+      );
+    } finally {
+      setFetchingModels(false);
+    }
   };
 
   const handleToggleProvider = async (providerId: string, enabled: boolean) => {
@@ -388,6 +555,7 @@ export function MediaGenerationSettingsPanel() {
       providers,
       config.default_image_provider,
       config.default_video_provider,
+      config.default_three_d_provider,
     );
     await persist({ ...config, providers, ...routes });
   };
@@ -410,6 +578,7 @@ export function MediaGenerationSettingsPanel() {
           providers,
           config.default_image_provider,
           config.default_video_provider,
+          config.default_three_d_provider,
         );
         await persist({ ...config, providers, ...routes });
       },
@@ -436,16 +605,31 @@ export function MediaGenerationSettingsPanel() {
         value: provider.id,
         label: `${provider.display_name} · ${provider.video_model}`,
       })) ?? [];
+  const threeDRoutes =
+    config?.providers
+      .filter((provider) => provider.enabled && provider.three_d_enabled)
+      .map((provider) => ({
+        value: provider.id,
+        label: `${provider.display_name} · ${provider.three_d_model}`,
+      })) ?? [];
 
   const modalPreset = editingProvider
     ? presetMap.get(editingProvider.provider)
     : undefined;
+  const modalImageModels =
+    fetchedModels?.image_models ?? modalPreset?.image_models ?? [];
+  const modalVideoModels =
+    fetchedModels?.video_models ?? modalPreset?.video_models ?? [];
+  const modalThreeDModels =
+    fetchedModels?.three_d_models ?? modalPreset?.three_d_models ?? [];
+  const modalSupportsThreeD = (modalPreset?.three_d_models.length ?? 0) > 0;
   const watchedApiKey = Form.useWatch("api_key", form) ?? "";
   const modalHasKey = editingProvider
     ? editingProvider.api_key_set || Boolean(watchedApiKey.trim())
     : false;
   const modalImageEnabled = Form.useWatch("image_enabled", form) ?? true;
   const modalVideoEnabled = Form.useWatch("video_enabled", form) ?? true;
+  const modalThreeDEnabled = Form.useWatch("three_d_enabled", form) ?? false;
 
   if (loading || !config) {
     return <Text type="secondary">{t("mediaGeneration.loading")}</Text>;
@@ -517,6 +701,25 @@ export function MediaGenerationSettingsPanel() {
               }
             />
           </div>
+          <div className={styles.routeField}>
+            <div className={styles.routeFieldLabel}>
+              <Box size={14} />
+              <span>{t("mediaGeneration.defaultThreeDRoute")}</span>
+            </div>
+            <Select
+              allowClear
+              style={{ width: "100%" }}
+              value={config.default_three_d_provider}
+              options={threeDRoutes}
+              placeholder={t("mediaGeneration.selectDefaultThreeDRoute")}
+              onChange={(value) =>
+                setConfig({
+                  ...config,
+                  default_three_d_provider: value || null,
+                })
+              }
+            />
+          </div>
         </div>
 
         <div className={styles.routeFooter}>
@@ -557,127 +760,128 @@ export function MediaGenerationSettingsPanel() {
           {config.providers.map((provider) => {
             const statusReady = provider.api_key_set;
             const logo = providerLogo(provider.provider);
-            const isHover = hoveredCard === provider.id;
             return (
-              <Card
+              <OctopCard
                 key={provider.id}
-                hoverable
-                onMouseEnter={() => setHoveredCard(provider.id)}
-                onMouseLeave={() => setHoveredCard(null)}
+                clickable
                 onClick={() => openProviderModal("edit", provider)}
-                className={cx(
-                  styles.providerCard,
-                  isHover && styles.providerCardHover,
-                  statusReady && styles.configuredCard,
-                  !provider.enabled && styles.disabledCard,
-                )}
+                style={{ opacity: provider.enabled ? 1 : 0.65 }}
               >
-                <div className={styles.cardMain}>
-                  <div className={styles.cardHeader}>
-                    <div className={styles.providerIdentity}>
-                      <img
-                        src={logo}
-                        alt={provider.display_name}
-                        className={styles.providerLogo}
-                      />
-                      <div className={styles.providerNameBlock}>
-                        <span
-                          className={styles.providerName}
-                          title={provider.display_name}
-                        >
-                          {provider.display_name}
-                        </span>
-                        <span className={styles.providerType}>
-                          {provider.provider}
-                        </span>
-                      </div>
-                    </div>
-                    <div
-                      className={cx(
-                        styles.status,
-                        statusReady && styles.statusReady,
-                      )}
-                    >
-                      <span className={styles.statusDot} />
-                      <span>
+                <OctopCardHeader>
+                  <OctopCardIcon style={{ background: "transparent" }}>
+                    <img
+                      src={logo}
+                      alt={provider.display_name}
+                      className={styles.catalogLogo}
+                    />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{provider.display_name}</OctopCardName>
+                      <OctopCardState
+                        style={
+                          statusReady
+                            ? {
+                                color: "#52c41a",
+                                background: "rgba(82, 196, 26, 0.12)",
+                              }
+                            : {
+                                color: "#8c8c8c",
+                                background: "rgba(140, 140, 140, 0.12)",
+                              }
+                        }
+                      >
                         {t(
                           statusReady
                             ? "mediaGeneration.authorized"
                             : "mediaGeneration.unauthorized",
                         )}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailList}>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>Base URL</span>
-                      <span
-                        className={styles.detailValue}
-                        title={provider.base_url}
-                      >
-                        {provider.base_url}
-                      </span>
-                    </div>
-                    {provider.image_enabled && (
-                      <div className={styles.detailRow}>
-                        <span className={styles.detailLabel}>
-                          <Images size={13} />
-                          {t("mediaGeneration.image")}
-                        </span>
-                        <span
-                          className={styles.detailValue}
-                          title={provider.image_model}
-                        >
-                          {provider.image_model}
-                        </span>
-                      </div>
-                    )}
-                    {provider.video_enabled && (
-                      <div className={styles.detailRow}>
-                        <span className={styles.detailLabel}>
-                          <Video size={13} />
-                          {t("mediaGeneration.video")}
-                        </span>
-                        <span
-                          className={styles.detailValue}
-                          title={provider.video_model}
-                        >
-                          {provider.video_model}
-                        </span>
-                      </div>
-                    )}
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>
-                        {t("mediaGeneration.routeId")}
-                      </span>
-                      <span className={styles.detailValue} title={provider.id}>
-                        {provider.id}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={styles.cardFooter}>
-                  <div className={styles.cardFooterLeft}>
+                      </OctopCardState>
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={provider.id}
+                      label={t("mediaGeneration.routeId")}
+                    />
+                  </OctopCardTitleBlock>
+                  <OctopCardHeaderActions
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <Switch
                       size="small"
                       checked={provider.enabled}
                       loading={saving}
-                      onClick={(_, event) => event.stopPropagation()}
                       onChange={(enabled) =>
                         void handleToggleProvider(provider.id, enabled)
                       }
                     />
-                    <span>
+                  </OctopCardHeaderActions>
+                </OctopCardHeader>
+
+                <div className={styles.detailList}>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>Base URL</span>
+                    <span
+                      className={styles.detailValue}
+                      title={provider.base_url}
+                    >
+                      {provider.base_url}
+                    </span>
+                  </div>
+                  {provider.image_enabled && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Images size={13} />
+                        {t("mediaGeneration.image")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={provider.image_model}
+                      >
+                        {provider.image_model}
+                      </span>
+                    </div>
+                  )}
+                  {provider.video_enabled && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Video size={13} />
+                        {t("mediaGeneration.video")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={provider.video_model}
+                      >
+                        {provider.video_model}
+                      </span>
+                    </div>
+                  )}
+                  {provider.three_d_enabled && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Box size={13} />
+                        {t("mediaGeneration.threeD")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={provider.three_d_model}
+                      >
+                        {provider.three_d_model}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <OctopCardFooter>
+                  <OctopCardFooterStart>
+                    <span className={styles.footerStatus}>
                       {t(
                         provider.enabled
                           ? "mediaGeneration.enabledStatus"
                           : "mediaGeneration.disabledStatus",
                       )}
                     </span>
-                  </div>
-                  <div className={styles.cardFooterActions}>
+                  </OctopCardFooterStart>
+                  <OctopCardFooterRight>
                     <Tooltip title={t("mediaGeneration.testCredentials")}>
                       <Button
                         type="text"
@@ -717,100 +921,106 @@ export function MediaGenerationSettingsPanel() {
                         }}
                       />
                     </Tooltip>
-                  </div>
-                </div>
-              </Card>
+                  </OctopCardFooterRight>
+                </OctopCardFooter>
+              </OctopCard>
             );
           })}
 
           {unconfiguredPresets.map((preset) => {
-            const cardId = `preset-${preset.provider}`;
-            const isHover = hoveredCard === cardId;
             return (
-              <Card
-                key={cardId}
-                hoverable
-                onMouseEnter={() => setHoveredCard(cardId)}
-                onMouseLeave={() => setHoveredCard(null)}
+              <OctopCard
+                key={`preset-${preset.provider}`}
+                clickable
                 onClick={() => openCreateModal(preset.provider)}
-                className={cx(
-                  styles.providerCard,
-                  styles.presetCard,
-                  isHover && styles.providerCardHover,
-                )}
               >
-                <div className={styles.cardMain}>
-                  <div className={styles.cardHeader}>
-                    <div className={styles.providerIdentity}>
-                      <img
-                        src={providerLogo(preset.provider)}
-                        alt={preset.display_name}
-                        className={styles.providerLogo}
-                      />
-                      <div className={styles.providerNameBlock}>
-                        <span
-                          className={styles.providerName}
-                          title={preset.display_name}
-                        >
-                          {preset.display_name}
-                        </span>
-                        <span className={styles.providerType}>
-                          {preset.provider}
-                        </span>
-                      </div>
-                    </div>
-                    <div className={styles.status}>
-                      <span className={styles.statusDot} />
-                      <span>{t("mediaGeneration.notConfigured")}</span>
-                    </div>
-                  </div>
-                  <div className={styles.detailList}>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>Base URL</span>
-                      <span
-                        className={styles.detailValue}
-                        title={preset.base_url}
+                <OctopCardHeader>
+                  <OctopCardIcon style={{ background: "transparent" }}>
+                    <img
+                      src={providerLogo(preset.provider)}
+                      alt={preset.display_name}
+                      className={styles.catalogLogo}
+                    />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{preset.display_name}</OctopCardName>
+                      <OctopCardState
+                        style={{
+                          color: "#fa8c16",
+                          background: "rgba(250, 140, 22, 0.12)",
+                        }}
                       >
-                        {preset.base_url}
-                      </span>
-                    </div>
+                        {t("mediaGeneration.notConfigured")}
+                      </OctopCardState>
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={preset.provider}
+                      label={t("mediaGeneration.providerType")}
+                      copyable={false}
+                    />
+                  </OctopCardTitleBlock>
+                  <OctopCardHeaderActions>
+                    <OctopCardFlag>{t("mediaGeneration.preset")}</OctopCardFlag>
+                  </OctopCardHeaderActions>
+                </OctopCardHeader>
+                <div className={styles.detailList}>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>Base URL</span>
+                    <span
+                      className={styles.detailValue}
+                      title={preset.base_url}
+                    >
+                      {preset.base_url}
+                    </span>
+                  </div>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>
+                      <Images size={13} />
+                      {t("mediaGeneration.image")}
+                    </span>
+                    <span
+                      className={styles.detailValue}
+                      title={preset.image_models[0]}
+                    >
+                      {preset.image_models[0]}
+                    </span>
+                  </div>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>
+                      <Video size={13} />
+                      {t("mediaGeneration.video")}
+                    </span>
+                    <span
+                      className={styles.detailValue}
+                      title={preset.video_models[0]}
+                    >
+                      {preset.video_models[0]}
+                    </span>
+                  </div>
+                  {preset.three_d_models.length > 0 && (
                     <div className={styles.detailRow}>
                       <span className={styles.detailLabel}>
-                        <Images size={13} />
-                        {t("mediaGeneration.image")}
+                        <Box size={13} />
+                        {t("mediaGeneration.threeD")}
                       </span>
                       <span
                         className={styles.detailValue}
-                        title={preset.image_models[0]}
+                        title={preset.three_d_models[0]}
                       >
-                        {preset.image_models[0]}
+                        {preset.three_d_models[0]}
                       </span>
                     </div>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>
-                        <Video size={13} />
-                        {t("mediaGeneration.video")}
-                      </span>
-                      <span
-                        className={styles.detailValue}
-                        title={preset.video_models[0]}
-                      >
-                        {preset.video_models[0]}
-                      </span>
-                    </div>
-                  </div>
+                  )}
                 </div>
-                <div className={styles.cardFooter}>
-                  <div className={styles.cardFooterLeft}>
-                    <Tag bordered={false}>{t("mediaGeneration.preset")}</Tag>
-                  </div>
-                  <div className={styles.cardFooterActions}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
+                <OctopCardFooter>
+                  <OctopCardFooterStart>
+                    <OctopCardHint>
                       {t("mediaGeneration.setupProvider")}
-                    </Text>
-                  </div>
-                </div>
-              </Card>
+                    </OctopCardHint>
+                  </OctopCardFooterStart>
+                </OctopCardFooter>
+              </OctopCard>
             );
           })}
         </div>
@@ -930,15 +1140,23 @@ export function MediaGenerationSettingsPanel() {
               {modalImageEnabled && (
                 <Form.Item
                   name="image_model"
-                  label={t("mediaGeneration.imageModel")}
+                  label={
+                    <span>
+                      {t("mediaGeneration.imageModel")}{" "}
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        ({modalImageModels.length})
+                      </Text>
+                    </span>
+                  }
                   style={{ marginTop: 12, marginBottom: 0 }}
                   rules={[{ required: true, whitespace: true }]}
                 >
-                  <AutoComplete
-                    options={(modalPreset?.image_models ?? []).map((model) => ({
-                      value: model,
-                    }))}
+                  <ModelSelector
+                    models={modalImageModels}
                     placeholder={t("mediaGeneration.customModelPlaceholder")}
+                    customOptionLabel={(model) =>
+                      t("mediaGeneration.useCustomModel", { model })
+                    }
                   />
                 </Form.Item>
               )}
@@ -954,22 +1172,78 @@ export function MediaGenerationSettingsPanel() {
               {modalVideoEnabled && (
                 <Form.Item
                   name="video_model"
-                  label={t("mediaGeneration.videoModel")}
+                  label={
+                    <span>
+                      {t("mediaGeneration.videoModel")}{" "}
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        ({modalVideoModels.length})
+                      </Text>
+                    </span>
+                  }
                   style={{ marginTop: 12, marginBottom: 0 }}
                   rules={[{ required: true, whitespace: true }]}
                 >
-                  <AutoComplete
-                    options={(modalPreset?.video_models ?? []).map((model) => ({
-                      value: model,
-                    }))}
+                  <ModelSelector
+                    models={modalVideoModels}
                     placeholder={t("mediaGeneration.customModelPlaceholder")}
+                    customOptionLabel={(model) =>
+                      t("mediaGeneration.useCustomModel", { model })
+                    }
                   />
                 </Form.Item>
               )}
             </Card>
+
+            {modalSupportsThreeD && (
+              <Card size="small">
+                <Space
+                  style={{ width: "100%", justifyContent: "space-between" }}
+                >
+                  <Text strong>{t("mediaGeneration.enableThreeD")}</Text>
+                  <Form.Item
+                    name="three_d_enabled"
+                    valuePropName="checked"
+                    noStyle
+                  >
+                    <Switch size="small" />
+                  </Form.Item>
+                </Space>
+                {modalThreeDEnabled && (
+                  <Form.Item
+                    name="three_d_model"
+                    label={
+                      <span>
+                        {t("mediaGeneration.threeDModel")}{" "}
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          ({modalThreeDModels.length})
+                        </Text>
+                      </span>
+                    }
+                    style={{ marginTop: 12, marginBottom: 0 }}
+                    rules={[{ required: true, whitespace: true }]}
+                  >
+                    <ModelSelector
+                      models={modalThreeDModels}
+                      placeholder={t("mediaGeneration.customModelPlaceholder")}
+                      customOptionLabel={(model) =>
+                        t("mediaGeneration.useCustomModel", { model })
+                      }
+                    />
+                  </Form.Item>
+                )}
+              </Card>
+            )}
           </div>
 
           <div className={styles.testActions}>
+            <Button
+              icon={<RefreshCw size={14} />}
+              loading={fetchingModels}
+              disabled={!modalHasKey}
+              onClick={() => void handleFetchModels()}
+            >
+              {t("mediaGeneration.fetchModels")}
+            </Button>
             <Button
               icon={<Zap size={14} />}
               loading={
@@ -1003,6 +1277,18 @@ export function MediaGenerationSettingsPanel() {
                 onClick={() => void handleModalTest("video")}
               >
                 {t("mediaGeneration.testVideoModel")}
+              </Button>
+            )}
+            {modalSupportsThreeD && modalThreeDEnabled && (
+              <Button
+                loading={
+                  editingProvider != null &&
+                  testing === `${editingProvider.id}:3d`
+                }
+                disabled={!modalHasKey}
+                onClick={() => void handleModalTest("3d")}
+              >
+                {t("mediaGeneration.testThreeDModel")}
               </Button>
             )}
           </div>

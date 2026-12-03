@@ -33,6 +33,12 @@ export interface InstalledPlugin {
     description?: string;
     config_fields?: PluginConfigField[];
   }[];
+  /** Skill directory names copied into an expert workspace. */
+  skills?: string[];
+  /** Middleware hooks registered in ``setup``. */
+  hooks?: number;
+  /** Chat UI surfaces (manifest renderers, or one when ``ui`` exists). */
+  ui_windows?: number;
 }
 
 export interface AgentPluginTool {

@@ -24,7 +24,6 @@ import {
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import { PublishedExpertCard } from "./PublishedExpertCard";
 import { OctopEmptyMascot } from "../../../components/EmptyState";
-import { FadeInImg } from "../../../components/FadeInImg";
 import { CardSkeleton } from "../../../components/Skeleton";
 import Markdown from "../../../components/Markdown/LazyMarkdown";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -35,7 +34,7 @@ import {
   parseWorkflowFrontmatterMeta,
   splitMarkdownFrontmatter,
 } from "../../../utils/markdown";
-import { iconForName } from "./iconForName";
+import { ExpertIcon, iconForName } from "./iconForName";
 import { MARKET_SCENE_FEATURED, visibleMarketExperts } from "./marketFeatured";
 import styles from "../index.module.less";
 
@@ -441,37 +440,37 @@ export default function ExpertMarketTab({
                     ) : null}
                     <div
                       className={cx(
-                        styles.marketCardHeader,
+                        styles.agentCard2Header,
+                        styles.agentCard2HeaderCentered,
                         featured && styles.marketCardHeaderFeatured,
                       )}
                     >
                       <div
-                        className={styles.agentCardIcon}
-                        style={{
-                          color: accent,
-                          background: `${accent}18`,
-                        }}
+                        className={styles.agentCard2Icon}
+                        style={{ color: accent }}
                       >
-                        {expert.icon_url ? (
-                          <FadeInImg
-                            src={expert.icon_url}
-                            alt=""
-                            crossOrigin="anonymous"
-                            className={styles.marketIconImg}
-                          />
-                        ) : (
-                          iconForName(expert.icon_name || "zap", 20)
-                        )}
+                        <ExpertIcon
+                          iconUrl={expert.icon_url}
+                          iconName={expert.icon_name || "zap"}
+                          size={expert.icon_url ? 44 : 26}
+                          className={
+                            expert.icon_url
+                              ? styles.agentCard2IconFill
+                              : undefined
+                          }
+                        />
                       </div>
-                      <div className={styles.agentCardTitleBlock}>
-                        <div className={styles.agentCardName}>{label}</div>
+                      <div className={styles.agentCard2TitleBlock}>
+                        <div className={styles.agentCard2NameRow}>
+                          <div className={styles.agentCard2Name}>{label}</div>
+                        </div>
                       </div>
                     </div>
-                    <div className={styles.agentCardDesc}>
+                    <div className={styles.agentCard2Desc}>
                       {desc || t("experts.noMarketDescription")}
                     </div>
-                    <div className={styles.marketCardFooter}>
-                      <div className={styles.marketCardFooterStart}>
+                    <div className={styles.agentCard2Footer}>
+                      <div className={styles.agentCard2Chips}>
                         <span className={styles.marketMeta}>
                           <Zap size={13} />
                           {t("experts.marketSkillCount", {
@@ -481,17 +480,17 @@ export default function ExpertMarketTab({
                               0,
                           })}
                         </span>
-                        {installed && (
+                        {installed ? (
                           <div className={styles.expertInstalledLabel}>
                             <CheckCircle size={12} />
                             {t("experts.installedBadge")}
                           </div>
-                        )}
+                        ) : null}
                       </div>
                       <Button
                         size="small"
                         type="primary"
-                        icon={<Download size={14} />}
+                        className={styles.marketCreateBtn}
                         onClick={(e) => {
                           e.stopPropagation();
                           openCreate(expert);

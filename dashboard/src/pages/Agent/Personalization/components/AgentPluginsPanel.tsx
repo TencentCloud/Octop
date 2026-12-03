@@ -10,7 +10,6 @@ import {
   Segmented,
   Spin,
   Switch,
-  Tag,
 } from "antd";
 import { Info, Settings2, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,8 +21,23 @@ import {
   type AgentPluginsConfig,
   type PluginConfigField,
 } from "../../../../api/modules/plugins";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
 import { PluginIconView } from "../../../Admin/Plugins/PluginIconView";
-import { PluginGroupTag } from "../../../Admin/Plugins/PluginGroupTag";
 import {
   PLUGIN_GROUP_ORDER,
   isKnownPluginGroup,
@@ -268,59 +282,70 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
       {filteredPlugins.length === 0 ? (
         <Empty description={t("plugins.emptyGroup")} />
       ) : (
-        <div className={pluginStyles.cardGrid}>
-          {filteredPlugins.map((plugin) => (
-            <article
-              key={plugin.id}
-              className={cx(
-                pluginStyles.card,
-                !plugin.enabled && pluginStyles.cardDisabled,
-              )}
-            >
-              <div className={pluginStyles.cardBody}>
-                <div className={pluginStyles.cardTop}>
-                  <PluginIconView
-                    icon={plugin.icon}
-                    size={32}
-                    className={pluginStyles.cardIcon}
-                  />
-                  <div className={pluginStyles.cardTitleCol}>
-                    <h3 className={pluginStyles.cardName}>
-                      {plugin.name || plugin.id}
-                    </h3>
-                    <div className={pluginStyles.cardChips}>
-                      <PluginGroupTag group={plugin.group} />
-                      {plugin.kind ? <Tag>{plugin.kind}</Tag> : null}
-                      {!plugin.global_enabled ? (
-                        <Tag>{t("plugins.globallyDisabled")}</Tag>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-                <p className={pluginStyles.cardDesc}>
-                  {plugin.description || t("plugins.noDescription")}
-                </p>
-              </div>
-              <div className={pluginStyles.cardFooter}>
-                <button
-                  type="button"
-                  className={pluginStyles.detailLink}
-                  onClick={() => setDetailId(plugin.id)}
-                >
-                  {t("plugins.viewDetails")}
-                </button>
-                <span className={pluginStyles.cardFooterSpacer} />
-                <Switch
-                  size="small"
-                  checked={plugin.enabled}
-                  disabled={!plugin.global_enabled}
-                  loading={saving === `plugin:${plugin.id}`}
-                  onChange={(checked) => void togglePlugin(plugin, checked)}
-                />
-              </div>
-            </article>
-          ))}
-        </div>
+        <OctopCardGrid className={pluginStyles.cardGrid}>
+          {filteredPlugins.map((plugin) => {
+            const desc = plugin.description || t("plugins.noDescription");
+            const status = !plugin.global_enabled
+              ? t("plugins.globallyDisabled")
+              : plugin.enabled
+              ? t("common.enabled")
+              : t("common.disabled");
+            const statusStyle =
+              plugin.global_enabled && plugin.enabled
+                ? {
+                    color: "#52c41a",
+                    background: "rgba(82, 196, 26, 0.12)",
+                  }
+                : undefined;
+            return (
+              <OctopCard
+                key={plugin.id}
+                clickable
+                className={cx(!plugin.enabled && pluginStyles.cardDisabled)}
+                onClick={() => setDetailId(plugin.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === "Enter" && setDetailId(plugin.id)}
+              >
+                <OctopCardHeader>
+                  <OctopCardIcon style={{ background: "transparent" }}>
+                    <PluginIconView icon={plugin.icon} size={44} />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{plugin.name || plugin.id}</OctopCardName>
+                      <OctopCardState style={statusStyle}>
+                        {status}
+                      </OctopCardState>
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={plugin.id}
+                      label={t("skills.idLabel")}
+                      copyTitle={t("skills.copyId")}
+                    />
+                  </OctopCardTitleBlock>
+                  <OctopCardHeaderActions onClick={(e) => e.stopPropagation()}>
+                    <Switch
+                      size="small"
+                      checked={plugin.enabled}
+                      disabled={!plugin.global_enabled}
+                      loading={saving === `plugin:${plugin.id}`}
+                      onChange={(checked) => void togglePlugin(plugin, checked)}
+                    />
+                  </OctopCardHeaderActions>
+                </OctopCardHeader>
+                <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                <OctopCardFooter>
+                  <OctopCardFooterStart>
+                    <OctopCardHint>
+                      {t("plugins.clickToViewDetails")}
+                    </OctopCardHint>
+                  </OctopCardFooterStart>
+                </OctopCardFooter>
+              </OctopCard>
+            );
+          })}
+        </OctopCardGrid>
       )}
 
       <Drawer

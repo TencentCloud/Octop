@@ -703,6 +703,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
@@ -737,6 +738,83 @@
 
 .docsToolbar {
   margin: 0 0 8px;
+}
+
+.baseViewSwitch {
+  flex: 0 0 auto;
+  margin-left: 8px;
+}
+
+.docFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 8px 20px 0;
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.docFactRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+
+  > span {
+    flex-shrink: 0;
+  }
+}
+
+.docFactLabel {
+  flex-shrink: 0;
+  color: var(--fn-text-tertiary);
+}
+
+.docFactDot {
+  flex-shrink: 0;
+  color: var(--fn-text-tertiary);
+}
+
+.docFactRow > .docFactTime {
+  flex-shrink: 1;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--fn-text-tertiary);
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.docEntryCard {
+  && {
+    min-height: 0;
+  }
+}
+
+.docIconTip {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.docExcerpt {
+  min-height: 48px;
+  margin: 4px 20px 12px;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  line-height: 24px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.docExcerptEmpty {
+  color: var(--fn-text-tertiary);
 }
 
 .docsSplit {
@@ -788,12 +866,14 @@
   overflow: auto;
   padding: 8px 8px 12px;
 
-  :global(.ant-tree) {
+  :global(.ant-tree),
+  :global(.octop-tree) {
     background: transparent;
     font-size: 13px;
   }
 
-  :global(.ant-tree-switcher) {
+  :global(.ant-tree-switcher),
+  :global(.octop-tree-switcher) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -801,16 +881,19 @@
     color: var(--fn-text-tertiary);
   }
 
-  :global(.ant-tree-treenode) {
+  :global(.ant-tree-treenode),
+  :global(.octop-tree-treenode) {
     align-items: center;
     padding-bottom: 2px;
   }
 
-  :global(.ant-tree-indent-unit) {
+  :global(.ant-tree-indent-unit),
+  :global(.octop-tree-indent-unit) {
     width: 14px;
   }
 
-  :global(.ant-tree-node-content-wrapper) {
+  :global(.ant-tree-node-content-wrapper),
+  :global(.octop-tree-node-content-wrapper) {
     display: inline-flex;
     align-items: center;
     min-width: 0;
@@ -821,21 +904,21 @@
     transition: background 0.15s ease;
   }
 
-  :global(.ant-tree-node-content-wrapper:hover) {
+  :global(.ant-tree-node-content-wrapper:hover),
+  :global(.octop-tree-node-content-wrapper:hover) {
     background: var(--fn-bg-hover);
   }
 
   :global(.ant-tree-node-content-wrapper.ant-tree-node-selected),
-  :global(.ant-tree-node-content-wrapper.ant-tree-node-selected:hover) {
-    background: color-mix(
-      in srgb,
-      var(--fn-color-brand) 12%,
-      transparent
-    ) !important;
-    color: var(--fn-text-primary);
+  :global(.ant-tree-node-content-wrapper.ant-tree-node-selected:hover),
+  :global(.octop-tree-node-content-wrapper.octop-tree-node-selected),
+  :global(.octop-tree-node-content-wrapper.octop-tree-node-selected:hover) {
+    background: var(--fn-bg-hover) !important;
+    color: var(--fn-text-primary) !important;
   }
 
-  :global(.ant-tree-title) {
+  :global(.ant-tree-title),
+  :global(.octop-tree-title) {
     display: inline-flex;
     max-width: 100%;
     min-width: 0;
@@ -1026,11 +1109,198 @@
   flex: 1;
 }
 
+.catalog {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.catalogToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 0 0;
+}
+
+.catalogToolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.catalogSearch {
+  width: 220px;
+  min-width: 140px;
+  max-width: 100%;
+
+  @media (max-width: 640px) {
+    width: auto;
+    flex: 1 1 160px;
+  }
+}
+
+.toolbarBtnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  border: 1px solid var(--fn-btn-solid-bg);
+  background: var(--fn-btn-solid-bg);
+  color: var(--fn-btn-solid-text, #fff);
+  border-radius: var(--fn-radius-md);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.15s;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.toolbarIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+
+  &:hover:not(:disabled) {
+    color: var(--fn-color-brand);
+    border-color: var(--fn-color-brand);
+    background: var(--fn-color-brand-light, #e6f4ff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.spinning {
+  animation: kb-spin 0.9s linear infinite;
+}
+
+@keyframes kb-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.catalogMeta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fn-text-tertiary);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gridCount {
+  font-size: 13px;
+  color: var(--fn-text-tertiary);
+}
+
+.viewModeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pageTabs {
+  @media (min-width: 768px) {
+    :global(.octop-tabs-content-holder),
+    :global(.ant-tabs-content-holder) {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    :global(.octop-tabs-content),
+    :global(.ant-tabs-content),
+    :global(.octop-tabs-tabpane-active),
+    :global(.ant-tabs-tabpane-active) {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+  }
+}
+
+.baseWorkspace {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pageTabs:has(.graphPane) {
+  :global(.octop-tabs-content-holder),
+  :global(.ant-tabs-content-holder),
+  :global(.octop-tabs-content),
+  :global(.ant-tabs-content),
+  :global(.octop-tabs-tabpane-active),
+  :global(.ant-tabs-tabpane-active) {
+    overflow: visible;
+  }
+}
+
+.baseWorkspace:has(.graphPane),
+.detailBody:has(.graphPane) {
+  overflow: visible;
+}
+
+.graphToolbarActions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.graphPane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+
 .docCardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  row-gap: 14px;
-  column-gap: 12px;
+  && {
+    padding: 4px 0 16px;
+  }
 }
 
 .docCard {
@@ -1215,7 +1485,7 @@
 .tableActions {
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
 }
 
 .iconPreview {
@@ -1617,7 +1887,7 @@
 
 .pathBreadcrumb {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   flex-wrap: nowrap;
   align-items: center;
   min-width: 0;

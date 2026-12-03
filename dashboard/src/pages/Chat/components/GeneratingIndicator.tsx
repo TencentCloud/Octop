@@ -125,10 +125,12 @@ export default function GeneratingIndicator({
           role="status"
           aria-live="polite"
         >
-          <span className={styles.thinkingDot} />
-          <span className={styles.thinkingDot} />
-          <span className={styles.thinkingDot} />
           <span className={styles.generatingText}>{label}</span>
+          <span className={styles.generatingDots} aria-hidden="true">
+            <span className={styles.thinkingDot} />
+            <span className={styles.thinkingDot} />
+            <span className={styles.thinkingDot} />
+          </span>
         </div>
       </div>
     </div>

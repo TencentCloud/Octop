@@ -1,4 +1,48 @@
 {
+  "cls_cli": {
+    "environment_incomplete": "请检查 Octop 服务环境中的地域、Trace Topic ID、接入类型和腾讯云凭证。",
+    "saved_incomplete": "请先用 octop cls configure 补全 CLS 配置，再测试连接。",
+    "token_required": "请通过 OCTOP_ACCESS_TOKEN 提供具有可观测权限的 Octop 访问令牌。",
+    "token": "Octop 访问令牌",
+    "connection": "无法连接 Octop 服务（{reason}）。",
+    "invalid_response": "Octop 服务返回了无效的 JSON 响应。",
+    "unchecked": "未验证",
+    "yes": "是",
+    "no": "否",
+    "active_backend": "当前追踪后端",
+    "source": "CLS 配置来源",
+    "enabled": "已启用",
+    "region": "地域",
+    "topic_id": "Trace Topic ID",
+    "application_id": "应用 ID",
+    "application_name": "应用名",
+    "access_type": "接入类型",
+    "use_internal_endpoint": "使用内网地址",
+    "mask_content": "内容脱敏",
+    "secret_id_masked": "SecretId（已打码）",
+    "secret_id_set": "已设置 SecretId",
+    "secret_key_set": "已设置 SecretKey",
+    "configured": "配置完整且已启用",
+    "endpoint": "上报地址",
+    "ok": "连接测试通过",
+    "api_ok": "管理 API 可访问",
+    "otlp_ok": "上报端点接受探测",
+    "error": "错误",
+    "pair_required": "请同时设置 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY，或交互输入凭证。",
+    "sts": "STS 临时凭证请配置在 Octop 服务环境中，并设置 TENCENTCLOUD_TOKEN。持久化配置需要长期密钥。",
+    "replace_keys": "替换已保存的腾讯云凭证（{masked}）？",
+    "no_apps": "该地域没有带 Trace Topic 的应用，可通过 --topic-id 直接绑定。",
+    "select_app": "选择应用序号",
+    "mode_conflict": "--new 和 --existing 只能选择一个。",
+    "topic_conflict": "--topic-id 用于绑定已有 Topic，请选择 --existing。",
+    "mode": "新建应用（new）或绑定已有 Topic（existing）",
+    "binding": "输入 Topic ID（topic）或选择已有应用（list）",
+    "topic_required": "请通过 --topic-id 指定已有 Trace Topic。",
+    "switch_backend": "保存此次配置会把当前追踪后端从 Langfuse 切换为 CLS。",
+    "bound": "已绑定 {region} 的 Trace Topic {topic}，CLS 上报已启用。",
+    "created": "已在 {region} 新建应用 {name}，CLS 已开始向 Topic {topic} 上报。",
+    "reused": "已复用 {region} 的同名应用 {name}，CLS 已启用向 Topic {topic} 上报。"
+  },
   "slash": {
     "error": {
       "unknown_command": "未知指令：/{name}。输入 /help 查看可用指令。"
@@ -343,6 +387,7 @@
     }
   },
   "connector": {
+    "probe_failed": "连接器探测失败，请查看服务端日志排查详情。",
     "oauth": {
       "callback_auth_failed": "授权失败：{error}",
       "callback_missing_params": "缺少 code 或 state。",
@@ -549,6 +594,7 @@
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{used}/{quota}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{used}/{quota}）。",
     "BACKEND_TYPE_NOT_ALLOWED": "该账号不能使用这些后端类型：{types}。",
+    "CRON_SCRIPT_BACKEND_UNSUPPORTED": "当前专家的存储后端不支持执行脚本定时任务，请改用支持命令执行的本地命令行或沙箱后端。",
     "CAPTCHA_REQUIRED": "此服务器登录需要验证码令牌。",
     "CAPTCHA_FAILED": "验证码校验失败，请重试。",
     "CONFIG_FILE_CORRUPT": "无法更新 {path}：该文件不是合法 JSON（{detail}）。请修正语法后重试；现有配置未被改动。",
@@ -673,6 +719,7 @@
     "cronjob_delete": "删除定时任务",
     "cronjob_run_now": "立即执行定时任务",
     "search_knowledge": "检索知识库",
+    "octop_api": "调用 Octop API",
     "agent_list": "列出专家",
     "ask_agent": "咨询专家",
     "call_agent": "调用专家",
@@ -693,6 +740,7 @@
     "ask_user_question": "向你提问",
     "generate_image": "生成图片",
     "generate_video": "生成视频",
+    "generate_3d": "生成 3D 模型",
     "bilibili_search_anime": "搜索番剧",
     "search_arxiv": "查询 arXiv 论文"
   },
@@ -727,6 +775,7 @@
   "channel": {
     "tool_hint_start": "🔧 正在调用工具：{tool_name}",
     "tool_hint_end": "✅ {tool_name} 已完成",
+    "delivery_unbound": "该通道已解绑，无法向这个私聊投递。",
     "runtime": {
       "disabled": "频道已停用",
       "unregistered": "未注册",
@@ -792,6 +841,7 @@
       "script_done": "脚本 {name} 已执行，没有输出。"
     },
     "script": {
+      "backend_unsupported": "当前专家的后端不支持执行脚本任务，或远程沙箱尚未运行。",
       "interpreter_missing": "未找到 {runtime} 解释器，无法执行脚本。",
       "timeout": "脚本执行超过 {seconds} 秒。",
       "failed": "脚本失败（退出码 {code}）：{detail}",
@@ -846,7 +896,8 @@
     "extracted_header": "[附件正文：{filename}]",
     "empty_message": "[空消息]",
     "empty_image": "用户发送了图片。",
-    "image_unavailable": "[附件] 图片无法加载到模型。"
+    "image_unavailable": "[附件] 图片无法加载到模型。",
+    "image_rejected": "[图片无法识别，已忽略]"
   },
   "knowledge": {
     "invalid_advanced_settings": "请检查分块与检索参数的取值范围。分块重叠必须小于分块大小。",
@@ -927,7 +978,8 @@
     "col_key": "键",
     "row_total": "合计",
     "axis_tokens": "Token 数",
-    "filename_prefix": "Token用量"
+    "filename_prefix": "Token用量",
+    "truncated_notice": "提示：仅导出最新 {exported} 条明细记录（当前筛选范围内共 {total} 条）。"
   },
   "voice": {
     "probe": {
@@ -1035,6 +1087,8 @@
     "member_file_mounts": "以下目录只读，仍是你自己的技能和子代理目录。请按这些路径原样读取：\n{paths}"
   },
   "bridge": {
+    "inbound_display_name": "{name} 的 Octop",
+    "inbound_default_notes": "由对端发起。本侧只能改显示名、图标和描述。对话记录在专家所在侧。",
     "local_directory_relative": "本地目录必须是这台 Octop 上的绝对路径。",
     "local_directory_missing": "本地目录不存在，或不是一个文件夹。",
     "local_file_target": "本次文件读写使用用户指定的本地目录 {directory}。这个目录在发起对话的那台 Octop 上，不在你自己的工作区里。前面如果写了别的工作目录，本轮以这个目录为准。ls、read_file、write_file、edit_file、glob、grep、delete 和 send_file_to_user 都作用在这个目录，相对路径从这里解析。技能、记忆和连接器仍是你自己的。",
@@ -1096,7 +1150,8 @@
     "error_health": "Laya 没有在限定时间内就绪。请复制日志交给 Octop 继续排查。",
     "error_exited": "laya-serve 在就绪前退出了。",
     "error_not_installed": "尚未安装 Laya。",
-    "error_stalled": "安装长时间没有结果，已停止。"
+    "error_stalled": "安装长时间没有结果，已停止。",
+    "error_failed": "安装意外失败，请查看服务端日志排查详情。"
   },
   "text_assist": {
     "kinds": {
@@ -1236,6 +1291,47 @@
     "body_required": "评论内容不能为空。",
     "unknown_tool": "未知的 Gitea 工具：{name}"
   },
+  "cnb": {
+    "invalid_base_url": "CNB API 地址不能包含用户名、密码、查询参数或片段。",
+    "token_required": "请填写有效的 CNB 个人访问令牌。",
+    "http_error": "CNB 请求失败：HTTP {status}。{reason}",
+    "network_error": "无法连接 CNB，请检查 API 地址和网络连通。",
+    "invalid_response": "CNB 返回了无效的接口响应。",
+    "invalid_repo": "请提供有效的 CNB 仓库路径（如 org/repo 或 org/group/repo）。",
+    "invalid_number": "请提供有效的 Issue 或 PR 编号。",
+    "invalid_path": "请提供有效的仓库文件路径。",
+    "body_required": "评论内容不能为空。",
+    "unknown_tool": "未知的 CNB 工具：{name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS 知识库服务地址不能包含用户名、密码、查询参数或片段。",
+    "token_required": "请填写有效的 WPS 知识库访问令牌（X-Kwiki-Auth）。",
+    "invalid_kuids": "知识库 KUID 须为逗号分隔的字符串或列表，且只能包含字母、数字、下划线和连字符。",
+    "http_error": "WPS 知识库请求失败：HTTP {status}。{reason}",
+    "api_error": "WPS 知识库接口返回错误（code {code}）：{reason}",
+    "network_error": "无法连接 WPS 知识库，请检查服务地址和网络连通。",
+    "invalid_response": "WPS 知识库返回了无效的接口响应。",
+    "empty_ask_response": "WPS 知识库智能问答返回了空响应。",
+    "invalid_id": "请提供有效的 {field}。",
+    "field_required": "请提供 {field}。",
+    "kuid_or_name_required": "kuid 与 name 至少需要提供一个。",
+    "invalid_filename": "请提供有效的文件名（不能包含路径分隔符）。",
+    "upload_content_required": "请提供 content（UTF-8 文本）或 content_base64（二选一）。",
+    "upload_too_large": "上传文件超过 5 MiB 大小限制。",
+    "invalid_base64": "content_base64 不是有效的 Base64 数据。",
+    "unknown_tool": "未知的 WPS 知识库工具：{name}"
+  },
+  "eastmoney_mxds": {
+    "api_key_required": "请填写有效的东方财富妙想 API Key（MX_APIKEY）。",
+    "auth_error": "东方财富妙想 API Key 无效或已失效：{reason}",
+    "quota_exceeded": "东方财富妙想今日调用次数已达上限：{reason}",
+    "http_error": "东方财富妙想接口请求失败：HTTP {status}。{reason}",
+    "api_error": "东方财富妙想接口返回错误（code {code}）：{reason}",
+    "network_error": "无法连接东方财富妙想服务，请检查网络连通。",
+    "invalid_response": "东方财富妙想返回了无效的接口响应。",
+    "field_required": "请提供 {field}。",
+    "unknown_tool": "未知的东方财富妙想工具：{name}"
+  },
   "migrate": {
     "not_found": "未找到 {source} 的安装目录，请用 --from 指定。",
     "nothing": "在 {home} 中没有找到可迁移的内容。",
@@ -1286,5 +1382,8 @@
     "summary_dry_run": "将迁移 {migrated} 项，跳过 {skipped} 项，失败 {failed} 项。",
     "dry_run_hint": "预演模式：没有写入任何内容。去掉 --dry-run 后再运行即可执行迁移。",
     "restart_hint": "如果 `octop run` 正在运行，请重启以加载迁移的模型供应商和通道。"
+  },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "已跳过 {count} 个 SQLite 共享内存文件，SQLite 会根据数据库和 WAL 重新生成。"
   }
 }

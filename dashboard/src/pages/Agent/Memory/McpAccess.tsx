@@ -49,7 +49,7 @@ import styles from "./MemorySettings.module.less";
 
 /** Public setup guide for the clients this tab issues tokens to. */
 // The installer entry point and the Python package it fetches must use the same revision.
-const CODEX_HARNESS_REF = "v1.0.7";
+const CODEX_HARNESS_REF = "v1.0.8";
 const MCP_INSTALL_BASE_URL = `https://raw.githubusercontent.com/TencentCloud/octop-memory/${CODEX_HARNESS_REF}/plugins/harness`;
 
 const MCP_SETUP_DOCS_URL = `https://github.com/TencentCloud/octop-memory/blob/${CODEX_HARNESS_REF}/plugins/harness/AI-SETUP.md`;
@@ -756,6 +756,9 @@ export default function McpAccess() {
         </span>
         <div>
           <h2>{t("memory.sharing.title", "共享记忆")}</h2>
+          <Typography.Text type="secondary">
+            {t("memory.workspace.account", "当前账号")}
+          </Typography.Text>
           <p>
             {t(
               "memory.mcp.description",

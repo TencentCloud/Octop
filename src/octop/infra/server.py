@@ -480,9 +480,11 @@ class OctopServer:
         try:
             run_migrations(db)
             self.services = build_shared_services(db=db, paths=self.paths, config=config)
+            from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 
             boot_from_services(self.services.settings_repo, self.services.secret_repo)
+            sync_search_settings_env(self.services.settings_repo)
             self._ensure_jwt_secret()
             await self._boot_runtime(config)
         except Exception:
@@ -614,6 +616,7 @@ class OctopServer:
             care_push_repo=self.services.repos.care_push_repo,
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
+            usage_repo=self.services.repos.usage_repo,
             timezone=config.default_timezone,
         )
         proactive_scheduler = ProactiveCareScheduler(
@@ -767,17 +770,20 @@ class OctopServer:
         wizard_home = self.paths.root
         if config.require_setup_password:
             try:
-                new_pw = _wizard_pw.boot_self_heal(
-                    wizard_home,
-                    user_count=user_count,
-                    legacy_home=Path.home(),
+                has_wizard_secret = (
+                    _wizard_pw.boot_self_heal(
+                        wizard_home,
+                        user_count=user_count,
+                        legacy_home=Path.home(),
+                    )
+                    is not None
                 )
             except OSError as err:
                 logger.warning("wizard self-heal failed: %s", err)
-                new_pw = None
+                has_wizard_secret = False
         else:
-            new_pw = None
-        if new_pw is not None:
+            has_wizard_secret = False
+        if has_wizard_secret:
             file_path = _wizard_pw.resolve_password_path(wizard_home, legacy_home=Path.home())
             try:
                 rel = file_path.relative_to(Path.home())
@@ -791,7 +797,7 @@ class OctopServer:
                 "\n\033[33m"
                 "╔══════════════════════════════════════════════════════════╗\n"
                 "║  Octop first-run wizard password (one-time use):          ║\n"
-                f"║  {new_pw:<54}  ║\n"
+                "║  Saved to the local password file (not printed to logs). ║\n"
                 "║  Open the dashboard and paste it into the setup wizard.  ║\n"
                 f"║  {file_label:<54}  ║\n"
                 "╚══════════════════════════════════════════════════════════╝"

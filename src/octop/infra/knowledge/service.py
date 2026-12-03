@@ -29,6 +29,7 @@ from octop.infra.knowledge.ocr import (
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
+from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,16 @@ def _resolve_content_type(filename: str, content_type: str) -> str:
     if ct in {"", "application/octet-stream"}:
         return ct
     return ct
+
+
+_EXCERPT_CHARS = 280
+
+
+def _compact_excerpt(text: str, limit: int = _EXCERPT_CHARS) -> str:
+    compact = " ".join(text.split())
+    if len(compact) <= limit:
+        return compact
+    return compact[: limit - 1].rstrip() + "…"
 
 
 class KnowledgeService:
@@ -181,6 +192,24 @@ class KnowledgeService:
         if prefix is None:
             return cast(list[KnowledgeDocumentRow], self._repo.list_documents(kb_id))
         return cast(list[KnowledgeDocumentRow], self._repo.list_children(kb_id, prefix))
+
+    def document_chunk_excerpts(self, kb_id: str) -> dict[str, str]:
+        """First indexed slice of each document, shortened for catalog cards."""
+        if postgres_database(self._services) is None:
+            index_path = PathLayout.from_env().knowledge_dir / kb_id / "index.sqlite"
+            if not index_path.is_file():
+                return {}
+        try:
+            texts = open_knowledge_index(self._services, kb_id).first_chunk_texts()
+        except Exception:
+            logger.debug("knowledge chunk excerpts unavailable for %s", kb_id, exc_info=True)
+            return {}
+        excerpts: dict[str, str] = {}
+        for doc_id, text in texts.items():
+            excerpt = _compact_excerpt(text)
+            if excerpt:
+                excerpts[doc_id] = excerpt
+        return excerpts
 
     def create_folder(
         self, kb_id: str, *, actor_user_id: int, path: str, is_admin: bool = False

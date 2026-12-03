@@ -103,6 +103,12 @@ class KnowledgeIndex:
             ).fetchall()
         return [(int(ordinal), str(text)) for ordinal, text in rows]
 
+    def first_chunk_texts(self) -> dict[str, str]:
+        """Return the first stored slice for every document in this index."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT doc_id, text FROM chunks WHERE ordinal = 0").fetchall()
+        return {str(doc_id): str(text) for doc_id, text in rows}
+
     def read_doc_chunks(self, doc_id: str) -> list[tuple[str, list[float], dict[str, object]]]:
         """Return one document's chunks as ``(text, embedding, metadata)``, in order."""
         with self._connect() as conn:

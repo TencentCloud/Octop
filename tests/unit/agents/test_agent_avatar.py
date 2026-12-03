@@ -8,6 +8,7 @@ import pytest
 from octop_harness.backends.utils import BackendOperationNotSupportedError
 
 from octop.infra.agents.experts.avatar import (
+    DEFAULT_EXPERT_AVATAR_URL,
     MAX_AVATAR_BYTES,
     agent_avatar_api_path,
     delete_workspace_avatar,
@@ -130,25 +131,26 @@ async def test_read_legacy_root_avatar() -> None:
     assert found[0] == PNG
 
 
-def test_display_agent_icon_url_cache_busts_local_avatar() -> None:
+def test_display_agent_icon_url_drops_stored_version() -> None:
     local = "/api/agents/agt1/avatar"
-    assert display_agent_icon_url(agent_id="agt1", stored=local, updated_at=42) == f"{local}?v=42"
+    assert display_agent_icon_url(agent_id="agt1", stored=local, updated_at=42) == local
+    assert display_agent_icon_url(agent_id="agt1", stored=f"{local}?v=7", updated_at=99) == local
     assert display_agent_icon_url(agent_id="agt1", stored="https://cdn/x.png", updated_at=42) == (
         "https://cdn/x.png"
     )
+    assert display_agent_icon_url(agent_id="agt1", stored=None) == DEFAULT_EXPERT_AVATAR_URL
 
 
-def test_display_agent_icon_url_accepts_text_datetime() -> None:
+def test_display_agent_icon_url_ignores_non_numeric_updated_at() -> None:
     local = "/api/agents/agt1/avatar"
-    url = display_agent_icon_url(
-        agent_id="agt1",
-        stored=local,
-        updated_at="2026-10-08 17:56:48",
+    assert (
+        display_agent_icon_url(
+            agent_id="agt1",
+            stored=local,
+            updated_at="2026-10-08 17:56:48",
+        )
+        == local
     )
-    assert url is not None
-    assert url.startswith(f"{local}?v=")
-    version = int(url.rsplit("v=", 1)[1])
-    assert version > 0
     assert display_agent_icon_url(agent_id="agt1", stored=local, updated_at="not-a-date") == local
     assert display_agent_icon_url(agent_id="agt1", stored=local, updated_at=None) == local
 
@@ -161,15 +163,15 @@ def test_read_snapshot_avatar_and_display_url(tmp_path) -> None:
             snapshot_dir=tmp_path,
             updated_at="2026-01-01T00:00:00Z",
         )
-        is None
+        == DEFAULT_EXPERT_AVATAR_URL
     )
     assert (
         display_published_expert_icon_url(
             expert_id="pexp1",
             snapshot_dir=tmp_path,
-            fallback_icon_url="/experts/avatars/scene-healthcare.svg",
+            fallback_icon_url="/experts/avatars/cvm-ai-doctor.svg",
         )
-        == "/experts/avatars/scene-healthcare.svg"
+        == "/experts/avatars/cvm-ai-doctor.svg"
     )
     assert (
         display_published_expert_icon_url(
@@ -177,7 +179,7 @@ def test_read_snapshot_avatar_and_display_url(tmp_path) -> None:
             snapshot_dir=tmp_path,
             fallback_icon_url="/api/agents/agt1/avatar?v=1",
         )
-        is None
+        == DEFAULT_EXPERT_AVATAR_URL
     )
 
     avatar = tmp_path / ".octop" / "avatar.png"
@@ -192,9 +194,9 @@ def test_read_snapshot_avatar_and_display_url(tmp_path) -> None:
             expert_id="pexp1",
             snapshot_dir=tmp_path,
             updated_at="2026-01-01T00:00:00Z",
-            fallback_icon_url="/experts/avatars/scene-healthcare.svg",
+            fallback_icon_url="/experts/avatars/cvm-ai-doctor.svg",
         )
-        == "/api/experts/published/pexp1/avatar?v=2026-01-01T00:00:00Z"
+        == "/api/experts/published/pexp1/avatar"
     )
 
 
@@ -241,7 +243,7 @@ async def test_materialize_remote_icon_url_writes_workspace_avatar(
             registry,
             "agt1",
             workspace,
-            "/experts/avatars/scene-healthcare.svg",
+            "/experts/avatars/cvm-ai-doctor.svg",
         )
         is False
     )

@@ -1,12 +1,29 @@
 // dashboard/src/pages/Agent/Skills/components/SkillHubTab.tsx
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Button, Input, Spin, Tag, Segmented } from "antd";
+import { Button, Input, Spin, Segmented } from "antd";
 import { message } from "@/utils/antdMessage";
 
 import { CircleCheck, Download, Link, RefreshCw, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "../../../../api/request";
 import { apiErrorMessage } from "../../../../utils/apiError";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardOutlineBtn,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
 import { SkillHubDetailDrawer } from "./SkillHubDetailDrawer";
 import type { SkillHubSkill } from "./SkillHubDetailDrawer";
 import { loadRankingsCache, saveRankingsCache } from "./skillHubCache";
@@ -423,82 +440,118 @@ export default function SkillHubTab({
         </div>
       ) : (
         <div className={styles.hubGrid}>
-          {displaySkills.map((skill) => (
-            <div
-              key={skill.slug}
-              className={styles.hubCard}
-              onClick={() => handleCardClick(skill)}
-            >
-              <div className={styles.hubCardHeader}>
-                {skill.iconUrl ? (
-                  <img
-                    src={skill.iconUrl}
-                    alt=""
-                    className={styles.hubCardIcon}
-                  />
-                ) : (
-                  <span className={styles.hubCardIconFallback}>
-                    <Zap size={16} fill="currentColor" />
-                  </span>
-                )}
-                <span className={styles.hubCardName}>{skill.name}</span>
-                {skill.verified && (
-                  <CircleCheck
-                    size={14}
-                    style={{ color: "var(--fn-text-brand)", flexShrink: 0 }}
-                  />
-                )}
-                {requiresApiKey(skill) && (
-                  <Tag
-                    color="orange"
-                    style={{
-                      fontSize: 11,
-                      lineHeight: "18px",
-                      padding: "0 6px",
-                      margin: 0,
-                      flexShrink: 0,
-                    }}
+          {displaySkills.map((skill) => {
+            const installed = isInstalled(skill.slug);
+            const desc = skillDesc(skill) || t("skills.noDescription");
+            return (
+              <OctopCard
+                key={skill.slug}
+                className={styles.shrinkCard}
+                clickable
+                onClick={() => handleCardClick(skill)}
+              >
+                <OctopCardHeader>
+                  <OctopCardIcon
+                    style={
+                      skill.iconUrl
+                        ? undefined
+                        : { color: "var(--fn-color-brand)" }
+                    }
                   >
-                    {t("skills.requiresApiKey")}
-                  </Tag>
-                )}
-              </div>
-              <div className={styles.hubCardDesc}>
-                {skillDesc(skill) || t("skills.noDescription")}
-              </div>
-              <div className={styles.hubCardFooter}>
-                {typeof skill.downloads === "number" && (
-                  <span className={styles.hubCardStat}>
-                    <Download size={14} /> {skill.downloads.toLocaleString()}
-                  </span>
-                )}
-                <Button
-                  size="small"
-                  type={isInstalled(skill.slug) ? "default" : "primary"}
-                  icon={
-                    isInstalled(skill.slug) ? (
-                      <RefreshCw size={14} />
+                    {skill.iconUrl ? (
+                      <img
+                        src={skill.iconUrl}
+                        alt=""
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          borderRadius: "inherit",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
                     ) : (
-                      <Download size={14} />
-                    )
-                  }
-                  loading={installingSlug === skill.slug}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleInstall(skill);
-                  }}
-                >
-                  {onPick
-                    ? isInstalled(skill.slug)
-                      ? t("experts.skillAlreadySelected")
-                      : t("experts.pickSkill")
-                    : isInstalled(skill.slug)
-                    ? t("skills.reinstall")
-                    : t("skills.install")}
-                </Button>
-              </div>
-            </div>
-          ))}
+                      <Zap size={26} fill="currentColor" />
+                    )}
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{skill.name}</OctopCardName>
+                      {installed ? (
+                        <OctopCardState
+                          style={{
+                            color: "#52c41a",
+                            background: "rgba(82, 196, 26, 0.12)",
+                          }}
+                        >
+                          {t("skills.installed")}
+                        </OctopCardState>
+                      ) : null}
+                      {skill.verified ? (
+                        <CircleCheck
+                          size={14}
+                          style={{
+                            color: "var(--fn-text-brand)",
+                            flexShrink: 0,
+                          }}
+                        />
+                      ) : null}
+                      {requiresApiKey(skill) ? (
+                        <OctopCardFlag>
+                          {t("skills.requiresApiKey")}
+                        </OctopCardFlag>
+                      ) : null}
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={skill.slug}
+                      label={t("skills.idLabel")}
+                      copyTitle={t("skills.copyId")}
+                    />
+                  </OctopCardTitleBlock>
+                </OctopCardHeader>
+                <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                <OctopCardFooter>
+                  <OctopCardFooterStart>
+                    {typeof skill.downloads === "number" ? (
+                      <OctopCardHint>
+                        <Download size={12} style={{ marginRight: 4 }} />
+                        {skill.downloads.toLocaleString()}
+                      </OctopCardHint>
+                    ) : null}
+                  </OctopCardFooterStart>
+                  <OctopCardFooterRight>
+                    <OctopCardOutlineBtn
+                      disabled={installingSlug === skill.slug}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleInstall(skill);
+                      }}
+                    >
+                      {installingSlug === skill.slug ? (
+                        t("common.loading")
+                      ) : onPick ? (
+                        installed ? (
+                          t("experts.skillAlreadySelected")
+                        ) : (
+                          t("experts.pickSkill")
+                        )
+                      ) : installed ? (
+                        <>
+                          <RefreshCw size={13} />
+                          {t("skills.reinstall")}
+                        </>
+                      ) : (
+                        <>
+                          <Download size={13} />
+                          {t("skills.install")}
+                        </>
+                      )}
+                    </OctopCardOutlineBtn>
+                  </OctopCardFooterRight>
+                </OctopCardFooter>
+              </OctopCard>
+            );
+          })}
         </div>
       )}
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "octop"
-version = "1.0.3b8"
+version = "1.0.3b9"
 description = "Smarter self-hosted AI assistant for multiple users and agents, built on octop-harness"
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,13 +21,15 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
-    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.13",
-    "octop-memory>=1.0.7",
+    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.14",
+    "octop-memory>=1.0.8",
     "lark-oapi>=1.7.3",
-    "octop-gateway>=1.0.5",
+    "octop-gateway>=1.0.6",
     "cryptography>=41",
     "aiohttp>=3.10",
-    "httpx>=0.27",
+    # The socks extra pulls in socksio. Without it httpx raises ImportError as
+    # soon as a client is built under a SOCKS ALL_PROXY, so every LLM call fails.
+    "httpx[socks]>=0.27",
     "scalar-fastapi>=1.0",
     "edge-tts>=6.1",
     "segno>=1.6",
@@ -39,7 +41,7 @@ dependencies = [
     "acme>=5.6.0",
     "josepy>=2.2.0",
     "boto3>=1.40.61,<1.40.62",
-    "octop-browser>=1.0.0",
+    "octop-browser>=1.0.1",
     "playwright>=1.40",
     "psycopg[binary]>=3.2",
     "langgraph-checkpoint-postgres>=2.0",

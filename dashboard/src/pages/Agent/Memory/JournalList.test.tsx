@@ -119,6 +119,10 @@ describe("<JournalList />", () => {
     api.listJournal.mockResolvedValue(listJournalResp([]));
     render(<JournalList agentId="ZYWZTD" />);
     await waitFor(() => expect(api.listJournal).toHaveBeenCalled());
-    expect(document.querySelector(".ant-empty-image")).not.toBeNull();
+    // The empty state renders only after the request resolves and loading
+    // clears, so wait for it instead of asserting right after the call.
+    await waitFor(() =>
+      expect(document.querySelector(".ant-empty-image")).not.toBeNull(),
+    );
   });
 });

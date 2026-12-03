@@ -70,6 +70,11 @@ from octop.infra.connectors.probe import (
     probe_custom_mcp_server,
 )
 from octop.infra.connectors.service import ConnectorNameTakenError, ConnectorService
+from octop.infra.connectors.wps_auth import (
+    WPS_BROWSER_LOGIN_KINDS,
+    poll_wps_browser_login,
+    start_wps_browser_login,
+)
 from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import (
@@ -83,6 +88,10 @@ from octop.infra.utils.ulid import new_ulid
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+_LOCALIZED_PROBE_KINDS = frozenset(
+    {"agently-cli", "cnb", "eastmoney-mxds", "gitea", "ragflow", "wps-knowledgebase"}
+)
 
 
 class CreateInstanceBody(BaseModel):
@@ -201,6 +210,15 @@ class CustomMcpTestBody(BaseModel):
 
     name: str | None = None
     server: dict[str, Any] | None = None
+
+
+class BrowserLoginStartBody(BaseModel):
+    base_url: str | None = None
+
+
+class BrowserLoginPollBody(BaseModel):
+    code: str = Field(..., min_length=8, max_length=512)
+    base_url: str | None = None
 
 
 def _oauth_callback_html(
@@ -535,6 +553,12 @@ def _merge_credentials(
         if isinstance(value, str) and not value.strip():
             continue
         merged[key] = value
+    if kind == "cnb" and str(new.get("token") or new.get("api_key") or "").strip():
+        if not str(new.get("refresh_token") or "").strip():
+            for oauth_key in ("refresh_token", "expires_at", "oauth_client_id"):
+                merged.pop(oauth_key, None)
+        elif new.get("expires_in") is not None and new.get("expires_at") is None:
+            merged.pop("expires_at", None)
     return merged
 
 
@@ -1329,7 +1353,7 @@ async def test_instance(
     creds = await svc.ensure_fresh_credentials(instance_id, inst.kind)
     if not creds:
         raise OctopError(ErrorCode.CONNECTOR_INVALID_CREDENTIALS, "missing credentials")
-    if inst.kind in {"agently-cli", "gitea", "ragflow"}:
+    if inst.kind in _LOCALIZED_PROBE_KINDS:
         creds["_locale"] = resolve_request_locale(request)
 
     try:
@@ -1339,9 +1363,12 @@ async def test_instance(
             instance_id=instance_id,
             config=server.services.config,
         )
-    except Exception as exc:
+    except Exception:
         logger.exception("connector test failed for %s", instance_id)
-        return {"ok": False, "error": str(exc)}
+        return {
+            "ok": False,
+            "error": tr("connector.probe_failed", resolve_request_locale(request)),
+        }
 
 
 @router.post("/connectors/test-credentials", summary="Test credentials")
@@ -1370,7 +1397,7 @@ async def test_credentials(
             str(exc),
             details={"reason": str(exc)},
         ) from exc
-    if body.kind in {"agently-cli", "gitea", "ragflow"}:
+    if body.kind in _LOCALIZED_PROBE_KINDS:
         cred_payload["_locale"] = resolve_request_locale(request)
     try:
         return await probe_connector(
@@ -1379,9 +1406,12 @@ async def test_credentials(
             instance_id="probe",
             config=server.services.config,
         )
-    except Exception as exc:
+    except Exception:
         logger.exception("connector credential test failed for %s", body.kind)
-        return {"ok": False, "error": str(exc)}
+        return {
+            "ok": False,
+            "error": tr("connector.probe_failed", resolve_request_locale(request)),
+        }
 
 
 @router.get(
@@ -1701,6 +1731,52 @@ async def auth_exchange_code(
     except ValueError as exc:
         raise OctopError(ErrorCode.CONNECTOR_INVALID_CREDENTIALS, str(exc)) from exc
     return {"credentials": tokens}
+
+
+@router.post("/connectors/auth/{kind}/browser-login/start", summary="Start connector browser login")
+async def auth_browser_login_start(
+    kind: str,
+    body: BrowserLoginStartBody,
+    user: Any = Depends(current_user),
+) -> dict[str, Any]:
+    """Start a browser or device-code login session for supported connectors."""
+    del user
+    if kind not in WPS_BROWSER_LOGIN_KINDS:
+        raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{kind} does not use browser login")
+    try:
+        return await start_wps_browser_login(kind, base_url=body.base_url or "")
+    except ValueError as exc:
+        raise OctopError(
+            ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
+            str(exc),
+            details={"reason": str(exc)},
+        ) from exc
+
+
+@router.post("/connectors/auth/{kind}/browser-login/poll", summary="Poll connector browser login")
+async def auth_browser_login_poll(
+    kind: str,
+    body: BrowserLoginPollBody,
+    request: Request,
+    user: Any = Depends(current_user),
+) -> dict[str, Any]:
+    """Poll whether a started browser or device-code login session has completed."""
+    del user
+    if kind not in WPS_BROWSER_LOGIN_KINDS:
+        raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{kind} does not use browser login")
+    try:
+        return await poll_wps_browser_login(
+            kind,
+            body.code,
+            base_url=body.base_url or "",
+            locale=resolve_request_locale(request),
+        )
+    except ValueError as exc:
+        raise OctopError(
+            ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
+            str(exc),
+            details={"reason": str(exc)},
+        ) from exc
 
 
 @router.post("/connectors/oauth/start", summary="Start OAuth flow (unified)")

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import re
 import secrets
+import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
@@ -19,12 +20,52 @@ from octop.infra.connectors.catalog import (
 )
 from octop.infra.connectors.custom_mcp import validate_mcp_http_url
 from octop.infra.connectors.mail_servers import resolve_mail_servers
+from octop.infra.utils.host_dirs import assert_safe_host_file
 from octop.infra.utils.ulid import new_ulid
 
 # MCP Streamable HTTP transport (Notion, etc.) requires both content types.
 _MCP_STREAMABLE_HTTP_ACCEPT = "application/json, text/event-stream"
 
 DIDI_MCP_BASE_URL = "https://mcp.didichuxing.com/mcp-servers"
+KDOCS_MCP_URL = "https://mcp-center.wps.cn/skill_hub/mcp"
+KDOCS_SKILL_VERSION = "1.6.14"
+EASTMONEY_FINSKILLSHUB_BASE_URL = "https://mkapi2.dfcfs.com/finskillshub"
+CNB_DEFAULT_BASE_URL = "https://api.cnb.cool"
+WPS_KNOWLEDGEBASE_DEFAULT_BASE_URL = "https://zhishi.wps.cn"
+
+_SENSITIVE_HEADER_NAMES = frozenset(
+    {
+        "apikey",
+        "authorization",
+        "cookie",
+        "em_api_key",
+        "wyheader",
+        "x-api-key",
+        "x-kwiki-auth",
+        "x-tencent-meeting-token",
+    }
+)
+_SENSITIVE_HEADER_MARKERS = ("auth", "key", "secret", "token")
+
+
+def _is_sensitive_header_name(name: str) -> bool:
+    lowered = name.strip().lower()
+    if lowered in _SENSITIVE_HEADER_NAMES:
+        return True
+    return any(marker in lowered for marker in _SENSITIVE_HEADER_MARKERS)
+
+
+def _normalize_kdocs_token(raw: str) -> str:
+    """Strip optional Bearer prefix and reject control characters."""
+    token = raw.strip()
+    lower = token.lower()
+    if lower == "bearer":
+        return ""
+    if lower.startswith("bearer "):
+        token = token[7:].strip()
+    if any(char in token for char in "\r\n\x00"):
+        raise ValueError("token cannot contain control characters")
+    return token
 
 
 def _mcp_http_headers() -> dict[str, str]:
@@ -94,6 +135,10 @@ def normalize_gitea_base_url(raw: str) -> str:
 
 def normalize_ragflow_dataset_ids(raw: Any) -> list[str]:
     """Normalize the dashboard's comma-separated IDs or an API string list."""
+    return _normalize_safe_id_list(raw, "ragflow.invalid_dataset_ids")
+
+
+def _normalize_safe_id_list(raw: Any, error_key: str) -> list[str]:
     if raw is None:
         return []
     if isinstance(raw, str):
@@ -101,11 +146,129 @@ def normalize_ragflow_dataset_ids(raw: Any) -> list[str]:
     elif isinstance(raw, list) and all(isinstance(item, str) for item in raw):
         values = raw
     else:
-        raise ValueError(tr("ragflow.invalid_dataset_ids"))
+        raise ValueError(tr(error_key))
     ids = [item.strip() for item in values if item.strip()]
     if any(not re.fullmatch(r"[A-Za-z0-9_-]+", item) for item in ids):
-        raise ValueError(tr("ragflow.invalid_dataset_ids"))
+        raise ValueError(tr(error_key))
     return list(dict.fromkeys(ids))
+
+
+def _normalize_gateway_origin(
+    raw: str,
+    *,
+    default_url: str,
+    error_key: str,
+    strip_suffix: str = "",
+) -> str:
+    text = raw.strip()
+    if not text:
+        return default_url
+    url = validate_mcp_http_url(text)
+    parsed = urlsplit(url)
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(tr(error_key))
+    path = parsed.path.rstrip("/")
+    if strip_suffix and path.endswith(strip_suffix):
+        path = path[: -len(strip_suffix)]
+    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+
+
+def normalize_cnb_base_url(raw: str) -> str:
+    """Accept a CNB API origin (defaults to https://api.cnb.cool); store without trailing slash."""
+    return _normalize_gateway_origin(
+        raw,
+        default_url=CNB_DEFAULT_BASE_URL,
+        error_key="cnb.invalid_base_url",
+    )
+
+
+def normalize_cnb_token(raw: str) -> str:
+    """Strip optional Bearer prefix and reject empty or control-character CNB tokens."""
+    token = raw.strip()
+    lower = token.lower()
+    if lower == "bearer":
+        token = ""
+    elif lower.startswith("bearer "):
+        token = token[7:].strip()
+    if not token or any(char in token for char in "\r\n\x00"):
+        raise ValueError(tr("cnb.token_required"))
+    return token
+
+
+def normalize_wps_knowledgebase_base_url(raw: str) -> str:
+    """Accept a WPS Knowledge Base URL (defaults to https://zhishi.wps.cn)."""
+    return _normalize_gateway_origin(
+        raw,
+        default_url=WPS_KNOWLEDGEBASE_DEFAULT_BASE_URL,
+        error_key="wps_knowledgebase.invalid_base_url",
+        strip_suffix="/kwiki/api/v1/skills_hub",
+    )
+
+
+def _pasted_field_value(text: str, name: str, separator: str, *, allow_export: bool) -> str | None:
+    """Return the value after ``name`` + ``separator``, or None.
+
+    The scan is case-insensitive and linear, so a long pasted string cannot
+    force polynomial backtracking. ``export`` is recognized only when
+    ``allow_export`` is set and it is followed by whitespace.
+    """
+    body = text
+    if allow_export and body[:6].lower() == "export" and len(body) > 6 and body[6].isspace():
+        body = body[6:].lstrip()
+    if len(body) < len(name) or body[: len(name)].lower() != name.lower():
+        return None
+    rest = body[len(name) :].lstrip()
+    if not rest.startswith(separator):
+        return None
+    return rest[len(separator) :].strip()
+
+
+def normalize_wps_knowledgebase_token(raw: str) -> str:
+    """Extract X-Kwiki-Auth token from pasted env vars, headers, or Bearer snippets."""
+    token = raw.strip().strip('"').strip("'")
+    extracted = _pasted_field_value(token, "X_KWIKI_AUTH", "=", allow_export=True)
+    if extracted is None:
+        extracted = _pasted_field_value(token, "X-Kwiki-Auth", ":", allow_export=False)
+    if extracted is not None:
+        token = extracted.strip().strip('"').strip("'")
+    lower = token.lower()
+    if lower == "bearer":
+        token = ""
+    elif lower.startswith("bearer "):
+        token = token[7:].strip().strip('"').strip("'")
+    if not token or any(char in token for char in "\r\n\x00"):
+        raise ValueError(tr("wps_knowledgebase.token_required"))
+    return token
+
+
+def normalize_wps_knowledgebase_kuids(raw: Any) -> list[str]:
+    """Normalize comma-separated or list-formatted knowledge_view_kuids."""
+    return _normalize_safe_id_list(raw, "wps_knowledgebase.invalid_kuids")
+
+
+def normalize_eastmoney_mxds_api_key(raw: str) -> str:
+    """Extract MX_APIKEY from pasted env vars, headers, or Bearer snippets."""
+    token = raw.strip().strip("\"'`")
+    match = re.search(
+        r"(?:MX_APIKEY|EASTMONEY_APIKEY|EM_API_KEY|em_api_key|apikey)\s*[=:]\s*['\"]?([^\s'\"`,;]+)['\"]?",
+        token,
+        re.IGNORECASE,
+    )
+    if match:
+        token = match.group(1).strip().strip("\"'`")
+    lower = token.lower()
+    if lower == "bearer":
+        token = ""
+    elif lower.startswith("bearer "):
+        token = token[7:].strip().strip("\"'`")
+    if not token or any(ch.isspace() or ch in "\r\n\x00" for ch in token):
+        raise ValueError(tr("eastmoney_mxds.api_key_required"))
+    return token
 
 
 def mcp_server_name(kind: str, instance_id: str) -> str:
@@ -225,6 +388,13 @@ def _build_stdio_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> di
 
 
 def _build_remote_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> dict[str, Any]:
+    spec = _build_remote_spec_base(entry, creds)
+    if entry.allowed_tools is not None:
+        spec.setdefault("allowed_tools", list(entry.allowed_tools))
+    return spec
+
+
+def _build_remote_spec_base(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> dict[str, Any]:
     if entry.kind == "didi":
         api_key = str(creds.get("api_key") or "").strip()
         return {
@@ -246,8 +416,6 @@ def _build_remote_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> d
             "url": "https://docs.qq.com/openapi/mcp",
             "headers": {"Authorization": token},
         }
-        if entry.allowed_tools is not None:
-            spec["allowed_tools"] = list(entry.allowed_tools)
         spec["tool_arg_aliases"] = {
             "manage.search_file": {
                 "query": "search_key",
@@ -259,7 +427,7 @@ def _build_remote_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> d
     if entry.kind == "tencent-weiyun":
         raw = str(creds.get("token") or creds.get("access_token") or "").strip()
         token = normalize_weiyun_mcp_token(raw)
-        spec = {
+        return {
             "transport": "http",
             "url": "https://www.weiyun.com/api/v3/mcpserver",
             "headers": {
@@ -267,9 +435,18 @@ def _build_remote_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> d
                 "WyHeader": f"mcp_token={token}",
             },
         }
-        if entry.allowed_tools is not None:
-            spec["allowed_tools"] = list(entry.allowed_tools)
-        return spec
+    if entry.kind == "kdocs":
+        raw = str(creds.get("token") or creds.get("access_token") or "")
+        token = _normalize_kdocs_token(raw)
+        return {
+            "transport": "http",
+            "url": KDOCS_MCP_URL,
+            "headers": {
+                **_mcp_http_headers(),
+                "Authorization": f"Bearer {token}",
+                "X-Skill-Version": KDOCS_SKILL_VERSION,
+            },
+        }
     if entry.kind == "tencent-meeting":
         token = str(creds.get("token") or "")
         return {
@@ -376,9 +553,7 @@ def _obsidian_cli_credentials(credentials: dict[str, Any]) -> dict[str, Any]:
     binary_path = str(credentials.get("binary_path") or "").strip()
     if binary_path:
         _reject_obsidian_control_chars("binary_path", binary_path)
-        if not os.path.isfile(binary_path):
-            raise ValueError("binary_path must be an existing file")
-        out["binary_path"] = binary_path
+        out["binary_path"] = assert_safe_host_file(binary_path, restrict_to_home=False)
     return out
 
 
@@ -396,7 +571,12 @@ def validate_create_credentials(
 
     if entry.auth_kind == "personal_token":
         raw = str(credentials.get("token") or credentials.get("access_token") or "").strip()
-        token = normalize_weiyun_mcp_token(raw) if entry.kind == "tencent-weiyun" else raw
+        if entry.kind == "tencent-weiyun":
+            token = normalize_weiyun_mcp_token(raw)
+        elif entry.kind == "kdocs":
+            token = _normalize_kdocs_token(raw)
+        else:
+            token = raw
         if not token:
             raise ValueError("token is required")
         return {"token": token}
@@ -489,6 +669,11 @@ def validate_create_credentials(
                 "cli_config_key": str(credentials.get("cli_config_key") or "").strip()
                 or new_ulid(),
             }
+        if entry.kind == "eastmoney-mxds":
+            api_key = normalize_eastmoney_mxds_api_key(
+                str(credentials.get("api_key") or credentials.get("token") or "")
+            )
+            return {"api_key": api_key, "internal_token": new_internal_token()}
         api_key = str(credentials.get("api_key") or "").strip()
         if not api_key:
             raise ValueError("api_key is required")
@@ -643,6 +828,56 @@ def validate_create_credentials(
                 "token": token,
                 "internal_token": new_internal_token(),
             }
+        if entry.kind == "cnb":
+            base_url = normalize_cnb_base_url(str(credentials.get("base_url") or ""))
+            token = normalize_cnb_token(
+                str(credentials.get("token") or credentials.get("api_key") or "")
+            )
+            cnb_out: dict[str, Any] = {
+                "base_url": base_url,
+                "token": token,
+                "internal_token": new_internal_token(),
+            }
+            raw_refresh = str(credentials.get("refresh_token") or "").strip()
+            if raw_refresh:
+                if any(char in raw_refresh for char in "\r\n\x00"):
+                    raise ValueError("refresh_token cannot contain control characters")
+                client_id = (
+                    str(credentials.get("oauth_client_id") or "cnb_cli").strip() or "cnb_cli"
+                )
+                if any(char in client_id for char in "\r\n\x00"):
+                    raise ValueError("oauth_client_id cannot contain control characters")
+                cnb_out["refresh_token"] = raw_refresh
+                cnb_out["oauth_client_id"] = client_id
+                raw_exp_at = credentials.get("expires_at")
+                raw_exp_in = credentials.get("expires_in")
+                if (
+                    isinstance(raw_exp_at, int)
+                    and not isinstance(raw_exp_at, bool)
+                    and raw_exp_at > 0
+                ):
+                    cnb_out["expires_at"] = raw_exp_at
+                elif (
+                    isinstance(raw_exp_in, int)
+                    and not isinstance(raw_exp_in, bool)
+                    and raw_exp_in > 0
+                ):
+                    cnb_out["expires_at"] = int(time.time()) + raw_exp_in
+            return cnb_out
+        if entry.kind == "wps-knowledgebase":
+            token = normalize_wps_knowledgebase_token(
+                str(credentials.get("token") or credentials.get("api_key") or "")
+            )
+            base_url = normalize_wps_knowledgebase_base_url(str(credentials.get("base_url") or ""))
+            kuids = normalize_wps_knowledgebase_kuids(credentials.get("knowledge_view_kuids"))
+            out = {
+                "base_url": base_url,
+                "token": token,
+                "internal_token": new_internal_token(),
+            }
+            if kuids:
+                out["knowledge_view_kuids"] = kuids
+            return out
         raise ValueError(f"unsupported custom_fields connector kind: {kind}")
 
     raise ValueError(f"unsupported auth_kind: {entry.auth_kind}")
@@ -665,8 +900,8 @@ def _redact_mcp_configs_for_log(configs: dict[str, Any]) -> dict[str, Any]:
         headers = entry.get("headers")
         if isinstance(headers, dict):
             redacted = dict(headers)
-            for key in ("Authorization", "authorization"):
-                if key in redacted:
+            for key in list(redacted):
+                if _is_sensitive_header_name(str(key)):
                     redacted[key] = "***"
             entry["headers"] = redacted
         for key, value in list(entry.items()):
@@ -674,6 +909,29 @@ def _redact_mcp_configs_for_log(configs: dict[str, Any]) -> dict[str, Any]:
                 entry[key] = f"<callable {getattr(value, '__name__', type(value).__name__)}>"
         out[name] = entry
     return out
+
+
+def _harness_supports_mcp_meta_key(key: str) -> bool:
+    try:
+        from octop_harness.mcp import _MCP_SPEC_META_KEYS  # noqa: PLC0415
+    except ImportError:
+        return False
+    return isinstance(_MCP_SPEC_META_KEYS, (frozenset, set)) and key in _MCP_SPEC_META_KEYS
+
+
+def _connector_mcp_metadata(inst: Any, entry: ConnectorCatalogEntry) -> dict[str, str]:
+    display_name = str(getattr(inst, "display_name", "") or "").strip() or entry.name.resolve("zh")
+    catalog_name = entry.name.resolve("zh")
+    desc = entry.description.resolve("zh").strip()
+    if catalog_name and catalog_name not in display_name and catalog_name not in desc:
+        server_description = f"{catalog_name} — {desc}" if desc else catalog_name
+    else:
+        server_description = desc or catalog_name
+    return {
+        "display_name": display_name,
+        "server_description": server_description,
+        "tool_description_prefix": f"[{display_name}]",
+    }
 
 
 def _iter_active_connectors(
@@ -722,10 +980,16 @@ def build_mcp_server_configs_for_user(
         )
     for inst, entry, creds in _iter_active_connectors(svc, connector_repo, user_id):
         try:
+            meta = _connector_mcp_metadata(inst, entry)
             if is_inprocess_gateway(entry):
-                # Name-only placeholder: harness skips specs without ``transport``;
-                # tools are injected in-process in AgentManager._post_start_agent.
-                configs[inst.mcp_server_name] = {}
+                # Metadata-only placeholder without ``transport``: harness skips
+                # HTTP preload while DecisionMiddleware still sees connector label
+                # and description; tools are injected in-process at boot/chat.
+                gw_spec: dict[str, Any] = {}
+                for meta_key in ("display_name", "server_description"):
+                    if _harness_supports_mcp_meta_key(meta_key):
+                        gw_spec[meta_key] = meta[meta_key]
+                configs[inst.mcp_server_name] = gw_spec
                 if log:
                     logger.info(
                         "  register %s (%s) mcp_mode=gateway (in-process, no HTTP preload)",
@@ -733,12 +997,16 @@ def build_mcp_server_configs_for_user(
                         inst.kind,
                     )
                 continue
-            configs[inst.mcp_server_name] = build_http_mcp_spec(
+            spec = build_http_mcp_spec(
                 entry=entry,
                 instance_id=inst.instance_id,
                 creds=creds,
                 config=config,
             )
+            for meta_key, meta_value in meta.items():
+                if _harness_supports_mcp_meta_key(meta_key):
+                    spec.setdefault(meta_key, meta_value)
+            configs[inst.mcp_server_name] = spec
             if log:
                 logger.info(
                     "  include %s (%s) mcp_mode=%s transport=%s",
@@ -816,6 +1084,21 @@ def inject_missing_gateway_tools(
             agent_id,
         )
         return
+
+    def _make_persist_cb(inst_id: str) -> Callable[[dict[str, Any]], None]:
+        def _persist(updated: dict[str, Any]) -> None:
+            clean = {k: v for k, v in updated.items() if not str(k).startswith("_")}
+            try:
+                svc.encrypt_and_store(instance_id=inst_id, payload=clean)
+            except Exception:
+                logger.warning(
+                    "failed to persist refreshed credentials for %s",
+                    inst_id,
+                    exc_info=True,
+                )
+
+        return _persist
+
     for inst, entry, creds in _iter_active_connectors(svc, connector_repo, user_id):
         if not is_inprocess_gateway(entry):
             continue
@@ -829,8 +1112,16 @@ def inject_missing_gateway_tools(
                 instance_id=inst.instance_id,
                 mcp_server_name=inst.mcp_server_name,
                 creds=creds,
+                display_name=getattr(inst, "display_name", "") or "",
+                on_creds_updated=_make_persist_cb(inst.instance_id),
             )
         )
+        cfg_entry = mcp_server_configs.get(inst.mcp_server_name)
+        if isinstance(cfg_entry, dict) and not cfg_entry.get("display_name"):
+            meta = _connector_mcp_metadata(inst, entry)
+            for meta_key in ("display_name", "server_description"):
+                if _harness_supports_mcp_meta_key(meta_key):
+                    cfg_entry.setdefault(meta_key, meta[meta_key])
     if not extra:
         gateway_names = [
             inst.mcp_server_name

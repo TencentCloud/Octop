@@ -31,10 +31,30 @@
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
-  padding: 20px 0 40px;
+  padding: 8px 0 40px;
 
   @media (max-width: 767px) {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* Supported-type cards follow Channels: a 280px track fits five cards near
+   1960px, and 1fr still stretches the row. min-width: 0 overrides OctopCard's
+   320px floor so one long title cannot widen a single column. */
+.typeCardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
+  padding: 8px 0 40px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -97,35 +117,65 @@
   }
 }
 
+.toolbarIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover:not(:disabled) {
+    color: var(--fn-color-brand);
+    border-color: var(--fn-color-brand);
+    background: var(--fn-color-brand-light, #e6f4ff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@keyframes storageSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  animation: storageSpin 0.9s linear infinite;
+}
+
 /* ── My Backends Card ──────────────────────────────────────────── */
 
 .backendCard {
   background: var(--fn-bg-primary);
-  border: 2px solid var(--fn-card-border-normal);
+  border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
-  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  height: 100%;
-  transition:
-    border-color 0.2s,
-    background 0.2s,
-    transform 0.2s,
-    box-shadow 0.2s;
+  overflow: hidden;
+  min-width: 320px;
+  min-height: 196px;
+  transition: transform 0.2s;
 
   &:hover {
-    border-color: var(--catalog-accent, var(--fn-color-brand));
-    background: color-mix(
-      in srgb,
-      var(--catalog-accent, var(--fn-color-brand)) 4%,
-      var(--fn-bg-primary)
-    );
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    transform: translateY(-1px);
   }
 
   @media (max-width: 640px) {
+    min-width: 0;
+
     &:hover {
       transform: none;
     }
@@ -134,20 +184,26 @@
 
 .backendCardHeader {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 19px 20px 0;
+  min-width: 0;
 }
 
 .backendCardIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--fn-radius-md);
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
-  background: transparent;
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 .backendCardTitle {
@@ -155,14 +211,48 @@
   min-width: 0;
 }
 
+.backendCardNameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .backendCardName {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
   color: var(--fn-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.backendCardStatus {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.45px;
+  line-height: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-tertiary);
+}
+
+.backendCardStatusOk {
+  color: #52c41a;
+  background: rgba(82, 196, 26, 0.12);
+}
+
+.backendCardStatusWarn {
+  color: #fa8c16;
+  background: rgba(250, 140, 22, 0.12);
 }
 
 .backendCardKind {
@@ -193,6 +283,7 @@
   gap: 0;
   flex: 1;
   min-height: 0;
+  margin: 16px 20px 0;
 }
 
 .infoRow {
@@ -233,15 +324,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid var(--fn-border-secondary);
-  padding-top: 10px;
+  gap: 6px;
+  height: 48px;
+  padding: 0 20px;
   margin-top: auto;
+  background: var(--fn-bg-secondary, #fbfbfb);
+  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
 }
 
 .backendActionsLeft {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.backendEnableLabel {
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
 }
 
 .backendActionsRight {

@@ -1,17 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Dropdown, Popconfirm, Switch, Tooltip } from "antd";
+import { Dropdown, Modal, Switch, Tooltip } from "antd";
 import type { MenuProps } from "antd";
 import { message } from "@/utils/antdMessage";
 import { copyText } from "@/utils/copyText";
 
 import {
   AlertCircle,
-  ChevronRight,
   Copy,
   FolderOpen,
-  MessageSquare,
   MoreHorizontal,
   Notebook,
   Pencil,
@@ -23,7 +21,7 @@ import {
 import cx from "classnames";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import MemoryCatalogDrawer from "./MemoryCatalogDrawer";
+import { memoryPaths } from "../../../routes/memoryPaths";
 import { teamsApi } from "../../../api/modules/teams";
 import { request } from "../../../api/request";
 import type { OctopAgent } from "../../../context/AgentContext";
@@ -43,6 +41,7 @@ import {
   shortAgentError,
 } from "../../../utils/agentError";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { agentStateStyle } from "../../../utils/agentStateStyle";
 import { TEAM_ICON_NAME, teamPortraitUrl } from "../../../utils/teamAgent";
 import {
   incomingShareProps,
@@ -55,23 +54,16 @@ import {
 } from "../../../utils/remoteExpert";
 import styles from "../index.module.less";
 
-const STATE_META: Record<
-  string,
-  { color: string; bg: string; spin?: boolean }
-> = {
-  running: { color: "#52c41a", bg: "rgba(82,196,26,0.12)" },
-  stopped: { color: "#8c8c8c", bg: "rgba(140,140,140,0.10)" },
-  created: { color: "#8c8c8c", bg: "rgba(140,140,140,0.10)" },
-  failed: { color: "#ff4d4f", bg: "rgba(255,77,79,0.10)" },
-  starting: { color: "#1677ff", bg: "rgba(22,119,255,0.10)", spin: true },
-  stopping: { color: "#1677ff", bg: "rgba(22,119,255,0.10)", spin: true },
-};
+const TRANSIENT = new Set(["starting", "stopping"]);
 
 function getStateMeta(state: string) {
-  return STATE_META[state] ?? STATE_META.stopped;
+  const chrome = agentStateStyle(state);
+  return {
+    color: String(chrome.color),
+    bg: String(chrome.background),
+    spin: TRANSIENT.has(state),
+  };
 }
-
-const TRANSIENT = new Set(["starting", "stopping"]);
 const MAX_VISIBLE_MEMBERS = 6;
 
 export interface TeamCardProps {
@@ -156,7 +148,6 @@ export const TeamCard = memo(function TeamCard({
   const [actionLoading, setActionLoading] = useState(false);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [channelCatalogOpen, setChannelCatalogOpen] = useState(false);
-  const [memoryCatalogOpen, setMemoryCatalogOpen] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const members = useMemo(
@@ -212,7 +203,6 @@ export const TeamCard = memo(function TeamCard({
   const chatReady = isAgentChatReady(localState);
   const isOwner = agent.is_owner !== false;
   const canManage = canManageExpert(agent, user);
-  const deleteConfirm = expertDeleteConfirm(agent, t);
   const meta = getStateMeta(localState);
   const friendlyError = formatAgentError(localError, t);
   const cardError = shortAgentError(localError, t);
@@ -250,18 +240,28 @@ export const TeamCard = memo(function TeamCard({
     [agent.agent_id, agent.name, t, onStateChange],
   );
 
-  const handleDelete = useCallback(async () => {
-    try {
-      if (isRemoteShadowAgent(agent)) {
-        await request(`/agents/${agent.agent_id}`, { method: "DELETE" });
-      } else {
-        await teamsApi.remove(agent.agent_id);
-      }
-      message.success(t("experts.agentDeleted", { name: agent.name }));
-      onDeleted(agent.agent_id);
-    } catch {
-      message.error(t("experts.agentDeleteFailed"));
-    }
+  const handleDelete = useCallback(() => {
+    const confirm = expertDeleteConfirm(agent, t);
+    Modal.confirm({
+      title: confirm.title,
+      content: confirm.description,
+      okText: t("common.delete", "Delete"),
+      cancelText: t("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          if (isRemoteShadowAgent(agent)) {
+            await request(`/agents/${agent.agent_id}`, { method: "DELETE" });
+          } else {
+            await teamsApi.remove(agent.agent_id);
+          }
+          message.success(t("experts.agentDeleted", { name: agent.name }));
+          onDeleted(agent.agent_id);
+        } catch {
+          message.error(t("experts.agentDeleteFailed"));
+        }
+      },
+    });
   }, [agent, t, onDeleted]);
 
   const handleReload = useCallback(async () => {
@@ -300,7 +300,10 @@ export const TeamCard = memo(function TeamCard({
               <ExpertIcon
                 iconUrl={teamPortraitUrl(agent.icon_url)}
                 iconName={TEAM_ICON_NAME}
-                size={40}
+                size={agent.icon_url ? 44 : 26}
+                className={
+                  agent.icon_url ? styles.agentCard2IconFill : undefined
+                }
               />
             </div>
           </SharedAvatarMark>
@@ -312,7 +315,7 @@ export const TeamCard = memo(function TeamCard({
                 <Users size={10} strokeWidth={2.4} aria-hidden />
                 {t("chat.teamBadge")}
               </span>
-              <RemoteExpertHint agent={agent} />
+              <RemoteExpertHint agent={agent} compact />
               <Tooltip title={formatAgentState(localState, t)}>
                 <span
                   className={
@@ -351,6 +354,44 @@ export const TeamCard = memo(function TeamCard({
                 onChange={(checked) => void handleToggle(checked)}
                 className={styles.agentCard2Switch}
               />
+              <Dropdown
+                menu={{
+                  items: [
+                    {
+                      key: "reload",
+                      icon: <RefreshCw size={14} />,
+                      label: t("experts.reloadAgent"),
+                      disabled: isTransient || actionLoading,
+                      onClick: () => void handleReload(),
+                    },
+                    {
+                      key: "edit",
+                      icon: <Pencil size={14} />,
+                      label: t("common.edit", "Edit"),
+                      onClick: () => onEdit(agent.agent_id),
+                    },
+                    {
+                      key: "delete",
+                      icon: <Trash2 size={14} />,
+                      label: t("common.delete", "Delete"),
+                      danger: true,
+                      onClick: () => handleDelete(),
+                    },
+                  ] satisfies MenuProps["items"],
+                }}
+                trigger={["click"]}
+                placement="bottomRight"
+              >
+                <Tooltip title={t("common.more")} mouseEnterDelay={0.5}>
+                  <button
+                    type="button"
+                    className={styles.agentCard2More}
+                    aria-label={t("common.more")}
+                  >
+                    <MoreHorizontal size={13} />
+                  </button>
+                </Tooltip>
+              </Dropdown>
             </div>
           )}
         </div>
@@ -426,134 +467,74 @@ export const TeamCard = memo(function TeamCard({
         )}
 
         <div className={styles.agentCard2Footer}>
-          {canManage && (
-            <>
-              <Tooltip
-                title={
-                  chatReady
-                    ? t("pageShell.workspace.title")
-                    : t("workspace.requiresRunning")
-                }
-                mouseEnterDelay={0.5}
+          <div className={styles.agentCard2Chips}>
+            <Tooltip
+              title={
+                chatReady
+                  ? t("pageShell.workspace.title")
+                  : t("workspace.requiresRunning")
+              }
+              mouseEnterDelay={0.5}
+            >
+              <button
+                type="button"
+                className={styles.agentCard2Chip}
+                disabled={!chatReady}
+                onClick={() => setWorkspaceDrawerOpen(true)}
               >
-                <button
-                  type="button"
-                  className={styles.agentCard2EditBtn}
-                  disabled={!chatReady}
-                  onClick={() => setWorkspaceDrawerOpen(true)}
-                  aria-label={t("pageShell.workspace.title")}
-                >
-                  <FolderOpen size={13} />
-                </button>
-              </Tooltip>
-
-              <Tooltip title={t("experts.reloadAgent")} mouseEnterDelay={0.5}>
-                <button
-                  type="button"
-                  className={styles.agentCard2EditBtn}
-                  disabled={isTransient || actionLoading}
-                  onClick={() => void handleReload()}
-                  aria-label={t("experts.reloadAgent")}
-                >
-                  <RefreshCw size={13} />
-                </button>
-              </Tooltip>
-
-              <Tooltip title={t("common.edit", "Edit")} mouseEnterDelay={0.5}>
-                <button
-                  type="button"
-                  className={styles.agentCard2EditBtn}
-                  onClick={() => onEdit(agent.agent_id)}
-                  aria-label={t("common.edit", "Edit")}
-                >
-                  <Pencil size={13} />
-                </button>
-              </Tooltip>
-            </>
-          )}
-
-          {canManage ? (
-            <Popconfirm
-              title={deleteConfirm.title}
-              description={deleteConfirm.description}
-              onConfirm={() => void handleDelete()}
-              okText={t("common.delete", "Delete")}
-              cancelText={t("common.cancel")}
-              okButtonProps={{ danger: true }}
-            >
-              <Tooltip
-                title={t("common.delete", "Delete")}
-                mouseEnterDelay={0.5}
+                <FolderOpen size={12} />
+                {t("experts.chips.workspace", "工作区")}
+              </button>
+            </Tooltip>
+            {canManage ? (
+              <button
+                type="button"
+                className={styles.agentCard2Chip}
+                onClick={() => {
+                  setActiveAgent(agent.agent_id);
+                  navigate(memoryPaths.library);
+                }}
               >
-                <button
-                  type="button"
-                  className={styles.agentCard2DelBtn}
-                  aria-label={t("common.delete", "Delete")}
-                >
-                  <Trash2 size={13} />
-                </button>
-              </Tooltip>
-            </Popconfirm>
-          ) : null}
-
-          {canManage ? (
-            <Dropdown
-              menu={{
-                items: [
-                  {
-                    key: "memory",
-                    icon: <Notebook size={14} />,
-                    label: t("experts.teams.memoryBtn"),
-                    onClick: () => setMemoryCatalogOpen(true),
-                  },
-                  {
-                    key: "channels",
-                    icon: <Waypoints size={14} />,
-                    label: t("experts.channelsBtn"),
-                    onClick: () => setChannelCatalogOpen(true),
-                  },
-                ] satisfies MenuProps["items"],
-              }}
-              trigger={["click"]}
-              placement="bottomRight"
-            >
-              <Tooltip title={t("common.more")} mouseEnterDelay={0.5}>
-                <button
-                  type="button"
-                  className={styles.agentCard2EditBtn}
-                  aria-label={t("common.more")}
-                >
-                  <MoreHorizontal size={13} />
-                </button>
-              </Tooltip>
-            </Dropdown>
-          ) : null}
-
-          {chatReady ? (
-            <button
-              type="button"
-              className={cx(styles.agentCard2ChatBtn, styles.teamCardChatBtn)}
-              onClick={handleOpenChat}
-            >
-              <MessageSquare size={13} />
-              {t("experts.openChat", "对话")}
-              <ChevronRight size={13} />
-            </button>
-          ) : canManage &&
-            (localState === "failed" ||
-              localState === "stopped" ||
-              localState === "created") ? (
-            <button
-              type="button"
-              className={cx(styles.agentCard2ChatBtn, styles.teamCardChatBtn)}
-              disabled={isTransient || actionLoading}
-              onClick={() => void handleToggle(true)}
-            >
-              {localState === "failed"
-                ? t("experts.retryStart", "重试启动")
-                : t("experts.startAgent", "启动")}
-            </button>
-          ) : null}
+                <Notebook size={12} />
+                {t("experts.teams.memoryBtn")}
+              </button>
+            ) : null}
+            {canManage ? (
+              <button
+                type="button"
+                className={styles.agentCard2Chip}
+                onClick={() => setChannelCatalogOpen(true)}
+              >
+                <Waypoints size={12} />
+                {t("experts.channelsBtn")}
+              </button>
+            ) : null}
+          </div>
+          <div className={styles.agentCard2FooterRight}>
+            {chatReady ? (
+              <button
+                type="button"
+                className={styles.agentCard2ChatBtn}
+                onClick={handleOpenChat}
+              >
+                {t("experts.chips.startChat", "开始对话")}
+              </button>
+            ) : canManage &&
+              (localState === "failed" ||
+                localState === "stopped" ||
+                localState === "created") ? (
+              <button
+                type="button"
+                className={styles.agentCard2ChatBtn}
+                disabled={isTransient || actionLoading}
+                onClick={() => void handleToggle(true)}
+              >
+                {localState === "failed"
+                  ? t("experts.retryStart", "重试启动")
+                  : t("experts.startAgent", "启动")}
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
       <WorkspaceDrawer
@@ -565,12 +546,6 @@ export const TeamCard = memo(function TeamCard({
         agentId={agent.agent_id}
         open={channelCatalogOpen}
         onClose={() => setChannelCatalogOpen(false)}
-      />
-      <MemoryCatalogDrawer
-        agentId={agent.agent_id}
-        open={memoryCatalogOpen}
-        onClose={() => setMemoryCatalogOpen(false)}
-        title={t("experts.teams.memoryTitle")}
       />
     </>
   );
