@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 from octop.cli.main import cli
 from octop.infra.db.pool import SqlitePool
@@ -137,3 +139,120 @@ def test_models_active_explains_an_unset_default(fake_home: Path) -> None:
     runner.invoke(cli, ["models", "active", "--provider", "acme", "--model", "small"])
     shown = runner.invoke(cli, ["models", "active"])
     assert shown.output.strip() == "acme / small"
+
+
+def _invoke_provider_create(
+    models_json: str | None, *, name: str = "synthetic-provider", entrypoint: str = "provider"
+) -> Result:
+    if entrypoint == "admin":
+        args = ["admin", "providers", "create", "--name", name, "--kind", "openai"]
+        if models_json is not None:
+            args.extend(["--config", '{"api_key":"synthetic-key","models":' + models_json + "}"])
+    else:
+        args = [
+            "provider",
+            "create",
+            "--name",
+            name,
+            "--kind",
+            "openai",
+            "--api-key",
+            "synthetic-key",
+        ]
+        if models_json is not None:
+            args.extend(["--models", models_json])
+    return CliRunner().invoke(cli, args)
+
+
+@pytest.mark.usefixtures("english_cli")
+@pytest.mark.parametrize(
+    ("entrypoint", "option"), [("provider", "--models"), ("admin", "--config")]
+)
+@pytest.mark.parametrize(
+    "models_json",
+    [
+        "[null]",
+        "[3]",
+        '["model-x"]',
+        "[[]]",
+        '{"id":"model-x"}',
+        '"model-x"',
+        "42",
+        "true",
+        '[{"id":"model-x"},null]',
+    ],
+)
+def test_provider_create_rejects_invalid_model_shapes(monkeypatch, models_json, entrypoint, option):
+    create = Mock(return_value={"id": 1})
+    monkeypatch.setattr("octop.cli.support.offline_ops.create_provider_offline", create)
+
+    result = _invoke_provider_create(models_json, entrypoint=entrypoint)
+
+    assert result.exit_code == 2, result.output
+    assert option in result.output
+    assert "array of model objects" in result.output
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize("entrypoint", ["provider", "admin"])
+@pytest.mark.parametrize(
+    ("models_json", "expected"),
+    [
+        (None, None),
+        ("null", None),
+        ("[]", []),
+        ("[{}]", [{}]),
+        (
+            '[{"id":"model-x","vendor_extension":{"custom":true}}]',
+            [{"id": "model-x", "vendor_extension": {"custom": True}}],
+        ),
+    ],
+)
+def test_provider_create_keeps_supported_model_shapes(
+    monkeypatch, models_json, expected, entrypoint
+):
+    create = Mock(return_value={"id": 1})
+    monkeypatch.setattr("octop.cli.support.offline_ops.create_provider_offline", create)
+
+    result = _invoke_provider_create(models_json, entrypoint=entrypoint)
+
+    assert result.exit_code == 0, result.output
+    create.assert_called_once()
+    assert create.call_args.kwargs["models"] == expected
+
+
+@pytest.mark.parametrize("entrypoint", ["provider", "admin"])
+def test_invalid_json_never_creates_provider(monkeypatch, entrypoint):
+    create = Mock(return_value={"id": 1})
+    monkeypatch.setattr("octop.cli.support.offline_ops.create_provider_offline", create)
+
+    result = _invoke_provider_create("{", entrypoint=entrypoint)
+
+    assert result.exit_code != 0
+    create.assert_not_called()
+
+
+@pytest.mark.usefixtures("english_cli")
+@pytest.mark.parametrize("entrypoint", ["provider", "admin"])
+def test_rejected_provider_models_leave_stored_catalog_unchanged(
+    fake_home: Path, monkeypatch, entrypoint
+):
+    from octop.cli.support.offline_ops import list_providers_offline, list_resolved_models_offline
+
+    monkeypatch.setenv("OCTOP_HOME", str(fake_home / ".octop"))
+    _bootstrap(fake_home)
+    models = [{"id": "model-x", "name": "Model X", "vendor_extension": {"custom": True}}]
+    created = _invoke_provider_create(
+        json.dumps(models), name="valid-provider", entrypoint=entrypoint
+    )
+    assert created.exit_code == 0, created.output
+    before = list_providers_offline()
+    assert next(row["models"] for row in before if row["name"] == "valid-provider") == models
+    catalog = list_resolved_models_offline()
+    assert any(row["model"] == "model-x" for row in catalog)
+
+    rejected = _invoke_provider_create("[null]", name="invalid-provider", entrypoint=entrypoint)
+
+    assert rejected.exit_code == 2, rejected.output
+    assert list_providers_offline() == before
+    assert list_resolved_models_offline() == catalog

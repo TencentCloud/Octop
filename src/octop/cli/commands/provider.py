@@ -64,6 +64,9 @@ def create(
 ) -> None:
     """Create a provider."""
     models = _json.loads(models_json) if models_json else None
+    from octop.cli.support.provider_models import validate_provider_models
+
+    models = validate_provider_models(models, param_hint="--models")
     from octop.cli.support.offline_ops import create_provider_offline
 
     try:
