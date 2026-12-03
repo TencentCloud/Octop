@@ -11,8 +11,7 @@
   overflow: hidden;
 
   @media (max-width: 767px) {
-    flex: none;
-    overflow: visible;
+    gap: 10px;
   }
 }
 
@@ -29,10 +28,8 @@
   padding-bottom: 4px;
 
   @media (max-width: 767px) {
-    flex: none;
-    overflow: visible;
-    padding-right: 0;
-    padding-bottom: 0;
+    gap: 10px;
+    padding-right: 4px;
   }
 }
 
@@ -1672,8 +1669,7 @@
   padding: 0 0 calc(18px + env(safe-area-inset-bottom, 0px));
 
   @media (max-width: 767px) {
-    margin-top: 6px;
-    padding: 0;
+    padding: 0 0 calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -1715,6 +1711,15 @@
 @media (max-width: 640px) {
   .viewNav {
     width: 100%;
+    overflow-x: auto;
+  }
+
+  .filterCluster {
+    width: 100%;
+  }
+
+  .pillGroup {
+    max-width: 100%;
     overflow-x: auto;
   }
 

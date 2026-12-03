@@ -341,8 +341,8 @@ export default function TokenUsagePage() {
     <PageShell
       title={t("tokenUsage.title")}
       subtitle={t("tokenUsage.studio.pageSubtitle")}
-      fill={!isMobile}
-      bottomGap={isMobile ? 18 : 0}
+      fill
+      bottomGap={0}
       actions={
         <Button
           icon={<Download size={15} />}
@@ -396,56 +396,62 @@ export default function TokenUsagePage() {
             </div>
 
             {!isMobile && (
-              <RangePicker
-                className={styles.rangePicker}
-                value={customRange}
-                allowClear
-                placeholder={[
-                  t("tokenUsage.rangeStart"),
-                  t("tokenUsage.rangeEnd"),
-                ]}
-                disabledDate={(d) => d.isAfter(dayjs(), "day")}
-                onChange={(vals) => {
-                  if (vals && vals[0] && vals[1]) {
-                    setCustomRange([vals[0], vals[1]]);
-                    setWindowPreset("custom");
-                  } else {
-                    setCustomRange(null);
-                    setWindowPreset("last_30d");
+              <>
+                <RangePicker
+                  className={styles.rangePicker}
+                  value={customRange}
+                  allowClear
+                  placeholder={[
+                    t("tokenUsage.rangeStart"),
+                    t("tokenUsage.rangeEnd"),
+                  ]}
+                  disabledDate={(d) => d.isAfter(dayjs(), "day")}
+                  onChange={(vals) => {
+                    if (vals && vals[0] && vals[1]) {
+                      setCustomRange([vals[0], vals[1]]);
+                      setWindowPreset("custom");
+                    } else {
+                      setCustomRange(null);
+                      setWindowPreset("last_30d");
+                    }
+                  }}
+                />
+
+                {isAdmin && (
+                  <Select
+                    className={styles.filterSelect}
+                    value={selectedUserId ?? -1}
+                    options={userOptions}
+                    showSearch
+                    optionFilterProp="label"
+                    onChange={(v) => setSelectedUserId(v === -1 ? null : v)}
+                  />
+                )}
+
+                <Select
+                  className={styles.filterSelect}
+                  value={selectedAgentId ?? "__all__"}
+                  options={agentOptions}
+                  showSearch
+                  optionFilterProp="label"
+                  onChange={(v) =>
+                    setSelectedAgentId(v === "__all__" ? null : v)
                   }
-                }}
-              />
-            )}
+                />
 
-            {isAdmin && (
-              <Select
-                className={styles.filterSelect}
-                value={selectedUserId ?? -1}
-                options={userOptions}
-                showSearch
-                optionFilterProp="label"
-                onChange={(v) => setSelectedUserId(v === -1 ? null : v)}
-              />
-            )}
-
-            <Select
-              className={styles.filterSelect}
-              value={selectedAgentId ?? "__all__"}
-              options={agentOptions}
-              showSearch
-              optionFilterProp="label"
-              onChange={(v) => setSelectedAgentId(v === "__all__" ? null : v)}
-            />
-
-            {activeTab !== "context" && (
-              <Select
-                className={styles.filterSelectWide}
-                value={selectedModel ?? "__all__"}
-                options={modelOptions}
-                showSearch
-                optionFilterProp="label"
-                onChange={(v) => setSelectedModel(v === "__all__" ? null : v)}
-              />
+                {activeTab !== "context" && (
+                  <Select
+                    className={styles.filterSelectWide}
+                    value={selectedModel ?? "__all__"}
+                    options={modelOptions}
+                    showSearch
+                    optionFilterProp="label"
+                    onChange={(v) =>
+                      setSelectedModel(v === "__all__" ? null : v)
+                    }
+                  />
+                )}
+              </>
             )}
           </div>
         </div>
