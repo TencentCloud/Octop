@@ -616,6 +616,7 @@ class OctopServer:
             care_push_repo=self.services.repos.care_push_repo,
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
+            usage_repo=self.services.repos.usage_repo,
             timezone=config.default_timezone,
         )
         proactive_scheduler = ProactiveCareScheduler(

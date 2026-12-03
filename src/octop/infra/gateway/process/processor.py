@@ -281,6 +281,7 @@ class GlobalProcessor:
             thread_registry=thread_registry,
             user_repo=user_repo,
             thread_message_repo=thread_message_repo,
+            usage_repo=usage_repo,
             gateway=gateway,
             hitl_coordinator=self._hitl,
         )
