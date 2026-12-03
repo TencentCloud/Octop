@@ -13,6 +13,7 @@ from octop.i18n.domains.attachment import (
     attachment_empty_message,
     attachment_extracted_body,
 )
+from octop.i18n.domains.channel import telegram_quote_prompt
 from octop.infra.gateway.media.attachment_hints import (
     VISION_MAX_COUNT,
     content_blocks_need_vision,
@@ -27,6 +28,76 @@ from octop.infra.utils.anydoc_convert import (
     truncate_for_chat,
 )
 from octop.infra.utils.locale import Locale, normalize_locale
+
+
+def _image_part_signature(part: ImageContent) -> str:
+    return part.local_path or part.url or part.data or ""
+
+
+def _collect_group_context_images(
+    msg: InboundMessage,
+    *,
+    existing_images: Sequence[ImageContent],
+    max_count: int,
+) -> list[tuple[int, int, ImageContent]]:
+    """Select recent unique images from ``group_context`` within remaining vision quota."""
+    remaining = max(0, max_count - len(existing_images))
+    if remaining <= 0 or msg.group_context is None or not msg.group_context.messages:
+        return []
+    seen = {sig for part in existing_images if (sig := _image_part_signature(part))}
+    candidates: list[tuple[int, int, ImageContent]] = []
+    for msg_idx, item in enumerate(msg.group_context.messages):
+        for part_idx, part in enumerate(item.content):
+            if isinstance(part, ImageContent) and _image_part_signature(part):
+                candidates.append((msg_idx, part_idx, part))
+    selected: list[tuple[int, int, ImageContent]] = []
+    for msg_idx, part_idx, part in reversed(candidates):
+        if len(selected) >= remaining:
+            break
+        sig = _image_part_signature(part)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        selected.append((msg_idx, part_idx, part))
+    selected.reverse()
+    return selected
+
+
+def _group_message_segments(
+    item: Any,
+    *,
+    msg_idx: int,
+    workspace: Any,
+    locale: str | Locale,
+    promoted_bg_parts: set[tuple[int, int]] | None,
+) -> list[str]:
+    remaining_parts: list[ContentPart] = []
+    has_promoted = False
+    for part_idx, part in enumerate(item.content):
+        if (
+            promoted_bg_parts
+            and isinstance(part, ImageContent)
+            and (msg_idx, part_idx) in promoted_bg_parts
+        ):
+            has_promoted = True
+            continue
+        remaining_parts.append(part)
+    base_text = item.text or ""
+    if has_promoted:
+        language = normalize_locale(str(locale))
+        marker = "[图片]" if language == "zh" else "[image]"
+        if "[图片]" not in base_text and "[image]" not in base_text.lower():
+            base_text = f"{base_text} {marker}".strip() if base_text else marker
+    segments = [base_text] if base_text else []
+    segments.extend(
+        hints_from_content_parts(
+            remaining_parts,
+            workspace=workspace,
+            locale=locale,
+            skip_vision_images=False,
+        )
+    )
+    return segments
 
 
 def _workspace_from_media_backend(media_backend: MediaBackend | None) -> Any:
@@ -69,6 +140,7 @@ def _group_turn_text(
     *,
     workspace: Any = None,
     locale: str | Locale = "en",
+    promoted_bg_parts: set[tuple[int, int]] | None = None,
 ) -> str:
     """Render short-lived group context without creating durable fake turns."""
     context = msg.group_context
@@ -102,16 +174,14 @@ def _group_turn_text(
     lines: list[str] = []
     if context.messages:
         lines.append(context_header)
-        for item in context.messages:
+        for msg_idx, item in enumerate(context.messages):
             label = sender_label(item.sender_id, item.sender_name)
-            segments = [item.text] if item.text else []
-            segments.extend(
-                hints_from_content_parts(
-                    item.content,
-                    workspace=workspace,
-                    locale=locale,
-                    skip_vision_images=False,
-                )
+            segments = _group_message_segments(
+                item,
+                msg_idx=msg_idx,
+                workspace=workspace,
+                locale=locale,
+                promoted_bg_parts=promoted_bg_parts,
             )
             for segment in segments:
                 segment_lines = segment.splitlines() or [""]
@@ -171,6 +241,7 @@ async def build_content_from_message(
         )
 
     image_blocks: list[dict[str, Any]] = []
+    promoted_sigs: set[str] = set()
     for part in vision_parts:
         block = await materialize_image_part(
             part,
@@ -187,11 +258,67 @@ async def build_content_from_message(
                 file_hints.append(text)
             continue
         image_blocks.append(block)
+        sig = _image_part_signature(part)
+        if sig:
+            promoted_sigs.add(sig)
+
+    promoted_bg_parts: set[tuple[int, int]] = set()
+    for msg_idx, part_idx, bg_part in _collect_group_context_images(
+        msg,
+        existing_images=vision_parts,
+        max_count=VISION_MAX_COUNT,
+    ):
+        block = await materialize_image_part(
+            bg_part,
+            media_backend=media_backend,
+            workspace=workspace,
+            locale=locale,
+        )
+        if block is None or block.get("type") == "text":
+            continue
+        image_blocks.append(block)
+        promoted_bg_parts.add((msg_idx, part_idx))
+        sig = _image_part_signature(bg_part)
+        if sig:
+            promoted_sigs.add(sig)
+    if promoted_sigs and msg.group_context is not None:
+        for msg_idx, item in enumerate(msg.group_context.messages):
+            for part_idx, ctx_part in enumerate(item.content):
+                if (
+                    isinstance(ctx_part, ImageContent)
+                    and _image_part_signature(ctx_part) in promoted_sigs
+                ):
+                    promoted_bg_parts.add((msg_idx, part_idx))
 
     extracted = await _extracted_document_texts(msg, media_backend=media_backend, locale=locale)
     current_text = "\n\n".join(part for part in [msg.text or "", *file_hints, *extracted] if part)
-    combined_text = _group_turn_text(msg, current_text, workspace=workspace, locale=locale)
-
+    # Commands and HITL answers are consumed before request assembly. Keep their
+    # control text intact and add quoted context only to the model's user turn.
+    # Telegram replies may refer to another expert, topic, or an older message
+    # outside the current history. Keep their context even when we sent it.
+    if msg.channel_type in (
+        "telegram",
+        "qq",
+        "discord",
+        "slack",
+        "whatsapp",
+        "feishu",
+        "wecom",
+    ):
+        quote = msg.metadata.get("reply_quote_text") or (
+            None
+            if msg.channel_type == "qq" and msg.metadata.get("reply_to_is_own_bot")
+            else msg.metadata.get("reply_to_text")
+        )
+        if isinstance(quote, str) and quote:
+            current_text = telegram_quote_prompt(quote, locale) + current_text
+    combined_text = _group_turn_text(
+        msg,
+        current_text,
+        workspace=workspace,
+        locale=locale,
+        promoted_bg_parts=promoted_bg_parts or None,
+    )
     if not image_blocks:
         return combined_text or attachment_empty_message(locale)
 
@@ -305,6 +432,8 @@ def build_harness_request(
     auto_route: bool = False,
     message_kwargs: dict[str, Any] | None = None,
     reasoning_overrides: dict[str, Any] | None = None,
+    allowed_tools: list[str] | None = None,
+    message_id: str | None = None,
 ) -> dict[str, Any]:
     if messages is not None:
         req: dict[str, Any] = {
@@ -326,22 +455,29 @@ def build_harness_request(
             req["configurable"] = configurable
         if model:
             req["model"] = model
+        if allowed_tools is not None:
+            req["allowed_tools"] = list(allowed_tools)
         return req
 
     payload = content if content is not None else build_content(text=text, images=images)
+    stored_id = (message_id or "").strip() or None
+    from octop.infra.gateway.process.message_keys import AUTHOR_USER_ID_KEY  # noqa: PLC0415
 
-    if isinstance(payload, list):
+    kwargs = dict(message_kwargs or {})
+    if user_id > 0:
+        kwargs[AUTHOR_USER_ID_KEY] = user_id
+    if isinstance(payload, list) or kwargs or stored_id:
         from langchain_core.messages import HumanMessage  # noqa: PLC0415
 
-        kwargs = dict(message_kwargs or {})
-        msg_list: list[Any] = [HumanMessage(content=payload, additional_kwargs=kwargs)]  # type: ignore[arg-type]
+        msg_list: list[Any] = [
+            HumanMessage(
+                content=payload,  # type: ignore[arg-type]
+                additional_kwargs=kwargs,
+                **({"id": stored_id} if stored_id else {}),
+            )
+        ]
     else:
-        if message_kwargs:
-            from langchain_core.messages import HumanMessage  # noqa: PLC0415
-
-            msg_list = [HumanMessage(content=payload, additional_kwargs=dict(message_kwargs))]
-        else:
-            msg_list = [{"role": "user", "content": payload}]
+        msg_list = [{"role": "user", "content": payload}]
 
     req = {
         "messages": msg_list,
@@ -362,6 +498,8 @@ def build_harness_request(
         req["configurable"] = configurable
     if model:
         req["model"] = model
+    if allowed_tools is not None:
+        req["allowed_tools"] = list(allowed_tools)
     return req
 
 

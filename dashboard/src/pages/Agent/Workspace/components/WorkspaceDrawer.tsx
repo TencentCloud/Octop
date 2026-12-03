@@ -4,7 +4,7 @@
  * without modifying the global active-agent selection.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   App,
   Tree,
@@ -41,6 +41,7 @@ import {
   FilePlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { request, requestBlob, requestUpload } from "../../../../api/request";
 import { withFromWorkspace } from "../../../../utils/fromWorkspace";
 import { workspaceApi } from "../../../../api/modules/workspace";
@@ -59,12 +60,14 @@ import { fileTreeIcon } from "../../../../utils/fileTreeIcon";
 import { dedupeFileTreeInfos } from "../../../../utils/fileTreeNodes";
 import { workspaceEntryPath } from "../../../../utils/workspacePath";
 import FileViewer from "./FileViewer";
+import { gitTreeBadges, useWorkspaceGit } from "./gitStatus";
 import {
   getPreviewKind,
   previewNeedsFillLayout,
   defaultPreviewMode,
 } from "./FilePreview";
 import { getMediaKind } from "../utils/mediaKind";
+import { getModelKind } from "../utils/modelKind";
 import { getDocKind, isEditableDoc } from "../utils/docKind";
 import { isProbablyText } from "../utils/fileKind";
 import { resolveWorkspaceMoveDest } from "../utils/workspaceMove";
@@ -239,6 +242,42 @@ function toTreeNodes(infos: FileInfo[], listedPath?: string): TreeDataNode[] {
   });
 }
 
+function gitTreeBadge(
+  target: TreeKey,
+  badges: ReturnType<typeof gitTreeBadges>,
+): React.ReactNode {
+  if (!badges) return null;
+  if (target.is_dir) {
+    if (
+      !badges.changedDirs.has(target.path) &&
+      !badges.fileStatus.has(target.path)
+    ) {
+      return null;
+    }
+    return (
+      <span
+        className={`${styles.treeGitBadge} ${styles.treeGitBadgeDot}`}
+        aria-hidden
+      >
+        ●
+      </span>
+    );
+  }
+  const letter = badges.fileStatus.get(target.path);
+  if (!letter) return null;
+  const modifier = letter === "!" ? "X" : letter;
+  return (
+    <span
+      className={`${styles.treeGitBadge} ${
+        styles[`treeGitBadge${modifier}`] ?? ""
+      }`}
+      aria-hidden
+    >
+      {letter}
+    </span>
+  );
+}
+
 interface WorkspaceDrawerProps {
   agentId: string;
   open: boolean;
@@ -368,6 +407,11 @@ export default function WorkspaceDrawer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, agentId, workspaceReady]);
+
+  // Git status powers the tree badges only; the full review surface lives
+  // in the standalone Git dock panel.
+  const git = useWorkspaceGit(agentId, { enabled: open && workspaceReady });
+  const gitBadges = useMemo(() => gitTreeBadges(git.status), [git.status]);
 
   const onLoadData = async (node: TreeDataNode): Promise<void> => {
     if (!agentId || !workspaceReady) return;
@@ -716,6 +760,7 @@ export default function WorkspaceDrawer({
           </span>
         )}
         <span className={styles.treeNodeName}>{fname}</span>
+        {gitTreeBadge(target, gitBadges)}
         {menuItems.length > 0 && (
           <Dropdown
             menu={{ items: menuItems }}
@@ -833,9 +878,10 @@ export default function WorkspaceDrawer({
   const renderSplitDivider = () => (
     <div
       data-split-divider=""
-      className={`${styles.splitDivider} ${
-        treeCollapsed ? styles.splitDividerCollapsed : ""
-      }`}
+      className={cx(
+        styles.splitDivider,
+        treeCollapsed && styles.splitDividerCollapsed,
+      )}
     >
       {!treeCollapsed && (
         <div
@@ -1045,6 +1091,8 @@ export default function WorkspaceDrawer({
     selected && !selected.is_dir ? getPreviewKind(selected.path) : null;
   const docKind =
     selected && !selected.is_dir ? getDocKind(selected.path) : null;
+  const modelKind =
+    selected && !selected.is_dir ? getModelKind(selected.path) : null;
   const showEditButton =
     selected &&
     !selected.is_dir &&
@@ -1212,7 +1260,7 @@ export default function WorkspaceDrawer({
         </div>
       ) : (
         <div
-          className={`${styles.split} ${isMobile ? styles.splitMobile : ""}`}
+          className={cx(styles.split, isMobile && styles.splitMobile)}
           style={{ flex: 1, minHeight: 0 }}
         >
           {((!isMobile && !treeCollapsed) ||
@@ -1255,9 +1303,10 @@ export default function WorkspaceDrawer({
 
           {(!isMobile || mobilePane === "viewer") && (
             <div
-              className={`${styles.viewerPane} ${
-                !isMobile && treeCollapsed ? styles.viewerPaneFull : ""
-              }`}
+              className={cx(
+                styles.viewerPane,
+                !isMobile && treeCollapsed && styles.viewerPaneFull,
+              )}
             >
               {!selected ? (
                 <div className={styles.viewerEmpty}>
@@ -1381,6 +1430,10 @@ export default function WorkspaceDrawer({
                                   </span>
                                 )}
                                 <span>{name}</span>
+                                {gitTreeBadge(
+                                  { path: fullPath, is_dir: !!entry.is_dir },
+                                  gitBadges,
+                                )}
                               </span>
                               <span className={styles.dirListingMeta}>
                                 {entry.is_dir
@@ -1493,6 +1546,7 @@ export default function WorkspaceDrawer({
                     style={
                       (showEditButton && editMode) ||
                       docKind !== null ||
+                      modelKind !== null ||
                       (previewMode && previewNeedsFillLayout(previewKind))
                         ? {
                             overflow: "hidden",
@@ -1535,7 +1589,7 @@ export default function WorkspaceDrawer({
       title={drawerTitle}
       open={open}
       onClose={onClose}
-      width={isMobile ? "100%" : "80vw"}
+      width={isMobile ? "100%" : "min(1080px, 92vw)"}
       styles={{
         body: {
           padding: "0 12px 0 0",

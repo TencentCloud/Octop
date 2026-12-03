@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Empty, Input, Segmented, Tag } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Empty, Input, Result } from "antd";
 import { message } from "@/utils/antdMessage";
 import {
   ArrowUpCircle,
@@ -9,12 +9,31 @@ import {
   Search,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { pluginsApi, type MarketPlugin } from "../../../api/modules/plugins";
+import { OctopEmptyMascot } from "../../../components/EmptyState";
+import PillScroller from "../../../components/PillScroller";
 import { CardSkeleton } from "../../../components/Skeleton";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { isCatalogNetworkError } from "../../../utils/networkError";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardOutlineBtn,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import styles from "./index.module.less";
 import { PluginIconView } from "./PluginIconView";
-import { PluginCardMeta } from "./PluginCardMeta";
 import { PLUGIN_GROUP_ORDER, isKnownPluginGroup } from "./pluginGroups";
 import { notifyPluginsChanged } from "./pluginsEvents";
 
@@ -37,15 +56,18 @@ function matchesMarketQuery(row: MarketPlugin, query: string): boolean {
   return haystack.includes(q);
 }
 
-/** Marketplace catalog — install copies in-tree packages to ~/.octop/plugins. */
 export function PluginMarketPanel() {
   const { t } = useTranslation();
   const [items, setItems] = useState<MarketPlugin[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [networkFailure, setNetworkFailure] = useState(false);
+  const itemsRef = useRef(items);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<string>(GROUP_ALL);
   const [keyword, setKeyword] = useState("");
+  itemsRef.current = items;
 
   const fetchMarket = useCallback(
     async (force = false) => {
@@ -54,8 +76,19 @@ export function PluginMarketPanel() {
       try {
         const rows = await pluginsApi.listMarket();
         setItems(rows);
+        setLoadFailed(false);
+        setNetworkFailure(false);
       } catch (err) {
-        message.error(apiErrorMessage(err, t("plugins.marketLoadError"), t));
+        const network = isCatalogNetworkError(err, "NETWORK_ERROR");
+        setNetworkFailure(network);
+        setLoadFailed(true);
+        if (itemsRef.current.length > 0) {
+          message.error(
+            network
+              ? t("apiErrors.NETWORK_ERROR")
+              : t("plugins.marketUnavailable"),
+          );
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -68,12 +101,14 @@ export function PluginMarketPanel() {
     void fetchMarket();
   }, [fetchMarket]);
 
-  const handleInstall = async (row: MarketPlugin, force: boolean) => {
+  const handleInstall = async (row: MarketPlugin) => {
     setInstallingId(row.id);
     try {
-      await pluginsApi.installFromMarket(row.id, force);
+      await pluginsApi.installFromMarket(row.id, row.version);
       message.success(
-        force ? t("plugins.marketUpdateSuccess") : t("plugins.installSuccess"),
+        row.update_available
+          ? t("plugins.marketUpdateSuccess")
+          : t("plugins.installSuccess"),
       );
       notifyPluginsChanged();
       await fetchMarket(true);
@@ -127,48 +162,84 @@ export function PluginMarketPanel() {
     }
   }, [activeGroup, groupOptions]);
 
+  const catalogFailed = loadFailed && items.length === 0;
+
   return (
     <div className={styles.panel}>
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarLeft}>
-          <span className={styles.toolbarCount}>
-            {t("plugins.totalMarket", { count: filtered.length })}
-          </span>
+      {!catalogFailed && (
+        <div className={styles.toolbar}>
+          <div className={styles.toolbarLeft}>
+            {loading ? null : (
+              <span className={styles.toolbarCount}>
+                {t("plugins.totalMarket", { count: filtered.length })}
+              </span>
+            )}
+          </div>
+          <div className={cx(styles.toolbarRight, styles.marketToolbarRight)}>
+            <Input
+              className={styles.marketSearch}
+              prefix={<Search size={14} />}
+              allowClear
+              value={keyword}
+              placeholder={t("plugins.marketSearchPlaceholder")}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+            <Button
+              aria-label={t("plugins.marketRefresh")}
+              title={t("plugins.marketRefresh")}
+              icon={<RefreshCw size={14} />}
+              loading={refreshing}
+              onClick={() => void fetchMarket(true)}
+            />
+          </div>
         </div>
-        <div className={`${styles.toolbarRight} ${styles.marketToolbarRight}`}>
-          <Input
-            className={styles.marketSearch}
-            prefix={<Search size={14} />}
-            allowClear
-            value={keyword}
-            placeholder={t("plugins.marketSearchPlaceholder")}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-          <Button
-            icon={<RefreshCw size={14} />}
-            loading={refreshing}
-            onClick={() => void fetchMarket(true)}
-          >
-            {t("plugins.marketRefresh")}
-          </Button>
-        </div>
-      </div>
+      )}
 
-      {!keyword.trim() && groupOptions.length > 1 ? (
-        <div className={styles.groupTabsWrap}>
-          <Segmented
-            block
-            size="large"
-            value={activeGroup}
-            onChange={(v) => setActiveGroup(String(v))}
-            options={groupOptions}
-            className={styles.groupTabs}
-          />
-        </div>
+      {!catalogFailed && !keyword.trim() && groupOptions.length > 1 ? (
+        <PillScroller
+          className={styles.marketGroupScroller}
+          options={groupOptions}
+          active={activeGroup}
+          onSelect={setActiveGroup}
+          prevLabel={t("experts.marketScenePrev")}
+          nextLabel={t("experts.marketSceneNext")}
+        />
       ) : null}
 
       {loading ? (
-        <CardSkeleton count={6} />
+        <div className={styles.loadingSkeleton}>
+          <CardSkeleton
+            count={6}
+            containerStyle={{
+              gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+              rowGap: 16,
+              columnGap: 12,
+              padding: "4px 0 24px",
+            }}
+          />
+        </div>
+      ) : catalogFailed ? (
+        <div className={styles.marketStage}>
+          <Result
+            className={styles.marketLoadResult}
+            icon={<OctopEmptyMascot size={120} />}
+            title={t("plugins.marketLoadError")}
+            subTitle={
+              networkFailure
+                ? t("apiErrors.NETWORK_ERROR")
+                : t("plugins.marketUnavailable")
+            }
+            extra={
+              <Button
+                type="primary"
+                loading={refreshing}
+                onClick={() => void fetchMarket(true)}
+              >
+                {t("common.retry")}
+              </Button>
+            }
+          />
+        </div>
       ) : filtered.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -181,81 +252,83 @@ export function PluginMarketPanel() {
           }
         />
       ) : (
-        <div className={styles.cardGrid}>
+        <OctopCardGrid className={styles.cardGrid}>
           {filtered.map((row) => {
             const installed = !!row.installed;
             const canUpdate = !!row.update_available;
+            const desc =
+              row.error || row.description || t("plugins.noDescription");
+            const okStyle = {
+              color: "#52c41a",
+              background: "rgba(82, 196, 26, 0.12)",
+            } as const;
             return (
-              <article
-                key={row.id}
-                className={`${styles.card} ${
-                  installed ? styles.cardInstalled : ""
-                }`}
-              >
-                <div className={styles.cardBody}>
-                  <div className={styles.cardTop}>
+              <OctopCard key={row.id}>
+                <OctopCardHeader>
+                  <OctopCardIcon style={{ background: "transparent" }}>
                     <PluginIconView
                       icon={row.icon}
-                      size={32}
-                      className={styles.cardIcon}
+                      size={44}
+                      crossOrigin="anonymous"
+                      fadeIn
                     />
-                    <div className={styles.cardTitleCol}>
-                      <h3 className={styles.cardName}>{row.name || row.id}</h3>
-                      <PluginCardMeta
-                        kind={row.kind}
-                        group={row.group}
-                        version={row.version}
-                        trailing={
-                          canUpdate ? (
-                            <Tag color="processing" bordered={false}>
-                              {t("plugins.marketUpdateAvailable")}
-                            </Tag>
-                          ) : installed ? (
-                            <Tag color="success" bordered={false}>
-                              {t("plugins.marketInstalled")}
-                            </Tag>
-                          ) : null
-                        }
-                      />
-                    </div>
-                  </div>
-                  <p className={styles.cardDesc}>
-                    {row.error || row.description || t("plugins.noDescription")}
-                  </p>
-                </div>
-                <div className={styles.cardFooter}>
-                  <span className={styles.tableMono}>{row.id}</span>
-                  <span className={styles.cardFooterSpacer} />
-                  {canUpdate ? (
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={<ArrowUpCircle size={14} />}
-                      loading={installingId === row.id}
-                      onClick={() => void handleInstall(row, true)}
-                    >
-                      {t("plugins.marketUpdate")}
-                    </Button>
-                  ) : installed ? (
-                    <Button size="small" icon={<Check size={14} />} disabled>
-                      {t("plugins.marketInstalled")}
-                    </Button>
-                  ) : (
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={<Download size={14} />}
-                      loading={installingId === row.id}
-                      onClick={() => void handleInstall(row, false)}
-                    >
-                      {t("plugins.marketInstall")}
-                    </Button>
-                  )}
-                </div>
-              </article>
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{row.name || row.id}</OctopCardName>
+                      {canUpdate ? (
+                        <OctopCardState style={okStyle}>
+                          {t("plugins.marketUpdateAvailable")}
+                        </OctopCardState>
+                      ) : installed ? (
+                        <OctopCardState style={okStyle}>
+                          {t("plugins.marketInstalled")}
+                        </OctopCardState>
+                      ) : null}
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={row.id}
+                      label={t("skills.idLabel")}
+                      copyTitle={t("skills.copyId")}
+                    />
+                  </OctopCardTitleBlock>
+                </OctopCardHeader>
+                <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                <OctopCardFooter>
+                  <OctopCardFooterStart />
+                  <OctopCardFooterRight>
+                    {canUpdate ? (
+                      <OctopCardOutlineBtn
+                        disabled={installingId === row.id}
+                        onClick={() => void handleInstall(row)}
+                      >
+                        <ArrowUpCircle size={13} />
+                        {installingId === row.id
+                          ? t("common.loading")
+                          : t("plugins.marketUpdate")}
+                      </OctopCardOutlineBtn>
+                    ) : installed ? (
+                      <OctopCardOutlineBtn disabled>
+                        <Check size={13} />
+                        {t("plugins.marketInstalled")}
+                      </OctopCardOutlineBtn>
+                    ) : (
+                      <OctopCardOutlineBtn
+                        disabled={installingId === row.id}
+                        onClick={() => void handleInstall(row)}
+                      >
+                        <Download size={13} />
+                        {installingId === row.id
+                          ? t("common.loading")
+                          : t("plugins.marketInstall")}
+                      </OctopCardOutlineBtn>
+                    )}
+                  </OctopCardFooterRight>
+                </OctopCardFooter>
+              </OctopCard>
             );
           })}
-        </div>
+        </OctopCardGrid>
       )}
     </div>
   );

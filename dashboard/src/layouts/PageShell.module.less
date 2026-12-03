@@ -1,3 +1,11 @@
+.subtitle {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+}
+
 .agentBar {
   flex-shrink: 0;
   min-width: 0;
@@ -111,6 +119,10 @@
 .tabbed {
   flex: 1;
   min-height: 0;
+  /* Default min-width:auto lets this row grow with the tab labels. The
+     page then clips the tail with overflow:hidden, and Tabs never sees an
+     overflow, so its more menu stays hidden. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;

@@ -1,4 +1,4 @@
-import { request } from "../request";
+import { request, requestUpload } from "../request";
 
 export type ConnectorCategory =
   | "office"
@@ -60,15 +60,23 @@ export interface ConnectorInstance {
   /** When true, chat composer pre-selects this connector. */
   default_open?: boolean;
   shared: boolean;
-  /** False when the connector feature is restricted to groups this user is not in. */
+  visibility?: "owner" | "all" | "groups";
+  group_ids?: string[];
+  /** False when this instance is not usable by the current user. */
   usable?: boolean;
+  avatar_icon?: string | null;
+  avatar_url?: string | null;
   owner_user_id: number;
   owner_username?: string | null;
   owner_display_name?: string | null;
   can_manage: boolean;
+  /** Custom MCP servers using OAuth: whether the user has to authorize (again). */
+  auth_status?: ConnectorAuthStatus;
   created_at: number;
   updated_at: number;
 }
+
+export type ConnectorAuthStatus = "ok" | "required" | "expired";
 
 export interface ConnectorCredentialsPreview {
   [key: string]: unknown;
@@ -112,10 +120,14 @@ export interface ConnectorProbeResult {
   tool_count?: number;
   tools?: { name: string; description: string }[];
   error?: string;
+  error_code?: string;
+  details?: Record<string, unknown>;
   error_type?: string;
   status_code?: number;
   oauth?: {
     available: boolean;
+    /** The authorization server has no dynamic registration: needs `oauth_client`. */
+    client_required?: boolean;
     issuer?: string;
     resource?: string;
   };
@@ -135,6 +147,17 @@ export interface CustomMcpOAuthPreview {
   expires_at?: number;
 }
 
+/** Pre-registered OAuth app for servers without dynamic client registration. */
+export interface CustomMcpOAuthClient {
+  client_id: string;
+  /** Write-only: omit to keep the saved secret. */
+  client_secret?: string;
+  has_client_secret?: boolean;
+  scope?: string;
+  authorization_endpoint?: string;
+  token_endpoint?: string;
+}
+
 export interface CustomMcpServerSpec {
   transport: CustomMcpTransport;
   url?: string;
@@ -148,12 +171,27 @@ export interface CustomMcpServerSpec {
   /** When true, chat composer pre-selects this MCP server. */
   default_open?: boolean;
   shared?: boolean;
+  visibility?: "owner" | "all" | "groups";
+  group_ids?: string[];
+  avatar_icon?: string | null;
   oauth?: CustomMcpOAuthPreview;
+  oauth_client?: CustomMcpOAuthClient;
 }
 
 export type OAuthStartTarget =
   | { type: "catalog"; kind: string }
   | { type: "custom_mcp"; server_name: string };
+
+/** Result of an authorization started from the dashboard. */
+export interface OAuthPendingResult {
+  /** ``ok`` unless the user cancelled or the provider / token exchange failed. */
+  status?: "ok" | "cancelled" | "error";
+  message?: string | null;
+  kind: string;
+  tokens: Record<string, unknown>;
+  server_name?: string;
+  applied?: boolean;
+}
 
 export type CustomMcpServers = Record<string, CustomMcpServerSpec>;
 
@@ -192,6 +230,25 @@ export interface FeishuUserAuthCompleteResult {
   cli_config_key: string;
 }
 
+export interface BrowserLoginStartResult {
+  kind: string;
+  code: string;
+  authorize_url: string;
+  expires_in?: number;
+  user_code?: string;
+  interval?: number;
+}
+
+export interface BrowserLoginPollResult {
+  status: "pending" | "authorized" | "cancelled" | "error";
+  token?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  oauth_client_id?: string;
+  slow_down?: boolean;
+  error?: string;
+}
+
 export interface AgentlyAuthStatus {
   status: "idle" | "pending" | "authorized" | "expired" | "error";
   verification_url: string | null;
@@ -202,17 +259,6 @@ export interface AgentlyAuthStatus {
 
 export const connectorsApi = {
   catalog: () => request<ConnectorCatalogEntry[]>("/connectors/catalog"),
-
-  getAccess: () =>
-    request<{ visibility: "all" | "groups"; group_ids: string[] }>(
-      "/connectors/access",
-    ),
-
-  setAccess: (body: { visibility: "all" | "groups"; group_ids?: string[] }) =>
-    request<{ visibility: "all" | "groups"; group_ids: string[] }>(
-      "/connectors/access",
-      { method: "PUT", body: JSON.stringify(body) },
-    ),
 
   detectLocalWeKnora: () =>
     request<WeKnoraLocalDetection>("/connectors/weknora/detect-local"),
@@ -236,6 +282,8 @@ export const connectorsApi = {
     credentials: Record<string, unknown>;
     default_open?: boolean;
     shared?: boolean;
+    visibility?: "owner" | "all" | "groups";
+    group_ids?: string[];
   }) =>
     request<ConnectorInstance>("/connector-instances", {
       method: "POST",
@@ -256,6 +304,8 @@ export const connectorsApi = {
       description?: string;
       credentials?: Record<string, unknown>;
       shared?: boolean;
+      visibility?: "owner" | "all" | "groups";
+      group_ids?: string[];
     },
   ) =>
     request<ConnectorInstance>(
@@ -294,12 +344,7 @@ export const connectorsApi = {
     ),
 
   oauthPending: (stateId: string) =>
-    request<{
-      kind: string;
-      tokens: Record<string, unknown>;
-      server_name?: string;
-      applied?: boolean;
-    }>(`/connectors/oauth/pending/${stateId}`),
+    request<OAuthPendingResult>(`/connectors/oauth/pending/${stateId}`),
 
   authorizeUrl: (kind: string) =>
     request<{ authorize_url: string | null }>(
@@ -316,6 +361,24 @@ export const connectorsApi = {
     request<{ credentials: Record<string, unknown> }>(
       `/connectors/auth/${kind}/exchange-code`,
       { method: "POST", body: JSON.stringify(body) },
+    ),
+
+  startBrowserLogin: (kind: string, baseUrl?: string) =>
+    request<BrowserLoginStartResult>(
+      `/connectors/auth/${encodeURIComponent(kind)}/browser-login/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(baseUrl ? { base_url: baseUrl } : {}),
+      },
+    ),
+
+  pollBrowserLogin: (kind: string, code: string, baseUrl?: string) =>
+    request<BrowserLoginPollResult>(
+      `/connectors/auth/${encodeURIComponent(kind)}/browser-login/poll`,
+      {
+        method: "POST",
+        body: JSON.stringify(baseUrl ? { code, base_url: baseUrl } : { code }),
+      },
     ),
 
   testCredentials: (body: {
@@ -408,9 +471,30 @@ export const connectorsApi = {
       body: JSON.stringify({ servers }),
     }),
 
+  uploadCustomMcpAvatar: (name: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return requestUpload<{ avatar_url: string }>(
+      `/connectors/custom-mcp/servers/${encodeURIComponent(name)}/avatar`,
+      body,
+    );
+  },
+
+  deleteCustomMcpAvatar: (name: string) =>
+    request<void>(
+      `/connectors/custom-mcp/servers/${encodeURIComponent(name)}/avatar`,
+      { method: "DELETE" },
+    ),
+
   patchCustomMcpServer: (
     name: string,
-    body: { enabled?: boolean; default_open?: boolean; shared?: boolean },
+    body: {
+      enabled?: boolean;
+      default_open?: boolean;
+      shared?: boolean;
+      visibility?: "owner" | "all" | "groups";
+      group_ids?: string[];
+    },
   ) =>
     request<{ servers: CustomMcpServers }>(
       `/connectors/custom-mcp/servers/${encodeURIComponent(name)}`,

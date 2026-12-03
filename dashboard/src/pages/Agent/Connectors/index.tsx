@@ -4,31 +4,39 @@ import { message } from "@/utils/antdMessage";
 
 import {
   Activity,
-  Blocks,
   CheckCircle2,
   ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
-  Link2,
   Plug,
   Plus,
   RefreshCw,
   Sparkles,
-  Wrench,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 
 import PageShell from "../../../layouts/PageShell";
+import PillScroller from "../../../components/PillScroller";
 import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
 import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
 import { OctopEmptyMascot } from "../../../components/EmptyState/OctopEmptyMascot";
-import { ResourceVisibilityFields } from "../../../components/ResourceVisibilityFields";
+import {
+  ResourceVisibilityFields,
+  ResourceVisibilityGate,
+} from "../../../components/ResourceVisibilityFields";
+import { TextAssistBar } from "../../../components/TextAssistBar";
 import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { useIsMobile } from "../../../hooks/useIsMobile";
+import {
+  CONNECTOR_TAB_PERMISSIONS,
+  userCan,
+  userCanAny,
+  PERM,
+} from "../../../utils/permissions";
+import { apiErrorMessage, probeErrorMessage } from "../../../utils/apiError";
 import { copyText } from "../../../utils/copyText";
 import {
   clearFormDraft,
@@ -45,16 +53,22 @@ import {
   type ConnectorInstanceDetail,
   type FeishuUserAuthStartResult,
 } from "../../../api/modules/connectors";
+import { OctopCardGrid } from "../../../components/OctopCard";
 import { ConnectorCard } from "./ConnectorCard";
 import { AgentlyAuth } from "./AgentlyAuth";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
-import { CustomMcpTab } from "./CustomMcpTab";
+import { CustomMcpDrawer } from "./CustomMcpDrawer";
 import {
   INLINE_CREDENTIAL_GUIDE_KINDS,
   HIDE_INLINE_FIELD_GUIDE_KINDS,
   MAIL_PROVIDERS,
   mailProviderById,
 } from "./connectorDefs";
+import {
+  CONNECTOR_CATEGORY_ALL,
+  connectorCategoryOptions,
+  matchesConnectorCategory,
+} from "./connectorCategories";
 import { notifyConnectorsChanged } from "./customMcpUtils";
 import {
   extractHttpUrl,
@@ -69,7 +83,38 @@ import {
   tryOpenAuthPopup,
 } from "./openAuthWindow";
 import { useConnectorInstances } from "./useConnectors";
+import { ResourceAudienceFilter } from "../../../components/ResourceAudienceFilter";
+import {
+  matchesResourceAudience,
+  type ResourceAudience,
+} from "../../../utils/resourceAudience";
 import styles from "./index.module.less";
+
+type BrowserLoginPhase =
+  | "idle"
+  | "starting"
+  | "pending"
+  | "authorized"
+  | "error";
+
+const BROWSER_LOGIN_KINDS = new Set(["kdocs", "wps-knowledgebase", "cnb"]);
+
+function nextAvailableDisplayName(
+  baseName: string,
+  existingNames?: Set<string>,
+): string {
+  const base = baseName.trim();
+  if (!base || !existingNames || existingNames.size === 0) return base;
+  const taken = new Set(
+    Array.from(existingNames, (name) => name.trim().toLowerCase()),
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let i = 2; i < 100; i += 1) {
+    const candidate = `${base} ${i}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base} ${Date.now()}`;
+}
 
 function buildCredentials(
   entry: ConnectorCatalogEntry,
@@ -156,94 +201,35 @@ function buildCredentials(
   return credentials;
 }
 
-function sharedFromDetail(detail: { shared?: boolean } | null): {
-  shared: boolean;
+function visibilityFromDetail(
+  detail: {
+    visibility?: ResourceVisibilityMode | null;
+    shared?: boolean;
+    group_ids?: string[] | null;
+  } | null,
+): {
+  visibility: ResourceVisibilityMode;
+  groupIds: string[];
 } {
-  return { shared: Boolean(detail?.shared) };
+  if (!detail) return { visibility: "owner", groupIds: [] };
+  if (detail.visibility === "groups") {
+    return { visibility: "groups", groupIds: detail.group_ids ?? [] };
+  }
+  if (detail.visibility === "all" || detail.shared) {
+    return { visibility: "all", groupIds: [] };
+  }
+  return { visibility: "owner", groupIds: [] };
 }
 
-function shareFields(values: Record<string, unknown>): { shared: boolean } {
-  return { shared: values.shared === true };
-}
-
-function ConnectorFeatureAccess() {
-  const { t } = useTranslation();
-  const [visibility, setVisibility] = useState<ResourceVisibilityMode>("all");
-  const [groupIds, setGroupIds] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    void connectorsApi
-      .getAccess()
-      .then((row) => {
-        if (cancelled) return;
-        setVisibility(row.visibility === "groups" ? "groups" : "all");
-        setGroupIds(row.group_ids ?? []);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          message.error(
-            apiErrorMessage(err, t("connectors.featureAccessFailed")),
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
-
-  const save = useCallback(
-    async (nextVisibility: "all" | "groups", nextIds: string[]) => {
-      try {
-        const saved = await connectorsApi.setAccess({
-          visibility: nextVisibility,
-          group_ids: nextIds,
-        });
-        setVisibility(saved.visibility === "groups" ? "groups" : "all");
-        setGroupIds(saved.group_ids ?? []);
-        message.success(t("connectors.featureAccessSaved"));
-      } catch (err) {
-        message.error(
-          apiErrorMessage(err, t("connectors.featureAccessFailed")),
-        );
-      }
-    },
-    [t],
-  );
-
-  return (
-    <div className={styles.featureAccess}>
-      <div className={styles.featureAccessTitle}>
-        {t("connectors.featureAccessTitle")}
-      </div>
-      <p className={styles.featureAccessHint}>
-        {t("connectors.featureAccessHint")}
-      </p>
-      {loading ? (
-        <Spin size="small" />
-      ) : (
-        <ResourceVisibilityFields
-          allowOwner={false}
-          visibility={visibility}
-          groupIds={groupIds}
-          onChange={(next) => {
-            const nextVisibility =
-              next.visibility === "groups" ? "groups" : "all";
-            setVisibility(nextVisibility);
-            setGroupIds(next.groupIds);
-            if (nextVisibility === "groups" && next.groupIds.length === 0) {
-              return;
-            }
-            void save(nextVisibility, next.groupIds);
-          }}
-        />
-      )}
-    </div>
-  );
+function visibilityFields(
+  visibility: ResourceVisibilityMode,
+  groupIds: string[],
+) {
+  return {
+    visibility,
+    group_ids: visibility === "groups" ? groupIds : [],
+    shared: visibility !== "owner",
+  };
 }
 
 function previewToFormValues(
@@ -256,7 +242,6 @@ function previewToFormValues(
       description: entry.description,
       mail_provider: "qq",
       default_open: false,
-      ...sharedFromDetail(null),
     };
   }
   const preview = detail.credentials_preview ?? {};
@@ -265,7 +250,6 @@ function previewToFormValues(
     description: detail.description || entry.description,
     default_open:
       detail.default_open === true || detail.config?.default_open === true,
-    ...sharedFromDetail(detail),
   };
   if (preview.email) values.email = preview.email;
   if (preview.mail_provider) values.mail_provider = preview.mail_provider;
@@ -412,18 +396,21 @@ function ConnectorConfigDrawer({
   open,
   entry,
   instance,
+  existingDisplayNames,
   onClose,
   onSaved,
 }: {
   open: boolean;
   entry: ConnectorCatalogEntry | null;
   instance: ConnectorInstance | null;
+  existingDisplayNames?: Set<string>;
   onClose: () => void;
   onSaved: (created?: ConnectorInstance) => void;
 }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const user = useCurrentUser();
-  const canInstallCli = userCan(user, "connectors");
+  const canInstallCli = userCanAny(user, PERM.connectors);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const [probing, setProbing] = useState(false);
@@ -450,6 +437,33 @@ function ConnectorConfigDrawer({
   const [feishuRefreshExpiresAt, setFeishuRefreshExpiresAt] = useState<
     string | null
   >(null);
+  const [connectorVisibility, setConnectorVisibility] =
+    useState<ResourceVisibilityMode>("owner");
+  const [connectorGroupIds, setConnectorGroupIds] = useState<string[]>([]);
+  const [browserLoginPhase, setBrowserLoginPhase] =
+    useState<BrowserLoginPhase>("idle");
+  const [browserLoginUrl, setBrowserLoginUrl] = useState<string | null>(null);
+  const [browserLoginUserCode, setBrowserLoginUserCode] = useState<
+    string | null
+  >(null);
+  const [browserLoginError, setBrowserLoginError] = useState<string | null>(
+    null,
+  );
+  const browserLoginTokenRef = useRef(0);
+  const browserLoginExtraRef = useRef<{
+    token: string;
+    refresh_token?: string;
+    expires_in?: number;
+    oauth_client_id?: string;
+  } | null>(null);
+  const existingDisplayNamesRef = useRef(existingDisplayNames);
+  existingDisplayNamesRef.current = existingDisplayNames;
+
+  useEffect(() => {
+    return () => {
+      browserLoginTokenRef.current += 1;
+    };
+  }, []);
 
   const hasStoredCredentials = Boolean(
     instanceDetail?.has_credentials ?? instance?.has_credentials,
@@ -466,14 +480,30 @@ function ConnectorConfigDrawer({
 
   const applyConnectorDraft = useCallback(() => {
     if (!draftScope) return;
-    const draft = loadFormDraft(draftScope);
-    if (!draft) return;
+    const rawDraft = loadFormDraft(draftScope);
+    if (!rawDraft) return;
+    const draft = { ...rawDraft };
+    if (entry?.auth_kind === "custom_fields") {
+      for (const field of entry.credential_fields ?? []) {
+        if (field.field_type !== "url") continue;
+        const val = String(draft[field.key] ?? "").trim();
+        if (val && !/^https?:\/\//i.test(val)) {
+          delete draft[field.key];
+        }
+      }
+    }
     restoringDraftRef.current = true;
     form.setFieldsValue(draft);
     restoringDraftRef.current = false;
-  }, [draftScope, form]);
+  }, [draftScope, entry, form]);
 
   useEffect(() => {
+    browserLoginTokenRef.current += 1;
+    browserLoginExtraRef.current = null;
+    setBrowserLoginPhase("idle");
+    setBrowserLoginUrl(null);
+    setBrowserLoginUserCode(null);
+    setBrowserLoginError(null);
     if (!open || !entry) return;
     setShowManual(false);
     setAuthInfo(null);
@@ -486,11 +516,14 @@ function ConnectorConfigDrawer({
     setFeishuRefreshExpiresAt(null);
     form.resetFields();
     form.setFieldsValue({
-      display_name: entry.name,
+      display_name: instance
+        ? instance.display_name
+        : nextAvailableDisplayName(entry.name, existingDisplayNamesRef.current),
       description: entry.description,
       default_open: false,
-      ...sharedFromDetail(null),
     });
+    setConnectorVisibility("owner");
+    setConnectorGroupIds([]);
 
     void connectorsApi
       .authInfo(entry.kind)
@@ -522,6 +555,9 @@ function ConnectorConfigDrawer({
         .then((detail) => {
           setInstanceDetail(detail);
           form.setFieldsValue(previewToFormValues(entry, detail));
+          const next = visibilityFromDetail(detail);
+          setConnectorVisibility(next.visibility);
+          setConnectorGroupIds(next.groupIds);
           if (detail.credentials_preview?.oauth_configured) {
             setShowManual(false);
           }
@@ -542,8 +578,10 @@ function ConnectorConfigDrawer({
             display_name: instance.display_name || entry.name,
             description: instance.description || entry.description,
             default_open: instance.default_open === true,
-            ...sharedFromDetail(instance),
           });
+          const next = visibilityFromDetail(instance);
+          setConnectorVisibility(next.visibility);
+          setConnectorGroupIds(next.groupIds);
           applyConnectorDraft();
         })
         .finally(() => setLoadingDetail(false));
@@ -837,6 +875,192 @@ function ConnectorConfigDrawer({
     return trimmed;
   };
 
+  const cancelBrowserLogin = () => {
+    browserLoginTokenRef.current += 1;
+    browserLoginExtraRef.current = null;
+    setBrowserLoginPhase("idle");
+    setBrowserLoginUrl(null);
+    setBrowserLoginUserCode(null);
+    setBrowserLoginError(null);
+  };
+
+  const handleStartBrowserLogin = async () => {
+    if (!entry || !BROWSER_LOGIN_KINDS.has(entry.kind)) return;
+    if (browserLoginPhase === "starting") return;
+    const popup = tryOpenAuthPopup(
+      "about:blank",
+      "octop-connector-auth",
+      "width=720,height=800",
+    );
+    if (popup) {
+      try {
+        popup.document.title = entry.name;
+        popup.document.body.innerHTML =
+          '<p style="font:14px/1.5 system-ui;padding:24px;color:#666">Loading…</p>';
+      } catch {
+        // Cross-origin / closed — ignore.
+      }
+    }
+
+    const sessionToken = browserLoginTokenRef.current + 1;
+    browserLoginTokenRef.current = sessionToken;
+    browserLoginExtraRef.current = null;
+    setBrowserLoginPhase("starting");
+    setBrowserLoginUrl(null);
+    setBrowserLoginUserCode(null);
+    setBrowserLoginError(null);
+
+    let baseUrl = "";
+    if (entry.kind === "wps-knowledgebase" || entry.kind === "cnb") {
+      const rawBaseUrl = String(form.getFieldValue("base_url") ?? "").trim();
+      if (rawBaseUrl) {
+        if (/^https?:\/\//i.test(rawBaseUrl)) {
+          baseUrl = rawBaseUrl;
+        } else if (!rawBaseUrl.includes(".") && !rawBaseUrl.includes(":")) {
+          // Ignore browser-autofilled login usernames and fall back to default origin.
+          form.setFieldValue("base_url", undefined);
+        } else {
+          try {
+            popup?.close();
+          } catch {
+            // ignore
+          }
+          const errText = t(
+            "connectors.baseUrlSchemeRequired",
+            "API 地址需以 https:// 或 http:// 开头（留空将使用官方默认地址）",
+          );
+          setBrowserLoginPhase("error");
+          setBrowserLoginError(errText);
+          message.error(errText);
+          return;
+        }
+      }
+    }
+
+    let started;
+    try {
+      started = await connectorsApi.startBrowserLogin(
+        entry.kind,
+        baseUrl || undefined,
+      );
+    } catch (e) {
+      try {
+        popup?.close();
+      } catch {
+        // ignore
+      }
+      if (browserLoginTokenRef.current !== sessionToken) return;
+      const errText = apiErrorMessage(
+        e,
+        t("connectors.feishuUserAuthFailed", "授权失败"),
+        t,
+      );
+      setBrowserLoginPhase("error");
+      setBrowserLoginError(errText);
+      message.error(errText);
+      return;
+    }
+
+    if (browserLoginTokenRef.current !== sessionToken) {
+      try {
+        popup?.close();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    setBrowserLoginUrl(started.authorize_url);
+    setBrowserLoginUserCode(started.user_code ?? null);
+    setBrowserLoginPhase("pending");
+    if (popup && !isAuthPopupBlocked(popup)) {
+      navigateAuthWindow(popup, started.authorize_url);
+    } else {
+      openUrl(started.authorize_url);
+    }
+
+    const timeoutMs = Math.max((started.expires_in ?? 300) * 1000, 60_000);
+    const deadline = Date.now() + timeoutMs;
+    let pollDelayMs = Math.max((started.interval ?? 2) * 1000, 2000);
+    let transientErrors = 0;
+
+    while (
+      browserLoginTokenRef.current === sessionToken &&
+      Date.now() < deadline
+    ) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, pollDelayMs);
+      });
+      if (browserLoginTokenRef.current !== sessionToken) return;
+      try {
+        const poll = await connectorsApi.pollBrowserLogin(
+          entry.kind,
+          started.code,
+          baseUrl || undefined,
+        );
+        transientErrors = 0;
+        if (browserLoginTokenRef.current !== sessionToken) return;
+        if (poll.status === "authorized" && poll.token) {
+          form.setFieldValue("token", poll.token);
+          if (poll.refresh_token) {
+            browserLoginExtraRef.current = {
+              token: poll.token,
+              refresh_token: poll.refresh_token,
+              expires_in: poll.expires_in,
+              oauth_client_id: poll.oauth_client_id,
+            };
+          }
+          setBrowserLoginUserCode(null);
+          setBrowserLoginPhase("authorized");
+          setBrowserLoginError(null);
+          try {
+            popup?.close();
+          } catch {
+            // ignore
+          }
+          message.success(
+            t("connectors.feishuUserAuthSuccess", "授权完成，请保存连接器"),
+          );
+          return;
+        }
+        if (poll.slow_down) {
+          pollDelayMs = Math.min(pollDelayMs + 5000, 30_000);
+        }
+        if (poll.status === "cancelled" || poll.status === "error") {
+          const errText =
+            poll.error || t("connectors.feishuUserAuthFailed", "授权失败");
+          setBrowserLoginUserCode(null);
+          setBrowserLoginPhase("error");
+          setBrowserLoginError(errText);
+          message.error(errText);
+          return;
+        }
+      } catch (pollErr) {
+        transientErrors += 1;
+        if (transientErrors >= 5) {
+          if (browserLoginTokenRef.current !== sessionToken) return;
+          const errText = apiErrorMessage(
+            pollErr,
+            t("connectors.feishuUserAuthFailed", "授权失败"),
+            t,
+          );
+          setBrowserLoginUserCode(null);
+          setBrowserLoginPhase("error");
+          setBrowserLoginError(errText);
+          message.error(errText);
+          return;
+        }
+      }
+    }
+
+    if (browserLoginTokenRef.current === sessionToken) {
+      const timedOut = t("connectors.oauthTimedOut", "授权超时，请重试");
+      setBrowserLoginUserCode(null);
+      setBrowserLoginPhase("error");
+      setBrowserLoginError(timedOut);
+    }
+  };
+
   const handlePasteToken = async () => {
     try {
       const text = (await navigator.clipboard.readText()).trim();
@@ -846,6 +1070,11 @@ function ConnectorConfigDrawer({
       }
       if (entry?.auth_kind === "personal_token") {
         form.setFieldValue("token", extractPastedCredential(text));
+      } else if (entry?.kind === "wps-knowledgebase" || entry?.kind === "cnb") {
+        if (entry?.kind === "cnb") {
+          browserLoginExtraRef.current = null;
+        }
+        form.setFieldValue("token", text);
       } else if (entry?.auth_kind === "auth_code") {
         form.setFieldValue("auth_code", text);
       } else if (entry?.auth_kind === "api_key") {
@@ -991,13 +1220,21 @@ function ConnectorConfigDrawer({
           return;
         }
 
+        if (
+          connectorVisibility === "groups" &&
+          connectorGroupIds.length === 0
+        ) {
+          message.error(t("resourceVisibility.needGroup"));
+          return;
+        }
+        const share = visibilityFields(connectorVisibility, connectorGroupIds);
         if (instance) {
           await connectorsApi.patchInstance(instance.instance_id, {
             display_name: String(values.display_name || entry.name),
             description: String(values.description || entry.description),
             credentials,
             default_open: values.default_open === true,
-            ...shareFields(values),
+            ...share,
           });
         } else {
           await connectorsApi.createInstance({
@@ -1006,7 +1243,7 @@ function ConnectorConfigDrawer({
             description: String(values.description || entry.description),
             credentials,
             default_open: values.default_open === true,
-            ...shareFields(values),
+            ...share,
           });
         }
         clearFormDraft(draftScope);
@@ -1095,6 +1332,27 @@ function ConnectorConfigDrawer({
     }
   };
 
+  const buildCredentialsWithBrowserLogin = (
+    targetEntry: ConnectorCatalogEntry,
+    values: Record<string, unknown>,
+  ): Record<string, unknown> => {
+    const credentials = buildCredentials(targetEntry, values);
+    const extra = browserLoginExtraRef.current;
+    if (
+      targetEntry.kind === "cnb" &&
+      extra &&
+      extra.refresh_token &&
+      credentials.token === extra.token
+    ) {
+      credentials.refresh_token = extra.refresh_token;
+      if (extra.expires_in) credentials.expires_in = extra.expires_in;
+      if (extra.oauth_client_id) {
+        credentials.oauth_client_id = extra.oauth_client_id;
+      }
+    }
+    return credentials;
+  };
+
   const handleProbe = async () => {
     if (!entry) return;
     const values = form.getFieldsValue();
@@ -1165,7 +1423,7 @@ function ConnectorConfigDrawer({
         ? await connectorsApi.testInstance(instance.instance_id)
         : await connectorsApi.testCredentials({
             kind: entry.kind,
-            credentials: buildCredentials(entry, values),
+            credentials: buildCredentialsWithBrowserLogin(entry, values),
           });
       if (r.ok) {
         const tools = r.tools ?? [];
@@ -1180,7 +1438,9 @@ function ConnectorConfigDrawer({
         }
       } else {
         setProbeResult(null);
-        message.error(r.error ?? t("connectors.probeFailed", "探测失败"));
+        message.error(
+          probeErrorMessage(r, t("connectors.probeFailed", "探测失败"), t),
+        );
       }
     } catch (e) {
       console.error(e);
@@ -1216,16 +1476,21 @@ function ConnectorConfigDrawer({
         return;
       }
     }
+    if (connectorVisibility === "groups" && connectorGroupIds.length === 0) {
+      message.error(t("resourceVisibility.needGroup"));
+      return;
+    }
     setSaving(true);
     try {
-      const payload = buildCredentials(entry, values);
+      const payload = buildCredentialsWithBrowserLogin(entry, values);
+      const share = visibilityFields(connectorVisibility, connectorGroupIds);
       if (instance) {
         await connectorsApi.patchInstance(instance.instance_id, {
           display_name: values.display_name as string,
           description: values.description as string,
           credentials: payload,
           default_open: values.default_open === true,
-          ...shareFields(values as Record<string, unknown>),
+          ...share,
         });
       } else {
         const created = await connectorsApi.createInstance({
@@ -1234,7 +1499,7 @@ function ConnectorConfigDrawer({
           description: values.description as string,
           credentials: payload,
           default_open: values.default_open === true,
-          ...shareFields(values as Record<string, unknown>),
+          ...share,
         });
         if (entry.kind === "agently-cli" || entry.kind === "dingtalk-cli") {
           clearFormDraft(draftScope);
@@ -1267,6 +1532,7 @@ function ConnectorConfigDrawer({
     entry.auth_kind === "oauth2" &&
     entry.oauth_ready &&
     oauthCallbackSupported();
+  const isBrowserLoginKind = BROWSER_LOGIN_KINDS.has(entry.kind);
   const hasAuthorizeUrl = Boolean(authInfo?.authorize_url);
   const hasLoginUrl = Boolean(authInfo?.login_url);
   const guideUrl = authInfo?.guide_url ?? entry.guide_url ?? entry.doc_url;
@@ -1308,7 +1574,7 @@ function ConnectorConfigDrawer({
       }
       open={open}
       onClose={onClose}
-      width={440}
+      width={isMobile ? "100%" : 520}
       destroyOnHidden
       footer={
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -1508,6 +1774,16 @@ function ConnectorConfigDrawer({
               )}
             </>
           )}
+          {isBrowserLoginKind && (
+            <Button
+              type="primary"
+              icon={<Sparkles size={14} />}
+              loading={browserLoginPhase === "starting"}
+              onClick={() => void handleStartBrowserLogin()}
+            >
+              {t("connectors.oneClickOAuth", "一键授权")}
+            </Button>
+          )}
           {hasOAuthPopup && (
             <Button
               type="primary"
@@ -1518,18 +1794,21 @@ function ConnectorConfigDrawer({
               {t("connectors.oneClickOAuth", "一键授权")}
             </Button>
           )}
-          {hasAuthorizeUrl && !hideTopAuth && !hasOAuthPopup && (
-            <Button
-              type="primary"
-              icon={<ExternalLink size={14} />}
-              loading={openingAuthorize}
-              onClick={() => void handleOpenAuthorize()}
-            >
-              {entry.kind === "qcc"
-                ? t("connectors.qccOpenKeyPage", "打开授权页")
-                : t("connectors.openAuthorizePage", "打开授权页")}
-            </Button>
-          )}
+          {hasAuthorizeUrl &&
+            !hideTopAuth &&
+            !hasOAuthPopup &&
+            !isBrowserLoginKind && (
+              <Button
+                type="primary"
+                icon={<ExternalLink size={14} />}
+                loading={openingAuthorize}
+                onClick={() => void handleOpenAuthorize()}
+              >
+                {entry.kind === "qcc"
+                  ? t("connectors.qccOpenKeyPage", "打开授权页")
+                  : t("connectors.openAuthorizePage", "打开授权页")}
+              </Button>
+            )}
           {hasOAuthPopup && entry.kind === "qcc" && hasAuthorizeUrl && (
             <Button
               icon={<ExternalLink size={14} />}
@@ -1547,6 +1826,7 @@ function ConnectorConfigDrawer({
           {!hideTopAuth &&
             !hasAuthorizeUrl &&
             !hasLoginUrl &&
+            !isBrowserLoginKind &&
             entry.quick_auth_url &&
             entry.auth_kind !== "oauth2" && (
               <Button
@@ -1560,6 +1840,8 @@ function ConnectorConfigDrawer({
             )}
           {(entry.auth_kind === "personal_token" ||
             entry.auth_kind === "auth_code" ||
+            entry.kind === "wps-knowledgebase" ||
+            entry.kind === "cnb" ||
             (entry.auth_kind === "api_key" &&
               entry.kind !== "feishu-cli" &&
               entry.kind !== "wecom-cli")) && (
@@ -1571,6 +1853,71 @@ function ConnectorConfigDrawer({
             </Button>
           )}
         </div>
+        {isBrowserLoginKind && browserLoginPhase !== "idle" && (
+          <div className={styles.feishuUserAuthBox}>
+            {browserLoginPhase === "authorized" && (
+              <Alert
+                type="success"
+                showIcon
+                message={t(
+                  "connectors.feishuUserAuthSuccess",
+                  "授权完成，请保存连接器",
+                )}
+              />
+            )}
+            {browserLoginPhase === "error" && (
+              <Alert
+                type="error"
+                showIcon
+                message={
+                  browserLoginError ||
+                  t("connectors.feishuUserAuthFailed", "授权失败")
+                }
+              />
+            )}
+            {(browserLoginPhase === "starting" ||
+              browserLoginPhase === "pending") && (
+              <div className={styles.feishuUserAuthHint}>
+                <Spin size="small" />{" "}
+                {t(
+                  "connectors.agentlyPending",
+                  "请打开授权页面完成登录，结果会自动同步。",
+                )}
+              </div>
+            )}
+            {browserLoginPhase === "pending" && browserLoginUserCode && (
+              <div className={styles.quickAuthBar}>
+                <span>
+                  {t("connectors.agentlyUserCode", "授权码")}：
+                  <code>{browserLoginUserCode}</code>
+                </span>
+                <Button
+                  size="small"
+                  icon={<Copy size={12} />}
+                  onClick={() => {
+                    void copyText(browserLoginUserCode).then((ok) => {
+                      if (ok) {
+                        message.success(t("common.copied", "已复制到剪贴板"));
+                      }
+                    });
+                  }}
+                >
+                  {t("common.copy", "复制")}
+                </Button>
+              </div>
+            )}
+            {browserLoginPhase === "pending" && browserLoginUrl && (
+              <div className={styles.quickAuthBar}>
+                <Button size="small" onClick={() => openUrl(browserLoginUrl)}>
+                  {t("connectors.feishuUserAuthReopen", "未弹出？再打开一次")}
+                </Button>
+                <Button size="small" onClick={cancelBrowserLogin}>
+                  {t("connectors.agentlyCancel", "取消授权")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
 
         {entry && isHostCliConnector(entry.kind) && cliInfo && (
           <div
@@ -1672,6 +2019,7 @@ function ConnectorConfigDrawer({
         <Form
           form={form}
           layout="vertical"
+          autoComplete="off"
           onValuesChange={(_, all) => {
             if (!restoringDraftRef.current && draftScope) {
               saveFormDraft(
@@ -1695,20 +2043,32 @@ function ConnectorConfigDrawer({
             name="description"
             label={t("connectors.description", "描述")}
             rules={[{ required: true }]}
+            className={styles.textAssistField}
           >
             <Input.TextArea
-              rows={3}
-              maxLength={500}
-              showCount
+              autoSize={{ minRows: 2, maxRows: 5 }}
               placeholder={entry.description}
             />
           </Form.Item>
+          <TextAssistBar
+            kind="connector.description"
+            getName={() =>
+              String(form.getFieldValue("display_name") ?? entry.name ?? "")
+            }
+            getText={() => String(form.getFieldValue("description") ?? "")}
+            onApply={(text) =>
+              form.setFieldsValue({ description: text.slice(0, 500) })
+            }
+          />
 
           {entry.auth_kind === "custom_fields" &&
             (entry.credential_fields ?? []).map((field) => {
               const isSecret = field.secret || field.field_type === "password";
               const input = isSecret ? (
                 <Input.Password
+                  autoComplete="new-password"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
                   placeholder={
                     hasStoredCredentials && field.secret
                       ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -1716,7 +2076,13 @@ function ConnectorConfigDrawer({
                   }
                 />
               ) : (
-                <Input placeholder={field.placeholder ?? undefined} />
+                <Input
+                  type={field.field_type === "url" ? "url" : "text"}
+                  autoComplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  placeholder={field.placeholder ?? undefined}
+                />
               );
               return (
                 <Form.Item
@@ -1774,6 +2140,7 @@ function ConnectorConfigDrawer({
               }
             >
               <Input.Password
+                autoComplete="new-password"
                 placeholder={hasStoredCredentials ? "••••••••" : undefined}
               />
             </Form.Item>
@@ -1799,6 +2166,7 @@ function ConnectorConfigDrawer({
                 }
               >
                 <Input.Password
+                  autoComplete="new-password"
                   placeholder={
                     hasStoredCredentials
                       ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -1846,6 +2214,7 @@ function ConnectorConfigDrawer({
                 extra={configuredExtra(preview, "app_secret_configured", t)}
               >
                 <Input.Password
+                  autoComplete="new-password"
                   placeholder={
                     hasStoredCredentials
                       ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -1964,6 +2333,7 @@ function ConnectorConfigDrawer({
                 extra={configuredExtra(preview, "bot_secret_configured", t)}
               >
                 <Input.Password
+                  autoComplete="new-password"
                   placeholder={
                     hasStoredCredentials
                       ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -1995,6 +2365,7 @@ function ConnectorConfigDrawer({
                   }
                 >
                   <Input.Password
+                    autoComplete="new-password"
                     placeholder={
                       hasStoredCredentials
                         ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -2105,6 +2476,7 @@ function ConnectorConfigDrawer({
                   extra={configuredExtra(preview, "api_key_configured", t)}
                 >
                   <Input.Password
+                    autoComplete="new-password"
                     placeholder={
                       preview?.api_key_configured
                         ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -2143,6 +2515,7 @@ function ConnectorConfigDrawer({
                       }
                     >
                       <Input.Password
+                        autoComplete="new-password"
                         onChange={(e) =>
                           form.setFieldValue("access_token", e.target.value)
                         }
@@ -2196,6 +2569,7 @@ function ConnectorConfigDrawer({
                 }
               >
                 <Input.Password
+                  autoComplete="new-password"
                   placeholder={
                     hasStoredCredentials
                       ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -2247,6 +2621,7 @@ function ConnectorConfigDrawer({
                 extra={configuredExtra(preview, "secret_key_configured", t)}
               >
                 <Input.Password
+                  autoComplete="new-password"
                   placeholder={
                     hasStoredCredentials
                       ? t("connectors.secretPlaceholder", "留空表示不修改")
@@ -2257,35 +2632,52 @@ function ConnectorConfigDrawer({
             </>
           )}
 
-          <Form.Item
-            name="shared"
-            label={t("connectors.shared")}
-            valuePropName="checked"
-            extra={t("connectors.sharedHint")}
-          >
-            <Switch />
-          </Form.Item>
-
-          <Form.Item
-            name="default_open"
-            label={t("connectors.defaultEnabled", "是否默认开启")}
-            valuePropName="checked"
-            extra={
-              defaultOpen
-                ? undefined
-                : t(
+          <div className={styles.formOptions}>
+            <div className={styles.formOptionRow}>
+              <div className={styles.formOptionCopy}>
+                <span className={styles.switchLabel}>
+                  {t("connectors.defaultEnabled", "是否默认开启")}
+                </span>
+                <span className={styles.formOptionHint}>
+                  {t(
                     "connectors.defaultOpenHint",
                     "关闭时需在对话中手动勾选才会注入工具。",
-                  )
-            }
-          >
-            <Switch />
-          </Form.Item>
+                  )}
+                </span>
+              </div>
+              <Form.Item name="default_open" valuePropName="checked" noStyle>
+                <Switch size="small" />
+              </Form.Item>
+            </div>
+            <ResourceVisibilityGate allowOwner visibility={connectorVisibility}>
+              <div className={styles.formOptionRowVisibility}>
+                <div className={styles.formOptionCopy}>
+                  <span className={styles.switchLabel}>
+                    {t("resourceVisibility.label")}
+                  </span>
+                  <span className={styles.formOptionHint}>
+                    {t("connectors.visibilityHint")}
+                  </span>
+                </div>
+                <ResourceVisibilityFields
+                  allowOwner
+                  visibility={connectorVisibility}
+                  groupIds={connectorGroupIds}
+                  onChange={(next) => {
+                    setConnectorVisibility(next.visibility);
+                    setConnectorGroupIds(
+                      next.visibility === "groups" ? next.groupIds : [],
+                    );
+                  }}
+                />
+              </div>
+            </ResourceVisibilityGate>
+          </div>
           {defaultOpen ? (
             <Alert
               type="warning"
               showIcon
-              style={{ marginBottom: 16 }}
+              style={{ marginTop: 12, marginBottom: 0 }}
               message={t(
                 "connectors.defaultOpenWarning",
                 "开启后默认会在 Dashboard、IM 与 Cron（未特殊选连接器时）携带该工具（额外消耗 token）。Dashboard 可关本轮；Cron 若显式选择连接器则以选择为准。",
@@ -2343,31 +2735,154 @@ function ConnectorConfigDrawer({
   );
 }
 
-type ConnectorTab = "enabled" | "builtin" | "custom";
+type ConnectorTab = "enabled" | "builtin";
 
 const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
-  { key: "enabled", labelKey: "connectors.tabEnabled", icon: Link2 },
-  { key: "builtin", labelKey: "connectors.tabBuiltin", icon: Blocks },
-  { key: "custom", labelKey: "connectors.tabCustom", icon: Wrench },
+  { key: "enabled", labelKey: "connectors.tabEnabled" },
+  { key: "builtin", labelKey: "connectors.tabBuiltin" },
 ];
 
 export default function ConnectorsPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<ConnectorTab>("enabled");
+  const [activeCategory, setActiveCategory] = useState(CONNECTOR_CATEGORY_ALL);
   const [drawerEntry, setDrawerEntry] = useState<ConnectorCatalogEntry | null>(
     null,
   );
   const [drawerInstance, setDrawerInstance] =
     useState<ConnectorInstance | null>(null);
-  const [customFocusServerName, setCustomFocusServerName] = useState<
-    string | null
-  >(null);
+  const [customDrawer, setCustomDrawer] = useState<{
+    open: boolean;
+    serverName: string | null;
+    avatarUrl: string | null;
+  }>({ open: false, serverName: null, avatarUrl: null });
   const { catalog, instances, loading, refresh } = useConnectorInstances();
+  const user = useCurrentUser();
+  const canAddCustom = userCan(user, "connector_custom");
+  const visibleConnectorTabs = useMemo(
+    () =>
+      CONNECTOR_TABS.filter((tab) =>
+        userCan(user, CONNECTOR_TAB_PERMISSIONS[tab.key]),
+      ),
+    [user],
+  );
+  const resolvedConnectorTab = visibleConnectorTabs.some(
+    (tab) => tab.key === activeTab,
+  )
+    ? activeTab
+    : visibleConnectorTabs[0]?.key ?? "enabled";
+  const [audience, setAudience] = useState<ResourceAudience>("all");
+  const visibleInstances = useMemo(
+    () =>
+      instances.filter((instance) =>
+        matchesResourceAudience(audience, {
+          owned: user != null && instance.owner_user_id === user.id,
+          shared: instance.shared,
+        }),
+      ),
+    [audience, instances, user],
+  );
 
   const configuredCount = useMemo(() => {
     return instances.filter((instance) => instance.has_credentials).length;
   }, [instances]);
+
+  const categoryOptions = useMemo(
+    () =>
+      connectorCategoryOptions(
+        catalog.map((entry) => entry.category),
+        (category) => t(`connectors.category.${category}`, category),
+        t("connectors.categoryAll"),
+      ),
+    [catalog, t],
+  );
+  const showCategoryPills = categoryOptions.length > 1;
+
+  useEffect(() => {
+    if (
+      activeCategory &&
+      !categoryOptions.some((option) => option.value === activeCategory)
+    ) {
+      setActiveCategory(CONNECTOR_CATEGORY_ALL);
+    }
+  }, [activeCategory, categoryOptions]);
+
+  const catalogByKind = useMemo(() => {
+    const byKind = new Map<string, ConnectorCatalogEntry>();
+    for (const entry of catalog) byKind.set(entry.kind, entry);
+    return byKind;
+  }, [catalog]);
+
+  const visibleCatalog = useMemo(
+    () =>
+      catalog.filter((entry) =>
+        matchesConnectorCategory(entry.category, activeCategory),
+      ),
+    [activeCategory, catalog],
+  );
+  const categoryInstances = useMemo(
+    () =>
+      visibleInstances.filter((instance) =>
+        matchesConnectorCategory(
+          catalogByKind.get(instance.kind)?.category,
+          activeCategory,
+        ),
+      ),
+    [activeCategory, catalogByKind, visibleInstances],
+  );
+  const visibleConfiguredCount = useMemo(() => {
+    if (!activeCategory) return configuredCount;
+    const kinds = new Set(visibleCatalog.map((entry) => entry.kind));
+    return instances.filter(
+      (instance) => instance.has_credentials && kinds.has(instance.kind),
+    ).length;
+  }, [activeCategory, configuredCount, instances, visibleCatalog]);
+
+  const connectedByKind = useMemo(() => {
+    const map = new Map<
+      string,
+      { count: number; editableInstance: ConnectorInstance | null }
+    >();
+    for (const item of instances) {
+      if (!item.has_credentials) continue;
+      let bucket = map.get(item.kind);
+      if (!bucket) {
+        bucket = { count: 0, editableInstance: null };
+        map.set(item.kind, bucket);
+      }
+      bucket.count += 1;
+      if (item.can_manage) {
+        if (
+          !bucket.editableInstance ||
+          (bucket.editableInstance.shared && !item.shared)
+        ) {
+          bucket.editableInstance = item;
+        }
+      }
+    }
+    return map;
+  }, [instances]);
+
+  const existingDisplayNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const item of instances) {
+      const normalized = item.display_name.trim().toLowerCase();
+      if (normalized) names.add(normalized);
+    }
+    return names;
+  }, [instances]);
+
+  const categoryPills = showCategoryPills ? (
+    <PillScroller
+      className={styles.categoryScroller}
+      options={categoryOptions}
+      active={activeCategory}
+      onSelect={setActiveCategory}
+      prevLabel={t("experts.marketScenePrev")}
+      nextLabel={t("experts.marketSceneNext")}
+    />
+  ) : null;
 
   useEffect(() => {
     const oauthState = searchParams.get("oauth_state");
@@ -2436,25 +2951,20 @@ export default function ConnectorsPage() {
       subtitle={t("pageShell.connectors.subtitle")}
       tabBar={
         <TabBar
-          tabs={CONNECTOR_TABS}
-          activeKey={activeTab}
-          onChange={(key) => {
-            if (key === "custom") setCustomFocusServerName(null);
-            setActiveTab(key);
-          }}
+          plain
+          tabs={visibleConnectorTabs}
+          activeKey={resolvedConnectorTab}
+          onChange={setActiveTab}
         />
       }
     >
-      {activeTab === "custom" ? (
-        <CustomMcpTab focusServerName={customFocusServerName} />
-      ) : activeTab === "enabled" ? (
+      {resolvedConnectorTab === "enabled" ? (
         loading ? (
           <div className={styles.loadingState}>
             <Spin />
           </div>
         ) : (
           <>
-            <ConnectorFeatureAccess />
             {instances.length === 0 ? (
               <div className={styles.emptyLayout}>
                 <StreamSetupGuide
@@ -2483,57 +2993,102 @@ export default function ConnectorsPage() {
                     onClick: () => setActiveTab("builtin"),
                     icon: <Plug size={14} />,
                   }}
-                  secondaryAction={{
-                    label: t("connectors.emptyGuideAddCustom"),
-                    onClick: () => {
-                      setCustomFocusServerName(null);
-                      setActiveTab("custom");
-                    },
-                    icon: <Plus size={14} />,
-                    type: "default",
-                  }}
+                  secondaryAction={
+                    canAddCustom
+                      ? {
+                          label: t("connectors.addCustom", "添加自定义连接器"),
+                          onClick: () =>
+                            setCustomDrawer({
+                              open: true,
+                              serverName: null,
+                              avatarUrl: null,
+                            }),
+                          icon: <Plus size={14} />,
+                          type: "default",
+                        }
+                      : undefined
+                  }
                 />
               </div>
             ) : (
               <>
                 <div className={styles.listToolbar}>
-                  <span className={styles.listToolbarMeta}>
-                    {t("connectors.enabledSummary", {
-                      count: instances.length,
-                      defaultValue: "已启用 {{count}} 个连接器实例",
-                    })}
-                  </span>
-                  <Button
-                    icon={<RefreshCw size={14} />}
-                    loading={loading}
-                    onClick={() => void refresh()}
-                  >
-                    {t("common.refresh")}
-                  </Button>
-                </div>
-                <div className={styles.typeGrid}>
-                  {instances.map((instance) => (
-                    <ConnectorInstanceCard
-                      key={instance.instance_id}
-                      instance={instance}
-                      catalogEntry={catalog.find(
-                        (entry) => entry.kind === instance.kind,
-                      )}
-                      onEdit={(item) => {
-                        if (item.kind === "custom-mcp") {
-                          setCustomFocusServerName(item.mcp_server_name);
-                          setActiveTab("custom");
-                          return;
-                        }
-                        const entry = catalog.find(
-                          (row) => row.kind === item.kind,
-                        );
-                        if (entry) handleConfigure(entry, item);
-                      }}
-                      onChanged={handleSaved}
+                  <div className={styles.listToolbarStart}>
+                    <span className={styles.listToolbarMeta}>
+                      {t("connectors.enabledSummary", {
+                        count: categoryInstances.length,
+                        defaultValue: "已启用 {{count}} 个连接器实例",
+                      })}
+                    </span>
+                    <ResourceAudienceFilter
+                      value={audience}
+                      onChange={(value) =>
+                        setAudience(value as ResourceAudience)
+                      }
                     />
-                  ))}
+                  </div>
+                  <div className={styles.listToolbarActions}>
+                    {canAddCustom ? (
+                      <Button
+                        type="primary"
+                        icon={<Plus size={14} />}
+                        onClick={() =>
+                          setCustomDrawer({
+                            open: true,
+                            serverName: null,
+                            avatarUrl: null,
+                          })
+                        }
+                      >
+                        {t("connectors.addCustom", "添加自定义连接器")}
+                      </Button>
+                    ) : null}
+                    <Button
+                      icon={<RefreshCw size={14} />}
+                      loading={loading}
+                      onClick={() => void refresh()}
+                    >
+                      {t("common.refresh")}
+                    </Button>
+                  </div>
                 </div>
+                {categoryPills}
+                {visibleInstances.length === 0 ? (
+                  <div className={styles.filterEmpty}>
+                    {t("resourceAudience.empty")}
+                  </div>
+                ) : categoryInstances.length === 0 ? (
+                  <div className={styles.filterEmpty}>
+                    {t("connectors.categoryEmpty")}
+                  </div>
+                ) : (
+                  <OctopCardGrid className={styles.typeGrid}>
+                    {categoryInstances.map((instance) => (
+                      <ConnectorInstanceCard
+                        key={instance.instance_id}
+                        instance={instance}
+                        catalogEntry={catalog.find(
+                          (entry) => entry.kind === instance.kind,
+                        )}
+                        onEdit={(item) => {
+                          if (item.kind === "custom-mcp") {
+                            setCustomDrawer({
+                              open: true,
+                              serverName: item.mcp_server_name,
+                              avatarUrl: item.avatar_url ?? null,
+                            });
+                            return;
+                          }
+                          const entry = catalog.find(
+                            (row) => row.kind === item.kind,
+                          );
+                          if (entry) handleConfigure(entry, item);
+                        }}
+                        onChanged={handleSaved}
+                      />
+                    ))}
+                  </OctopCardGrid>
+                )}
               </>
             )}
           </>
@@ -2543,8 +3098,8 @@ export default function ConnectorsPage() {
           <div className={styles.listToolbar}>
             <span className={styles.listToolbarMeta}>
               {t("connectors.listSummary", {
-                total: catalog.length,
-                configured: configuredCount,
+                total: visibleCatalog.length,
+                configured: visibleConfiguredCount,
                 defaultValue:
                   "当前支持 {{total}} 个连接器，已配置 {{configured}} 个",
               })}
@@ -2557,20 +3112,30 @@ export default function ConnectorsPage() {
               {t("common.refresh")}
             </Button>
           </div>
+          {categoryPills}
           {loading ? (
             <div className={styles.loadingState}>
               <Spin />
             </div>
-          ) : (
-            <div className={styles.typeGrid}>
-              {catalog.map((entry) => (
-                <ConnectorCard
-                  key={entry.kind}
-                  entry={entry}
-                  onConfigure={handleConfigure}
-                />
-              ))}
+          ) : activeCategory && visibleCatalog.length === 0 ? (
+            <div className={styles.filterEmpty}>
+              {t("connectors.categoryEmpty")}
             </div>
+          ) : (
+            <OctopCardGrid className={styles.typeGrid}>
+              {visibleCatalog.map((entry) => {
+                const connected = connectedByKind.get(entry.kind);
+                return (
+                  <ConnectorCard
+                    key={entry.kind}
+                    entry={entry}
+                    connectedCount={connected?.count ?? 0}
+                    connectedInstance={connected?.editableInstance ?? null}
+                    onConfigure={handleConfigure}
+                  />
+                );
+              })}
+            </OctopCardGrid>
           )}
         </>
       )}
@@ -2579,11 +3144,25 @@ export default function ConnectorsPage() {
         open={drawerEntry !== null}
         entry={drawerEntry}
         instance={drawerInstance}
+        existingDisplayNames={existingDisplayNames}
         onClose={handleCloseDrawer}
         onSaved={(created) => {
           if (created) setDrawerInstance(created);
           void handleSaved();
         }}
+      />
+      <CustomMcpDrawer
+        open={customDrawer.open}
+        serverName={customDrawer.serverName}
+        avatarUrl={customDrawer.avatarUrl}
+        onClose={() =>
+          setCustomDrawer({
+            open: false,
+            serverName: null,
+            avatarUrl: null,
+          })
+        }
+        onSaved={handleSaved}
       />
     </PageShell.Tabbed>
   );

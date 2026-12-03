@@ -1,3 +1,4 @@
+import ui from "./LibraryPage.module.less";
 /**
  * CandidatesReview.tsx — pending Candidate inbox.
  *
@@ -19,7 +20,13 @@
  *   - the candidate diff view (vs existing atoms) — covered elsewhere.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Button,
@@ -48,6 +55,7 @@ import {
   type ListCandidatesBody,
 } from "../../../api/modules/memoryDashboard";
 import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import styles from "./CandidatesReview.module.less";
 
 const PAGE_SIZE = 20;
@@ -72,16 +80,24 @@ const KIND_OPTIONS: { value: AtomKind | ""; label: string }[] = [
 
 interface Props {
   agentId: string;
+  initialStatus?: CandidateStatus;
+  onReviewed?: () => void;
 }
 
-export default function CandidatesReview({ agentId }: Props) {
+export default function CandidatesReview({
+  agentId,
+  initialStatus,
+  onReviewed,
+}: Props) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [items, setItems] = useState<CandidateItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState<CandidateStatus | "">("");
+  const [status, setStatus] = useState<CandidateStatus | "">(
+    initialStatus ?? "",
+  );
   const [kind, setKind] = useState<AtomKind | "">("");
   const [selected, setSelected] = useState<CandidateItem | null>(null);
 
@@ -92,8 +108,26 @@ export default function CandidatesReview({ agentId }: Props) {
 
   // per-row pending state so the spinning button is local, not global
   const [busyId, setBusyId] = useState<string | null>(null);
+  const listGate = useMemoryRequestGate(
+    JSON.stringify([agentId, page, status, kind]),
+  );
+  const agentGate = useMemoryRequestGate(agentId);
+
+  useLayoutEffect(() => {
+    setItems([]);
+    setTotal(0);
+    setPage(1);
+    setLoading(Boolean(agentId));
+    setSelected(null);
+    setRejectTarget(null);
+    setRejectReason("");
+    setRejecting(false);
+    setBusyId(null);
+  }, [agentId]);
 
   const load = useCallback(async () => {
+    const isCurrent = listGate.begin();
+    if (!isCurrent) return;
     setLoading(true);
     const body: ListCandidatesBody = {
       offset: (page - 1) * PAGE_SIZE,
@@ -103,17 +137,22 @@ export default function CandidatesReview({ agentId }: Props) {
     if (kind) body.candidate_type = kind;
     try {
       const r = await memoryDashboardApi.listCandidates(agentId, body);
+      if (!isCurrent()) return;
       setItems(r.items);
       setTotal(r.total);
     } catch (e) {
-      message.error((e as Error).message ?? "load failed");
+      if (isCurrent()) message.error((e as Error).message ?? "load failed");
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
     // ``t`` is intentionally NOT a dependency — the i18n hook returns
     // a fresh ``t`` ref on every render, which would re-fire the load
     // effect on every keystroke / hover.
-  }, [agentId, page, status, kind]);
+  }, [agentId, page, status, kind, listGate]);
+  const reload = useRef(load);
+  useLayoutEffect(() => {
+    reload.current = load;
+  }, [load]);
 
   useEffect(() => {
     if (!agentId) return;
@@ -121,9 +160,11 @@ export default function CandidatesReview({ agentId }: Props) {
   }, [agentId, load]);
 
   const handlePromote = async (c: CandidateItem) => {
+    if (!agentGate.isActive()) return;
     setBusyId(c.id);
     try {
       const r = await memoryDashboardApi.promoteCandidate(agentId, c.id);
+      if (!agentGate.isActive()) return;
       const detail =
         r.merged > 0
           ? `与现有记忆合并 ${r.merged} 条`
@@ -133,34 +174,45 @@ export default function CandidatesReview({ agentId }: Props) {
       message.success(
         t("memory.candidates.promoteOk", "已采纳") + ` · ${detail}`,
       );
-      void load();
+      onReviewed?.();
+      void reload.current();
     } catch (e) {
-      message.error((e as Error).message ?? "操作失败");
+      if (agentGate.isActive())
+        message.error((e as Error).message ?? "操作失败");
     } finally {
-      setBusyId(null);
+      if (agentGate.isActive()) setBusyId(null);
     }
   };
 
   const handleReject = async () => {
-    if (!rejectTarget) return;
+    if (!rejectTarget || !agentGate.isActive()) return;
     setRejecting(true);
     try {
       await memoryDashboardApi.rejectCandidate(agentId, rejectTarget.id, {
         reason: rejectReason.trim() || undefined,
       });
+      if (!agentGate.isActive()) return;
       message.success(t("memory.candidates.rejectOk", "已忽略"));
       setRejectTarget(null);
       setRejectReason("");
-      void load();
+      onReviewed?.();
+      void reload.current();
     } catch (e) {
-      message.error((e as Error).message ?? "操作失败");
+      if (agentGate.isActive())
+        message.error((e as Error).message ?? "操作失败");
     } finally {
-      setRejecting(false);
+      if (agentGate.isActive()) setRejecting(false);
     }
   };
 
   return (
-    <Card size="small" className={styles.candidatesCard}>
+    <Card size="small" className={ui.surface}>
+      <h3 className={ui.pageTitle}>
+        {t("memory.tabs.candidates", "记忆沉淀")}{" "}
+        {!loading && (
+          <small>{t("memory.catalog.total", "{{n}} 条", { n: total })}</small>
+        )}
+      </h3>
       <GuidanceBanner status={status} />
       <div className={styles.candidatesFilters}>
         <div className={styles.candidatesFilterField}>
@@ -169,6 +221,7 @@ export default function CandidatesReview({ agentId }: Props) {
           </span>
           <Select
             className={styles.candidatesFilterSelect}
+            aria-label={t("memory.candidates.statusLabel", "状态")}
             value={status}
             onChange={(v) => {
               setStatus(v);
@@ -183,6 +236,7 @@ export default function CandidatesReview({ agentId }: Props) {
           </span>
           <Select
             className={styles.candidatesFilterSelect}
+            aria-label={t("memory.candidates.kindLabel", "类型")}
             value={kind}
             onChange={(v) => {
               setKind(v);
@@ -206,58 +260,62 @@ export default function CandidatesReview({ agentId }: Props) {
             const decided = c.status === "promoted" || c.status === "rejected";
             return (
               <li key={c.id} className={styles.candidateRow}>
-                <div
-                  className={styles.candidateMain}
+                <button
+                  type="button"
+                  className={ui.record}
                   onClick={() => setSelected(c)}
                 >
-                  <Space size={4} wrap>
-                    <Tag color={kindColor(c.candidate_type)}>
-                      {kindLabel(c.candidate_type)}
-                    </Tag>
-                    <Tag color={statusColor(c.status)}>
-                      {statusLabel(c.status)}
-                    </Tag>
-                    <ImportanceStars importance={c.importance} />
-                  </Space>
-                  <div className={styles.candidateTitle}>
-                    {c.title || c.assertion}
-                  </div>
-                  <div className={styles.candidateMeta}>
-                    “{c.verbatim_quote}” · {c.subject_name}
-                  </div>
-                </div>
-                <div className={styles.candidateActions}>
-                  <Popconfirm
-                    title={t(
-                      "memory.candidates.confirmPromote",
-                      "采纳这条记忆？",
-                    )}
-                    okText={t("common.confirm", "采纳")}
-                    cancelText={t("common.cancel", "取消")}
-                    disabled={decided}
-                    onConfirm={() => void handlePromote(c)}
-                  >
-                    <Button
-                      type="primary"
-                      size="small"
-                      loading={busyId === c.id}
+                  <span className={ui.statement}>{c.title || c.assertion}</span>
+                  {c.title && c.assertion !== c.title && (
+                    <span className={ui.excerpt}>{c.assertion}</span>
+                  )}
+                  <span className={ui.metadata}>
+                    <span data-status={c.status}>{statusLabel(c.status)}</span>
+                    <span>{kindLabel(c.candidate_type)}</span>
+                    <span>
+                      {c.importance === "high"
+                        ? t("memory.importance.high", "非常重要")
+                        : c.importance === "medium"
+                        ? t("memory.importance.medium", "重要")
+                        : t("memory.importance.low", "一般")}
+                    </span>
+                  </span>
+                </button>
+                {!decided && (
+                  <div className={styles.candidateActions}>
+                    <Popconfirm
+                      title={t(
+                        "memory.candidates.confirmPromote",
+                        "采纳这条记忆？",
+                      )}
+                      okText={t("common.confirm", "采纳")}
+                      cancelText={t("common.cancel", "取消")}
                       disabled={decided}
+                      onConfirm={() => void handlePromote(c)}
                     >
-                      {t("memory.candidates.promote", "采纳")}
+                      <Button
+                        type="default"
+                        className={ui.adopt}
+                        size="small"
+                        loading={busyId === c.id}
+                        disabled={decided}
+                      >
+                        {t("memory.candidates.promote", "采纳")}
+                      </Button>
+                    </Popconfirm>
+                    <Button
+                      type="text"
+                      size="small"
+                      disabled={decided}
+                      onClick={() => {
+                        setRejectTarget(c);
+                        setRejectReason("");
+                      }}
+                    >
+                      {t("memory.candidates.reject", "忽略")}
                     </Button>
-                  </Popconfirm>
-                  <Button
-                    danger
-                    size="small"
-                    disabled={decided}
-                    onClick={() => {
-                      setRejectTarget(c);
-                      setRejectReason("");
-                    }}
-                  >
-                    {t("memory.candidates.reject", "忽略")}
-                  </Button>
-                </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -295,9 +353,15 @@ export default function CandidatesReview({ agentId }: Props) {
             <Typography.Title level={5}>草稿内容</Typography.Title>
             <Typography.Paragraph>{selected.assertion}</Typography.Paragraph>
             <Typography.Title level={5}>原话依据</Typography.Title>
-            <Typography.Paragraph type="secondary">
-              “{selected.verbatim_quote}”
-            </Typography.Paragraph>
+            {Object.entries(
+              selected.payload?.evidence_quotes ?? {
+                [selected.quote_event_id]: selected.verbatim_quote,
+              },
+            ).map(([eventId, quote]) => (
+              <Typography.Paragraph type="secondary" key={eventId}>
+                “{quote}”
+              </Typography.Paragraph>
+            ))}
             <Typography.Title level={5}>Octop 的建议</Typography.Title>
             <Typography.Paragraph>
               {selected.recommended_action}
@@ -443,7 +507,7 @@ function kindColor(k: string): string {
     case "Task":
       return "orange";
     case "Preference":
-      return "green";
+      return "default";
     case "ConflictCandidate":
       return "red";
     default:
@@ -477,7 +541,7 @@ function statusColor(s: string): string {
     case "conflict":
       return "red";
     case "promoted":
-      return "green";
+      return "default";
     case "rejected":
       return "default";
     default:
@@ -512,10 +576,16 @@ function ImportanceStars({ importance }: { importance: string }) {
           ? "重要"
           : "一般"
       }`}
-      style={{ color: "#faad14", fontSize: 13, letterSpacing: 1 }}
+      style={{
+        color: "var(--fn-color-warning)",
+        fontSize: 13,
+        letterSpacing: 1,
+      }}
     >
       {"★".repeat(n)}
-      <span style={{ color: "#d9d9d9" }}>{"★".repeat(3 - n)}</span>
+      <span style={{ color: "var(--fn-border-strong)" }}>
+        {"★".repeat(3 - n)}
+      </span>
     </span>
   );
 }

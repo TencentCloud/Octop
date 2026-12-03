@@ -78,6 +78,16 @@ def test_content_from_parts_text_and_image():
     assert payload[1]["image_url"]["url"] == "http://x"
 
 
+@pytest.mark.parametrize("messages", [None, [{"role": "user", "content": "hello"}]])
+def test_tool_ceiling_is_preserved_in_both_request_paths(
+    messages: list[dict[str, object]] | None,
+) -> None:
+    request = build_harness_request(
+        thread_id="t", user_id=1, source="test", text="hello", messages=messages, allowed_tools=[]
+    )
+    assert request["allowed_tools"] == []
+
+
 def test_build_harness_request_with_messages_override():
     req = build_harness_request(
         thread_id="t1",
@@ -87,6 +97,38 @@ def test_build_harness_request_with_messages_override():
     )
     assert req["messages"] == [{"role": "user", "content": "ping"}]
     assert req["thread_id"] == "t1"
+
+
+def test_build_harness_request_stores_dashboard_message_id() -> None:
+    from langchain_core.messages import HumanMessage
+
+    req = build_harness_request(
+        thread_id="t1",
+        user_id=1,
+        source="dashboard/ws",
+        text="画一张图",
+        message_id="1710000000000-ab12cd",
+    )
+    message = req["messages"][0]
+    assert isinstance(message, HumanMessage)
+    assert message.id == "1710000000000-ab12cd"
+    assert message.content == "画一张图"
+    assert message.additional_kwargs["octop_author_user_id"] == 1
+
+
+def test_overwrite_last_user_text_keeps_message_id() -> None:
+    from langchain_core.messages import HumanMessage
+
+    from octop.infra.gateway.process.processor import _overwrite_last_user_text
+
+    request = {
+        "messages": [HumanMessage(content="原话", id="1710000000000-ab12cd")],
+    }
+    _overwrite_last_user_text(request, "改写后的计划指令")
+    message = request["messages"][0]
+    assert isinstance(message, HumanMessage)
+    assert message.id == "1710000000000-ab12cd"
+    assert message.content == "改写后的计划指令"
 
 
 def test_build_harness_request_marks_auto_route() -> None:

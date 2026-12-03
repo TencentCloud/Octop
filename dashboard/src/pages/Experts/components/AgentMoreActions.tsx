@@ -21,6 +21,10 @@ interface AgentMoreActionsProps {
   onMbti: () => void;
   onMemory: () => void;
   onChannels: () => void;
+  /** Managed experts omit MBTI. Tools and plugins stay. */
+  managed?: boolean;
+  /** Extra entries rendered at the top of the menu (edit / delete / …). */
+  extraItems?: MenuProps["items"];
 }
 
 /** Overflow menu for expert catalog actions (skills / subagents / …). */
@@ -33,10 +37,15 @@ export default function AgentMoreActions({
   onMbti,
   onMemory,
   onChannels,
+  managed = false,
+  extraItems,
 }: AgentMoreActionsProps) {
   const { t } = useTranslation();
 
   const items: MenuProps["items"] = [
+    ...(extraItems && extraItems.length > 0
+      ? [...extraItems, { type: "divider" as const }]
+      : []),
     {
       key: "skills",
       icon: <Sparkles size={14} />,
@@ -61,12 +70,16 @@ export default function AgentMoreActions({
       label: t("experts.pluginsBtn"),
       onClick: onPlugins,
     },
-    {
-      key: "mbti",
-      icon: <Brain size={14} />,
-      label: t("experts.mbtiBtn"),
-      onClick: onMbti,
-    },
+    ...(managed
+      ? []
+      : [
+          {
+            key: "mbti",
+            icon: <Brain size={14} />,
+            label: t("experts.mbtiBtn"),
+            onClick: onMbti,
+          },
+        ]),
     {
       key: "memory",
       icon: <Notebook size={14} />,

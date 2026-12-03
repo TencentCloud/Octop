@@ -8,7 +8,11 @@ import {
 
 export type AuthImageLoadState = "loading" | "ready" | "error";
 
-type HeldAuthImage = { url: string; filename?: string };
+type HeldAuthImage = {
+  url: string;
+  filename?: string;
+  objectUrl?: string;
+};
 
 type AuthImageCacheEntry = {
   objectUrl?: string;
@@ -16,7 +20,36 @@ type AuthImageCacheEntry = {
   inflight?: Promise<string>;
 };
 
+const AUTH_IMAGE_CACHE_LIMIT = 32;
 const authImageCache = new Map<string, AuthImageCacheEntry>();
+
+/** Uploaded portraits use the browser HTTP cache rather than the local Blob cache. */
+export function isCacheableAvatarUrl(url: string): boolean {
+  const path = url.startsWith("http")
+    ? new URL(url).pathname
+    : url.split("?")[0];
+  return /\/avatar$/.test(path);
+}
+
+function touchAuthImage(key: string, entry: AuthImageCacheEntry): void {
+  authImageCache.delete(key);
+  authImageCache.set(key, entry);
+}
+
+function evictIdleAuthImages(): void {
+  let idle = 0;
+  for (const entry of authImageCache.values()) {
+    if (entry.refs <= 0 && !entry.inflight) idle += 1;
+  }
+  if (idle <= AUTH_IMAGE_CACHE_LIMIT) return;
+  for (const [key, entry] of authImageCache) {
+    if (idle <= AUTH_IMAGE_CACHE_LIMIT) break;
+    if (entry.refs > 0 || entry.inflight) continue;
+    if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
+    authImageCache.delete(key);
+    idle -= 1;
+  }
+}
 
 function apiPathFromUrl(url: string): string {
   if (url.startsWith("http")) {
@@ -34,7 +67,9 @@ export async function fetchAuthImageBlob(
     const res = await fetch(url);
     return asImageBlob(await res.blob(), filename);
   }
-  const blob = await requestBlob(apiPathFromUrl(url), { cache: "no-store" });
+  const blob = await requestBlob(apiPathFromUrl(url), {
+    cache: isCacheableAvatarUrl(url) ? "default" : "no-store",
+  });
   return asImageBlob(blob, filename);
 }
 
@@ -46,6 +81,11 @@ export function acquireAuthImageSrc(
   url: string,
   filename?: string,
 ): Promise<string> {
+  if (isCacheableAvatarUrl(url)) {
+    return fetchAuthImageBlob(url, filename).then((blob) =>
+      URL.createObjectURL(blob),
+    );
+  }
   const key = cacheKey(url, filename);
   let entry = authImageCache.get(key);
   if (!entry) {
@@ -54,6 +94,7 @@ export function acquireAuthImageSrc(
   }
   entry.refs += 1;
   if (entry.objectUrl) {
+    touchAuthImage(key, entry);
     return Promise.resolve(entry.objectUrl);
   }
   if (!entry.inflight) {
@@ -63,10 +104,8 @@ export function acquireAuthImageSrc(
         const objectUrl = URL.createObjectURL(blob);
         pending.objectUrl = objectUrl;
         pending.inflight = undefined;
-        if (pending.refs <= 0) {
-          URL.revokeObjectURL(objectUrl);
-          authImageCache.delete(key);
-        }
+        touchAuthImage(key, pending);
+        evictIdleAuthImages();
         return objectUrl;
       })
       .catch((err: unknown) => {
@@ -83,21 +122,27 @@ export function acquireAuthImageSrc(
   return entry.inflight;
 }
 
-export function releaseAuthImageSrc(url: string, filename?: string): void {
+export function releaseAuthImageSrc(
+  url: string,
+  filename?: string,
+  objectUrl?: string,
+): void {
+  if (isCacheableAvatarUrl(url)) {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    return;
+  }
   const key = cacheKey(url, filename);
   const entry = authImageCache.get(key);
   if (!entry) return;
   entry.refs -= 1;
   if (entry.refs > 0 || entry.inflight) return;
-  if (entry.objectUrl) {
-    URL.revokeObjectURL(entry.objectUrl);
-  }
-  authImageCache.delete(key);
+  touchAuthImage(key, entry);
+  evictIdleAuthImages();
 }
 
 function releaseHeld(held: HeldAuthImage | undefined): void {
   if (!held) return;
-  releaseAuthImageSrc(held.url, held.filename);
+  releaseAuthImageSrc(held.url, held.filename, held.objectUrl);
 }
 
 /** Load JWT-protected or data-URL images into a blob object URL. */
@@ -132,7 +177,7 @@ export function useAuthImageSrc(
       try {
         const objectUrl = await acquireAuthImageSrc(url, filename);
         if (cancelled) {
-          releaseAuthImageSrc(url, filename);
+          releaseAuthImageSrc(url, filename, objectUrl);
           return;
         }
         if (
@@ -141,7 +186,11 @@ export function useAuthImageSrc(
         ) {
           releaseHeld(heldRef.current);
         }
-        heldRef.current = { url, filename };
+        heldRef.current = {
+          url,
+          filename,
+          objectUrl: isCacheableAvatarUrl(url) ? objectUrl : undefined,
+        };
         setSrc(objectUrl);
         setLoadState("ready");
       } catch {

@@ -92,25 +92,20 @@
     background 0.15s ease;
 
   &:hover {
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 45%,
-      var(--fn-border-secondary)
-    ) !important;
-    box-shadow: var(--fn-shadow-sm);
-    transform: translateY(-1px);
+    /* 1px #000 20% stroke, matching the selected card's black outline. */
+    border-color: rgba(0, 0, 0, 0.2) !important;
   }
 }
 
 .active {
+  /* 1px stroke at 50% ink: flips to white 50% in dark mode. */
   border-color: color-mix(
     in srgb,
-    var(--fn-color-brand) 65%,
-    var(--fn-border-secondary)
+    var(--fn-tab-ink) 50%,
+    transparent
   ) !important;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--fn-color-brand) 30%, transparent),
-    0 8px 20px color-mix(in srgb, var(--fn-color-brand) 10%, transparent);
+  /* Single 1px stroke only: no glow ring, no large drop shadow. */
+  box-shadow: none;
 }
 
 .listName {
@@ -166,12 +161,13 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  color: #8b5cf6;
-  background: #8b5cf61a;
+  color: var(--fn-color-brand);
+  background: transparent;
   overflow: hidden;
 }
 
 .listIconImage,
+.cardIconImage,
 .iconPreviewImage {
   width: 100%;
   height: 100%;
@@ -182,7 +178,7 @@
 .iconPreview {
   width: 18px;
   height: 18px;
-  color: #8b5cf6;
+  color: var(--fn-color-brand);
 }
 
 .packageDrawer :global(.ant-drawer-body) {
@@ -203,6 +199,10 @@
   margin-bottom: 0;
 }
 
+.textAssistField {
+  margin-bottom: 4px !important;
+}
+
 .packageForm :global(.ant-form-item-label) {
   padding-bottom: 6px !important;
 }
@@ -217,7 +217,7 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 4px 0 16px;
+  margin: 4px 0 0;
   border: 1px solid var(--fn-border-secondary);
   border-radius: var(--fn-radius-md);
   overflow: hidden;
@@ -234,6 +234,19 @@
   :global(.ant-switch) {
     flex-shrink: 0;
     margin-top: 2px;
+  }
+}
+
+.formOptionRowVisibility {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--fn-bg-primary);
+
+  .formOptionCopy {
+    flex: none;
   }
 }
 
@@ -258,17 +271,6 @@
   color: var(--fn-text-primary);
   font-size: 13px;
   font-weight: 500;
-}
-
-.sharedBadge {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
-  color: var(--fn-color-brand);
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: nowrap;
 }
 
 .iconPicker {
@@ -402,10 +404,12 @@
   position: relative;
   flex-shrink: 0;
   align-self: stretch;
-  width: 8px;
-  margin: 0 -1px;
+  /* Wide transparent hit-area for dragging, drawn as a hairline separator. */
+  width: 9px;
+  margin: 0;
   z-index: 2;
-  background: var(--fn-border-secondary);
+  background: transparent;
+  border-left: 1px solid var(--fn-border-secondary);
 }
 
 .splitDividerCollapsed {
@@ -590,21 +594,10 @@
 .emptyDetail {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 20px;
+  flex: 1;
   height: 100%;
-  min-height: 180px;
-  padding: 80px 24px 24px;
-  text-align: center;
-}
-
-.emptyDetailText {
-  margin: 0;
-  max-width: 320px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--fn-text-tertiary);
+  min-height: 0;
+  overflow: auto;
 }
 
 .emptyLayout {
@@ -617,6 +610,14 @@
 
 .emptyGuide {
   flex: 1;
+}
+
+.skillsEmpty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 8px;
 }
 
 .layoutMobile {

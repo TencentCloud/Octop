@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
+from octop_gateway.models import ChannelSubject, InboundMessage, MessageEvent, TextContent
 
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.process.processor import GlobalProcessor
@@ -14,12 +15,21 @@ from octop.infra.gateway.slash.dispatcher import SlashDispatcher
 
 
 @pytest.mark.asyncio
-async def test_im_call_merges_default_open_mcp_servers() -> None:
-    captured: dict[str, object] = {}
+@pytest.mark.parametrize(
+    ("allowed_tools", "has_allowed_tools"),
+    [(None, False), (None, True), ([], True), (["web_fetch"], True)],
+    ids=["missing-field", "unrestricted", "deny-all", "allow-list"],
+)
+async def test_im_call_merges_default_open_mcp_servers(
+    allowed_tools: list[str] | None, has_allowed_tools: bool
+) -> None:
+    captured: dict[str, dict[str, object]] = {}
 
-    async def fake_project_stream(_mgr, _aid, request, **_kwargs):
+    async def fake_project_stream(
+        _mgr: object, _aid: str, request: dict[str, object], **_kwargs: object
+    ) -> AsyncIterator[MessageEvent]:
         captured["request"] = request
-        yield MagicMock()
+        yield MessageEvent.completed()
 
     agent_manager = MagicMock()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=["docs__1"])
@@ -61,7 +71,11 @@ async def test_im_call_merges_default_open_mcp_servers() -> None:
         tenant_id="agent-1",
         channel_subject=ChannelSubject(subject_id="u1"),
         content=[TextContent(text="hello")],
+        allowed_tools=allowed_tools,
     )
+    if not has_allowed_tools:
+        msg.__dict__.pop("allowed_tools", None)
+        assert not hasattr(msg, "allowed_tools")
 
     with patch(
         "octop.infra.gateway.process.processor.project_stream",
@@ -71,19 +85,25 @@ async def test_im_call_merges_default_open_mcp_servers() -> None:
 
     assert events
     agent_manager.merge_turn_mcp_servers.assert_called_once_with(
-        7, None, apply_defaults=True, extra_defaults=[]
+        7, None, apply_defaults=True, extra_defaults=[], agent_owner_id=None
     )
     agent_manager.prepare_chat_mcp.assert_awaited_once()
     assert captured["request"]["mcp_servers"] == ["docs__1"]
+    if allowed_tools is None:
+        assert "allowed_tools" not in captured["request"]
+    else:
+        assert captured["request"]["allowed_tools"] == allowed_tools
 
 
 @pytest.mark.asyncio
 async def test_im_call_skips_default_open_mcp_for_team_host() -> None:
-    captured: dict[str, object] = {}
+    captured: dict[str, dict[str, object]] = {}
 
-    async def fake_project_stream(_mgr, _aid, request, **_kwargs):
+    async def fake_project_stream(
+        _mgr: object, _aid: str, request: dict[str, object], **_kwargs: object
+    ) -> AsyncIterator[MessageEvent]:
         captured["request"] = request
-        yield MagicMock()
+        yield MessageEvent.completed()
 
     agent_manager = MagicMock()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
@@ -137,7 +157,14 @@ async def test_im_call_skips_default_open_mcp_for_team_host() -> None:
 
 
 @pytest.mark.asyncio
-async def test_dashboard_request_ignores_explicit_mcp_for_team_host() -> None:
+@pytest.mark.parametrize(
+    ("allowed_tools", "has_allowed_tools"),
+    [(None, False), (None, True), ([], True), (["web_fetch"], True)],
+    ids=["missing-field", "unrestricted", "deny-all", "allow-list"],
+)
+async def test_dashboard_request_ignores_explicit_mcp_for_team_host(
+    allowed_tools: list[str] | None, has_allowed_tools: bool
+) -> None:
     """Team hosts never attach connectors, even when the client sends picks."""
     agent_manager = MagicMock()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=["docs__1"])
@@ -172,7 +199,11 @@ async def test_dashboard_request_ignores_explicit_mcp_for_team_host() -> None:
         channel_subject=ChannelSubject(subject_id="1"),
         content=[TextContent(text="hi")],
         metadata={"mcp_servers": ["docs__1"]},
+        allowed_tools=allowed_tools,
     )
+    if not has_allowed_tools:
+        msg.__dict__.pop("allowed_tools", None)
+        assert not hasattr(msg, "allowed_tools")
     request = await processor._build_dashboard_request(
         msg,
         agent_id="host-1",
@@ -182,6 +213,10 @@ async def test_dashboard_request_ignores_explicit_mcp_for_team_host() -> None:
         meta=msg.metadata or {},
     )
     assert "mcp_servers" not in request
+    if allowed_tools is None:
+        assert "allowed_tools" not in request
+    else:
+        assert request["allowed_tools"] == allowed_tools
     agent_manager.merge_turn_mcp_servers.assert_not_called()
     agent_manager.prepare_chat_mcp.assert_not_awaited()
 
@@ -233,7 +268,7 @@ async def test_dashboard_request_trusts_explicit_opt_out() -> None:
     )
     assert "mcp_servers" not in request
     agent_manager.merge_turn_mcp_servers.assert_called_once_with(
-        1, [], apply_defaults=False, extra_defaults=[]
+        1, [], apply_defaults=False, extra_defaults=[], agent_owner_id=None
     )
 
 
@@ -291,7 +326,7 @@ async def test_dashboard_request_attaches_knowledge_base_ids_without_prepending(
         meta=msg.metadata or {},
     )
 
-    content = request["messages"][0]["content"]
+    content = request["messages"][0].content
     assert content == "question"
     configurable = request.get("configurable") or {}
     assert configurable["knowledge_base_ids"] == ["kb-1"]
@@ -312,6 +347,7 @@ async def test_resolve_turn_mcp_servers_raises_when_prepare_fails() -> None:
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=["bad__1"])
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=["bad__1"])
     agent_manager.default_mcp_servers = MagicMock(return_value=[])
+    agent_manager.connector_auth_blocked = AsyncMock(return_value=[])
 
     processor = GlobalProcessor(
         agent_manager=agent_manager,
@@ -332,3 +368,42 @@ async def test_resolve_turn_mcp_servers_raises_when_prepare_fails() -> None:
             explicit=None,
         )
     assert ei.value.code == ErrorCode.CONNECTOR_MCP_LOAD_FAILED
+
+
+@pytest.mark.asyncio
+async def test_resolve_turn_mcp_servers_names_connectors_that_need_authorization() -> None:
+    blocked = [
+        {
+            "server": "notion__1",
+            "display_name": "Notion",
+            "auth_status": "expired",
+            "can_authorize": True,
+            "target": {"type": "catalog", "kind": "notion", "instance_id": "1"},
+        }
+    ]
+    agent_manager = MagicMock()
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=["notion__1", "ok"])
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=["notion__1"])
+    agent_manager.default_mcp_servers = MagicMock(return_value=[])
+    agent_manager.connector_auth_blocked = AsyncMock(return_value=blocked)
+
+    processor = GlobalProcessor(
+        agent_manager=agent_manager,
+        thread_registry=MagicMock(),
+        audit_repo=MagicMock(),
+        agent_repo=MagicMock(),
+        user_repo=MagicMock(),
+        connector_repo=MagicMock(),
+        dispatcher=SlashDispatcher(),
+        usage_repo=None,
+        gateway=None,
+    )
+
+    with pytest.raises(OctopError) as ei:
+        await processor._resolve_turn_mcp_servers(agent_id="a1", user_id=1, explicit=None)
+
+    assert ei.value.code == ErrorCode.CONNECTOR_AUTH_REQUIRED
+    assert ei.value.status == 409
+    assert ei.value.details["connectors"] == blocked
+    agent_manager.connector_auth_blocked.assert_awaited_once_with(1, ["notion__1"])
+    assert ei.value.localized_message("zh") == "以下连接器需要授权后才能使用：Notion"

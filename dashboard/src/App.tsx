@@ -5,21 +5,27 @@ import enUS from "antd/locale/en_US";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 import { useEffect } from "react";
-import DesktopWindowControls from "./components/DesktopWindowControls";
 import {
   DesktopChromeProvider,
   useDesktopChrome,
 } from "./hooks/useDesktopChrome";
+import { useNativeWindowChrome } from "./hooks/useNativeWindowChrome";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { routerBasename } from "./utils/publicUrl";
 import { useTranslation } from "react-i18next";
 import MainLayout from "./layouts/MainLayout";
 import LoginPage from "./pages/Login";
 import OidcComplete from "./pages/Login/OidcComplete";
 import SetupPage from "./pages/Setup";
 import InvitePage from "./pages/Invite";
+import SharePage from "./pages/Share";
 import AuthGuard from "./components/AuthGuard";
+import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
+import DesktopWindowDragBand from "./components/DesktopWindowDragBand";
+import WindowsAppMenu from "./components/WindowsAppMenu";
 import OctopSpinner from "./components/OctopSpinner";
 import { AntdAppProvider } from "./components/AntdAppProvider";
+import { popupLayer } from "./utils/overlayLayers";
 import GlobalErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import { AgentProvider } from "./context/AgentContext";
@@ -27,7 +33,6 @@ import { LayoutModeProvider } from "./context/LayoutModeContext";
 import { VoiceOutputProvider } from "./context/VoiceOutputContext";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { useUnauthorizedRedirect } from "./hooks/useUnauthorizedRedirect";
-import { installDesktopExternalLinks } from "./utils/desktopExternalLinks";
 import { brandTokensFor } from "./styles/themePalettes";
 import "./styles/theme-vars.css";
 import "./styles/layout.css";
@@ -46,6 +51,8 @@ function ThemedApp() {
   const { t, i18n } = useTranslation();
   const isMobile = useIsMobile();
   const desktopChrome = useDesktopChrome();
+  // Native window buttons follow the app theme. Linux draws square ones.
+  useNativeWindowChrome();
   const brandTokens = brandTokensFor(palette, isDark, customColor);
   // Make antd built-ins (Popconfirm OK/Cancel, Modal default footer, Empty,
   // Pagination, DatePicker, Table… ) follow the current UI language.
@@ -56,17 +63,25 @@ function ThemedApp() {
 
   useUnauthorizedRedirect();
 
-  useEffect(() => installDesktopExternalLinks(), []);
-
   // Set document title based on current language
   useEffect(() => {
     document.title = t("app.pageTitle");
   }, [t]);
 
+  // Black primary derives controlOutline ≈ rgba(0,0,0,0.75) at 2px, which reads as
+  // a thick black rim on focused Inputs (login / expert edit). Keep a thin soft ring.
+  const focusRing = isDark
+    ? "0 0 0 1px rgba(255, 255, 255, 0.22)"
+    : "0 0 0 1px rgba(0, 0, 0, 0.18)";
+
   const themeConfig = {
     algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: {
       borderRadius: 10,
+      controlOutlineWidth: 1,
+      controlOutline: isDark
+        ? "rgba(255, 255, 255, 0.22)"
+        : "rgba(0, 0, 0, 0.18)",
       ...(isMobile
         ? {
             fontSize: 15,
@@ -107,16 +122,61 @@ function ThemedApp() {
     },
     components: isDark
       ? {
-          Modal: { headerBg: "#1a1c28", contentBg: "#1a1c28" },
-          Input: { colorBgBase: "#0f1117" },
-          InputNumber: { colorBgBase: "#0f1117" },
-          Select: { colorBgBase: "#0f1117", selectorBg: "#0f1117" },
-          DatePicker: { colorBgBase: "#0f1117" },
+          Modal: {
+            headerBg: "var(--fn-bg-modal)",
+            contentBg: "var(--fn-bg-modal)",
+          },
+          Input: { colorBgBase: "#0f1117", activeShadow: focusRing },
+          InputNumber: { colorBgBase: "#0f1117", activeShadow: focusRing },
+          Select: {
+            colorBgBase: "#0f1117",
+            selectorBg: "#0f1117",
+            activeOutlineColor: "rgba(255, 255, 255, 0.22)",
+          },
+          DatePicker: { colorBgBase: "#0f1117", activeShadow: focusRing },
           Segmented: { itemSelectedBg: "#1a1c28" },
           Card: { colorBgContainer: "#161822" },
           Tooltip: { colorBgSpotlight: "#424242" },
+          Button: {
+            /* Match --fn-btn-solid-* (soft off-white, not pure #fff glare). */
+            colorPrimary: "#e8e8ed",
+            colorPrimaryHover: "#f3f3f7",
+            colorPrimaryActive: "#dedee6",
+            primaryColor: "#0a0a0a",
+            primaryShadow: "none",
+          },
+          Switch: {
+            colorPrimary: "#e8e8ed",
+            colorPrimaryHover: "#f3f3f7",
+            handleBg: "#0a0a0a",
+          },
+          Tabs: {
+            itemColor: "rgba(255, 255, 255, 0.7)",
+            itemSelectedColor: "rgba(255, 255, 255, 0.9)",
+            itemHoverColor: "rgba(255, 255, 255, 0.9)",
+            itemActiveColor: "rgba(255, 255, 255, 0.9)",
+            inkBarColor: "#ffffff",
+          },
         }
-      : {},
+      : {
+          Input: { activeShadow: focusRing },
+          InputNumber: { activeShadow: focusRing },
+          Select: { activeOutlineColor: "rgba(0, 0, 0, 0.18)" },
+          DatePicker: { activeShadow: focusRing },
+          Button: {
+            colorPrimary: "#000000",
+            colorPrimaryHover: "rgba(0, 0, 0, 0.8)",
+            colorPrimaryActive: "rgba(0, 0, 0, 0.9)",
+            primaryShadow: "none",
+          },
+          Tabs: {
+            itemColor: "rgba(0, 0, 0, 0.7)",
+            itemSelectedColor: "rgba(0, 0, 0, 0.9)",
+            itemHoverColor: "rgba(0, 0, 0, 0.9)",
+            itemActiveColor: "rgba(0, 0, 0, 0.9)",
+            inkBarColor: "#000000",
+          },
+        },
   };
 
   return (
@@ -124,18 +184,22 @@ function ThemedApp() {
       theme={themeConfig}
       prefixCls="octop"
       locale={antdLocale}
+      getPopupContainer={popupLayer}
       spin={{ indicator: <OctopSpinner /> }}
     >
       <AntdAppProvider>
         <DesktopChromeProvider value={desktopChrome}>
-          {desktopChrome ? (
-            <DesktopWindowControls chrome={desktopChrome} />
-          ) : null}
+          <PwaUpdatePrompt />
+          {/* Login, setup and invite sit outside MainLayout, so the drag
+              strip has to live above the router, not only inside the shell. */}
+          <DesktopWindowDragBand />
+          <WindowsAppMenu />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/login/oidc/complete" element={<OidcComplete />} />
             <Route path="/setup" element={<SetupPage />} />
             <Route path="/invite" element={<InvitePage />} />
+            <Route path="/share/:shareId" element={<SharePage />} />
             <Route
               path="/*"
               element={
@@ -162,7 +226,7 @@ function App() {
     // `useTransitions` off: with router transitions on, React keeps the old
     // page mounted while a lazy route chunk downloads and never renders the
     // Suspense fallback, so a nav click looks like it did nothing.
-    <BrowserRouter useTransitions={false}>
+    <BrowserRouter basename={routerBasename()} useTransitions={false}>
       <GlobalErrorBoundary>
         <GlobalStyle />
         <ThemeProvider>

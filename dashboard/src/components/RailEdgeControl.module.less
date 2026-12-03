@@ -11,8 +11,8 @@
 
   &:hover {
     .line {
-      background: var(--fn-color-brand);
-      opacity: 0.55;
+      background: var(--rail-edge-line-hover, var(--fn-color-brand));
+      opacity: var(--rail-edge-line-hover-opacity, 0.55);
     }
   }
 }
@@ -30,6 +30,12 @@
   width: 12px;
 }
 
+.edgePassThrough {
+  /* The rail itself must not cover a resize handle. The collapse button
+     stays pointer-events: none until a hover rule reveals it. */
+  pointer-events: none;
+}
+
 .line {
   position: absolute;
   top: 0;
@@ -37,7 +43,7 @@
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: var(--fn-chat-divider, var(--fn-border-primary));
+  background: transparent;
   opacity: 1;
   transition:
     background 0.15s ease,

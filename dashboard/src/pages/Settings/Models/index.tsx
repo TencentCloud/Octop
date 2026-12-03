@@ -8,24 +8,18 @@
  *  1. Preset providers (from /providers/presets) — shows configured ones via
  *     ProviderCard, unconfigured ones as "click to set up" cards.
  *  2. Custom providers — any configured provider whose name doesn't match a preset.
+ *  3. Embedding tab — ONNX + purpose=embedding providers (scheme A).
  */
 import { useMemo, useState } from "react";
 import { Button, Divider, Empty, Space, Tabs, Typography } from "antd";
-import {
-  Images,
-  MessageSquareText,
-  Mic2,
-  Plus,
-  RefreshCw,
-  Scale,
-  Search,
-} from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import PageShell from "../../../layouts/PageShell";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCan } from "../../../utils/permissions";
 import { useProviders, type ProviderRow } from "./useProviders";
+import { isEmbeddingProvider, providerHasCredential } from "./useProviders";
 import {
   groupPresets,
   isLocalPreset,
@@ -42,32 +36,44 @@ import {
   PresetProviderCard,
   ProviderCard,
 } from "./components";
+import { EmbeddingSettingsPanel } from "./components/EmbeddingSettingsPanel";
 import styles from "./index.module.less";
 import { MediaGenerationSettingsPanel } from "../MediaGeneration";
 import { VoiceSettingsPanel } from "../Voice";
 import { SearchSettingsPanel } from "../SearchConfig";
 import { DecisionSettingsPanel } from "./components/DecisionSettingsPanel";
 
-type ModelCategory = "chat" | "generation" | "voice" | "search" | "decision";
+type ModelCategory =
+  | "chat"
+  | "embedding"
+  | "generation"
+  | "voice"
+  | "search"
+  | "decision";
 
 function resolveModelCategory(
   requestedTab: string | null,
   canChat: boolean,
-  canProviders: boolean,
+  canEmbedding: boolean,
+  canGeneration: boolean,
   canVoice: boolean,
   canSearch: boolean,
+  canDecision: boolean,
 ): ModelCategory {
-  if (requestedTab === "generation" && canProviders) return "generation";
-  if (requestedTab === "decision" && canProviders) return "decision";
+  if (requestedTab === "embedding" && canEmbedding) return "embedding";
+  if (requestedTab === "generation" && canGeneration) return "generation";
+  if (requestedTab === "decision" && canDecision) return "decision";
   if (requestedTab === "voice" && canVoice) return "voice";
   if (requestedTab === "search" && canSearch) return "search";
   if ((requestedTab === "chat" || requestedTab === null) && canChat) {
     return "chat";
   }
   if (canChat) return "chat";
+  if (canEmbedding) return "embedding";
+  if (canGeneration) return "generation";
   if (canVoice) return "voice";
+  if (canDecision) return "decision";
   if (canSearch) return "search";
-  if (canProviders) return "generation";
   return "chat";
 }
 
@@ -79,9 +85,12 @@ export default function ModelsPage() {
   const canProviders = userCan(user, "providers");
   const canOllama = userCan(user, "ollama_models");
   const canOnnx = userCan(user, "onnx_models");
+  const canGeneration = userCan(user, "model_generation");
+  const canDecision = userCan(user, "model_decision");
   const canVoice = userCan(user, "voice");
   const canSearch = userCan(user, "search");
-  const canChat = canProviders || canOllama || canOnnx;
+  const canChat = canProviders || canOllama;
+  const canEmbedding = canProviders || canOnnx;
   const {
     providers,
     presets,
@@ -99,13 +108,16 @@ export default function ModelsPage() {
   const modelCategory = resolveModelCategory(
     searchParams.get("tab"),
     canChat,
-    canProviders,
+    canEmbedding,
+    canGeneration,
     canVoice,
     canSearch,
+    canDecision,
   );
   const setModelCategory = (next: string) => {
     const updated = new URLSearchParams(searchParams);
     if (
+      next === "embedding" ||
       next === "generation" ||
       next === "voice" ||
       next === "search" ||
@@ -123,7 +135,12 @@ export default function ModelsPage() {
   } = useMemo(
     () =>
       partitionCloudPresets(
-        presets.filter((p) => !isLocalPreset(p)),
+        presets.filter(
+          (p) =>
+            !isLocalPreset(p) &&
+            p.purpose !== "embedding" &&
+            p.provider_variant !== "embedding",
+        ),
         providers,
       ),
     [presets, providers],
@@ -133,16 +150,17 @@ export default function ModelsPage() {
       groupPresets(
         presets.filter((p) => {
           if (!isLocalPreset(p)) return false;
-          if (p.id === "onnx") return canOnnx;
+          // ONNX lives on the embedding tab.
+          if (p.id === "onnx") return false;
           if (p.id === "ollama") return canOllama;
-          return canOllama || canOnnx;
+          return canOllama;
         }),
       ),
-    [presets, canOllama, canOnnx],
+    [presets, canOllama],
   );
   const showCloudTab = canProviders;
   const showLocalTab =
-    (canOllama || canOnnx) &&
+    canOllama &&
     (localPresets.grouped.length > 0 || localPresets.ungrouped.length > 0);
   const showPresetSection = showCloudTab || showLocalTab;
 
@@ -232,10 +250,10 @@ export default function ModelsPage() {
     );
   };
 
-  // Custom providers: configured rows not already shown under a preset card
+  // Custom chat providers only — embedding-only rows live on the embedding tab.
   const customProviders = useMemo<ProviderRow[]>(() => {
     return providers
-      .filter((p) => !isPresetProvider(p, presets))
+      .filter((p) => !isPresetProvider(p, presets) && !isEmbeddingProvider(p))
       .sort((a, b) => {
         if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
         return a.id - b.id;
@@ -249,7 +267,7 @@ export default function ModelsPage() {
       title={t("pageShell.models.title")}
       subtitle={t("pageShell.models.subtitle")}
       actions={
-        modelCategory === "chat" ? (
+        modelCategory === "chat" || modelCategory === "embedding" ? (
           <Space>
             <Button
               icon={<RefreshCw size={14} />}
@@ -269,25 +287,23 @@ export default function ModelsPage() {
             ? [
                 {
                   key: "chat",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <MessageSquareText size={15} />
-                      {t("models.chatModelsTab")}
-                    </Space>
-                  ),
+                  label: t("models.chatModelsTab"),
                 },
               ]
             : []),
-          ...(canProviders
+          ...(canEmbedding
+            ? [
+                {
+                  key: "embedding",
+                  label: t("models.embeddingModelsTab"),
+                },
+              ]
+            : []),
+          ...(canGeneration
             ? [
                 {
                   key: "generation",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <Images size={15} />
-                      {t("models.generationModelsTab")}
-                    </Space>
-                  ),
+                  label: t("models.generationModelsTab"),
                 },
               ]
             : []),
@@ -295,25 +311,15 @@ export default function ModelsPage() {
             ? [
                 {
                   key: "voice",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <Mic2 size={15} />
-                      {t("models.voiceModelsTab")}
-                    </Space>
-                  ),
+                  label: t("models.voiceModelsTab"),
                 },
               ]
             : []),
-          ...(canProviders
+          ...(canDecision
             ? [
                 {
                   key: "decision",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <Scale size={15} />
-                      {t("models.decisionModelsTab")}
-                    </Space>
-                  ),
+                  label: t("models.decisionModelsTab"),
                 },
               ]
             : []),
@@ -321,12 +327,7 @@ export default function ModelsPage() {
             ? [
                 {
                   key: "search",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <Search size={15} />
-                      {t("models.searchModelsTab")}
-                    </Space>
-                  ),
+                  label: t("models.searchModelsTab"),
                 },
               ]
             : []),
@@ -340,15 +341,29 @@ export default function ModelsPage() {
         <SearchSettingsPanel />
       ) : modelCategory === "decision" ? (
         <DecisionSettingsPanel
-          openRouterKey={
+          openRouterProviderId={
             providers.find(
               (provider) =>
-                provider.api_key &&
+                providerHasCredential(provider) &&
                 (provider.name === "openrouter" ||
                   (provider.base_url ?? "").includes("openrouter.ai")),
-            )?.api_key
+            )?.id
           }
         />
+      ) : modelCategory === "embedding" ? (
+        loading ? (
+          <LoadingState message={t("models.loadingProviders")} />
+        ) : error ? (
+          <LoadingState message={error} error onRetry={() => void fetchAll()} />
+        ) : (
+          <EmbeddingSettingsPanel
+            providers={providers}
+            presets={presets}
+            canProviders={canProviders}
+            canOnnx={canOnnx}
+            onSaved={fetchAll}
+          />
+        )
       ) : loading ? (
         <LoadingState message={t("models.loadingProviders")} />
       ) : error ? (

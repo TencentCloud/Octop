@@ -25,6 +25,11 @@ function isPreference(value: unknown): value is ThemePreference {
   );
 }
 
+/** Retired curated keys remapped onto a still-shipped palette. */
+const RETIRED_PALETTE_MIGRATIONS: Record<string, ThemePalette> = {
+  amber: "slate",
+};
+
 function isPalette(value: unknown): value is ThemePalette {
   return (
     typeof value === "string" &&
@@ -32,17 +37,30 @@ function isPalette(value: unknown): value is ThemePalette {
   );
 }
 
+function resolvePalette(value: unknown): ThemePalette | null {
+  if (typeof value !== "string") return null;
+  if (value in RETIRED_PALETTE_MIGRATIONS) {
+    return RETIRED_PALETTE_MIGRATIONS[value];
+  }
+  if (isPalette(value)) return value;
+  return null;
+}
+
 function readLegacyPalette(): ThemePalette {
   const stored = localStorage.getItem(LEGACY_PALETTE_STORAGE_KEY);
-  if (isPalette(stored)) return stored;
-  return DEFAULT_PALETTE;
+  return resolvePalette(stored) ?? DEFAULT_PALETTE;
 }
 
 /**
  * Read light/dark preference + brand palette from the shared `theme` key.
  * Migrates legacy plain-string `theme` and `octop:ui-palette` values.
  */
-export function readStoredAppearance(): StoredAppearance {
+export function readStoredAppearance(userId?: number | null): StoredAppearance {
+  if (typeof userId === "number") {
+    const own = localStorage.getItem(userAppearanceStorageKey(userId));
+    if (!own) return defaultAppearance();
+    return parseUserAppearance(own);
+  }
   const raw = localStorage.getItem(THEME_STORAGE_KEY);
   if (!raw) {
     return {
@@ -68,9 +86,7 @@ export function readStoredAppearance(): StoredAppearance {
       const preference = isPreference(obj.preference)
         ? obj.preference
         : "system";
-      const palette = isPalette(obj.palette)
-        ? obj.palette
-        : readLegacyPalette();
+      const palette = resolvePalette(obj.palette) ?? readLegacyPalette();
       const customColor =
         normalizeHexColor(obj.customColor as string) ?? DEFAULT_CUSTOM_COLOR;
       return { preference, palette, customColor };
@@ -86,10 +102,50 @@ export function readStoredAppearance(): StoredAppearance {
   };
 }
 
-/** Persist both fields under the same `theme` key; drop legacy palette key. */
-export function writeStoredAppearance(appearance: StoredAppearance): void {
+function parseUserAppearance(raw: string): StoredAppearance {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      const obj = parsed as Record<string, unknown>;
+      return {
+        preference: isPreference(obj.preference) ? obj.preference : "system",
+        palette: resolvePalette(obj.palette) ?? DEFAULT_PALETTE,
+        customColor:
+          normalizeHexColor(obj.customColor as string) ?? DEFAULT_CUSTOM_COLOR,
+      };
+    }
+  } catch {
+    // fall through
+  }
+  return defaultAppearance();
+}
+
+export function defaultAppearance(): StoredAppearance {
+  return {
+    preference: "system",
+    palette: DEFAULT_PALETTE,
+    customColor: DEFAULT_CUSTOM_COLOR,
+  };
+}
+
+/** Per-user key so two accounts on one browser do not share a palette. */
+export function userAppearanceStorageKey(userId: number): string {
+  return `${THEME_STORAGE_KEY}:user:${userId}`;
+}
+
+function appearanceStorageKey(userId?: number | null): string {
+  return typeof userId === "number"
+    ? userAppearanceStorageKey(userId)
+    : THEME_STORAGE_KEY;
+}
+
+/** Persist both fields. A user id writes that account's key, not the shared boot key. */
+export function writeStoredAppearance(
+  appearance: StoredAppearance,
+  userId?: number | null,
+): void {
   localStorage.setItem(
-    THEME_STORAGE_KEY,
+    appearanceStorageKey(userId),
     JSON.stringify({
       preference: appearance.preference,
       palette: appearance.palette,
@@ -97,7 +153,9 @@ export function writeStoredAppearance(appearance: StoredAppearance): void {
         normalizeHexColor(appearance.customColor ?? "") ?? DEFAULT_CUSTOM_COLOR,
     }),
   );
-  localStorage.removeItem(LEGACY_PALETTE_STORAGE_KEY);
+  if (typeof userId !== "number") {
+    localStorage.removeItem(LEGACY_PALETTE_STORAGE_KEY);
+  }
 }
 
 /** One-shot boot read + migrate for ThemeProvider initial state. */

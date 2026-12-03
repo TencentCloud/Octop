@@ -35,11 +35,14 @@ class KnowledgeIndex:
         return self._path
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._path)
+        conn = sqlite3.connect(self._path)
+        conn.execute("PRAGMA busy_timeout = 30000")
+        return conn
 
     def _initialize(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS chunks (
@@ -90,6 +93,34 @@ class KnowledgeIndex:
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 rows,
             )
+
+    def list_doc_chunks(self, doc_id: str) -> list[tuple[int, str]]:
+        """Return stored slices for one document, in ordinal order."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT ordinal, text FROM chunks WHERE doc_id = ? ORDER BY ordinal",
+                (doc_id,),
+            ).fetchall()
+        return [(int(ordinal), str(text)) for ordinal, text in rows]
+
+    def read_doc_chunks(self, doc_id: str) -> list[tuple[str, list[float], dict[str, object]]]:
+        """Return one document's chunks as ``(text, embedding, metadata)``, in order."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT text, embedding, meta_json FROM chunks WHERE doc_id = ? ORDER BY ordinal",
+                (doc_id,),
+            ).fetchall()
+        chunks: list[tuple[str, list[float], dict[str, object]]] = []
+        for text, blob, meta_json in rows:
+            decoded = json.loads(meta_json)
+            chunks.append(
+                (
+                    str(text),
+                    list(struct.unpack(f"<{len(blob) // 4}f", blob)),
+                    decoded if isinstance(decoded, dict) else {},
+                )
+            )
+        return chunks
 
     def delete_doc(self, doc_id: str) -> None:
         with self._connect() as conn:

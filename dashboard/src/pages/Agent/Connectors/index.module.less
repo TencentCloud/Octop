@@ -27,19 +27,28 @@
 
 .typeGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
-  /* Extra room for 2px border + hover translateY(-2px) inside overflow. */
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding: 20px 0 40px;
+
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
 }
 
 .instanceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
+  padding: 20px 0 40px;
+
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
 }
 
 .emptyLayout {
@@ -216,6 +225,20 @@
   width: 100%;
 }
 
+.typeCardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.typeCardTitleCol .typeCardTitleRow .typeCardTitle {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
 .typeCardDesc {
   font-size: 13px;
   color: var(--fn-text-tertiary);
@@ -236,11 +259,6 @@
 }
 
 /* ── Instance Card (my connections) ────────────────────────────── */
-
-.instanceCardTag {
-  flex-shrink: 0;
-  margin-inline-end: 0;
-}
 
 .instanceCardHeaderActions {
   display: flex;
@@ -657,24 +675,79 @@
 
 /* ── Tabs ──────────────────────────────────────────────────────── */
 
-.featureAccess {
-  margin-bottom: 16px;
-  padding: 12px 14px;
+/* Description field followed by TextAssistBar. */
+.textAssistField {
+  margin-bottom: 4px !important;
+}
+
+.formOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 8px;
   border: 1px solid var(--fn-border-secondary);
-  border-radius: 8px;
-  background: var(--fn-bg-container);
+  border-radius: var(--fn-radius-md, 8px);
+  overflow: hidden;
 }
 
-.featureAccessTitle {
-  font-weight: 600;
-  margin-bottom: 4px;
+.formOptionRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--fn-bg-primary);
+
+  & + & {
+    border-top: 1px solid var(--fn-border-secondary);
+  }
+
+  :global(.ant-switch),
+  :global(.octop-switch) {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
 }
 
-.featureAccessHint {
-  margin: 0 0 10px;
+/** Visibility: label/hint on top, radios + group select full-width below. */
+.formOptionRowVisibility {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--fn-bg-primary);
+  border-top: 1px solid var(--fn-border-secondary);
+
+  .formOptionCopy {
+    flex: none;
+  }
+}
+
+.formOptionCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.formOptionHint {
+  color: var(--fn-text-tertiary);
   font-size: 12px;
   line-height: 1.5;
-  color: var(--fn-text-secondary);
+}
+
+.switchLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--fn-text-primary);
+}
+
+.categoryScroller {
+  margin-bottom: 14px;
 }
 
 .listToolbar {
@@ -684,6 +757,22 @@
   gap: 12px;
   margin-bottom: 12px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.listToolbarStart {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.filterEmpty {
+  padding: 28px 12px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--fn-text-tertiary);
 }
 
 .listToolbarMeta {
@@ -691,6 +780,29 @@
   line-height: 1.4;
   color: var(--fn-text-secondary);
   min-width: 0;
+}
+
+.listToolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.customDrawerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.customDrawerFooterActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* ── Custom MCP tab ────────────────────────────────────────────── */
@@ -768,6 +880,34 @@
 .customMcpJsonError {
   font-size: 13px;
   color: var(--fn-color-danger, #cf1322);
+}
+
+.customJsonFold {
+  margin-top: 4px;
+}
+
+.customJsonToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fn-text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--fn-text-primary);
+  }
+}
+
+.customJsonHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-tertiary);
 }
 
 .customMcpAddRow {
@@ -875,6 +1015,35 @@
   }
 }
 
+.customMcpServerCardEmbedded {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  transform: none;
+  box-shadow: none;
+
+  &:hover {
+    border-color: transparent;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Match the builtin connector drawer: fields sit on the drawer padding, not inside a card inset. */
+  .customMcpServerTop,
+  .customMcpCardBody,
+  .customMcpCardFooter {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+.customMcpAvatarMark {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
 .customMcpServerCardOpen {
   border-color: var(--mcp-accent);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--mcp-accent) 14%, transparent);
@@ -905,12 +1074,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   color: var(--mcp-accent);
-  background: color-mix(in srgb, var(--mcp-accent) 14%, transparent);
+  background: transparent;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .customMcpServerMeta {
@@ -922,6 +1092,14 @@
   flex: 1;
 }
 
+.customMcpServerNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .customMcpServerName {
   font-size: 15px;
   font-weight: 600;
@@ -930,7 +1108,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  min-width: 0;
 }
 
 .customMcpTransportBadge {
@@ -1050,15 +1228,31 @@
   color: var(--fn-text-tertiary);
 }
 
-.customMcpDefaultOpenRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.customMcpSectionToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fn-text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
 
-  .customMcpFieldHint {
-    flex: 1;
-    padding-top: 2px;
+  &:hover {
+    color: var(--fn-text-primary);
   }
+}
+
+.customMcpSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 8px;
 }
 
 .requiredMark {

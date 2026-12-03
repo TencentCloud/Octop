@@ -1,5 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
-import { App, Button, Drawer, Form, Input, Typography, Spin } from "antd";
+import {
+  App,
+  Button,
+  Drawer,
+  Form,
+  Input,
+  Radio,
+  Typography,
+  Spin,
+} from "antd";
 
 import {
   Activity,
@@ -10,20 +19,50 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { envsApi } from "../../../api/modules/env";
-import api from "../../../api";
+import api, { type SearchProviderSettings } from "../../../api";
 import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
 import { apiErrorMessage } from "../../../utils/apiError";
 import styles from "./index.module.less";
 
 const { Text } = Typography;
 
+type FieldStorage = "settings" | "env";
+
+interface SearchFieldOption {
+  value: string;
+  labelKey: string;
+  docsUrl?: string;
+}
+
+interface SearchRadioField {
+  name: string;
+  type: "radio";
+  storage: FieldStorage;
+  labelKey: string;
+  hintKey?: string;
+  defaultValue: string;
+  options: SearchFieldOption[];
+}
+
+interface SearchSecretField {
+  name: string;
+  type: "secret";
+  storage: FieldStorage;
+  labelKey?: string;
+  hintKey?: string;
+  defaultValue?: string;
+}
+
+type SearchSettingsField = SearchRadioField | SearchSecretField;
+
 interface SearchProvider {
   id: string;
   name: string;
   descriptionKey: string;
   docs_url?: string;
-  required_keys: string[];
+  settingsFields: SearchSettingsField[];
   configured: boolean;
 }
 
@@ -33,7 +72,9 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "Tavily",
     descriptionKey: "setupWizard.search.providers.tavily.desc",
     docs_url: "https://app.tavily.com/",
-    required_keys: ["TAVILY_API_KEY"],
+    settingsFields: [
+      { name: "TAVILY_API_KEY", type: "secret", storage: "env" },
+    ],
     configured: false,
   },
   {
@@ -41,7 +82,7 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "Brave Search",
     descriptionKey: "setupWizard.search.providers.brave.desc",
     docs_url: "https://api.search.brave.com/",
-    required_keys: ["BRAVE_API_KEY"],
+    settingsFields: [{ name: "BRAVE_API_KEY", type: "secret", storage: "env" }],
     configured: false,
   },
   {
@@ -49,7 +90,9 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "DeepSeek Search",
     descriptionKey: "setupWizard.search.providers.deepseek.desc",
     docs_url: "https://api-docs.deepseek.com/guides/search/",
-    required_keys: ["DEEPSEEK_API_KEY"],
+    settingsFields: [
+      { name: "DEEPSEEK_API_KEY", type: "secret", storage: "env" },
+    ],
     configured: false,
   },
   {
@@ -57,18 +100,86 @@ const SEARCH_PROVIDERS: SearchProvider[] = [
     name: "Google Search",
     descriptionKey: "setupWizard.search.providers.google.desc",
     docs_url: "https://programmablesearchengine.google.com/",
-    required_keys: ["GOOGLE_API_KEY", "GOOGLE_CSE_ID"],
+    settingsFields: [
+      { name: "GOOGLE_API_KEY", type: "secret", storage: "env" },
+      {
+        name: "GOOGLE_CSE_ID",
+        type: "secret",
+        storage: "env",
+        hintKey: "setupWizard.search.googleCseIdHint",
+      },
+    ],
     configured: false,
   },
   {
     id: "kimi",
     name: "Kimi (Moonshot)",
     descriptionKey: "setupWizard.search.providers.kimi.desc",
-    docs_url: "https://platform.moonshot.cn/",
-    required_keys: ["MOONSHOT_API_KEY"],
+    settingsFields: [
+      {
+        name: "region",
+        type: "radio",
+        storage: "settings",
+        labelKey: "setupWizard.search.kimiRegionLabel",
+        hintKey: "setupWizard.search.kimiRegionHint",
+        defaultValue: "cn",
+        options: [
+          {
+            value: "cn",
+            labelKey: "setupWizard.search.kimiRegionCn",
+            docsUrl: "https://platform.moonshot.cn/",
+          },
+          {
+            value: "intl",
+            labelKey: "setupWizard.search.kimiRegionIntl",
+            docsUrl: "https://platform.moonshot.ai/",
+          },
+        ],
+      },
+      {
+        name: "MOONSHOT_API_KEY",
+        type: "secret",
+        storage: "env",
+      },
+    ],
+    configured: false,
+  },
+  {
+    id: "yuanbao",
+    name: "元宝搜索",
+    descriptionKey: "setupWizard.search.providers.yuanbao.desc",
+    docs_url: "https://cloud.tencent.com/document/product/1806/130615",
+    settingsFields: [
+      { name: "TENCENTCLOUD_WSA_APIKEY", type: "secret", storage: "env" },
+    ],
     configured: false,
   },
 ];
+
+function envFieldsOf(provider: SearchProvider): SearchSettingsField[] {
+  return provider.settingsFields.filter((field) => field.storage === "env");
+}
+
+function settingsFieldsOf(provider: SearchProvider): SearchSettingsField[] {
+  return provider.settingsFields.filter(
+    (field) => field.storage === "settings",
+  );
+}
+
+function resolveFieldValue(
+  field: SearchSettingsField,
+  raw: unknown,
+): string | undefined {
+  const str = typeof raw === "string" ? raw.trim() : "";
+  if (field.type === "radio") {
+    const normalized = str.toLowerCase();
+    const matched = field.options.find(
+      (opt) => opt.value.toLowerCase() === normalized,
+    );
+    return matched ? matched.value : field.defaultValue;
+  }
+  return str || field.defaultValue;
+}
 
 function searchProviderLogo(providerId: string): string {
   return getProviderLogo(providerId) ?? customProviderLogo;
@@ -77,6 +188,7 @@ function searchProviderLogo(providerId: string): string {
 interface ConfigureDrawerProps {
   provider: SearchProvider;
   envVars: Record<string, string>;
+  savedSettings: SearchProviderSettings;
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -85,6 +197,7 @@ interface ConfigureDrawerProps {
 function ConfigureDrawer({
   provider,
   envVars,
+  savedSettings,
   open,
   onClose,
   onSaved,
@@ -95,25 +208,84 @@ function ConfigureDrawer({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const watchedValues = (Form.useWatch([], form) ?? {}) as Record<
+    string,
+    unknown
+  >;
+
+  const envFields = envFieldsOf(provider);
+  const settingsFields = settingsFieldsOf(provider);
+  const firstSecretFieldName = provider.settingsFields.find(
+    (field) => field.type === "secret",
+  )?.name;
+
+  const activeDocsUrl = (() => {
+    for (const field of provider.settingsFields) {
+      if (field.type !== "radio") continue;
+      const currentValue = resolveFieldValue(
+        field,
+        watchedValues[field.name] ?? savedSettings[field.name],
+      );
+      const matched = field.options.find((opt) => opt.value === currentValue);
+      if (matched?.docsUrl) return matched.docsUrl;
+    }
+    return provider.docs_url;
+  })();
 
   useEffect(() => {
     if (!open) return;
     const initialValues: Record<string, string> = {};
-    provider.required_keys.forEach((key) => {
-      if (envVars[key]) initialValues[key] = envVars[key];
+    provider.settingsFields.forEach((field) => {
+      if (field.storage === "env") {
+        if (envVars[field.name]) {
+          initialValues[field.name] = envVars[field.name];
+        }
+      } else {
+        const resolved = resolveFieldValue(field, savedSettings[field.name]);
+        if (resolved !== undefined) {
+          initialValues[field.name] = resolved;
+        }
+      }
     });
     form.setFieldsValue(initialValues);
-  }, [envVars, provider.required_keys, form, open]);
+  }, [envVars, savedSettings, provider.settingsFields, form, open]);
+
+  const collectProviderEnvs = (
+    values: Record<string, string>,
+  ): Record<string, string> => {
+    const nextEnvs = { ...envVars };
+    envFields.forEach((field) => {
+      if (values[field.name]) nextEnvs[field.name] = values[field.name];
+    });
+    return nextEnvs;
+  };
+
+  const collectProviderSettings = (
+    values: Record<string, string>,
+  ): SearchProviderSettings | undefined => {
+    if (settingsFields.length === 0) return undefined;
+    const nextSettings: SearchProviderSettings = {};
+    settingsFields.forEach((field) => {
+      const resolved = resolveFieldValue(field, values[field.name]);
+      if (resolved !== undefined) {
+        nextSettings[field.name] = resolved;
+      }
+    });
+    return nextSettings;
+  };
 
   const handleSave = async () => {
     try {
       setSaving(true);
       const values = (await form.validateFields()) as Record<string, string>;
-      const allEnvs = { ...envVars };
-      provider.required_keys.forEach((key) => {
-        if (values[key]) allEnvs[key] = values[key];
-      });
-      await envsApi.batchSaveEnvs(allEnvs);
+      if (envFields.length > 0) {
+        const allEnvs = collectProviderEnvs(values);
+        await envsApi.batchSaveEnvs(allEnvs);
+      }
+      const nextSettings = collectProviderSettings(values);
+      if (nextSettings) {
+        await api.saveSearchSettings(provider.id, nextSettings);
+      }
       message.success(
         t("setupWizard.search.saveSuccess", { name: provider.name }),
       );
@@ -131,11 +303,9 @@ function ConfigureDrawer({
     try {
       setTesting(true);
       const values = (await form.validateFields()) as Record<string, string>;
-      const testEnvs = { ...envVars };
-      provider.required_keys.forEach((key) => {
-        if (values[key]) testEnvs[key] = values[key];
-      });
-      const result = await api.testSearch(provider.id, testEnvs);
+      const testEnvs = collectProviderEnvs(values);
+      const probeSettings = collectProviderSettings(values);
+      const result = await api.testSearch(provider.id, testEnvs, probeSettings);
       if (result.success) {
         message.success(
           t("setupWizard.search.testSuccess", { name: provider.name }),
@@ -171,8 +341,11 @@ function ConfigureDrawer({
       onOk: async () => {
         try {
           setRevoking(true);
-          for (const key of provider.required_keys) {
-            await envsApi.deleteEnv(key);
+          for (const field of envFields) {
+            await envsApi.deleteEnv(field.name);
+          }
+          if (settingsFields.length > 0) {
+            await api.deleteSearchSettings(provider.id);
           }
           message.success(
             t("setupWizard.search.revokeSuccess", { name: provider.name }),
@@ -197,7 +370,7 @@ function ConfigureDrawer({
       })}
       open={open}
       onClose={onClose}
-      width={440}
+      width={520}
       placement="right"
       destroyOnHidden
       footer={
@@ -222,51 +395,71 @@ function ConfigureDrawer({
     >
       <div className={styles.drawerHint}>{t(provider.descriptionKey)}</div>
       <Form form={form} layout="vertical" requiredMark={false}>
-        {provider.required_keys.map((key) => (
-          <Form.Item
-            key={key}
-            name={key}
-            label={key}
-            rules={[
-              {
-                required: true,
-                message: t("setupWizard.search.required", { key }),
-              },
-            ]}
-            extra={
-              key === "GOOGLE_CSE_ID" ? (
-                <span>
-                  {t("setupWizard.search.googleCseIdHint")}
-                  {provider.docs_url ? (
-                    <>
-                      {" · "}
-                      <a
-                        href={provider.docs_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {t("setupWizard.search.getApiKey")}
-                      </a>
-                    </>
-                  ) : null}
-                </span>
-              ) : provider.docs_url && key === provider.required_keys[0] ? (
-                <a
-                  href={provider.docs_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {t("setupWizard.search.getApiKey")}
-                </a>
-              ) : undefined
-            }
-          >
-            <Input.Password
-              placeholder={t("setupWizard.search.required", { key })}
-              autoComplete="off"
-            />
-          </Form.Item>
-        ))}
+        {provider.settingsFields.map((field) => {
+          if (field.type === "radio") {
+            return (
+              <Form.Item
+                key={field.name}
+                name={field.name}
+                label={t(field.labelKey)}
+                initialValue={field.defaultValue}
+                extra={field.hintKey ? t(field.hintKey) : undefined}
+              >
+                <Radio.Group>
+                  {field.options.map((option) => (
+                    <Radio key={option.value} value={option.value}>
+                      {t(option.labelKey)}
+                    </Radio>
+                  ))}
+                </Radio.Group>
+              </Form.Item>
+            );
+          }
+
+          const fieldLabel = field.labelKey ? t(field.labelKey) : field.name;
+          const docsLink = activeDocsUrl ? (
+            <a href={activeDocsUrl} target="_blank" rel="noopener noreferrer">
+              {t("setupWizard.search.getApiKey")}
+            </a>
+          ) : null;
+          const extra = field.hintKey ? (
+            <span>
+              {t(field.hintKey)}
+              {docsLink ? (
+                <>
+                  {" · "}
+                  {docsLink}
+                </>
+              ) : null}
+            </span>
+          ) : field.name === firstSecretFieldName ? (
+            docsLink ?? undefined
+          ) : undefined;
+
+          return (
+            <Form.Item
+              key={field.name}
+              name={field.name}
+              label={fieldLabel}
+              rules={[
+                {
+                  required: true,
+                  message: t("setupWizard.search.required", {
+                    key: fieldLabel,
+                  }),
+                },
+              ]}
+              extra={extra}
+            >
+              <Input.Password
+                placeholder={t("setupWizard.search.required", {
+                  key: fieldLabel,
+                })}
+                autoComplete="off"
+              />
+            </Form.Item>
+          );
+        })}
       </Form>
       {provider.configured ? (
         <Button
@@ -288,21 +481,51 @@ export default function SearchConfigPage() {
     useState<SearchProvider[]>(SEARCH_PROVIDERS);
   const [loading, setLoading] = useState(true);
   const [envVars, setEnvVars] = useState<Record<string, string>>({});
+  const [providerSettings, setProviderSettings] = useState<
+    Record<string, SearchProviderSettings>
+  >({});
   const [editing, setEditing] = useState<SearchProvider | null>(null);
 
   const fetchEnvVars = useCallback(async () => {
     try {
       setLoading(true);
-      const envs = await envsApi.listEnvs();
+      const providersWithSettings = SEARCH_PROVIDERS.filter(
+        (p) => settingsFieldsOf(p).length > 0,
+      );
+      const [envs, ...loadedSettings] = await Promise.all([
+        envsApi.listEnvs(),
+        ...providersWithSettings.map((p) =>
+          typeof api.getSearchSettings === "function"
+            ? api
+                .getSearchSettings(p.id)
+                .catch(() => ({}) as SearchProviderSettings)
+            : Promise.resolve({} as SearchProviderSettings),
+        ),
+      ]);
       const envMap: Record<string, string> = {};
       envs.forEach((env) => {
         envMap[env.key] = env.value;
       });
       setEnvVars(envMap);
+
+      const settingsMap: Record<string, SearchProviderSettings> = {};
+      providersWithSettings.forEach((p, idx) => {
+        const rawSettings = loadedSettings[idx] ?? {};
+        const normalized: SearchProviderSettings = {};
+        settingsFieldsOf(p).forEach((field) => {
+          const resolved = resolveFieldValue(field, rawSettings[field.name]);
+          if (resolved !== undefined) {
+            normalized[field.name] = resolved;
+          }
+        });
+        settingsMap[p.id] = normalized;
+      });
+      setProviderSettings(settingsMap);
+
       setProviders(
         SEARCH_PROVIDERS.map((p) => ({
           ...p,
-          configured: p.required_keys.every((key) => !!envMap[key]),
+          configured: envFieldsOf(p).every((field) => !!envMap[field.name]),
         })),
       );
     } catch (err) {
@@ -338,9 +561,7 @@ export default function SearchConfigPage() {
     <>
       <p className={styles.intro}>{t("advancedSettings.search.desc")}</p>
 
-      <div
-        className={`${styles.status} ${activeSource ? styles.statusOk : ""}`}
-      >
+      <div className={cx(styles.status, activeSource && styles.statusOk)}>
         <span className={styles.statusIcon} aria-hidden="true">
           {activeSource ? <CheckCircle size={18} /> : <Search size={18} />}
         </span>
@@ -376,13 +597,11 @@ export default function SearchConfigPage() {
           const isActive = activeSource?.id === provider.id;
           const needsSetup = !provider.configured;
           const logo = searchProviderLogo(provider.id);
-          const cardClass = [
+          const cardClass = cx(
             styles.card,
-            isActive ? styles.cardActive : "",
-            needsSetup ? styles.cardSetup : "",
-          ]
-            .filter(Boolean)
-            .join(" ");
+            isActive && styles.cardActive,
+            needsSetup && styles.cardSetup,
+          );
 
           return (
             <div
@@ -418,16 +637,16 @@ export default function SearchConfigPage() {
                 </div>
                 <div className={styles.badges}>
                   {isActive ? (
-                    <span className={`${styles.badge} ${styles.badgeActive}`}>
+                    <span className={cx(styles.badge, styles.badgeActive)}>
                       <Check size={11} />
                       {t("setupWizard.search.configured")}
                     </span>
                   ) : provider.configured ? (
-                    <span className={`${styles.badge} ${styles.badgeOk}`}>
+                    <span className={cx(styles.badge, styles.badgeOk)}>
                       {t("setupWizard.search.configured")}
                     </span>
                   ) : (
-                    <span className={`${styles.badge} ${styles.badgeSetup}`}>
+                    <span className={cx(styles.badge, styles.badgeSetup)}>
                       {t("setupWizard.search.unconfigured")}
                     </span>
                   )}
@@ -467,6 +686,7 @@ export default function SearchConfigPage() {
         <ConfigureDrawer
           provider={editing}
           envVars={envVars}
+          savedSettings={providerSettings[editing.id] ?? {}}
           open
           onClose={() => setEditing(null)}
           onSaved={() => void fetchEnvVars()}

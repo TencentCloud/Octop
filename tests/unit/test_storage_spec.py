@@ -8,6 +8,7 @@ import pytest
 
 from octop.infra.backend.adapter import row_to_backend_spec, storage_backend_kind_agent_resolvable
 from octop.infra.backend.resolver import (
+    backend_spec_can_execute_script,
     backend_spec_supports_execution,
     collect_named_storage_backend_refs,
     find_agents_using_storage_backend,
@@ -79,6 +80,20 @@ def test_backend_spec_supports_execution() -> None:
             "type": "composite",
             "default": {"type": "filesystem", "virtual_mode": True},
             "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert not backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "filesystem", "virtual_mode": True},
+            "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "docker", "image": "python:3.12-slim"},
+            "routes": {"/archive": {"type": "s3"}},
         }
     )
 
@@ -159,6 +174,26 @@ def test_resolve_inline_postgres_drops_connection_string() -> None:
     assert resolved["password"] == "p"
     assert resolved["database"] == "db"
     assert "connection_string" not in resolved
+
+
+def test_row_to_backend_spec_tos_requires_endpoint() -> None:
+    row = BackendRow(
+        id=1,
+        name="tos",
+        kind="tos",
+        endpoint=None,
+        access_key="AK",
+        secret_key="SK",
+        bucket="b",
+        region="cn-beijing",
+        config_json=None,
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    assert row_to_backend_spec(row) is None
+    assert storage_backend_kind_agent_resolvable("tos")
 
 
 def test_row_to_backend_spec_opensandbox() -> None:
@@ -251,6 +286,84 @@ def test_enrich_docker_backend_spec_defaults() -> None:
     )
     assert docker_spec_previewable(fixed) is True
     assert "agent_id" not in fixed or fixed.get("agent_id") == "ZE6GR2"
+
+
+def test_omit_docker_volumes_drops_host_mounts() -> None:
+    from octop.infra.backend.docker_spec import (
+        enrich_docker_backend_spec,
+        omit_docker_volumes,
+    )
+
+    mounted = {
+        "type": "docker",
+        "image": "python:3.12-slim",
+        "volumes": {"/var/lib/octop": {"bind": "/host", "mode": "rw"}},
+    }
+    stripped = omit_docker_volumes(mounted)
+    assert "volumes" not in stripped
+    assert stripped["image"] == "python:3.12-slim"
+    assert "volumes" in mounted
+
+    composite = omit_docker_volumes(
+        {
+            "type": "composite",
+            "default": {"type": "local_shell", "root_dir": "workspace-root"},
+            "routes": {
+                "/box": {
+                    "type": "docker",
+                    "image": "python:3.12-slim",
+                    "volumes": ["/etc:/host:ro"],
+                }
+            },
+        }
+    )
+    assert "volumes" not in composite["routes"]["/box"]
+    assert composite["default"]["root_dir"] == "workspace-root"
+
+    enriched = enrich_docker_backend_spec(mounted, agent_id="ZE6GR2")
+    assert "volumes" not in enriched
+    assert enriched["agent_id"] == "ZE6GR2"
+
+
+def test_omit_docker_volumes_drops_mounts_in_container() -> None:
+    from octop.infra.backend.docker_spec import (
+        enrich_docker_backend_spec,
+        omit_docker_volumes,
+    )
+
+    mounted = {
+        "type": "docker",
+        "image": "python:3.12-slim",
+        "volumes": {"/": {"bind": "/host", "mode": "rw"}},
+    }
+    stripped = omit_docker_volumes(mounted)
+    assert "volumes" not in stripped
+    assert "volumes" in mounted
+    enriched = enrich_docker_backend_spec(mounted, agent_id="ZE6GR2")
+    assert "volumes" not in enriched
+    assert enriched["agent_id"] == "ZE6GR2"
+
+
+def test_row_to_backend_spec_docker_keeps_volumes() -> None:
+    row = BackendRow(
+        id=1,
+        name="sandbox",
+        kind="docker",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="python:3.12-slim",
+        region=None,
+        config_json='{"memory": "512m", "volumes": {"/": {"bind": "/host", "mode": "rw"}}}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec is not None
+    assert spec["memory"] == "512m"
+    assert spec["volumes"] == {"/": {"bind": "/host", "mode": "rw"}}
 
 
 def test_inject_docker_global_environment_sets_file() -> None:

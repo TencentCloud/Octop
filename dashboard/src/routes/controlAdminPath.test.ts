@@ -16,6 +16,7 @@ describe("pathPermissionKeys", () => {
       ...PERM.terminal,
     ]);
     expect(pathPermissionKeys("/workbench/browser")).toEqual([...PERM.browser]);
+    expect(pathPermissionKeys("/workbench/cloud")).toEqual([...PERM.cloud]);
     expect(pathPermissionKeys("/terminal")).toEqual([...PERM.terminal]);
     expect(pathPermissionKeys("/remote-browser")).toEqual([...PERM.browser]);
   });
@@ -45,7 +46,8 @@ describe("pathPermissionKeys", () => {
     expect(NAV_PERMISSIONS["admin-advanced"]).toEqual(PERM.advancedPage);
     expect(ADVANCED_TAB_PERMISSIONS.captcha).toBe("captcha");
     expect("bridge" in ADVANCED_TAB_PERMISSIONS).toBe(false);
-    expect(pathPermissionKeys("/bridge")).toBeNull();
+    expect(pathPermissionKeys("/bridge")).toEqual([...PERM.bridge]);
+    expect(NAV_PERMISSIONS.bridge).toEqual(PERM.bridge);
     expect([...PERM.advancedPage]).toContain("captcha");
   });
 
@@ -61,8 +63,12 @@ describe("pathPermissionKeys", () => {
 
   it("does not gate common pages", () => {
     expect(pathPermissionKeys("/chat")).toBeNull();
-    expect(pathPermissionKeys("/bridge")).toBeNull();
     expect(pathPermissionKeys("/personalization/acp")).toBeNull();
+  });
+
+  it("gates cloud collab behind the bridge permission", () => {
+    expect(pathPermissionKeys("/bridge")).toEqual(["bridge"]);
+    expect(pathPermissionKeys("/bridge/settings")).toEqual(["bridge"]);
   });
 
   it("gates ungrouped pages except chat", () => {
@@ -81,7 +87,9 @@ describe("pathPermissionKeys", () => {
       ...PERM.skillPackages,
     ]);
     expect(pathPermissionKeys("/personalization/skills")).toEqual([
-      ...PERM.skills,
+      "skills",
+      "skill_builtin",
+      "skill_market",
     ]);
     expect(pathPermissionKeys("/personalization/channels")).toEqual([
       ...PERM.channels,
@@ -94,6 +102,7 @@ describe("pathPermissionKeys", () => {
     ]);
     expect(pathPermissionKeys("/personalization/memory")).toEqual([
       ...PERM.memory,
+      ...PERM.memoryDefaults,
     ]);
     expect(pathPermissionKeys("/memory")).toEqual([...PERM.memory]);
     expect(NAV_PERMISSIONS.personalization).toEqual(PERM.personalization);
@@ -101,6 +110,32 @@ describe("pathPermissionKeys", () => {
       ...PERM.knowledgeBasesPage,
     ]);
     expect([...PERM.advancedPage]).not.toContain("knowledge_settings");
+  });
+
+  it("keeps terminal access under Memory permissions and Personalization", () => {
+    for (const path of ["/personalization/memory/mcp", "/tokens"]) {
+      expect(pathPermissionKeys(path)).toEqual([...PERM.memory]);
+      expect(resolveSelectedKey(path)).toBe("personalization");
+    }
+  });
+
+  it("isolates global defaults from expert and account memory", () => {
+    const defaultsOnly = { role: "user", permissions: ["memory_defaults"] };
+    const memoryOnly = { role: "user", permissions: ["memory"] };
+    const globalPath = "/personalization/memory/settings/global";
+    expect(canAccessPath(defaultsOnly, globalPath)).toBe(true);
+    expect(canAccessPath(memoryOnly, globalPath)).toBe(false);
+    for (const path of [
+      "/personalization/memory/care",
+      "/personalization/memory/proactive",
+      "/personalization/memory/episodes",
+      "/personalization/memory/settings",
+      "/personalization/memory/mcp",
+      "/tokens",
+    ]) {
+      expect(canAccessPath(defaultsOnly, path)).toBe(false);
+      expect(canAccessPath(memoryOnly, path)).toBe(true);
+    }
   });
 
   it("canAccessPath respects holder permissions", () => {

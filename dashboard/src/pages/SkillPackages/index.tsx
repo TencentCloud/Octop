@@ -20,6 +20,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Tabs,
 } from "antd";
 import type { MenuProps } from "antd";
 import { message } from "@/utils/antdMessage";
@@ -40,6 +41,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 
 import { authApi, type OctopUser } from "../../api/modules/auth";
 import { skillPackagesApi } from "../../api/modules/skillPackages";
@@ -48,10 +50,17 @@ import type {
   SkillPackageDetail,
   SkillPackageSkillDetail,
 } from "../../api/types/skillPackage";
+import {
+  isUploadedAvatarUrl,
+  ResourceAvatarPicker,
+  avatarPickerStyles,
+  SKILL_PACKAGE_AVATAR_PRESETS,
+} from "../../components/AvatarPicker";
 import { CardSkeleton } from "../../components/Skeleton";
 import { CopyableResourceId } from "../../components/CopyableResourceId";
-import { EmptyState, OctopEmptyMascot } from "../../components/EmptyState";
+import { OctopEmptyMascot } from "../../components/EmptyState";
 import StreamSetupGuide from "../../components/StreamSetupGuide/StreamSetupGuide";
+import { TextAssistBar } from "../../components/TextAssistBar";
 import { useCardTableView } from "../../hooks/useCardTableView";
 import { useHorizontalResize } from "../../hooks/useHorizontalResize";
 import { useIsMobile } from "../../hooks/useIsMobile";
@@ -73,19 +82,23 @@ import {
 import SkillHubTab from "../Agent/Skills/components/SkillHubTab";
 import skillStyles from "../Agent/Skills/index.module.less";
 import type { ParsedZipSkill } from "../Agent/Skills/components/parseSkillZip";
-import {
-  EXPERT_ICON_NAMES,
-  iconForName,
-} from "../Experts/components/iconForName";
 import { showConfirmModal } from "../../utils/confirmModal";
 import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
 import { createDetailRequestGate } from "../../utils/detailRequestGate";
 import { PackageIcon } from "./PackageIcon";
-import { ResourceVisibilityFields } from "../../components/ResourceVisibilityFields";
+import {
+  ResourceVisibilityFields,
+  ResourceVisibilityGate,
+} from "../../components/ResourceVisibilityFields";
+import {
+  SharedAvatarMark,
+  SharedResourceBadge,
+} from "../../components/SharedResourceBadge";
 import type { ResourceVisibilityMode } from "../../api/modules/userGroups";
 import { PackageSkillCard } from "./PackageSkillCard";
 import PackageSkillsTable from "./PackageSkillsTable";
-import { SkillsetFromHubDrawer } from "./SkillsetFromHubDrawer";
+import { SkillPackageMarketPanel } from "./SkillPackageMarketPanel";
+import TabLabel from "../../components/TabLabel";
 import styles from "./index.module.less";
 
 type PackageFormValues = {
@@ -98,15 +111,6 @@ type PackageFormValues = {
   allow_download?: boolean;
   can_download?: boolean;
 };
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 const EMPTY_SKILL = "---\nname: \ndescription: \n---\n\n";
 const SKILL_URL_PREFIXES = [
@@ -128,6 +132,13 @@ function canMutatePackage(
   );
 }
 
+function isPackageOwner(
+  item: Pick<SkillPackage, "created_by">,
+  user: OctopUser | null,
+): boolean {
+  return Boolean(user && item.created_by === String(user.id));
+}
+
 function formatPackageCreator(
   item: Pick<
     SkillPackage,
@@ -137,45 +148,6 @@ function formatPackageCreator(
   const displayName = item.creator_display_name?.trim() || "";
   const username = item.creator_username?.trim() || "";
   return displayName || username || item.created_by;
-}
-
-function PackageIconPicker({
-  value,
-  onChange,
-}: {
-  value?: string;
-  onChange?: (value?: string) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  // Skip icons without localized labels — otherwise the grid shows raw
-  // English kebab-case names (e.g. cloud-cog) that add clutter.
-  const iconNames = EXPERT_ICON_NAMES.filter((name) =>
-    i18n.exists(`experts.iconLabels.${name}`),
-  );
-  return (
-    <div className={styles.iconPicker}>
-      {iconNames.map((name) => {
-        const selected = value === name;
-        const label = t(`experts.iconLabels.${name}`);
-        return (
-          <button
-            key={name}
-            type="button"
-            className={`${styles.iconPickerItem}${
-              selected ? ` ${styles.iconPickerItemActive}` : ""
-            }`}
-            onClick={() => onChange?.(selected ? undefined : name)}
-            title={label}
-          >
-            <span className={styles.iconPickerGlyph}>
-              {iconForName(name, 18)}
-            </span>
-            <span className={styles.iconPickerLabel}>{label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 export default function SkillPackagesPage() {
@@ -197,7 +169,7 @@ export default function SkillPackagesPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [hubOpen, setHubOpen] = useState(false);
-  const [skillsetHubOpen, setSkillsetHubOpen] = useState(false);
+  const [pageTab, setPageTab] = useState<"my" | "market">("my");
   const [importing, setImporting] = useState(false);
   const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
   const [editingSkill, setEditingSkill] =
@@ -206,6 +178,8 @@ export default function SkillPackagesPage() {
   const [skillForm] = Form.useForm<SkillFormValues>();
   const iconName = Form.useWatch("icon_name", packageForm);
   const iconUrl = Form.useWatch("icon_url", packageForm);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const detailRequestGate = useRef(createDetailRequestGate());
   const initialLoadDone = useRef(false);
 
@@ -343,10 +317,11 @@ export default function SkillPackagesPage() {
 
   const openCreatePackage = () => {
     setEditingPackageId(null);
+    setPendingAvatarFile(null);
     packageForm.setFieldsValue({
       name: "",
       description: "",
-      icon_name: undefined,
+      icon_name: "package",
       icon_url: "",
       copy_policy: "snapshot",
       allow_download: true,
@@ -358,6 +333,7 @@ export default function SkillPackagesPage() {
 
   const openEditPackage = (item: SkillPackage) => {
     setEditingPackageId(item.id);
+    setPendingAvatarFile(null);
     packageForm.setFieldsValue({
       name: item.name,
       description: item.description,
@@ -387,16 +363,33 @@ export default function SkillPackagesPage() {
     }
     const payload = {
       ...values,
-      icon_url: values.icon_url?.trim() || undefined,
+      // Blob previews are local-only; upload runs after create/update.
+      icon_url: pendingAvatarFile
+        ? ""
+        : values.icon_url?.startsWith("blob:")
+        ? ""
+        : values.icon_url?.trim() || "",
       shared: packageVisibility !== "owner",
       visibility: packageVisibility,
       group_ids: packageVisibility === "groups" ? packageGroupIds : [],
     };
     try {
-      const next = editingPackageId
+      let next = editingPackageId
         ? await skillPackagesApi.update(editingPackageId, payload)
         : await skillPackagesApi.create(payload);
+      if (pendingAvatarFile) {
+        try {
+          const uploaded = await skillPackagesApi.uploadAvatar(
+            next.id,
+            pendingAvatarFile,
+          );
+          next = { ...next, icon_url: uploaded.icon_url };
+        } catch {
+          message.warning(t("skillPackages.avatarUploadLater"));
+        }
+      }
       setPackageDrawerOpen(false);
+      setPendingAvatarFile(null);
       await loadPackages({ silent: true });
       setSelected(next);
       setSelectedId(next.id);
@@ -597,12 +590,46 @@ export default function SkillPackagesPage() {
     detailLoading && !selected ? (
       <CardSkeleton count={6} />
     ) : skills.length === 0 ? (
-      <EmptyState
-        variant="mascot"
-        title={t("skillPackages.emptySkills")}
-        description={t("skillPackages.subtitle")}
-        actionLabel={canMutate ? t("skillPackages.createSkill") : undefined}
-        onAction={canMutate ? openCreateSkill : undefined}
+      <StreamSetupGuide
+        className={styles.emptyGuide}
+        wide
+        plain
+        icon={<OctopEmptyMascot />}
+        title={t("skillPackages.emptySkillsTitle")}
+        description={t("skillPackages.emptySkillsDesc")}
+        steps={[
+          {
+            label: t("skillPackages.emptySkillsStepAdd"),
+            detail: t("skillPackages.emptySkillsStepAddDetail"),
+          },
+          {
+            label: t("skillPackages.emptySkillsStepMarket"),
+            detail: t("skillPackages.emptySkillsStepMarketDetail"),
+          },
+          {
+            label: t("skillPackages.emptySkillsStepMount"),
+            detail: t("skillPackages.emptySkillsStepMountDetail"),
+          },
+        ]}
+        primaryAction={
+          canMutate
+            ? {
+                label: t("skillPackages.createSkill"),
+                onClick: openCreateSkill,
+                icon: <Plus size={14} />,
+              }
+            : undefined
+        }
+        secondaryAction={
+          canMutate
+            ? {
+                label: t("skills.tencentSkillHub"),
+                onClick: () => setHubOpen(true),
+                icon: <Store size={14} />,
+                type: "default",
+              }
+            : undefined
+        }
       />
     ) : showCardView ? (
       <div className={skillStyles.skillsGrid}>
@@ -634,391 +661,454 @@ export default function SkillPackagesPage() {
   const showListPanel = showListPane && (isMobile || !listPanelCollapsed);
   const showEmptyGuide = !loading && packages.length === 0;
 
-  return (
-    <PageShell
-      title={t("skillPackages.title")}
-      subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
-      fill
-    >
-      {loading && packages.length === 0 ? (
-        <div className={styles.emptyLayout}>
-          <div className={styles.centered}>
-            <Spin />
-          </div>
+  const myPackagesContent =
+    loading && packages.length === 0 ? (
+      <div className={styles.emptyLayout}>
+        <div className={styles.centered}>
+          <Spin />
         </div>
-      ) : showEmptyGuide ? (
-        <div className={styles.emptyLayout}>
-          <StreamSetupGuide
-            className={styles.emptyGuide}
-            wide
-            plain
-            icon={<OctopEmptyMascot />}
-            title={t("skillPackages.emptyGuideTitle")}
-            description={t("skillPackages.emptyGuideDesc")}
-            steps={[
-              {
-                label: t("skillPackages.emptyGuideStepWhat"),
-                detail: t("skillPackages.emptyGuideStepWhatDetail"),
-              },
-              {
-                label: t("skillPackages.emptyGuideStepHow"),
-                detail: t("skillPackages.emptyGuideStepHowDetail"),
-              },
-              {
-                label: t("skillPackages.emptyGuideStepShare"),
-                detail: t("skillPackages.emptyGuideStepShareDetail"),
-              },
-            ]}
-            primaryAction={{
-              label: t("skillPackages.createPackage"),
-              onClick: openCreatePackage,
-              icon: <Plus size={14} />,
-            }}
-            secondaryAction={{
-              label: t("skillPackages.fromSkillHub"),
-              onClick: () => setSkillsetHubOpen(true),
-              icon: <Store size={14} />,
-              type: "default",
-            }}
-          />
-        </div>
-      ) : (
-        <div
-          className={`${styles.layout}${
-            isResizing ? ` ${styles.layoutResizing}` : ""
-          }${isMobile ? ` ${styles.layoutMobile}` : ""}`}
-          style={
+      </div>
+    ) : showEmptyGuide ? (
+      <div className={styles.emptyLayout}>
+        <StreamSetupGuide
+          className={styles.emptyGuide}
+          wide
+          plain
+          icon={<OctopEmptyMascot />}
+          title={t("skillPackages.emptyGuideTitle")}
+          description={t("skillPackages.emptyGuideDesc")}
+          steps={[
             {
-              "--skill-packages-sidebar-width": `${sidebarWidth}px`,
-            } as CSSProperties
-          }
-        >
-          {showListPanel ? (
-            <aside className={styles.packageList}>
-              <div className={styles.listPanelHeader}>
-                <span className={styles.listPanelTitle}>
-                  {t("skillPackages.title")}
-                </span>
+              label: t("skillPackages.emptyGuideStepWhat"),
+              detail: t("skillPackages.emptyGuideStepWhatDetail"),
+            },
+            {
+              label: t("skillPackages.emptyGuideStepHow"),
+              detail: t("skillPackages.emptyGuideStepHowDetail"),
+            },
+            {
+              label: t("skillPackages.emptyGuideStepShare"),
+              detail: t("skillPackages.emptyGuideStepShareDetail"),
+            },
+          ]}
+          primaryAction={{
+            label: t("skillPackages.createPackage"),
+            onClick: openCreatePackage,
+            icon: <Plus size={14} />,
+          }}
+          secondaryAction={{
+            label: t("skillPackages.marketTab"),
+            onClick: () => setPageTab("market"),
+            type: "default",
+          }}
+        />
+      </div>
+    ) : (
+      <div
+        className={cx(
+          styles.layout,
+          isResizing && styles.layoutResizing,
+          isMobile && styles.layoutMobile,
+        )}
+        style={
+          {
+            "--skill-packages-sidebar-width": `${sidebarWidth}px`,
+          } as CSSProperties
+        }
+      >
+        {showListPanel ? (
+          <aside className={styles.packageList}>
+            <div className={styles.listPanelHeader}>
+              <span className={styles.listPanelTitle}>
+                {t("skillPackages.title")}
+              </span>
+            </div>
+            <div className={styles.packageListActions}>
+              <Button
+                type="primary"
+                icon={<Plus size={15} />}
+                onClick={openCreatePackage}
+              >
+                {t("skillPackages.createPackage")}
+              </Button>
+            </div>
+            {loading && packages.length === 0 ? (
+              <div className={styles.centered}>
+                <Spin />
               </div>
-              <div className={styles.packageListActions}>
-                <Button
-                  type="primary"
-                  icon={<Plus size={15} />}
-                  onClick={openCreatePackage}
-                >
-                  {t("skillPackages.createPackage")}
-                </Button>
-                <Tooltip title={t("skillPackages.fromSkillHub")}>
-                  <Button
-                    icon={<Store size={15} />}
-                    aria-label={t("skillPackages.fromSkillHub")}
-                    onClick={() => setSkillsetHubOpen(true)}
-                  />
-                </Tooltip>
-              </div>
-              {loading && packages.length === 0 ? (
-                <div className={styles.centered}>
-                  <Spin />
-                </div>
-              ) : (
-                <List
-                  className={styles.list}
-                  split={false}
-                  dataSource={packages}
-                  locale={{
-                    emptyText: (
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={t("skillPackages.empty")}
-                      />
-                    ),
-                  }}
-                  renderItem={(item) => (
-                    <List.Item
-                      className={styles.listRow}
-                      onClick={() => selectPackage(item)}
+            ) : (
+              <List
+                className={styles.list}
+                split={false}
+                dataSource={packages}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={t("skillPackages.empty")}
+                    />
+                  ),
+                }}
+                renderItem={(item) => (
+                  <List.Item
+                    className={styles.listRow}
+                    onClick={() => selectPackage(item)}
+                  >
+                    <div
+                      className={cx(
+                        styles.listItem,
+                        item.id === selectedId && styles.active,
+                      )}
                     >
-                      <div
-                        className={`${styles.listItem} ${
-                          item.id === selectedId ? styles.active : ""
-                        }`}
-                      >
-                        <div className={styles.listName}>
+                      <div className={styles.listName}>
+                        <SharedAvatarMark
+                          shared={item.shared}
+                          owned={isPackageOwner(item, user)}
+                          ownerName={formatPackageCreator(item)}
+                        >
                           <span className={styles.listIcon}>
                             <PackageIcon
                               iconUrl={item.icon_url}
                               iconName={item.icon_name}
-                              size={24}
-                              imageClassName={styles.listIconImage}
+                              size={item.icon_url ? 28 : 22}
+                              imageClassName={
+                                item.icon_url ? styles.listIconImage : undefined
+                              }
                             />
                           </span>
-                          <Tooltip title={item.name} placement="topLeft">
-                            <span className={styles.listNameText}>
-                              {item.name}
-                            </span>
-                          </Tooltip>
-                          {item.shared ? (
-                            <span className={styles.sharedBadge}>
-                              {t("skillPackages.sharedBadge")}
-                            </span>
-                          ) : null}
-                          <div
-                            className={styles.listId}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <CopyableResourceId
-                              inline
-                              valueOnly
-                              className={styles.listIdButton}
-                              label={t("skillPackages.packageId")}
-                              value={item.id}
-                              copyTitle={t("skillPackages.copyPackageId")}
-                            />
-                          </div>
-                          {canMutatePackage(item, user) ? (
-                            <Dropdown
-                              menu={{ items: packageMenuItems(item) }}
-                              trigger={["click"]}
-                              placement="bottomRight"
-                            >
-                              <button
-                                type="button"
-                                className={styles.listMoreBtn}
-                                aria-label={t("common.more")}
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                <MoreHorizontal size={15} />
-                              </button>
-                            </Dropdown>
-                          ) : null}
-                        </div>
-                        <Tooltip
-                          title={item.description || "—"}
-                          placement="topLeft"
-                        >
-                          <div className={styles.listDescription}>
-                            {item.description || "—"}
-                          </div>
+                        </SharedAvatarMark>
+                        <Tooltip title={item.name} placement="topLeft">
+                          <span className={styles.listNameText}>
+                            {item.name}
+                          </span>
                         </Tooltip>
-                        <div className={styles.listMeta}>
-                          <span
-                            className={styles.listCreator}
-                            title={t("skillPackages.createdBy", {
-                              name: formatPackageCreator(item),
-                            })}
-                          >
-                            {t("skillPackages.createdBy", {
-                              name: formatPackageCreator(item),
-                            })}
-                          </span>
-                          <Tag className={styles.listCountTag}>
-                            {t("skillPackages.skillCount", {
-                              count: item.skill_count,
-                            })}
-                          </Tag>
+                        <SharedResourceBadge
+                          shared={item.shared && isPackageOwner(item, user)}
+                          owned
+                          ownerName={formatPackageCreator(item)}
+                        />
+                        <div
+                          className={styles.listId}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <CopyableResourceId
+                            inline
+                            valueOnly
+                            className={styles.listIdButton}
+                            label={t("skillPackages.packageId")}
+                            value={item.id}
+                            copyTitle={t("skillPackages.copyPackageId")}
+                          />
                         </div>
+                        {canMutatePackage(item, user) ? (
+                          <Dropdown
+                            menu={{ items: packageMenuItems(item) }}
+                            trigger={["click"]}
+                            placement="bottomRight"
+                          >
+                            <button
+                              type="button"
+                              className={styles.listMoreBtn}
+                              aria-label={t("common.more")}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <MoreHorizontal size={15} />
+                            </button>
+                          </Dropdown>
+                        ) : null}
                       </div>
-                    </List.Item>
-                  )}
-                />
-              )}
-            </aside>
-          ) : null}
+                      <Tooltip
+                        title={item.description || "—"}
+                        placement="topLeft"
+                      >
+                        <div className={styles.listDescription}>
+                          {item.description || "—"}
+                        </div>
+                      </Tooltip>
+                      <div className={styles.listMeta}>
+                        <span
+                          className={styles.listCreator}
+                          title={t("skillPackages.createdBy", {
+                            name: formatPackageCreator(item),
+                          })}
+                        >
+                          {t("skillPackages.createdBy", {
+                            name: formatPackageCreator(item),
+                          })}
+                        </span>
+                        <Tag className={styles.listCountTag}>
+                          {t("skillPackages.skillCount", {
+                            count: item.skill_count,
+                          })}
+                        </Tag>
+                      </div>
+                    </div>
+                  </List.Item>
+                )}
+              />
+            )}
+          </aside>
+        ) : null}
 
-          {!isMobile ? (
-            <div
-              data-split-divider=""
-              className={`${styles.splitDivider}${
-                listPanelCollapsed ? ` ${styles.splitDividerCollapsed}` : ""
-              }`}
+        {!isMobile ? (
+          <div
+            data-split-divider=""
+            className={cx(
+              styles.splitDivider,
+              listPanelCollapsed && styles.splitDividerCollapsed,
+            )}
+          >
+            {!listPanelCollapsed ? (
+              <div
+                className={styles.resizeHandle}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t("skillPackages.resizeSidebar")}
+                onPointerDown={onResizeStart}
+              />
+            ) : null}
+            <Tooltip
+              title={
+                listPanelCollapsed
+                  ? t("skillPackages.expandListPanel")
+                  : t("skillPackages.collapseListPanel")
+              }
             >
-              {!listPanelCollapsed ? (
-                <div
-                  className={styles.resizeHandle}
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={t("skillPackages.resizeSidebar")}
-                  onPointerDown={onResizeStart}
-                />
-              ) : null}
-              <Tooltip
-                title={
+              <button
+                type="button"
+                className={styles.listPanelEdgeToggle}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleListPanel();
+                }}
+                onMouseDown={(event) => event.stopPropagation()}
+                aria-label={
                   listPanelCollapsed
                     ? t("skillPackages.expandListPanel")
                     : t("skillPackages.collapseListPanel")
                 }
               >
-                <button
-                  type="button"
-                  className={styles.listPanelEdgeToggle}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    toggleListPanel();
-                  }}
-                  onMouseDown={(event) => event.stopPropagation()}
-                  aria-label={
-                    listPanelCollapsed
-                      ? t("skillPackages.expandListPanel")
-                      : t("skillPackages.collapseListPanel")
-                  }
-                >
-                  {listPanelCollapsed ? (
-                    <ChevronRight size={14} strokeWidth={2} />
-                  ) : (
-                    <ChevronLeft size={14} strokeWidth={2} />
-                  )}
-                </button>
-              </Tooltip>
-            </div>
-          ) : null}
+                {listPanelCollapsed ? (
+                  <ChevronRight size={14} strokeWidth={2} />
+                ) : (
+                  <ChevronLeft size={14} strokeWidth={2} />
+                )}
+              </button>
+            </Tooltip>
+          </div>
+        ) : null}
 
-          {showDetailPane ? (
-            <section className={styles.detail}>
-              {detailLoading ? (
-                <div className={styles.detailLoadingOverlay}>
-                  <Spin />
-                </div>
-              ) : null}
-              {!selected && !detailLoading ? (
-                <div className={styles.emptyDetail}>
-                  <OctopEmptyMascot size={180} />
-                  <p className={styles.emptyDetailText}>
-                    {t("skillPackages.selectPackage")}
-                  </p>
-                </div>
-              ) : !selected ? null : (
-                <div className={styles.detailBody}>
-                  <div
-                    className={`${skillStyles.gridToolbar} ${styles.skillsToolbar}`}
-                  >
-                    <div className={styles.toolbarStart}>
-                      {isMobile ? (
-                        <button
-                          type="button"
-                          className={styles.mobileBackBtn}
-                          onClick={() => setMobilePane("list")}
-                          aria-label={t("skillPackages.backToList")}
-                        >
-                          <ChevronLeft size={18} />
-                        </button>
-                      ) : null}
-                      <span
-                        className={styles.packageNav}
-                        aria-label={t("skillPackages.packageNav")}
-                      >
-                        <Signpost
-                          size={14}
-                          className={styles.packageNavIcon}
-                          aria-hidden
-                        />
-                        <span
-                          className={styles.packageNavLabel}
-                          title={selected.name}
-                        >
-                          {selected.name}
-                        </span>
-                      </span>
-                      <span
-                        className={`${skillStyles.gridCount} ${styles.skillCount}`}
-                      >
-                        {t("skills.totalCount", { count: skills.length })}
-                      </span>
-                    </div>
-                    <div className={skillStyles.gridToolbarRight}>
-                      <Segmented
-                        size="small"
-                        value={viewMode}
-                        onChange={(value) =>
-                          setViewMode(value === "table" ? "table" : "card")
-                        }
-                        options={[
-                          {
-                            value: "card",
-                            label: (
-                              <span className={skillStyles.viewModeLabel}>
-                                <LayoutGrid size={14} />
-                                {t("experts.viewCard")}
-                              </span>
-                            ),
-                          },
-                          {
-                            value: "table",
-                            label: (
-                              <span className={skillStyles.viewModeLabel}>
-                                <ListIcon size={14} />
-                                {t("experts.viewTable")}
-                              </span>
-                            ),
-                          },
-                        ]}
-                      />
-                      <Tooltip title={t("common.refresh")}>
-                        <button
-                          type="button"
-                          className={skillStyles.toolbarIconBtn}
-                          onClick={() => void handleRefresh()}
-                          disabled={refreshing || detailLoading}
-                        >
-                          <RefreshCw
-                            size={14}
-                            className={
-                              refreshing ? skillStyles.spinning : undefined
-                            }
-                          />
-                        </button>
-                      </Tooltip>
+        {showDetailPane ? (
+          <section className={styles.detail}>
+            {detailLoading ? (
+              <div className={styles.detailLoadingOverlay}>
+                <Spin />
+              </div>
+            ) : null}
+            {!selected && !detailLoading ? (
+              <div className={styles.emptyDetail}>
+                <StreamSetupGuide
+                  className={styles.emptyGuide}
+                  wide
+                  plain
+                  icon={<OctopEmptyMascot />}
+                  title={t("skillPackages.selectPackageTitle")}
+                  description={t("skillPackages.selectPackageDesc")}
+                  steps={[
+                    {
+                      label: t("skillPackages.selectPackageStepPick"),
+                      detail: t("skillPackages.selectPackageStepPickDetail"),
+                    },
+                    {
+                      label: t("skillPackages.selectPackageStepAdd"),
+                      detail: t("skillPackages.selectPackageStepAddDetail"),
+                    },
+                    {
+                      label: t("skillPackages.emptySkillsStepMount"),
+                      detail: t("skillPackages.emptySkillsStepMountDetail"),
+                    },
+                  ]}
+                />
+              </div>
+            ) : !selected ? null : (
+              <div className={styles.detailBody}>
+                <div
+                  className={cx(skillStyles.gridToolbar, styles.skillsToolbar)}
+                >
+                  <div className={styles.toolbarStart}>
+                    {isMobile ? (
                       <button
                         type="button"
-                        className={skillStyles.toolbarBtn}
-                        disabled={
-                          !selected ||
-                          selected.skills.length === 0 ||
-                          selected.can_download === false
-                        }
-                        onClick={() => void exportPackage()}
+                        className={styles.mobileBackBtn}
+                        onClick={() => setMobilePane("list")}
+                        aria-label={t("skillPackages.backToList")}
                       >
-                        <FileDown size={14} />
-                        {t("skills.exportSkill")}
+                        <ChevronLeft size={18} />
                       </button>
-                      {canMutate ? (
-                        <>
-                          <button
-                            type="button"
-                            className={skillStyles.toolbarBtn}
-                            onClick={() => setHubOpen(true)}
-                          >
-                            <Store size={14} />
-                            {t("skills.tencentSkillHub")}
-                          </button>
-                          <button
-                            type="button"
-                            className={skillStyles.toolbarBtn}
-                            onClick={() => setImportModalOpen(true)}
-                          >
-                            <Download size={14} />
-                            {t("skills.importSkills")}
-                          </button>
-                          <button
-                            type="button"
-                            className={skillStyles.toolbarBtnPrimary}
-                            onClick={openCreateSkill}
-                          >
-                            <Plus size={14} />
-                            {t("skillPackages.createSkill")}
-                          </button>
-                        </>
-                      ) : null}
-                    </div>
+                    ) : null}
+                    <span
+                      className={styles.packageNav}
+                      aria-label={t("skillPackages.packageNav")}
+                    >
+                      <Signpost
+                        size={14}
+                        className={styles.packageNavIcon}
+                        aria-hidden
+                      />
+                      <span
+                        className={styles.packageNavLabel}
+                        title={selected.name}
+                      >
+                        {selected.name}
+                      </span>
+                    </span>
+                    <span
+                      className={cx(skillStyles.gridCount, styles.skillCount)}
+                    >
+                      {t("skills.totalCount", { count: skills.length })}
+                    </span>
                   </div>
-                  <div className={skillStyles.skillsListArea}>
-                    {skillsContent}
+                  <div className={skillStyles.gridToolbarRight}>
+                    <Segmented
+                      size="small"
+                      value={viewMode}
+                      onChange={(value) =>
+                        setViewMode(value === "table" ? "table" : "card")
+                      }
+                      options={[
+                        {
+                          value: "card",
+                          label: (
+                            <span className={skillStyles.viewModeLabel}>
+                              <LayoutGrid size={14} />
+                              {t("experts.viewCard")}
+                            </span>
+                          ),
+                        },
+                        {
+                          value: "table",
+                          label: (
+                            <span className={skillStyles.viewModeLabel}>
+                              <ListIcon size={14} />
+                              {t("experts.viewTable")}
+                            </span>
+                          ),
+                        },
+                      ]}
+                    />
+                    <Tooltip title={t("common.refresh")}>
+                      <button
+                        type="button"
+                        className={skillStyles.toolbarIconBtn}
+                        onClick={() => void handleRefresh()}
+                        disabled={refreshing || detailLoading}
+                      >
+                        <RefreshCw
+                          size={14}
+                          className={
+                            refreshing ? skillStyles.spinning : undefined
+                          }
+                        />
+                      </button>
+                    </Tooltip>
+                    <button
+                      type="button"
+                      className={skillStyles.toolbarBtn}
+                      disabled={
+                        !selected ||
+                        selected.skills.length === 0 ||
+                        selected.can_download === false
+                      }
+                      onClick={() => void exportPackage()}
+                    >
+                      <FileDown size={14} />
+                      {t("skills.exportSkill")}
+                    </button>
+                    {canMutate ? (
+                      <>
+                        <button
+                          type="button"
+                          className={skillStyles.toolbarBtn}
+                          onClick={() => setHubOpen(true)}
+                        >
+                          <Store size={14} />
+                          {t("skills.tencentSkillHub")}
+                        </button>
+                        <button
+                          type="button"
+                          className={skillStyles.toolbarBtn}
+                          onClick={() => setImportModalOpen(true)}
+                        >
+                          <Download size={14} />
+                          {t("skills.importSkills")}
+                        </button>
+                        <button
+                          type="button"
+                          className={skillStyles.toolbarBtnPrimary}
+                          onClick={openCreateSkill}
+                        >
+                          <Plus size={14} />
+                          {t("skillPackages.createSkill")}
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 </div>
-              )}
-            </section>
-          ) : null}
-        </div>
-      )}
+                <div
+                  className={cx(
+                    skillStyles.skillsListArea,
+                    skills.length === 0 && styles.skillsEmpty,
+                  )}
+                >
+                  {skillsContent}
+                </div>
+              </div>
+            )}
+          </section>
+        ) : null}
+      </div>
+    );
+
+  return (
+    <PageShell.FillTabs
+      title={t("skillPackages.title")}
+      subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
+    >
+      <Tabs
+        activeKey={pageTab}
+        onChange={(key) => setPageTab(key as "my" | "market")}
+        items={[
+          {
+            key: "my",
+            label: <TabLabel>{t("skillPackages.myTab")}</TabLabel>,
+            children: myPackagesContent,
+          },
+          {
+            key: "market",
+            label: <TabLabel>{t("skillPackages.marketTab")}</TabLabel>,
+            children: (
+              <SkillPackageMarketPanel
+                onCreated={async (pkg) => {
+                  await loadPackages({ silent: true });
+                  setSelected(pkg);
+                  setSelectedId(pkg.id);
+                  if (isMobile) setMobilePane("detail");
+                  setPageTab("my");
+                  message.success(t("skillPackages.created"));
+                  if (pkg.skipped_skills && pkg.skipped_skills.length > 0) {
+                    message.warning(
+                      t("skillPackages.importedWithSkipped", {
+                        count: pkg.skipped_skills.length,
+                        skills: pkg.skipped_skills.join(", "),
+                      }),
+                    );
+                  }
+                }}
+              />
+            ),
+          },
+        ]}
+      />
 
       <Drawer
         title={t(
@@ -1028,7 +1118,7 @@ export default function SkillPackagesPage() {
         )}
         open={packageDrawerOpen}
         onClose={() => setPackageDrawerOpen(false)}
-        width={isMobile ? "100%" : 480}
+        width={isMobile ? "100%" : 520}
         destroyOnHidden
         className={styles.packageDrawer}
         footer={
@@ -1060,6 +1150,112 @@ export default function SkillPackagesPage() {
             );
           }}
         >
+          <Form.Item name="icon_name" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name="icon_url" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item
+            label={t("skillPackages.iconName")}
+            className={avatarPickerStyles.formItem}
+          >
+            <ResourceAvatarPicker
+              imageUrl={
+                iconUrl?.trim() &&
+                (isUploadedAvatarUrl(iconUrl) ||
+                  Boolean(pendingAvatarFile) ||
+                  iconUrl.startsWith("blob:") ||
+                  /^https?:\/\//i.test(iconUrl))
+                  ? iconUrl
+                  : null
+              }
+              presetId={iconName || null}
+              presets={SKILL_PACKAGE_AVATAR_PRESETS}
+              disabled={avatarBusy}
+              onPick={(file) => {
+                if (editingPackageId) {
+                  void (async () => {
+                    setAvatarBusy(true);
+                    try {
+                      const result = await skillPackagesApi.uploadAvatar(
+                        editingPackageId,
+                        file,
+                      );
+                      packageForm.setFieldsValue({
+                        icon_url: result.icon_url,
+                      });
+                      setPendingAvatarFile(null);
+                    } catch (err) {
+                      message.error(
+                        apiErrorMessage(
+                          err,
+                          t("experts.avatarUploadFailed"),
+                          t,
+                        ),
+                      );
+                      throw err;
+                    } finally {
+                      setAvatarBusy(false);
+                    }
+                  })();
+                  return;
+                }
+                setPendingAvatarFile(file);
+                packageForm.setFieldsValue({
+                  icon_url: URL.createObjectURL(file),
+                });
+              }}
+              onSelectPreset={(presetId) => {
+                void (async () => {
+                  setPendingAvatarFile(null);
+                  const nextName = presetId ?? "package";
+                  if (editingPackageId && isUploadedAvatarUrl(iconUrl)) {
+                    setAvatarBusy(true);
+                    try {
+                      await skillPackagesApi.deleteAvatar(editingPackageId);
+                    } catch {
+                      // Preset still applied locally / on save.
+                    } finally {
+                      setAvatarBusy(false);
+                    }
+                  }
+                  packageForm.setFieldsValue({
+                    icon_name: nextName,
+                    icon_url: "",
+                  });
+                })();
+              }}
+              onRemove={
+                iconUrl || pendingAvatarFile
+                  ? () => {
+                      void (async () => {
+                        setPendingAvatarFile(null);
+                        if (editingPackageId && isUploadedAvatarUrl(iconUrl)) {
+                          setAvatarBusy(true);
+                          try {
+                            await skillPackagesApi.deleteAvatar(
+                              editingPackageId,
+                            );
+                          } catch (err) {
+                            message.error(
+                              apiErrorMessage(
+                                err,
+                                t("experts.avatarRemoveFailed"),
+                                t,
+                              ),
+                            );
+                          } finally {
+                            setAvatarBusy(false);
+                          }
+                        }
+                        packageForm.setFieldsValue({ icon_url: "" });
+                      })();
+                    }
+                  : undefined
+              }
+            />
+          </Form.Item>
           <Form.Item
             name="name"
             label={t("skillPackages.packageName")}
@@ -1079,48 +1275,23 @@ export default function SkillPackagesPage() {
           <Form.Item
             name="description"
             label={t("skillPackages.packageDescription")}
+            className={styles.textAssistField}
           >
             <Input.TextArea
               autoSize={{ minRows: 2, maxRows: 5 }}
               placeholder={t("skillPackages.packageDescriptionPlaceholder")}
             />
           </Form.Item>
-          <Form.Item name="icon_name" label={t("skillPackages.iconName")}>
-            <PackageIconPicker />
-          </Form.Item>
-          <Form.Item
-            name="icon_url"
-            label={t("skillPackages.iconUrl")}
-            rules={[
-              {
-                validator: async (_, value) => {
-                  const text = String(value ?? "").trim();
-                  if (!text) return;
-                  if (text.length > 2048) {
-                    throw new Error(t("skillPackages.iconUrlTooLong"));
-                  }
-                  if (!isHttpUrl(text)) {
-                    throw new Error(t("skillPackages.iconUrlInvalid"));
-                  }
-                },
-              },
-            ]}
-          >
-            <Input
-              type="url"
-              placeholder={t("skillPackages.iconUrlPlaceholder")}
-              suffix={
-                <span className={styles.iconPreview}>
-                  <PackageIcon
-                    iconUrl={iconUrl}
-                    iconName={iconName}
-                    size={18}
-                    className={styles.iconPreviewImage}
-                  />
-                </span>
-              }
-            />
-          </Form.Item>
+          <TextAssistBar
+            kind="skill_package.description"
+            getName={() => String(packageForm.getFieldValue("name") ?? "")}
+            getText={() =>
+              String(packageForm.getFieldValue("description") ?? "")
+            }
+            onApply={(text) =>
+              packageForm.setFieldsValue({ description: text })
+            }
+          />
           <Form.Item
             name="copy_policy"
             label={t("skillPackages.copyPolicy")}
@@ -1145,22 +1316,31 @@ export default function SkillPackagesPage() {
           >
             <Switch />
           </Form.Item>
-          <Form.Item
-            label={t("resourceVisibility.label")}
-            extra={t("skillPackages.visibilityHint")}
-          >
-            <ResourceVisibilityFields
-              allowOwner
-              visibility={packageVisibility}
-              groupIds={packageGroupIds}
-              onChange={(next) => {
-                setPackageVisibility(next.visibility);
-                setPackageGroupIds(
-                  next.visibility === "groups" ? next.groupIds : [],
-                );
-              }}
-            />
-          </Form.Item>
+          <ResourceVisibilityGate allowOwner visibility={packageVisibility}>
+            <div className={styles.formOptions}>
+              <div className={styles.formOptionRowVisibility}>
+                <div className={styles.formOptionCopy}>
+                  <span className={styles.switchLabel}>
+                    {t("resourceVisibility.label")}
+                  </span>
+                  <span className={styles.formOptionHint}>
+                    {t("skillPackages.visibilityHint")}
+                  </span>
+                </div>
+                <ResourceVisibilityFields
+                  allowOwner
+                  visibility={packageVisibility}
+                  groupIds={packageGroupIds}
+                  onChange={(next) => {
+                    setPackageVisibility(next.visibility);
+                    setPackageGroupIds(
+                      next.visibility === "groups" ? next.groupIds : [],
+                    );
+                  }}
+                />
+              </div>
+            </div>
+          </ResourceVisibilityGate>
         </Form>
       </Drawer>
 
@@ -1171,27 +1351,6 @@ export default function SkillPackagesPage() {
         onImportUrl={confirmImport}
         onImportZip={confirmImportZip}
         urlPrefixes={SKILL_URL_PREFIXES}
-      />
-
-      <SkillsetFromHubDrawer
-        open={skillsetHubOpen}
-        onClose={() => setSkillsetHubOpen(false)}
-        onCreated={async (pkg) => {
-          await loadPackages({ silent: true });
-          setSelected(pkg);
-          setSelectedId(pkg.id);
-          if (isMobile) setMobilePane("detail");
-          setSkillsetHubOpen(false);
-          message.success(t("skillPackages.created"));
-          if (pkg.skipped_skills && pkg.skipped_skills.length > 0) {
-            message.warning(
-              t("skillPackages.importedWithSkipped", {
-                count: pkg.skipped_skills.length,
-                skills: pkg.skipped_skills.join(", "),
-              }),
-            );
-          }
-        }}
       />
 
       <SkillDrawer
@@ -1231,6 +1390,6 @@ export default function SkillPackagesPage() {
           />
         ) : null}
       </Drawer>
-    </PageShell>
+    </PageShell.FillTabs>
   );
 }
