@@ -15,6 +15,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
+from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 from octop_harness.plugins.registry import PluginRegistry
@@ -282,6 +283,42 @@ def _attach_log_handler(target: logging.Logger, handler: TimedRotatingFileHandle
 
 
 @dataclass
+class _LogHandlerLease:
+    """Keep a server-owned file sink open until its last user releases it."""
+
+    handler: TimedRotatingFileHandler
+    users: int = 0
+
+
+_LOG_HANDLER_LEASES: dict[str, _LogHandlerLease] = {}
+_LOG_HANDLER_LOCK = RLock()
+_FILE_LOGGER_NAMES = ("", "uvicorn", "uvicorn.access", "uvicorn.error")
+
+
+def _acquire_log_handler(
+    log_path: Path, retention_days: int, *, max_bytes: int, compress_rotated: bool
+) -> _LogHandlerLease | None:
+    with _LOG_HANDLER_LOCK:
+        key = os.path.abspath(log_path)
+        lease = _LOG_HANDLER_LEASES.get(key)
+        if lease is None:
+            lease = _LogHandlerLease(
+                _build_log_handler(
+                    log_path, retention_days, max_bytes=max_bytes, compress_rotated=compress_rotated
+                )
+            )
+        targets = [logging.getLogger(name) for name in _FILE_LOGGER_NAMES]
+        for target in targets:
+            _attach_log_handler(target, lease.handler)
+        if not lease.users and not any(lease.handler in target.handlers for target in targets):
+            lease.handler.close()
+            return None
+        lease.users += 1
+        _LOG_HANDLER_LEASES[key] = lease
+        return lease
+
+
+@dataclass
 class AppRuntime:
     """Live singletons — constructed after boot."""
 
@@ -331,6 +368,7 @@ class OctopServer:
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
         self._started_extensions: tuple[str, ...] = ()
+        self._log_handler_lease: _LogHandlerLease | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
@@ -400,6 +438,21 @@ class OctopServer:
     async def start(self, *, serve_background: bool = True) -> None:
         if self._started:
             return
+        try:
+            await self._start(serve_background=serve_background)
+        except BaseException:
+            # Task cancellation can happen after logging and runtime setup.
+            try:
+                if self.services is not None or self.app_runtime is not None:
+                    await self._teardown_runtime()
+            except Exception:
+                logger.exception("cleanup after a failed server start failed")
+            finally:
+                self._started = False
+                self._close_logging()
+            raise
+
+    async def _start(self, *, serve_background: bool) -> None:
         self._serve_background = serve_background
         self.paths.ensure_root()
         # fnOS/容器内非 root 用户场景：把用户级 npm 全局 bin 目录（~/.npm-global）
@@ -811,12 +864,16 @@ class OctopServer:
 
     async def stop(self) -> None:
         if not self._started:
+            self._close_logging()
             return
         try:
             await self._teardown_runtime()
         finally:
             self._started = False
-            logger.info("octop server stopped")
+            try:
+                logger.info("octop server stopped")
+            finally:
+                self._close_logging()
 
     async def _teardown_runtime(self) -> None:
         """Stop extensions and the runtime, close the DB, and clear both handles."""
@@ -862,21 +919,16 @@ class OctopServer:
         max_bytes = _parse_log_max_bytes()
         compress_rotated = _parse_log_compress()
         _migrate_legacy_rotated_logs(log_dir)
-        handler = _build_log_handler(
-            log_path,
-            retention_days,
-            max_bytes=max_bytes,
-            compress_rotated=compress_rotated,
-        )
         _purge_stale_logs(log_dir, retention_days)
         # Catch up: gzip older plains, leave the newest rotated file plain (delaycompress).
         delaycompress_rotated_logs(log_dir, enabled=compress_rotated)
 
         root = logging.getLogger()
-        _attach_log_handler(root, handler)
-        # Persist framework (uvicorn) request/error logs into the same file too.
-        for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
-            _attach_log_handler(logging.getLogger(name), handler)
+        with _LOG_HANDLER_LOCK:
+            if self._log_handler_lease is None:
+                self._log_handler_lease = _acquire_log_handler(
+                    log_path, retention_days, max_bytes=max_bytes, compress_rotated=compress_rotated
+                )
 
         level = os.environ.get("OCTOP_LOG_LEVEL", "info").upper()
         root.setLevel(getattr(logging, level, logging.INFO))
@@ -885,6 +937,19 @@ class OctopServer:
             # secrets (OAuth access_token, corpsecret) into the log file.
             logging.getLogger("httpx").setLevel(logging.WARNING)
             logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+    def _close_logging(self) -> None:
+        with _LOG_HANDLER_LOCK:
+            lease, self._log_handler_lease = self._log_handler_lease, None
+            if lease is None:
+                return
+            lease.users -= 1
+            if lease.users:
+                return
+            _LOG_HANDLER_LEASES.pop(lease.handler.baseFilename)
+            for name in _FILE_LOGGER_NAMES:
+                logging.getLogger(name).removeHandler(lease.handler)
+            lease.handler.close()
 
     def _ensure_jwt_secret(self) -> None:
         assert self.services is not None

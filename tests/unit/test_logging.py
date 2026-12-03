@@ -6,13 +6,17 @@ the log path lives under ``~/.octop/logs`` and stale rotated files are purged.
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import logging
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
+from threading import Event
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -33,7 +37,7 @@ from octop.infra.server import (
 
 
 @pytest.fixture(autouse=True)
-def _isolate_root_logger() -> None:
+def _isolate_root_logger(monkeypatch) -> None:
     """Restore the global root/uvicorn loggers so tests never leak handlers/levels."""
     root = logging.getLogger()
     saved_root_handlers = list(root.handlers)
@@ -42,7 +46,17 @@ def _isolate_root_logger() -> None:
         name: list(logging.getLogger(name).handlers)
         for name in ("uvicorn", "uvicorn.access", "uvicorn.error")
     }
+    servers = []
+    setup_logging = OctopServer._setup_logging
+
+    def track_setup(server):
+        servers.append(server)
+        setup_logging(server)
+
+    monkeypatch.setattr(OctopServer, "_setup_logging", track_setup)
     yield
+    for server in servers:
+        server._close_logging()
     root.handlers = saved_root_handlers
     root.setLevel(saved_root_level)
     for name, handlers in saved_child.items():
@@ -397,3 +411,314 @@ def test_purge_stale_logs_still_removes_legacy_names(tmp_path: Path):
     assert not old.exists()
     assert not old_gz.exists()
     assert new.exists()
+
+
+def _server_log_handler(server: OctopServer) -> TimedRotatingFileHandler:
+    return next(
+        handler
+        for handler in logging.getLogger().handlers
+        if isinstance(handler, TimedRotatingFileHandler)
+        and handler.baseFilename == str(server.paths.log)
+    )
+
+
+def _server_loggers() -> list[logging.Logger]:
+    return [logging.getLogger(name) for name in ("", "uvicorn", "uvicorn.access", "uvicorn.error")]
+
+
+async def test_stop_closes_logging_after_shutdown_records(tmp_path: Path, monkeypatch):
+    server = OctopServer(home=tmp_path / ".octop")
+    server._setup_logging()
+    handler = _server_log_handler(server)
+    stream = handler.stream
+
+    async def shutdown():
+        logging.getLogger(__name__).info("runtime shutdown record")
+
+    monkeypatch.setattr(server, "_teardown_runtime", shutdown)
+    server._started = True
+    await server.stop()
+
+    assert stream is not None and stream.closed
+    assert all(handler not in target.handlers for target in _server_loggers())
+    content = server.paths.log.read_text(encoding="utf-8")
+    assert "runtime shutdown record" in content
+    assert "octop server stopped" in content
+    logging.getLogger(__name__).info("after shutdown")
+    assert server.paths.log.read_text(encoding="utf-8") == content
+
+
+async def test_shared_logging_survives_until_last_server_stops(tmp_path: Path):
+    first = OctopServer(home=tmp_path / ".octop")
+    second = OctopServer(home=first.paths.root)
+    first._setup_logging()
+    first._setup_logging()
+    second._setup_logging()
+    handler = _server_log_handler(first)
+    stream = handler.stream
+
+    await first.stop()
+    await first.stop()
+
+    assert stream is not None and not stream.closed
+    logging.getLogger(__name__).info("second server still running")
+    assert "second server still running" in second.paths.log.read_text(encoding="utf-8")
+
+    await second.stop()
+
+    assert stream.closed
+    assert all(handler not in target.handlers for target in _server_loggers())
+
+
+async def test_stopping_one_home_does_not_close_another(tmp_path: Path):
+    first = OctopServer(home=tmp_path / "first")
+    second = OctopServer(home=tmp_path / "second")
+    first._setup_logging()
+    second._setup_logging()
+    first_handler = _server_log_handler(first)
+    second_handler = _server_log_handler(second)
+    first_stream, second_stream = first_handler.stream, second_handler.stream
+
+    await first.stop()
+
+    assert first_stream is not None and first_stream.closed
+    assert second_stream is not None and not second_stream.closed
+    logging.getLogger(__name__).info("only the second home remains")
+    assert "only the second home remains" not in first.paths.log.read_text(encoding="utf-8")
+    assert "only the second home remains" in second.paths.log.read_text(encoding="utf-8")
+
+    await second.stop()
+    assert second_stream.closed
+
+
+async def test_logging_can_reopen_after_stop(tmp_path: Path):
+    server = OctopServer(home=tmp_path / ".octop")
+    server._setup_logging()
+    old_handler = _server_log_handler(server)
+    old_stream = old_handler.stream
+    await server.stop()
+
+    server._setup_logging()
+    current = _server_log_handler(server)
+    logging.getLogger(__name__).info("restarted logging")
+
+    assert old_stream is not None and old_stream.closed
+    assert current is not old_handler
+    assert "restarted logging" in server.paths.log.read_text(encoding="utf-8")
+    await server.stop()
+
+
+async def test_stop_keeps_external_handler_for_the_same_path(tmp_path: Path):
+    server = OctopServer(home=tmp_path / ".octop")
+    server.paths.logs_dir.mkdir(parents=True)
+    external = _build_log_handler(server.paths.log, retention_days=7)
+    external_stream = external.stream
+    root = logging.getLogger()
+    root.addHandler(external)
+    try:
+        server._setup_logging()
+        managed = next(
+            handler
+            for handler in logging.getLogger("uvicorn").handlers
+            if isinstance(handler, TimedRotatingFileHandler)
+            and handler.baseFilename == str(server.paths.log)
+        )
+        managed_stream = managed.stream
+        await server.stop()
+
+        assert managed_stream is not None and managed_stream.closed
+        assert external in root.handlers
+        assert external_stream is not None and not external_stream.closed
+        root.info("external logging survives")
+        assert "external logging survives" in server.paths.log.read_text(encoding="utf-8")
+    finally:
+        root.removeHandler(external)
+        external.close()
+
+
+@pytest.mark.parametrize("failure", [ValueError("invalid config"), asyncio.CancelledError()])
+async def test_start_failure_releases_logging(tmp_path: Path, monkeypatch, failure: BaseException):
+    server = OctopServer(home=tmp_path / ".octop")
+    opened = []
+
+    def fail_config(_path):
+        handler = _server_log_handler(server)
+        opened.append((handler, handler.stream))
+        raise failure
+
+    monkeypatch.setattr("octop.infra.server.ensure_mobile_capabilities_probed", fail_config)
+    with pytest.raises(type(failure)):
+        await server.start()
+
+    handler, stream = opened[0]
+    assert stream is not None and stream.closed
+    assert all(handler not in target.handlers for target in _server_loggers())
+    assert server._started is False
+
+
+@pytest.mark.parametrize("failure_point", ["runtime", "logging"])
+async def test_shutdown_failure_still_closes_logging(tmp_path: Path, monkeypatch, failure_point):
+    server = OctopServer(home=tmp_path / ".octop")
+    server._setup_logging()
+    handler = _server_log_handler(server)
+    stream = handler.stream
+    server._started = True
+    if failure_point == "runtime":
+        monkeypatch.setattr(
+            server, "_teardown_runtime", AsyncMock(side_effect=RuntimeError("shutdown failed"))
+        )
+    else:
+        monkeypatch.setattr(server, "_teardown_runtime", AsyncMock())
+        monkeypatch.setattr(
+            "octop.infra.server.logger.info", Mock(side_effect=RuntimeError("shutdown failed"))
+        )
+
+    with pytest.raises(RuntimeError, match="shutdown failed"):
+        await server.stop()
+
+    assert stream is not None and stream.closed
+    assert all(handler not in target.handlers for target in _server_loggers())
+
+
+async def test_external_handlers_do_not_leave_an_unused_open_file(tmp_path: Path, monkeypatch):
+    server = OctopServer(home=tmp_path / ".octop")
+    server.paths.logs_dir.mkdir(parents=True)
+    external = _build_log_handler(server.paths.log, retention_days=7)
+    opened = []
+
+    def build_handler(*args, **kwargs):
+        handler = _build_log_handler(*args, **kwargs)
+        opened.append((handler, handler.stream))
+        return handler
+
+    monkeypatch.setattr("octop.infra.server._build_log_handler", build_handler)
+    for target in _server_loggers():
+        target.addHandler(external)
+    try:
+        server._setup_logging()
+        await server.stop()
+
+        assert len(opened) == 1
+        handler, stream = opened[0]
+        assert stream is not None and stream.closed
+        assert all(handler not in target.handlers for target in _server_loggers())
+        assert all(external in target.handlers for target in _server_loggers())
+        assert external.stream is not None and not external.stream.closed
+    finally:
+        for target in _server_loggers():
+            target.removeHandler(external)
+        external.close()
+
+
+async def test_cancelled_start_can_retry_without_stale_logging(tmp_path: Path, monkeypatch):
+    server = OctopServer(home=tmp_path / ".octop")
+    ready = asyncio.Event()
+    complete = asyncio.Event()
+
+    async def start(*, serve_background):
+        server._setup_logging()
+        ready.set()
+        await complete.wait()
+        server._started = True
+
+    monkeypatch.setattr(server, "_start", start)
+    monkeypatch.setattr(server, "_teardown_runtime", AsyncMock())
+    starting = asyncio.create_task(server.start())
+    await ready.wait()
+    old_handler = _server_log_handler(server)
+    old_stream = old_handler.stream
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+
+    assert old_stream is not None and old_stream.closed
+    assert all(old_handler not in target.handlers for target in _server_loggers())
+    complete.set()
+    await server.start()
+    new_handler = _server_log_handler(server)
+    assert new_handler is not old_handler
+    assert server._started is True
+    await server.stop()
+    assert new_handler.stream is None
+
+
+@pytest.mark.parametrize("same_instance", [False, True])
+async def test_threaded_setup_shares_one_handler(tmp_path: Path, monkeypatch, same_instance):
+    first = OctopServer(home=tmp_path / ".octop")
+    second = first if same_instance else OctopServer(home=first.paths.root)
+    building, competing, complete = Event(), Event(), Event()
+    opened = []
+
+    def build_handler(*args, **kwargs):
+        (competing if building.is_set() else building).set()
+        assert complete.wait(timeout=5)
+        handler = _build_log_handler(*args, **kwargs)
+        opened.append(handler)
+        return handler
+
+    monkeypatch.setattr("octop.infra.server._build_log_handler", build_handler)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(first._setup_logging)]
+        try:
+            assert building.wait(timeout=5)
+            futures.append(pool.submit(second._setup_logging))
+            competing.wait(timeout=0.1)
+        finally:
+            complete.set()
+        for future in futures:
+            future.result(timeout=5)
+
+    assert len(opened) == 1
+    handler = opened[0]
+    stream = handler.stream
+    assert all(target.handlers.count(handler) == 1 for target in _server_loggers())
+    await first.stop()
+    assert stream is not None and stream.closed is same_instance
+    await second.stop()
+    assert stream.closed
+    assert all(handler not in target.handlers for target in _server_loggers())
+
+
+@pytest.mark.parametrize(
+    ("failure", "cleanup_fails"),
+    [
+        (ValueError("boot failed"), False),
+        (asyncio.CancelledError(), False),
+        (ValueError("boot failed"), True),
+    ],
+)
+async def test_late_start_failure_cleans_runtime_before_closing_log(
+    tmp_path: Path, monkeypatch, failure, cleanup_fails
+):
+    server = OctopServer(home=tmp_path / ".octop")
+    opened = []
+
+    async def start(*, serve_background):
+        server._setup_logging()
+        handler = _server_log_handler(server)
+        opened.append((handler, handler.stream))
+        monkeypatch.setattr(server, "services", object())
+        monkeypatch.setattr(server, "app_runtime", object())
+        raise failure
+
+    async def shutdown():
+        server.services = None
+        server.app_runtime = None
+        logging.getLogger(__name__).info("failed start runtime cleanup")
+        if cleanup_fails:
+            raise RuntimeError("cleanup failed")
+
+    cleanup = AsyncMock(side_effect=shutdown)
+    monkeypatch.setattr(server, "_start", start)
+    monkeypatch.setattr(server, "_teardown_runtime", cleanup)
+    with pytest.raises(type(failure)) as caught:
+        await server.start()
+
+    cleanup.assert_awaited_once_with()
+    assert caught.value is failure
+    assert server.services is None and server.app_runtime is None
+    assert server._started is False
+    handler, stream = opened[0]
+    assert stream is not None and stream.closed
+    assert all(handler not in target.handlers for target in _server_loggers())
+    assert "failed start runtime cleanup" in server.paths.log.read_text(encoding="utf-8")
