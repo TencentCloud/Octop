@@ -1,7 +1,6 @@
 import ui from "./LibraryPage.module.less";
 import { useEffect, useRef, useState } from "react";
-import { ConfigProvider, Empty, Segmented } from "antd";
-import { useTheme } from "../../../context/ThemeContext";
+import { Empty, Segmented } from "antd";
 import { BookOpen, Heart, LayoutDashboard, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import TabLabel from "../../../components/TabLabel";
@@ -44,9 +43,6 @@ export default function MemoryPanel({
   onNavigate,
 }: Props) {
   const { t } = useTranslation();
-  const { isDark } = useTheme();
-  const action = isDark ? "#ffb5ca" : "#a33359";
-  const hover = isDark ? "#ffc9d8" : "#922a4f";
   const { search, hash } = useLocation();
   const navHash = ["#episodes", "#schedule", "#profile"].includes(hash)
     ? ""
@@ -271,26 +267,7 @@ export default function MemoryPanel({
           ))}
       </nav>
       <div key={area} className={fill ? styles.memoryScroll : undefined}>
-        <ConfigProvider
-          theme={{
-            components: {
-              Button: {
-                colorPrimary: action,
-                colorPrimaryHover: hover,
-                colorPrimaryActive: hover,
-                primaryColor: isDark ? "#36252b" : "#ffffff",
-                primaryShadow: "none",
-              },
-              Radio: {
-                colorPrimary: isDark ? "#f18fac" : "#ce5178",
-                colorPrimaryHover: action,
-                colorTextLightSolid: isDark ? "#36252b" : "#ffffff",
-              },
-            },
-          }}
-        >
-          {activeContent()}
-        </ConfigProvider>
+        {activeContent()}
       </div>
     </div>
   );
