@@ -1061,11 +1061,17 @@ async def list_documents(
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
     try:
+        service = _knowledge_service(server)
+        documents = service.list_documents(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
+        )
+        excerpts = service.document_chunk_excerpts(kb_id)
         return [
-            _row_payload(document, server=server)
-            for document in _knowledge_service(server).list_documents(
-                kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
-            )
+            {
+                **_row_payload(document, server=server),
+                "chunk_excerpt": excerpts.get(document.id, ""),
+            }
+            for document in documents
         ]
     except Exception as exc:
         raise _map_knowledge_error(

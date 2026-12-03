@@ -20,6 +20,20 @@ import {
   getProviderLogo,
   customProviderLogo,
 } from "../../../../../assets/providers";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import styles from "../../index.module.less";
 
 interface ProviderCardProps {
@@ -30,6 +44,8 @@ interface ProviderCardProps {
   onMouseLeave: () => void;
   /** API path prefix for PATCH/DELETE/test. Defaults to "/admin/providers". */
   apiPrefix?: string;
+  /** Expert-style catalog card. Chat models keep the existing card. */
+  catalog?: boolean;
 }
 
 export function ProviderCard({
@@ -39,6 +55,7 @@ export function ProviderCard({
   onMouseEnter,
   onMouseLeave,
   apiPrefix = "/admin/providers",
+  catalog = false,
 }: ProviderCardProps) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
@@ -226,6 +243,170 @@ export function ProviderCard({
     }
   };
 
+  const facts = (
+    <div className={catalog ? styles.catalogFacts : styles.cardInfo}>
+      <div className={styles.infoRow}>
+        <span className={styles.infoLabel}>Base URL:</span>
+        {provider.base_url ? (
+          <span className={styles.infoValue} title={provider.base_url}>
+            {provider.base_url}
+          </span>
+        ) : (
+          <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+        )}
+      </div>
+      <div className={styles.infoRow}>
+        <span className={styles.infoLabel}>API Key:</span>
+        {maskedKey ? (
+          <span className={styles.infoValue}>{maskedKey}</span>
+        ) : (
+          <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+        )}
+      </div>
+      <div className={styles.infoRowModels}>
+        <span className={styles.infoLabel}>{t("models.model")}:</span>
+        {models.length > 0 ? (
+          <span className={styles.infoValue}>
+            {t("models.modelsCount", { count: models.length })}
+          </span>
+        ) : (
+          <span className={styles.infoEmpty}>{t("models.noModels")}</span>
+        )}
+      </div>
+      {provider.note && (
+        <div className={styles.infoRow}>
+          <span className={styles.infoLabel}>
+            {t("models.noteLabelShort")}:
+          </span>
+          <span className={styles.infoValue} title={provider.note}>
+            {provider.note}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  const statusToneStyle =
+    statusTone === "active"
+      ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+      : statusTone === "configured"
+      ? { color: "#1677ff", background: "rgba(22, 119, 255, 0.12)" }
+      : { color: "#8c8c8c", background: "rgba(140, 140, 140, 0.12)" };
+
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => setModalOpen(true)}
+          style={provider.enabled ? undefined : { opacity: 0.85 }}
+        >
+          <OctopCardHeader>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={provider.name}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{provider.name}</OctopCardName>
+                <OctopCardState style={statusToneStyle}>
+                  {statusLabel}
+                </OctopCardState>
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+            <OctopCardHeaderActions
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Switch
+                size="small"
+                checked={provider.enabled}
+                loading={toggling}
+                onChange={(c) => void handleToggle(c)}
+              />
+            </OctopCardHeaderActions>
+          </OctopCardHeader>
+          {facts}
+          <OctopCardFooter>
+            <OctopCardFooterStart>
+              {isLocalRuntime ? (
+                <>
+                  <Tooltip title={t("models.localServiceHint")}>
+                    <Switch
+                      size="small"
+                      checked={serviceEnabled}
+                      loading={serviceBusy}
+                      onChange={(c) => void handleServiceToggle(c)}
+                      onClick={(_, e) => e.stopPropagation()}
+                    />
+                  </Tooltip>
+                  <span className={styles.cardActionsStatus}>
+                    {serviceEnabled
+                      ? serviceRunning
+                        ? t("models.localServiceRunning")
+                        : t("models.localServiceOn")
+                      : t("models.localServiceOff")}
+                  </span>
+                </>
+              ) : (
+                <span className={styles.cardActionsStatus}>
+                  {provider.enabled
+                    ? t("common.enabled")
+                    : t("common.disabled")}
+                </span>
+              )}
+            </OctopCardFooterStart>
+            <OctopCardFooterRight>
+              {hasApiKey && !isOnnx ? (
+                <Tooltip title={t("models.test")}>
+                  <OctopCardIconBtn
+                    aria-label={t("models.test")}
+                    disabled={testing}
+                    onClick={(event) => void handleTestConnection(event)}
+                  >
+                    <Zap size={14} />
+                  </OctopCardIconBtn>
+                </Tooltip>
+              ) : null}
+              <Tooltip title={t("models.settings")}>
+                <OctopCardIconBtn
+                  aria-label={t("models.settings")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setModalOpen(true);
+                  }}
+                >
+                  <Pencil size={14} />
+                </OctopCardIconBtn>
+              </Tooltip>
+              {isLocalRuntime ? null : (
+                <Tooltip title={t("common.delete")}>
+                  <OctopCardIconBtn
+                    aria-label={t("common.delete")}
+                    onClick={handleDelete}
+                  >
+                    <Trash2 size={14} />
+                  </OctopCardIconBtn>
+                </Tooltip>
+              )}
+            </OctopCardFooterRight>
+          </OctopCardFooter>
+        </OctopCard>
+        <ProviderConfigModal
+          provider={provider}
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={onSaved}
+          apiPrefix={apiPrefix}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <Card
@@ -279,46 +460,7 @@ export function ProviderCard({
             </div>
           </div>
 
-          <div className={styles.cardInfo}>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>Base URL:</span>
-              {provider.base_url ? (
-                <span className={styles.infoValue} title={provider.base_url}>
-                  {provider.base_url}
-                </span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-              )}
-            </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>API Key:</span>
-              {maskedKey ? (
-                <span className={styles.infoValue}>{maskedKey}</span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-              )}
-            </div>
-            <div className={styles.infoRowModels}>
-              <span className={styles.infoLabel}>{t("models.model")}:</span>
-              {models.length > 0 ? (
-                <span className={styles.infoValue}>
-                  {t("models.modelsCount", { count: models.length })}
-                </span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.noModels")}</span>
-              )}
-            </div>
-            {provider.note && (
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>
-                  {t("models.noteLabelShort")}:
-                </span>
-                <span className={styles.infoValue} title={provider.note}>
-                  {provider.note}
-                </span>
-              </div>
-            )}
-          </div>
+          {facts}
         </div>
 
         <div className={styles.cardActions}>

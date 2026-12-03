@@ -27,26 +27,39 @@
 
 .typeGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  /* Narrower than the expert 320px track so ~1960px fits five cards, while
+     1fr still stretches the row. Beats OctopCardGrid's minmax(320px, 1fr). */
+  && {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+  && > * {
+    min-width: 0;
+  }
   row-gap: 16px;
   column-gap: 12px;
   padding: 20px 0 40px;
 
   @media (max-width: 640px) {
-    grid-template-columns: 1fr;
+    && {
+      grid-template-columns: minmax(0, 1fr);
+    }
     gap: 12px;
   }
 }
 
 .instanceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
   padding: 20px 0 40px;
 
+  > * {
+    min-width: 0;
+  }
+
   @media (max-width: 640px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -988,9 +1001,13 @@
 
 .customMcpGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 14px;
   column-gap: 12px;
+
+  > * {
+    min-width: 0;
+  }
 }
 
 .customMcpServerCard {

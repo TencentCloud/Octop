@@ -27,6 +27,26 @@
   }
 }
 
+/* Pin the category tabs; PageShell.Tabbed scrolls only the body. */
+.modelTabNav {
+  flex-shrink: 0;
+
+  :global(.octop-tabs-nav),
+  :global(.ant-tabs-nav) {
+    margin-bottom: 4px;
+  }
+
+  :global(.octop-tabs-nav .octop-tabs-tab),
+  :global(.ant-tabs-nav .ant-tabs-tab) {
+    padding-top: 6px;
+  }
+
+  :global(.octop-tabs-content-holder),
+  :global(.ant-tabs-content-holder) {
+    display: none;
+  }
+}
+
 /* ---- Sections ---- */
 
 .section {
@@ -417,6 +437,31 @@
 .kindTag {
   flex-shrink: 0;
   margin: 0 !important;
+}
+
+.catalogFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 20px 12px;
+  min-width: 0;
+}
+
+.catalogLogo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.addCatalogCard {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 196px;
+  border-style: dashed;
+  color: var(--fn-text-tertiary);
+  cursor: pointer;
 }
 
 .cardInfo {
