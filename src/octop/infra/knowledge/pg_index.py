@@ -129,6 +129,18 @@ class PgVectorKnowledgeIndex:
             ).fetchall()
         return [(int(ordinal), str(text)) for ordinal, text in rows]
 
+    def first_chunk_texts(self) -> dict[str, str]:
+        """Return the first stored slice for every document in this knowledge base."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT doc_id, text FROM {_TABLE}
+                WHERE kb_id = %s AND ordinal = 0
+                """,
+                (self._kb_id,),
+            ).fetchall()
+        return {str(doc_id): str(text) for doc_id, text in rows}
+
     def read_doc_chunks(self, doc_id: str) -> list[tuple[str, list[float], dict[str, object]]]:
         """Return one document's chunks as ``(text, embedding, metadata)``, in order."""
         with self._connect() as conn:

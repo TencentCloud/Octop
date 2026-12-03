@@ -160,7 +160,7 @@ describe("<SearchConfigPage />", () => {
     );
     await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByText("common.edit"));
+    fireEvent.click(screen.getByText("advancedSettings.search.clickToEdit"));
     const intlRadio = await screen.findByLabelText(
       "setupWizard.search.kimiRegionIntl",
     );
