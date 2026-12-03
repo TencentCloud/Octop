@@ -110,6 +110,21 @@ def llm_text_content(result: Any) -> str:
     return strip_thinking(str(content or ""))
 
 
+async def ainvoke_text_with_message(
+    llm: Any,
+    messages: list[Any],
+    *,
+    timeout: float | None = 30.0,
+) -> tuple[str, Any]:
+    """Invoke *llm* with *messages* and return ``(stripped_text, raw_message)``."""
+    coro = llm.ainvoke(messages)
+    if timeout is None:
+        result = await coro
+    else:
+        result = await asyncio.wait_for(coro, timeout=timeout)
+    return llm_text_content(result), result
+
+
 async def ainvoke_text(
     llm: Any,
     messages: list[Any],
@@ -121,12 +136,8 @@ async def ainvoke_text(
     When *timeout* is set, wraps ``ainvoke`` in ``asyncio.wait_for``
     (same pattern as chat polish). Pass ``timeout=None`` to wait unbound.
     """
-    coro = llm.ainvoke(messages)
-    if timeout is None:
-        result = await coro
-    else:
-        result = await asyncio.wait_for(coro, timeout=timeout)
-    return llm_text_content(result)
+    text, _raw = await ainvoke_text_with_message(llm, messages, timeout=timeout)
+    return text
 
 
 def _next_non_space(text: str, start: int) -> int:

@@ -103,6 +103,25 @@ import {
 } from "../../Experts/components/agentBackendForm";
 import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
 import { ExpertIcon } from "../../Experts/components/iconForName";
+import {
+  OctopCard,
+  OctopCardChip,
+  OctopCardDesc,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import expertStyles from "../../Experts/index.module.less";
 import styles from "./index.module.less";
 import {
@@ -1489,7 +1508,7 @@ function UserCardGrid({
     return <Empty description={t("adminUsers.noUsers")} />;
   }
   return (
-    <div className={styles.userCardGrid}>
+    <OctopCardGrid className={styles.userCardGrid}>
       {rows.map((row) => {
         const agentCount = agentsByUserId.get(row.id)?.length ?? 0;
         const isSelf = row.id === currentUserId;
@@ -1498,19 +1517,26 @@ function UserCardGrid({
         const remaining = lockRemainingSeconds(row, nowSec);
         const isLocked = remaining > 0;
         const failedCount = row.login_failed_count ?? 0;
-        const cardLead = [
+        const facts = [
+          `@${row.username}`,
           row.email?.trim() || t("adminUsers.noEmail"),
-          row.created_at ? formatUserTs(row.created_at, timeZone) : "",
+          row.last_login_at
+            ? t("adminUsers.lastLoginAt", {
+                time: formatRelativeLogin(row.last_login_at, timeZone, t),
+              })
+            : t("adminUsers.lastLoginNever"),
+          isLocked
+            ? t("adminUsers.loginLockActive", {
+                minutes: Math.max(1, Math.ceil(remaining / 60)),
+              })
+            : failedCount > 0
+            ? t("adminUsers.loginFailedCount", { count: failedCount })
+            : "",
         ]
           .filter(Boolean)
           .join(" · ");
-        const cardLogin = row.last_login_at
-          ? t("adminUsers.lastLoginAt", {
-              time: formatRelativeLogin(row.last_login_at, timeZone, t),
-            })
-          : t("adminUsers.lastLoginNever");
         return (
-          <div
+          <OctopCard
             key={row.id}
             className={cx(
               styles.userCard,
@@ -1519,8 +1545,41 @@ function UserCardGrid({
               row.disabled && styles.userCardDisabled,
             )}
           >
-            <div className={styles.userCardBody}>
-              <div className={styles.userCardTop}>
+            <OctopCardHeader>
+              <OctopCardIcon>
+                <ProfileAvatar
+                  url={row.avatar_url}
+                  icon={row.avatar_icon}
+                  kind="user"
+                  className={styles.userCardAvatar}
+                />
+              </OctopCardIcon>
+              <OctopCardTitleBlock>
+                <OctopCardNameRow>
+                  <OctopCardName>{displayName}</OctopCardName>
+                  {isSelf ? (
+                    <OctopCardFlag>{t("adminUsers.you")}</OctopCardFlag>
+                  ) : null}
+                  <OctopCardState
+                    style={
+                      row.disabled
+                        ? undefined
+                        : {
+                            color: "#52c41a",
+                            background: "rgba(82, 196, 26, 0.12)",
+                          }
+                    }
+                  >
+                    {row.disabled ? t("common.disabled") : t("common.enabled")}
+                  </OctopCardState>
+                </OctopCardNameRow>
+                <OctopCardId
+                  value={String(row.id)}
+                  label={t("skills.idLabel")}
+                  copyTitle={t("skills.copyId")}
+                />
+              </OctopCardTitleBlock>
+              <OctopCardHeaderActions>
                 <Checkbox
                   checked={selected}
                   onChange={(e) => onToggleSelect(row.id, e.target.checked)}
@@ -1529,176 +1588,116 @@ function UserCardGrid({
                     username: row.username,
                   })}
                 />
-                <span className={styles.userCardAvatarWrap}>
-                  <ProfileAvatar
-                    url={row.avatar_url}
-                    icon={row.avatar_icon}
-                    kind="user"
-                    className={styles.userCardAvatar}
-                  />
-                  <span
-                    className={cx(
-                      styles.userCardStatusDot,
-                      row.disabled && styles.userCardStatusDotOff,
-                    )}
-                  />
-                </span>
-                <div className={styles.userCardTitleBlock}>
-                  <div className={styles.userCardNameRow}>
-                    <h3 className={styles.userCardName}>{displayName}</h3>
-                    {isSelf ? (
-                      <span className={styles.userCardYou}>
-                        {t("adminUsers.you")}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className={styles.userCardSub}>
-                    <span>@{row.username}</span>
-                    <span className={styles.userCardMetaSep}>·</span>
-                    <RoleNameMark row={row} roles={userRoles} />
-                  </p>
-                </div>
-              </div>
-              <p className={styles.userCardDesc}>
-                {cardLead}
-                {cardLead ? " · " : null}
-                {row.last_login_at ? (
-                  <Tooltip title={formatUserTs(row.last_login_at, timeZone)}>
-                    <span>{cardLogin}</span>
-                  </Tooltip>
-                ) : (
-                  cardLogin
-                )}
-              </p>
-              <div className={styles.userCardQuiet}>
+                <Switch
+                  size="small"
+                  checked={!row.disabled}
+                  onChange={(checked) =>
+                    void onTogglePatch(row, { disabled: !checked })
+                  }
+                  aria-label={t("common.enabled")}
+                />
+              </OctopCardHeaderActions>
+            </OctopCardHeader>
+
+            <OctopCardDesc compact title={facts}>
+              {facts || "\u00a0"}
+            </OctopCardDesc>
+
+            <div className={styles.cardBodySection}>
+              <div className={styles.cardBodyRow}>
+                <RoleNameMark row={row} roles={userRoles} />
                 <PermissionSummary row={row} permLabelByKey={permLabelByKey} />
-                <button
-                  type="button"
-                  className={styles.userCardDetailLink}
-                  onClick={() => onShowAgents(row)}
-                >
-                  <Bot size={14} />
-                  {t("adminUsers.colAgents")} {agentsLoading ? "…" : agentCount}
-                </button>
                 {row.directory ? (
-                  <span>{t("adminUsers.directoryBadge")}</span>
+                  <OctopCardFlag>
+                    {t("adminUsers.directoryBadge")}
+                  </OctopCardFlag>
                 ) : row.sso_linked ? (
-                  <span>{t("adminUsers.ssoBadge")}</span>
+                  <OctopCardFlag>{t("adminUsers.ssoBadge")}</OctopCardFlag>
                 ) : null}
                 {row.has_password ? (
-                  <span>{t("adminUsers.passwordBadge")}</span>
+                  <OctopCardFlag>{t("adminUsers.passwordBadge")}</OctopCardFlag>
                 ) : null}
                 {row.mfa_active ? (
-                  <span>{t("adminUsers.mfaBadge")}</span>
+                  <OctopCardFlag>{t("adminUsers.mfaBadge")}</OctopCardFlag>
                 ) : null}
               </div>
-              {isLocked ? (
-                <div className={styles.userCardLockAlert}>
-                  <Lock size={14} />
-                  <span>
-                    {t("adminUsers.loginLockActive", {
-                      minutes: Math.max(1, Math.ceil(remaining / 60)),
-                    })}
-                  </span>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => void onUnlockLogin(row)}
-                  >
-                    {t("adminUsers.unlockLogin")}
-                  </Button>
-                </div>
-              ) : null}
-              {!isLocked && failedCount > 0 ? (
-                <div className={styles.userCardFailedHint}>
-                  {t("adminUsers.loginFailedCount", { count: failedCount })}
-                </div>
-              ) : null}
             </div>
-            <div className={styles.userCardFooter}>
-              <span className={styles.userCardFooterSpacer} />
-              <Switch
-                size="small"
-                checked={!row.disabled}
-                onChange={(checked) =>
-                  void onTogglePatch(row, { disabled: !checked })
-                }
-                aria-label={t("common.enabled")}
-              />
-              <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
-                <button
-                  type="button"
-                  className={styles.userCardIconBtn}
-                  onClick={() => onEdit(row)}
-                  aria-label={t("common.edit")}
-                >
-                  <Pencil size={15} />
-                </button>
-              </Tooltip>
 
-              <Tooltip
-                title={t("adminUsers.resetPassword")}
-                mouseEnterDelay={0.5}
-              >
-                <button
-                  type="button"
-                  className={styles.userCardIconBtn}
-                  onClick={() => onResetPassword(row)}
-                  aria-label={t("adminUsers.resetPassword")}
-                >
-                  <KeyRound size={15} />
-                </button>
-              </Tooltip>
-
-              <Popconfirm
-                title={t("adminUsers.mfaResetConfirm", {
-                  username: row.username,
-                })}
-                onConfirm={() => void onResetMfa(row)}
-              >
-                <Tooltip title={t("adminUsers.mfaReset")} mouseEnterDelay={0.5}>
-                  <button
-                    type="button"
-                    className={styles.userCardIconBtn}
-                    aria-label={t("adminUsers.mfaReset")}
+            <OctopCardFooter>
+              <OctopCardFooterStart>
+                <OctopCardChip onClick={() => onShowAgents(row)}>
+                  <Bot size={12} />
+                  {t("adminUsers.colAgents")} {agentsLoading ? "…" : agentCount}
+                </OctopCardChip>
+                {isLocked ? (
+                  <OctopCardChip onClick={() => void onUnlockLogin(row)}>
+                    <Lock size={12} />
+                    {t("adminUsers.unlockLogin")}
+                  </OctopCardChip>
+                ) : null}
+              </OctopCardFooterStart>
+              <OctopCardFooterRight>
+                <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
+                  <OctopCardIconBtn
+                    onClick={() => onEdit(row)}
+                    aria-label={t("common.edit")}
                   >
-                    <ShieldCheck size={15} />
-                  </button>
+                    <Pencil size={14} />
+                  </OctopCardIconBtn>
                 </Tooltip>
-              </Popconfirm>
-
-              <Popconfirm
-                title={t("adminUsers.deleteConfirm", {
-                  username: row.username,
-                })}
-                onConfirm={() => void onDelete(row)}
-                disabled={isSelf}
-              >
                 <Tooltip
-                  title={
-                    isSelf ? t("adminUsers.deleteSelf") : t("common.delete")
-                  }
+                  title={t("adminUsers.resetPassword")}
                   mouseEnterDelay={0.5}
                 >
-                  <button
-                    type="button"
-                    className={cx(
-                      styles.userCardIconBtn,
-                      styles.userCardIconBtnDanger,
-                    )}
-                    disabled={isSelf}
-                    aria-label={t("common.delete")}
+                  <OctopCardIconBtn
+                    onClick={() => onResetPassword(row)}
+                    aria-label={t("adminUsers.resetPassword")}
                   >
-                    <Trash2 size={15} />
-                  </button>
+                    <KeyRound size={14} />
+                  </OctopCardIconBtn>
                 </Tooltip>
-              </Popconfirm>
-              <span className={styles.userCardIdBadge}>#{row.id}</span>
-            </div>
-          </div>
+                <Popconfirm
+                  title={t("adminUsers.mfaResetConfirm", {
+                    username: row.username,
+                  })}
+                  onConfirm={() => void onResetMfa(row)}
+                >
+                  <Tooltip
+                    title={t("adminUsers.mfaReset")}
+                    mouseEnterDelay={0.5}
+                  >
+                    <OctopCardIconBtn aria-label={t("adminUsers.mfaReset")}>
+                      <ShieldCheck size={14} />
+                    </OctopCardIconBtn>
+                  </Tooltip>
+                </Popconfirm>
+                <Popconfirm
+                  title={t("adminUsers.deleteConfirm", {
+                    username: row.username,
+                  })}
+                  onConfirm={() => void onDelete(row)}
+                  disabled={isSelf}
+                >
+                  <Tooltip
+                    title={
+                      isSelf ? t("adminUsers.deleteSelf") : t("common.delete")
+                    }
+                    mouseEnterDelay={0.5}
+                  >
+                    <OctopCardIconBtn
+                      disabled={isSelf}
+                      aria-label={t("common.delete")}
+                    >
+                      <Trash2 size={14} />
+                    </OctopCardIconBtn>
+                  </Tooltip>
+                </Popconfirm>
+              </OctopCardFooterRight>
+            </OctopCardFooter>
+          </OctopCard>
         );
       })}
-    </div>
+    </OctopCardGrid>
   );
 }
 
@@ -1778,6 +1777,7 @@ export default function UsersListPanel() {
   const [pendingUserIcon, setPendingUserIcon] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [ldapEnabled, setLdapEnabled] = useState(false);
   const [form] = Form.useForm<CreateValues>();
   const directoryAccount = Form.useWatch("directory", form) === true;
   const [editTarget, setEditTarget] = useState<UserRow | null>(null);
@@ -2148,6 +2148,10 @@ export default function UsersListPanel() {
       .list()
       .then(setUserRoles)
       .catch(() => setUserRoles([]));
+    authApi
+      .getLdapStatus()
+      .then((status) => setLdapEnabled(status.enabled))
+      .catch(() => setLdapEnabled(false));
     fetchFilesystemDefaults()
       .then((defaults) => {
         setFsTreeRoots(
@@ -2988,14 +2992,16 @@ export default function UsersListPanel() {
                 autoComplete="email"
               />
             </Form.Item>
-            <Form.Item
-              name="directory"
-              label={t("adminUsers.formDirectory")}
-              extra={t("adminUsers.formDirectoryHint")}
-              valuePropName="checked"
-            >
-              <Switch />
-            </Form.Item>
+            {ldapEnabled && (
+              <Form.Item
+                name="directory"
+                label={t("adminUsers.formDirectory")}
+                extra={t("adminUsers.formDirectoryHint")}
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+            )}
             {!directoryAccount && (
               <>
                 <Form.Item

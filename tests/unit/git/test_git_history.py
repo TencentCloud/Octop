@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,9 +13,19 @@ from octop.infra.git import HostGitTarget, get_history, resolve_git_binary
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
+# Pin author/committer so the suite stays deterministic when pytest is launched
+# from a `git commit` hook that already exported GIT_AUTHOR_* / GIT_COMMITTER_*.
+_GIT_IDENTITY_ENV = {
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
+
 
 def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
+    env = {**os.environ, **_GIT_IDENTITY_ENV}
+    subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True, env=env)
 
 
 @pytest.fixture

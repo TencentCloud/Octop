@@ -19,12 +19,16 @@
 .choices {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  row-gap: 14px;
+  row-gap: 16px;
   column-gap: 12px;
   margin-bottom: 20px;
 
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -56,23 +60,11 @@
   }
 }
 
-.choiceOn {
-  border-color: color-mix(
-    in srgb,
-    var(--fn-color-brand) 45%,
-    var(--fn-card-border-normal)
-  );
-  box-shadow:
-    inset 3px 0 0 var(--fn-color-brand),
-    var(--fn-card-shadow-normal);
-
-  &:hover {
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 60%,
-      var(--fn-card-border-normal)
-    );
-  }
+.catalogLogo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .choiceTop {
@@ -145,6 +137,7 @@
 .hostFlag {
   display: inline-flex;
   align-items: center;
+  margin-top: 2px;
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;

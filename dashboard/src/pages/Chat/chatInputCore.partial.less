@@ -63,10 +63,12 @@
 
   @media (max-width: 767px) {
     padding: 6px 12px 6px;
-    /* Shell now paints under the home indicator. Keep buttons above it
-       (or above the keyboard); do not add both. */
-    padding-bottom: calc(
-      6px + max(env(safe-area-inset-bottom, 0px), var(--keyboard-offset, 0px))
+    /* Shell paints under the home indicator. Clear it (or the keyboard),
+       without stacking an extra 6px that leaves a dead band under the
+       action row. */
+    padding-bottom: max(
+      env(safe-area-inset-bottom, 0px),
+      var(--keyboard-offset, 0px)
     );
     transition: padding-bottom 0.15s ease;
   }
@@ -91,26 +93,36 @@
 
 .inputWrapper {
   position: relative;
-  max-width: var(--chat-column-max, 960px);
+  max-width: var(--chat-column-max, 1000px);
   min-width: 280px;
+  min-height: 140px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-border-primary);
-  border-radius: 20px;
-  padding: 8px 10px 8px 16px;
+  /* Elevated composer card: theme tokens so dark mode stays readable. */
+  background: var(--fn-bg-elevated);
+  border: 0.5px solid var(--fn-card-border-subtle);
+  border-radius: 16px;
+  padding: 16px 20px;
+  box-shadow: var(--fn-shadow-sm);
   transition:
     border-color var(--fn-transition-fast),
     box-shadow var(--fn-transition-fast);
 
+  &:hover,
   &:focus-within {
-    border-color: var(--fn-color-brand);
-    box-shadow: 0 0 0 2px var(--fn-color-brand-glow);
+    /* Keep the idle shadow — bumping to md reads as a thick black rim in dark mode. */
+    border-color: var(--fn-border-input);
+    border-radius: 16px;
+    background: var(--fn-bg-elevated);
+    box-shadow: var(--fn-shadow-sm);
   }
 
   @media (max-width: 767px) {
-    padding: 8px 8px 6px 14px;
+    /* Drop the desktop min-height — it leaves empty space under the
+       action buttons on a short mobile composer. */
+    min-height: 0;
+    padding: 10px 12px;
   }
 }
 
@@ -125,7 +137,8 @@
   align-items: center;
   justify-content: flex-start;
   padding-top: 6px;
-  border-top: 1px solid var(--fn-border-secondary);
+  /* Figma: no divider line above the action bar. */
+  border-top: none;
   margin-top: 4px;
   overflow: visible;
 }
@@ -199,6 +212,7 @@
     gap: 4px;
     flex: 1 1 auto;
     min-width: 0;
+    padding-top: 0;
     overflow-x: auto;
     overflow-y: visible;
     scrollbar-width: none;
@@ -252,12 +266,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--fn-radius-full);
-  border: none;
+  /* Figma: 1px #000 8% stroke, transparent fill. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
   background: transparent;
-  color: var(--fn-text-quaternary);
+  /* Icon ink #000 90%. */
+  color: color-mix(in srgb, var(--fn-text-primary) 90%, transparent);
   cursor: pointer;
   transition:
     color var(--fn-transition-fast),
@@ -266,8 +282,8 @@
     transform 0.15s ease;
 
   &:hover {
-    color: var(--fn-text-brand);
-    background: var(--fn-color-brand-bg);
+    /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
+    background: var(--fn-bg-hover);
   }
 
   &:disabled {
@@ -383,20 +399,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--fn-radius-full);
-  border: none;
+  /* Figma: 1px #000 8% stroke, transparent fill. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
   background: transparent;
-  color: var(--fn-text-quaternary);
+  /* Icon ink #000 90%. */
+  color: color-mix(in srgb, var(--fn-text-primary) 90%, transparent);
   cursor: pointer;
   transition:
     color var(--fn-transition-fast),
     background var(--fn-transition-fast);
 
   &:hover {
-    color: var(--fn-text-brand);
-    background: var(--fn-color-brand-bg);
+    /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
+    background: var(--fn-bg-hover);
   }
 
   &:focus-visible {
@@ -410,13 +428,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
-  border: none;
+  /* Circular stroke matching the surrounding action icons. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  border-radius: var(--fn-radius-full);
   background: transparent;
   cursor: pointer;
   padding: 0;
+
+  &:hover {
+    background: var(--fn-bg-hover);
+  }
 }
 
 /* App uses ConfigProvider prefixCls="octop"; keep ant-* as fallback. */
@@ -530,13 +554,14 @@
 }
 
 .contextRingSvg {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   display: block;
 }
 
 .contextRingTrack {
-  stroke: var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
+  /* No track stroke — only the usage arc is drawn. */
+  stroke: none;
 }
 
 .contextRingProgress {
@@ -575,15 +600,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--fn-radius-full);
+  /* Enabled (text entered): solid #000 circle, white icon. */
   border: none;
-  background: linear-gradient(
-    135deg,
-    var(--fn-color-brand),
-    var(--fn-color-brand-soft)
-  );
+  background: #000;
   color: #fff;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -597,8 +619,11 @@
     transform: scale(0.97);
   }
 
+  /* Empty input: muted #000 10% circle, white icon (no opacity fade). */
   &:disabled {
-    opacity: 0.35;
+    background: color-mix(in srgb, var(--fn-text-primary) 10%, transparent);
+    color: #fff;
+    opacity: 1;
     cursor: not-allowed;
   }
 

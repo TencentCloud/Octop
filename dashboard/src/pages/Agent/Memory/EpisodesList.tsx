@@ -38,6 +38,8 @@ import {
   formatServerYmd,
 } from "../../../utils/formatMessageTime";
 
+import styles from "./ProactiveConfig.module.less";
+
 const PAGE_SIZE = 20;
 
 interface Props {
@@ -91,99 +93,55 @@ export default function EpisodesList({ agentId }: Props) {
 
   return (
     <Card size="small">
-      {/* Explanation banner clarifying this does not participate in conversation recall */}
-      <div
-        style={{
-          background: "#fff7e6",
-          border: "1px solid #ffd591",
-          borderRadius: 6,
-          padding: "8px 12px",
-          marginBottom: 12,
-          fontSize: 12,
-          color: "#874d00",
-          lineHeight: 1.6,
-        }}
-      >
-        💡{" "}
-        {t(
-          "memory.episodes.disclaimer",
-          "这里记录你与 Octop 相处中的情绪和小故事。它不会用于常规对话引用，只会帮 Octop 更好地关心你，并用于周 / 月小结。",
-        )}
-      </div>
+      <Typography.Paragraph type="secondary">
+        {t("memory.episodes.disclaimer")}
+      </Typography.Paragraph>
       {loading && items.length === 0 ? (
         <Skeleton active />
       ) : items.length === 0 ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={t("memory.episodes.empty")}
+        />
       ) : (
-        <div className="episode-timeline" style={{ paddingLeft: 4 }}>
+        <div className="episode-timeline">
           {groups.map((g) => (
-            <div key={g.label} style={{ marginBottom: 16 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: "#8c8c8c",
-                  margin: "8px 0 6px",
-                  borderBottom: "1px solid #f0f0f0",
-                  paddingBottom: 4,
-                }}
-              >
-                📅 {g.label}
-                <span style={{ marginLeft: 8, fontWeight: 400 }}>
-                  ({g.items.length})
-                </span>
+            <div key={g.label}>
+              <div className={styles.diaryDay}>
+                {g.label}
+                <small>({g.items.length})</small>
               </div>
-              <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              <ul className={styles.entries}>
                 {g.items.map((ep) => (
-                  <li
-                    key={ep.id}
-                    onClick={() => setSelected(ep)}
-                    style={{
-                      display: "flex",
-                      gap: 12,
-                      padding: "10px 0",
-                      borderBottom: "1px dashed #f5f5f5",
-                      cursor: "pointer",
-                      alignItems: "flex-start",
-                    }}
-                  >
-                    {/* Left: time dot plus intensity bar */}
-                    <div
-                      style={{
-                        flex: "0 0 56px",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
-                      }}
+                  <li key={ep.id}>
+                    <button
+                      type="button"
+                      className={styles.entry}
+                      onClick={() => setSelected(ep)}
                     >
-                      <div
-                        style={{
-                          fontSize: 11,
-                          color: "#8c8c8c",
-                          marginBottom: 4,
-                        }}
-                      >
-                        {formatServerHourMinute(ep.occurred_at, timeZone)}
-                      </div>
-                      <IntensityBar
-                        intensity={ep.intensity}
-                        emotion={ep.emotion}
-                      />
-                    </div>
-                    {/* Right: content */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <Space size={4} wrap>
-                        <Tag color={emotionColor(ep.emotion)}>
-                          {emotionLabel(ep.emotion)} · 强度 {ep.intensity}
-                        </Tag>
+                      <span className={styles.entryText}>{ep.summary}</span>
+                      <span className={styles.entryMeta}>
+                        <time>
+                          {formatServerHourMinute(ep.occurred_at, timeZone)}
+                        </time>
+                        <span>
+                          {emotionLabel(ep.emotion)} ·{" "}
+                          {t("memory.care.intensity", { count: ep.intensity })}
+                        </span>
+                        <span className={styles.intensity} aria-hidden="true">
+                          <i
+                            style={{
+                              width:
+                                Math.max(0, Math.min(10, ep.intensity)) * 10 +
+                                "%",
+                            }}
+                          />
+                        </span>
                         {(ep.topics || []).slice(0, 3).map((topic) => (
-                          <Tag key={topic}>{topic}</Tag>
+                          <span key={topic}>{topic}</span>
                         ))}
-                      </Space>
-                      <div style={{ marginTop: 4, fontSize: 13 }}>
-                        {ep.summary}
-                      </div>
-                    </div>
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -206,13 +164,14 @@ export default function EpisodesList({ agentId }: Props) {
         title={t("memory.episodeDetail", "情绪日记详情")}
         open={!!selected}
         onClose={() => setSelected(null)}
-        width={520}
+        width="min(520px, 100vw)"
       >
         {selected ? (
           <div>
             <Space size={4} wrap style={{ marginBottom: 12 }}>
-              <Tag color={emotionColor(selected.emotion)}>
-                {emotionLabel(selected.emotion)} · 强度 {selected.intensity}
+              <Tag>
+                {emotionLabel(selected.emotion)} ·{" "}
+                {t("memory.care.intensity", { count: selected.intensity })}
               </Tag>
               {(selected.topics || []).map((tp) => (
                 <Tag key={tp}>{tp}</Tag>
@@ -247,16 +206,6 @@ export default function EpisodesList({ agentId }: Props) {
   );
 }
 
-function emotionColor(e: string): string {
-  const k = (e || "").toLowerCase();
-  if (k.includes("happy") || k.includes("joy")) return "green";
-  if (k.includes("sad")) return "blue";
-  if (k.includes("angry") || k.includes("anger")) return "red";
-  if (k.includes("surpr")) return "purple";
-  if (k.includes("anxi") || k.includes("worry")) return "orange";
-  return "default";
-}
-
 function emotionLabel(e: string): string {
   const k = (e || "").toLowerCase();
   if (k.includes("happy") || k.includes("joy")) return "开心";
@@ -266,16 +215,6 @@ function emotionLabel(e: string): string {
   if (k.includes("anxi") || k.includes("worry")) return "焦虑";
   if (k.includes("calm") || k.includes("neutral")) return "平静";
   return e || "未分类";
-}
-
-function emotionHex(e: string): string {
-  const k = (e || "").toLowerCase();
-  if (k.includes("happy") || k.includes("joy")) return "#52c41a";
-  if (k.includes("sad")) return "#1677ff";
-  if (k.includes("angry") || k.includes("anger")) return "#ff4d4f";
-  if (k.includes("surpr")) return "#722ed1";
-  if (k.includes("anxi") || k.includes("worry")) return "#fa8c16";
-  return "#8c8c8c";
 }
 
 interface DayGroup {
@@ -301,35 +240,4 @@ function groupByDay(items: EpisodeItem[], timeZone: string): DayGroup[] {
     }
   }
   return groups;
-}
-
-function IntensityBar({
-  intensity,
-  emotion,
-}: {
-  intensity: number;
-  emotion: string;
-}) {
-  const clamped = Math.max(0, Math.min(10, intensity));
-  const widthPct = (clamped / 10) * 100;
-  return (
-    <div
-      style={{
-        width: 48,
-        height: 4,
-        background: "#f0f0f0",
-        borderRadius: 2,
-        overflow: "hidden",
-      }}
-      title={`intensity=${intensity}`}
-    >
-      <div
-        style={{
-          width: `${widthPct}%`,
-          height: "100%",
-          background: emotionHex(emotion),
-        }}
-      />
-    </div>
-  );
 }

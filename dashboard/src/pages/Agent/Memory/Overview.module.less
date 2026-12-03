@@ -110,7 +110,7 @@
   align-items: center;
   justify-content: center;
   font-size: 22px;
-  color: #fff;
+  color: var(--fn-on-brand);
   background: linear-gradient(
     135deg,
     var(--fn-color-brand),
@@ -154,7 +154,7 @@
   padding: 0 6px;
   border-radius: 999px;
   background: var(--fn-color-brand);
-  color: #fff;
+  color: var(--fn-on-brand);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   line-height: 16px;
@@ -576,7 +576,7 @@
 
 .kpiDelta {
   font-size: 11px;
-  color: #16a34a;
+  color: var(--mem-muted);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -971,7 +971,7 @@
   width: 46px;
   height: 46px;
   border-radius: 14px;
-  color: #fff;
+  color: var(--fn-on-brand);
   background: linear-gradient(
     135deg,
     var(--fn-color-brand),
@@ -1010,8 +1010,8 @@
 }
 
 .memoryStatusOn {
-  color: #389e0d;
-  background: rgba(82, 196, 26, 0.1);
+  color: var(--mem-muted);
+  background: var(--mem-canvas);
 }
 
 .memoryStatusOff {
@@ -1084,12 +1084,12 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  color: #389e0d;
+  color: var(--mem-muted);
   font-size: 10px;
 }
 
 .summaryWarn {
-  color: #d48806 !important;
+  color: var(--mem-warn) !important;
 }
 
 .summary_rose {
@@ -1314,3 +1314,5 @@
     margin-left: 24px;
   }
 }
+
+@import "./visual-review/overview.less";

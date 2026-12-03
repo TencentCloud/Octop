@@ -170,7 +170,9 @@ export interface OllamaDownloadTaskResponse {
   result: OllamaModelResponse | null;
 }
 
-/* ---- Test search connectivity ---- */
+/* ---- Search provider settings & connectivity ---- */
+
+export type SearchProviderSettings = Record<string, string>;
 
 export interface TestSearchResponse {
   success: boolean;

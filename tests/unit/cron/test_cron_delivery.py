@@ -324,17 +324,32 @@ async def test_managed_allow_all_still_fails_when_the_run_asks() -> None:
     repo.update_composer.assert_not_called()
 
 
-def _script_service() -> tuple[CronDeliveryService, MagicMock]:
+def _script_service(
+    *,
+    agent_kind: str = "expert",
+    config_json: str | None = None,
+    allowed_backends: str | None = None,
+) -> tuple[CronDeliveryService, MagicMock]:
+    from types import SimpleNamespace
+
     session = _session(channel_type="feishu")
     agent_manager = MagicMock()
     agent_manager.workspace_for_agent = MagicMock(return_value=object())
-    agent_manager.get_row = MagicMock(return_value=None)
+    agent_row = SimpleNamespace(
+        agent_id="a1",
+        user_id=1,
+        kind=agent_kind,
+        config_json=config_json,
+    )
+    agent_manager.get_row = MagicMock(return_value=agent_row)
     gateway = MagicMock()
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
     gateway.push_session_text = AsyncMock()
     repos = MagicMock()
     repos.user_repo.get.return_value = None
+    repos.agent_repo.get.return_value = agent_row
+    repos.user_policy_repo.get.return_value = allowed_backends
     service = CronDeliveryService(
         gateway=gateway,
         agent_manager=agent_manager,
@@ -409,6 +424,79 @@ async def test_script_missing_interpreter_is_localized(monkeypatch: pytest.Monke
     monkeypatch.setattr("octop.infra.cron.delivery.run_cron_script", _run)
     service, gateway = _script_service()
     with pytest.raises(RuntimeError, match="python"):
+        await service.deliver(
+            _command(
+                task_type="script",
+                prompt="print(1)",
+                script_lang="python",
+                script_source="inline",
+            )
+        )
+    gateway.push_session_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_script_delivery_rechecks_allowed_backend_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    called = False
+
+    async def _run(**_kwargs: object) -> ScriptRunResult:
+        nonlocal called
+        called = True
+        return ScriptRunResult(exit_code=0, stdout="nope", stderr="")
+
+    monkeypatch.setattr("octop.infra.cron.delivery.run_cron_script", _run)
+    service, gateway = _script_service(allowed_backends="filesystem")
+    with pytest.raises(RuntimeError, match="local_shell"):
+        await service.deliver(
+            _command(
+                task_type="script",
+                prompt="echo rce",
+                script_lang="bash",
+                script_source="inline",
+            )
+        )
+    assert called is False
+    gateway.push_session_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_script_delivery_rejects_filesystem_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    called = False
+
+    async def _run(**_kwargs: object) -> ScriptRunResult:
+        nonlocal called
+        called = True
+        return ScriptRunResult(exit_code=0, stdout="nope", stderr="")
+
+    monkeypatch.setattr("octop.infra.cron.delivery.run_cron_script", _run)
+    service, gateway = _script_service(config_json='{"backend":{"type":"filesystem"}}')
+    with pytest.raises(RuntimeError, match="不支持执行脚本"):
+        await service.deliver(
+            _command(
+                task_type="script",
+                prompt="echo rce",
+                script_lang="bash",
+                script_source="inline",
+            )
+        )
+    assert called is False
+    gateway.push_session_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_script_backend_unsupported_error_is_localized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _run(**_kwargs: object) -> ScriptRunResult:
+        raise ScriptRunError("backend_unsupported")
+
+    monkeypatch.setattr("octop.infra.cron.delivery.run_cron_script", _run)
+    service, gateway = _script_service(config_json='{"backend":{"type":"opensandbox"}}')
+    with pytest.raises(RuntimeError, match="远程沙箱尚未运行"):
         await service.deliver(
             _command(
                 task_type="script",

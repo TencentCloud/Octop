@@ -28,6 +28,30 @@
   cursor: default;
 }
 
+.cardGrid {
+  display: grid;
+  /* Narrower than OctopCardGrid's 320px track, same as channel cards. */
+  && {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+
+  && > * {
+    min-width: 0;
+  }
+
+  row-gap: 16px;
+  column-gap: 12px;
+  padding: 20px 0 40px;
+
+  @media (max-width: 640px) {
+    && {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    gap: 12px;
+  }
+}
+
 .toolbar {
   display: flex;
   justify-content: space-between;

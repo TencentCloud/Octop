@@ -26,6 +26,7 @@ class _ThreadInFlight:
     assistant: TrajectoryEvent | None = None
     usage_target: TrajectoryEvent | None = None
     tools: dict[str, TrajectoryEvent] = field(default_factory=dict)
+    tool_started_ts: dict[str, float] = field(default_factory=dict)
     dirty_tools: set[str] = field(default_factory=set)
     #: Synthetic ASSISTANT "(tool call only)" already emitted for the current tool burst.
     tool_call_only: bool = False
@@ -192,6 +193,7 @@ class TrajectoryService:
         state.assistant = None
         state.usage_target = None
         state.tools.clear()
+        state.tool_started_ts.clear()
         state.dirty_tools.clear()
         state.tool_call_only = False
         state.last_publish_at.clear()
@@ -244,7 +246,12 @@ class TrajectoryService:
         self._finalize_assistant(event.thread_id, clear_only=True)
 
         if current is not None:
-            merged = _merge_tool(current, event)
+            started_ts = state.tool_started_ts.get(call_id)
+            if started_ts is None and current.ts > 0:
+                started_ts = current.ts
+                if call_id:
+                    state.tool_started_ts[call_id] = started_ts
+            merged = _merge_tool(current, event, started_ts=started_ts)
             state.tools[call_id] = merged
             if "result" in event.payload:
                 self._upsert(merged)
@@ -256,6 +263,8 @@ class TrajectoryService:
         committed = self._commit_new(event)
         if call_id:
             state.tools[call_id] = committed
+            if committed.ts > 0:
+                state.tool_started_ts[call_id] = committed.ts
 
     def _finalize_assistant(self, thread_id: str, *, clear_only: bool = False) -> None:
         state = self._inflight.get(thread_id)
@@ -390,7 +399,12 @@ def _merge_assistant(current: TrajectoryEvent, incoming: TrajectoryEvent) -> Tra
     )
 
 
-def _merge_tool(current: TrajectoryEvent, incoming: TrajectoryEvent) -> TrajectoryEvent:
+def _merge_tool(
+    current: TrajectoryEvent,
+    incoming: TrajectoryEvent,
+    *,
+    started_ts: float | None = None,
+) -> TrajectoryEvent:
     payload = dict(current.payload)
     incoming_payload = incoming.payload
     payload["name"] = _merge_name(
@@ -401,7 +415,11 @@ def _merge_tool(current: TrajectoryEvent, incoming: TrajectoryEvent) -> Trajecto
         payload["args"] = _merge_args(payload.get("args"), incoming_payload.get("args"))
     if "result" in incoming_payload:
         payload["result"] = incoming_payload["result"]
-    start = current.ts if current.ts > 0 else incoming.ts
+    start = (
+        started_ts
+        if started_ts is not None and started_ts > 0
+        else (current.ts if current.ts > 0 else incoming.ts)
+    )
     end = incoming.ts if incoming.ts > 0 else start
     duration = _duration_ms(start, end)
     if duration is not None:

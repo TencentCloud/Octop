@@ -1,6 +1,13 @@
 import { Button, Drawer, Empty, Space, Spin } from "antd";
-import { Download, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Download, RefreshCw, X } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { message } from "@/utils/antdMessage";
@@ -33,15 +40,21 @@ export interface TrajectoryDrawerProps {
   threadId: string | null;
   open: boolean;
   onClose: () => void;
+  /** Chat dock tab: fill the shared panel instead of a separate drawer. */
+  embedded?: boolean;
 }
 
 const EMPTY_IDS = new Set<string>();
+const INSPECTOR_RATIO_DEFAULT = 38;
+const INSPECTOR_RATIO_MIN = 22;
+const INSPECTOR_RATIO_MAX = 72;
 
 export default function TrajectoryDrawer({
   agentId,
   threadId,
   open,
   onClose,
+  embedded = false,
 }: TrajectoryDrawerProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
@@ -66,10 +79,55 @@ export default function TrajectoryDrawer({
   const [query, setQuery] = useState("");
   const [range, setRange] = useState<TrajectoryTimeRange | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorRatio, setInspectorRatio] = useState(INSPECTOR_RATIO_DEFAULT);
+  const [splitterDragging, setSplitterDragging] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
+  const splitterDraggingRef = useRef(false);
+
+  const selectRecord = (eventId: string) => {
+    setSelectedEventId(eventId);
+    setInspectorOpen(true);
+  };
+
+  const onSplitterPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (splitRef.current == null) return;
+    event.preventDefault();
+    splitterDraggingRef.current = true;
+    setSplitterDragging(true);
+    if (Number.isFinite(event.pointerId)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+  };
+
+  const onSplitterPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!splitterDraggingRef.current) return;
+    const split = splitRef.current;
+    if (split == null) return;
+    const rect = split.getBoundingClientRect();
+    const clientY = event.clientY;
+    if (rect.height <= 0 || !Number.isFinite(clientY)) return;
+    const ratio = ((rect.bottom - clientY) / rect.height) * 100;
+    setInspectorRatio(
+      Math.min(INSPECTOR_RATIO_MAX, Math.max(INSPECTOR_RATIO_MIN, ratio)),
+    );
+  };
+
+  const onSplitterPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    splitterDraggingRef.current = false;
+    setSplitterDragging(false);
+    if (
+      Number.isFinite(event.pointerId) &&
+      event.currentTarget.hasPointerCapture?.(event.pointerId)
+    ) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
 
   useEffect(() => {
     setRange(null);
     setSelectedEventId(null);
+    setInspectorOpen(false);
     setQuery("");
     setCollapseTurn(false);
     setCollapsedAssistants(EMPTY_IDS);
@@ -179,30 +237,34 @@ export default function TrajectoryDrawer({
     })();
   };
 
+  const titleActions = (
+    <Space size={isMobile ? 4 : 8} className={styles.drawerTitleActions}>
+      <Button
+        size="small"
+        icon={<RefreshCw size={13} />}
+        onClick={() => refresh()}
+        aria-label={t("common.refresh", "Refresh")}
+      >
+        {isMobile ? null : t("common.refresh", "Refresh")}
+      </Button>
+      <Button
+        size="small"
+        icon={<Download size={13} />}
+        disabled={!threadId}
+        onClick={() => void onExport()}
+        aria-label={t("chat.trajectoryExport", "Export")}
+      >
+        {isMobile ? null : t("chat.trajectoryExport", "Export")}
+      </Button>
+    </Space>
+  );
+
   const drawerTitle = (
     <div className={styles.drawerTitleRow}>
       <span className={styles.drawerTitleText}>
         {t("chat.trajectoryTitle", "Trajectory")}
       </span>
-      <Space size={isMobile ? 4 : 8} className={styles.drawerTitleActions}>
-        <Button
-          size="small"
-          icon={<RefreshCw size={13} />}
-          onClick={() => refresh()}
-          aria-label={t("common.refresh", "Refresh")}
-        >
-          {isMobile ? null : t("common.refresh", "Refresh")}
-        </Button>
-        <Button
-          size="small"
-          icon={<Download size={13} />}
-          disabled={!threadId}
-          onClick={() => void onExport()}
-          aria-label={t("chat.trajectoryExport", "Export")}
-        >
-          {isMobile ? null : t("chat.trajectoryExport", "Export")}
-        </Button>
-      </Space>
+      {titleActions}
     </div>
   );
 
@@ -267,29 +329,72 @@ export default function TrajectoryDrawer({
           searchMatchIds={searchMatchIds}
           hasEarlier={hasMore}
           onLoadEarlier={loadEarlier}
-          onRecordSelect={setSelectedEventId}
+          onRecordSelect={selectRecord}
         />
-        <div className={cx(styles.split, isMobile && styles.splitMobile)}>
+        <div
+          ref={splitRef}
+          className={cx(
+            styles.split,
+            isMobile && styles.splitMobile,
+            inspectorOpen && styles.inspectorOpen,
+          )}
+          data-inspector-open={inspectorOpen ? "true" : "false"}
+        >
           <div className={styles.ledgerPane}>
             <TrajectoryLedger
               events={ledgerEvents}
               selectedEventId={selectedEventId}
-              onSelect={setSelectedEventId}
+              onSelect={selectRecord}
               onExpandCollapsed={onExpandCollapsed}
               focusEventIds={focusEventIds}
               searchMatchIds={searchMatchIds}
             />
           </div>
+          {inspectorOpen ? (
+            <div
+              className={cx(
+                styles.splitter,
+                splitterDragging && styles.splitterActive,
+              )}
+              role="separator"
+              aria-orientation="horizontal"
+              aria-valuemin={INSPECTOR_RATIO_MIN}
+              aria-valuemax={INSPECTOR_RATIO_MAX}
+              aria-valuenow={Math.round(inspectorRatio)}
+              aria-label={t(
+                "chat.trajectoryResizeSplit",
+                "Drag to resize the panes",
+              )}
+              onPointerDown={onSplitterPointerDown}
+              onPointerMove={onSplitterPointerMove}
+              onPointerUp={onSplitterPointerUp}
+              onPointerCancel={onSplitterPointerUp}
+            >
+              <span className={styles.splitterBar} />
+            </div>
+          ) : null}
           <div
             className={styles.inspectorPane}
             data-testid="trajectory-inspector-pane"
+            style={
+              inspectorOpen ? { flex: `0 0 ${inspectorRatio}%` } : undefined
+            }
           >
+            <button
+              type="button"
+              className={styles.inspectorClose}
+              data-testid="trajectory-inspector-close"
+              aria-label={t("common.close", "Close")}
+              onClick={() => setInspectorOpen(false)}
+            >
+              <X size={14} />
+            </button>
             <TrajectoryInspector
               agentId={agentId}
               threadId={threadId}
               event={selectedEvent}
               events={displayEvents}
-              onSelectEvent={setSelectedEventId}
+              onSelectEvent={selectRecord}
             />
           </div>
         </div>
@@ -299,6 +404,15 @@ export default function TrajectoryDrawer({
           metrics={metrics}
         />
       </>
+    );
+  }
+
+  if (embedded) {
+    return (
+      <div className={styles.embedded}>
+        <div className={styles.embeddedBar}>{titleActions}</div>
+        <div className={styles.body}>{body}</div>
+      </div>
     );
   }
 

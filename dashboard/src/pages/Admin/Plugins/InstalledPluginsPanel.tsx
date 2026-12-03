@@ -50,6 +50,24 @@ import {
 } from "../../../plugins/toolRenderers";
 import { updateToolPluginIndex } from "../../../plugins/toolRenderers/toolPluginIndex";
 import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import styles from "./index.module.less";
 import { PluginIconView } from "./PluginIconView";
 import { PluginGroupTag } from "./PluginGroupTag";
@@ -62,6 +80,12 @@ async function syncPluginUis(rows: InstalledPlugin[]): Promise<void> {
   ensureBuiltinToolRenderers();
   updateToolPluginIndex(rows);
   await reloadPluginToolUis(rows);
+}
+
+function statusLabel(row: InstalledPlugin, t: (key: string) => string) {
+  if (row.error) return t("plugins.statusError");
+  if (row.enabled === false) return t("plugins.statusDisabled");
+  return row.loaded ? t("plugins.statusLoaded") : t("plugins.statusIdle");
 }
 
 function statusTag(row: InstalledPlugin, t: (key: string) => string) {
@@ -82,6 +106,16 @@ function statusTag(row: InstalledPlugin, t: (key: string) => string) {
       {row.loaded ? t("plugins.statusLoaded") : t("plugins.statusIdle")}
     </Tag>
   );
+}
+
+function statusPill(row: InstalledPlugin, t: (key: string) => string) {
+  const label = statusLabel(row, t);
+  const style = row.error
+    ? { color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }
+    : row.enabled !== false && row.loaded
+    ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+    : undefined;
+  return <OctopCardState style={style}>{label}</OctopCardState>;
 }
 
 /** Server-wide plugin install, reload, enable, detail, and uninstall surface. */
@@ -441,75 +475,72 @@ export function InstalledPluginsPanel() {
             }
           />
         ) : (
-          <div className={styles.cardGrid}>
+          <OctopCardGrid className={styles.cardGrid}>
             {plugins.map((row) => {
               const enabled = row.enabled !== false;
+              const desc =
+                row.error || row.description || t("plugins.noDescription");
               return (
-                <article
+                <OctopCard
                   key={row.id}
-                  className={cx(styles.card, !enabled && styles.cardDisabled)}
+                  clickable
+                  className={cx(!enabled && styles.cardDisabled)}
+                  onClick={() => setDetail(row)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && setDetail(row)}
                 >
-                  <div className={styles.cardBody}>
-                    <div className={styles.cardTop}>
-                      <PluginIconView
-                        icon={row.icon}
-                        size={32}
-                        className={styles.cardIcon}
+                  <OctopCardHeader>
+                    <OctopCardIcon style={{ background: "transparent" }}>
+                      <PluginIconView icon={row.icon} size={44} />
+                    </OctopCardIcon>
+                    <OctopCardTitleBlock>
+                      <OctopCardNameRow>
+                        <OctopCardName>{row.name || row.id}</OctopCardName>
+                        {statusPill(row, t)}
+                      </OctopCardNameRow>
+                      <OctopCardId
+                        value={row.id}
+                        label={t("skills.idLabel")}
+                        copyTitle={t("skills.copyId")}
                       />
-                      <div className={styles.cardTitleCol}>
-                        <h3 className={styles.cardName}>
-                          {row.name || row.id}
-                        </h3>
-                        <PluginCardMeta
-                          kind={row.kind}
-                          group={row.group}
-                          version={row.version}
-                          trailing={statusTag(row, t)}
-                        />
-                      </div>
-                    </div>
-                    <p className={styles.cardDesc}>
-                      {row.error ||
-                        row.description ||
-                        t("plugins.noDescription")}
-                    </p>
-                  </div>
-                  <div className={styles.cardFooter}>
-                    <button
-                      type="button"
-                      className={styles.detailLink}
-                      onClick={() => setDetail(row)}
+                    </OctopCardTitleBlock>
+                    <OctopCardHeaderActions
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      {t("plugins.viewDetails")}
-                    </button>
-                    <span className={styles.cardFooterSpacer} />
-                    <Switch
-                      size="small"
-                      checked={enabled}
-                      loading={togglingId === row.id}
-                      disabled={!!row.error}
-                      onChange={(checked) =>
-                        void handleToggleEnabled(row, checked)
-                      }
-                    />
-                    <Popconfirm
-                      title={t("plugins.uninstallConfirm", { id: row.id })}
-                      onConfirm={() => void handleUninstall(row.id)}
-                    >
-                      <Button
-                        type="text"
-                        danger
+                      <Switch
                         size="small"
-                        className={styles.iconBtn}
-                        icon={<Trash2 size={15} />}
-                        aria-label={t("plugins.uninstall")}
+                        checked={enabled}
+                        loading={togglingId === row.id}
+                        disabled={!!row.error}
+                        onChange={(checked) =>
+                          void handleToggleEnabled(row, checked)
+                        }
                       />
-                    </Popconfirm>
-                  </div>
-                </article>
+                    </OctopCardHeaderActions>
+                  </OctopCardHeader>
+                  <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                  <OctopCardFooter>
+                    <OctopCardFooterStart>
+                      <OctopCardHint>
+                        {t("plugins.clickToViewDetails")}
+                      </OctopCardHint>
+                    </OctopCardFooterStart>
+                    <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
+                      <Popconfirm
+                        title={t("plugins.uninstallConfirm", { id: row.id })}
+                        onConfirm={() => void handleUninstall(row.id)}
+                      >
+                        <OctopCardIconBtn aria-label={t("plugins.uninstall")}>
+                          <Trash2 size={14} />
+                        </OctopCardIconBtn>
+                      </Popconfirm>
+                    </OctopCardFooterRight>
+                  </OctopCardFooter>
+                </OctopCard>
               );
             })}
-          </div>
+          </OctopCardGrid>
         )
       ) : (
         <ResizableTable
