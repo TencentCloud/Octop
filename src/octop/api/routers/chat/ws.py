@@ -16,7 +16,7 @@ from starlette.websockets import WebSocketState
 from octop.api.common.agent import assert_agent_access
 from octop.api.deps import resolve_user_from_token
 from octop.api.routers.chat.models import UserTurnWsFrame
-from octop.api.routers.chat.sse import json_chunk_default
+from octop.api.routers.chat.sse import dumps_ws_frame
 from octop.api.routers.chat.turn import (
     build_dashboard_inbound,
     prepare_dashboard_turn,
@@ -97,9 +97,10 @@ async def dashboard_chat_ws(
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
-        await websocket.send_text(
-            json.dumps(frame, ensure_ascii=False, default=json_chunk_default),
-        )
+        payload = await dumps_ws_frame(frame)
+        if websocket.application_state != WebSocketState.CONNECTED:
+            return
+        await websocket.send_text(payload)
 
     hub.register(connection_id, send_frame)
 
@@ -333,9 +334,10 @@ async def _bridge_chat_ws(
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
-        await websocket.send_text(
-            json.dumps(frame, ensure_ascii=False, default=json_chunk_default),
-        )
+        payload = await dumps_ws_frame(frame)
+        if websocket.application_state != WebSocketState.CONNECTED:
+            return
+        await websocket.send_text(payload)
 
     listen_task: asyncio.Task[None] | None = None
     listen_thread_id = ""
