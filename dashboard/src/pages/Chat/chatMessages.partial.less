@@ -674,7 +674,14 @@
 .generatingText {
   font-size: 12px;
   color: var(--fn-text-tertiary);
-  margin-left: 4px;
+  min-width: 0;
+}
+
+.generatingDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
 /* ---------- Tool-only message row (no bubble wrapper) ---------- */

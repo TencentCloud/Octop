@@ -555,7 +555,7 @@ export interface UseStorageBackendsResult {
   backends: StorageBackendRow[];
   loading: boolean;
   error: string | null;
-  fetchAll: () => Promise<void>;
+  fetchAll: (opts?: { silent?: boolean }) => Promise<void>;
 }
 
 export function useStorageBackends(): UseStorageBackendsResult {
@@ -563,18 +563,22 @@ export function useStorageBackends(): UseStorageBackendsResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchAll = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const rows = await request<StorageBackendRow[]>(
         "/admin/storage-backends",
       );
       setBackends(Array.isArray(rows) ? rows : []);
+      if (silent) setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载存储后端失败");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 

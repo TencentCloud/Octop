@@ -392,7 +392,6 @@ function ActiveAgentCard({
               style={{
                 color: accent,
                 background: `${accent}14`,
-                boxShadow: `0 0 0 1px ${accent}22`,
               }}
             >
               <ExpertIcon

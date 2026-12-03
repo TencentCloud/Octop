@@ -57,7 +57,7 @@ const WINDOW_PRESETS = [
 
 type WindowPreset = (typeof WINDOW_PRESETS)[number];
 
-const DEFAULT_LEDGER_PAGE_SIZE = 20;
+const DEFAULT_LEDGER_PAGE_SIZE = 10;
 
 export default function TokenUsagePage() {
   const { t, i18n } = useTranslation();

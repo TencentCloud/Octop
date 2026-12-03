@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Empty, Input, Result } from "antd";
+import { Button, Drawer, Empty, Input, Result, Tag } from "antd";
 import { message } from "@/utils/antdMessage";
 import {
   ArrowUpCircle,
@@ -24,6 +24,7 @@ import {
   OctopCardFooterStart,
   OctopCardGrid,
   OctopCardHeader,
+  OctopCardHint,
   OctopCardIcon,
   OctopCardId,
   OctopCardName,
@@ -33,6 +34,7 @@ import {
   OctopCardTitleBlock,
 } from "../../../components/OctopCard";
 import styles from "./index.module.less";
+import { PluginDetailIdentity } from "./PluginDetailIdentity";
 import { PluginIconView } from "./PluginIconView";
 import { PLUGIN_GROUP_ORDER, isKnownPluginGroup } from "./pluginGroups";
 import { notifyPluginsChanged } from "./pluginsEvents";
@@ -65,6 +67,7 @@ export function PluginMarketPanel() {
   const [networkFailure, setNetworkFailure] = useState(false);
   const itemsRef = useRef(items);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<MarketPlugin | null>(null);
   const [activeGroup, setActiveGroup] = useState<string>(GROUP_ALL);
   const [keyword, setKeyword] = useState("");
   itemsRef.current = items;
@@ -76,6 +79,9 @@ export function PluginMarketPanel() {
       try {
         const rows = await pluginsApi.listMarket();
         setItems(rows);
+        setDetail((prev) =>
+          prev ? rows.find((row) => row.id === prev.id) ?? prev : prev,
+        );
         setLoadFailed(false);
         setNetworkFailure(false);
       } catch (err) {
@@ -206,130 +212,186 @@ export function PluginMarketPanel() {
         />
       ) : null}
 
-      {loading ? (
-        <div className={styles.loadingSkeleton}>
-          <CardSkeleton
-            count={6}
-            containerStyle={{
-              gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-              rowGap: 16,
-              columnGap: 12,
-              padding: "4px 0 24px",
-            }}
-          />
-        </div>
-      ) : catalogFailed ? (
-        <div className={styles.marketStage}>
-          <Result
-            className={styles.marketLoadResult}
-            icon={<OctopEmptyMascot size={120} />}
-            title={t("plugins.marketLoadError")}
-            subTitle={
-              networkFailure
-                ? t("apiErrors.NETWORK_ERROR")
-                : t("plugins.marketUnavailable")
+      <div className={styles.listScroll}>
+        {loading ? (
+          <div className={styles.loadingSkeleton}>
+            <CardSkeleton
+              count={6}
+              containerStyle={{
+                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                rowGap: 16,
+                columnGap: 12,
+                padding: "4px 0 24px",
+              }}
+            />
+          </div>
+        ) : catalogFailed ? (
+          <div className={styles.marketStage}>
+            <Result
+              className={styles.marketLoadResult}
+              icon={<OctopEmptyMascot size={120} />}
+              title={t("plugins.marketLoadError")}
+              subTitle={
+                networkFailure
+                  ? t("apiErrors.NETWORK_ERROR")
+                  : t("plugins.marketUnavailable")
+              }
+              extra={
+                <Button
+                  type="primary"
+                  loading={refreshing}
+                  onClick={() => void fetchMarket(true)}
+                >
+                  {t("common.retry")}
+                </Button>
+              }
+            />
+          </div>
+        ) : filtered.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              items.length === 0
+                ? t("plugins.marketEmpty")
+                : keyword.trim()
+                ? t("plugins.marketSearchEmpty")
+                : t("plugins.emptyGroup")
             }
-            extra={
-              <Button
-                type="primary"
-                loading={refreshing}
-                onClick={() => void fetchMarket(true)}
-              >
-                {t("common.retry")}
-              </Button>
-            }
           />
-        </div>
-      ) : filtered.length === 0 ? (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={
-            items.length === 0
-              ? t("plugins.marketEmpty")
-              : keyword.trim()
-              ? t("plugins.marketSearchEmpty")
-              : t("plugins.emptyGroup")
-          }
-        />
-      ) : (
-        <OctopCardGrid className={styles.cardGrid}>
-          {filtered.map((row) => {
-            const installed = !!row.installed;
-            const canUpdate = !!row.update_available;
-            const desc =
-              row.error || row.description || t("plugins.noDescription");
-            const okStyle = {
-              color: "#52c41a",
-              background: "rgba(82, 196, 26, 0.12)",
-            } as const;
-            return (
-              <OctopCard key={row.id}>
-                <OctopCardHeader>
-                  <OctopCardIcon style={{ background: "transparent" }}>
-                    <PluginIconView
-                      icon={row.icon}
-                      size={44}
-                      crossOrigin="anonymous"
-                      fadeIn
-                    />
-                  </OctopCardIcon>
-                  <OctopCardTitleBlock>
-                    <OctopCardNameRow>
-                      <OctopCardName>{row.name || row.id}</OctopCardName>
+        ) : (
+          <OctopCardGrid className={styles.cardGrid}>
+            {filtered.map((row) => {
+              const installed = !!row.installed;
+              const canUpdate = !!row.update_available;
+              const desc =
+                row.error || row.description || t("plugins.noDescription");
+              const okStyle = {
+                color: "#52c41a",
+                background: "rgba(82, 196, 26, 0.12)",
+              } as const;
+              return (
+                <OctopCard
+                  key={row.id}
+                  clickable
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDetail(row)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") setDetail(row);
+                  }}
+                >
+                  <OctopCardHeader>
+                    <OctopCardIcon style={{ background: "transparent" }}>
+                      <PluginIconView
+                        icon={row.icon}
+                        size={44}
+                        crossOrigin="anonymous"
+                        fadeIn
+                      />
+                    </OctopCardIcon>
+                    <OctopCardTitleBlock>
+                      <OctopCardNameRow>
+                        <OctopCardName>{row.name || row.id}</OctopCardName>
+                        {canUpdate ? (
+                          <OctopCardState style={okStyle}>
+                            {t("plugins.marketUpdateAvailable")}
+                          </OctopCardState>
+                        ) : installed ? (
+                          <OctopCardState style={okStyle}>
+                            {t("plugins.marketInstalled")}
+                          </OctopCardState>
+                        ) : null}
+                      </OctopCardNameRow>
+                      <OctopCardId
+                        value={row.id}
+                        label={t("skills.idLabel")}
+                        copyTitle={t("skills.copyId")}
+                      />
+                    </OctopCardTitleBlock>
+                  </OctopCardHeader>
+                  <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                  <OctopCardFooter>
+                    <OctopCardFooterStart>
+                      <OctopCardHint>
+                        {t("plugins.clickToViewDetails")}
+                      </OctopCardHint>
+                    </OctopCardFooterStart>
+                    <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
                       {canUpdate ? (
-                        <OctopCardState style={okStyle}>
-                          {t("plugins.marketUpdateAvailable")}
-                        </OctopCardState>
+                        <OctopCardOutlineBtn
+                          disabled={installingId === row.id}
+                          onClick={() => void handleInstall(row)}
+                        >
+                          <ArrowUpCircle size={13} />
+                          {installingId === row.id
+                            ? t("common.loading")
+                            : t("plugins.marketUpdate")}
+                        </OctopCardOutlineBtn>
                       ) : installed ? (
-                        <OctopCardState style={okStyle}>
+                        <OctopCardOutlineBtn disabled>
+                          <Check size={13} />
                           {t("plugins.marketInstalled")}
-                        </OctopCardState>
-                      ) : null}
-                    </OctopCardNameRow>
-                    <OctopCardId
-                      value={row.id}
-                      label={t("skills.idLabel")}
-                      copyTitle={t("skills.copyId")}
-                    />
-                  </OctopCardTitleBlock>
-                </OctopCardHeader>
-                <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
-                <OctopCardFooter>
-                  <OctopCardFooterStart />
-                  <OctopCardFooterRight>
-                    {canUpdate ? (
-                      <OctopCardOutlineBtn
-                        disabled={installingId === row.id}
-                        onClick={() => void handleInstall(row)}
-                      >
-                        <ArrowUpCircle size={13} />
-                        {installingId === row.id
-                          ? t("common.loading")
-                          : t("plugins.marketUpdate")}
-                      </OctopCardOutlineBtn>
-                    ) : installed ? (
-                      <OctopCardOutlineBtn disabled>
-                        <Check size={13} />
-                        {t("plugins.marketInstalled")}
-                      </OctopCardOutlineBtn>
-                    ) : (
-                      <OctopCardOutlineBtn
-                        disabled={installingId === row.id}
-                        onClick={() => void handleInstall(row)}
-                      >
-                        <Download size={13} />
-                        {installingId === row.id
-                          ? t("common.loading")
-                          : t("plugins.marketInstall")}
-                      </OctopCardOutlineBtn>
-                    )}
-                  </OctopCardFooterRight>
-                </OctopCardFooter>
-              </OctopCard>
-            );
-          })}
-        </OctopCardGrid>
-      )}
+                        </OctopCardOutlineBtn>
+                      ) : (
+                        <OctopCardOutlineBtn
+                          disabled={installingId === row.id}
+                          onClick={() => void handleInstall(row)}
+                        >
+                          <Download size={13} />
+                          {installingId === row.id
+                            ? t("common.loading")
+                            : t("plugins.marketInstall")}
+                        </OctopCardOutlineBtn>
+                      )}
+                    </OctopCardFooterRight>
+                  </OctopCardFooter>
+                </OctopCard>
+              );
+            })}
+          </OctopCardGrid>
+        )}
+      </div>
+
+      <Drawer
+        title={t("plugins.detailTitle")}
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        width={520}
+        destroyOnHidden
+      >
+        {detail ? (
+          <div className={styles.drawerContent}>
+            <PluginDetailIdentity
+              icon={detail.icon}
+              name={detail.name}
+              id={detail.id}
+              description={detail.description}
+              error={detail.error}
+              version={detail.version}
+              crossOrigin="anonymous"
+              trailing={
+                detail.installed_version ? (
+                  <Tag bordered={false}>
+                    {t("plugins.marketInstalled")} v{detail.installed_version}
+                  </Tag>
+                ) : null
+              }
+            />
+            {(detail.requires || []).length > 0 ? (
+              <section className={styles.drawerSection}>
+                <h4 className={styles.drawerSectionTitle}>
+                  {t("plugins.colRequires")}
+                </h4>
+                <div className={styles.requiresTags}>
+                  {detail.requires!.map((req) => (
+                    <Tag key={req}>{req}</Tag>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+      </Drawer>
     </div>
   );
 }

@@ -71,8 +71,14 @@ def test_allows_workspace_file_with_unknown_suffix() -> None:
     )
 
 
-def test_blocks_inbound_image() -> None:
-    reason = read_file_block_reason("inbound/1793071556_shot.png")
+def test_allows_workspace_image_for_multimodal_read() -> None:
+    assert read_file_block_reason("inbound/1793071556_shot.png") is None
+    assert read_file_block_reason("/home/octop/agents/W8DWAJ/inbound/shot.jpg") is None
+    assert read_file_block_reason("notes.webp", media_type="image/webp") is None
+
+
+def test_image_mime_does_not_unblock_non_image_binary() -> None:
+    reason = read_file_block_reason("upload.bin", media_type="image/png")
     assert reason is not None
     assert "binary file" in reason
 

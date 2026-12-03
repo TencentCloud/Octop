@@ -94,6 +94,9 @@ async def test_project_stream_does_not_pop_file_changes_and_processor_drains_on_
     assert discarded == []
 
     # 2. Full GlobalProcessor IM turn persists checkpoints cleanly via pop_file_changes(thread_id).
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    agent_manager.resolve_workspace_dir.return_value = workspace
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     thread_registry = MagicMock()
     thread_registry.get_or_create_by_key = AsyncMock(return_value="thr-ok")
@@ -125,7 +128,7 @@ async def test_project_stream_does_not_pop_file_changes_and_processor_drains_on_
     assert out
     assert popped == ["thr-ok"]
     assert discarded == []
-    assert load_checkpoints(tmp_path, "agent-1", "thr-ok", "ai-msg-1") == [
+    assert load_checkpoints(workspace, "thr-ok", "ai-msg-1") == [
         {"path": "note.md", "before": None, "after": "hello"}
     ]
 
