@@ -51,11 +51,11 @@ describe("<SearchConfigPage />", () => {
     api.listEnvs.mockResolvedValue(envResp([]));
 
     render(<SearchConfigPage />);
-    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
     expect(
-      screen.getByText("advancedSettings.search.desc"),
+      await screen.findByText("advancedSettings.search.desc"),
     ).toBeInTheDocument();
+    expect(api.listEnvs).toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "搜索引擎" }),
     ).not.toBeInTheDocument();
@@ -66,18 +66,18 @@ describe("<SearchConfigPage />", () => {
     api.listEnvs.mockResolvedValue(envResp(["TAVILY_API_KEY"]));
 
     render(<SearchConfigPage />);
-    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
-    expect(screen.getByText("当前搜索源：Tavily")).toBeInTheDocument();
+    expect(await screen.findByText("当前搜索源：Tavily")).toBeInTheDocument();
   });
 
   it("shows DeepSeek Search when its API key is configured", async () => {
     api.listEnvs.mockResolvedValue(envResp(["DEEPSEEK_API_KEY"]));
 
     render(<SearchConfigPage />);
-    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
-    expect(screen.getByText("当前搜索源：DeepSeek Search")).toBeInTheDocument();
+    expect(
+      await screen.findByText("当前搜索源：DeepSeek Search"),
+    ).toBeInTheDocument();
     expect(screen.getByText("DeepSeek Search")).toBeInTheDocument();
   });
 
@@ -98,9 +98,8 @@ describe("<SearchConfigPage />", () => {
         <SearchConfigPage />
       </App>,
     );
-    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByText("Kimi (Moonshot)"));
+    fireEvent.click(await screen.findByText("Kimi (Moonshot)"));
 
     const cnRadio = await screen.findByLabelText(
       "setupWizard.search.kimiRegionCn",
@@ -158,9 +157,10 @@ describe("<SearchConfigPage />", () => {
         <SearchConfigPage />
       </App>,
     );
-    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByText("advancedSettings.search.clickToEdit"));
+    fireEvent.click(
+      await screen.findByText("advancedSettings.search.clickToEdit"),
+    );
     const intlRadio = await screen.findByLabelText(
       "setupWizard.search.kimiRegionIntl",
     );
@@ -198,9 +198,8 @@ describe("<SearchConfigPage />", () => {
         <SearchConfigPage />
       </App>,
     );
-    await waitFor(() => expect(api.listEnvs).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByText("Tavily"));
+    fireEvent.click(await screen.findByText("Tavily"));
 
     const keyInput = await screen.findByLabelText("TAVILY_API_KEY");
     expect(
