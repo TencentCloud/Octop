@@ -1,9 +1,9 @@
 import ui from "./LibraryPage.module.less";
 import { useEffect, useRef, useState } from "react";
 import { Empty, Segmented } from "antd";
-import { BookOpen, Heart, LayoutDashboard, Settings } from "lucide-react";
+import cx from "classnames";
 import { useTranslation } from "react-i18next";
-import TabLabel from "../../../components/TabLabel";
+import tabStyles from "../../../components/TabLabel/index.module.less";
 import memoryDashboardApi from "../../../api/modules/memoryDashboard";
 import GlobalMemorySettings from "../../Admin/Memory";
 import AtomsList from "./AtomsList";
@@ -182,25 +182,23 @@ export default function MemoryPanel({
     canManageDefaults && (!canUseMemory || !agentId || area === "global")
       ? "global"
       : "settings";
+  const activeTab = area === "settings" || area === "mcp" ? settingsArea : area;
   const links = [
     {
       to: "overview",
       label: t("memory.overview.dashboardTitle", "记忆概览"),
-      icon: LayoutDashboard,
     },
     {
       to: "library",
       label: t("memory.workspace.library", "记忆库"),
-      icon: BookOpen,
     },
-    { to: "care", label: t("memory.tabs.proactive", "主动关心"), icon: Heart },
+    { to: "care", label: t("memory.tabs.proactive", "主动关心") },
     {
       to: settingsArea,
       label: t("memory.settings.advancedTitle", "高级设置").replace(
         "记忆高级设置",
         "高级设置",
       ),
-      icon: Settings,
     },
   ] as const;
   function openLibrary(destination: LibraryView) {
@@ -246,23 +244,22 @@ export default function MemoryPanel({
       style={fill ? undefined : { height: "auto" }}
     >
       <nav
-        className={styles.memoryNav}
+        className={cx(tabStyles.tabBarPlain, styles.memoryNav)}
         aria-label={t("personalization.tabs.memory")}
       >
         {links
           .filter(({ to }) => canUseMemory || to === "global")
-          .map(({ to, icon, label }) => (
+          .map(({ to, label }) => (
             <Link
               key={to}
               to={{ pathname: memoryPaths[to], search, hash: navHash }}
-              aria-current={
-                area === to ||
-                (to === settingsArea && (area === "settings" || area === "mcp"))
-                  ? "page"
-                  : undefined
-              }
+              className={cx(
+                tabStyles.tabPlain,
+                to === activeTab && tabStyles.active,
+              )}
+              aria-current={to === activeTab ? "page" : undefined}
             >
-              <TabLabel icon={icon}>{label}</TabLabel>
+              {label}
             </Link>
           ))}
       </nav>
