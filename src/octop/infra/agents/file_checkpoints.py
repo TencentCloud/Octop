@@ -34,8 +34,7 @@ def _store_path(home: Path, agent_id: str, thread_id: str, message_id: str) -> P
 
 def _write_atomic(path: Path, payload: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Unique per call: save_checkpoints runs on the event loop while
-    # mark_turn_reverted may run in a worker thread on the same path.
+    # Unique per call: turn-end saves and rewind can both run on worker threads.
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(payload, encoding="utf-8")
@@ -46,8 +45,8 @@ def _write_atomic(path: Path, payload: str) -> None:
                 tmp.unlink()
 
 
-# Checkpoint files are read-modify-written from both the event loop (turn
-# end) and worker threads (rewind); serialize per store path.
+# Checkpoint files are read-modify-written from worker threads (turn end and
+# rewind); serialize per store path.
 _STORE_LOCKS_GUARD = threading.Lock()
 # Weak values: a lock lives only while a writer holds it, so the map does
 # not retain one entry per checkpoint file the process has ever served.
