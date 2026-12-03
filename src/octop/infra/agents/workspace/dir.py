@@ -15,6 +15,9 @@ Create-time defaults when unset:
   land inside the jail), but persist ``/.octop/workspaces/<id>`` — the
   agent-facing workspace path. Harness gets that persisted string as-is.
 
+On Windows a drive root counts as host-rooted only when it is on the same
+drive as ``OCTOP_HOME``; a different drive root is a scoped backend root.
+
 User-assigned ``workspace_dir`` always wins (strip only).
 
 :func:`resolve_workspace_host_path` is only for Octop host FS ops (delete,
@@ -24,10 +27,11 @@ memory sqlite path, etc.) when the persisted value is the agent-facing
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from octop.infra.utils.paths import PathLayout
@@ -59,17 +63,32 @@ def is_explicit_host_root(root: str) -> bool:
 def _is_host_root_sentinel(root: str | Path | None) -> bool:
     """True when *root* means the whole host filesystem (not a jail).
 
-    POSIX uses ``/``. Windows uses a drive root such as ``C:/`` (what
-    :func:`host_fs_tree_root` returns). Treating drive roots as scoped jails
-    would put default workspaces under ``{drive}/.octop/workspaces/…`` instead
-    of ``{OCTOP_HOME}/agents/<id>/``.
+    POSIX uses ``/``. On Windows a drive root such as ``C:/`` is host-rooted
+    only when it is on the same drive as ``OCTOP_HOME``. A drive root on a
+    different drive is a scoped backend root: defaulting its workspace to
+    ``{OCTOP_HOME}`` would place the workspace outside the backend root, so
+    every workspace path would fail virtual-mode containment (#2005).
+
+    Treating a same-drive root as a scoped jail would put default workspaces
+    under ``{drive}/.octop/workspaces/…`` instead of ``{OCTOP_HOME}/agents/<id>/``.
     """
     if root is None:
         return True
     text = str(root).strip()
     if text in ("/", "\\", ""):
         return True
-    return bool(_WINDOWS_DRIVE_ROOT_RE.match(text))
+    if not _WINDOWS_DRIVE_ROOT_RE.match(text):
+        return False
+    octop_home = PathLayout.from_env().root.expanduser()
+    octop_home_drive = PureWindowsPath(str(octop_home)).drive
+    if not octop_home_drive and _running_on_windows():
+        with contextlib.suppress(OSError):
+            octop_home_drive = octop_home.resolve().drive
+    if not octop_home_drive:
+        # Not a Windows-style home (e.g. a POSIX path): keep the legacy answer
+        # so drive-letter text never changes behavior off Windows.
+        return True
+    return PureWindowsPath(text).drive.casefold() == octop_home_drive.casefold()
 
 
 def _is_windows_style_host_path(raw: str) -> bool:
