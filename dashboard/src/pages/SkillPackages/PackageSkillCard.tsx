@@ -18,6 +18,7 @@ import {
   OctopCardTitleBlock,
 } from "../../components/OctopCard";
 import { PackageIcon } from "./PackageIcon";
+import skillStyles from "../Agent/Skills/index.module.less";
 import styles from "./index.module.less";
 
 interface PackageSkillCardProps {
@@ -43,6 +44,7 @@ export function PackageSkillCard({
 
   return (
     <OctopCard
+      className={skillStyles.shrinkCard}
       clickable
       onClick={onClick}
       role="button"

@@ -31,10 +31,30 @@
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
-  padding: 20px 0 40px;
+  padding: 8px 0 40px;
 
   @media (max-width: 767px) {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* Supported-type cards follow Channels: a 280px track fits five cards near
+   1960px, and 1fr still stretches the row. min-width: 0 overrides OctopCard's
+   320px floor so one long title cannot widen a single column. */
+.typeCardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
+  padding: 8px 0 40px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -95,6 +115,45 @@
   &:hover {
     background: var(--fn-color-brand-light, #e6f4ff);
   }
+}
+
+.toolbarIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover:not(:disabled) {
+    color: var(--fn-color-brand);
+    border-color: var(--fn-color-brand);
+    background: var(--fn-color-brand-light, #e6f4ff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@keyframes storageSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  animation: storageSpin 0.9s linear infinite;
 }
 
 /* ── My Backends Card ──────────────────────────────────────────── */

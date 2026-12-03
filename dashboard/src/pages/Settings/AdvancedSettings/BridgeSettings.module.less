@@ -130,7 +130,6 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
   align-items: start;
@@ -138,11 +137,22 @@
   width: 100%;
   min-width: 0;
 
-  /* `1fr` is minmax(auto, 1fr): a long peer URL or the action row keeps
-     the track wider than the viewport, and PageShell clips overflow-x
-     on mobile so the card's right edge (status + buttons) disappears. */
+  /* Same specificity as OctopCardGrid's `.grid`, so double the class.
+     `min()` keeps a single column on narrow panes. `min-width: 0` on the
+     cards stops a longer footer (重新连接 vs 断开) from widening one track. */
+  && {
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  }
+
+  > * {
+    width: 100%;
+    min-width: 0;
+  }
+
   @media (max-width: 767px) {
-    grid-template-columns: minmax(0, 1fr);
+    && {
+      grid-template-columns: minmax(0, 1fr);
+    }
     gap: 12px;
   }
 }
@@ -231,22 +241,30 @@
   min-width: 0;
 }
 
-/* Text+icon footer actions need room to wrap on narrow phones. */
+/* Reconnect is wider than Disconnect. Buttons may wrap; card width stays on the grid. */
 .cardFooter {
-  @media (max-width: 767px) {
+  && {
     height: auto;
     min-height: 48px;
-    padding: 8px 12px;
     flex-wrap: wrap;
+  }
+
+  @media (max-width: 767px) {
+    padding: 8px 12px;
     gap: 8px;
   }
 }
 
 .cardFooterActions {
-  @media (max-width: 767px) {
-    flex: 1 1 auto;
+  && {
     flex-wrap: wrap;
     justify-content: flex-end;
+    max-width: 100%;
+    row-gap: 8px;
+  }
+
+  @media (max-width: 767px) {
+    flex: 1 1 auto;
     gap: 6px;
     margin-left: 0;
 
@@ -308,10 +326,16 @@
   max-width: 100%;
 }
 
+.cardHeaderActions {
+  align-self: center;
+}
+
 .autoReconnectInline {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--fn-text-secondary);
   cursor: default;

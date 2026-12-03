@@ -49,7 +49,11 @@ def test_install_and_list(tmp_path: Path) -> None:
     loaded = mgr.install_path(_FIXTURE, force=True)
     assert loaded.manifest.id == "echo-tool"
     items = mgr.list_installed()
-    assert any(i.get("id") == "echo-tool" for i in items)
+    echo = next(item for item in items if item.get("id") == "echo-tool")
+    assert [tool["name"] for tool in echo["tools"]] == ["echo_message"]
+    assert echo["skills"] == []
+    assert echo["hooks"] == 0
+    assert echo["ui_windows"] == 0
 
 
 def test_global_disable(tmp_path: Path) -> None:

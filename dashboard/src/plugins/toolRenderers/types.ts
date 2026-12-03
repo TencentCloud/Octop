@@ -15,7 +15,7 @@ export interface ParsedToolOutput {
   text?: string;
 }
 
-export type ToolRenderStatus = "running" | "done" | "error";
+export type ToolRenderStatus = "running" | "done" | "error" | "cancelled";
 
 export interface ToolRenderContext {
   agentId: string | null;

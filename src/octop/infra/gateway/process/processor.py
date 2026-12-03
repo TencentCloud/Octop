@@ -2466,12 +2466,11 @@ class GlobalProcessor:
             if not message_id:
                 return
             from octop.infra.agents.file_checkpoints import save_checkpoints
-            from octop.infra.utils.paths import PathLayout
 
+            workspace = self._agent_manager.resolve_workspace_dir(agent_id)
             await self._offloop(
                 save_checkpoints,
-                PathLayout.from_env().root,
-                agent_id,
+                workspace,
                 thread_id,
                 message_id,
                 changes,
