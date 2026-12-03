@@ -61,7 +61,12 @@ def list_models() -> None:
 @click.option("--model", "model_id", default=None)
 def active_model(provider_name: str | None, model_id: str | None) -> None:
     """Show or set the global default model (admin)."""
+    from octop.cli.support.db import resolve_cli_locale
     from octop.cli.support.offline_ops import get_active_model_offline, set_active_model_offline
+    from octop.i18n import tr
+
+    if (provider_name is not None or model_id is not None) and not (provider_name and model_id):
+        raise click.UsageError(tr("agents.cli.active_model_options_required", resolve_cli_locale()))
 
     if provider_name and model_id:
         body = set_active_model_offline(provider_name, model_id)
@@ -70,9 +75,6 @@ def active_model(provider_name: str | None, model_id: str | None) -> None:
     body = get_active_model_offline()
     provider, model = body.get("provider_name") or "", body.get("model") or ""
     if not provider or not model:
-        from octop.cli.support.db import resolve_cli_locale
-        from octop.i18n import tr
-
         click.echo(tr("agents.cli.active_model_unset", resolve_cli_locale()))
         return
     click.echo(f"{provider} / {model}")
