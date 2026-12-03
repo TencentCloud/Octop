@@ -2085,6 +2085,7 @@
     "remoteBrowserTitle": "远程浏览器",
     "dockTerminalTitle": "终端",
     "trajectoryTitle": "运行轨迹",
+    "trajectoryResizeSplit": "拖动调整上下区域",
     "trajectoryEmpty": "暂无运行轨迹",
     "trajectorySelectSession": "请选择一个会话以查看运行轨迹",
     "trajectoryLoadError": "加载运行轨迹失败",

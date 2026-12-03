@@ -2085,6 +2085,7 @@
     "remoteBrowserTitle": "Remote Browser",
     "dockTerminalTitle": "Terminal",
     "trajectoryTitle": "Trajectory",
+    "trajectoryResizeSplit": "Drag to resize the panes",
     "trajectoryEmpty": "No trajectory events yet",
     "trajectorySelectSession": "Select a session to view trajectory",
     "trajectoryLoadError": "Failed to load trajectory",

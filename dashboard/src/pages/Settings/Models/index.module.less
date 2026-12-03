@@ -27,6 +27,26 @@
   }
 }
 
+/* Pin the category tabs; PageShell.Tabbed scrolls only the body. */
+.modelTabNav {
+  flex-shrink: 0;
+
+  :global(.octop-tabs-nav),
+  :global(.ant-tabs-nav) {
+    margin-bottom: 4px;
+  }
+
+  :global(.octop-tabs-nav .octop-tabs-tab),
+  :global(.ant-tabs-nav .ant-tabs-tab) {
+    padding-top: 6px;
+  }
+
+  :global(.octop-tabs-content-holder),
+  :global(.ant-tabs-content-holder) {
+    display: none;
+  }
+}
+
 /* ---- Sections ---- */
 
 .section {

@@ -575,6 +575,14 @@ export default function ExpertsPage() {
               </span>
             </button>
             <button
+              className={styles.toolbarBtn}
+              type="button"
+              onClick={openExpertMarket}
+            >
+              <Store size={14} />
+              {t("experts.addFromMarket")}
+            </button>
+            <button
               className={styles.toolbarBtnPrimary}
               type="button"
               disabled={defaultCreating}
@@ -582,9 +590,6 @@ export default function ExpertsPage() {
             >
               <Plus size={14} />
               {t("experts.newExpert")}
-            </button>
-            <button className={styles.toolbarBtn} onClick={openExpertMarket}>
-              {t("experts.addFromMarket")}
             </button>
           </div>
         </div>
