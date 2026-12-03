@@ -66,6 +66,7 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    conversation_api_user_id,
     resolve_user_id_for_message,
     session_key_from_message,
     session_metadata_from_message,
@@ -1233,6 +1234,7 @@ class GlobalProcessor:
             auto_route=model_route.automatic,
             message_kwargs=message_kwargs or None,
             reasoning_overrides=reasoning_overrides,
+            api_user_id=conversation_api_user_id(msg),
         )
         self.teams.stamp_host_runtime(request, agent_id)
         knowledge_ids = self._attach_turn_knowledge_config(
@@ -1749,39 +1751,42 @@ class GlobalProcessor:
         team_host = is_team_agent(self._agent_manager.get_row(agent_id))
         saw_tool_call = False
         emitted_tool_error_ids: set[str] = set()
+        from octop.infra.agents.octop_api import octop_api_turn_scope  # noqa: PLC0415
+
         try:
-            async for chunk in iter_with_session_auto_approve(
-                self._agent_manager.resume_hitl(
-                    agent_id,
-                    thread_id,
-                    decisions,
-                ),
-                thread_id=thread_id,
-                policies=self._hitl.session_policies,
-                resume=lambda next_decisions: self._agent_manager.resume_hitl(
-                    agent_id, thread_id, next_decisions
-                ),
-            ):
-                usage_tracker.observe(chunk)
-                history_tracker.observe(chunk)
-                await self._aobserve_trajectory(
-                    agent_id=agent_id,
+            with octop_api_turn_scope(user_id=user_id, agent_id=agent_id):
+                async for chunk in iter_with_session_auto_approve(
+                    self._agent_manager.resume_hitl(
+                        agent_id,
+                        thread_id,
+                        decisions,
+                    ),
                     thread_id=thread_id,
-                    chunk=chunk,
-                    enabled=traj_on,
-                )
-                if chunk.get("type") == "tool_call_chunk":
-                    saw_tool_call = True
-                if chunk.get("type") == "tool_result":
-                    log_failed_tool_results(
-                        chunk,
+                    policies=self._hitl.session_policies,
+                    resume=lambda next_decisions: self._agent_manager.resume_hitl(
+                        agent_id, thread_id, next_decisions
+                    ),
+                ):
+                    usage_tracker.observe(chunk)
+                    history_tracker.observe(chunk)
+                    await self._aobserve_trajectory(
                         agent_id=agent_id,
                         thread_id=thread_id,
-                        seen=emitted_tool_error_ids,
-                        live=saw_tool_call,
+                        chunk=chunk,
+                        enabled=traj_on,
                     )
-                yield _maybe_stamp_team_host(chunk, agent_id, team_host)
-            completed = True
+                    if chunk.get("type") == "tool_call_chunk":
+                        saw_tool_call = True
+                    if chunk.get("type") == "tool_result":
+                        log_failed_tool_results(
+                            chunk,
+                            agent_id=agent_id,
+                            thread_id=thread_id,
+                            seen=emitted_tool_error_ids,
+                            live=saw_tool_call,
+                        )
+                    yield _maybe_stamp_team_host(chunk, agent_id, team_host)
+                completed = True
         except Exception as exc:
             await self._record_stream_error(
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc
@@ -1926,6 +1931,7 @@ class GlobalProcessor:
             message_kwargs=message_kwargs or None,
             reasoning_overrides=reasoning_overrides,
             message_id=client_message_id if isinstance(client_message_id, str) else None,
+            api_user_id=conversation_api_user_id(msg),
         )
         self.teams.stamp_host_runtime(request, agent_id)
         knowledge_ids = self._attach_turn_knowledge_config(

@@ -3768,6 +3768,7 @@ export async function resumeHitl(
       state.streamBlockType = "";
       sealInFlightAssistantMessages(state);
       notify(state);
+      emitStreamEvent({ kind: "streamEnd", sessionId });
       return;
     }
     clearStreamingFlags(state);

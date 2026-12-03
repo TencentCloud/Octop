@@ -187,6 +187,29 @@ describe("pendingHitl", () => {
     ).toBeNull();
   });
 
+  it("surfaces a resumable ask pause even when questions cannot be parsed", () => {
+    const pending = findPendingAsk([
+      msg({
+        id: "ask-broken",
+        role: "assistant",
+        hitlData: {
+          pending_id: "pend-ask-2",
+          action_requests: [
+            { name: "ask_user_question", args: { questions: "unparseable" } },
+          ],
+          status: "pending",
+        },
+      }),
+    ]);
+    expect(pending).toEqual({
+      messageId: "ask-broken",
+      actions: [
+        { name: "ask_user_question", args: { questions: "unparseable" } },
+      ],
+      questions: [],
+    });
+  });
+
   it("ignores reconstructed asks that the server cannot resume", () => {
     const reconstructed = promoteAskUserToolMessage(
       msg({

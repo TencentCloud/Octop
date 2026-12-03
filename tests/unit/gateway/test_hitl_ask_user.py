@@ -112,6 +112,18 @@ class TestDetection:
         actions = [{"name": "ask_user_question", "args": {"questions": "nope"}}]
         assert extract_questions(actions) == []
 
+    def test_extract_questions_repairs_unescaped_inner_quotes(self) -> None:
+        malformed = (
+            '[{"question": "这个专家叫什么名字？", '
+            '"options": [{"label": "就叫"新闻猎手"", "description": "简洁直接"}, '
+            '{"label": "就叫"舆情监控专家"", "description": "偏专业感"}]}]'
+        )
+        actions = [{"name": "ask_user_question", "args": {"questions": malformed}}]
+        questions = extract_questions(actions)
+        assert len(questions) == 1
+        assert questions[0]["options"][0]["label"] == '就叫"新闻猎手"'
+        assert questions[0]["options"][1]["label"] == '就叫"舆情监控专家"'
+
 
 class TestCard:
     def test_hitl_card_dispatches_to_ask(self) -> None:
