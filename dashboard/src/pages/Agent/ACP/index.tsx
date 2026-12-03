@@ -360,7 +360,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
       {runnersLoading && cards.length === 0 ? (
         <CardSkeleton count={4} />
       ) : (
-        <OctopCardGrid>
+        <OctopCardGrid className={styles.cardGrid}>
           {cards.map(({ key, cfg }) => (
             <ACPCard
               key={key}
