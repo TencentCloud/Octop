@@ -5303,6 +5303,7 @@
       "library": "记忆库",
       "all": "全部记忆",
       "pending": "待确认",
+      "scopeLabel": "设置范围",
       "expert": "当前专家",
       "global": "全局默认",
       "sharing": "共享与接入",

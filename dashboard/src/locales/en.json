@@ -5303,6 +5303,7 @@
       "library": "Memory library",
       "all": "All memories",
       "pending": "Awaiting review",
+      "scopeLabel": "Settings scope",
       "expert": "Current expert",
       "global": "Global defaults",
       "sharing": "Sharing and access",

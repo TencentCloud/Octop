@@ -1,5 +1,5 @@
 import ui from "./LibraryPage.module.less";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Empty, Segmented } from "antd";
 import cx from "classnames";
 import { useTranslation } from "react-i18next";
@@ -43,6 +43,7 @@ export default function MemoryPanel({
   onNavigate,
 }: Props) {
   const { t } = useTranslation();
+  const scopeLabelId = useId();
   const { search, hash } = useLocation();
   const navHash = ["#episodes", "#schedule", "#profile"].includes(hash)
     ? ""
@@ -156,11 +157,18 @@ export default function MemoryPanel({
       value: "mcp",
       label: t("memory.workspace.sharing", "共享与接入"),
     });
+  const inSettings = area === "settings" || area === "global" || area === "mcp";
   const settings = (
     <>
       {scopeOptions.length > 1 && (
-        <div className={styles.librarySwitchRow}>
+        <div className={styles.settingsScope}>
+          <span id={scopeLabelId}>
+            {t("memory.workspace.scopeLabel", "设置范围")}
+          </span>
           <Segmented<MemoryArea>
+            aria-labelledby={scopeLabelId}
+            name={scopeLabelId}
+            size="small"
             options={scopeOptions}
             value={area}
             onChange={onNavigate}
@@ -207,8 +215,7 @@ export default function MemoryPanel({
   }
 
   function activeContent() {
-    if (area === "global" || area === "settings" || area === "mcp")
-      return settings;
+    if (inSettings) return settings;
     if (!canUseMemory) return null;
     if (!agentId) return noAgent;
     if (area === "overview")
@@ -263,7 +270,10 @@ export default function MemoryPanel({
             </Link>
           ))}
       </nav>
-      <div key={area} className={fill ? styles.memoryScroll : undefined}>
+      <div
+        key={inSettings ? "settings" : area}
+        className={fill ? styles.memoryScroll : undefined}
+      >
         {activeContent()}
       </div>
     </div>

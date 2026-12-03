@@ -68,13 +68,29 @@
   margin-bottom: 16px;
 }
 
-/* Internal view switch row for the memory-library tab. */
-.librarySwitchRow {
+.settingsScope {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
   flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+
+  > span {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+  }
+
+  @container memory (max-width: 480px) {
+    :global(.octop-segmented) {
+      max-width: 100%;
+    }
+
+    :global(.octop-segmented-item-label) {
+      white-space: normal;
+      line-height: 1.4;
+      padding-block: 6px;
+    }
+  }
 }
 
 .browseButtons {
