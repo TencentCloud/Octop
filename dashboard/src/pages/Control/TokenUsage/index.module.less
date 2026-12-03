@@ -1,23 +1,53 @@
 /* Token Usage Studio — refined hairline surfaces, tabular typography, theme-var driven */
 
 .studioRoot {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding-bottom: 0;
+  overflow: hidden;
+
+  @media (max-width: 767px) {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+.studioBody {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 6px;
+  padding-bottom: 4px;
+
+  @media (max-width: 767px) {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+    padding-bottom: 0;
+  }
 }
 
 /* ---------- Command Bar ---------- */
 .commandBar {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
-  padding: 10px 12px;
-  background: var(--fn-bg-elevated);
-  border: 1px solid var(--fn-border-primary);
-  border-radius: var(--fn-card-radius);
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 .viewNav {
@@ -1633,12 +1663,18 @@
 }
 
 .studioDisclaimer {
+  flex-shrink: 0;
   font-size: 11.5px;
   color: var(--fn-text-tertiary);
   text-align: center;
-  margin-top: 6px;
+  margin-top: 0;
   margin-bottom: 0;
-  padding: 0;
+  padding: 0 0 calc(18px + env(safe-area-inset-bottom, 0px));
+
+  @media (max-width: 767px) {
+    margin-top: 6px;
+    padding: 0;
+  }
 }
 
 /* ---------- Responsive Breakpoints ---------- */
@@ -1677,10 +1713,6 @@
 }
 
 @media (max-width: 640px) {
-  .commandBar {
-    padding: 8px 10px;
-  }
-
   .viewNav {
     width: 100%;
     overflow-x: auto;

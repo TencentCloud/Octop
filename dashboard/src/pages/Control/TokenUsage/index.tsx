@@ -115,6 +115,11 @@ export default function TokenUsagePage() {
   // Sequence counters prevent out-of-order stale responses
   const mainReqRef = useRef(0);
   const ledgerReqRef = useRef(0);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
 
   const windowParam = useMemo(() => {
     if (windowPreset === "custom" && customRange) {
@@ -336,7 +341,8 @@ export default function TokenUsagePage() {
     <PageShell
       title={t("tokenUsage.title")}
       subtitle={t("tokenUsage.studio.pageSubtitle")}
-      bottomGap={18}
+      fill={!isMobile}
+      bottomGap={isMobile ? 18 : 0}
       actions={
         <Button
           icon={<Download size={15} />}
@@ -444,77 +450,79 @@ export default function TokenUsagePage() {
           </div>
         </div>
 
-        {errorMsg && (
-          <Alert
-            type="error"
-            showIcon
-            message={errorMsg}
-            className={styles.errorAlert}
-          />
-        )}
-
-        <Spin spinning={loadingMain}>
-          {activeTab === "overview" && overviewData && (
-            <OverviewView
-              data={overviewData}
-              activeSource={sourceFilter}
-              onSourceChange={setSourceFilter}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
+        <div ref={bodyRef} className={styles.studioBody}>
+          {errorMsg && (
+            <Alert
+              type="error"
+              showIcon
+              message={errorMsg}
+              className={styles.errorAlert}
             />
           )}
 
-          {activeTab === "requests" && overviewData && (
-            <RequestsView
-              data={overviewData}
-              ledger={ledgerData}
-              ledgerLoading={loadingLedger}
-              ledgerPage={ledgerPage}
-              ledgerPageSize={ledgerPageSize}
-              ledgerSearch={ledgerSearch}
-              splitBy={splitBy}
-              activeSource={sourceFilter}
-              isAdmin={isAdmin}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-              onSplitByChange={setSplitBy}
-              onSourceChange={setSourceFilter}
-              onLedgerSearchChange={setLedgerSearch}
-              onLedgerPageChange={(nextPage, nextSize) => {
-                if (nextSize !== ledgerPageSize) {
-                  setLedgerPageSize(nextSize);
-                  setLedgerPage(1);
-                } else {
-                  setLedgerPage(nextPage);
-                }
-              }}
-            />
-          )}
+          <Spin spinning={loadingMain}>
+            {activeTab === "overview" && overviewData && (
+              <OverviewView
+                data={overviewData}
+                activeSource={sourceFilter}
+                onSourceChange={setSourceFilter}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+              />
+            )}
 
-          {activeTab === "sessions" && sessionsData && (
-            <SessionsView
-              data={sessionsData}
-              sortBy={sessionSort}
-              searchQuery={sessionSearch}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-              onSortChange={setSessionSort}
-              onSearchChange={setSessionSearch}
-            />
-          )}
+            {activeTab === "requests" && overviewData && (
+              <RequestsView
+                data={overviewData}
+                ledger={ledgerData}
+                ledgerLoading={loadingLedger}
+                ledgerPage={ledgerPage}
+                ledgerPageSize={ledgerPageSize}
+                ledgerSearch={ledgerSearch}
+                splitBy={splitBy}
+                activeSource={sourceFilter}
+                isAdmin={isAdmin}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+                onSplitByChange={setSplitBy}
+                onSourceChange={setSourceFilter}
+                onLedgerSearchChange={setLedgerSearch}
+                onLedgerPageChange={(nextPage, nextSize) => {
+                  if (nextSize !== ledgerPageSize) {
+                    setLedgerPageSize(nextSize);
+                    setLedgerPage(1);
+                  } else {
+                    setLedgerPage(nextPage);
+                  }
+                }}
+              />
+            )}
 
-          {activeTab === "context" && contextData && (
-            <ContextView
-              data={contextData}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-            />
-          )}
-        </Spin>
+            {activeTab === "sessions" && sessionsData && (
+              <SessionsView
+                data={sessionsData}
+                sortBy={sessionSort}
+                searchQuery={sessionSearch}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+                onSortChange={setSessionSort}
+                onSearchChange={setSessionSearch}
+              />
+            )}
+
+            {activeTab === "context" && contextData && (
+              <ContextView
+                data={contextData}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+              />
+            )}
+          </Spin>
+        </div>
 
         <div className={styles.studioDisclaimer}>
           {t("tokenUsage.studio.disclaimer")}
