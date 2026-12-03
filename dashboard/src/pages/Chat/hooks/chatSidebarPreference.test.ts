@@ -23,8 +23,9 @@ describe("chat sidebar preference", () => {
   it("keeps the saved preference when the mobile drawer closes", async () => {
     window.innerWidth = 500;
     const { result } = await freshSidebarHook();
-    expect(result.current[0]).toBe(true);
+    expect(result.current[0]).toBe(false);
 
+    act(() => result.current[1](true));
     act(() => result.current[1](false));
 
     expect(result.current[0]).toBe(false);

@@ -11,13 +11,16 @@ export const SIDEBAR_WIDTH_DEFAULT = 248;
 export const CHAT_SIDEBAR_WIDE_BREAKPOINT = 1200;
 
 /**
- * Resolve initial open state: explicit localStorage preference wins;
- * otherwise default open on wide viewports only. Does not react to resize.
+ * Resolve initial open state: the mobile drawer always starts closed;
+ * otherwise the explicit localStorage preference wins, then default open on
+ * wide viewports only. Does not react to resize.
  */
 export function resolveChatSidebarDefaultOpen(
   stored: string | null,
   viewportWidth: number,
 ): boolean {
+  // The stored value is a desktop preference (see setSidebarOpenGlobal).
+  if (viewportWidth < MOBILE_BREAKPOINT) return false;
   if (stored === "true") return true;
   if (stored === "false") return false;
   return viewportWidth >= CHAT_SIDEBAR_WIDE_BREAKPOINT;
