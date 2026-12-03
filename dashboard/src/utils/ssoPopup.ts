@@ -1,4 +1,6 @@
 export const SSO_MESSAGE_TYPE = "octop-sso";
+/** Window name used by openSsoPopup; also marks which tabs are real SSO popups. */
+export const SSO_POPUP_NAME = "octop-sso";
 
 export type SsoPopupMessage = {
   type: typeof SSO_MESSAGE_TYPE;
@@ -13,7 +15,13 @@ export type SsoPopupMessage = {
 
 export function isSsoPopup(): boolean {
   try {
-    return Boolean(window.opener && !window.opener.closed);
+    // A normal tab opened from another page also has window.opener, but only
+    // popups created by openSsoPopup() carry SSO_POPUP_NAME. Checking both
+    // keeps OIDC's same-tab login from closing itself after callback.
+    return (
+      window.name === SSO_POPUP_NAME &&
+      Boolean(window.opener && !window.opener.closed)
+    );
   } catch {
     return false;
   }
@@ -32,7 +40,7 @@ export function notifySsoOpener(
 export function openSsoPopup(): Window | null {
   return window.open(
     "about:blank",
-    "octop-sso",
+    SSO_POPUP_NAME,
     "popup=yes,width=520,height=720,noopener=no",
   );
 }
