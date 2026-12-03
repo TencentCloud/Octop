@@ -9,6 +9,7 @@
 ### 修复
 - 工作区压缩包不再打包或写回 Octop 自己的 SQLite `-shm` 文件。Windows 上覆盖正在使用的 `memory.sqlite-shm` 会让导入失败；数据库和 WAL 仍会导入。
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
+- 定时 Agent 任务不再把普通工具调用前的过程说明拼入最终推送和合成历史；保留团队 `ask_agent` 分派话术，错误或等待审批时不推送未完成的文本（#2384）。
 
 ### 变更
 - 将 `octop-harness` 最低版本提升至 `1.0.14`，修复 OpenAI SDK 3.x 下模型服务商连通性测试和聊天因超时参数不兼容而失败的问题。
