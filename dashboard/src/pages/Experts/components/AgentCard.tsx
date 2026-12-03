@@ -20,7 +20,7 @@ import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
 import SkillCatalogDrawer from "./SkillCatalogDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import MemoryCatalogDrawer from "./MemoryCatalogDrawer";
+import { memoryPaths } from "../../../routes/memoryPaths";
 import MbtiCatalogDrawer from "./MbtiCatalogDrawer";
 import ToolCatalogDrawer from "./ToolCatalogDrawer";
 import PluginCatalogDrawer from "./PluginCatalogDrawer";
@@ -98,7 +98,6 @@ export const AgentCard = memo(function AgentCard({
   const [toolSettingsOpen, setToolSettingsOpen] = useState(false);
   const [pluginCatalogOpen, setPluginCatalogOpen] = useState(false);
   const [channelCatalogOpen, setChannelCatalogOpen] = useState(false);
-  const [memoryCatalogOpen, setMemoryCatalogOpen] = useState(false);
   const [mbtiCatalogOpen, setMbtiCatalogOpen] = useState(false);
   const [installedSubagentSlugs, setInstalledSubagentSlugs] = useState<
     Set<string>
@@ -417,7 +416,10 @@ export const AgentCard = memo(function AgentCard({
                 onTools={() => setToolSettingsOpen(true)}
                 onPlugins={() => setPluginCatalogOpen(true)}
                 onMbti={() => setMbtiCatalogOpen(true)}
-                onMemory={() => setMemoryCatalogOpen(true)}
+                onMemory={() => {
+                  setActiveAgent(agent.agent_id);
+                  navigate(memoryPaths.library);
+                }}
                 onChannels={() => setChannelCatalogOpen(true)}
               />
             </div>
@@ -552,11 +554,6 @@ export const AgentCard = memo(function AgentCard({
         agentId={agent.agent_id}
         open={channelCatalogOpen}
         onClose={() => setChannelCatalogOpen(false)}
-      />
-      <MemoryCatalogDrawer
-        agentId={agent.agent_id}
-        open={memoryCatalogOpen}
-        onClose={() => setMemoryCatalogOpen(false)}
       />
       <MbtiCatalogDrawer
         open={mbtiCatalogOpen}

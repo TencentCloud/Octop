@@ -1,0 +1,143 @@
+@import (reference) "./palette.less";
+
+.memoryWorkspace {
+  .memory-colors();
+  container: memory / inline-size;
+  font-family:
+    Inter,
+    -apple-system,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  :focus-visible {
+    .memory-focus();
+  }
+  :global(.octop-card-bordered),
+  :global(.octop-collapse) {
+    border-color: var(--mem-line);
+    border-radius: 12px;
+  }
+  :global(.octop-card) {
+    background: var(--mem-sheet);
+  }
+  :global(.octop-segmented) {
+    background: var(--mem-canvas);
+    padding: 4px;
+  }
+  :global(.octop-segmented-item-selected) {
+    color: var(--mem-accent);
+    font-weight: 600;
+  }
+  // The host has global !important switch colors in dark mode.
+  :global(button.octop-switch[role="switch"]) {
+    background: var(--mem-switch-off) !important;
+    box-shadow: inset 0 0 0 1px var(--mem-switch-edge);
+    :global(.octop-switch-handle)::before {
+      background: white !important;
+    }
+    &[aria-checked="true"] {
+      background: var(--mem-pink) !important;
+      box-shadow: none;
+      :global(.octop-switch-handle)::before {
+        background: var(--mem-knob-on) !important;
+      }
+    }
+    &:focus-visible {
+      .memory-focus();
+    }
+  }
+}
+.memoryNav {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 1px 0 16px;
+  padding: 4px;
+  flex-wrap: wrap;
+  gap: 3px;
+  border: 1px solid var(--mem-line);
+  border-radius: 12px;
+  background: var(--mem-canvas);
+  a {
+    padding: 0 15px;
+    min-height: 36px;
+    justify-content: center;
+    color: var(--mem-muted);
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 550;
+    text-decoration: none;
+  }
+  a:hover {
+    color: var(--mem-accent);
+    background: var(--mem-sheet);
+  }
+  a[aria-current="page"] {
+    color: var(--mem-accent);
+    background: var(--mem-wash);
+    box-shadow: inset 0 0 0 1px var(--mem-edge);
+  }
+}
+.memoryScroll {
+  scrollbar-gutter: stable;
+  padding: 1px 3px 10px 1px;
+}
+
+.libraryViews {
+  border: 1px solid var(--mem-line);
+  padding: 11px 14px;
+  gap: 6px;
+  border-radius: 12px;
+  background: var(--mem-canvas);
+}
+.browseButtons {
+  gap: 3px;
+  :global(.octop-btn) {
+    border: 1px solid transparent;
+    box-shadow: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mem-muted);
+  }
+  :global(.octop-btn)[aria-pressed="true"] {
+    background: var(--mem-sheet);
+    color: var(--mem-accent);
+    border-color: var(--mem-line);
+    font-weight: 650;
+  }
+}
+.librarySwitchRow {
+  margin-bottom: 20px;
+}
+.conversationTitle {
+  color: var(--mem-ink);
+  font-size: 19px;
+}
+@container memory (max-width: 560px) {
+  .memoryNav {
+    width: 100%;
+    gap: 2px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 12px;
+  }
+  .memoryNav a {
+    min-width: 0;
+    min-height: 42px;
+    padding: 2px;
+    font-size: 12px;
+  }
+  .memoryNav a svg {
+    width: 14px;
+    height: 14px;
+  }
+  .libraryViews {
+    padding: 8px;
+  }
+}
+@container memory (max-width: 345px) {
+  .memoryNav a > span {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

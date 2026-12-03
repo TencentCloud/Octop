@@ -151,7 +151,7 @@ export default function PersonalizationPage() {
       node
     );
 
-  if (!loading && ownedAgents.length === 0 && !mcpAccessActive) {
+  if (!loading && ownedAgents.length === 0 && activeTab !== "memory") {
     return (
       <PageShell
         title={pageTitle}

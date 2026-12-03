@@ -48,6 +48,13 @@ interface PageShellProps {
    * (default 24px; 12px when agentScoped). Tab shells default this to 8px.
    */
   titleGap?: number;
+  /**
+   * Override total bottom breathing room on scrolling pages. When set, the
+   * scrollport extends to the bottom edge and applies this value plus the
+   * safe-area inset at the end of the scroll area (avoiding double bottom
+   * padding between the outer shell and scrollport).
+   */
+  bottomGap?: number;
   children: React.ReactNode;
 }
 
@@ -106,6 +113,7 @@ function PageShell({
   hideManaged,
   fill,
   titleGap,
+  bottomGap,
   children,
 }: PageShellProps) {
   const isMobile = useIsMobile();
@@ -117,6 +125,7 @@ function PageShell({
   const contentPadBottomPx = 12;
   /** Fill layout, or mobile path-tabs that must stay pinned above the body. */
   const pinBody = Boolean(fill || (isMobile && pathTabs));
+  const useCustomBottomGap = !pinBody && bottomGap !== undefined;
   /**
    * iOS PWA home-indicator band. When the content area scrolls, the inset
    * belongs at the end of the scrollport so it is only spent once the user
@@ -127,6 +136,8 @@ function PageShell({
   const safeBottom = "env(safe-area-inset-bottom, 0px)";
   const outerPadBottom = pinBody
     ? `calc(${outerPadBottomPx}px + ${safeBottom})`
+    : useCustomBottomGap
+    ? "0px"
     : `${outerPadBottomPx}px`;
 
   const titleActions =
@@ -199,7 +210,9 @@ function PageShell({
           padding: 0,
           paddingBottom: pinBody
             ? contentPadBottomPx
-            : `calc(${contentPadBottomPx}px + ${safeBottom})`,
+            : `calc(${
+                useCustomBottomGap ? bottomGap : contentPadBottomPx
+              }px + ${safeBottom})`,
           // Mobile: never create a page-level horizontal scrollbar; wide
           // tables scroll via antd scroll.x inside their own wrapper.
           overflowX: pinBody || isMobile ? "hidden" : "auto",
