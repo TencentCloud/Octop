@@ -301,6 +301,13 @@ class CronDeliveryService:
             self._project_best_effort(session.thread_id, tracker.inputs)
             self._remember_thread_title(session, command)
         if usage.usage is not None:
+            agent_row = self._repos.agent_repo.get(command.agent_id)
+            user_row = self._repos.user_repo.get(session.user_id)
+            agent = self._agent_manager.get_agent(command.agent_id)
+            cfg = getattr(agent, "config", None) if agent is not None else None
+            resolved_ref = command.model or (
+                getattr(cfg, "default_model", None) if cfg is not None else None
+            )
             record_turn_usage(
                 self._repos.usage_repo,
                 agent_id=command.agent_id,
@@ -308,6 +315,9 @@ class CronDeliveryService:
                 thread_id=session.thread_id,
                 usage=usage.usage,
                 source="cron",
+                model_ref=str(resolved_ref) if resolved_ref else None,
+                agent_name=str(getattr(agent_row, "name", "") or ""),
+                username=str(getattr(user_row, "username", "") or ""),
             )
         await self._gateway.push_session_text(
             session,

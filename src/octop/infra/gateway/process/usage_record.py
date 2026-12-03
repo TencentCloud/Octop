@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
+import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
+
+logger = logging.getLogger(__name__)
+_MODEL_SEP_RE = re.compile(r"[-._:/]+")
+_DATE_SUFFIX_RE = re.compile(r"(?:[-_.]20\d{6}|[-_.]\d{4}[-_.]\d{2}[-_.]\d{2})$")
 
 _USER_ROLES = frozenset({"human", "user"})
 _AI_ROLES = frozenset({"ai", "assistant"})
@@ -248,6 +253,47 @@ class UsageTracker:
         return _aggregate_samples(self._samples, last_key=self._last_key)
 
 
+def _canonical_model_key(name: str) -> str:
+    """Fold punctuation and trailing dated snapshot suffixes for model matching."""
+    stripped = _DATE_SUFFIX_RE.sub("", name.strip().lower())
+    return _MODEL_SEP_RE.sub("", stripped)
+
+
+def resolve_ledger_model_name(usage_model: str, model_ref: str | None = None) -> str:
+    """Resolve a canonical ``<provider>/<model>`` ledger name without misattributing failovers.
+
+    - If *usage_model* already carries a ``/`` prefix, keep it verbatim.
+    - If *model_ref* carries ``<provider>/<ref_model>``:
+      - When *usage_model* is empty, or matches *ref_model* modulo punctuation
+        (``-`` vs ``.``) / trailing dated snapshot suffix, record the configured
+        canonical ``model_ref`` so variant spellings do not split one model.
+      - When a failover switched to a genuinely different model, preserve the
+        actual *usage_model* instead of overwriting it with *model_ref*.
+    """
+    raw_usage = (usage_model or "").strip()
+    raw_ref = (model_ref or "").strip()
+    if "/" in raw_usage:
+        return raw_usage
+    if "/" in raw_ref:
+        provider, _, ref_model = raw_ref.partition("/")
+        if provider and ref_model:
+            if not raw_usage:
+                return f"{provider}/{ref_model}"
+            usage_key = _canonical_model_key(raw_usage)
+            ref_key = _canonical_model_key(ref_model)
+            if (
+                usage_key
+                and ref_key
+                and (
+                    usage_key == ref_key
+                    or usage_key.startswith(ref_key)
+                    or ref_key.startswith(usage_key)
+                )
+            ):
+                return f"{provider}/{ref_model}"
+    return raw_usage or raw_ref
+
+
 def record_turn_usage(
     usage_repo: Any,
     *,
@@ -256,21 +302,42 @@ def record_turn_usage(
     thread_id: str,
     usage: dict[str, Any],
     source: str = "chat",
+    model_ref: str | None = None,
+    agent_name: str = "",
+    username: str = "",
 ) -> None:
-    """Append one cache-aware turn row without allowing bad data to break chat."""
+    """Append one cache-aware turn row without allowing ledger errors to break chat."""
     normalized = normalize_usage(usage)
-    with contextlib.suppress(Exception):
-        usage_repo.record(
-            agent_id=agent_id,
-            user_id=user_id,
-            thread_id=thread_id,
-            model=str(usage.get("model") or normalized.get("model") or ""),
-            input_tokens=normalized["input_tokens"],
-            uncached_input_tokens=normalized["uncached_input_tokens"],
-            cache_read_tokens=normalized["cache_read_tokens"],
-            cache_write_tokens=normalized["cache_write_tokens"],
-            output_tokens=normalized["output_tokens"],
-            reasoning_tokens=normalized["reasoning_tokens"],
-            model_calls=max(1, _token_int(usage.get("model_calls"))),
-            source=source,
+    raw_model = str(usage.get("model") or normalized.get("model") or "")
+    model = resolve_ledger_model_name(raw_model, model_ref=model_ref)
+    try:
+        kwargs: dict[str, Any] = {
+            "agent_id": agent_id,
+            "user_id": user_id,
+            "thread_id": thread_id,
+            "model": model,
+            "input_tokens": normalized["input_tokens"],
+            "uncached_input_tokens": normalized["uncached_input_tokens"],
+            "cache_read_tokens": normalized["cache_read_tokens"],
+            "cache_write_tokens": normalized["cache_write_tokens"],
+            "output_tokens": normalized["output_tokens"],
+            "reasoning_tokens": normalized["reasoning_tokens"],
+            "model_calls": max(1, _token_int(usage.get("model_calls"))),
+            "source": source,
+        }
+        if agent_name or username:
+            kwargs["agent_name"] = agent_name
+            kwargs["username"] = username
+        usage_repo.record(**kwargs)
+    except Exception:
+        logger.exception(
+            "failed to record usage agent=%s user=%s thread=%s source=%s model=%s",
+            agent_id,
+            user_id,
+            thread_id,
+            source,
+            model,
         )
+        from octop.infra.metrics import METRICS
+
+        METRICS.inc("usage_record_failed")

@@ -2283,15 +2283,31 @@ class GlobalProcessor:
         user_id: int,
         thread_id: str,
         usage: dict[str, Any] | None,
+        model_ref: str | None = None,
     ) -> None:
         if self._usage_repo is None or not usage:
             return
+        resolved_ref = model_ref
+        if not resolved_ref:
+            try:
+                resolved_ref = self._agent_manager.get_thread_model(agent_id, thread_id)
+            except Exception:
+                resolved_ref = None
+        if not resolved_ref:
+            agent = self._agent_manager.get_agent(agent_id)
+            cfg = getattr(agent, "config", None) if agent is not None else None
+            resolved_ref = getattr(cfg, "default_model", None) if cfg is not None else None
+        agent_row = self._agent_repo.get(agent_id) if self._agent_repo is not None else None
+        user_row = self._user_repo.get(user_id) if self._user_repo is not None else None
         record_turn_usage(
             self._usage_repo,
             agent_id=agent_id,
             user_id=user_id,
             thread_id=thread_id,
             usage=usage,
+            model_ref=str(resolved_ref) if resolved_ref else None,
+            agent_name=str(getattr(agent_row, "name", "") or ""),
+            username=str(getattr(user_row, "username", "") or ""),
         )
 
     async def _persist_incomplete_turn(
