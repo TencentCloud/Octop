@@ -528,8 +528,35 @@
   }
 }
 
+/* Same track as Channels. Doubled class on the card beats OctopCard's 320px floor. */
+#channels-card-grid() {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
 .skillsGrid {
   #skills-grid-layout();
+}
+
+.channelWidthGrid {
+  #channels-card-grid();
+}
+
+.shrinkCard {
+  && {
+    min-width: 0;
+  }
 }
 
 // Shared card chrome aligned with components/OctopCard (Experts language).
@@ -849,7 +876,7 @@
 }
 
 .hubGrid {
-  #skills-grid-layout();
+  #channels-card-grid();
 }
 
 .hubCard {

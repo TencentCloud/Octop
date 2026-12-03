@@ -632,7 +632,7 @@ export default function SkillPackagesPage() {
         }
       />
     ) : showCardView ? (
-      <div className={skillStyles.skillsGrid}>
+      <div className={skillStyles.channelWidthGrid}>
         {skills.map((skill) => (
           <PackageSkillCard
             key={skill.slug}
