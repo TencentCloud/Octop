@@ -977,7 +977,8 @@
     "col_key": "键",
     "row_total": "合计",
     "axis_tokens": "Token 数",
-    "filename_prefix": "Token用量"
+    "filename_prefix": "Token用量",
+    "truncated_notice": "提示：仅导出最新 {exported} 条明细记录（当前筛选范围内共 {total} 条）。"
   },
   "voice": {
     "probe": {

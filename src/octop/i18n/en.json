@@ -977,7 +977,8 @@
     "col_key": "Key",
     "row_total": "Total",
     "axis_tokens": "Tokens",
-    "filename_prefix": "token-usage"
+    "filename_prefix": "token-usage",
+    "truncated_notice": "Note: exported only the latest {exported} detail rows out of {total} matching rows."
   },
   "voice": {
     "probe": {
