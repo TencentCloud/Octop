@@ -6,9 +6,15 @@
 
 ## [Unreleased]
 
+### 新增
+- 新增独立 `image-inspector` 工具插件：生成图片后可按需调用 `inspect_image`，将工作区原图送回当前多模态模型检查排版、遮挡、裁切和间距（#2283）
+
 ### 修复
 - 工作区压缩包不再打包或写回 Octop 自己的 SQLite `-shm` 文件。Windows 上覆盖正在使用的 `memory.sqlite-shm` 会让导入失败；数据库和 WAL 仍会导入。
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
+- `image-inspector` 的视觉检查模型调用与父级会话流隔离，内部质检文本不会再被推送到 IM 或保存成额外的 AI 消息（#2286）
+- `image-inspector` 支持自定义 `OCTOP_HOME` / `OCTOP_DATA_DIR` 和 Docker sandbox 的 `.harness-materialize` 文件路径，避免可见图片被误报为不存在
+- `image-inspector` 遇到宿主机不可访问的沙箱路径时，继续尝试已允许的数据目录与 materialized 路径，避免在找到可读图片前提前报错（#2286）
 
 ### 变更
 - 将 `octop-gateway` 最低版本提升至 `1.0.6`，修复多个飞书通道并发运行时共享 lark-oapi 事件循环导致 WebSocket 接收循环退出的问题，并加强入站媒体下载的完整性校验与 QQ 重试。
