@@ -11,6 +11,7 @@
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
 
 ### 变更
+- 将 `octop-gateway` 最低版本提升至 `1.0.6`，修复多个飞书通道并发运行时共享 lark-oapi 事件循环导致 WebSocket 接收循环退出的问题，并加强入站媒体下载的完整性校验与 QQ 重试。
 - 将 `octop-harness` 最低版本提升至 `1.0.14`，修复 OpenAI SDK 3.x 下模型服务商连通性测试和聊天因超时参数不兼容而失败的问题。
 - 将 `octop-memory` 最低版本提升至 `1.0.8`，共享记忆终端安装器同步使用 `v1.0.8`。将 `octop-browser` 最低版本提升至 `1.0.1`。
 
