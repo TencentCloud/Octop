@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ### 修复
+- `octop provider create --models` 与 `octop admin providers create --config` 统一检查 models 集合结构，拒绝非对象数组的有效 JSON 输入，避免损坏模型目录；未传、`null`、空数组及模型附加字段保持兼容。
 - 工作区压缩包不再打包或写回 Octop 自己的 SQLite `-shm` 文件。Windows 上覆盖正在使用的 `memory.sqlite-shm` 会让导入失败；数据库和 WAL 仍会导入。
 - 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
 

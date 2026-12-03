@@ -861,7 +861,8 @@
     "cli": {
       "active_model_unset": "No global default model is set. Set one with: octop models active --provider <name> --model <model-id> (agents can also bind their own model).",
       "model_global": "(global: {model})",
-      "model_unset": "(not set)"
+      "model_unset": "(not set)",
+      "provider_models_invalid": "models must be a JSON array of model objects or null."
     }
   },
   "agent_errors": {
