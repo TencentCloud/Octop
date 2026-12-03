@@ -28,6 +28,12 @@ from octop.api.common.usage_xlsx import build_usage_xlsx
 from octop.api.deps import current_user, get_server
 from octop.i18n import tr
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.usage.analytics import (
+    build_usage_context,
+    build_usage_ledger,
+    build_usage_overview,
+    build_usage_sessions,
+)
 from octop.infra.utils.locale import normalize_locale, resolve_request_locale
 
 router = APIRouter()
@@ -296,6 +302,13 @@ def _export_response(
     )
 
 
+def _call_analytics(fn: Any, **kwargs: Any) -> dict[str, Any]:
+    try:
+        return cast("dict[str, Any]", fn(**kwargs))
+    except ValueError as exc:
+        raise OctopError(ErrorCode.INTERNAL_ERROR, str(exc), status=400) from exc
+
+
 @router.get("/usage/summary")
 async def user_summary(
     window: str = "last_30d",
@@ -322,6 +335,112 @@ async def user_summary(
             model=model,
             max_buckets=max_buckets,
         ),
+    )
+
+
+@router.get("/usage/overview", summary="Token usage overview, split trend, and 52-week calendar")
+async def user_overview(
+    window: str = "last_30d",
+    split_by: str = "model",
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
+    _assert_agent_exists(server, agent_id)
+    return _call_analytics(
+        build_usage_overview,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        source=source,
+        model=model,
+        window=window,
+        split_by=split_by,
+        timezone=_server_timezone(server),
+    )
+
+
+@router.get("/usage/ledger", summary="Paginated token usage request ledger")
+async def user_ledger(
+    window: str = "last_30d",
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    q: str | None = None,
+    limit: int = 30,
+    offset: int = 0,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
+    _assert_agent_exists(server, agent_id)
+    return _call_analytics(
+        build_usage_ledger,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        source=source,
+        model=model,
+        window=window,
+        query=q,
+        limit=limit,
+        offset=offset,
+        timezone=_server_timezone(server),
+    )
+
+
+@router.get("/usage/sessions", summary="Session-level token usage and tool latency")
+async def user_sessions(
+    window: str = "last_30d",
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    sort_by: str = "tokens",
+    q: str | None = None,
+    limit: int = 30,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
+    _assert_agent_exists(server, agent_id)
+    return _call_analytics(
+        build_usage_sessions,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        source=source,
+        model=model,
+        window=window,
+        sort_by=sort_by,
+        query=q,
+        limit=limit,
+        timezone=_server_timezone(server),
+    )
+
+
+@router.get("/usage/context", summary="Expert context health scores and session watermarks")
+async def user_context(
+    window: str = "last_30d",
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
+    _assert_agent_exists(server, agent_id)
+    return _call_analytics(
+        build_usage_context,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        window=window,
+        timezone=_server_timezone(server),
     )
 
 
@@ -386,6 +505,112 @@ async def admin_summary(
             model=model,
             max_buckets=max_buckets,
         ),
+    )
+
+
+@admin_router.get("/usage/overview", summary="Global token usage overview and trend (admin)")
+async def admin_overview(
+    window: str = "last_30d",
+    split_by: str = "model",
+    user_id: int | None = None,
+    agent_id: str | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    if not user.is_admin:
+        raise OctopError(ErrorCode.FORBIDDEN, "admin required")
+    return _call_analytics(
+        build_usage_overview,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        source=source,
+        model=model,
+        window=window,
+        split_by=split_by,
+        timezone=_server_timezone(server),
+    )
+
+
+@admin_router.get("/usage/ledger", summary="Global paginated usage ledger (admin)")
+async def admin_ledger(
+    window: str = "last_30d",
+    user_id: int | None = None,
+    agent_id: str | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    q: str | None = None,
+    limit: int = 30,
+    offset: int = 0,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    if not user.is_admin:
+        raise OctopError(ErrorCode.FORBIDDEN, "admin required")
+    return _call_analytics(
+        build_usage_ledger,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        source=source,
+        model=model,
+        window=window,
+        query=q,
+        limit=limit,
+        offset=offset,
+        timezone=_server_timezone(server),
+    )
+
+
+@admin_router.get("/usage/sessions", summary="Global session usage and tool latency (admin)")
+async def admin_sessions(
+    window: str = "last_30d",
+    user_id: int | None = None,
+    agent_id: str | None = None,
+    source: str | None = None,
+    model: str | None = None,
+    sort_by: str = "tokens",
+    q: str | None = None,
+    limit: int = 30,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    if not user.is_admin:
+        raise OctopError(ErrorCode.FORBIDDEN, "admin required")
+    return _call_analytics(
+        build_usage_sessions,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        source=source,
+        model=model,
+        window=window,
+        sort_by=sort_by,
+        query=q,
+        limit=limit,
+        timezone=_server_timezone(server),
+    )
+
+
+@admin_router.get("/usage/context", summary="Global expert context health and watermarks (admin)")
+async def admin_context(
+    window: str = "last_30d",
+    user_id: int | None = None,
+    agent_id: str | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    if not user.is_admin:
+        raise OctopError(ErrorCode.FORBIDDEN, "admin required")
+    return _call_analytics(
+        build_usage_context,
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        window=window,
+        timezone=_server_timezone(server),
     )
 
 
