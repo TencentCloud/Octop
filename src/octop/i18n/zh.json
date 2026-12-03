@@ -860,6 +860,7 @@
     },
     "cli": {
       "active_model_unset": "未设置全局默认模型。用 octop models active --provider <名称> --model <模型ID> 设置；专家也可以单独绑定模型。",
+      "active_model_options_required": "设置全局默认模型时，请同时提供非空的 --provider 和 --model。",
       "model_global": "（全局：{model}）",
       "model_unset": "（未设置）"
     }
