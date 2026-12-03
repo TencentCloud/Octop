@@ -7,12 +7,7 @@
 ## [Unreleased]
 
 ### 修复
-- 工作区压缩包不再打包或写回 Octop 自己的 SQLite `-shm` 文件。Windows 上覆盖正在使用的 `memory.sqlite-shm` 会让导入失败；数据库和 WAL 仍会导入。
-- 主机环境设置了 SOCKS 代理（如 `ALL_PROXY=socks5h://127.0.0.1:7890`）时，httpx 因缺少 `socksio` 在创建客户端时直接报 `ImportError`，专家启动、模型调用和模型服务商连通性测试全部失败；现在随 `httpx[socks]` 一起安装（Fixes #3111）。
-
-### 变更
-- 将 `octop-harness` 最低版本提升至 `1.0.14`，修复 OpenAI SDK 3.x 下模型服务商连通性测试和聊天因超时参数不兼容而失败的问题。
-- 将 `octop-memory` 最低版本提升至 `1.0.8`，共享记忆终端安装器同步使用 `v1.0.8`。将 `octop-browser` 最低版本提升至 `1.0.1`。
+- Windows 上专家存储根目录与 `OCTOP_HOME` 不在同一盘符时（含默认的主目录盘根 + `OCTOP_HOME` 在别的盘），工作区改为随存储根创建，不再落到 `OCTOP_HOME` 所在盘而超出存储根（#2005）。
 
 ## [1.0.3b8] - 2026-11-27
 
