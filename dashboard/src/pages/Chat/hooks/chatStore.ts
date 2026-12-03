@@ -1550,7 +1550,7 @@ function handleHarnessChunk(
     case "tool_result":
       // Keep the speaker live across the tool→next-token gap.
       markSpeakerLive(state, speaker);
-      closeToolCall(state, chunk.messages, sessionId, speaker);
+      closeToolResultBatch(state, chunk.messages, sessionId, speaker);
       break;
     case "done":
       if (!chunk.team_wrapup) {
@@ -2275,16 +2275,6 @@ function unregisterToolCallKeys(
   }
 }
 
-function extractToolCallIdFromResult(messages: unknown[]): string | undefined {
-  for (const raw of messages) {
-    if (!raw || typeof raw !== "object") continue;
-    const obj = raw as Record<string, unknown>;
-    const tid = obj.tool_call_id ?? obj.toolCallId;
-    if (typeof tid === "string" && tid.trim()) return tid.trim();
-  }
-  return undefined;
-}
-
 function upsertToolCall(
   state: SessionStreamState,
   chunk: ToolCallChunk,
@@ -2356,8 +2346,6 @@ function upsertToolCall(
   });
 }
 
-/** Close the tool bubble that matches ``tool_call_id`` in the result, or the
- *  most recently opened streaming tool bubble as a fallback. */
 function extractToolResultOutput(messages: unknown[]): string {
   const mediaTypes = new Set(["image", "file", "audio", "video"]);
   for (const raw of messages) {
@@ -2424,13 +2412,76 @@ function extractToolResultArtifact(messages: unknown[]): unknown {
   return undefined;
 }
 
-function closeToolCall(
+function closeToolResultBatch(
   state: SessionStreamState,
   messages: unknown[],
   sessionId?: string,
   speaker?: string,
 ): void {
-  const toolCallId = extractToolCallIdFromResult(messages);
+  const results: { message: unknown; id?: string }[] = [];
+  let calls: { id?: unknown }[] = [];
+  // A history update can repeat earlier results. Stop at the message that
+  // opened this batch, skipping media that read_file attaches to its result.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!message || typeof message !== "object") continue;
+    const obj = message as Record<string, unknown>;
+    const extra = obj.additional_kwargs as Record<string, unknown> | undefined;
+    if (extra?.read_file_media_result === true) continue;
+    const role = obj.role ?? obj.type;
+    if (role && role !== "tool") {
+      if (
+        (role === "ai" || role === "assistant") &&
+        Array.isArray(obj.tool_calls)
+      )
+        calls = obj.tool_calls;
+      break;
+    }
+    const rawId = obj.tool_call_id ?? obj.toolCallId;
+    results.push({
+      message,
+      id: typeof rawId === "string" ? rawId.trim() : undefined,
+    });
+  }
+  results.reverse();
+  if (
+    (!messages.length || results.length) &&
+    results.every((result) => !result.id)
+  ) {
+    // Older producers send the output or artifact without a call ID.
+    closeToolCall(
+      state,
+      results.map((result) => result.message),
+      { allowFallback: true },
+      sessionId,
+      speaker,
+    );
+    return;
+  }
+  for (const { message, id } of results) {
+    const index = id ? calls.findIndex((call) => call?.id === id) : -1;
+    closeToolCall(
+      state,
+      [message],
+      {
+        id,
+        slot: index >= 0 ? toolIndexKey(index) : undefined,
+        allowFallback: results.length === 1 && !calls.length,
+      },
+      sessionId,
+      speaker,
+    );
+  }
+}
+
+function closeToolCall(
+  state: SessionStreamState,
+  messages: unknown[],
+  match: { id?: string; slot?: string; allowFallback: boolean },
+  sessionId?: string,
+  speaker?: string,
+): void {
+  const toolCallId = match.id;
   let toolIdx = -1;
 
   if (toolCallId) {
@@ -2446,7 +2497,6 @@ function closeToolCall(
         if (
           m.role === "assistant" &&
           m.toolData?.callId === toolCallId &&
-          m.status === "streaming" &&
           sameStreamingSpeaker(
             m.speakerAgentId,
             speaker,
@@ -2454,6 +2504,7 @@ function closeToolCall(
             Boolean(state.isTeamRoom),
           )
         ) {
+          if (m.status !== "streaming") return;
           toolIdx = i;
           break;
         }
@@ -2461,12 +2512,16 @@ function closeToolCall(
     }
   }
 
-  if (toolIdx < 0) {
+  if (toolIdx < 0 && (match.slot || match.allowFallback)) {
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i];
       if (
         m.role === "assistant" &&
         m.toolData &&
+        (!match.slot || m.toolData.callId === match.slot) &&
+        (!toolCallId ||
+          !m.toolData.callId ||
+          m.toolData.callId.startsWith("idx-")) &&
         m.status === "streaming" &&
         sameStreamingSpeaker(
           m.speakerAgentId,
@@ -2475,8 +2530,11 @@ function closeToolCall(
           Boolean(state.isTeamRoom),
         )
       ) {
+        // Without a declared slot, an identified result can claim only a
+        // single anonymous call. Parallel anonymous calls are ambiguous.
+        if (toolIdx >= 0) return;
         toolIdx = i;
-        break;
+        if (!toolCallId) break;
       }
     }
   }
@@ -2508,6 +2566,7 @@ function closeToolCall(
         : undefined,
       toolData: {
         ...(target.toolData ?? {}),
+        ...(toolCallId ? { callId: toolCallId } : {}),
         output,
         errorCode,
         ...(artifact != null ? { artifact } : {}),

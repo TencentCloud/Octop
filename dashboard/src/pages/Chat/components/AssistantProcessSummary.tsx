@@ -334,6 +334,7 @@ function AssistantProcessSummary({
                 className={styles.processThinkingItem}
               >
                 <Markdown
+                  className={styles.processThinkingText}
                   content={step.item.content}
                   isStreaming={!!step.item.isStreaming && isStreaming}
                 />

@@ -27,6 +27,7 @@ class _ThreadInFlight:
     usage_target: TrajectoryEvent | None = None
     tools: dict[str, TrajectoryEvent] = field(default_factory=dict)
     dirty_tools: set[str] = field(default_factory=set)
+    tool_slots: dict[tuple[str, int | None, int], str] = field(default_factory=dict)
     #: Synthetic ASSISTANT "(tool call only)" already emitted for the current tool burst.
     tool_call_only: bool = False
     #: Active turn id when harness chunks omit ``turn_id``.
@@ -55,6 +56,19 @@ class TrajectoryService:
 
     def observe_chunk(self, agent_id: str, thread_id: str, chunk: dict[str, Any]) -> None:
         try:
+            if chunk.get("type") == "tool_call_chunk":
+                # Providers often send the real ID only on the first fragment.
+                # A new call can reuse a slot within the same user turn.
+                state = self._inflight.setdefault(thread_id, _ThreadInFlight())
+                slot = (
+                    str(chunk.get("node") or ""),
+                    chunk.get("request_seq"),
+                    chunk.get("index") or 0,
+                )
+                if chunk.get("id"):
+                    state.tool_slots[slot] = str(chunk["id"])
+                elif slot in state.tool_slots:
+                    chunk = {**chunk, "id": state.tool_slots[slot]}
             events = project_harness_chunk(chunk, agent_id=agent_id, thread_id=thread_id, seq=0)
             for event in events:
                 if event.kind == "user":
@@ -192,6 +206,7 @@ class TrajectoryService:
         state.assistant = None
         state.usage_target = None
         state.tools.clear()
+        state.tool_slots.clear()
         state.dirty_tools.clear()
         state.tool_call_only = False
         state.last_publish_at.clear()
@@ -233,6 +248,10 @@ class TrajectoryService:
         state = self._inflight.setdefault(event.thread_id, _ThreadInFlight())
         call_id = str(event.payload.get("call_id") or "")
         current = state.tools.get(call_id)
+        if "result" in event.payload:
+            state.tool_slots = {
+                slot: ref for slot, ref in state.tool_slots.items() if ref != call_id
+            }
 
         # DSH parity: only the model issues tool calls. When a tool burst starts
         # with no open assistant text bubble, insert a synthetic parent row.
