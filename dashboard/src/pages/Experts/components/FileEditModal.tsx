@@ -47,10 +47,12 @@ export default function FileEditModal({
   const [nameError, setNameError] = useState("");
   const [value, setValue] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setLoadError(null);
     if (creating) {
       setNewName("");
       setNameError("");
@@ -77,10 +79,18 @@ export default function FileEditModal({
       ),
     )
       .then((data) => {
-        if (!cancelled) setValue(data.content ?? "");
+        if (!cancelled) {
+          setValue(data.content ?? "");
+          setLoadError(null);
+        }
       })
-      .catch(() => {
-        if (!cancelled) setValue("");
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(
+            (err instanceof Error ? err.message : String(err)) ||
+              t("workspace.readFailed", "读取失败"),
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -89,9 +99,10 @@ export default function FileEditModal({
     return () => {
       cancelled = true;
     };
-  }, [open, agentId, filePath, localValue, editingLocally, creating]);
+  }, [open, agentId, filePath, localValue, editingLocally, creating, t]);
 
   const handleSave = async () => {
+    if (loadError) return;
     if (createLocalFile) {
       const input = newName.trim();
       const filename = input.endsWith(".md") ? input : `${input}.md`;
@@ -179,6 +190,7 @@ export default function FileEditModal({
           <Button
             type="primary"
             loading={saving}
+            disabled={loading || Boolean(loadError)}
             onClick={() => void handleSave()}
           >
             {t("common.save")}
@@ -217,6 +229,21 @@ export default function FileEditModal({
           }}
         >
           <Spin />
+        </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flex: 1,
+            padding: "24px",
+            textAlign: "center",
+            color: "var(--octop-text-secondary, #666)",
+          }}
+        >
+          {loadError}
         </div>
       ) : (
         <textarea

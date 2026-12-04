@@ -569,8 +569,10 @@ async def upload_agent_avatar(
     server: Any = Depends(get_server),
 ) -> dict[str, str]:
     """Store an uploaded image in the agent workspace and set ``icon_url``."""
-    data = await file.read()
+    from octop.api.common.upload_limit import read_avatar_upload
+
     workspace = await require_agent_workspace(agent_id, user=user, server=server, owner_only=True)
+    data = await read_avatar_upload(file)
     await write_workspace_avatar(workspace, data)
     icon_url = agent_avatar_api_path(agent_id)
     assert server.app_runtime is not None

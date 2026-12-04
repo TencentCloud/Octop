@@ -52,3 +52,14 @@ async def read_upload_capped(
             raise _too_large(max_bytes, code)
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+async def read_avatar_upload(upload: AsyncByteReader) -> bytes:
+    """Read an uploaded avatar image with the shared 5 MiB cap before materializing."""
+    from octop.infra.agents.experts.avatar import MAX_AVATAR_BYTES  # noqa: PLC0415
+
+    return await read_upload_capped(
+        upload,
+        max_bytes=MAX_AVATAR_BYTES,
+        code=ErrorCode.AVATAR_TOO_LARGE,
+    )
