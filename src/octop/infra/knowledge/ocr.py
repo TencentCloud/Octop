@@ -34,8 +34,8 @@ _LOCAL_PACKAGES = (
     "pymupdf>=1.24",
     "shapely>=2.2.0",
 )
-_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES, extra_fallback="knowledge-ocr")
-_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",), extra_fallback="knowledge-ocr")
+_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES)
+_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",))
 _OCR_PROMPT = (
     "Transcribe all visible text in this image exactly. Preserve reading order, headings, "
     "lists, and table rows. Return only the transcription, without commentary."
