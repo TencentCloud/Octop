@@ -124,7 +124,7 @@ async def save_local_download(
             ErrorCode.LOCAL_DOWNLOAD_UNAVAILABLE,
             "local download is only available on this computer",
         )
-    data = await file.read()
+    data = await read_upload_capped(file, max_bytes=server.services.config.max_upload_bytes)
     filename = sanitize_download_filename(file.filename)
     path = await asyncio.to_thread(save_user_download, filename, data)
     await asyncio.to_thread(reveal_download, path)

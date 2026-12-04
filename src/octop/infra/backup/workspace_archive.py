@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import os
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
@@ -23,6 +25,8 @@ if TYPE_CHECKING:
     from octop_harness.backends.workspace import BackendWorkspace
 
 WorkspaceImportMode = Literal["merge", "replace"]
+
+logger = logging.getLogger(__name__)
 
 _SKIP_DIR_NAMES = frozenset({".git", "__pycache__", ".venv", "node_modules"})
 # WAL index files. SQLite rebuilds them; a live one is memory-mapped and Windows
@@ -298,6 +302,59 @@ def _read_entry_bytes(workspace: BackendWorkspace, rel: str) -> bytes | None:
             if blob is not None:
                 return blob
     return workspace.download_bytes(rel)
+
+
+def _resolve_local_entry_path(workspace: BackendWorkspace, rel: str) -> Path | None:
+    """Resolve a host-mounted workspace file without backend-root shadowing."""
+    if _local_mount(workspace) is None:
+        return None
+    root = workspace.workspace_dir
+    local = (root / rel).resolve()
+    try:
+        local.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return local if local.is_file() else None
+
+
+def _write_archive_entries_to_file(
+    workspace: BackendWorkspace,
+    paths: list[str],
+    out_path: Path,
+) -> None:
+    """Stream workspace entries into an on-disk ZIP file without holding them all in RAM."""
+    with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in paths:
+            arcname = path.lstrip("/")
+            local = _resolve_local_entry_path(workspace, path)
+            if local is not None:
+                try:
+                    zf.write(local, arcname=arcname)
+                    continue
+                except OSError:
+                    logger.warning("zip stream write failed for %s; falling back", local)
+            blob = _read_entry_bytes(workspace, path)
+            if blob is None:
+                continue
+            zf.writestr(arcname, blob)
+
+
+async def export_workspace_zip_to_file(workspace: BackendWorkspace) -> Path:
+    """Pack workspace files into a temporary on-disk ZIP archive (#3229).
+
+    Callers own unlinking the returned file (e.g. via ``BackgroundTasks`` after
+    ``FileResponse`` completes). Avoids ``BytesIO`` 2x RAM spikes and moves
+    compression off the event loop.
+    """
+    paths = await _list_file_paths(workspace)
+    with tempfile.NamedTemporaryFile(prefix="octop-ws-", suffix=".zip", delete=False) as tmp:
+        out_path = Path(tmp.name)
+    try:
+        await asyncio.to_thread(_write_archive_entries_to_file, workspace, paths, out_path)
+    except Exception:
+        out_path.unlink(missing_ok=True)
+        raise
+    return out_path
 
 
 async def export_workspace_zip(workspace: BackendWorkspace) -> bytes:

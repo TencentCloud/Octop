@@ -929,9 +929,11 @@ async def upload_custom_mcp_avatar(
         raise OctopError(
             ErrorCode.CONNECTOR_NOT_FOUND, f"custom MCP server {server_name!r} not found"
         )
+    from octop.api.common.upload_limit import read_avatar_upload
+
     key = custom_avatar_key(parent_id, server_name)
     store = server.services.avatars(CUSTOM_MCP_AVATAR_KIND)
-    write_profile_avatar(store, key, await file.read())
+    write_profile_avatar(store, key, await read_avatar_upload(file))
     api = f"/api/connectors/custom-mcp/avatars/{key}"
     return {"avatar_url": profile_avatar_url(store, key, api) or api}
 

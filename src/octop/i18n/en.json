@@ -521,6 +521,7 @@
     "SLASH_BAD_ARGS": "Invalid arguments.",
     "ATTACHMENT_UNSUPPORTED_TYPE": "This file type is not supported.",
     "ATTACHMENT_TOO_LARGE": "This attachment exceeds the {max_mb} MB size limit.",
+    "WORKSPACE_FILE_TOO_LARGE": "This file exceeds the {max_mb} MB preview limit. Please download it instead.",
     "VOICE_BROWSER_ONLY": "Voice input is only available in the browser.",
     "VOICE_KIND_UNSUPPORTED": "Unsupported voice provider.",
     "VOICE_CAPABILITY_MISMATCH": "Voice capability does not match.",

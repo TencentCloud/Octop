@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Tooltip } from "antd";
+import { Button, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 
 import {
@@ -66,6 +66,7 @@ export default function FilePanelContent({
   const [previewMode, setPreviewMode] = useState(true);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileMissing, setFileMissing] = useState(false);
+  const [previewTooLarge, setPreviewTooLarge] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -74,13 +75,14 @@ export default function FilePanelContent({
   const modelKind = resolvedPath ? getModelKind(resolvedPath) : null;
   const previewKind = resolvedPath ? getPreviewKind(resolvedPath) : null;
   const isText = resolvedPath ? isProbablyText(resolvedPath) : false;
-  const showEditButton = isText && !fileMissing;
+  const showEditButton = isText && !fileMissing && !previewTooLarge;
   const showPreviewToggle =
     isText &&
     previewKind !== null &&
     !editMode &&
     content !== "" &&
-    !fileMissing;
+    !fileMissing &&
+    !previewTooLarge;
 
   const apiFilePath = useMemo(
     () => toWorkspaceApiPath(resolvedPath),
@@ -93,6 +95,7 @@ export default function FilePanelContent({
     setPreviewMode(defaultPreviewMode(resolvedPath));
     setContent("");
     setFileMissing(false);
+    setPreviewTooLarge(null);
 
     let cancelled = false;
     setFileLoading(true);
@@ -100,6 +103,7 @@ export default function FilePanelContent({
     const finishOk = () => {
       if (!cancelled) {
         setFileMissing(false);
+        setPreviewTooLarge(null);
         setFileLoading(false);
       }
     };
@@ -110,10 +114,16 @@ export default function FilePanelContent({
         setFileMissing(true);
         return;
       }
-      message.error(
+      const status = (err as { status?: number } | null)?.status;
+      const code = (err as { code?: string } | null)?.code;
+      const errMsg =
         (err instanceof Error ? err.message : String(err)) ||
-          t("workspace.readFailed", "读取失败"),
-      );
+        t("workspace.readFailed", "读取失败");
+      if (status === 413 || code === "WORKSPACE_FILE_TOO_LARGE") {
+        setPreviewTooLarge(errMsg);
+        return;
+      }
+      message.error(errMsg);
     };
 
     // Text: load content. Unknown/binary: light existence probe (no body buffer).
@@ -360,6 +370,24 @@ export default function FilePanelContent({
                 "该文件可能为处理过程中的临时文件，当前已经被删除。",
               )}
             </p>
+          </div>
+        ) : previewTooLarge ? (
+          <div className={styles.fileMissingState} role="status">
+            <FileX
+              size={40}
+              strokeWidth={1.5}
+              className={styles.fileMissingIcon}
+              aria-hidden
+            />
+            <p className={styles.fileMissingTitle}>{previewTooLarge}</p>
+            <Button
+              type="primary"
+              size="small"
+              icon={<ArrowDownToLine size={14} />}
+              onClick={() => void download()}
+            >
+              {t("common.download")}
+            </Button>
           </div>
         ) : (
           viewerPath && (
