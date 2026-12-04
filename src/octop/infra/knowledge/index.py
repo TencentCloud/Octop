@@ -75,6 +75,8 @@ class KnowledgeIndex:
             vector = [float(value) for value in embedding]
             if not vector:
                 raise ValueError("embedding cannot be empty")
+            if not all(math.isfinite(value) for value in vector):
+                raise ValueError("embedding values must be finite")
             meta = metadata[ordinal] if metadata is not None else {}
             rows.append(
                 (
@@ -140,6 +142,9 @@ class KnowledgeIndex:
         if not query:
             raise ValueError("query vector cannot be empty")
         query_norm = math.sqrt(sum(value * value for value in query))
+        # NaN/Inf values, or a norm that overflows, make every score meaningless.
+        if not math.isfinite(query_norm):
+            raise ValueError("query vector must be finite")
         if query_norm == 0:
             raise ValueError("query vector cannot be zero")
         with self._connect() as conn:
@@ -157,6 +162,9 @@ class KnowledgeIndex:
                 if norm == 0
                 else sum(a * b for a, b in zip(query, embedding, strict=True)) / (query_norm * norm)
             )
+            if not math.isfinite(score):
+                # A legacy row with non-finite values must not poison the ranking.
+                continue
             decoded = json.loads(meta_json)
             hits.append(
                 Hit(

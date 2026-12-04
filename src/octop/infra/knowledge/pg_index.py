@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -87,6 +88,8 @@ class PgVectorKnowledgeIndex:
             vector = [float(value) for value in embedding]
             if not vector:
                 raise ValueError("embedding cannot be empty")
+            if not all(math.isfinite(value) for value in vector):
+                raise ValueError("embedding values must be finite")
             meta = metadata[ordinal] if metadata is not None else {}
             rows.append(
                 (
