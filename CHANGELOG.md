@@ -52,6 +52,9 @@
 - 升级 `octop-harness` 至 1.0.13，升级 `octop-memory` 至 1.0.7。
 - 支持通过 `octop.extensions` 为 Octop 安装扩展包。
 
+### 修复
+- 图片附件的 MIME 为空或 `application/octet-stream` 时，根据内容嗅探真实图片类型；覆盖内嵌图片、URL 下载及发送模型前的工作区图片引用物化，已有引用无需修改 checkpoint
+
 ## [1.0.3b7] - 2026-11-17
 
 ### 新增
