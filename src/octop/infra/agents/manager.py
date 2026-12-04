@@ -2390,7 +2390,16 @@ class AgentManager:
     def get_thread_model(self, agent_id: str, thread_id: str) -> str | None:
         if self._harness_manager is None:
             return None
-        return self._harness_manager.get_thread_model(agent_id, thread_id)
+        model_ref = self._harness_manager.get_thread_model(agent_id, thread_id)
+        if not isinstance(model_ref, str) or not model_ref.strip():
+            return None
+        ref = model_ref.strip()
+        providers = getattr(self, "_providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(ref) is False:
+            self.clear_thread_model(agent_id, thread_id)
+            return None
+        return ref
 
     def set_thread_model(self, agent_id: str, thread_id: str, model: str) -> None:
         if self._harness_manager is not None:
@@ -2409,13 +2418,26 @@ class AgentManager:
                 return ref
         return self._providers.resolve_first_model_ref()
 
-    def resolve_fallback_model_ref(self) -> str | None:
-        """Return the first healthy model for an automatic route."""
+    def resolve_fallback_model_ref(self, *, user_id: int | None = None) -> str | None:
+        """Return the first healthy model for an automatic route (filtered by user grants)."""
+        from octop.infra.agents.providers.turn_access import current_turn_model_access
+
+        effective_uid = user_id
+        if effective_uid is None:
+            access = current_turn_model_access()
+            if access is not None and not access[1]:
+                effective_uid = access[0]
+
+        def _allowed(ref: str) -> bool:
+            if effective_uid is None or effective_uid <= 0:
+                return True
+            return self.model_ref_allowed_for_user(effective_uid, ref)
+
         configured = self._resolve_configured_fallback_model_ref()
-        if configured and self._model_health.is_routable(configured):
+        if configured and self._model_health.is_routable(configured) and _allowed(configured):
             return configured
         for candidate in self._providers.list_auto_route_candidates(needs_multimodal=False):
-            if self._model_health.is_routable(candidate.ref):
+            if self._model_health.is_routable(candidate.ref) and _allowed(candidate.ref):
                 return candidate.ref
         return None
 
@@ -2629,6 +2651,28 @@ class AgentManager:
 
         await asyncio.gather(*(_one(agent_id) for agent_id in agent_ids))
 
+    def _prune_stale_thread_models(self, *, provider_name: str | None = None) -> None:
+        """Evict disabled/deleted provider overrides from every live agent's ``_thread_models``."""
+        if self._harness_manager is None:
+            return
+        prefix = f"{provider_name}/" if provider_name else None
+        for entry in self._harness_manager.list_agents():
+            agent = getattr(entry, "agent", None)
+            thread_models = getattr(agent, "_thread_models", None)
+            if not isinstance(thread_models, dict) or not thread_models:
+                continue
+            for tid, ref in list(thread_models.items()):
+                if not isinstance(ref, str) or not ref.strip():
+                    continue
+                if prefix is not None and not ref.startswith(prefix):
+                    continue
+                if not self._providers.is_model_ref_usable(ref):
+                    clear = getattr(agent, "clear_thread_model", None)
+                    if callable(clear):
+                        clear(tid)
+                    else:
+                        thread_models.pop(tid, None)
+
     async def on_provider_changed(
         self,
         *,
@@ -2650,6 +2694,7 @@ class AgentManager:
             providers,
             shared_factory=self._harness_manager.shared_factory,
         )
+        self._prune_stale_thread_models(provider_name=provider_name)
         if self._harness_manager.shared_factory is None:
             return
         await self._reload_agents(
@@ -3697,19 +3742,22 @@ class AgentManager:
         return user is not None and user.role == "admin"
 
     def model_ref_allowed_for_user(self, user_id: int, model_ref: str | None) -> bool:
+        from octop.infra.agents.providers.turn_access import canonicalize_model_ref_for_grants
         from octop.infra.users.groups import model_ref_allowed
 
+        canonical = canonicalize_model_ref_for_grants(self._repos, model_ref)
         return model_ref_allowed(
             self._repos,
             user_id=user_id,
             is_admin=self._user_is_admin(user_id),
-            model_ref=model_ref,
+            model_ref=canonical,
         )
 
     def _assert_model_ref(self, user_id: int, model_ref: str | None) -> None:
+        from octop.infra.agents.providers.turn_access import canonicalize_model_ref_for_grants
         from octop.infra.users.groups import RESOURCE_MODEL, GroupAccess
 
-        ref = (model_ref or "").strip()
+        ref = (canonicalize_model_ref_for_grants(self._repos, model_ref) or "").strip()
         if not ref or ref.lower() == "auto" or "/" not in ref:
             return
         GroupAccess(self._repos).assert_allowed(
