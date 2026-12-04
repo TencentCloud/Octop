@@ -282,7 +282,7 @@ class KnowledgeService:
     def read_text_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> dict[str, str]:
-        """Return raw UTF-8 text for an editable md/txt knowledge document."""
+        """Return raw text (UTF-8 or GB18030) for an editable md/txt knowledge document."""
         self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
@@ -292,10 +292,15 @@ class KnowledgeService:
         if document.content_type not in _TEXT_CONTENT_TYPES:
             raise ValueError("unsupported knowledge document content type: not editable text")
         raw = self._blobs().read_bytes(kb_id, doc_id, document.filename)
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise ValueError("knowledge document is not valid UTF-8 text") from exc
+        # Match the parser: GB18030 (GBK) uploads parse, so they must open too.
+        for encoding in ("utf-8-sig", "gb18030"):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            raise ValueError("knowledge document is not valid UTF-8 text")
         return {
             "id": document.id,
             "filename": document.filename,

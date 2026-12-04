@@ -73,6 +73,48 @@ def test_create_and_update_text_document(
     assert raw["text"] == "# Updated\n"
 
 
+def test_read_text_document_decodes_gb18030_and_utf8_bom(
+    services: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "octop.infra.knowledge.service.assert_knowledge_usable",
+        lambda *_a, **_k: None,
+    )
+    svc = KnowledgeService(services)
+    base = svc.create_base(owner_user_id=services.owner_id, name="Docs")
+    text = "# 标题\r\n内容𠀀\r\n"
+    gbk = svc.upload_document(
+        base.id,
+        actor_user_id=services.owner_id,
+        filename="gbk.md",
+        content_type="text/markdown",
+        content=text.encode("gb18030"),
+    )
+    bom = svc.upload_document(
+        base.id,
+        actor_user_id=services.owner_id,
+        filename="bom.txt",
+        content_type="text/plain",
+        content=b"\xef\xbb\xbf" + text.encode("utf-8"),
+    )
+    bad = svc.upload_document(
+        base.id,
+        actor_user_id=services.owner_id,
+        filename="bad.txt",
+        content_type="text/plain",
+        content=b"ok\xff",
+    )
+
+    assert svc.read_text_document(base.id, gbk.id, actor_user_id=services.owner_id)["text"] == text
+    assert svc.read_text_document(base.id, bom.id, actor_user_id=services.owner_id)["text"] == text
+    with pytest.raises(ValueError, match="not valid UTF-8"):
+        svc.read_text_document(base.id, bad.id, actor_user_id=services.owner_id)
+
+    svc.update_text_document(base.id, gbk.id, actor_user_id=services.owner_id, content=text)
+    path = document_path(base.id, gbk.id, gbk.filename)
+    assert path.read_bytes() == text.encode("utf-8")
+
+
 def test_upload_spreadsheet_documents(
     services: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
