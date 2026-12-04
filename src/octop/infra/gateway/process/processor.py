@@ -66,6 +66,7 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    conversation_api_user_id,
     resolve_user_id_for_message,
     session_key_from_message,
     session_metadata_from_message,
@@ -227,6 +228,21 @@ class _ResolvedTurnMcp(NamedTuple):
 
     harness: list[str]
     shown: list[str]
+
+
+# Kinds that persist a trajectory row. Token and reasoning chunks only append
+# in-memory text; hopping to a thread for each one would delay the stream.
+_OFFLOOP_TRAJECTORY_TYPES = frozenset(
+    {
+        "tool_call_chunk",
+        "tool_result",
+        "user",
+        "context",
+        "system",
+        "compacted",
+        "error",
+    }
+)
 
 
 class GlobalProcessor:
@@ -399,6 +415,66 @@ class GlobalProcessor:
                 record_failure(thread_id)
             logger.exception("trajectory finish_turn failed thread=%s", thread_id)
 
+    async def _offloop(self, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+        """Run a sync control-plane call without stalling this event loop.
+
+        The dashboard document is served by the same loop. A SQLite write that
+        waits on the busy timeout otherwise leaves page loads unserved.
+        """
+        service = getattr(self, "_trajectory_service", None)
+        bind = getattr(getattr(service, "_bus", None), "bind_loop", None)
+        if callable(bind):
+            bind()
+        return await asyncio.to_thread(fn, *args, **kwargs)
+
+    async def _aobserve_trajectory(
+        self,
+        *,
+        agent_id: str,
+        thread_id: str,
+        chunk: dict[str, Any],
+        enabled: bool | None = None,
+    ) -> None:
+        kind = chunk.get("type")
+        # The first chunk of a turn may also persist the captured system prompt.
+        pending_prompt = thread_id in getattr(self, "_pending_system_prompt", ())
+        offloop = pending_prompt or (isinstance(kind, str) and kind in _OFFLOOP_TRAJECTORY_TYPES)
+        if not offloop:
+            self._observe_trajectory(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                chunk=chunk,
+                enabled=enabled,
+            )
+            return
+        await self._offloop(
+            self._observe_trajectory,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            chunk=chunk,
+            enabled=enabled,
+        )
+
+    async def _afinish_trajectory(
+        self,
+        *,
+        thread_id: str,
+        usage: dict[str, Any] | None = None,
+        enabled: bool | None = None,
+    ) -> None:
+        await self._offloop(
+            self._finish_trajectory,
+            thread_id=thread_id,
+            usage=usage,
+            enabled=enabled,
+        )
+
+    async def _atouch_thread_after_turn(self, thread_id: str, title_source: str | None) -> None:
+        await self._offloop(self._touch_thread_after_turn, thread_id, title_source)
+
+    async def _arecord_turn_usage(self, **kwargs: Any) -> None:
+        await self._offloop(self._record_turn_usage, **kwargs)
+
     async def _observe_turn_start_context(
         self,
         *,
@@ -423,7 +499,9 @@ class GlobalProcessor:
                 filter_turn_skill_names,
             )
 
-            include_system = phase == "system" and not bool(service.has_kind(thread_id, "system"))
+            include_system = phase == "system" and not bool(
+                await self._offloop(service.has_kind, thread_id, "system")
+            )
             system_prompt = self._trajectory_system_prompt(agent_id) if phase == "system" else None
             skills: list[str] | None = None
             skills_filter_present = False
@@ -458,7 +536,7 @@ class GlobalProcessor:
                 mcp_servers=mcp_names,
                 skills_filter_present=skills_filter_present,
             ):
-                self._observe_trajectory(
+                await self._aobserve_trajectory(
                     agent_id=agent_id,
                     thread_id=thread_id,
                     chunk=chunk,
@@ -725,9 +803,9 @@ class GlobalProcessor:
                 channel_metadata=session_metadata_from_message(msg),
             )
         if thread_id:
-            self._touch_thread_after_turn(thread_id, msg.text)
+            await self._atouch_thread_after_turn(thread_id, msg.text)
             if usage_tracker.usage:
-                self._record_turn_usage(
+                await self._arecord_turn_usage(
                     agent_id=agent_id,
                     user_id=user_id,
                     thread_id=thread_id,
@@ -1033,9 +1111,9 @@ class GlobalProcessor:
                 finally:
                     await close_event_stream(answer_stream)
                 if answer_outcome.completed_turn:
-                    self._touch_thread_after_turn(ask_record.thread_id, msg.text)
+                    await self._atouch_thread_after_turn(ask_record.thread_id, msg.text)
                     if usage_tracker.usage:
-                        self._record_turn_usage(
+                        await self._arecord_turn_usage(
                             agent_id=agent_id,
                             user_id=user_id,
                             thread_id=ask_record.thread_id,
@@ -1156,6 +1234,7 @@ class GlobalProcessor:
             auto_route=model_route.automatic,
             message_kwargs=message_kwargs or None,
             reasoning_overrides=reasoning_overrides,
+            api_user_id=conversation_api_user_id(msg),
         )
         self.teams.stamp_host_runtime(request, agent_id)
         knowledge_ids = self._attach_turn_knowledge_config(
@@ -1238,8 +1317,8 @@ class GlobalProcessor:
         else:
             if stream_ok and not hitl_paused:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
-                self._touch_thread_after_turn(thread_id, msg.text)
-                self._record_turn_usage(
+                await self._atouch_thread_after_turn(thread_id, msg.text)
+                await self._arecord_turn_usage(
                     agent_id=agent_id,
                     user_id=user_id,
                     thread_id=thread_id,
@@ -1346,9 +1425,9 @@ class GlobalProcessor:
                     channel_metadata=im_meta,
                 )
             if slash_outcome.completed_turn and thread_id:
-                self._touch_thread_after_turn(thread_id, msg.text)
+                await self._atouch_thread_after_turn(thread_id, msg.text)
                 if usage_tracker.usage:
-                    self._record_turn_usage(
+                    await self._arecord_turn_usage(
                         agent_id=agent_id,
                         user_id=user_id,
                         thread_id=thread_id,
@@ -1385,9 +1464,9 @@ class GlobalProcessor:
                     for frame in message_event_to_cli_chunks(ev):
                         yield _maybe_stamp_team_host(frame, agent_id, team_host)
                 if answer_outcome.completed_turn:
-                    self._touch_thread_after_turn(ask_record.thread_id, msg.text)
+                    await self._atouch_thread_after_turn(ask_record.thread_id, msg.text)
                     if usage_tracker.usage:
-                        self._record_turn_usage(
+                        await self._arecord_turn_usage(
                             agent_id=agent_id,
                             user_id=user_id,
                             thread_id=ask_record.thread_id,
@@ -1459,7 +1538,7 @@ class GlobalProcessor:
             )
             self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
             self.teams.cancel_member_hitl(thread_id)
-            self._touch_thread_after_turn(thread_id, msg.text)
+            await self._atouch_thread_after_turn(thread_id, msg.text)
             for line in slash_lines:
                 yield _maybe_stamp_team_host(
                     {"type": "token", "content": f"{line}\n"},
@@ -1504,7 +1583,7 @@ class GlobalProcessor:
             thread_id=thread_id,
             history_tracker=history_tracker,
         )
-        self._observe_trajectory(
+        await self._aobserve_trajectory(
             agent_id=agent_id,
             thread_id=thread_id,
             chunk={"type": "user", "content": msg.text or "", "source": channel_type},
@@ -1542,7 +1621,7 @@ class GlobalProcessor:
             ):
                 usage_tracker.observe(chunk)
                 history_tracker.observe(chunk)
-                self._observe_trajectory(
+                await self._aobserve_trajectory(
                     agent_id=agent_id,
                     thread_id=thread_id,
                     chunk=chunk,
@@ -1626,7 +1705,9 @@ class GlobalProcessor:
             failure_saved = True
             yield _maybe_stamp_team_host(payload, agent_id, team_host)
         finally:
-            self._finish_trajectory(thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on)
+            await self._afinish_trajectory(
+                thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on
+            )
             if stream_ok:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
             if not failure_saved and not stream_ok:
@@ -1635,8 +1716,8 @@ class GlobalProcessor:
                     thread_id, history_tracker, title_source=msg.text
                 )
         if stream_ok:
-            self._touch_thread_after_turn(thread_id, msg.text)
-            self._record_turn_usage(
+            await self._atouch_thread_after_turn(thread_id, msg.text)
+            await self._arecord_turn_usage(
                 agent_id=agent_id,
                 user_id=user_id,
                 thread_id=thread_id,
@@ -1670,39 +1751,42 @@ class GlobalProcessor:
         team_host = is_team_agent(self._agent_manager.get_row(agent_id))
         saw_tool_call = False
         emitted_tool_error_ids: set[str] = set()
+        from octop.infra.agents.octop_api import octop_api_turn_scope  # noqa: PLC0415
+
         try:
-            async for chunk in iter_with_session_auto_approve(
-                self._agent_manager.resume_hitl(
-                    agent_id,
-                    thread_id,
-                    decisions,
-                ),
-                thread_id=thread_id,
-                policies=self._hitl.session_policies,
-                resume=lambda next_decisions: self._agent_manager.resume_hitl(
-                    agent_id, thread_id, next_decisions
-                ),
-            ):
-                usage_tracker.observe(chunk)
-                history_tracker.observe(chunk)
-                self._observe_trajectory(
-                    agent_id=agent_id,
+            with octop_api_turn_scope(user_id=user_id, agent_id=agent_id):
+                async for chunk in iter_with_session_auto_approve(
+                    self._agent_manager.resume_hitl(
+                        agent_id,
+                        thread_id,
+                        decisions,
+                    ),
                     thread_id=thread_id,
-                    chunk=chunk,
-                    enabled=traj_on,
-                )
-                if chunk.get("type") == "tool_call_chunk":
-                    saw_tool_call = True
-                if chunk.get("type") == "tool_result":
-                    log_failed_tool_results(
-                        chunk,
+                    policies=self._hitl.session_policies,
+                    resume=lambda next_decisions: self._agent_manager.resume_hitl(
+                        agent_id, thread_id, next_decisions
+                    ),
+                ):
+                    usage_tracker.observe(chunk)
+                    history_tracker.observe(chunk)
+                    await self._aobserve_trajectory(
                         agent_id=agent_id,
                         thread_id=thread_id,
-                        seen=emitted_tool_error_ids,
-                        live=saw_tool_call,
+                        chunk=chunk,
+                        enabled=traj_on,
                     )
-                yield _maybe_stamp_team_host(chunk, agent_id, team_host)
-            completed = True
+                    if chunk.get("type") == "tool_call_chunk":
+                        saw_tool_call = True
+                    if chunk.get("type") == "tool_result":
+                        log_failed_tool_results(
+                            chunk,
+                            agent_id=agent_id,
+                            thread_id=thread_id,
+                            seen=emitted_tool_error_ids,
+                            live=saw_tool_call,
+                        )
+                    yield _maybe_stamp_team_host(chunk, agent_id, team_host)
+                completed = True
         except Exception as exc:
             await self._record_stream_error(
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc
@@ -1724,15 +1808,17 @@ class GlobalProcessor:
             failure_saved = True
             yield _maybe_stamp_team_host(payload, agent_id, team_host)
         finally:
-            self._finish_trajectory(thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on)
+            await self._afinish_trajectory(
+                thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on
+            )
             if completed:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
             if not failure_saved and not completed:
                 discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
                 await self._persist_incomplete_turn(thread_id, history_tracker, title_source=None)
             if completed:
-                self._touch_thread_after_turn(thread_id, None)
-                self._record_turn_usage(
+                await self._atouch_thread_after_turn(thread_id, None)
+                await self._arecord_turn_usage(
                     agent_id=agent_id,
                     user_id=user_id,
                     thread_id=thread_id,
@@ -1845,6 +1931,7 @@ class GlobalProcessor:
             message_kwargs=message_kwargs or None,
             reasoning_overrides=reasoning_overrides,
             message_id=client_message_id if isinstance(client_message_id, str) else None,
+            api_user_id=conversation_api_user_id(msg),
         )
         self.teams.stamp_host_runtime(request, agent_id)
         knowledge_ids = self._attach_turn_knowledge_config(
@@ -2319,7 +2406,7 @@ class GlobalProcessor:
         title_source: str | None,
     ) -> None:
         """Keep partial tokens (and any error) when a turn is stopped or fails."""
-        self._touch_thread_after_turn(thread_id, title_source)
+        await self._atouch_thread_after_turn(thread_id, title_source)
         await self._record_turn_history(thread_id, tracker)
 
     async def _record_turn_history(
@@ -2329,14 +2416,15 @@ class GlobalProcessor:
         agent_id: str | None = None,
     ) -> None:
         if agent_id is None:
-            row = self._thread_registry.get_thread(thread_id)
+            row = await self._offloop(self._thread_registry.get_thread, thread_id)
             agent_id = getattr(row, "agent_id", None)
         if agent_id:
             await self._record_file_checkpoints(agent_id, thread_id, tracker)
         if self._thread_message_repo is None:
             return
         try:
-            self._thread_message_repo.append_if_ready(thread_id, tracker.inputs)
+            inputs = tracker.inputs
+            await self._offloop(self._thread_message_repo.append_if_ready, thread_id, inputs)
         except Exception:
             # History projection is a read optimization and must never turn a
             # successful model response into a failed chat turn.
@@ -2378,9 +2466,15 @@ class GlobalProcessor:
             if not message_id:
                 return
             from octop.infra.agents.file_checkpoints import save_checkpoints
-            from octop.infra.utils.paths import PathLayout
 
-            save_checkpoints(PathLayout.from_env().root, agent_id, thread_id, message_id, changes)
+            workspace = self._agent_manager.resolve_workspace_dir(agent_id)
+            await self._offloop(
+                save_checkpoints,
+                workspace,
+                thread_id,
+                message_id,
+                changes,
+            )
         except Exception:
             logger.warning(
                 "failed to persist file checkpoints for agent=%s thread=%s",
@@ -2431,7 +2525,8 @@ class GlobalProcessor:
         if self._thread_message_repo is None:
             return
         try:
-            self._thread_message_repo.append_if_ready(
+            await self._offloop(
+                self._thread_message_repo.append_if_ready,
                 thread_id,
                 message_inputs(appended, dedupe_missing_ids=True),
             )

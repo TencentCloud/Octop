@@ -196,6 +196,8 @@ export function OctopCardMoreBtn({
 
 interface OctopCardIdProps {
   value: string;
+  /** Visible text when it should be shorter than the copied value. */
+  display?: string;
   label?: string;
   copyTitle?: string;
   className?: string;
@@ -206,12 +208,14 @@ interface OctopCardIdProps {
 /** Expert-style ID row under the card title. */
 export function OctopCardId({
   value,
+  display,
   label,
   copyTitle,
   className,
   copyable = true,
 }: OctopCardIdProps) {
   const { t } = useTranslation();
+  const shown = display ?? value;
   const resolvedLabel = label ?? t("skills.idLabel", { defaultValue: "ID" });
   const resolvedCopyTitle =
     copyTitle ?? t("skills.copyId", { defaultValue: "Click to copy ID" });
@@ -227,7 +231,7 @@ export function OctopCardId({
     return (
       <div className={cx(styles.idRow, className)}>
         <span className={styles.idLabel}>{resolvedLabel}</span>
-        <span className={styles.idValue}>{value}</span>
+        <span className={styles.idValue}>{shown}</span>
       </div>
     );
   }
@@ -241,7 +245,7 @@ export function OctopCardId({
           onClick={(event) => void copy(event)}
         >
           <span className={styles.idLabel}>{resolvedLabel}</span>
-          <span className={styles.idValue}>{value}</span>
+          <span className={styles.idValue}>{shown}</span>
           <Copy size={11} className={styles.idIcon} />
         </button>
       </Tooltip>

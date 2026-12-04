@@ -17,6 +17,19 @@ import {
   getProviderLogo,
   customProviderLogo,
 } from "../../../../../assets/providers";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import type {
   ProviderModel,
   ProviderPreset,
@@ -33,6 +46,8 @@ interface LocalServiceCardProps {
   isHover: boolean;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
+  /** Expert-style catalog card. Chat models keep the existing card. */
+  catalog?: boolean;
 }
 
 function presetModelsToRows(preset: ProviderPreset): ProviderModel[] {
@@ -54,6 +69,7 @@ export function LocalServiceCard({
   isHover,
   onMouseEnter,
   onMouseLeave,
+  catalog = false,
 }: LocalServiceCardProps) {
   const { t } = useTranslation();
   const isOnnx = preset.id === "onnx";
@@ -182,6 +198,126 @@ export function LocalServiceCard({
   const logo = getProviderLogo(presetLogoId(preset)) ?? customProviderLogo;
   const models = row?.models ?? preset.models;
   const baseUrl = row?.base_url ?? preset.base_url;
+
+  const serviceLabel = serviceRunning
+    ? t("models.localServiceRunning")
+    : serviceEnabled
+    ? t("models.localServiceOn")
+    : t("models.localServiceOff");
+  const serviceTone = serviceRunning
+    ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+    : serviceEnabled
+    ? { color: "#1677ff", background: "rgba(22, 119, 255, 0.12)" }
+    : { color: "#8c8c8c", background: "rgba(140, 140, 140, 0.12)" };
+
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => void handleOpenSettings()}
+        >
+          <OctopCardHeader>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={preset.name}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{preset.name}</OctopCardName>
+                <OctopCardState style={serviceTone}>
+                  {serviceLabel}
+                </OctopCardState>
+                {isOnnx ? (
+                  <OctopCardState>{t("models.laneLocal")}</OctopCardState>
+                ) : null}
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+            <OctopCardHeaderActions
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Tooltip title={t("models.localServiceHint")}>
+                <Switch
+                  size="small"
+                  checked={serviceEnabled}
+                  loading={serviceBusy || ensuring}
+                  onChange={(c) => void handleServiceToggle(c)}
+                />
+              </Tooltip>
+            </OctopCardHeaderActions>
+          </OctopCardHeader>
+          <div className={styles.catalogFacts}>
+            {!isOnnx && (
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Base URL:</span>
+                {baseUrl ? (
+                  <span className={styles.infoValue} title={baseUrl}>
+                    {baseUrl}
+                  </span>
+                ) : (
+                  <span className={styles.infoEmpty}>
+                    {t("models.localRuntime")}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className={styles.infoRowModels}>
+              <span className={styles.infoLabel}>{t("models.model")}:</span>
+              <span className={styles.infoValue}>
+                {models.length > 0
+                  ? t("models.modelsCount", { count: models.length })
+                  : t("models.noModels")}
+              </span>
+            </div>
+            {isOnnx && !depsAvailable ? (
+              <div className={styles.infoRow}>
+                <span
+                  className={styles.infoEmpty}
+                  style={{ whiteSpace: "normal" }}
+                >
+                  {depsInstallFailed
+                    ? t("models.onnxDepsInstallFailed")
+                    : t("models.onnxDepsPending")}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <OctopCardFooter>
+            <OctopCardFooterRight>
+              <Tooltip title={t("models.settings")}>
+                <OctopCardIconBtn
+                  aria-label={t("models.settings")}
+                  disabled={ensuring}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleOpenSettings(event);
+                  }}
+                >
+                  <Pencil size={14} />
+                </OctopCardIconBtn>
+              </Tooltip>
+            </OctopCardFooterRight>
+          </OctopCardFooter>
+        </OctopCard>
+        {row && (
+          <ProviderConfigModal
+            provider={row}
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            onSaved={async () => {
+              await onSaved();
+            }}
+            apiPrefix="/admin/providers"
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <>

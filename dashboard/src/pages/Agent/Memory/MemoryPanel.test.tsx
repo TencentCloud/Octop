@@ -97,6 +97,9 @@ describe("personalization memory", () => {
     expect(
       screen.getByRole("link", { name: "高级设置", current: "page" }),
     ).toBeVisible();
+    const scope = within(screen.getByRole("radiogroup", { name: "设置范围" }));
+    expect(scope.getByRole("radio", { name: "共享与接入" })).toBeChecked();
+    expect(scope.queryByRole("radio", { name: "全局默认" })).toBeNull();
     expect(screen.getByText("终端凭据列表")).toBeVisible();
   });
   it("opens only global settings for a defaults-only user with no expert", () => {
@@ -110,6 +113,7 @@ describe("personalization memory", () => {
       />,
     );
     expect(screen.getByText("默认保留规则")).toBeVisible();
+    expect(screen.queryByRole("radiogroup", { name: "设置范围" })).toBeNull();
     expect(
       screen.queryByRole("link", { name: "记忆库" }),
     ).not.toBeInTheDocument();

@@ -18,15 +18,14 @@ import {
   Form,
   Input,
   InputNumber,
-  List,
   Modal,
-  Popconfirm,
   Progress,
   Radio,
   Segmented,
   Select,
   Spin,
   Switch,
+  Tabs,
   Tag,
   Tooltip,
   Tree,
@@ -35,10 +34,6 @@ import {
 import type { MenuProps, TreeDataNode } from "antd";
 import type { InputRef } from "antd/es/input";
 import { ResizableTable } from "@/components/ResizableTable";
-import {
-  SharedAvatarMark,
-  SharedResourceBadge,
-} from "../../components/SharedResourceBadge";
 import {
   Check,
   ChevronLeft,
@@ -65,7 +60,6 @@ import {
   Settings,
   Signpost,
   Trash2,
-  Waypoints,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -92,13 +86,29 @@ import {
   ResourceAvatarPicker,
   avatarPickerStyles,
 } from "../../components/AvatarPicker";
-import BetaBadge from "../../components/BetaBadge";
+import {
+  OctopCard,
+  OctopCardChip,
+  OctopCardChips,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardMoreBtn,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+  octopCardStyles,
+} from "../../components/OctopCard";
 import { OctopEmptyMascot } from "../../components/EmptyState";
+import TabLabel from "../../components/TabLabel";
 import DocumentPreviewCore from "../../components/DocumentPreviewCore";
 import DocumentPreviewLoading from "../../components/DocumentPreviewLoading";
 import Markdown from "../../components/Markdown";
 import StreamSetupGuide from "../../components/StreamSetupGuide/StreamSetupGuide";
-import { CopyableResourceId } from "../../components/CopyableResourceId";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
@@ -158,6 +168,7 @@ import TextDocumentEditorModal, {
   type TextDocumentFormat,
 } from "./TextDocumentEditorModal";
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
+import { KnowledgeBaseCard } from "./KnowledgeBaseCard";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";
 import styles from "./index.module.less";
@@ -171,15 +182,28 @@ type BaseFormValues = {
 };
 
 type DocsViewMode = "card" | "table";
+type BaseView = "docs" | "graph";
 const DOCS_VIEW_STORAGE_KEY = "octop:knowledge-bases-docs-view";
+const CATALOG_VIEW_STORAGE_KEY = "octop:knowledge-bases-view";
 
 const BASE_DOCUMENT_TYPES =
   ".md,.markdown,.txt,.rst,.html,.htm,.json,.jsonl,.yaml,.yml,.csv,.tsv,.pdf,.doc,.wps,.docx,.pptx,.xls,.xlsx,.xlsm";
 const OCR_DOCUMENT_TYPES = ".png,.jpg,.jpeg,.webp";
 
-function loadDocsViewMode(): DocsViewMode {
-  const stored = localStorage.getItem(DOCS_VIEW_STORAGE_KEY);
+function loadStoredView(key: string): DocsViewMode {
+  const stored = localStorage.getItem(key);
   return stored === "table" ? "table" : "card";
+}
+
+function documentStatusStyle(
+  status: KnowledgeDocument["status"],
+): CSSProperties {
+  if (status === "ready") return { color: "#088f50", background: "#e7f8f0" };
+  if (status === "failed") return { color: "#d93026", background: "#fdecec" };
+  if (status === "processing") {
+    return { color: "#1a73e8", background: "#e8f0fe" };
+  }
+  return { color: "rgba(0,0,0,0.6)", background: "rgba(0,0,0,0.04)" };
 }
 
 function documentStatusColor(status: KnowledgeDocument["status"]) {
@@ -302,9 +326,16 @@ export default function KnowledgeBasesPage() {
   const timeZone = useServerTimezone();
   const user = useCurrentUser();
   const canConfigureKb = userCan(user, "knowledge_settings");
-  const { viewMode, setViewMode, showCardView } = useCardTableView(
-    loadDocsViewMode(),
-  );
+  const {
+    viewMode: catalogView,
+    setViewMode: setCatalogView,
+    showCardView: showCatalogCards,
+  } = useCardTableView(loadStoredView(CATALOG_VIEW_STORAGE_KEY));
+  const {
+    viewMode: docsView,
+    setViewMode: setDocsView,
+    showCardView: showDocsCards,
+  } = useCardTableView(loadStoredView(DOCS_VIEW_STORAGE_KEY));
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
   const [selected, setSelected] = useState<KnowledgeBase | null>(null);
   const selectedIdRef = useRef<string | null>(null);
@@ -352,7 +383,11 @@ export default function KnowledgeBasesPage() {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
+  const [inBase, setInBase] = useState(false);
+  const [baseView, setBaseView] = useState<BaseView>("docs");
+  const [graphActionsHost, setGraphActionsHost] =
+    useState<HTMLDivElement | null>(null);
+  const [baseQuery, setBaseQuery] = useState("");
   const [baseDrawerOpen, setBaseDrawerOpen] = useState(false);
   const [editingBaseId, setEditingBaseId] = useState<string | null>(null);
   const [featureModalOpen, setFeatureModalOpen] = useState(false);
@@ -384,7 +419,6 @@ export default function KnowledgeBasesPage() {
   const [graphProviders, setGraphProviders] = useState<
     KnowledgeGraphOptions["remote"]
   >([]);
-  const [graphOpen, setGraphOpen] = useState(false);
   const [ocrRemoteProviders, setOcrRemoteProviders] = useState<
     {
       provider_id: string;
@@ -737,18 +771,6 @@ export default function KnowledgeBasesPage() {
   const dragDepthRef = useRef(0);
   const [dragActive, setDragActive] = useState(false);
   const detailRequestGate = useRef(createDetailRequestGate());
-  const {
-    size: sidebarWidth,
-    isResizing,
-    onResizeStart,
-  } = useHorizontalResize({
-    min: 220,
-    max: 480,
-    defaultSize: 280,
-    storageKey: "octop:knowledge-bases:sidebar-width",
-  });
-  const { collapsed: listPanelCollapsed, toggle: toggleListPanel } =
-    useListPanelCollapsed("octop:knowledge-bases:list-collapsed");
   const { collapsed: docTreeCollapsed, toggle: toggleDocTree } =
     useListPanelCollapsed("octop:knowledge-bases:doc-tree-collapsed", {
       defaultCollapsed: true,
@@ -794,10 +816,21 @@ export default function KnowledgeBasesPage() {
         knowledgeBasename(b.path || b.filename),
       );
     });
+  const cardEntries = folderEntries.filter((document) => !document.is_dir);
   const folderCrumbs = knowledgeBreadcrumb(
     currentFolder,
     selected?.name || t("knowledgeBases.documents"),
   );
+  const graphAvailable = Boolean(capability?.graph?.enabled);
+  const baseNeedle = baseQuery.trim().toLowerCase();
+  const visibleBases = useMemo(() => {
+    if (!baseNeedle) return bases;
+    return bases.filter((base) =>
+      [base.name, base.description, base.id, formatKnowledgeOwner(base)].some(
+        (part) => (part ?? "").toLowerCase().includes(baseNeedle),
+      ),
+    );
+  }, [baseNeedle, bases]);
   const docTreeData = useMemo(() => {
     const toAntd = (node: KnowledgeFileTreeNode): DocTreeNode => ({
       key: node.path,
@@ -1101,6 +1134,7 @@ export default function KnowledgeBasesPage() {
         if (isNotFoundApiError(error)) {
           setSelected(null);
           setDocuments([]);
+          setInBase(false);
           return;
         }
         if (!options?.silent) {
@@ -1124,6 +1158,10 @@ export default function KnowledgeBasesPage() {
     setCurrentFolder("");
     setDocTreeExpanded([KNOWLEDGE_DOC_TREE_ROOT]);
   }, [selected?.id]);
+
+  useEffect(() => {
+    if (!graphAvailable && baseView === "graph") setBaseView("docs");
+  }, [baseView, graphAvailable]);
 
   useEffect(() => {
     setDocTreeExpanded((prev) => {
@@ -1158,16 +1196,6 @@ export default function KnowledgeBasesPage() {
     }, 2500);
     return () => window.clearInterval(timer);
   }, [documents, loadDetail, selected]);
-  useEffect(() => {
-    if (!isMobile && !selected && bases.length > 0 && !detailLoading) {
-      void loadDetail(bases[0].id);
-    }
-  }, [bases, detailLoading, isMobile, loadDetail, selected]);
-
-  useEffect(() => {
-    if (!isMobile) setMobilePane("list");
-  }, [isMobile]);
-
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -1181,9 +1209,25 @@ export default function KnowledgeBasesPage() {
     }
   };
 
-  const selectBase = (base: KnowledgeBase) => {
-    if (base.id !== selected?.id) void loadDetail(base.id);
-    if (isMobile) setMobilePane("detail");
+  const openBase = (base: KnowledgeBase, view: BaseView) => {
+    setInBase(true);
+    setBaseView(view);
+    if (base.id !== selected?.id) {
+      setSelected(base);
+      setDocuments([]);
+      setCurrentFolder("");
+      void loadDetail(base.id);
+    }
+  };
+
+  const selectBase = (base: KnowledgeBase) => openBase(base, "docs");
+
+  const openBaseGraph = (base: KnowledgeBase) => openBase(base, "graph");
+
+  const leaveBase = () => {
+    setInBase(false);
+    setBaseView("docs");
+    setCurrentFolder("");
   };
 
   const openCreate = () => {
@@ -1227,15 +1271,22 @@ export default function KnowledgeBasesPage() {
   };
 
   const saveBase = async () => {
-    const values = await baseForm.validateFields();
+    const editingId = editingBaseId;
+    let values: BaseFormValues;
+    try {
+      values = await baseForm.validateFields();
+    } catch {
+      return;
+    }
     if (baseVisibility === "groups" && baseGroupIds.length === 0) {
       message.error(t("resourceVisibility.needGroup"));
       return;
     }
+    const avatarFile = pendingAvatarFile;
     const payload = {
       ...values,
       // Blob previews are local-only; upload runs after create/update.
-      icon_url: pendingAvatarFile
+      icon_url: avatarFile
         ? ""
         : values.icon_url?.startsWith("blob:")
         ? ""
@@ -1246,28 +1297,35 @@ export default function KnowledgeBasesPage() {
       group_ids: baseGroupIds,
     };
     try {
-      let next = editingBaseId
-        ? await knowledgeBasesApi.update(editingBaseId, payload)
+      let next = editingId
+        ? await knowledgeBasesApi.update(editingId, payload)
         : await knowledgeBasesApi.create(payload);
-      if (pendingAvatarFile) {
+      // Close before follow-up refresh so a later load error cannot leave the drawer open.
+      setBaseDrawerOpen(false);
+      setEditingBaseId(null);
+      setPendingAvatarFile(null);
+      if (avatarFile) {
         try {
           const uploaded = await knowledgeBasesApi.uploadAvatar(
             next.id,
-            pendingAvatarFile,
+            avatarFile,
           );
           next = { ...next, icon_url: uploaded.icon_url };
         } catch {
           message.warning(t("knowledgeBases.avatarUploadLater"));
         }
       }
-      setBaseDrawerOpen(false);
-      setPendingAvatarFile(null);
-      await loadBases();
-      await loadDetail(next.id);
-      if (isMobile) setMobilePane("detail");
       message.success(
-        t(editingBaseId ? "knowledgeBases.updated" : "knowledgeBases.created"),
+        t(editingId ? "knowledgeBases.updated" : "knowledgeBases.created"),
       );
+      await loadBases();
+      if (editingId) {
+        if (selected?.id === next.id) await loadDetail(next.id);
+      } else {
+        setInBase(true);
+        setBaseView("docs");
+        await loadDetail(next.id);
+      }
     } catch (error) {
       message.error(apiErrorMessage(error, t("knowledgeBases.saveFailed"), t));
     }
@@ -1281,18 +1339,13 @@ export default function KnowledgeBasesPage() {
       setSelected(null);
       setDocuments([]);
       setDetailLoading(false);
+      setInBase(false);
+      setBaseView("docs");
     }
     try {
       await knowledgeBasesApi.delete(deletedId);
       const rows = await knowledgeBasesApi.list();
       setBases(rows);
-      if (deletingSelected) {
-        if (isMobile) {
-          setMobilePane("list");
-        } else if (rows.length > 0) {
-          await loadDetail(rows[0].id);
-        }
-      }
       message.success(t("knowledgeBases.deleted"));
     } catch (error) {
       message.error(
@@ -2155,132 +2208,179 @@ export default function KnowledgeBasesPage() {
     }
   };
 
-  const renderDocumentActions = (document: KnowledgeDocument) => {
-    const canPreview = canPreviewKnowledgeDocument(document);
-    const previewBtn = (
-      <Button
-        type="text"
-        size="small"
-        icon={<Eye size={14} />}
-        disabled={!canPreview}
-        aria-label={t("knowledgeBases.previewDocument")}
-        onClick={() => void openDocumentPreview(document)}
-      />
+  const documentMenuItems = (
+    document: KnowledgeDocument,
+  ): MenuProps["items"] => {
+    if (!canWriteSelected) return [];
+    const confirmDelete = () => {
+      modal.confirm({
+        title: document.is_dir
+          ? t("knowledgeBases.deleteFolderConfirm")
+          : t("knowledgeBases.deleteDocumentConfirm"),
+        okText: t("common.delete"),
+        cancelText: t("common.cancel"),
+        okButtonProps: { danger: true },
+        onOk: () => deleteDocument(document.id),
+      });
+    };
+    const items: MenuProps["items"] = [
+      {
+        key: "rename",
+        icon: <PencilLine size={14} />,
+        label: document.is_dir
+          ? t("knowledgeBases.renameFolder")
+          : t("knowledgeBases.renameFile"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          if (document.is_dir) openRenameFolder(document);
+          else openRenameFile(document);
+        },
+      },
+    ];
+    if (!document.is_dir) {
+      items.push({
+        key: "rebuild",
+        icon: <RefreshCw size={14} />,
+        label: t("knowledgeBases.rebuildDocument"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          modal.confirm({
+            title: t("knowledgeBases.rebuildDocumentConfirm"),
+            okText: t("common.confirm"),
+            cancelText: t("common.cancel"),
+            onOk: () => rebuildDocument(document.id),
+          });
+        },
+      });
+    }
+    items.push(
+      {
+        key: "move",
+        icon: <FolderInput size={14} />,
+        label: t("knowledgeBases.moveEntry"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          void openMoveEntry(document);
+        },
+      },
+      { type: "divider" },
+      {
+        key: "delete",
+        danger: true,
+        icon: <Trash2 size={14} />,
+        label: t("common.delete"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          confirmDelete();
+        },
+      },
     );
+    return items;
+  };
+
+  const renderDocumentMenu = (document: KnowledgeDocument) => {
+    const items = documentMenuItems(document);
+    if (!items?.length) return null;
     return (
-      <div
-        className={styles.docCardActions}
-        data-kb-doc-actions=""
-        onClick={(event) => event.stopPropagation()}
-      >
-        {document.is_dir ? null : (
-          <>
-            <Tooltip
-              title={
-                canPreview
-                  ? t("knowledgeBases.previewDocument")
-                  : t("knowledgeBases.previewUnsupported")
-              }
-            >
-              {canPreview ? previewBtn : <span>{previewBtn}</span>}
-            </Tooltip>
-            {canDownloadKnowledgeOriginal(document) ? (
-              <Tooltip title={t("knowledgeBases.downloadOriginal")}>
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<Download size={14} />}
-                  aria-label={t("knowledgeBases.downloadOriginal")}
-                  onClick={() =>
-                    void downloadDocumentOriginal(
-                      document.id,
-                      document.filename,
-                    )
-                  }
-                />
-              </Tooltip>
-            ) : null}
-          </>
-        )}
-        {canWriteSelected ? (
-          <>
-            {!document.is_dir && isEditableKnowledgeDocument(document) ? (
-              <Tooltip title={t("knowledgeBases.editDocument")}>
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<Pencil size={14} />}
-                  aria-label={t("knowledgeBases.editDocument")}
-                  onClick={() => void openEditTextDocument(document)}
-                />
-              </Tooltip>
-            ) : null}
-            {document.is_dir ? null : (
-              <Popconfirm
-                title={t("knowledgeBases.rebuildDocumentConfirm")}
-                onConfirm={() => void rebuildDocument(document.id)}
-              >
-                <Tooltip title={t("knowledgeBases.rebuildDocument")}>
-                  <Button
-                    type="text"
-                    size="small"
-                    icon={<RefreshCw size={14} />}
-                    aria-label={t("knowledgeBases.rebuildDocument")}
-                  />
-                </Tooltip>
-              </Popconfirm>
-            )}
-            {document.is_dir ? (
-              <Tooltip title={t("knowledgeBases.renameFolder")}>
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<PencilLine size={14} />}
-                  aria-label={t("knowledgeBases.renameFolder")}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openRenameFolder(document);
-                  }}
-                />
-              </Tooltip>
-            ) : null}
-            <Tooltip title={t("knowledgeBases.moveEntry")}>
-              <Button
-                type="text"
-                size="small"
-                icon={<FolderInput size={14} />}
-                aria-label={t("knowledgeBases.moveEntry")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void openMoveEntry(document);
-                }}
-              />
-            </Tooltip>
-            <Popconfirm
-              title={
-                document.is_dir
-                  ? t("knowledgeBases.deleteFolderConfirm")
-                  : t("knowledgeBases.deleteDocumentConfirm")
-              }
-              onConfirm={() => void deleteDocument(document.id)}
-            >
-              <Button
-                type="text"
-                danger
-                size="small"
-                icon={<Trash2 size={14} />}
-                aria-label={t("common.delete")}
-              />
-            </Popconfirm>
-          </>
-        ) : null}
-      </div>
+      <Dropdown menu={{ items }} trigger={["click"]} placement="bottomRight">
+        <OctopCardMoreBtn
+          aria-label={t("common.more")}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <MoreHorizontal size={15} />
+        </OctopCardMoreBtn>
+      </Dropdown>
     );
   };
 
-  const renderEntryName = (document: KnowledgeDocument, nameClass?: string) => {
+  const renderDocumentQuickActions = (
+    document: KnowledgeDocument,
+    slot: "start" | "end" | "all" = "all",
+  ) => {
+    const canPreview = canPreviewKnowledgeDocument(document);
+    const canDownload = canDownloadKnowledgeOriginal(document);
+    const canEdit =
+      canWriteSelected &&
+      !document.is_dir &&
+      isEditableKnowledgeDocument(document);
+    if (document.is_dir) {
+      if (slot === "end") return null;
+      return (
+        <OctopCardChip
+          onClick={(event) => {
+            event.stopPropagation();
+            setCurrentFolder(document.path || document.filename);
+          }}
+        >
+          <Folder size={12} />
+          {t("knowledgeBases.openFolder")}
+        </OctopCardChip>
+      );
+    }
+    const preview =
+      slot === "end" ? null : (
+        <Tooltip
+          title={
+            canPreview ? undefined : t("knowledgeBases.previewUnsupported")
+          }
+        >
+          <span>
+            <OctopCardChip
+              disabled={!canPreview}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (canPreview) void openDocumentPreview(document);
+              }}
+            >
+              <Eye size={12} />
+              {t("knowledgeBases.previewDocument")}
+            </OctopCardChip>
+          </span>
+        </Tooltip>
+      );
+    const download =
+      slot === "end" || !canDownload ? null : (
+        <OctopCardChip
+          onClick={(event) => {
+            event.stopPropagation();
+            void downloadDocumentOriginal(document.id, document.filename);
+          }}
+        >
+          <Download size={12} />
+          {t("knowledgeBases.downloadOriginal")}
+        </OctopCardChip>
+      );
+    const edit =
+      slot === "start" || !canEdit ? null : (
+        <OctopCardChip
+          onClick={(event) => {
+            event.stopPropagation();
+            void openEditTextDocument(document);
+          }}
+        >
+          <Pencil size={12} />
+          {t("knowledgeBases.editDocument")}
+        </OctopCardChip>
+      );
+    return (
+      <>
+        {preview}
+        {download}
+        {edit}
+      </>
+    );
+  };
+
+  const renderEntryName = (
+    document: KnowledgeDocument,
+    nameClass?: string,
+    options?: { extension?: boolean; rename?: boolean },
+  ) => {
+    const showExtension = options?.extension !== false;
+    const showRename = options?.rename !== false;
     const name = knowledgeBasename(document.path || document.filename);
-    const ext = !document.is_dir ? fileExtensionLabel(name) : "";
+    const ext =
+      showExtension && !document.is_dir ? fileExtensionLabel(name) : "";
     return (
       <>
         <span className={styles.filenameHover}>
@@ -2290,7 +2390,7 @@ export default function KnowledgeBasesPage() {
           >
             {name}
           </span>
-          {canWriteSelected && !document.is_dir ? (
+          {showRename && canWriteSelected && !document.is_dir ? (
             <Tooltip title={t("knowledgeBases.renameFile")}>
               <button
                 type="button"
@@ -2312,25 +2412,27 @@ export default function KnowledgeBasesPage() {
     );
   };
 
-  const showListPane = !isMobile || mobilePane === "list";
-  const showDetailPane = !isMobile || mobilePane === "detail";
-  const showListPanel = showListPane && (isMobile || !listPanelCollapsed);
   const showEnableGuide = !loading && !usable;
   const showEmptyGuide = !loading && usable && bases.length === 0;
   const emptyLayoutClassName = styles.emptyLayout;
   const setupMascot = <OctopEmptyMascot />;
 
+  const onCatalogViewChange = (value: string | number) => {
+    const mode = value === "table" ? "table" : "card";
+    setCatalogView(mode);
+    localStorage.setItem(CATALOG_VIEW_STORAGE_KEY, mode);
+  };
+
   const onDocsViewChange = (value: string | number) => {
     const mode = value === "table" ? "table" : "card";
-    setViewMode(mode);
+    setDocsView(mode);
     localStorage.setItem(DOCS_VIEW_STORAGE_KEY, mode);
   };
 
   return (
-    <PageShell
+    <PageShell.FillTabs
       title={t("knowledgeBases.title")}
       subtitle={t("knowledgeBases.subtitle")}
-      fill
       actions={
         canConfigureKb ? (
           <Button icon={<Settings size={15} />} onClick={openSettings}>
@@ -2345,422 +2447,910 @@ export default function KnowledgeBasesPage() {
             <Spin />
           </div>
         </div>
-      ) : showEnableGuide ? (
-        <div className={emptyLayoutClassName}>
-          <StreamSetupGuide
-            className={styles.emptyGuide}
-            wide
-            plain
-            icon={setupMascot}
-            title={
-              canConfigureKb
-                ? t("knowledgeBases.enableGuideTitle")
-                : t("knowledgeBases.unavailableTitle")
-            }
-            description={
-              canConfigureKb
-                ? t("knowledgeBases.enableGuideDesc")
-                : t("knowledgeBases.unavailableDescriptionNonAdmin")
-            }
-            steps={
-              canConfigureKb
-                ? [
-                    {
-                      label: t("knowledgeBases.enableGuideStepOpen"),
-                      detail: t("knowledgeBases.enableGuideStepOpenDetail"),
-                    },
-                    {
-                      label: t("knowledgeBases.enableGuideStepToggle"),
-                      detail: t("knowledgeBases.enableGuideStepToggleDetail"),
-                    },
-                    {
-                      label: t("knowledgeBases.enableGuideStepModel"),
-                      detail: t("knowledgeBases.enableGuideStepModelDetail"),
-                    },
-                  ]
-                : []
-            }
-            primaryAction={
-              canConfigureKb
-                ? {
-                    label: t("knowledgeBases.settingsTitle"),
-                    onClick: openSettings,
-                    icon: <Settings size={14} />,
-                  }
-                : undefined
-            }
-          />
-        </div>
-      ) : showEmptyGuide ? (
-        <div className={emptyLayoutClassName}>
-          <StreamSetupGuide
-            className={styles.emptyGuide}
-            wide
-            plain
-            icon={setupMascot}
-            title={t("knowledgeBases.emptyGuideTitle")}
-            description={t("knowledgeBases.emptyGuideDesc")}
-            steps={[
-              {
-                label: t("knowledgeBases.emptyGuideStepWhat"),
-                detail: t("knowledgeBases.emptyGuideStepWhatDetail"),
-              },
-              {
-                label: t("knowledgeBases.emptyGuideStepHow"),
-                detail: t("knowledgeBases.emptyGuideStepHowDetail"),
-              },
-              {
-                label: t("knowledgeBases.emptyGuideStepShare"),
-                detail: t("knowledgeBases.emptyGuideStepShareDetail"),
-              },
-            ]}
-            primaryAction={{
-              label: t("knowledgeBases.create"),
-              onClick: openCreate,
-              icon: <Plus size={14} />,
-              disabled: atBaseLimit,
-            }}
-          />
-        </div>
       ) : (
-        <div
-          className={cx(
-            styles.layout,
-            isResizing && styles.layoutResizing,
-            isMobile && styles.layoutMobile,
-          )}
-          style={
+        <Tabs
+          className={styles.pageTabs}
+          activeKey="mine"
+          items={[
             {
-              "--knowledge-bases-sidebar-width": `${sidebarWidth}px`,
-            } as CSSProperties
-          }
-        >
-          {showListPanel ? (
-            <aside className={styles.baseList}>
-              <div className={styles.listPanelHeader}>
-                <span className={styles.listPanelTitle}>
-                  {t("knowledgeBases.title")}
-                </span>
-              </div>
-              <div className={styles.listActions}>
-                <Button
-                  type="primary"
-                  icon={<Plus size={15} />}
-                  disabled={!usable || atBaseLimit}
-                  onClick={openCreate}
-                >
-                  {t("knowledgeBases.create")}
-                </Button>
-                <Tooltip title={t("common.refresh")}>
-                  <Button
-                    icon={<RefreshCw size={15} />}
-                    loading={refreshing}
-                    onClick={() => void refresh()}
-                  />
-                </Tooltip>
-              </div>
-              {loading ? (
-                <div className={styles.centered}>
-                  <Spin />
-                </div>
-              ) : (
-                <List
-                  className={styles.list}
-                  split={false}
-                  dataSource={bases}
-                  locale={{
-                    emptyText: (
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={t("knowledgeBases.empty")}
-                      />
-                    ),
-                  }}
-                  renderItem={(base) => (
-                    <List.Item
-                      className={styles.listRow}
-                      onClick={() => selectBase(base)}
-                    >
-                      <div
-                        className={cx(
-                          styles.listItem,
-                          base.id === selected?.id && styles.active,
-                        )}
-                      >
-                        <div className={styles.listName}>
-                          <SharedAvatarMark
-                            shared={base.shared}
-                            owned={isKnowledgeOwner(base, user)}
-                            ownerName={formatKnowledgeOwner(base)}
-                          >
-                            <span className={styles.listIcon}>
-                              <KnowledgeBaseAvatar
-                                iconUrl={base.icon_url}
-                                iconName={base.icon_name}
-                                size={18}
-                              />
-                            </span>
-                          </SharedAvatarMark>
-                          <Tooltip title={base.name} placement="topLeft">
-                            <span className={styles.listNameText}>
-                              {base.name}
-                            </span>
-                          </Tooltip>
-                          <SharedResourceBadge
-                            shared={base.shared && isKnowledgeOwner(base, user)}
-                            owned
-                            ownerName={formatKnowledgeOwner(base)}
-                          />
-                          <div
-                            className={styles.listId}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <CopyableResourceId
-                              inline
-                              valueOnly
-                              className={styles.listIdButton}
-                              label={t("knowledgeBases.baseId")}
-                              value={base.id}
-                              copyTitle={t("knowledgeBases.copyBaseId")}
-                            />
-                          </div>
-                          {canManageKnowledgeBase(base, user) || usable ? (
-                            <Dropdown
-                              menu={{ items: baseMenuItems(base) }}
-                              trigger={["click"]}
-                              placement="bottomRight"
-                            >
-                              <button
-                                type="button"
-                                className={styles.listMoreBtn}
-                                aria-label={t("common.more")}
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                <MoreHorizontal size={15} />
-                              </button>
-                            </Dropdown>
-                          ) : null}
-                        </div>
-                        <Tooltip
-                          title={
-                            base.description ||
-                            t("knowledgeBases.noDescription")
-                          }
-                          placement="topLeft"
-                        >
-                          <div className={styles.listDescription}>
-                            {base.description ||
-                              t("knowledgeBases.noDescription")}
-                          </div>
-                        </Tooltip>
-                        <div className={styles.listMeta}>
-                          <span
-                            className={styles.listCreator}
-                            title={t("knowledgeBases.createdBy", {
-                              name: formatKnowledgeOwner(base),
-                            })}
-                          >
-                            {t("knowledgeBases.createdBy", {
-                              name: formatKnowledgeOwner(base),
-                            })}
-                          </span>
-                          <div className={styles.listMetaEnd}>
-                            <Tag className={styles.listCountTag}>
-                              {t("knowledgeBases.documentCount", {
-                                count: base.doc_count,
-                              })}
-                            </Tag>
-                            {base.default_open ? (
-                              <div className={styles.listMetaBadges}>
-                                <span
-                                  className={cx(
-                                    styles.listBadge,
-                                    styles.listBadgeDefaultOpen,
-                                  )}
-                                >
-                                  {t("knowledgeBases.defaultOpenBadge")}
-                                </span>
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-                    </List.Item>
-                  )}
-                />
-              )}
-            </aside>
-          ) : null}
-          {!isMobile ? (
-            <div
-              data-split-divider=""
-              className={cx(
-                styles.splitDivider,
-                listPanelCollapsed && styles.splitDividerCollapsed,
-              )}
-            >
-              {!listPanelCollapsed ? (
-                <div
-                  className={styles.resizeHandle}
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={t("knowledgeBases.resizeSidebar")}
-                  onPointerDown={onResizeStart}
-                />
-              ) : null}
-              <Tooltip
-                title={
-                  listPanelCollapsed
-                    ? t("knowledgeBases.expandListPanel")
-                    : t("knowledgeBases.collapseListPanel")
-                }
-              >
-                <button
-                  type="button"
-                  className={styles.listPanelEdgeToggle}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    toggleListPanel();
-                  }}
-                  onMouseDown={(event) => event.stopPropagation()}
-                  aria-label={
-                    listPanelCollapsed
-                      ? t("knowledgeBases.expandListPanel")
-                      : t("knowledgeBases.collapseListPanel")
-                  }
-                >
-                  {listPanelCollapsed ? (
-                    <ChevronRight size={14} strokeWidth={2} />
-                  ) : (
-                    <ChevronLeft size={14} strokeWidth={2} />
-                  )}
-                </button>
-              </Tooltip>
-            </div>
-          ) : null}
-          {showDetailPane ? (
-            <section className={styles.detail}>
-              {detailLoading ? (
-                <div className={styles.detailLoading}>
-                  <Spin />
-                </div>
-              ) : null}
-              {!selected && !detailLoading ? (
-                <div className={styles.emptyDetail}>
+              key: "mine",
+              label: <TabLabel>{t("knowledgeBases.myBases")}</TabLabel>,
+              children: showEnableGuide ? (
+                <div className={emptyLayoutClassName}>
                   <StreamSetupGuide
                     className={styles.emptyGuide}
                     wide
                     plain
-                    icon={<OctopEmptyMascot />}
-                    title={t("knowledgeBases.selectBaseTitle")}
-                    description={t("knowledgeBases.selectBaseDesc")}
-                    steps={[
-                      {
-                        label: t("knowledgeBases.selectBaseStepPick"),
-                        detail: t("knowledgeBases.selectBaseStepPickDetail"),
-                      },
-                      {
-                        label: t("knowledgeBases.selectBaseStepUpload"),
-                        detail: t("knowledgeBases.selectBaseStepUploadDetail"),
-                      },
-                      {
-                        label: t("knowledgeBases.selectBaseStepUse"),
-                        detail: t("knowledgeBases.selectBaseStepUseDetail"),
-                      },
-                    ]}
+                    icon={setupMascot}
+                    title={
+                      canConfigureKb
+                        ? t("knowledgeBases.enableGuideTitle")
+                        : t("knowledgeBases.unavailableTitle")
+                    }
+                    description={
+                      canConfigureKb
+                        ? t("knowledgeBases.enableGuideDesc")
+                        : t("knowledgeBases.unavailableDescriptionNonAdmin")
+                    }
+                    steps={
+                      canConfigureKb
+                        ? [
+                            {
+                              label: t("knowledgeBases.enableGuideStepOpen"),
+                              detail: t(
+                                "knowledgeBases.enableGuideStepOpenDetail",
+                              ),
+                            },
+                            {
+                              label: t("knowledgeBases.enableGuideStepToggle"),
+                              detail: t(
+                                "knowledgeBases.enableGuideStepToggleDetail",
+                              ),
+                            },
+                            {
+                              label: t("knowledgeBases.enableGuideStepModel"),
+                              detail: t(
+                                "knowledgeBases.enableGuideStepModelDetail",
+                              ),
+                            },
+                          ]
+                        : []
+                    }
+                    primaryAction={
+                      canConfigureKb
+                        ? {
+                            label: t("knowledgeBases.settingsTitle"),
+                            onClick: openSettings,
+                            icon: <Settings size={14} />,
+                          }
+                        : undefined
+                    }
                   />
                 </div>
-              ) : !selected ? null : (
-                <div
-                  className={cx(
-                    styles.detailBody,
-                    dragActive && styles.detailBodyDropActive,
-                  )}
-                  onDragEnter={handleDocsDragEnter}
-                  onDragLeave={handleDocsDragLeave}
-                  onDragOver={handleDocsDragOver}
-                  onDrop={handleDocsDrop}
-                >
-                  {dragActive && canDropUpload ? (
-                    <div className={styles.dropOverlay} aria-hidden>
-                      <FileUp size={36} strokeWidth={1.75} />
-                      <span>{t("knowledgeBases.dropToUpload")}</span>
+              ) : showEmptyGuide ? (
+                <div className={emptyLayoutClassName}>
+                  <StreamSetupGuide
+                    className={styles.emptyGuide}
+                    wide
+                    plain
+                    icon={setupMascot}
+                    title={t("knowledgeBases.emptyGuideTitle")}
+                    description={t("knowledgeBases.emptyGuideDesc")}
+                    steps={[
+                      {
+                        label: t("knowledgeBases.emptyGuideStepWhat"),
+                        detail: t("knowledgeBases.emptyGuideStepWhatDetail"),
+                      },
+                      {
+                        label: t("knowledgeBases.emptyGuideStepHow"),
+                        detail: t("knowledgeBases.emptyGuideStepHowDetail"),
+                      },
+                      {
+                        label: t("knowledgeBases.emptyGuideStepShare"),
+                        detail: t("knowledgeBases.emptyGuideStepShareDetail"),
+                      },
+                    ]}
+                    primaryAction={{
+                      label: t("knowledgeBases.create"),
+                      onClick: openCreate,
+                      icon: <Plus size={14} />,
+                      disabled: atBaseLimit,
+                    }}
+                  />
+                </div>
+              ) : inBase ? (
+                <section className={styles.baseWorkspace}>
+                  {detailLoading ? (
+                    <div className={styles.detailLoading}>
+                      <Spin />
                     </div>
                   ) : null}
-                  <div
-                    className={cx(skillStyles.gridToolbar, styles.docsToolbar)}
-                  >
-                    <div className={styles.toolbarStart}>
-                      {isMobile ? (
-                        <button
-                          type="button"
-                          className={styles.mobileBack}
-                          onClick={() => setMobilePane("list")}
-                          aria-label={t("knowledgeBases.backToList")}
-                        >
-                          <ChevronLeft size={18} />
-                        </button>
+                  {selected ? (
+                    <div
+                      className={cx(
+                        styles.detailBody,
+                        baseView === "docs" &&
+                          dragActive &&
+                          styles.detailBodyDropActive,
+                      )}
+                      onDragEnter={
+                        baseView === "docs" ? handleDocsDragEnter : undefined
+                      }
+                      onDragLeave={
+                        baseView === "docs" ? handleDocsDragLeave : undefined
+                      }
+                      onDragOver={
+                        baseView === "docs" ? handleDocsDragOver : undefined
+                      }
+                      onDrop={baseView === "docs" ? handleDocsDrop : undefined}
+                    >
+                      {baseView === "docs" && dragActive && canDropUpload ? (
+                        <div className={styles.dropOverlay} aria-hidden>
+                          <FileUp size={36} strokeWidth={1.75} />
+                          <span>{t("knowledgeBases.dropToUpload")}</span>
+                        </div>
                       ) : null}
-                      <nav
-                        className={styles.pathBreadcrumb}
-                        aria-label={t("knowledgeBases.pathBreadcrumb")}
+                      <div
+                        className={cx(
+                          skillStyles.gridToolbar,
+                          styles.docsToolbar,
+                        )}
                       >
-                        <Signpost
-                          size={14}
-                          className={styles.pathBreadcrumbIcon}
-                          aria-hidden
-                        />
-                        {folderCrumbs.map((seg, index) => {
-                          const isLast = index === folderCrumbs.length - 1;
-                          return (
-                            <span
-                              key={`${seg.path}:${index}`}
-                              className={styles.pathBreadcrumbSegment}
-                            >
-                              {index > 0 ? (
+                        <div className={styles.toolbarStart}>
+                          <button
+                            type="button"
+                            className={styles.mobileBack}
+                            onClick={leaveBase}
+                            aria-label={t("knowledgeBases.backToList")}
+                          >
+                            <ChevronLeft size={18} />
+                          </button>
+                          <nav
+                            className={styles.pathBreadcrumb}
+                            aria-label={t("knowledgeBases.pathBreadcrumb")}
+                          >
+                            <Signpost
+                              size={14}
+                              className={styles.pathBreadcrumbIcon}
+                              aria-hidden
+                            />
+                            {folderCrumbs.map((seg, index) => {
+                              const isLast = index === folderCrumbs.length - 1;
+                              return (
                                 <span
-                                  className={styles.pathBreadcrumbSep}
-                                  aria-hidden
+                                  key={`${seg.path}:${index}`}
+                                  className={styles.pathBreadcrumbSegment}
                                 >
-                                  /
+                                  {index > 0 ? (
+                                    <span
+                                      className={styles.pathBreadcrumbSep}
+                                      aria-hidden
+                                    >
+                                      /
+                                    </span>
+                                  ) : null}
+                                  {isLast ? (
+                                    <span
+                                      className={styles.pathBreadcrumbCurrent}
+                                      title={seg.label}
+                                    >
+                                      <span
+                                        className={styles.pathBreadcrumbLabel}
+                                      >
+                                        {seg.label}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className={styles.pathBreadcrumbLink}
+                                      onClick={() => {
+                                        setCurrentFolder(seg.path);
+                                        if (baseView === "graph") {
+                                          setBaseView("docs");
+                                        }
+                                      }}
+                                      title={seg.label}
+                                    >
+                                      <span
+                                        className={styles.pathBreadcrumbLabel}
+                                      >
+                                        {seg.label}
+                                      </span>
+                                    </button>
+                                  )}
                                 </span>
+                              );
+                            })}
+                          </nav>
+                          {graphAvailable ? (
+                            <Segmented
+                              className={styles.baseViewSwitch}
+                              size="small"
+                              value={baseView}
+                              onChange={(value) =>
+                                setBaseView(
+                                  value === "graph" ? "graph" : "docs",
+                                )
+                              }
+                              options={[
+                                {
+                                  value: "docs",
+                                  label: t("knowledgeBases.docsView"),
+                                },
+                                {
+                                  value: "graph",
+                                  label: t("knowledgeBases.graphView"),
+                                },
+                              ]}
+                            />
+                          ) : null}
+                        </div>
+                        <div className={skillStyles.gridToolbarRight}>
+                          {baseView === "docs" ? (
+                            <Segmented
+                              size="small"
+                              value={docsView}
+                              onChange={onDocsViewChange}
+                              options={[
+                                {
+                                  value: "card",
+                                  label: (
+                                    <span className={skillStyles.viewModeLabel}>
+                                      <LayoutGrid size={14} />
+                                      {t("knowledgeBases.viewCard")}
+                                    </span>
+                                  ),
+                                },
+                                {
+                                  value: "table",
+                                  label: (
+                                    <span className={skillStyles.viewModeLabel}>
+                                      <ListIcon size={14} />
+                                      {t("knowledgeBases.viewTable")}
+                                    </span>
+                                  ),
+                                },
+                              ]}
+                            />
+                          ) : null}
+                          {baseView === "graph" ? (
+                            <div
+                              ref={setGraphActionsHost}
+                              className={styles.graphToolbarActions}
+                            />
+                          ) : null}
+                          {baseView === "docs" ? (
+                            <>
+                              <input
+                                ref={uploadRef}
+                                className={styles.fileInput}
+                                type="file"
+                                multiple
+                                accept={supportedDocumentTypes}
+                                onChange={(event) =>
+                                  void uploadDocuments(event.target.files)
+                                }
+                              />
+                              {canWriteSelected ? (
+                                <Button
+                                  icon={<FolderPlus size={14} />}
+                                  onClick={() => {
+                                    setFolderName("");
+                                    setFolderModalOpen(true);
+                                  }}
+                                >
+                                  {t("knowledgeBases.createFolder")}
+                                </Button>
                               ) : null}
-                              {isLast ? (
-                                <span
-                                  className={styles.pathBreadcrumbCurrent}
-                                  title={seg.label}
+                              {canWriteSelected ? (
+                                <Button
+                                  icon={<FilePlus size={14} />}
+                                  disabled={isAtDocumentLimit}
+                                  onClick={openCreateTextDocument}
                                 >
-                                  <span className={styles.pathBreadcrumbLabel}>
-                                    {seg.label}
-                                  </span>
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className={styles.pathBreadcrumbLink}
-                                  onClick={() => setCurrentFolder(seg.path)}
-                                  title={seg.label}
+                                  {t("knowledgeBases.createFile")}
+                                </Button>
+                              ) : null}
+                              {canWriteSelected ? (
+                                <Button
+                                  type="primary"
+                                  icon={<FileUp size={14} />}
+                                  loading={uploadingThisBase}
+                                  disabled={isAtDocumentLimit || uploadBusy}
+                                  onClick={() => uploadRef.current?.click()}
                                 >
-                                  <span className={styles.pathBreadcrumbLabel}>
-                                    {seg.label}
-                                  </span>
-                                </button>
+                                  {t("knowledgeBases.upload")}
+                                </Button>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+                      {baseView === "graph" ? (
+                        <div className={styles.graphPane}>
+                          <KnowledgeGraphModal
+                            embedded
+                            open
+                            kbId={selected.id}
+                            kbName={selected.name}
+                            canWrite={canWriteSelected}
+                            canBuild={Boolean(capability?.graph?.usable)}
+                            actionsHost={graphActionsHost}
+                            onClose={() => setBaseView("docs")}
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <div className={styles.docsPathRow}>
+                            <span
+                              className={cx(
+                                skillStyles.gridCount,
+                                styles.docsCount,
                               )}
+                            >
+                              {documentCap === null
+                                ? t("knowledgeBases.documentCount", {
+                                    count: fileCount,
+                                  })
+                                : t("knowledgeBases.documentLimit", {
+                                    count: fileCount,
+                                    max: documentCap,
+                                  })}
                             </span>
-                          );
-                        })}
-                      </nav>
+                            {canWriteSelected ? (
+                              <Typography.Text
+                                type="secondary"
+                                className={styles.uploadHint}
+                                ellipsis={{ tooltip: true }}
+                              >
+                                {t(
+                                  capability?.ocr?.usable
+                                    ? "knowledgeBases.uploadHintOcr"
+                                    : "knowledgeBases.uploadHint",
+                                  {
+                                    sizeMb: Math.round(
+                                      limits.max_document_bytes / (1024 * 1024),
+                                    ),
+                                  },
+                                )}
+                              </Typography.Text>
+                            ) : null}
+                          </div>
+                          <div
+                            className={cx(
+                              styles.docsSplit,
+                              !isMobile && styles.docsSplitFramed,
+                            )}
+                          >
+                            {!isMobile && !docTreeCollapsed ? (
+                              <aside
+                                className={styles.docTreePane}
+                                style={{ width: docTreeWidth }}
+                                aria-label={t("knowledgeBases.docTree")}
+                              >
+                                <div className={styles.docTreeHeader}>
+                                  {t("knowledgeBases.folderTreeTitle")}
+                                </div>
+                                <div className={styles.docTreeScroll}>
+                                  <Tree
+                                    blockNode
+                                    treeData={docTreeData}
+                                    selectedKeys={[
+                                      currentFolder || KNOWLEDGE_DOC_TREE_ROOT,
+                                    ]}
+                                    expandedKeys={docTreeExpanded}
+                                    onExpand={(keys) =>
+                                      setDocTreeExpanded(keys.map(String))
+                                    }
+                                    onSelect={(_keys, info) => {
+                                      if (!info.selected) return;
+                                      const node = info.node as DocTreeNode;
+                                      setCurrentFolder(node.path);
+                                    }}
+                                  />
+                                </div>
+                              </aside>
+                            ) : null}
+                            {!isMobile ? (
+                              <div
+                                data-split-divider=""
+                                className={cx(
+                                  styles.docTreeDivider,
+                                  docTreeCollapsed &&
+                                    styles.docTreeDividerCollapsed,
+                                )}
+                              >
+                                {!docTreeCollapsed ? (
+                                  <div
+                                    className={styles.docTreeResize}
+                                    role="separator"
+                                    aria-orientation="vertical"
+                                    aria-label={t(
+                                      "knowledgeBases.resizeDocTree",
+                                    )}
+                                    onPointerDown={onDocTreeResizeStart}
+                                  />
+                                ) : null}
+                                <Tooltip
+                                  title={
+                                    docTreeCollapsed
+                                      ? t("knowledgeBases.showDocTree")
+                                      : t("knowledgeBases.hideDocTree")
+                                  }
+                                >
+                                  <button
+                                    type="button"
+                                    className={styles.docTreeToggle}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      toggleDocTree();
+                                    }}
+                                    onMouseDown={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    aria-label={
+                                      docTreeCollapsed
+                                        ? t("knowledgeBases.showDocTree")
+                                        : t("knowledgeBases.hideDocTree")
+                                    }
+                                  >
+                                    {docTreeCollapsed ? (
+                                      <ChevronRight size={14} strokeWidth={2} />
+                                    ) : (
+                                      <ChevronLeft size={14} strokeWidth={2} />
+                                    )}
+                                  </button>
+                                </Tooltip>
+                              </div>
+                            ) : null}
+                            <div className={styles.docsMain}>
+                              {uploadingThisBase && uploadState ? (
+                                <div
+                                  className={styles.uploadProgress}
+                                  aria-live="polite"
+                                >
+                                  <Typography.Text
+                                    className={styles.uploadProgressLabel}
+                                    ellipsis={{ tooltip: uploadState.filename }}
+                                  >
+                                    {uploadState.total > 1
+                                      ? t("knowledgeBases.uploadingMany", {
+                                          name: uploadState.filename,
+                                          index: uploadState.index,
+                                          total: uploadState.total,
+                                        })
+                                      : t("knowledgeBases.uploading", {
+                                          name: uploadState.filename,
+                                        })}
+                                  </Typography.Text>
+                                  <Progress
+                                    percent={uploadState.percent}
+                                    size="small"
+                                    status="active"
+                                  />
+                                </div>
+                              ) : null}
+                              {isAtDocumentLimit ? (
+                                <Alert
+                                  className={styles.limitAlert}
+                                  type="info"
+                                  showIcon
+                                  message={t(
+                                    "knowledgeBases.documentLimitReached",
+                                    {
+                                      count:
+                                        documentCap ?? limits.max_docs_per_kb,
+                                    },
+                                  )}
+                                />
+                              ) : null}
+                              {folderEntries.length === 0 ? (
+                                !currentFolder && documents.length === 0 ? (
+                                  <StreamSetupGuide
+                                    className={styles.emptyGuide}
+                                    wide
+                                    plain
+                                    icon={<OctopEmptyMascot />}
+                                    title={t(
+                                      "knowledgeBases.emptyDocumentsTitle",
+                                    )}
+                                    description={
+                                      canWriteSelected
+                                        ? t("knowledgeBases.emptyDocumentsDesc")
+                                        : t(
+                                            "knowledgeBases.emptyDocumentsReadonlyDesc",
+                                          )
+                                    }
+                                    steps={[
+                                      {
+                                        label: t(
+                                          "knowledgeBases.emptyDocumentsStepUpload",
+                                        ),
+                                        detail: t(
+                                          "knowledgeBases.emptyDocumentsStepUploadDetail",
+                                        ),
+                                      },
+                                      {
+                                        label: t(
+                                          "knowledgeBases.emptyDocumentsStepWrite",
+                                        ),
+                                        detail: t(
+                                          "knowledgeBases.emptyDocumentsStepWriteDetail",
+                                        ),
+                                      },
+                                      {
+                                        label: t(
+                                          "knowledgeBases.emptyDocumentsStepUse",
+                                        ),
+                                        detail: t(
+                                          "knowledgeBases.emptyDocumentsStepUseDetail",
+                                        ),
+                                      },
+                                    ]}
+                                    primaryAction={
+                                      canWriteSelected
+                                        ? {
+                                            label: t("knowledgeBases.upload"),
+                                            onClick: () =>
+                                              uploadRef.current?.click(),
+                                            icon: <FileUp size={14} />,
+                                            loading: uploadingThisBase,
+                                            disabled:
+                                              isAtDocumentLimit || uploadBusy,
+                                          }
+                                        : undefined
+                                    }
+                                    secondaryAction={
+                                      canWriteSelected
+                                        ? {
+                                            label: t(
+                                              "knowledgeBases.createFile",
+                                            ),
+                                            onClick: openCreateTextDocument,
+                                            icon: <FilePlus size={14} />,
+                                            type: "default",
+                                            disabled: isAtDocumentLimit,
+                                          }
+                                        : undefined
+                                    }
+                                  />
+                                ) : (
+                                  <Empty
+                                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                    description={t(
+                                      "knowledgeBases.emptyDocuments",
+                                    )}
+                                  />
+                                )
+                              ) : showDocsCards ? (
+                                cardEntries.length === 0 ? (
+                                  <Empty
+                                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                    description={t(
+                                      "knowledgeBases.emptyFolderFiles",
+                                    )}
+                                  />
+                                ) : (
+                                  <OctopCardGrid className={styles.docCardGrid}>
+                                    {cardEntries.map((document) => {
+                                      const name = knowledgeBasename(
+                                        document.path || document.filename,
+                                      );
+                                      const spec = fileTreeIconSpec(name);
+                                      const FormatIcon = spec.Icon;
+                                      const typeLabel =
+                                        fileExtensionLabel(name) ||
+                                        t("knowledgeBases.file");
+                                      const updatedLabel = formatServerDateTime(
+                                        document.updated_at,
+                                        timeZone,
+                                      );
+                                      const excerpt =
+                                        document.chunk_excerpt?.trim() || "";
+                                      return (
+                                        <OctopCard
+                                          key={document.id}
+                                          className={styles.docEntryCard}
+                                        >
+                                          <OctopCardHeader centered>
+                                            <Tooltip
+                                              title={
+                                                <span>
+                                                  {name}
+                                                  <br />
+                                                  {t(
+                                                    "knowledgeBases.fileType",
+                                                  )}{" "}
+                                                  {typeLabel}
+                                                </span>
+                                              }
+                                            >
+                                              <span
+                                                className={styles.docIconTip}
+                                              >
+                                                <OctopCardIcon
+                                                  style={{
+                                                    color: spec.color,
+                                                    background: `${spec.color}14`,
+                                                  }}
+                                                >
+                                                  <FormatIcon
+                                                    size={22}
+                                                    strokeWidth={2}
+                                                  />
+                                                </OctopCardIcon>
+                                              </span>
+                                            </Tooltip>
+                                            <OctopCardTitleBlock>
+                                              <OctopCardNameRow>
+                                                {renderEntryName(
+                                                  document,
+                                                  octopCardStyles.name,
+                                                  {
+                                                    extension: false,
+                                                    rename: false,
+                                                  },
+                                                )}
+                                                <Tooltip
+                                                  title={
+                                                    document.error_message ||
+                                                    t(
+                                                      `knowledgeBases.statuses.${document.status}`,
+                                                    )
+                                                  }
+                                                >
+                                                  <OctopCardState
+                                                    style={documentStatusStyle(
+                                                      document.status,
+                                                    )}
+                                                  >
+                                                    {t(
+                                                      `knowledgeBases.statusesShort.${document.status}`,
+                                                    )}
+                                                  </OctopCardState>
+                                                </Tooltip>
+                                              </OctopCardNameRow>
+                                            </OctopCardTitleBlock>
+                                            <OctopCardHeaderActions>
+                                              {renderDocumentMenu(document)}
+                                            </OctopCardHeaderActions>
+                                          </OctopCardHeader>
+                                          <div className={styles.docFacts}>
+                                            <div className={styles.docFactRow}>
+                                              <span>
+                                                {formatBytes(
+                                                  document.byte_size,
+                                                )}
+                                              </span>
+                                              <span
+                                                className={styles.docFactDot}
+                                                aria-hidden
+                                              >
+                                                ·
+                                              </span>
+                                              <span>
+                                                {t(
+                                                  "knowledgeBases.chunkCount",
+                                                  {
+                                                    count: document.chunk_count,
+                                                  },
+                                                )}
+                                              </span>
+                                              <span
+                                                className={styles.docFactTime}
+                                                title={updatedLabel}
+                                              >
+                                                {updatedLabel}
+                                              </span>
+                                            </div>
+                                          </div>
+                                          <p
+                                            className={cx(
+                                              styles.docExcerpt,
+                                              !excerpt &&
+                                                styles.docExcerptEmpty,
+                                            )}
+                                            title={excerpt || undefined}
+                                          >
+                                            {excerpt ||
+                                              t(
+                                                "knowledgeBases.chunkExcerptEmpty",
+                                              )}
+                                          </p>
+                                          <OctopCardFooter>
+                                            <OctopCardFooterStart>
+                                              <OctopCardChips
+                                                data-kb-doc-actions=""
+                                                onClick={(event) =>
+                                                  event.stopPropagation()
+                                                }
+                                              >
+                                                {renderDocumentQuickActions(
+                                                  document,
+                                                  "start",
+                                                )}
+                                              </OctopCardChips>
+                                            </OctopCardFooterStart>
+                                            <OctopCardFooterRight
+                                              data-kb-doc-actions=""
+                                              onClick={(event) =>
+                                                event.stopPropagation()
+                                              }
+                                            >
+                                              {renderDocumentQuickActions(
+                                                document,
+                                                "end",
+                                              )}
+                                            </OctopCardFooterRight>
+                                          </OctopCardFooter>
+                                        </OctopCard>
+                                      );
+                                    })}
+                                  </OctopCardGrid>
+                                )
+                              ) : (
+                                <ResizableTable
+                                  storageKey="kb-documents"
+                                  size="small"
+                                  rowKey="id"
+                                  pagination={false}
+                                  scroll={{ x: 720 }}
+                                  dataSource={folderEntries}
+                                  onRow={(document) => ({
+                                    onClick: document.is_dir
+                                      ? (event) => {
+                                          if (
+                                            !shouldOpenKnowledgeFolder(
+                                              true,
+                                              event,
+                                            )
+                                          ) {
+                                            return;
+                                          }
+                                          setCurrentFolder(
+                                            document.path || document.filename,
+                                          );
+                                        }
+                                      : undefined,
+                                  })}
+                                  locale={{
+                                    emptyText: t(
+                                      "knowledgeBases.emptyDocuments",
+                                    ),
+                                  }}
+                                  columns={[
+                                    {
+                                      title: t("knowledgeBases.filename"),
+                                      key: "filename",
+                                      ellipsis: true,
+                                      render: (_, document) => {
+                                        const name = knowledgeBasename(
+                                          document.path || document.filename,
+                                        );
+                                        return (
+                                          <span
+                                            className={styles.tableFilename}
+                                          >
+                                            <DocumentFormatIcon
+                                              filename={name}
+                                              size={13}
+                                              className={styles.docTableIcon}
+                                              isDir={document.is_dir}
+                                            />
+                                            {renderEntryName(document)}
+                                          </span>
+                                        );
+                                      },
+                                    },
+                                    {
+                                      title: t("knowledgeBases.entryType"),
+                                      key: "entry_type",
+                                      width: 88,
+                                      render: (_, document) =>
+                                        document.is_dir
+                                          ? t("knowledgeBases.folder")
+                                          : t("knowledgeBases.file"),
+                                    },
+                                    {
+                                      title: t("knowledgeBases.status"),
+                                      key: "status",
+                                      width: 100,
+                                      render: (_, document) =>
+                                        document.is_dir ? (
+                                          "—"
+                                        ) : (
+                                          <Tooltip
+                                            title={
+                                              document.error_message ||
+                                              undefined
+                                            }
+                                          >
+                                            <Tag
+                                              color={documentStatusColor(
+                                                document.status,
+                                              )}
+                                            >
+                                              {t(
+                                                `knowledgeBases.statusesShort.${document.status}`,
+                                              )}
+                                            </Tag>
+                                          </Tooltip>
+                                        ),
+                                    },
+                                    {
+                                      title: t("knowledgeBases.chunks"),
+                                      dataIndex: "chunk_count",
+                                      key: "chunk_count",
+                                      width: 80,
+                                      render: (chunkCount: number, document) =>
+                                        document.is_dir ? (
+                                          "—"
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            className={styles.chunkCountButton}
+                                            disabled={!chunkCount}
+                                            onClick={(event) => {
+                                              event.stopPropagation();
+                                              void openDocumentPreview(
+                                                document,
+                                                "chunks",
+                                              );
+                                            }}
+                                          >
+                                            {chunkCount}
+                                          </button>
+                                        ),
+                                    },
+                                    {
+                                      title: t("knowledgeBases.updatedAt"),
+                                      dataIndex: "updated_at",
+                                      key: "updated_at",
+                                      width: 170,
+                                      render: (updatedAt: number) =>
+                                        formatServerDateTime(
+                                          updatedAt,
+                                          timeZone,
+                                        ),
+                                    },
+                                    {
+                                      title: t("common.actions"),
+                                      key: "actions",
+                                      width: 280,
+                                      render: (_, document) => (
+                                        <div
+                                          className={styles.tableActions}
+                                          data-kb-doc-actions=""
+                                          onClick={(event) =>
+                                            event.stopPropagation()
+                                          }
+                                        >
+                                          <OctopCardChips>
+                                            {renderDocumentQuickActions(
+                                              document,
+                                            )}
+                                          </OctopCardChips>
+                                          {renderDocumentMenu(document)}
+                                        </div>
+                                      ),
+                                    },
+                                  ]}
+                                />
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div className={skillStyles.gridToolbarRight}>
+                  ) : null}
+                </section>
+              ) : (
+                <div className={styles.catalog}>
+                  <div className={styles.catalogToolbar}>
+                    <span className={styles.gridCount}>
+                      {t("knowledgeBases.totalBases", {
+                        count: visibleBases.length,
+                      })}
+                    </span>
+                    <div className={styles.catalogToolbarRight}>
+                      <Input
+                        className={styles.catalogSearch}
+                        prefix={<Search size={14} />}
+                        allowClear
+                        value={baseQuery}
+                        placeholder={t("knowledgeBases.searchPlaceholder")}
+                        onChange={(event) => setBaseQuery(event.target.value)}
+                      />
                       <Segmented
                         size="small"
-                        value={viewMode}
-                        onChange={onDocsViewChange}
+                        value={catalogView}
+                        onChange={onCatalogViewChange}
                         options={[
                           {
                             value: "card",
                             label: (
-                              <span className={skillStyles.viewModeLabel}>
+                              <span className={styles.viewModeLabel}>
                                 <LayoutGrid size={14} />
                                 {t("knowledgeBases.viewCard")}
                               </span>
@@ -2769,7 +3359,7 @@ export default function KnowledgeBasesPage() {
                           {
                             value: "table",
                             label: (
-                              <span className={skillStyles.viewModeLabel}>
+                              <span className={styles.viewModeLabel}>
                                 <ListIcon size={14} />
                                 {t("knowledgeBases.viewTable")}
                               </span>
@@ -2777,515 +3367,172 @@ export default function KnowledgeBasesPage() {
                           },
                         ]}
                       />
-                      <input
-                        ref={uploadRef}
-                        className={styles.fileInput}
-                        type="file"
-                        multiple
-                        accept={supportedDocumentTypes}
-                        onChange={(event) =>
-                          void uploadDocuments(event.target.files)
-                        }
-                      />
-                      {capability?.graph?.enabled ? (
-                        <Button
-                          icon={<Waypoints size={14} />}
-                          onClick={() => setGraphOpen(true)}
+                      <Tooltip title={t("common.refresh")}>
+                        <button
+                          type="button"
+                          className={styles.toolbarIconBtn}
+                          disabled={refreshing}
+                          onClick={() => void refresh()}
                         >
-                          <span className={styles.graphOpenLabel}>
-                            {t("knowledgeBases.graphOpen")}
-                            <BetaBadge
-                              tooltip={t("knowledgeBases.graphBetaTooltip")}
-                            />
-                          </span>
-                        </Button>
-                      ) : null}
-                      {canWriteSelected ? (
-                        <Button
-                          icon={<FolderPlus size={14} />}
-                          onClick={() => {
-                            setFolderName("");
-                            setFolderModalOpen(true);
-                          }}
-                        >
-                          {t("knowledgeBases.createFolder")}
-                        </Button>
-                      ) : null}
-                      {canWriteSelected ? (
-                        <Button
-                          icon={<FilePlus size={14} />}
-                          disabled={isAtDocumentLimit}
-                          onClick={openCreateTextDocument}
-                        >
-                          {t("knowledgeBases.createFile")}
-                        </Button>
-                      ) : null}
-                      {canWriteSelected ? (
-                        <Button
-                          type="primary"
-                          icon={<FileUp size={14} />}
-                          loading={uploadingThisBase}
-                          disabled={isAtDocumentLimit || uploadBusy}
-                          onClick={() => uploadRef.current?.click()}
-                        >
-                          {t("knowledgeBases.upload")}
-                        </Button>
-                      ) : null}
+                          <RefreshCw
+                            size={14}
+                            className={refreshing ? styles.spinning : undefined}
+                          />
+                        </button>
+                      </Tooltip>
+                      <button
+                        type="button"
+                        className={styles.toolbarBtnPrimary}
+                        disabled={!usable || atBaseLimit}
+                        onClick={openCreate}
+                      >
+                        <Plus size={14} />
+                        {t("knowledgeBases.create")}
+                      </button>
                     </div>
                   </div>
-                  <div className={styles.docsPathRow}>
-                    <span
-                      className={cx(skillStyles.gridCount, styles.docsCount)}
-                    >
-                      {documentCap === null
-                        ? t("knowledgeBases.documentCount", {
-                            count: fileCount,
-                          })
-                        : t("knowledgeBases.documentLimit", {
-                            count: fileCount,
-                            max: documentCap,
-                          })}
-                    </span>
-                    {canWriteSelected ? (
-                      <Typography.Text
-                        type="secondary"
-                        className={styles.uploadHint}
-                        ellipsis={{ tooltip: true }}
-                      >
-                        {t(
-                          capability?.ocr?.usable
-                            ? "knowledgeBases.uploadHintOcr"
-                            : "knowledgeBases.uploadHint",
-                          {
-                            sizeMb: Math.round(
-                              limits.max_document_bytes / (1024 * 1024),
-                            ),
-                          },
-                        )}
-                      </Typography.Text>
-                    ) : null}
-                  </div>
-                  <div
-                    className={cx(
-                      styles.docsSplit,
-                      !isMobile && styles.docsSplitFramed,
-                    )}
-                  >
-                    {!isMobile && !docTreeCollapsed ? (
-                      <aside
-                        className={styles.docTreePane}
-                        style={{ width: docTreeWidth }}
-                        aria-label={t("knowledgeBases.docTree")}
-                      >
-                        <div className={styles.docTreeHeader}>
-                          {t("knowledgeBases.folderTreeTitle")}
-                        </div>
-                        <div className={styles.docTreeScroll}>
-                          <Tree
-                            blockNode
-                            treeData={docTreeData}
-                            selectedKeys={[
-                              currentFolder || KNOWLEDGE_DOC_TREE_ROOT,
-                            ]}
-                            expandedKeys={docTreeExpanded}
-                            onExpand={(keys) =>
-                              setDocTreeExpanded(keys.map(String))
-                            }
-                            onSelect={(_keys, info) => {
-                              if (!info.selected) return;
-                              const node = info.node as DocTreeNode;
-                              setCurrentFolder(node.path);
-                            }}
-                          />
-                        </div>
-                      </aside>
-                    ) : null}
-                    {!isMobile ? (
-                      <div
-                        data-split-divider=""
-                        className={cx(
-                          styles.docTreeDivider,
-                          docTreeCollapsed && styles.docTreeDividerCollapsed,
-                        )}
-                      >
-                        {!docTreeCollapsed ? (
-                          <div
-                            className={styles.docTreeResize}
-                            role="separator"
-                            aria-orientation="vertical"
-                            aria-label={t("knowledgeBases.resizeDocTree")}
-                            onPointerDown={onDocTreeResizeStart}
-                          />
-                        ) : null}
-                        <Tooltip
-                          title={
-                            docTreeCollapsed
-                              ? t("knowledgeBases.showDocTree")
-                              : t("knowledgeBases.hideDocTree")
+                  {visibleBases.length === 0 ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={t("knowledgeBases.filterEmpty")}
+                    />
+                  ) : showCatalogCards ? (
+                    <OctopCardGrid>
+                      {visibleBases.map((base) => (
+                        <KnowledgeBaseCard
+                          key={base.id}
+                          base={base}
+                          owned={isKnowledgeOwner(base, user)}
+                          usable={usable}
+                          menuItems={baseMenuItems(base)}
+                          onOpen={selectBase}
+                          onOpenGraph={
+                            graphAvailable ? openBaseGraph : undefined
                           }
-                        >
-                          <button
-                            type="button"
-                            className={styles.docTreeToggle}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleDocTree();
-                            }}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            aria-label={
-                              docTreeCollapsed
-                                ? t("knowledgeBases.showDocTree")
-                                : t("knowledgeBases.hideDocTree")
-                            }
-                          >
-                            {docTreeCollapsed ? (
-                              <ChevronRight size={14} strokeWidth={2} />
-                            ) : (
-                              <ChevronLeft size={14} strokeWidth={2} />
-                            )}
-                          </button>
-                        </Tooltip>
-                      </div>
-                    ) : null}
-                    <div className={styles.docsMain}>
-                      {uploadingThisBase && uploadState ? (
-                        <div
-                          className={styles.uploadProgress}
-                          aria-live="polite"
-                        >
-                          <Typography.Text
-                            className={styles.uploadProgressLabel}
-                            ellipsis={{ tooltip: uploadState.filename }}
-                          >
-                            {uploadState.total > 1
-                              ? t("knowledgeBases.uploadingMany", {
-                                  name: uploadState.filename,
-                                  index: uploadState.index,
-                                  total: uploadState.total,
-                                })
-                              : t("knowledgeBases.uploading", {
-                                  name: uploadState.filename,
-                                })}
-                          </Typography.Text>
-                          <Progress
-                            percent={uploadState.percent}
-                            size="small"
-                            status="active"
-                          />
-                        </div>
-                      ) : null}
-                      {isAtDocumentLimit ? (
-                        <Alert
-                          className={styles.limitAlert}
-                          type="info"
-                          showIcon
-                          message={t("knowledgeBases.documentLimitReached", {
-                            count: documentCap ?? limits.max_docs_per_kb,
-                          })}
+                          onAddToChat={addBaseToChat}
                         />
-                      ) : null}
-                      {folderEntries.length === 0 ? (
-                        !currentFolder && documents.length === 0 ? (
-                          <StreamSetupGuide
-                            className={styles.emptyGuide}
-                            wide
-                            plain
-                            icon={<OctopEmptyMascot />}
-                            title={t("knowledgeBases.emptyDocumentsTitle")}
-                            description={
-                              canWriteSelected
-                                ? t("knowledgeBases.emptyDocumentsDesc")
-                                : t("knowledgeBases.emptyDocumentsReadonlyDesc")
-                            }
-                            steps={[
-                              {
-                                label: t(
-                                  "knowledgeBases.emptyDocumentsStepUpload",
-                                ),
-                                detail: t(
-                                  "knowledgeBases.emptyDocumentsStepUploadDetail",
-                                ),
-                              },
-                              {
-                                label: t(
-                                  "knowledgeBases.emptyDocumentsStepWrite",
-                                ),
-                                detail: t(
-                                  "knowledgeBases.emptyDocumentsStepWriteDetail",
-                                ),
-                              },
-                              {
-                                label: t(
-                                  "knowledgeBases.emptyDocumentsStepUse",
-                                ),
-                                detail: t(
-                                  "knowledgeBases.emptyDocumentsStepUseDetail",
-                                ),
-                              },
-                            ]}
-                            primaryAction={
-                              canWriteSelected
-                                ? {
-                                    label: t("knowledgeBases.upload"),
-                                    onClick: () => uploadRef.current?.click(),
-                                    icon: <FileUp size={14} />,
-                                    loading: uploadingThisBase,
-                                    disabled: isAtDocumentLimit || uploadBusy,
-                                  }
-                                : undefined
-                            }
-                            secondaryAction={
-                              canWriteSelected
-                                ? {
-                                    label: t("knowledgeBases.createFile"),
-                                    onClick: openCreateTextDocument,
-                                    icon: <FilePlus size={14} />,
-                                    type: "default",
-                                    disabled: isAtDocumentLimit,
-                                  }
-                                : undefined
-                            }
-                          />
-                        ) : (
-                          <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description={t("knowledgeBases.emptyDocuments")}
-                          />
-                        )
-                      ) : showCardView ? (
-                        <div className={styles.docCardGrid}>
-                          {folderEntries.map((document) => {
-                            const name = knowledgeBasename(
-                              document.path || document.filename,
-                            );
-                            return (
-                              <div
-                                key={document.id}
-                                className={styles.docCard}
-                                role={document.is_dir ? "button" : undefined}
-                                onClick={(event) => {
-                                  if (
-                                    !shouldOpenKnowledgeFolder(
-                                      Boolean(document.is_dir),
-                                      event,
-                                    )
-                                  ) {
-                                    return;
-                                  }
-                                  setCurrentFolder(
-                                    document.path || document.filename,
-                                  );
-                                }}
-                              >
-                                <div className={styles.docCardHeader}>
-                                  <DocumentFormatIcon
-                                    filename={name}
-                                    size={14}
-                                    isDir={document.is_dir}
+                      ))}
+                    </OctopCardGrid>
+                  ) : (
+                    <ResizableTable
+                      storageKey="kb-bases"
+                      size="small"
+                      rowKey="id"
+                      pagination={false}
+                      scroll={{ x: 880 }}
+                      dataSource={visibleBases}
+                      onRow={(base) => ({
+                        onClick: () => selectBase(base),
+                        style: { cursor: "pointer" },
+                      })}
+                      columns={[
+                        {
+                          title: t("knowledgeBases.name"),
+                          key: "name",
+                          ellipsis: true,
+                          render: (_, base) => (
+                            <span className={styles.tableFilename}>
+                              <KnowledgeBaseAvatar
+                                iconUrl={base.icon_url}
+                                iconName={base.icon_name}
+                                size={18}
+                              />
+                              {base.name}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: t("knowledgeBases.description"),
+                          dataIndex: "description",
+                          key: "description",
+                          ellipsis: true,
+                          render: (description: string) =>
+                            description || t("knowledgeBases.noDescription"),
+                        },
+                        {
+                          title: t("knowledgeBases.documents"),
+                          dataIndex: "doc_count",
+                          key: "doc_count",
+                          width: 96,
+                        },
+                        {
+                          title: t("knowledgeBases.owner"),
+                          key: "owner",
+                          width: 140,
+                          ellipsis: true,
+                          render: (_, base) => formatKnowledgeOwner(base),
+                        },
+                        {
+                          title: t("knowledgeBases.defaultOpen"),
+                          key: "default_open",
+                          width: 120,
+                          render: (_, base) =>
+                            base.default_open
+                              ? t("knowledgeBases.defaultOpenBadge")
+                              : "—",
+                        },
+                        {
+                          title: t("knowledgeBases.updatedAt"),
+                          dataIndex: "updated_at",
+                          key: "updated_at",
+                          width: 170,
+                          render: (updatedAt: number) =>
+                            formatServerDateTime(updatedAt, timeZone),
+                        },
+                        {
+                          title: t("common.actions"),
+                          key: "actions",
+                          width: 120,
+                          render: (_, base) => (
+                            <div
+                              className={styles.tableActions}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {usable ? (
+                                <Tooltip title={t("knowledgeBases.addToChat")}>
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    icon={<MessageSquarePlus size={14} />}
+                                    aria-label={t("knowledgeBases.addToChat")}
+                                    onClick={() => addBaseToChat(base)}
                                   />
-                                  <div className={styles.docCardTitleBlock}>
-                                    <div className={styles.docCardTitleRow}>
-                                      {renderEntryName(
-                                        document,
-                                        styles.docCardName,
-                                      )}
-                                    </div>
-                                    <div className={styles.docCardMeta}>
-                                      {document.is_dir
-                                        ? t("knowledgeBases.folder")
-                                        : `${formatBytes(
-                                            document.byte_size,
-                                          )} · ${t(
-                                            "knowledgeBases.chunkCount",
-                                            {
-                                              count: document.chunk_count,
-                                            },
-                                          )}`}
-                                    </div>
-                                    {document.is_dir ? null : (
-                                      <div
-                                        className={styles.docCardMeta}
-                                        title={formatServerDateTime(
-                                          document.updated_at,
-                                          timeZone,
-                                        )}
-                                      >
-                                        {formatServerDateTime(
-                                          document.updated_at,
-                                          timeZone,
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className={styles.docCardFooter}>
-                                  {document.is_dir ? null : (
-                                    <Tooltip
-                                      title={
-                                        document.error_message ||
-                                        t(
-                                          `knowledgeBases.statuses.${document.status}`,
-                                        )
-                                      }
-                                    >
-                                      <Tag
-                                        className={styles.docStatusTag}
-                                        color={documentStatusColor(
-                                          document.status,
-                                        )}
-                                      >
-                                        {t(
-                                          `knowledgeBases.statusesShort.${document.status}`,
-                                        )}
-                                      </Tag>
-                                    </Tooltip>
-                                  )}
-                                  <span
-                                    className={styles.docCardFooterActions}
-                                    data-kb-doc-actions=""
-                                    onClick={(event) => event.stopPropagation()}
-                                  >
-                                    {renderDocumentActions(document)}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <ResizableTable
-                          storageKey="kb-documents"
-                          size="small"
-                          rowKey="id"
-                          pagination={false}
-                          scroll={{ x: 720 }}
-                          dataSource={folderEntries}
-                          onRow={(document) => ({
-                            onClick: document.is_dir
-                              ? (event) => {
-                                  if (!shouldOpenKnowledgeFolder(true, event)) {
-                                    return;
-                                  }
-                                  setCurrentFolder(
-                                    document.path || document.filename,
-                                  );
-                                }
-                              : undefined,
-                          })}
-                          locale={{
-                            emptyText: t("knowledgeBases.emptyDocuments"),
-                          }}
-                          columns={[
-                            {
-                              title: t("knowledgeBases.filename"),
-                              key: "filename",
-                              ellipsis: true,
-                              render: (_, document) => {
-                                const name = knowledgeBasename(
-                                  document.path || document.filename,
-                                );
-                                return (
-                                  <span className={styles.tableFilename}>
-                                    <DocumentFormatIcon
-                                      filename={name}
-                                      size={13}
-                                      className={styles.docTableIcon}
-                                      isDir={document.is_dir}
-                                    />
-                                    {renderEntryName(document)}
-                                  </span>
-                                );
-                              },
-                            },
-                            {
-                              title: t("knowledgeBases.entryType"),
-                              key: "entry_type",
-                              width: 88,
-                              render: (_, document) =>
-                                document.is_dir
-                                  ? t("knowledgeBases.folder")
-                                  : t("knowledgeBases.file"),
-                            },
-                            {
-                              title: t("knowledgeBases.status"),
-                              key: "status",
-                              width: 100,
-                              render: (_, document) =>
-                                document.is_dir ? (
-                                  "—"
-                                ) : (
-                                  <Tooltip
-                                    title={document.error_message || undefined}
-                                  >
-                                    <Tag
-                                      color={documentStatusColor(
-                                        document.status,
-                                      )}
-                                    >
-                                      {t(
-                                        `knowledgeBases.statusesShort.${document.status}`,
-                                      )}
-                                    </Tag>
-                                  </Tooltip>
-                                ),
-                            },
-                            {
-                              title: t("knowledgeBases.chunks"),
-                              dataIndex: "chunk_count",
-                              key: "chunk_count",
-                              width: 80,
-                              render: (chunkCount: number, document) =>
-                                document.is_dir ? (
-                                  "—"
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className={styles.chunkCountButton}
-                                    disabled={!chunkCount}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      void openDocumentPreview(
-                                        document,
-                                        "chunks",
-                                      );
-                                    }}
-                                  >
-                                    {chunkCount}
-                                  </button>
-                                ),
-                            },
-                            {
-                              title: t("knowledgeBases.updatedAt"),
-                              dataIndex: "updated_at",
-                              key: "updated_at",
-                              width: 170,
-                              render: (updatedAt: number) =>
-                                formatServerDateTime(updatedAt, timeZone),
-                            },
-                            {
-                              title: t("common.actions"),
-                              key: "actions",
-                              width: canWriteSelected ? 120 : 48,
-                              render: (_, document) => (
-                                <div
-                                  className={styles.tableActions}
-                                  data-kb-doc-actions=""
-                                  onClick={(event) => event.stopPropagation()}
-                                >
-                                  {renderDocumentActions(document)}
-                                </div>
-                              ),
-                            },
-                          ]}
-                        />
-                      )}
-                    </div>
-                  </div>
+                                </Tooltip>
+                              ) : null}
+                              {canManageKnowledgeBase(base, user) ? (
+                                <Tooltip title={t("common.edit")}>
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    icon={<Pencil size={14} />}
+                                    aria-label={t("common.edit")}
+                                    onClick={() => openEdit(base)}
+                                  />
+                                </Tooltip>
+                              ) : null}
+                              {canManageKnowledgeBase(base, user) ? (
+                                <Tooltip title={t("common.delete")}>
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    danger
+                                    icon={<Trash2 size={14} />}
+                                    aria-label={t("common.delete")}
+                                    onClick={() => confirmDeleteBase(base)}
+                                  />
+                                </Tooltip>
+                              ) : null}
+                            </div>
+                          ),
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
-              )}
-            </section>
-          ) : null}
-        </div>
+              ),
+            },
+          ]}
+        />
       )}
 
       <Modal
@@ -3781,7 +4028,6 @@ export default function KnowledgeBasesPage() {
         open={baseDrawerOpen}
         onClose={() => setBaseDrawerOpen(false)}
         width={isMobile ? "100%" : 520}
-        destroyOnHidden
         className={styles.baseDrawer}
         footer={
           <div className={styles.drawerFooter}>
@@ -4496,14 +4742,6 @@ export default function KnowledgeBasesPage() {
           </Spin>
         ) : null}
       </KnowledgeSettingsDrawer>
-      <KnowledgeGraphModal
-        open={graphOpen}
-        kbId={selected?.id ?? null}
-        kbName={selected?.name ?? ""}
-        canWrite={canWriteSelected}
-        canBuild={Boolean(capability?.graph?.usable)}
-        onClose={() => setGraphOpen(false)}
-      />
       <Modal
         open={downloadProgressOpen}
         title={t("models.localDownloadProgressTitle")}
@@ -4528,6 +4766,6 @@ export default function KnowledgeBasesPage() {
           {t("models.localDownloadBackgroundHint")}
         </span>
       </Modal>
-    </PageShell>
+    </PageShell.FillTabs>
   );
 }

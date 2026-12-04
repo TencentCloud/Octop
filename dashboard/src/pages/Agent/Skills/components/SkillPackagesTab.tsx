@@ -312,12 +312,13 @@ export default function SkillPackagesTab({
           message={t("skills.skillPackagesUnsupportedHint")}
         />
       )}
-      <div className={styles.skillsGrid}>
+      <div className={styles.channelWidthGrid}>
         {catalog.map((pack) => {
           const mounted = mountedSet.has(pack.id);
           return (
             <OctopCard
               key={pack.id}
+              className={styles.shrinkCard}
               clickable
               onClick={() => void openDetail(pack)}
               role="button"

@@ -30,7 +30,9 @@ from octop.infra.agents.teams.file_target import (
     DIR_KEY,
     EXECUTE_KEY,
     HOST_KEY,
+    MEMBER_KEY,
     MOUNTS_KEY,
+    ROOM_THREAD_KEY,
     capability_enabled,
     current_turn_file_target,
     mount_for_args,
@@ -39,11 +41,16 @@ from octop.infra.agents.teams.file_target import (
     workspace_file_args,
 )
 from octop.infra.agents.teams.file_target_guard import install_file_target_guards
+from octop.infra.agents.teams.host_checkpoints import (
+    note_team_host_write,
+    snapshot_workspace_text,
+)
 from octop.infra.bridge.local_workspace import lookup_peer_target
 
 logger = logging.getLogger(__name__)
 
 _FILE_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "glob", "grep", "delete"})
+_MUTATING_FILE_TOOLS = frozenset({"write_file", "edit_file", "delete"})
 _SEND_TOOLS = frozenset({"send_file", "send_file_to_user"})
 _EXECUTE = "execute"
 _WORKSPACE_TOOLS = _FILE_TOOLS | _SEND_TOOLS
@@ -107,7 +114,24 @@ class TeamFileTargetMiddleware(AgentMiddleware[Any, Any]):
         bound = self._bind_workspace_tool(request, name, host, member=member)
         if isinstance(bound, ToolMessage):
             return bound
-        return handler(bound)
+        capture = self._host_write_capture(bound, name, host, member=member)
+        if capture is None:
+            return handler(bound)
+        _host_id, room, speaker, path, workspace = capture
+        before, before_skip = snapshot_workspace_text(workspace, path)
+        result = handler(bound)
+        self._note_host_write(
+            result,
+            host_id=_host_id,
+            room=room,
+            speaker=speaker,
+            path=path,
+            workspace=workspace,
+            tool_name=name,
+            before=before,
+            before_skip=before_skip,
+        )
+        return result
 
     async def awrap_tool_call(
         self,
@@ -127,7 +151,25 @@ class TeamFileTargetMiddleware(AgentMiddleware[Any, Any]):
         bound = self._bind_workspace_tool(request, name, host, member=member)
         if isinstance(bound, ToolMessage):
             return bound
-        return await handler(bound)
+        capture = self._host_write_capture(bound, name, host, member=member)
+        if capture is None:
+            return await handler(bound)
+        _host_id, room, speaker, path, workspace = capture
+        before, before_skip = await asyncio.to_thread(snapshot_workspace_text, workspace, path)
+        result = await handler(bound)
+        if not before_skip and not _tool_failed(result):
+            after, after_skip = await asyncio.to_thread(snapshot_workspace_text, workspace, path)
+            if not after_skip:
+                note_team_host_write(
+                    host_id=_host_id,
+                    room_thread=room,
+                    speaker_id=speaker,
+                    path=path,
+                    before=before,
+                    after=after,
+                    tool_name=name,
+                )
+        return result
 
     def _prepare_tools(self, request: ModelRequest[Any]) -> ModelRequest[Any]:
         configurable = _configurable()
@@ -219,6 +261,63 @@ class TeamFileTargetMiddleware(AgentMiddleware[Any, Any]):
             "id": request.tool_call.get("id"),
         }
         return request.override(tool=tool, tool_call=call)
+
+    def _host_write_capture(
+        self,
+        request: ToolCallRequest,
+        name: str,
+        host: Any,
+        *,
+        member: bool,
+    ) -> tuple[str, str, str, str, Any] | None:
+        """Identity of a host-workspace mutation, or None when it must not be recorded.
+
+        Member mounts and bridge directories are not the host workspace the
+        rewind API restores, so their bytes stay out of this buffer.
+        """
+        if member or name not in _MUTATING_FILE_TOOLS:
+            return None
+        if getattr(host, "bridge_file_target", False):
+            return None
+        cfg = _configurable()
+        host_id = str(cfg.get(HOST_KEY) or "").strip()
+        room = str(cfg.get(ROOM_THREAD_KEY) or "").strip()
+        speaker = str(cfg.get(MEMBER_KEY) or "").strip()
+        if not host_id or not room or not speaker:
+            return None
+        path = _capture_path(request)
+        workspace = getattr(getattr(request, "tool", None), "workspace", None)
+        if not path or workspace is None:
+            return None
+        return host_id, room, speaker, path, workspace
+
+    def _note_host_write(
+        self,
+        result: Any,
+        *,
+        host_id: str,
+        room: str,
+        speaker: str,
+        path: str,
+        workspace: Any,
+        tool_name: str,
+        before: str | None,
+        before_skip: bool,
+    ) -> None:
+        if before_skip or _tool_failed(result):
+            return
+        after, after_skip = snapshot_workspace_text(workspace, path)
+        if after_skip:
+            return
+        note_team_host_write(
+            host_id=host_id,
+            room_thread=room,
+            speaker_id=speaker,
+            path=path,
+            before=before,
+            after=after,
+            tool_name=tool_name,
+        )
 
     def _member_workspace(self) -> tuple[Any, Any] | None:
         try:
@@ -365,6 +464,10 @@ def _configurable() -> dict[str, Any]:
         cfg[BRIDGE_TARGET_KEY] = turn.bridge_token
     if turn.host_id and not str(cfg.get(HOST_KEY) or "").strip():
         cfg[HOST_KEY] = turn.host_id
+    if turn.room_thread and not str(cfg.get(ROOM_THREAD_KEY) or "").strip():
+        cfg[ROOM_THREAD_KEY] = turn.room_thread
+    if turn.speaker_id and not str(cfg.get(MEMBER_KEY) or "").strip():
+        cfg[MEMBER_KEY] = turn.speaker_id
     if CAPABILITIES_KEY not in cfg and EXECUTE_KEY not in cfg:
         stamp_turn_capabilities(cfg, execute=turn.execute)
     return cfg
@@ -373,6 +476,22 @@ def _configurable() -> dict[str, Any]:
 def _args(request: ToolCallRequest) -> dict[str, Any]:
     raw = request.tool_call.get("args")
     return dict(raw) if isinstance(raw, dict) else {}
+
+
+def _capture_path(request: ToolCallRequest) -> str:
+    args = _args(request)
+    for key in ("file_path", "path", "filepath"):
+        value = args.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip().lstrip("/")
+    return ""
+
+
+def _tool_failed(result: Any) -> bool:
+    if isinstance(result, ToolMessage) and getattr(result, "status", None) == "error":
+        return True
+    content = getattr(result, "content", None)
+    return isinstance(content, str) and content.startswith("Error:")
 
 
 def _call_id(request: ToolCallRequest) -> str:

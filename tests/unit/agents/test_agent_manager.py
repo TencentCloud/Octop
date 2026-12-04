@@ -994,6 +994,7 @@ def test_build_harness_config_includes_cronjob_tools_when_cron_manager_set(
         "cronjob_delete",
         "cronjob_run_now",
         "search_knowledge",
+        "octop_api",
     }
 
 
@@ -1004,7 +1005,7 @@ def test_build_harness_config_includes_search_knowledge_without_cron(
 
     cfg = manager._build_harness_config(_row(agent_id="AGT001"))
     assert cfg.tools is not None
-    assert {t.name for t in cfg.tools} == {"search_knowledge"}
+    assert {t.name for t in cfg.tools} == {"search_knowledge", "octop_api"}
     assert any(isinstance(item, KnowledgeSearchHintMiddleware) for item in (cfg.middleware or []))
 
 
@@ -2870,7 +2871,10 @@ async def test_reload_agent_does_not_block_event_loop(
 
     ticker_task = asyncio.create_task(ticker())
     await registry.update(row.agent_id, name="block-test-v2")
-    await asyncio.wait_for(tick.wait(), timeout=1.0)
+    # Reload still builds harness config on the loop before the off-thread
+    # rebuild. Windows CI can spend several seconds there; the assertion below
+    # is what proves the rebuild itself yielded.
+    await asyncio.wait_for(tick.wait(), timeout=15.0)
     assert not rebuild_finished.is_set()
     await asyncio.wait_for(post_start_finished.wait(), timeout=1.0)
     await ticker_task

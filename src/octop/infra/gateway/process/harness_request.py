@@ -434,6 +434,7 @@ def build_harness_request(
     reasoning_overrides: dict[str, Any] | None = None,
     allowed_tools: list[str] | None = None,
     message_id: str | None = None,
+    api_user_id: int | None = None,
 ) -> dict[str, Any]:
     if messages is not None:
         req: dict[str, Any] = {
@@ -444,13 +445,12 @@ def build_harness_request(
         }
         if agent_id is not None:
             req["agent_id"] = agent_id
-        configurable: dict[str, Any] = {}
-        if auto_route:
-            configurable["octop_auto_route"] = True
-        if session_key is not None:
-            configurable["session_key"] = session_key
-        if reasoning_overrides:
-            configurable["octop_reasoning_overrides"] = reasoning_overrides
+        configurable = _turn_configurable(
+            auto_route=auto_route,
+            session_key=session_key,
+            reasoning_overrides=reasoning_overrides,
+            api_user_id=api_user_id,
+        )
         if configurable:
             req["configurable"] = configurable
         if model:
@@ -487,13 +487,12 @@ def build_harness_request(
     }
     if agent_id is not None:
         req["agent_id"] = agent_id
-    configurable = {}
-    if auto_route:
-        configurable["octop_auto_route"] = True
-    if session_key is not None:
-        configurable["session_key"] = session_key
-    if reasoning_overrides:
-        configurable["octop_reasoning_overrides"] = reasoning_overrides
+    configurable = _turn_configurable(
+        auto_route=auto_route,
+        session_key=session_key,
+        reasoning_overrides=reasoning_overrides,
+        api_user_id=api_user_id,
+    )
     if configurable:
         req["configurable"] = configurable
     if model:
@@ -501,6 +500,28 @@ def build_harness_request(
     if allowed_tools is not None:
         req["allowed_tools"] = list(allowed_tools)
     return req
+
+
+def _turn_configurable(
+    *,
+    auto_route: bool,
+    session_key: str | None,
+    reasoning_overrides: dict[str, Any] | None,
+    api_user_id: int | None,
+) -> dict[str, Any]:
+    """Runtime config Octop sets. The model cannot supply ``octop_api_user``."""
+    from octop.infra.auth.agent_access import OCTOP_API_USER_KEY  # noqa: PLC0415
+
+    configurable: dict[str, Any] = {}
+    if auto_route:
+        configurable["octop_auto_route"] = True
+    if session_key is not None:
+        configurable["session_key"] = session_key
+    if reasoning_overrides:
+        configurable["octop_reasoning_overrides"] = reasoning_overrides
+    if api_user_id is not None and api_user_id > 0:
+        configurable[OCTOP_API_USER_KEY] = int(api_user_id)
+    return configurable
 
 
 # Re-export for callers that previously imported from here.

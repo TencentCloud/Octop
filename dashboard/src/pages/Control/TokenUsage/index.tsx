@@ -57,7 +57,7 @@ const WINDOW_PRESETS = [
 
 type WindowPreset = (typeof WINDOW_PRESETS)[number];
 
-const DEFAULT_LEDGER_PAGE_SIZE = 20;
+const DEFAULT_LEDGER_PAGE_SIZE = 10;
 
 export default function TokenUsagePage() {
   const { t, i18n } = useTranslation();
@@ -115,6 +115,11 @@ export default function TokenUsagePage() {
   // Sequence counters prevent out-of-order stale responses
   const mainReqRef = useRef(0);
   const ledgerReqRef = useRef(0);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
 
   const windowParam = useMemo(() => {
     if (windowPreset === "custom" && customRange) {
@@ -336,7 +341,8 @@ export default function TokenUsagePage() {
     <PageShell
       title={t("tokenUsage.title")}
       subtitle={t("tokenUsage.studio.pageSubtitle")}
-      bottomGap={18}
+      fill
+      bottomGap={0}
       actions={
         <Button
           icon={<Download size={15} />}
@@ -390,131 +396,139 @@ export default function TokenUsagePage() {
             </div>
 
             {!isMobile && (
-              <RangePicker
-                className={styles.rangePicker}
-                value={customRange}
-                allowClear
-                placeholder={[
-                  t("tokenUsage.rangeStart"),
-                  t("tokenUsage.rangeEnd"),
-                ]}
-                disabledDate={(d) => d.isAfter(dayjs(), "day")}
-                onChange={(vals) => {
-                  if (vals && vals[0] && vals[1]) {
-                    setCustomRange([vals[0], vals[1]]);
-                    setWindowPreset("custom");
+              <>
+                <RangePicker
+                  className={styles.rangePicker}
+                  value={customRange}
+                  allowClear
+                  placeholder={[
+                    t("tokenUsage.rangeStart"),
+                    t("tokenUsage.rangeEnd"),
+                  ]}
+                  disabledDate={(d) => d.isAfter(dayjs(), "day")}
+                  onChange={(vals) => {
+                    if (vals && vals[0] && vals[1]) {
+                      setCustomRange([vals[0], vals[1]]);
+                      setWindowPreset("custom");
+                    } else {
+                      setCustomRange(null);
+                      setWindowPreset("last_30d");
+                    }
+                  }}
+                />
+
+                {isAdmin && (
+                  <Select
+                    className={styles.filterSelect}
+                    value={selectedUserId ?? -1}
+                    options={userOptions}
+                    showSearch
+                    optionFilterProp="label"
+                    onChange={(v) => setSelectedUserId(v === -1 ? null : v)}
+                  />
+                )}
+
+                <Select
+                  className={styles.filterSelect}
+                  value={selectedAgentId ?? "__all__"}
+                  options={agentOptions}
+                  showSearch
+                  optionFilterProp="label"
+                  onChange={(v) =>
+                    setSelectedAgentId(v === "__all__" ? null : v)
+                  }
+                />
+
+                {activeTab !== "context" && (
+                  <Select
+                    className={styles.filterSelectWide}
+                    value={selectedModel ?? "__all__"}
+                    options={modelOptions}
+                    showSearch
+                    optionFilterProp="label"
+                    onChange={(v) =>
+                      setSelectedModel(v === "__all__" ? null : v)
+                    }
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        <div ref={bodyRef} className={styles.studioBody}>
+          {errorMsg && (
+            <Alert
+              type="error"
+              showIcon
+              message={errorMsg}
+              className={styles.errorAlert}
+            />
+          )}
+
+          <Spin spinning={loadingMain}>
+            {activeTab === "overview" && overviewData && (
+              <OverviewView
+                data={overviewData}
+                activeSource={sourceFilter}
+                onSourceChange={setSourceFilter}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+              />
+            )}
+
+            {activeTab === "requests" && overviewData && (
+              <RequestsView
+                data={overviewData}
+                ledger={ledgerData}
+                ledgerLoading={loadingLedger}
+                ledgerPage={ledgerPage}
+                ledgerPageSize={ledgerPageSize}
+                ledgerSearch={ledgerSearch}
+                splitBy={splitBy}
+                activeSource={sourceFilter}
+                isAdmin={isAdmin}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+                onSplitByChange={setSplitBy}
+                onSourceChange={setSourceFilter}
+                onLedgerSearchChange={setLedgerSearch}
+                onLedgerPageChange={(nextPage, nextSize) => {
+                  if (nextSize !== ledgerPageSize) {
+                    setLedgerPageSize(nextSize);
+                    setLedgerPage(1);
                   } else {
-                    setCustomRange(null);
-                    setWindowPreset("last_30d");
+                    setLedgerPage(nextPage);
                   }
                 }}
               />
             )}
 
-            {isAdmin && (
-              <Select
-                className={styles.filterSelect}
-                value={selectedUserId ?? -1}
-                options={userOptions}
-                showSearch
-                optionFilterProp="label"
-                onChange={(v) => setSelectedUserId(v === -1 ? null : v)}
+            {activeTab === "sessions" && sessionsData && (
+              <SessionsView
+                data={sessionsData}
+                sortBy={sessionSort}
+                searchQuery={sessionSearch}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
+                onSortChange={setSessionSort}
+                onSearchChange={setSessionSearch}
               />
             )}
 
-            <Select
-              className={styles.filterSelect}
-              value={selectedAgentId ?? "__all__"}
-              options={agentOptions}
-              showSearch
-              optionFilterProp="label"
-              onChange={(v) => setSelectedAgentId(v === "__all__" ? null : v)}
-            />
-
-            {activeTab !== "context" && (
-              <Select
-                className={styles.filterSelectWide}
-                value={selectedModel ?? "__all__"}
-                options={modelOptions}
-                showSearch
-                optionFilterProp="label"
-                onChange={(v) => setSelectedModel(v === "__all__" ? null : v)}
+            {activeTab === "context" && contextData && (
+              <ContextView
+                data={contextData}
+                brandColor={brandColor}
+                isDark={isDark}
+                locale={locale}
               />
             )}
-          </div>
+          </Spin>
         </div>
-
-        {errorMsg && (
-          <Alert
-            type="error"
-            showIcon
-            message={errorMsg}
-            className={styles.errorAlert}
-          />
-        )}
-
-        <Spin spinning={loadingMain}>
-          {activeTab === "overview" && overviewData && (
-            <OverviewView
-              data={overviewData}
-              activeSource={sourceFilter}
-              onSourceChange={setSourceFilter}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-            />
-          )}
-
-          {activeTab === "requests" && overviewData && (
-            <RequestsView
-              data={overviewData}
-              ledger={ledgerData}
-              ledgerLoading={loadingLedger}
-              ledgerPage={ledgerPage}
-              ledgerPageSize={ledgerPageSize}
-              ledgerSearch={ledgerSearch}
-              splitBy={splitBy}
-              activeSource={sourceFilter}
-              isAdmin={isAdmin}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-              onSplitByChange={setSplitBy}
-              onSourceChange={setSourceFilter}
-              onLedgerSearchChange={setLedgerSearch}
-              onLedgerPageChange={(nextPage, nextSize) => {
-                if (nextSize !== ledgerPageSize) {
-                  setLedgerPageSize(nextSize);
-                  setLedgerPage(1);
-                } else {
-                  setLedgerPage(nextPage);
-                }
-              }}
-            />
-          )}
-
-          {activeTab === "sessions" && sessionsData && (
-            <SessionsView
-              data={sessionsData}
-              sortBy={sessionSort}
-              searchQuery={sessionSearch}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-              onSortChange={setSessionSort}
-              onSearchChange={setSessionSearch}
-            />
-          )}
-
-          {activeTab === "context" && contextData && (
-            <ContextView
-              data={contextData}
-              brandColor={brandColor}
-              isDark={isDark}
-              locale={locale}
-            />
-          )}
-        </Spin>
 
         <div className={styles.studioDisclaimer}>
           {t("tokenUsage.studio.disclaimer")}

@@ -98,6 +98,8 @@ export interface KnowledgeDocument {
   status: "pending" | "processing" | "ready" | "failed";
   error_message: string;
   chunk_count: number;
+  /** First indexed slice, shortened for catalog cards. */
+  chunk_excerpt?: string;
   created_at: number;
   updated_at: number;
   /** True when the uploaded original still exists on disk. */

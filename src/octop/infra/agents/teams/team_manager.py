@@ -302,10 +302,12 @@ class TeamManager:
                     thread_id,
                     exc_info=True,
                 )
+            host_changes = result.get("team_host_file_changes")
             await self.fan_in_peer_turn(
                 call,
                 messages if isinstance(messages, list) else [],
                 live_streamed=bool(result.get("team_live_streamed")),
+                host_file_changes=host_changes if isinstance(host_changes, list) else None,
             )
         finally:
             self._track_job(call, begin=False)
@@ -432,6 +434,7 @@ class TeamManager:
         room_open = True
         room_turn_id = ""
         completed = False
+        host_file_changes: list[dict[str, Any]] = []
         buffered: list[dict[str, Any]] = []
         resume_pending: str | None = None
 
@@ -593,6 +596,15 @@ class TeamManager:
             )
             raise
         finally:
+            from octop.infra.agents.teams.host_checkpoints import (
+                drop_team_host_writes,
+                take_team_host_writes,
+            )
+
+            if completed:
+                host_file_changes = take_team_host_writes(room_thread_id, speaker_id)
+            else:
+                drop_team_host_writes(room_thread_id, speaker_id)
             try:
                 await release_held_room()
                 done: dict[str, Any] = {"type": "done"}
@@ -662,6 +674,7 @@ class TeamManager:
             "stream_text": stream_text,
             "decision": decision_payload,
             "deliveries": merge_history_attachments(deliveries),
+            "team_host_file_changes": host_file_changes,
         }
 
     def _defer_member_wall(self, speaker_id: str, member_tid: str, room_thread_id: str) -> bool:
@@ -804,6 +817,7 @@ class TeamManager:
         visible: list[Any],
         *,
         live_streamed: bool = False,
+        host_file_changes: list[dict[str, Any]] | None = None,
     ) -> None:
         """Persist the member's tool trail + final bubble on the caller's room thread."""
         if not self._is_group_dispatch(call):
@@ -814,6 +828,7 @@ class TeamManager:
             return
         edited = _edited_files_from_messages(stamped)
         stamped, final = _apply_edited_files_stamp(stamped, edited)
+        self._persist_member_host_checkpoints(call, stamped, final, host_file_changes or [])
         if self._thread_message_repo is not None:
             try:
                 self._thread_message_repo.append_if_ready(
@@ -837,6 +852,35 @@ class TeamManager:
         await self._push_room_to_channels(room, speaker, text)
         if not live_streamed:
             await self._push_room_snapshot(room, speaker, text)
+
+    def _persist_member_host_checkpoints(
+        self,
+        call: PeerCall,
+        messages: list[Any],
+        final: Any,
+        changes: list[dict[str, Any]],
+    ) -> None:
+        """Store host-workspace before/after under the room message rewind uses."""
+        if not changes:
+            return
+        room = str(call.source_thread_id or "").strip()
+        anchor = final if final is not None else _last_assistant(messages)
+        message_id = _message_public_id(anchor)
+        host_id = self._room_agent_id(room)
+        if not room or not message_id or not host_id:
+            return
+        try:
+            workspace = self._agent_manager.resolve_workspace_dir(host_id)
+            from octop.infra.agents.teams.host_checkpoints import persist_team_host_checkpoints
+
+            persist_team_host_checkpoints(workspace, room, message_id, changes)
+        except Exception:
+            logger.warning(
+                "team host checkpoint save failed room=%s speaker=%s",
+                room,
+                call.to_agent_id,
+                exc_info=True,
+            )
 
     def stamp_host_runtime(self, request: dict[str, Any], agent_id: str) -> None:
         """Force the host turn onto async ``ask_agent`` (inbox), not sync."""
@@ -912,6 +956,8 @@ class TeamManager:
             BRIDGE_TARGET_KEY,
             DIR_KEY,
             HOST_KEY,
+            MEMBER_KEY,
+            ROOM_THREAD_KEY,
             file_target_briefing,
             file_target_opt_out,
             host_can_execute,
@@ -981,6 +1027,8 @@ class TeamManager:
         execute = host_can_execute(getattr(host, "backend", None))
         cfg[HOST_KEY] = host_id
         cfg[DIR_KEY] = directory
+        cfg[ROOM_THREAD_KEY] = room
+        cfg[MEMBER_KEY] = speaker_id
         stamp_turn_capabilities(cfg, execute=execute)
         mounts = _mounts_for_member(self._agent_manager, cfg, speaker_id)
         if is_managed_agent(self._agent_manager.get_row(speaker_id)):
@@ -2368,6 +2416,21 @@ def _message_tool_calls(msg: Any) -> Any:
     if isinstance(msg, dict):
         return msg.get("tool_calls")
     return getattr(msg, "tool_calls", None)
+
+
+def _message_public_id(msg: Any) -> str:
+    if msg is None:
+        return ""
+    if isinstance(msg, dict):
+        return str(msg.get("id") or "").strip()
+    return str(getattr(msg, "id", "") or "").strip()
+
+
+def _last_assistant(messages: list[Any]) -> Any | None:
+    for msg in reversed(messages):
+        if _message_is_assistant(msg):
+            return msg
+    return None
 
 
 def _final_room_assistant(messages: list[Any]) -> Any | None:

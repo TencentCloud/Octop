@@ -35,9 +35,9 @@ import {
   CHANNEL_LABEL_KEYS,
 } from "../../../Agent/Channels/components/constants";
 import {
-  channelFromSessionKey,
   extractPromptFromJob,
   formatCronTimestamp,
+  jobDisplayChannel,
   pinnedThreadId,
 } from "../cronDisplay";
 import styles from "../index.module.less";
@@ -77,19 +77,16 @@ export function CronJobCard({
   const sessionKey =
     typeof meta.octop_session_key === "string" ? meta.octop_session_key : "";
   const pinned = pinnedThreadId(sessionKey);
-  const channel = pinned
-    ? ""
-    : sessionKey
-    ? channelFromSessionKey(sessionKey)
-    : Array.isArray(job.dispatch?.channel)
-    ? job.dispatch.channel[0]
-    : job.dispatch?.channel || "dashboard";
+  const channel = jobDisplayChannel(job);
   const icon = CHANNEL_ICONS[channel as keyof typeof CHANNEL_ICONS];
-  const label = pinned
-    ? t("cronJobs.form.sessionKeyHistory")
-    : CHANNEL_LABEL_KEYS[channel as keyof typeof CHANNEL_LABEL_KEYS]
+  const channelName = CHANNEL_LABEL_KEYS[
+    channel as keyof typeof CHANNEL_LABEL_KEYS
+  ]
     ? t(CHANNEL_LABEL_KEYS[channel as keyof typeof CHANNEL_LABEL_KEYS])
     : channel;
+  const label =
+    channelName ||
+    (pinned ? t("cronJobs.form.sessionKeyHistory") : channelName);
   const prompt = extractPromptFromJob(job);
 
   const lastStatus =
@@ -174,13 +171,20 @@ export function CronJobCard({
               <img
                 src={icon}
                 alt={label}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "contain",
-                  display: "block",
-                  borderRadius: "inherit",
-                }}
+                className={
+                  channel === "dashboard" ? styles.consoleLogo : undefined
+                }
+                style={
+                  channel === "dashboard"
+                    ? undefined
+                    : {
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "contain",
+                        display: "block",
+                        borderRadius: "inherit",
+                      }
+                }
               />
             ) : (
               <Clock size={26} />
@@ -270,15 +274,6 @@ export function CronJobCard({
 
       <OctopCardFooter>
         <OctopCardFooterStart>
-          <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
-            <OctopCardIconBtn
-              disabled={job.enabled}
-              onClick={() => onEdit(job)}
-              aria-label={t("common.edit")}
-            >
-              <Pencil size={13} />
-            </OctopCardIconBtn>
-          </Tooltip>
           {lastRunHint ? (
             <OctopCardHint title={lastRunHint}>
               <Clock size={11} style={{ marginRight: 4 }} />
@@ -292,9 +287,15 @@ export function CronJobCard({
           ) : null}
         </OctopCardFooterStart>
         <OctopCardFooterRight>
-          <OctopCardOutlineBtn onClick={() => onToggleEnabled(job)}>
-            {job.enabled ? t("common.disable") : t("common.enable")}
-          </OctopCardOutlineBtn>
+          <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
+            <OctopCardIconBtn
+              disabled={job.enabled}
+              onClick={() => onEdit(job)}
+              aria-label={t("common.edit")}
+            >
+              <Pencil size={13} />
+            </OctopCardIconBtn>
+          </Tooltip>
           <OctopCardOutlineBtn onClick={() => onExecuteNow(job)}>
             <Play size={13} />
             {t("cronJobs.executeNow")}

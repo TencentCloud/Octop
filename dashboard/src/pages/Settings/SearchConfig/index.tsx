@@ -10,16 +10,22 @@ import {
   Spin,
 } from "antd";
 
-import {
-  Activity,
-  Check,
-  CheckCircle,
-  Search,
-  Settings2,
-  Trash2,
-} from "lucide-react";
+import { Activity, Check, CheckCircle, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import { envsApi } from "../../../api/modules/env";
 import api, { type SearchProviderSettings } from "../../../api";
 import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
@@ -597,80 +603,62 @@ export default function SearchConfigPage() {
           const isActive = activeSource?.id === provider.id;
           const needsSetup = !provider.configured;
           const logo = searchProviderLogo(provider.id);
-          const cardClass = cx(
-            styles.card,
-            isActive && styles.cardActive,
-            needsSetup && styles.cardSetup,
-          );
+          const statusLabel = isActive
+            ? t("setupWizard.search.configured")
+            : provider.configured
+            ? t("setupWizard.search.configured")
+            : t("setupWizard.search.unconfigured");
 
           return (
-            <div
+            <OctopCard
               key={provider.id}
-              className={cardClass}
-              role={needsSetup ? "button" : undefined}
-              tabIndex={needsSetup ? 0 : undefined}
-              onClick={needsSetup ? () => setEditing(provider) : undefined}
-              onKeyDown={
-                needsSetup
-                  ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setEditing(provider);
-                      }
-                    }
-                  : undefined
-              }
+              clickable
+              onClick={() => setEditing(provider)}
             >
-              <div className={styles.cardHeader}>
-                <div className={styles.logoTile}>
+              <OctopCardHeader centered>
+                <OctopCardIcon style={{ background: "transparent" }}>
                   <img
                     src={logo}
                     alt={provider.name}
-                    className={styles.logo}
+                    className={styles.catalogLogo}
                     draggable={false}
                   />
-                </div>
-                <div className={styles.titleBlock}>
-                  <div className={styles.nameRow}>
-                    <span className={styles.name}>{provider.name}</span>
-                  </div>
-                </div>
-                <div className={styles.badges}>
-                  {isActive ? (
-                    <span className={cx(styles.badge, styles.badgeActive)}>
-                      <Check size={11} />
-                      {t("setupWizard.search.configured")}
-                    </span>
-                  ) : provider.configured ? (
-                    <span className={cx(styles.badge, styles.badgeOk)}>
-                      {t("setupWizard.search.configured")}
-                    </span>
-                  ) : (
-                    <span className={cx(styles.badge, styles.badgeSetup)}>
-                      {t("setupWizard.search.unconfigured")}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <p className={styles.description}>{t(provider.descriptionKey)}</p>
-
-              <div className={styles.actions}>
-                <Button
-                  size="small"
-                  type={needsSetup ? "primary" : "default"}
-                  icon={<Settings2 size={14} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setEditing(provider);
-                  }}
-                >
-                  {needsSetup
-                    ? t("advancedSettings.search.configure")
-                    : t("common.edit")}
-                </Button>
-              </div>
-            </div>
+                </OctopCardIcon>
+                <OctopCardTitleBlock>
+                  <OctopCardNameRow>
+                    <OctopCardName>{provider.name}</OctopCardName>
+                    <OctopCardState
+                      style={
+                        needsSetup
+                          ? {
+                              color: "#fa8c16",
+                              background: "rgba(250, 140, 22, 0.12)",
+                            }
+                          : {
+                              color: "#52c41a",
+                              background: "rgba(82, 196, 26, 0.12)",
+                            }
+                      }
+                    >
+                      {isActive ? (
+                        <Check size={11} style={{ marginRight: 4 }} />
+                      ) : null}
+                      {statusLabel}
+                    </OctopCardState>
+                  </OctopCardNameRow>
+                </OctopCardTitleBlock>
+              </OctopCardHeader>
+              <OctopCardDesc>{t(provider.descriptionKey)}</OctopCardDesc>
+              <OctopCardFooter>
+                <OctopCardFooterStart>
+                  <OctopCardHint>
+                    {needsSetup
+                      ? t("advancedSettings.search.clickToConfigure")
+                      : t("advancedSettings.search.clickToEdit")}
+                  </OctopCardHint>
+                </OctopCardFooterStart>
+              </OctopCardFooter>
+            </OctopCard>
           );
         })}
       </div>

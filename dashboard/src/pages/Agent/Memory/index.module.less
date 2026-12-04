@@ -29,31 +29,30 @@
 }
 
 .memoryNav {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  padding-bottom: 8px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--fn-border-primary);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--fn-border-secondary);
 
   a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 36px;
-    padding: 0 10px;
-    border-radius: 6px;
-    color: var(--fn-text-secondary);
-  }
-
-  a:hover,
-  a[aria-current="page"] {
-    background: var(--fn-bg-secondary);
-    color: var(--fn-color-brand);
+    font-size: inherit;
+    margin-bottom: 0;
+    padding-bottom: 10px;
+    text-decoration: none;
   }
 
   a[aria-current="page"] {
-    font-weight: 600;
+    font-weight: 400;
+    text-shadow: 0 0 0.25px currentColor;
+  }
+
+  a:focus-visible {
+    outline-offset: -2px;
+  }
+
+  a:last-child {
+    margin-right: 0;
   }
 }
 
@@ -69,13 +68,29 @@
   margin-bottom: 16px;
 }
 
-/* Internal view switch row for the memory-library tab. */
-.librarySwitchRow {
+.settingsScope {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
   flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+
+  > span {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+  }
+
+  @container memory (max-width: 480px) {
+    :global(.octop-segmented) {
+      max-width: 100%;
+    }
+
+    :global(.octop-segmented-item-label) {
+      white-space: normal;
+      line-height: 1.4;
+      padding-block: 6px;
+    }
+  }
 }
 
 .browseButtons {

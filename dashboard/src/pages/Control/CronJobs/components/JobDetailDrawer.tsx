@@ -13,10 +13,11 @@ import { useNavigate } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
 import type { CronJobSpecOutput } from "../../../../api/types";
 import { setPendingPrefillText } from "../../../Chat/hooks/chatStore";
+import { CHANNEL_LABEL_KEYS } from "../../../Agent/Channels/components/constants";
 import {
-  channelFromSessionKey,
   extractPromptFromJob,
   formatCronTimestamp,
+  jobDisplayChannel,
   pinnedThreadId,
 } from "../cronDisplay";
 import {
@@ -52,11 +53,12 @@ export function JobDetailDrawer({
   const sessionKey =
     typeof meta.octop_session_key === "string" ? meta.octop_session_key : "";
   const pinned = pinnedThreadId(sessionKey);
-  const channel = pinned
-    ? t("cronJobs.form.sessionKeyHistory")
-    : sessionKey
-    ? channelFromSessionKey(sessionKey)
-    : String(job.dispatch?.channel || "—");
+  const channelId = jobDisplayChannel(job);
+  const channelKey =
+    CHANNEL_LABEL_KEYS[channelId as keyof typeof CHANNEL_LABEL_KEYS];
+  const channel =
+    (channelKey ? t(channelKey) : channelId) ||
+    (pinned ? t("cronJobs.form.sessionKeyHistory") : "—");
   const agentPrompt = extractPromptFromJob(job) || null;
   const lastStatus =
     typeof meta.octop_last_status === "string" ? meta.octop_last_status : "";
