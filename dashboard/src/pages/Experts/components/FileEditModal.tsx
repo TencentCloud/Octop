@@ -86,10 +86,7 @@ export default function FileEditModal({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setLoadError(
-            (err instanceof Error ? err.message : String(err)) ||
-              t("workspace.readFailed", "读取失败"),
-          );
+          setLoadError(err instanceof Error ? err.message : String(err));
         }
       })
       .finally(() => {
@@ -99,10 +96,15 @@ export default function FileEditModal({
     return () => {
       cancelled = true;
     };
-  }, [open, agentId, filePath, localValue, editingLocally, creating, t]);
+  }, [open, agentId, filePath, localValue, editingLocally, creating]);
+
+  const hasLoadError = loadError !== null;
+  const loadErrorText = hasLoadError
+    ? loadError || t("workspace.readFailed", "读取失败")
+    : null;
 
   const handleSave = async () => {
-    if (loadError) return;
+    if (hasLoadError) return;
     if (createLocalFile) {
       const input = newName.trim();
       const filename = input.endsWith(".md") ? input : `${input}.md`;
@@ -190,7 +192,7 @@ export default function FileEditModal({
           <Button
             type="primary"
             loading={saving}
-            disabled={loading || Boolean(loadError)}
+            disabled={loading || hasLoadError}
             onClick={() => void handleSave()}
           >
             {t("common.save")}
@@ -230,7 +232,7 @@ export default function FileEditModal({
         >
           <Spin />
         </div>
-      ) : loadError ? (
+      ) : loadErrorText ? (
         <div
           role="alert"
           style={{
@@ -243,7 +245,7 @@ export default function FileEditModal({
             color: "var(--octop-text-secondary, #666)",
           }}
         >
-          {loadError}
+          {loadErrorText}
         </div>
       ) : (
         <textarea
