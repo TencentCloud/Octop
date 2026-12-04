@@ -125,6 +125,7 @@ async def run_foreground(
             host=plan.bind_host,
             port=plan.https_port,
             log_level=level,
+            access_log=False,
             workers=worker_count,
             reload=False,
             ssl_certfile=plan.ssl_certfile,
@@ -139,6 +140,7 @@ async def run_foreground(
             host=plan.bind_host,
             port=plan.http_port,
             log_level=level,
+            access_log=False,
             workers=1,
             reload=False,
         )
@@ -157,6 +159,7 @@ async def run_foreground(
             host=plan.bind_host,
             port=plan.http_port or bind_port,
             log_level=level,
+            access_log=False,
             workers=worker_count,
             reload=reload,
             ssl_certfile=plan.ssl_certfile,
