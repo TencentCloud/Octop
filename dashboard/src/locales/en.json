@@ -4402,6 +4402,8 @@
     "pleaseEnterName": "Please enter a name",
     "nameLabel": "Name",
     "namePlaceholder": "e.g., my-openai",
+    "displayNameLabel": "Display Name",
+    "displayNameHint": "Optional label shown in the dashboard. Leave blank to use the provider ID ({{name}}); existing model references are unaffected.",
     "baseUrlExtra": "OpenAI-compatible endpoint base URL. Leave blank to use the official default.",
     "defaultModelLabel": "Default Model",
     "defaultModelPlaceholder": "e.g., gpt-4o-mini",
