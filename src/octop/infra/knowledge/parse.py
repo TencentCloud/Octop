@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
@@ -14,6 +15,8 @@ from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES
 
 if TYPE_CHECKING:
     from octop.infra.knowledge.ocr import OcrExtractor
+
+logger = logging.getLogger(__name__)
 
 _PLAIN_TEXT_SUFFIXES = {
     ".md",
@@ -264,9 +267,20 @@ def _parse_delimited(path: Path, *, delimiter: str) -> str:
 
 
 def _parse_xlsx(path: Path) -> str:
-    from openpyxl import load_workbook
+    from openpyxl.reader.excel import ExcelReader
 
-    workbook = load_workbook(path, read_only=True, data_only=True)
+    class _Reader(ExcelReader):  # type: ignore[misc]
+        # Some exporters write non-ISO dates into docProps/core.xml; openpyxl then
+        # rejects the whole workbook although the metadata is irrelevant here.
+        def read_properties(self) -> None:
+            try:
+                super().read_properties()
+            except (ValueError, TypeError) as exc:
+                logger.warning("ignoring invalid xlsx document properties in %s: %s", path, exc)
+
+    reader = _Reader(path, read_only=True, data_only=True)
+    reader.read()
+    workbook = reader.wb
     try:
         parts: list[str] = []
         for sheet in workbook.worksheets:
