@@ -5102,6 +5102,9 @@ class AgentManager:
         )
         from octop.infra.agents.middleware.octop_ui_offload import OctopUiOffloadMiddleware
         from octop.infra.agents.middleware.reasoning import ReasoningRequestMiddleware
+        from octop.infra.agents.middleware.shared_asset_guard import (
+            SharedAgentAssetGuardMiddleware,
+        )
         from octop.infra.agents.middleware.team_dispatch import TeamDispatchBriefingMiddleware
         from octop.infra.agents.middleware.team_file_target import TeamFileTargetMiddleware
         from octop.infra.agents.middleware.thread_artifacts import ThreadArtifactsMiddleware
@@ -5136,6 +5139,11 @@ class AgentManager:
             KnowledgeSearchHintMiddleware(),
             BrowserProfileMiddleware(),
             BinaryReadGuardMiddleware(),
+            SharedAgentAssetGuardMiddleware(
+                owner_user_id=uid if isinstance(uid, int) else None,
+                user_repo=self._repos.user_repo,
+                workspace=ws,
+            ),
             *(() if harness_handles_mcp_tool_errors() else (McpOutputSchemaMiddleware(),)),
             WorkspaceImageMaterializeMiddleware(workspace=ws, locale=agent_locale),
             ThreadArtifactsMiddleware(

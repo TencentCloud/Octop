@@ -338,19 +338,28 @@ async def patch_user_role(
         except ValueError as exc:
             raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
         assert_can_assign_permissions(actor, permissions)
+        server.user_manager.assert_role_permission_sync_safe(user_role_id, permissions)
+    policies = _policies_for_write(body)
     try:
         updated = _repo(server).update(
             user_role_id,
             user_role_name=name,
             description=description,
             permissions=permissions,
-            policies=_policies_for_write(body),
+            policies=policies,
             avatar_icon=avatar_icon,
         )
     except ValueError as exc:
         _name_taken(exc)
         raise
     assert updated is not None
+    await server.user_manager.sync_role_template_to_users(
+        user_role_id,
+        actor=actor.username,
+        user_role_name=name,
+        permissions=permissions,
+        policies=policies,
+    )
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

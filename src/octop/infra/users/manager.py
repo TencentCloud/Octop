@@ -582,6 +582,87 @@ class UserManager:
             payload=",".join(keys),
         )
 
+    def assert_role_permission_sync_safe(
+        self,
+        role_id: str,
+        new_permissions: builtins.list[str],
+    ) -> None:
+        """Refuse stripping ``users`` from a role if no active user manager would remain."""
+        if role_id == Role.ADMIN or "users" in new_permissions:
+            return
+        active_users = self.list_all(include_disabled=False)
+        role_had_manager = any(
+            str(u.role) == role_id and "users" in (u.permissions or []) for u in active_users
+        )
+        if not role_had_manager:
+            return
+        remaining = [
+            u
+            for u in active_users
+            if str(u.role) != role_id
+            and (str(u.role) == Role.ADMIN or "users" in (u.permissions or []))
+        ]
+        if not remaining:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "cannot remove last user management permission",
+            )
+
+    async def sync_role_template_to_users(
+        self,
+        role_id: str,
+        *,
+        actor: str = ACTOR_ADMIN,
+        user_role_name: str | None = None,
+        permissions: builtins.list[str] | None = None,
+        policies: builtins.list[tuple[str, str]] | None = None,
+    ) -> int:
+        """Propagate updated role template fields to all existing users with ``users.role == role_id``.
+
+        Updates both SQLite/PostgreSQL and the in-memory ``self._users`` cache
+        so permission checks take effect immediately without a restart (#3149).
+        """
+        if role_id == Role.ADMIN:
+            return 0
+        if user_role_name is None and permissions is None and policies is None:
+            return 0
+        keys: builtins.list[str] | None = None
+        if permissions is not None:
+            try:
+                keys = validate_permission_keys(permissions)
+            except ValueError as exc:
+                raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
+
+        rows = [row for row in self.list_all(include_disabled=True) if str(row.role) == role_id]
+        if not rows:
+            return 0
+
+        policy_kwargs: dict[str, Any] | None = None
+        if policies is not None:
+            from octop.infra.users.resource_policy import policy_kwargs_replace_from_pairs
+
+            policy_kwargs = policy_kwargs_replace_from_pairs(policies)
+
+        for row in rows:
+            if user_role_name is not None:
+                self._services.user_repo.set_role_name(row.id, user_role_name)
+            if keys is not None:
+                self._services.user_repo.set_permissions(row.id, keys)
+                async with self._lock:
+                    current = self._users.get(row.username)
+                    if current is not None:
+                        current.permissions = list(keys)
+            if policy_kwargs is not None:
+                await self.set_resource_policy(row.username, **policy_kwargs)
+
+        self._services.audit_repo.write(
+            actor=actor,
+            action="user_role.sync_users",
+            target=role_id,
+            payload=str(len(rows)),
+        )
+        return len(rows)
+
     async def set_resource_policy(
         self,
         username: str,
