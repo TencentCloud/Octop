@@ -561,16 +561,41 @@ class CronDeliveryService:
             acting_user_id=session.user_id,
         )
 
+    def _is_turn_active(self, thread_id: object) -> bool:
+        if not isinstance(thread_id, str) or not thread_id:
+            return False
+        hub = getattr(self._gateway, "ws_hub", None)
+        check_turn = getattr(hub, "is_turn_active", None)
+        return callable(check_turn) and check_turn(thread_id) is True
+
     async def _bind_latest_thread(self, session_key: str) -> None:
         """Point this channel at its latest conversation before the run.
 
         The stored ``session_key`` names the channel. Several threads can share
         it; delivery follows the one the user last spoke in, not whichever
-        thread happens to be open.
+        thread happens to be open. When that thread currently has an active
+        in-flight turn, isolate the cron run onto a fresh thread instead of
+        colliding with the live conversation.
         """
         registry = self._gateway.thread_registry
         latest = registry.latest_active_thread(session_key=session_key)
         if not isinstance(latest, ThreadRow):
+            bound = registry.get_bound_thread_id(session_key)
+            if self._is_turn_active(bound):
+                logger.info(
+                    "Cron delivery isolating from active bound thread=%s session_key=%s",
+                    bound,
+                    session_key,
+                )
+                await registry.reset_by_session_key(session_key)
+            return
+        if self._is_turn_active(latest.thread_id):
+            logger.info(
+                "Cron delivery isolating from active latest thread=%s session_key=%s",
+                latest.thread_id,
+                session_key,
+            )
+            await registry.reset_by_session_key(session_key)
             return
         if registry.get_bound_thread_id(session_key) == latest.thread_id:
             return

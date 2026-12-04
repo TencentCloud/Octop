@@ -14,6 +14,7 @@ from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import (
     CRON_NAME_MAX_LEN,
     CRON_SCRIPT_MAX_LEN,
+    DEFAULT_CRON_TASK_TYPE,
     normalize_cron_task,
     require_cron_name,
 )
@@ -250,7 +251,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
         task_type: Annotated[
             str,
             Field(description=_TASK_TYPE_HELP),
-        ] = "text",
+        ] = DEFAULT_CRON_TASK_TYPE,
         allow_all: Annotated[
             bool,
             Field(

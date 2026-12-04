@@ -99,7 +99,7 @@ async def test_cronjob_create_and_list(tmp_path: Path) -> None:
         assert data["prompt"] == "say hi"
         assert data["name"] == "say hi"
         assert data["trigger"] == "interval:120"
-        assert data["task_type"] == "text"
+        assert data["task_type"] == "agent"
         cron_id = data["id"]
 
         listed = json.loads(await list_tool.ainvoke({"include_disabled": True}))

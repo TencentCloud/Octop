@@ -123,8 +123,8 @@ class CronManager:
         :meth:`schedule_system_job` are left in place.
         """
         async with self._lock:
-            await self._mail_watch.close()
             self._scheduled_spec.clear()
+        await self._mail_watch.close()
         await self.reconcile_user_jobs()
         logger.info("CronManager reloaded from DB")
 
@@ -146,6 +146,8 @@ class CronManager:
         finish_orphaned = getattr(run_repo, "finish_orphaned", None)
         if callable(finish_orphaned):
             finish_orphaned()
+        unsubscribe_ids: list[str] = []
+        to_schedule_ids: list[str] = []
         async with self._lock:
             rows = self._repos.cron_repo.list_all(include_disabled=False)
             wanted = {row.cron_id: row for row in rows}
@@ -155,18 +157,37 @@ class CronManager:
                     continue
                 if job_id not in wanted:
                     self._scheduled_spec.pop(job_id, None)
-                    await self._mail_watch.unsubscribe(job_id)
                     self._scheduler.remove_job(job_id)
+                    unsubscribe_ids.append(job_id)
             for cron_id in list(self._scheduled_spec):
                 if cron_id not in wanted and cron_id not in self._system_job_ids:
-                    await self._unschedule(cron_id)
+                    self._unschedule_local(cron_id)
+                    if cron_id not in unsubscribe_ids:
+                        unsubscribe_ids.append(cron_id)
             for row in rows:
                 if self._scheduled_spec.get(
                     row.cron_id
                 ) == row.trigger and self._schedule_is_attached(row):
                     continue
-                await self._unschedule(row.cron_id)
-                self._schedule(row)
+                self._unschedule_local(row.cron_id)
+                if row.cron_id not in unsubscribe_ids:
+                    unsubscribe_ids.append(row.cron_id)
+                to_schedule_ids.append(row.cron_id)
+
+        for cron_id in unsubscribe_ids:
+            await self._mail_watch.unsubscribe(cron_id)
+
+        if to_schedule_ids:
+            async with self._lock:
+                for cron_id in to_schedule_ids:
+                    current = self._repos.cron_repo.get(cron_id)
+                    if current is None or not current.enabled:
+                        continue
+                    if self._scheduled_spec.get(
+                        current.cron_id
+                    ) == current.trigger and self._schedule_is_attached(current):
+                        continue
+                    self._schedule(current)
 
     async def _reconcile_loop(self) -> None:
         while True:
@@ -373,20 +394,30 @@ class CronManager:
             row = self._repos.cron_repo.get(cron_id)
             if row is None:
                 raise OctopError(ErrorCode.NOT_FOUND, f"cron job {cron_id!r} not found")
-            if self._schedule_needs_rebuild(
+            needs_rebuild = self._schedule_needs_rebuild(
                 existing,
                 row,
                 trigger_changed=trigger_changed,
                 enabled_changed=enabled_changed,
-            ):
-                await self._unschedule(cron_id)
+            )
+            if needs_rebuild:
+                self._unschedule_local(cron_id)
+
+        if needs_rebuild:
+            await self._mail_watch.unsubscribe(cron_id)
+            async with self._lock:
+                latest = self._repos.cron_repo.get(cron_id)
+                if latest is None:
+                    raise OctopError(ErrorCode.NOT_FOUND, f"cron job {cron_id!r} not found")
+                row = latest
                 if row.enabled:
                     self._schedule(row)
-                    row = self._repos.cron_repo.get(cron_id)
-                    if row is None:
+                    refreshed = self._repos.cron_repo.get(cron_id)
+                    if refreshed is None:
                         raise OctopError(ErrorCode.NOT_FOUND, f"cron job {cron_id!r} not found")
-            logger.info("CronJob %s updated", cron_id)
-            return row
+                    row = refreshed
+        logger.info("CronJob %s updated", cron_id)
+        return row
 
     def _schedule_needs_rebuild(
         self,
@@ -415,10 +446,11 @@ class CronManager:
 
     async def delete(self, cron_id: str) -> None:
         async with self._lock:
-            await self._unschedule(cron_id)
+            self._unschedule_local(cron_id)
             self._repos.cron_repo.delete(cron_id)
             self._repos.audit_repo.write(actor=ACTOR_SYSTEM, action="cron.delete", target=cron_id)
-            logger.info("CronJob %s deleted", cron_id)
+        await self._mail_watch.unsubscribe(cron_id)
+        logger.info("CronJob %s deleted", cron_id)
 
     async def run_now(self, cron_id: str, *, wait: bool = False) -> None:
         """Trigger a run; embedded callers wait for bookkeeping and receive failures."""
@@ -608,11 +640,14 @@ class CronManager:
         )
         self._scheduled_spec[row.cron_id] = row.trigger
 
-    async def _unschedule(self, cron_id: str) -> None:
+    def _unschedule_local(self, cron_id: str) -> None:
         self._scheduled_spec.pop(cron_id, None)
-        await self._mail_watch.unsubscribe(cron_id)
         if self._scheduler.get_job(cron_id):
             self._scheduler.remove_job(cron_id)
+
+    async def _unschedule(self, cron_id: str) -> None:
+        self._unschedule_local(cron_id)
+        await self._mail_watch.unsubscribe(cron_id)
 
     def _mailbox_authorized(self, source: ConnectorRow) -> bool:
         if source.credential_blob is None:
@@ -682,14 +717,15 @@ class CronManager:
 
     async def reload_mail_watches(self) -> None:
         """Rebuild every mailbox watch after a full cron reload."""
+        await self._mail_watch.close()
         async with self._lock:
-            await self._mail_watch.close()
             for row in self._repos.cron_repo.list_all(include_disabled=False):
                 if row.trigger.startswith("agently:"):
                     self._schedule(row)
 
     async def sync_mail_watch(self, instance_id: str) -> None:
         """Start or stop watches for one mailbox without touching others."""
+        should_stop = False
         async with self._lock:
             source = self._repos.connector_repo.get(instance_id)
             available = (
@@ -700,13 +736,15 @@ class CronManager:
                 and self._mailbox_authorized(source)
             )
             if not available:
-                await self._mail_watch.stop_instance(instance_id)
-                return
-            for row in self._repos.cron_repo.list_all(include_disabled=False):
-                if row.trigger == f"agently:{instance_id}" and not self._mail_watch.has_job(
-                    row.cron_id
-                ):
-                    self._schedule(row)
+                should_stop = True
+            else:
+                for row in self._repos.cron_repo.list_all(include_disabled=False):
+                    if row.trigger == f"agently:{instance_id}" and not self._mail_watch.has_job(
+                        row.cron_id
+                    ):
+                        self._schedule(row)
+        if should_stop:
+            await self._mail_watch.stop_instance(instance_id)
 
     async def stop_mail_watch(self, instance_id: str) -> None:
         await self._mail_watch.stop_instance(instance_id)
