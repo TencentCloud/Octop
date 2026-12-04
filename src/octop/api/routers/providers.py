@@ -40,8 +40,10 @@ from octop.infra.agents.providers.resolved import list_resolved_models as _list_
 from octop.infra.agents.providers.store import (
     clear_stale_pins_for_provider,
     merge_default_model_extra,
+    merge_provider_display_name_extra,
     merge_provider_purpose_extra,
     merge_stream_usage_extra,
+    resolve_provider_display_name,
     resolve_provider_purpose,
     resolve_provider_stream_usage,
     stamp_embedding_models,
@@ -59,6 +61,7 @@ router = APIRouter()
 
 class ProviderCreateBody(BaseModel):
     name: str
+    display_name: str | None = Field(default=None, max_length=100)
     kind: str
     base_url: str | None = None
     api_key: Annotated[str | None, Secret()] = None
@@ -70,6 +73,7 @@ class ProviderCreateBody(BaseModel):
 
 
 class ProviderPatchBody(BaseModel):
+    display_name: str | None = Field(default=None, max_length=100)
     kind: str | None = None
     base_url: str | None = None
     api_key: Annotated[str | None, Secret()] = None
@@ -216,6 +220,7 @@ def _provider_patch_updates(
         or "stream_usage" in fields
         or "purpose" in fields
         or "model" in fields
+        or "display_name" in fields
     ):
         base = body.extra_json if "extra_json" in fields else current_extra_json
         if "stream_usage" in fields:
@@ -224,6 +229,8 @@ def _provider_patch_updates(
             base = merge_provider_purpose_extra(base, body.purpose)
         if "model" in fields:
             base = merge_default_model_extra(base, body.model)
+        if "display_name" in fields:
+            base = merge_provider_display_name_extra(base, body.display_name)
         updates["extra_json"] = base
     if "models" in fields:
         models = body.models
@@ -350,6 +357,7 @@ def _row_to_dict(r: Any) -> dict[str, Any]:
     payload = {
         "id": r.id,
         "name": r.name,
+        "display_name": resolve_provider_display_name(extra),
         "kind": r.kind,
         "base_url": r.base_url,
         "api_key": r.api_key,
@@ -518,6 +526,8 @@ async def admin_create_provider(
     models_json = _json.dumps(models) if models is not None else None
     extra_json = merge_stream_usage_extra(body.extra_json, body.stream_usage)
     extra_json = merge_provider_purpose_extra(extra_json, body.purpose)
+    if body.display_name is not None:
+        extra_json = merge_provider_display_name_extra(extra_json, body.display_name)
     pid = server.services.provider_repo.create(
         name=body.name,
         kind=body.kind,

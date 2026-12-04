@@ -112,6 +112,38 @@ def merge_default_model_extra(extra_json: str | None, model: str | None) -> str 
     return json.dumps(extra) if extra else None
 
 
+def resolve_provider_display_name(extra: dict[str, Any] | None) -> str | None:
+    """Return the optional user-editable display label stored in ``extra_json``."""
+    if not isinstance(extra, dict):
+        return None
+    raw = extra.get("display_name")
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    return cleaned or None
+
+
+def merge_provider_display_name_extra(
+    extra_json: str | None,
+    display_name: str | None,
+) -> str | None:
+    """Write or clear ``display_name`` inside *extra_json* without changing ``providers.name``."""
+    extra: dict[str, Any] = {}
+    if extra_json:
+        try:
+            parsed = json.loads(extra_json)
+            if isinstance(parsed, dict):
+                extra = dict(parsed)
+        except json.JSONDecodeError:
+            extra = {}
+    cleaned = (display_name or "").strip()
+    if cleaned:
+        extra["display_name"] = cleaned
+    else:
+        extra.pop("display_name", None)
+    return json.dumps(extra) if extra else None
+
+
 def merge_provider_purpose_extra(
     extra_json: str | None,
     purpose: str | None,
