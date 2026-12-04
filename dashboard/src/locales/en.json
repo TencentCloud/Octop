@@ -5296,6 +5296,82 @@
       "window": "Care hours",
       "intensity": "Intensity {{count}}"
     },
+    "atlas": {
+      "unassigned": "Topic not yet assigned",
+      "moreViews": "More views",
+      "combined": "Memories and drafts",
+      "noFormed": "Your memory tree is empty.",
+      "noCandidates": "No open memory drafts.",
+      "noConflicts": "No drafts with possible conflicts.",
+      "nearbyTopics": "{{n}} nearby topics",
+      "minimap": "Navigate the minimap",
+      "view": "Atlas",
+      "cards": "memory cards",
+      "title": "Memory atlas canvas",
+      "ungrouped": "Unassigned",
+      "memory": "Memory",
+      "focusTopic": "Focus on {{name}}",
+      "expand": "Expand canvas",
+      "exit": "Close expanded canvas",
+      "touchHint": "Pinch to zoom",
+      "hint": "Drag the canvas or cards · Scroll or pinch to zoom",
+      "fit": "Fit all memories",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "pause": "Pause motion",
+      "play": "Resume motion",
+      "noMatches": "No cards match these filters.",
+      "empty": "Your first memory will appear here.",
+      "kinds": {
+        "Fact": "Fact",
+        "Decision": "Decision",
+        "Task": "Task",
+        "Preference": "Preference",
+        "ConflictCandidate": "Potential conflict"
+      },
+      "all": "All",
+      "layers": "Map layers",
+      "layersMap": {
+        "candidate": "Memory drafts",
+        "conflict": "Conflicts"
+      },
+      "lens": "Filter insights",
+      "filters": {
+        "important": "High importance",
+        "uncertain": "Low confidence",
+        "history": "Memories and all drafts (including resolved)"
+      },
+      "states": {
+        "pending": "Pending",
+        "needs_review": "Needs review",
+        "conflict": "Possible conflict",
+        "promoted": "Accepted",
+        "rejected": "Dismissed"
+      },
+      "levels": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "unknown": "Unknown"
+      },
+      "formal": "Memory",
+      "proposed": "Proposed topic",
+      "importance": "Importance",
+      "confidence": "Confidence",
+      "inspect": "Card details",
+      "events": "Source events · {{n}}",
+      "derived": "Memories formed · {{n}}",
+      "hasDraft": "Linked draft",
+      "visible": "{{n}} cards in view",
+      "candidateError": "Could not load memory drafts.",
+      "draftsInMore": "Find your drafts ({{n}}) under More views."
+    },
+    "topicGraph": {
+      "list": "List",
+      "view": "Memory tree view",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "topicBrowser": {
       "open": "View full tree",
       "top": "Top {{n}} of {{total}} topics by memory count",

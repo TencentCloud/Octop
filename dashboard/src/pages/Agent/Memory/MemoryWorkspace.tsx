@@ -54,6 +54,7 @@ export default function MemoryPanel({
   const [pending, setPending] = useState<number>();
   const [revision, setRevision] = useState(0);
   const libraryActive = canUseMemory && area === "library";
+  const fitWorkspace = fill || (libraryActive && view === "tree" && !!agentId);
 
   useEffect(() => {
     if (!libraryActive || !agentId) return;
@@ -248,7 +249,7 @@ export default function MemoryPanel({
   return (
     <div
       className={styles.memoryWorkspace}
-      style={fill ? undefined : { height: "auto" }}
+      style={fitWorkspace ? undefined : { height: "auto" }}
     >
       <nav
         className={cx(tabStyles.tabBarPlain, styles.memoryNav)}
@@ -272,7 +273,7 @@ export default function MemoryPanel({
       </nav>
       <div
         key={inSettings ? "settings" : area}
-        className={fill ? styles.memoryScroll : undefined}
+        className={fitWorkspace ? styles.memoryScroll : undefined}
       >
         {activeContent()}
       </div>
