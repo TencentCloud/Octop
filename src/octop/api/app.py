@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,11 +46,60 @@ def dashboard_cache_control(full_path: str) -> str | None:
     # does not keep an editor.main.js that points at removed worker names.
     if full_path.startswith("monaco/"):
         return "no-cache"
+    if full_path.startswith(("experts/avatars/", "fonts/")):
+        return "public, max-age=86400"
     return None
 
 
-def _dashboard_response(path: Path, full_path: str) -> FileResponse:
-    response = FileResponse(path)
+def _accepts_encoding(accept_encoding: str, encoding: str) -> bool:
+    """Return True when ``accept_encoding`` lists ``encoding`` with q > 0."""
+    target = encoding.lower()
+    for part in accept_encoding.split(","):
+        item = part.strip()
+        if not item:
+            continue
+        name, *params = (segment.strip() for segment in item.split(";"))
+        if name.lower() != target:
+            continue
+        q = 1.0
+        for param in params:
+            if param.lower().startswith("q="):
+                try:
+                    q = float(param[2:].strip())
+                except ValueError:
+                    q = 0.0
+                break
+        if q > 0:
+            return True
+    return False
+
+
+def _negotiate_precompressed(path: Path, accept_encoding: str) -> tuple[Path, str | None, bool]:
+    """Select a ``.br`` or ``.gz`` sidecar when the client accepts it."""
+    br_path = path.with_name(f"{path.name}.br")
+    gz_path = path.with_name(f"{path.name}.gz")
+    has_br = br_path.is_file()
+    has_gz = gz_path.is_file()
+    has_variant = has_br or has_gz
+    if has_br and _accepts_encoding(accept_encoding, "br"):
+        return br_path, "br", True
+    if has_gz and _accepts_encoding(accept_encoding, "gzip"):
+        return gz_path, "gzip", True
+    return path, None, has_variant
+
+
+def _dashboard_response(path: Path, full_path: str, accept_encoding: str = "") -> FileResponse:
+    serve_path, encoding, has_variant = _negotiate_precompressed(path, accept_encoding)
+    if encoding is not None:
+        media_type = mimetypes.guess_type(str(path))[0]
+        if media_type is None and path.suffix.lower() == ".mjs":
+            media_type = "text/javascript"
+        response = FileResponse(serve_path, media_type=media_type)
+        response.headers["Content-Encoding"] = encoding
+    else:
+        response = FileResponse(path)
+    if has_variant:
+        response.headers["Vary"] = "Accept-Encoding"
     cache_control = dashboard_cache_control(full_path)
     if cache_control is not None:
         response.headers["Cache-Control"] = cache_control
@@ -66,7 +116,9 @@ def is_dashboard_asset_path(full_path: str) -> bool:
     return full_path.startswith(("assets/", "monaco/"))
 
 
-def _dashboard_fallback(index_file: Path, full_path: str) -> FileResponse:
+def _dashboard_fallback(
+    index_file: Path, full_path: str, accept_encoding: str = ""
+) -> FileResponse:
     """Serve the SPA shell for routes; 404 for a missing hashed asset.
 
     Answering ``/assets/index.<old-hash>.js`` with ``index.html`` makes the
@@ -75,7 +127,7 @@ def _dashboard_fallback(index_file: Path, full_path: str) -> FileResponse:
     """
     if is_dashboard_asset_path(full_path):
         raise HTTPException(status_code=404, detail="Not Found")
-    return _dashboard_response(index_file, "")
+    return _dashboard_response(index_file, "", accept_encoding)
 
 
 def _mount_routers(app: FastAPI, mounts: Sequence[_RouterMount]) -> None:
@@ -366,23 +418,24 @@ def build_app(server: OctopServer) -> FastAPI:
         if index_file.exists():
 
             @app.get("/{full_path:path}", include_in_schema=False)
-            async def spa_fallback(full_path: str) -> FileResponse:
+            async def spa_fallback(full_path: str, request: Request) -> FileResponse:
                 if full_path.startswith(("api/", "ws/")):
                     raise HTTPException(status_code=404, detail="Not Found")
 
+                accept_encoding = request.headers.get("accept-encoding", "")
                 if full_path:
                     raw_path = Path(full_path)
                     # Reject absolute paths and parent-dir references before
                     # joining, so user input never drives a path expression.
                     if raw_path.is_absolute() or ".." in raw_path.parts:
-                        return _dashboard_fallback(index_file, full_path)
+                        return _dashboard_fallback(index_file, full_path, accept_encoding)
                     candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
                     try:
                         candidate.relative_to(dashboard_dir.resolve())
                     except ValueError:
-                        return _dashboard_fallback(index_file, full_path)
+                        return _dashboard_fallback(index_file, full_path, accept_encoding)
                     if candidate.is_file():
-                        return _dashboard_response(candidate, full_path)
-                return _dashboard_fallback(index_file, full_path)
+                        return _dashboard_response(candidate, full_path, accept_encoding)
+                return _dashboard_fallback(index_file, full_path, accept_encoding)
 
     return app
