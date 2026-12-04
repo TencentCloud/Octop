@@ -7,6 +7,7 @@ shape matches production exactly.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -574,12 +575,11 @@ async def test_patch_agent_composer_defaults(env: Any) -> None:
     assert cleared.json()["mcp_servers"] == []
 
 
-async def test_from_expert_workspace_dir_follows_storage_root(env: Any) -> None:
+async def test_from_expert_workspace_dir_follows_storage_root(env: Any, tmp_path: Path) -> None:
     """Host-root local backends keep a chosen workspace; scoped roots ignore it."""
     c, srv, auth = env
     assert srv.app_runtime is not None
-    home = srv.app_runtime.agent_registry.paths.root
-    picked = home / "picked-ws"
+    picked = tmp_path / "picked-ws"
     created = await c.post(
         "/api/agents/from-expert/default",
         headers=auth,
@@ -595,9 +595,9 @@ async def test_from_expert_workspace_dir_follows_storage_root(env: Any) -> None:
     assert detail["config"]["workspace_dir"] == str(picked)
     assert picked.is_dir()
 
-    jail = home / "jail"
+    jail = tmp_path / "jail"
     jail.mkdir()
-    outside = home / "outside-ws"
+    outside = tmp_path / "outside-ws"
     scoped = await c.post(
         "/api/agents/from-expert/default",
         headers=auth,
@@ -620,7 +620,7 @@ async def test_from_expert_workspace_dir_follows_storage_root(env: Any) -> None:
     patched = await c.patch(
         f"/api/agents/{agent_id}",
         headers=auth,
-        json={"config": {**detail["config"], "workspace_dir": str(home / "moved-ws")}},
+        json={"config": {**detail["config"], "workspace_dir": str(tmp_path / "moved-ws")}},
     )
     assert patched.status_code == 200, patched.text
     again = (await c.get(f"/api/agents/{agent_id}", headers=auth)).json()
