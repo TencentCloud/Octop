@@ -955,6 +955,71 @@ async def test_rename_document_maps_invalid_name(
     assert raised.value.code == ErrorCode.KNOWLEDGE_NAME_INVALID
 
 
+@pytest.mark.parametrize(
+    ("message", "code", "zh", "en"),
+    [
+        (
+            "invalid knowledge document path",
+            ErrorCode.KNOWLEDGE_PATH_INVALID,
+            "路径无效。",
+            "Invalid path.",
+        ),
+        (
+            "invalid knowledge folder path",
+            ErrorCode.KNOWLEDGE_PATH_INVALID,
+            "路径无效。",
+            "Invalid path.",
+        ),
+        (
+            "invalid knowledge document filename",
+            ErrorCode.KNOWLEDGE_NAME_INVALID,
+            "名称无效。",
+            "Invalid name.",
+        ),
+    ],
+)
+def test_map_knowledge_error_invalid_path_is_client_error(
+    message: str, code: ErrorCode, zh: str, en: str
+) -> None:
+    from octop.api.routers.knowledge_bases import _map_knowledge_error
+
+    # #909: these reject caller input, so they must not fall through to 500 INTERNAL_ERROR.
+    err = _map_knowledge_error(ValueError(message), locale="zh")
+    assert err.code == code
+    assert err.status == 400
+    assert err.message == zh
+    assert err.details == {}
+    assert _map_knowledge_error(ValueError(message), locale="en").message == en
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [".", "/", "..", "a/../b"])
+async def test_create_folder_maps_invalid_path(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.db.repos.knowledge import KnowledgeRepo
+
+    # The repo validates the path before touching the database.
+    repo = KnowledgeRepo(SimpleNamespace())
+
+    class _Svc:
+        def create_folder(self, kb_id: str, *, path: str, **_: object) -> object:
+            return repo.ensure_folder(kb_id, path)
+
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: _Svc())
+
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.create_folder(
+            kb_id="kb-1",
+            body=knowledge_bases.CreateFolderBody(path=path),
+            request=_request(),
+            server=SimpleNamespace(services=_services()),
+            user=SimpleNamespace(id=1, is_admin=False),
+        )
+
+    assert raised.value.code == ErrorCode.KNOWLEDGE_PATH_INVALID
+    assert raised.value.status == 400
+
+
 @pytest.mark.asyncio
 async def test_update_base_accepts_max_documents(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.api.routers import knowledge_bases
