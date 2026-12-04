@@ -10,7 +10,11 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import assert_agent_access, require_agent_row, user_owns_agent
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.experts.catalog import resolve_agent_display_task_examples
-from octop.infra.cron.task_type import normalize_cron_task, require_cron_name
+from octop.infra.cron.task_type import (
+    DEFAULT_CRON_TASK_TYPE,
+    normalize_cron_task,
+    require_cron_name,
+)
 from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.ulid import new_cron_id
@@ -28,7 +32,7 @@ class CronCreateBody(BaseModel):
     fresh_thread: bool = False
     enabled: bool = True
     model: str | None = None
-    task_type: str = "text"
+    task_type: str = DEFAULT_CRON_TASK_TYPE
     mcp_servers: list[str] = Field(default_factory=list)
     allow_all: bool = False
     script_lang: str | None = None
