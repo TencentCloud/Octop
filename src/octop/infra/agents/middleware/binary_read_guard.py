@@ -1,7 +1,8 @@
-"""Block ``read_file`` on non-image binaries and unlabeled inbound attachments.
+"""Block ``read_file`` on non-multimodal binaries and unlabeled inbound attachments.
 
-Images stay on the deepagents ``read_file`` path, which returns them to the
-model as multimodal content blocks.
+Images and PDFs stay on the deepagents ``read_file`` path, which returns them to
+the model as multimodal content blocks (images as image blocks, PDFs as a base64
+``application/pdf`` file block).
 """
 
 from __future__ import annotations
@@ -21,12 +22,15 @@ logger = logging.getLogger(__name__)
 _READ_FILE_TOOL = "read_file"
 # Extensions deepagents ``read_file`` returns as image content blocks.
 _VISION_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif"})
+# Extensions deepagents ``read_file`` returns as non-text content blocks. PDFs map to
+# ``_EXTENSION_TO_FILE_TYPE[".pdf"] == "file"``, i.e. a base64 block labeled ``application/pdf``,
+# so blocking them here would only push every PDF read through a shell workaround.
+_MULTIMODAL_EXTENSIONS = _VISION_IMAGE_EXTENSIONS | {".pdf"}
 # Known non-image binaries only. ``read_file`` would otherwise paste the raw
 # bytes into the model context. Image extensions are absent on purpose:
 # deepagents returns those as multimodal image blocks.
 _BLOCKED_EXTENSIONS = frozenset(
     {
-        ".pdf",
         ".doc",
         ".docx",
         ".xls",
@@ -101,9 +105,9 @@ def read_file_block_reason(path: str, *, media_type: str = "") -> str | None:
         return None
     normalized_media_type = media_type.split(";", 1)[0].strip().lower()
     ext = _extension(path)
-    # Let deepagents turn these into multimodal image blocks instead of
-    # forcing the model to inspect pixels with a shell script.
-    if ext in _VISION_IMAGE_EXTENSIONS:
+    # Let deepagents turn these into multimodal blocks instead of forcing the
+    # model to inspect pixels (or re-parse a PDF) with a shell script.
+    if ext in _MULTIMODAL_EXTENSIONS:
         return None
     if normalized_media_type in _BINARY_MEDIA_TYPES or normalized_media_type.startswith(
         ("audio/", "video/")
@@ -111,11 +115,6 @@ def read_file_block_reason(path: str, *, media_type: str = "") -> str | None:
         return (
             f"read_file blocked for binary attachment `{path}`. "
             "Use execute_shell_command or the matching skill instead."
-        )
-    if ext == ".pdf":
-        return (
-            f"read_file blocked for binary PDF `{path}`. "
-            "Use execute_shell_command with the pdf skill (pdftotext, pdfplumber, etc.) instead."
         )
     if ext in _BLOCKED_EXTENSIONS:
         return (

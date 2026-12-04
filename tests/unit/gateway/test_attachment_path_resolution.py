@@ -194,10 +194,10 @@ async def test_ai_guessing_original_filename_fails_on_disk() -> None:
         assert not os.path.isfile(os.path.join(ws_dir, "inbound", "report.pdf"))
 
 
-def test_read_file_blocked_for_pdf_inbound_even_with_correct_path() -> None:
-    reason = read_file_block_reason("inbound/1783510288_report.pdf")
-    assert reason is not None
-    assert "read_file blocked" in reason
+def test_read_file_allows_pdf_inbound_with_correct_path() -> None:
+    # deepagents returns PDFs as base64 file blocks, so an inbound PDF with a
+    # resolvable path stays readable instead of being pushed to a shell skill.
+    assert read_file_block_reason("inbound/1783510288_report.pdf") is None
 
 
 @pytest.mark.asyncio
