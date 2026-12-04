@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from octop.i18n.domains.errors import error_message
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.secret_fields import blank_secret
 from octop.infra.utils.ssrf_guard import (
     UnsafeOutboundUrl,
     is_private_or_local_host,
@@ -532,6 +533,74 @@ def redact_servers_for_api(servers: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_LEADING_MASK_RE = re.compile(r"^(?:\*{4,}|•{4,})[A-Za-z0-9_.\-]{0,8}$")
+_TRAILING_MASK_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,6}(?:\*{4,}|•{4,})$")
+_AUTH_PREFIX_RE = re.compile(r"^(?:Bearer|Basic|Token)\s+(.+)$", re.IGNORECASE)
+
+
+def is_masked_secret_placeholder(value: object) -> bool:
+    """True when *value* looks like a masked secret placeholder (e.g. ``****PwbY``, ``sk-****``).
+
+    Empty strings return False so callers distinguish explicit empty values from
+    redacted placeholders echoed back by scripts or UI forms.
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text:
+        return False
+    candidates = [text]
+    auth_match = _AUTH_PREFIX_RE.match(text)
+    if auth_match:
+        inner = auth_match.group(1).strip()
+        if inner:
+            candidates.append(inner)
+    return any(
+        blank_secret(item) or _LEADING_MASK_RE.match(item) or _TRAILING_MASK_RE.match(item)
+        for item in candidates
+    )
+
+
+def merge_preserved_env_and_headers(
+    new_servers: dict[str, Any],
+    existing: dict[str, Any],
+) -> dict[str, Any]:
+    """Prevent masked placeholders in ``env``/``headers`` from overwriting stored secrets.
+
+    When a key has an existing stored value, a masked placeholder keeps the old
+    value intact. When no stored value exists, reject with ``ValueError`` rather
+    than silently persisting ``****...``.
+    """
+    out: dict[str, Any] = {}
+    for name, raw in new_servers.items():
+        if not isinstance(raw, dict):
+            out[name] = raw
+            continue
+        spec = dict(raw)
+        old = existing.get(name) if isinstance(existing.get(name), dict) else None
+        for field in ("env", "headers"):
+            raw_map = spec.get(field)
+            if not isinstance(raw_map, dict):
+                continue
+            raw_old_map = old.get(field) if isinstance(old, dict) else None
+            old_map = raw_old_map if isinstance(raw_old_map, dict) else {}
+            merged_map: dict[str, Any] = {}
+            for key, val in raw_map.items():
+                if is_masked_secret_placeholder(val):
+                    stored = old_map.get(key)
+                    if isinstance(stored, str) and stored:
+                        merged_map[key] = stored
+                        continue
+                    raise ValueError(
+                        f"server {name!r}: {field}.{key} looks like a masked placeholder; "
+                        "provide the real value"
+                    )
+                merged_map[key] = val
+            spec[field] = merged_map
+        out[name] = spec
+    return out
+
+
 def merge_preserved_oauth(
     new_servers: dict[str, Any],
     existing: dict[str, Any],
@@ -552,7 +621,7 @@ def merge_preserved_oauth(
         spec.pop(_OAUTH_KEY, None)
         old = existing.get(name)
         old_client = oauth_client_from_spec(old) if isinstance(old, dict) else {}
-        client = _merge_oauth_client(spec.get(_OAUTH_CLIENT_KEY), old_client)
+        client = _merge_oauth_client(name, spec.get(_OAUTH_CLIENT_KEY), old_client)
         if client is not None:
             spec[_OAUTH_CLIENT_KEY] = client
         if isinstance(old, dict):
@@ -566,12 +635,20 @@ def merge_preserved_oauth(
     return out
 
 
-def _merge_oauth_client(raw: Any, old_client: dict[str, Any]) -> Any:
+def _merge_oauth_client(name: str, raw: Any, old_client: dict[str, Any]) -> Any:
     if not isinstance(raw, dict):
         return raw
     client = {k: v for k, v in raw.items() if k != "has_client_secret"}
     same_client = str(client.get("client_id") or "").strip() == old_client.get("client_id")
-    if "client_secret" not in client and same_client and old_client.get("client_secret"):
+    if "client_secret" in client and is_masked_secret_placeholder(client["client_secret"]):
+        if same_client and old_client.get("client_secret"):
+            client["client_secret"] = old_client["client_secret"]
+        else:
+            raise ValueError(
+                f"server {name!r}: oauth_client.client_secret looks like a masked placeholder; "
+                "provide the real value"
+            )
+    elif "client_secret" not in client and same_client and old_client.get("client_secret"):
         client["client_secret"] = old_client["client_secret"]
     return client
 
