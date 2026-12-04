@@ -151,6 +151,14 @@ class GraphStats(BaseModel):
     )
     documents_pending: int = Field(description="Documents queued or being extracted.")
     documents_failed: int
+    passages_total: int = Field(default=0, description="Passages of the indexed documents.")
+    passages_extracted: int = Field(
+        default=0,
+        description=(
+            "Passages whose extraction is stored. Building again only sends the others "
+            "to the model."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -1496,10 +1504,12 @@ async def get_graph_entity(
     response_model=GraphBuildResponse,
     summary="Build or rebuild a knowledge base's entity graph",
     description=(
-        "Queues entity and relation extraction for every indexed document, using the "
-        "chat model chosen in knowledge settings. Extraction runs in the background and "
-        "sends each passage to that model. Once built, documents indexed later are "
-        "added automatically."
+        "Queues entity and relation extraction for the indexed documents that are not "
+        "fully in the graph yet, using the chat model chosen in knowledge settings. "
+        "Extraction runs in the background and sends each passage to that model once: "
+        "passages extracted by an earlier or interrupted build are reused, so building "
+        "again continues where the last build stopped. Delete the graph first to start "
+        "over. Once built, documents indexed later are added automatically."
     ),
 )
 async def build_graph(
