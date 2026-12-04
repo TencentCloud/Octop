@@ -1,4 +1,5 @@
 import {
+  cloneElement,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -6,6 +7,7 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type ReactElement,
   type WheelEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -294,9 +296,13 @@ export default function KnowledgeGraphModal({
     setBuilding(true);
     try {
       const result = await knowledgeBasesApi.buildGraph(kbId);
-      message.success(
-        t("knowledgeBases.graphBuildQueued", { count: result.enqueued }),
-      );
+      if (result.enqueued > 0) {
+        message.success(
+          t("knowledgeBases.graphBuildQueued", { count: result.enqueued }),
+        );
+      } else {
+        message.info(t("knowledgeBases.graphUpToDate"));
+      }
       await load(true);
     } catch (error) {
       message.error(
@@ -366,6 +372,26 @@ export default function KnowledgeGraphModal({
 
   const stats = graph?.stats;
   const built = Boolean(stats?.built);
+  const passagesTotal = stats?.passages_total ?? 0;
+  // Passages a build would still send to the model, one paid call each.
+  const passagesLeft = Math.max(
+    passagesTotal - (stats?.passages_extracted ?? 0),
+    0,
+  );
+  const confirmBuild = (button: ReactElement<{ onClick?: () => void }>) =>
+    passagesLeft > 0 ? (
+      <Popconfirm
+        title={t("knowledgeBases.graphBuildConfirm", { count: passagesLeft })}
+        okText={t("common.confirm")}
+        cancelText={t("common.cancel")}
+        disabled={!canBuild || building}
+        onConfirm={() => void build()}
+      >
+        {button}
+      </Popconfirm>
+    ) : (
+      cloneElement(button, { onClick: () => void build() })
+    );
   const showBuildingNotice =
     built &&
     pending > 0 &&
@@ -396,16 +422,17 @@ export default function KnowledgeGraphModal({
               </>
             }
           >
-            {canWrite && canBuild ? (
-              <Button
-                type="primary"
-                loading={building}
-                disabled={stats.documents_total === 0}
-                onClick={() => void build()}
-              >
-                {t("knowledgeBases.graphBuild")}
-              </Button>
-            ) : null}
+            {canWrite && canBuild
+              ? confirmBuild(
+                  <Button
+                    type="primary"
+                    loading={building}
+                    disabled={stats.documents_total === 0}
+                  >
+                    {t("knowledgeBases.graphBuild")}
+                  </Button>,
+                )
+              : null}
           </Empty>
         </div>
       );
@@ -663,17 +690,22 @@ export default function KnowledgeGraphModal({
         }}
         onPressEnter={() => setSearch(searchDraft.trim())}
       />
-      {canWrite ? (
-        <Button
-          icon={<RefreshCw size={14} />}
-          loading={building}
-          disabled={!canBuild}
-          title={canBuild ? undefined : t("knowledgeBases.graphNeedsModel")}
-          onClick={() => void build()}
-        >
-          {t("knowledgeBases.graphRebuild")}
-        </Button>
-      ) : null}
+      {canWrite
+        ? confirmBuild(
+            <Button
+              icon={<RefreshCw size={14} />}
+              loading={building}
+              disabled={!canBuild}
+              title={t(
+                canBuild
+                  ? "knowledgeBases.graphRebuildHint"
+                  : "knowledgeBases.graphNeedsModel",
+              )}
+            >
+              {t("knowledgeBases.graphRebuild")}
+            </Button>,
+          )
+        : null}
       {canWrite ? (
         <Popconfirm
           title={t("knowledgeBases.graphDeleteConfirm")}
@@ -712,6 +744,14 @@ export default function KnowledgeGraphModal({
                   total: stats.documents_total,
                 })}
               </Tag>
+              {passagesTotal > 0 ? (
+                <Tag color={pending > 0 ? "processing" : undefined}>
+                  {t("knowledgeBases.graphPassagesExtracted", {
+                    done: passagesTotal - passagesLeft,
+                    total: passagesTotal,
+                  })}
+                </Tag>
+              ) : null}
               {stats.documents_failed > 0 ? (
                 <Tag color="error">
                   {t("knowledgeBases.graphDocumentsFailed", {
