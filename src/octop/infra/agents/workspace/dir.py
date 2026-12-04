@@ -30,6 +30,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.paths import PathLayout
 
 DEFAULT_SYSTEM_FILES_PATH = ".octop"
@@ -327,6 +328,37 @@ def apply_explicit_workspace_dir(config: dict[str, Any], workspace_dir: str | No
     config["workspace_dir"] = text
 
 
+def assert_workspace_dir_outside_control_plane(
+    config: dict[str, Any],
+    *,
+    home: str | os.PathLike[str],
+) -> None:
+    """Reject a user-chosen ``workspace_dir`` that would expose the control plane.
+
+    Every workspace read resolves against this directory, and the download guard
+    (``_guard_workspace_read``) only filters host-absolute paths — a
+    workspace-relative ``octop.db`` reaches the backend untouched. Pointing the
+    workspace at the Octop home, or at a directory above it, therefore turns the
+    control-plane database, ``config.json`` and the other users' agent trees into
+    ordinary workspace files. ``workspace_root_dir`` policies do not cover this:
+    they are unset by default.
+    """
+    raw = config.get("workspace_dir")
+    if not isinstance(raw, str) or not raw.strip():
+        return
+    try:
+        control_plane = Path(home).expanduser().resolve()
+        target = resolve_workspace_host_path(raw, config).resolve()
+    except (OSError, ValueError):
+        return
+    if target == control_plane or control_plane.is_relative_to(target):
+        raise OctopError(
+            ErrorCode.WORKSPACE_ROOT_RESTRICTED,
+            f"workspace_dir {raw!r} covers the Octop control plane; "
+            f"choose a directory below {control_plane} or outside it",
+        )
+
+
 def seed_workspace_dir_on_create(
     config: dict[str, Any],
     *,
@@ -587,6 +619,7 @@ __all__ = [
     "agent_auth_dir",
     "agent_facing_workspace_dir_from_config",
     "apply_explicit_workspace_dir",
+    "assert_workspace_dir_outside_control_plane",
     "agent_host_data_dirs",
     "remove_agent_host_dirs",
     "agent_facing_workspace_root",

@@ -997,6 +997,7 @@ class AgentManager:
                 config["persona"] = spec.persona_mbti.upper()
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
                 DEFAULT_SYSTEM_FILES_PATH,
+                assert_workspace_dir_outside_control_plane,
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
@@ -1058,6 +1059,9 @@ class AgentManager:
                 )
                 self._assert_model_ref(spec.user_id, spec.default_model)
 
+            # A user-chosen workspace that covers the Octop home would expose the
+            # control-plane database to workspace-relative downloads.
+            assert_workspace_dir_outside_control_plane(config, home=self._paths.root)
             # Create-time: user-assigned workspace_dir wins; otherwise default+encode.
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
             seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
