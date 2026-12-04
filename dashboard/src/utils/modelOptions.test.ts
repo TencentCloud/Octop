@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { modelNameLabel, modelRefLabel } from "./modelOptions";
+import {
+  modelNameLabel,
+  modelRefLabel,
+  readAllowedModelRefs,
+} from "./modelOptions";
 
 describe("modelRefLabel", () => {
   it("uses the picker label so two vendors of the same model stay distinct", () => {
@@ -27,5 +31,20 @@ describe("modelNameLabel", () => {
     ];
     expect(modelNameLabel("Huawei/deepseek-v3", models)).toBe("DeepSeek V3");
     expect(modelNameLabel("Huawei/deepseek-v3")).toBe("deepseek-v3");
+  });
+});
+
+describe("readAllowedModelRefs", () => {
+  it("trims refs, drops invalid entries, and deduplicates", () => {
+    expect(
+      readAllowedModelRefs({
+        models: ["openai/gpt-4o", " openai/gpt-4o ", "", "bad", 3],
+      }),
+    ).toEqual(["openai/gpt-4o"]);
+  });
+
+  it("returns an empty list for missing or malformed config", () => {
+    expect(readAllowedModelRefs(undefined)).toEqual([]);
+    expect(readAllowedModelRefs({ models: "openai/gpt-4o" })).toEqual([]);
   });
 });

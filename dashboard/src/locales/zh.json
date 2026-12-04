@@ -1209,6 +1209,8 @@
     "removeMapping": "删除",
     "defaultModelLabel": "默认模型",
     "defaultModelPlaceholder": "选择一个模型",
+    "allowedModelsLabel": "可使用模型",
+    "allowedModelsPlaceholder": "选择模型（不选则不限制）",
     "defaultModeLabel": "默认对话模式",
     "defaultModeHint": "新建对话时使用的 Ask / Plan / Craft 模式；Craft 为完整执行模式。已有对话不受影响。",
     "skillPackagesLabel": "可选技能包",
