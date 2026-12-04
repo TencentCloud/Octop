@@ -25,7 +25,11 @@ import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
 import { ApiResponseError } from "../../../../../api/responseError";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
-import { isEmbeddingModel, providerHasCredential } from "../../useProviders";
+import {
+  isEmbeddingModel,
+  providerDisplayName,
+  providerHasCredential,
+} from "../../useProviders";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { inferInputModalities } from "../../wizardModelMeta";
 import { getProviderDocs } from "../../../../../assets/providers";
@@ -69,6 +73,7 @@ interface OllamaDownloadTaskResponse {
 }
 
 interface ProviderConfigForm {
+  display_name?: string;
   base_url?: string;
   api_key?: string;
   model?: string;
@@ -676,6 +681,7 @@ export function ProviderConfigModal({
     // background refreshes / local model toggles do not reset the form.
     const savedModel = (provider.model ?? "").trim();
     form.setFieldsValue({
+      display_name: provider.display_name ?? "",
       kind: provider.kind,
       base_url: provider.base_url ?? "",
       api_key: undefined,
@@ -706,6 +712,9 @@ export function ProviderConfigModal({
       setSaving(true);
 
       const payload: Record<string, unknown> = {};
+      const trimmedDisplayName = (values.display_name ?? "").trim();
+      if (trimmedDisplayName !== (provider.display_name ?? "").trim())
+        payload.display_name = trimmedDisplayName || null;
       if (values.kind !== provider.kind) payload.kind = values.kind;
       if ((values.base_url ?? "") !== (provider.base_url ?? ""))
         payload.base_url = values.base_url?.trim() || null;
@@ -756,7 +765,11 @@ export function ProviderConfigModal({
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      message.success(t("models.providerConfigSaved", { name: provider.name }));
+      message.success(
+        t("models.providerConfigSaved", {
+          name: trimmedDisplayName || provider.name,
+        }),
+      );
       await onSaved();
       setFormDirty(false);
       onClose();
@@ -1114,7 +1127,9 @@ export function ProviderConfigModal({
 
   return (
     <Drawer
-      title={t("models.configureProviderTitle", { name: provider.name })}
+      title={t("models.configureProviderTitle", {
+        name: providerDisplayName(provider),
+      })}
       open={open}
       onClose={onClose}
       width={640}
@@ -1150,6 +1165,14 @@ export function ProviderConfigModal({
         layout="vertical"
         onValuesChange={() => setFormDirty(true)}
       >
+        <Form.Item
+          name="display_name"
+          label={t("models.displayNameLabel")}
+          extra={t("models.displayNameHint", { name: provider.name })}
+        >
+          <Input placeholder={provider.name} maxLength={100} allowClear />
+        </Form.Item>
+
         <Form.Item
           name="kind"
           label={t("models.kindLabel")}
