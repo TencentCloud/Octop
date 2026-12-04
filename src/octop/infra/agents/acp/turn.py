@@ -461,10 +461,22 @@ async def managed_mcp_specs(
     send_enabled = bool(_enabled(disabled, MANAGED_FILE_TOOLS))
     workspace_note = _team_workspace_note(manager, cfg, locale, deliver=send_enabled)
     if send_enabled and workspace_note is None:
+        from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+            is_shared_non_owner_user,
+        )
+
+        restrict_shared = is_shared_non_owner_user(
+            user_id,
+            owner_user_id=getattr(stored, "user_id", None),
+            user_repo=getattr(getattr(manager, "_repos", None), "user_repo", None),
+        )
         _attach(
             specs,
             _FILES_NAME,
-            files_mcp_url(config=manager._config, token=retain_file_scope(agent_id)),
+            files_mcp_url(
+                config=manager._config,
+                token=retain_file_scope(agent_id, restrict_shared_assets=restrict_shared),
+            ),
         )
     cron_tools = _enabled(disabled, MANAGED_CRON_TOOLS)
     if user_id is not None and cron_tools and getattr(manager, "_cron_manager", None) is not None:
