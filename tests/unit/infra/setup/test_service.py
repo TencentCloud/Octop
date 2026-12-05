@@ -467,9 +467,14 @@ def test_install_service_launchd_force_reload(
         calls.append(cmd)
 
         class _Proc:
-            returncode = 0
-            stdout = ""
-            stderr = ""
+            def __init__(self) -> None:
+                if cmd[:2] == ["launchctl", "print"]:
+                    self.returncode = 113
+                    self.stderr = "Could not find service"
+                else:
+                    self.returncode = 0
+                    self.stderr = ""
+                self.stdout = ""
 
         return _Proc()
 
@@ -500,9 +505,12 @@ def test_install_service_launchd_force_reload_tolerates_unloaded(
 
         class _Proc:
             def __init__(self) -> None:
-                # bootout pretends nothing is loaded; bootstrap succeeds.
+                # bootout pretends nothing is loaded; print reports unloaded; bootstrap succeeds.
                 if cmd[:2] == ["launchctl", "bootout"]:
                     self.returncode = 1
+                    self.stderr = "Could not find specified service"
+                elif cmd[:2] == ["launchctl", "print"]:
+                    self.returncode = 113
                     self.stderr = "Could not find specified service"
                 else:
                     self.returncode = 0
@@ -866,6 +874,74 @@ def test_restart_service_self_launchd_uses_kickstart_not_bootout(
     assert len(calls) == 1
     assert calls[0][:2] == ["kickstart", "-k"]
     assert all(c[0] != "bootout" for c in calls)
+
+
+def test_restart_service_self_launchd_does_not_bootstrap_when_not_loaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Manual OCTOP_SERVICE_MODE=launchd process must not bootstrap a competing daemon."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    calls: list[list[str]] = []
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        calls.append(list(args))
+        return type(
+            "_P",
+            (),
+            {"returncode": 113, "stdout": "", "stderr": 'Could not find service "octop"'},
+        )()
+
+    monkeypatch.setattr(service_mod, "is_service_installed", lambda *_a, **_k: True)
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+    monkeypatch.setattr(service_mod.time, "sleep", lambda _s: None)
+
+    with pytest.raises(RuntimeError, match="Could not find service"):
+        service_mod.restart_service_self(runtime)
+    assert [c[0] for c in calls] == ["kickstart"]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "stderr", "expected"),
+    [
+        ("", "Service not loaded", "Service not loaded"),
+        ("Service unloaded", "", "Service unloaded"),
+        (
+            "Service not loaded",
+            "Bootstrap failed: 3: No such process",
+            "Bootstrap failed: 3: No such process",
+        ),
+    ],
+)
+def test_launchd_bootstrap_does_not_treat_not_loaded_or_unloaded_as_success(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stdout: str, stderr: str, expected: str
+) -> None:
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        return type("_P", (), {"returncode": 3, "stdout": stdout, "stderr": stderr})()
+
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+
+    with pytest.raises(RuntimeError, match=expected):
+        service_mod._launchd_bootstrap(runtime)
+
+
+def test_launchd_bootstrap_checks_both_stdout_and_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """When stderr is non-empty, stdout must still be inspected for known tokens."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        return type(
+            "_P",
+            (),
+            {"returncode": 1, "stdout": "Service already loaded", "stderr": "warning: extra"},
+        )()
+
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+
+    service_mod._launchd_bootstrap(runtime)  # must succeed via stdout token
 
 
 def test_resolve_run_as_user_root_session(monkeypatch: pytest.MonkeyPatch) -> None:

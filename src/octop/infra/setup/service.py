@@ -61,6 +61,11 @@ _SELF_RESTART_DELAY_SECONDS = 0.4
 
 # Substrings launchctl emits when a domain/label is not currently loaded.
 _LAUNCHD_NOT_LOADED_TOKENS = ("no such", "could not find", "service not found")
+_LAUNCHD_ALREADY_LOADED_TOKENS = (
+    "already loaded",
+    "already bootstrapped",
+    "already exists",
+)
 _LAUNCHD_BOOTSTRAP_EIO_TOKENS = ("input/output error", ": 5:")
 
 # Default retry budget for HTTP health probes.  With a 5s grace the total
@@ -687,6 +692,12 @@ def _launchctl_run(scope: ServiceScope, *args: str) -> subprocess.CompletedProce
     return _run_cmd(["launchctl", *args], use_sudo=use_sudo)
 
 
+def _combined_output(proc: subprocess.CompletedProcess[str]) -> str:
+    """Join non-empty stdout and stderr so neither stream is hidden."""
+    parts = [part.strip() for part in (proc.stdout, proc.stderr) if part and part.strip()]
+    return "\n".join(parts)
+
+
 def _launchctl_run_tolerant(
     scope: ServiceScope,
     *args: str,
@@ -702,7 +713,7 @@ def _launchctl_run_tolerant(
     proc = _launchctl_run(scope, *args)
     if proc.returncode == 0:
         return proc
-    combined = (proc.stderr or proc.stdout or "").lower()
+    combined = _combined_output(proc).lower()
     if any(token in combined for token in ignore_substrings):
         return proc
     _cmd_ok(proc, f"launchctl {' '.join(args)} failed")
@@ -746,8 +757,8 @@ def _launchd_bootstrap(runtime: ServiceRuntime) -> None:
         proc = _launchctl_run(runtime.scope, "bootstrap", target, plist)
         if proc.returncode == 0:
             return
-        combined = (proc.stderr or proc.stdout or "").lower()
-        if any(token in combined for token in ("already", "loaded")):
+        combined = _combined_output(proc).lower()
+        if any(token in combined for token in _LAUNCHD_ALREADY_LOADED_TOKENS):
             return
         if attempt < _BOOTSTRAP_EIO_RETRIES and any(
             token in combined for token in _LAUNCHD_BOOTSTRAP_EIO_TOKENS
@@ -858,7 +869,7 @@ def start_service(runtime: ServiceRuntime, *, apply_unit: bool = False) -> None:
 
     proc = _launchctl_run(runtime.scope, "kickstart", "-k", launchd_domain(runtime.scope))
     if proc.returncode != 0:
-        combined = (proc.stderr or proc.stdout or "").lower()
+        combined = _combined_output(proc).lower()
         if any(token in combined for token in _LAUNCHD_NOT_LOADED_TOKENS) and is_service_installed(
             runtime.mode, scope=runtime.scope, run_as_user=runtime.run_as_user
         ):
@@ -903,10 +914,10 @@ def restart_service_self(runtime: ServiceRuntime) -> None:
     time.sleep(_SELF_RESTART_DELAY_SECONDS)
     proc = _launchctl_run(runtime.scope, "kickstart", "-k", launchd_domain(runtime.scope))
     if proc.returncode != 0:
-        combined = (proc.stderr or proc.stdout or "").lower()
-        if any(token in combined for token in _LAUNCHD_NOT_LOADED_TOKENS):
-            _launchd_bootstrap(runtime)
-            return
+        # Never fall back to `_launchd_bootstrap` from inside the running process:
+        # if the current server was started manually with OCTOP_SERVICE_MODE=launchd
+        # while a RunAtLoad/KeepAlive plist sits on disk, bootstrapping would spawn
+        # a competing instance that crashes with EADDRINUSE in a KeepAlive loop.
         _cmd_ok(proc, "self restart kickstart failed")
 
 
