@@ -306,14 +306,14 @@ describe("SessionList nav scopes", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "创建第一个团队" }));
     expect(
-      screen.getByRole("dialog", { name: "team-drawer" }),
+      await screen.findByRole("dialog", { name: "team-drawer" }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "云端" }));
     expect(screen.getByText("还没有云端协同")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "添加云端" }));
     expect(
-      screen.getByRole("dialog", { name: "cloud-drawer" }),
+      await screen.findByRole("dialog", { name: "cloud-drawer" }),
     ).toBeInTheDocument();
   });
 });

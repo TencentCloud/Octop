@@ -12,6 +12,8 @@ import {
   isChunkLoadError,
   tryReloadOnStaleChunk,
 } from "./utils/reloadOnStaleChunk";
+import { applyDayjsLocale, loadAntdLocale } from "./antdLocale";
+import { resolveInitialLocale } from "./utils/localePrefs";
 import { bootNativeWindowChrome } from "./utils/nativeWindowChrome";
 
 if (typeof window !== "undefined") {
@@ -63,8 +65,11 @@ if (typeof window !== "undefined") {
   bootNativeWindowChrome();
 }
 
-void initI18n()
+const bootInChinese = resolveInitialLocale() === "zh";
+
+void Promise.all([initI18n(), loadAntdLocale(bootInChinese)])
   .then(() => {
+    applyDayjsLocale(bootInChinese);
     createRoot(document.getElementById("root")!).render(<App />);
     // Delay clearing the one-shot reload guard until after first paint / lazy
     // chunks settle. Clearing immediately let Firefox modulepreload noise and
@@ -73,7 +78,7 @@ void initI18n()
   })
   .catch((err: unknown) => {
     if (tryReloadOnStaleChunk(err)) return;
-    console.error("[initI18n]", err);
+    console.error("[boot]", err);
   });
 
 // Register SW as early as possible so beforeinstallprompt can fire before the

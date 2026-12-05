@@ -6,6 +6,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 
 import { monacoSameOrigin } from "./vite/monaco.ts";
+import { precompressAssets } from "./vite/precompress.ts";
 import { suppressViteDisconnectReload } from "./vite/suppress-disconnect-reload.ts";
 
 // serialize-javascript@7 (pulled in by vite-plugin-pwa → @rollup/plugin-terser)
@@ -83,50 +84,60 @@ export default defineConfig(({ mode }) => {
           chunkFileNames: "assets/[name].[hash].js",
           assetFileNames: "assets/[name].[hash].[ext]",
           manualChunks(id) {
-            if (id.includes("node_modules")) {
-              if (id.includes("react-dom")) return "vendor-react";
-              if (id.includes("react-router")) return "vendor-react";
-              if (/\/node_modules\/react\//.test(id)) return "vendor-react";
-              // Keep rc-* with antd in one chunk. Splitting rc-* into vendor-rc
-              // creates a circular chunk (vendor-rc ↔ vendor-antd) that breaks
-              // production with "Cannot access 'FastColor' before initialization".
-              if (id.includes("rc-")) return "vendor-antd";
-              if (id.includes("/antd/")) return "vendor-antd";
-              if (id.includes("antd-style")) return "vendor-antd";
-              if (id.includes("@ant-design")) return "vendor-antd";
-              if (id.includes("@xterm")) return "vendor-xterm";
-              // mermaid + deps are dynamically imported — skip manualChunks so
-              // Vite generates async chunks automatically.
-              if (
-                id.includes("mermaid") ||
-                id.includes("cytoscape") ||
-                id.includes("dagre") ||
-                id.includes("elkjs") ||
-                id.includes("cose-bilkent")
-              )
-                return undefined;
-              if (
-                id.includes("react-markdown") ||
-                id.includes("remark-gfm") ||
-                id.includes("remark-") ||
-                id.includes("rehype-") ||
-                id.includes("katex")
-              )
-                return "vendor-markdown";
-              if (
-                id.includes("react-syntax-highlighter") ||
-                id.includes("refractor") ||
-                id.includes("highlight.js")
-              )
-                return undefined;
-              if (id.includes("lucide-react")) return "vendor-icons";
-              if (
-                id.includes("i18next") ||
-                id.includes("ahooks") ||
-                id.includes("jszip")
-              )
-                return "vendor-utils";
-            }
+            if (!id.includes("node_modules")) return;
+            if (id.includes("react-dom")) return "vendor-react";
+            if (id.includes("react-router")) return "vendor-react";
+            if (/\/node_modules\/react\//.test(id)) return "vendor-react";
+            if (id.includes("@xterm")) return "vendor-xterm";
+            // mermaid + deps are dynamically imported — skip manualChunks so
+            // Vite generates async chunks automatically.
+            if (
+              id.includes("mermaid") ||
+              id.includes("cytoscape") ||
+              id.includes("dagre") ||
+              id.includes("elkjs") ||
+              id.includes("cose-bilkent")
+            )
+              return undefined;
+            if (
+              id.includes("react-markdown") ||
+              id.includes("remark-gfm") ||
+              id.includes("remark-") ||
+              id.includes("rehype-") ||
+              id.includes("katex")
+            )
+              return "vendor-markdown";
+            if (
+              id.includes("react-syntax-highlighter") ||
+              id.includes("refractor") ||
+              id.includes("highlight.js")
+            )
+              return undefined;
+            // One language pack is loaded at boot. Leaving both locales in
+            // vendor-antd would put the unused pack on the first paint.
+            if (id.includes("/antd/locale/") || id.includes("/antd/es/locale/"))
+              return undefined;
+            // ColorPicker is opened from the account drawer. Keeping it out
+            // of the shared antd chunk lets that drawer load it on demand.
+            if (
+              id.includes("/antd/es/color-picker/") ||
+              id.includes("/antd/lib/color-picker/")
+            )
+              return undefined;
+            // antd and rc-* stay in one chunk. Different chunk names cycle
+            // and throw "Cannot access 'FastColor' before initialization".
+            // Leaving them ungrouped makes Rollup fold route modules (PDF,
+            // JSZip, page screens) into the entry.
+            if (
+              id.includes("rc-") ||
+              id.includes("/antd/") ||
+              id.includes("antd-style") ||
+              id.includes("@ant-design")
+            )
+              return "vendor-antd";
+            // lucide-react, i18next, ahooks, and jszip are not hoisted.
+            // A single vendor-icons / vendor-utils chunk pulled route-only
+            // icons and JSZip onto the entry.
           },
         },
       },
@@ -183,14 +194,15 @@ export default defineConfig(({ mode }) => {
           // Precache hashed entry + vendor chunks. Do NOT precache index.html:
           // Cache-First on the shell pins a stale HTML that points at deleted
           // hashes after deploy (white screen until a hard refresh).
+          // ``.br`` / ``.gz`` siblings are not URLs; leave them out of the
+          // precache so the worker does not treat compressed bytes as scripts.
           globPatterns: [
             "assets/index.*.js",
             "assets/vendor-*.js",
             "assets/*.{css,woff2}",
           ],
-          // vendor-antd (incl. the ColorPicker color engine) exceeds the
-          // 2 MiB workbox default; raise the precache limit so it stays
-          // offline-available instead of silently skipped.
+          // A shared vendor chunk can exceed the 2 MiB workbox default.
+          // Raise the precache limit so it is cached instead of skipped.
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           // FastAPI already serves the SPA fallback. A Workbox NavigationRoute
           // would Cache-First the old shell; use NetworkFirst below instead.
@@ -261,6 +273,7 @@ export default defineConfig(({ mode }) => {
         },
       }),
       ...extraPlugins,
+      precompressAssets(),
     ],
     css: {
       modules: {
