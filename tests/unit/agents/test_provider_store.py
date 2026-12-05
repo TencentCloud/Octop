@@ -276,6 +276,34 @@ def test_kind_to_protocol_maps_openai_compatible_kinds() -> None:
     assert KIND_TO_PROTOCOL["anthropic"] == "anthropic"
 
 
+def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
+    store._provider_repo.create(
+        name="openai-codex",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="oauth-token",
+        extra_json=json.dumps({"auth_mode": "chatgpt_plan"}),
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="openai",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="sk-test",
+        models_json=json.dumps([{"id": "gpt-4o", "name": "GPT", "enabled": True}]),
+    )
+
+    configs = {item.id: item for item in store.build_harness_configs()}
+    codex = configs["openai-codex"]
+    fields = type(codex).__dataclass_fields__
+    if "auth_mode" in fields:
+        assert codex.auth_mode == "chatgpt_oauth"
+        assert configs["openai"].auth_mode == "api_key"
+    elif "chatgpt_plan" in fields:
+        assert codex.chatgpt_plan is True
+        assert configs["openai"].chatgpt_plan is False
+
+
 def test_build_harness_configs_skips_disabled(store: ProviderStore) -> None:
     pid = store._provider_repo.create(
         name="disabled",

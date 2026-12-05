@@ -1,24 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Space, Spin, Typography } from "antd";
+import { Alert, Button, Input, Space, Spin, Typography } from "antd";
 import { message } from "@/utils/antdMessage";
 
 import { ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { pollCodexOAuth, startCodexOAuth } from "../providerApi";
+import {
+  type CodexOAuthPendingResult,
+  type CodexOAuthStatus,
+  completeCodexOAuthCallback,
+  getCodexOAuthStatus,
+  logoutCodexOAuth,
+  pollCodexOAuth,
+  startCodexOAuth,
+} from "../providerApi";
 
 interface CodexOAuthConnectProps {
   onSuccess: () => void | Promise<void>;
 }
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 1500;
+const DEFAULT_USAGE_URL = "https://chatgpt.com/settings/usage";
 
 export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
   const { t } = useTranslation();
+  const [status, setStatus] = useState<CodexOAuthStatus | null>(null);
   const [loading, setLoading] = useState(false);
-  const [device, setDevice] = useState<{
+  const [submittingCallback, setSubmittingCallback] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [planNotGranted, setPlanNotGranted] = useState(false);
+  const [callbackUrl, setCallbackUrl] = useState("");
+  const [pending, setPending] = useState<{
     stateId: string;
-    userCode: string;
-    verificationUrl: string;
+    authorizeUrl: string;
   } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -29,87 +42,190 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
     }
   }, []);
 
-  useEffect(() => stopPolling, [stopPolling]);
-
-  const handleLogin = useCallback(async () => {
-    setLoading(true);
+  const refreshStatus = useCallback(async () => {
     try {
-      const { state_id, user_code, verification_url } = await startCodexOAuth();
-      setDevice({
-        stateId: state_id,
-        userCode: user_code,
-        verificationUrl: verification_url,
-      });
-      window.open(verification_url, "_blank", "noopener,noreferrer");
+      const next = await getCodexOAuthStatus();
+      setStatus(next);
+      setPlanNotGranted(next.connected && !next.plan_usage_enabled);
+    } catch {
+      // Status is advisory; the user can still start sign-in.
+    }
+  }, []);
 
-      pollRef.current = setInterval(async () => {
-        try {
-          const pending = await pollCodexOAuth(state_id);
-          if (pending.status === "ok") {
+  useEffect(() => {
+    void refreshStatus();
+    return stopPolling;
+  }, [refreshStatus, stopPolling]);
+
+  const handleTerminalResult = useCallback(
+    async (result: CodexOAuthPendingResult) => {
+      stopPolling();
+      setPending(null);
+      setCallbackUrl("");
+      setLoading(false);
+      if (result.status === "ok") {
+        setPlanNotGranted(false);
+        message.success(t("models.codexOAuthSuccess"));
+        await refreshStatus();
+        await onSuccess();
+        return;
+      }
+      if (result.status === "plan_usage_not_granted") {
+        setPlanNotGranted(true);
+        await refreshStatus();
+        message.warning(t("models.codexOAuthPlanNotGranted"));
+        return;
+      }
+      message.error(
+        t("models.codexOAuthFailed", {
+          error: result.error ?? "unknown",
+        }),
+      );
+    },
+    [onSuccess, refreshStatus, stopPolling, t],
+  );
+
+  const handleLogin = useCallback(
+    async (options?: { new_account?: boolean; force_consent?: boolean }) => {
+      setLoading(true);
+      setPlanNotGranted(false);
+      try {
+        const started = await startCodexOAuth(options);
+        setPending({
+          stateId: started.state_id,
+          authorizeUrl: started.authorize_url,
+        });
+        window.open(started.authorize_url, "_blank", "noopener,noreferrer");
+
+        pollRef.current = setInterval(async () => {
+          try {
+            const res = await pollCodexOAuth(started.state_id);
+            if (res.status !== "pending") {
+              await handleTerminalResult(res);
+            }
+          } catch {
             stopPolling();
-            setDevice(null);
+            setPending(null);
             setLoading(false);
-            message.success(t("models.codexOAuthSuccess"));
-            await onSuccess();
-          } else if (pending.status === "error") {
-            stopPolling();
-            setDevice(null);
-            setLoading(false);
-            message.error(
-              t("models.codexOAuthFailed", {
-                error: pending.error ?? "unknown",
-              }),
-            );
+            message.error(t("models.codexOAuthFailed", { error: "poll" }));
           }
-        } catch {
-          stopPolling();
-          setDevice(null);
-          setLoading(false);
-          message.error(t("models.codexOAuthFailed", { error: "poll" }));
-        }
-      }, POLL_INTERVAL_MS);
+        }, POLL_INTERVAL_MS);
+      } catch (err) {
+        message.error(
+          err instanceof Error
+            ? err.message
+            : t("models.codexOAuthStartFailed"),
+        );
+        setLoading(false);
+      }
+    },
+    [handleTerminalResult, stopPolling, t],
+  );
+
+  const handleManualCallback = useCallback(async () => {
+    if (!pending || !callbackUrl.trim()) return;
+    setSubmittingCallback(true);
+    try {
+      const res = await completeCodexOAuthCallback(
+        pending.stateId,
+        callbackUrl.trim(),
+      );
+      await handleTerminalResult(res);
     } catch (err) {
       message.error(
-        err instanceof Error ? err.message : t("models.codexOAuthStartFailed"),
+        err instanceof Error
+          ? err.message
+          : t("models.codexOAuthFailed", { error: "callback" }),
       );
-      setLoading(false);
+    } finally {
+      setSubmittingCallback(false);
     }
-  }, [onSuccess, stopPolling, t]);
+  }, [callbackUrl, handleTerminalResult, pending, t]);
+
+  const handleSignOut = useCallback(async () => {
+    setSigningOut(true);
+    try {
+      const res = await logoutCodexOAuth();
+      if (res.revocation_confirmed) {
+        message.success(t("models.codexOAuthSignedOut"));
+      } else {
+        message.warning(t("models.codexOAuthSignedOutUnconfirmed"));
+      }
+      await refreshStatus();
+      await onSuccess();
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : t("models.revokeFailedSimple"),
+      );
+    } finally {
+      setSigningOut(false);
+    }
+  }, [onSuccess, refreshStatus, t]);
 
   const handleCancel = useCallback(() => {
     stopPolling();
-    setDevice(null);
+    setPending(null);
+    setCallbackUrl("");
     setLoading(false);
   }, [stopPolling]);
 
+  const usageUrl = status?.usage_url || DEFAULT_USAGE_URL;
+
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Alert
-        type="warning"
-        showIcon
-        message={t("models.codexOAuthDisclaimer")}
-      />
       <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
         {t("models.codexOAuthHint")}
       </Typography.Paragraph>
 
-      {device ? (
+      {status?.legacy_token_present && !status.connected && (
+        <Alert
+          type="info"
+          showIcon
+          message={t("models.codexOAuthLegacyNotice")}
+        />
+      )}
+
+      {planNotGranted && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t("models.codexOAuthPlanNotGranted")}
+          action={
+            <Button
+              size="small"
+              type="primary"
+              loading={loading}
+              onClick={() => void handleLogin({ force_consent: true })}
+            >
+              {t("models.codexOAuthEnablePlanUsage")}
+            </Button>
+          }
+        />
+      )}
+
+      {status?.connected && status.plan_usage_enabled && !pending && (
+        <Alert
+          type="success"
+          showIcon
+          message={
+            status.email
+              ? t("models.codexOAuthConnectedAs", { email: status.email })
+              : t("models.codexOAuthConnected")
+          }
+        />
+      )}
+
+      {pending ? (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Typography.Paragraph style={{ marginBottom: 0 }}>
-            {t("models.codexOAuthDeviceHint")}
+            {t("models.codexOAuthBrowserHint")}
           </Typography.Paragraph>
-          <Typography.Text
-            copyable={{ text: device.userCode }}
-            style={{ fontSize: 28, fontWeight: 600, letterSpacing: 4 }}
-          >
-            {device.userCode}
-          </Typography.Text>
-          <Space>
+          <Space wrap>
             <Button
               icon={<ExternalLink size={14} />}
               onClick={() =>
                 window.open(
-                  device.verificationUrl,
+                  pending.authorizeUrl,
                   "_blank",
                   "noopener,noreferrer",
                 )
@@ -125,15 +241,67 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
               {t("models.codexOAuthWaiting")}
             </Typography.Text>
           </Space>
+          <Space direction="vertical" size="small" style={{ width: "100%" }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t("models.codexOAuthManualCallbackHint")}
+            </Typography.Text>
+            <Space.Compact style={{ width: "100%" }}>
+              <Input
+                value={callbackUrl}
+                onChange={(e) => setCallbackUrl(e.target.value)}
+                placeholder="http://127.0.0.1:1455/auth/callback?code=..."
+                onPressEnter={() => void handleManualCallback()}
+              />
+              <Button
+                type="primary"
+                loading={submittingCallback}
+                disabled={!callbackUrl.trim()}
+                onClick={() => void handleManualCallback()}
+              >
+                {t("models.codexOAuthCompleteManual")}
+              </Button>
+            </Space.Compact>
+          </Space>
         </Space>
       ) : (
-        <Button
-          type="primary"
-          loading={loading}
-          onClick={() => void handleLogin()}
-        >
-          {t("models.codexOAuthLogin")}
-        </Button>
+        <Space wrap>
+          <Button
+            type="primary"
+            loading={loading}
+            onClick={() => void handleLogin()}
+          >
+            {status?.email && !status.connected
+              ? t("models.codexOAuthContinueAccount", { email: status.email })
+              : t("models.codexOAuthLogin")}
+          </Button>
+          {(status?.connected || status?.client_id) && (
+            <Button
+              disabled={loading}
+              onClick={() => void handleLogin({ new_account: true })}
+            >
+              {t("models.codexOAuthUseAnotherAccount")}
+            </Button>
+          )}
+          {status?.connected && (
+            <>
+              <Button
+                icon={<ExternalLink size={14} />}
+                onClick={() =>
+                  window.open(usageUrl, "_blank", "noopener,noreferrer")
+                }
+              >
+                {t("models.codexOAuthManageUsage")}
+              </Button>
+              <Button
+                danger
+                loading={signingOut}
+                onClick={() => void handleSignOut()}
+              >
+                {t("models.codexOAuthSignOut")}
+              </Button>
+            </>
+          )}
+        </Space>
       )}
     </Space>
   );
