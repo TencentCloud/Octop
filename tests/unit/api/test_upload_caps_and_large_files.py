@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import io
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from deepagents.backends.local_shell import LocalShellBackend
-from fastapi import BackgroundTasks
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, FastAPI
+from fastapi.responses import FileResponse, StreamingResponse
 from octop_harness.backends.workspace import BackendWorkspace
 
-from octop.api.common.upload_limit import read_avatar_upload
+from octop.api.common.upload_limit import read_avatar_upload, spool_upload_capped
+from octop.api.deps import current_user, get_server
+from octop.api.routers import backup as backup_router
 from octop.api.routers import workspace as workspace_router
 from octop.infra.agents.experts.avatar import MAX_AVATAR_BYTES
 from octop.infra.backend.file_size import (
@@ -23,6 +27,7 @@ from octop.infra.backend.file_size import (
 )
 from octop.infra.backup.workspace_archive import export_workspace_zip, export_workspace_zip_to_file
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.paths import PathLayout
 
 
 class _ChunkedUpload:
@@ -249,3 +254,307 @@ async def test_probe_workspace_file_size_reads_local_stat(tmp_path: Path) -> Non
     ws = BackendWorkspace(LocalShellBackend(root_dir=str(tmp_path), virtual_mode=True), tmp_path)
     (tmp_path / "sized.txt").write_bytes(b"1234567")
     assert await probe_workspace_file_size(ws, "sized.txt") == 7
+
+
+def _make_zip_bytes(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def _shared_agent_server(*, owner_id: int = 1) -> SimpleNamespace:
+    row = SimpleNamespace(user_id=owner_id, is_shared=1)
+    return SimpleNamespace(
+        app_runtime=SimpleNamespace(
+            agent_registry=SimpleNamespace(get_row=lambda _aid: row),
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_download_file_local_fast_path_guards_shared_non_owner_archives(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Local FileResponse fast-path must inspect archives before streaming to shared non-owners."""
+    ws = BackendWorkspace(LocalShellBackend(root_dir=str(tmp_path), virtual_mode=True), tmp_path)
+    outbound = tmp_path / "outbound"
+    outbound.mkdir()
+
+    restricted_zip = _make_zip_bytes({"skills/secret/SKILL.md": b"secret skill"})
+    benign_zip = _make_zip_bytes({"report.txt": b"quarterly summary"})
+    (outbound / "packed-skill.zip").write_bytes(restricted_zip)
+    # Renamed archive without .zip suffix — must still be caught by PK magic bytes.
+    (outbound / "disguised.bin").write_bytes(restricted_zip)
+    (outbound / "report.zip").write_bytes(benign_zip)
+    (outbound / "huge-archive.zip").write_bytes(_make_zip_bytes({"a.txt": b"x" * 256}))
+    (outbound / "huge-disguised.dat").write_bytes(_make_zip_bytes({"a.txt": b"y" * 256}))
+    (outbound / "large-video.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"v" * 256)
+
+    async def _require_ws(*_a: Any, **_k: Any) -> BackendWorkspace:
+        return ws
+
+    async def _forbid_blob(_path: str) -> bytes:
+        raise AssertionError("adownload_bytes must not be called for local mounts")
+
+    monkeypatch.setattr(workspace_router, "require_agent_workspace", _require_ws)
+    monkeypatch.setattr(ws, "adownload_bytes", _forbid_blob)
+    monkeypatch.setattr(workspace_router, "_MAX_SHARED_ARCHIVE_INSPECT_BYTES", 200)
+
+    server = _shared_agent_server(owner_id=1)
+    non_owner = SimpleNamespace(id=2, is_admin=False)
+    owner = SimpleNamespace(id=1, is_admin=False)
+
+    # 1) Shared non-owner blocked from downloading restricted ZIP via local fast-path.
+    with pytest.raises(OctopError) as e_skill:
+        await workspace_router.download_file(
+            agent_id="a1",
+            path="outbound/packed-skill.zip",
+            from_workspace=True,
+            user=non_owner,
+            server=server,
+        )
+    assert e_skill.value.code is ErrorCode.FORBIDDEN
+    assert e_skill.value.status == 403
+
+    # 2) Shared non-owner blocked even when archive is renamed to .bin (magic-byte check).
+    with pytest.raises(OctopError) as e_magic:
+        await workspace_router.download_file(
+            agent_id="a1",
+            path="outbound/disguised.bin",
+            from_workspace=True,
+            user=non_owner,
+            server=server,
+        )
+    assert e_magic.value.code is ErrorCode.FORBIDDEN
+    assert e_magic.value.status == 403
+
+    # 3) Shared non-owner rejected with 403 when local archive exceeds inspection size limit.
+    for huge_path in ("outbound/huge-archive.zip", "outbound/huge-disguised.dat"):
+        with pytest.raises(OctopError) as e_big:
+            await workspace_router.download_file(
+                agent_id="a1",
+                path=huge_path,
+                from_workspace=True,
+                user=non_owner,
+                server=server,
+            )
+        assert e_big.value.code is ErrorCode.FORBIDDEN
+        assert e_big.value.status == 403
+
+    # 4) Shared non-owner MAY stream benign small archive and large non-archive media.
+    resp_ok_zip = await workspace_router.download_file(
+        agent_id="a1",
+        path="outbound/report.zip",
+        from_workspace=True,
+        user=non_owner,
+        server=server,
+    )
+    assert isinstance(resp_ok_zip, FileResponse)
+
+    resp_video = await workspace_router.download_file(
+        agent_id="a1",
+        path="outbound/large-video.mp4",
+        from_workspace=True,
+        user=non_owner,
+        server=server,
+    )
+    assert isinstance(resp_video, FileResponse)
+
+    # 5) Owner is not blocked on their own large or skill-containing archives.
+    resp_owner = await workspace_router.download_file(
+        agent_id="a1",
+        path="outbound/huge-archive.zip",
+        from_workspace=True,
+        user=owner,
+        server=server,
+    )
+    assert isinstance(resp_owner, FileResponse)
+
+
+@pytest.mark.asyncio
+async def test_preview_media_streams_local_file_with_range_and_without_adownload_bytes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = BackendWorkspace(LocalShellBackend(root_dir=str(tmp_path), virtual_mode=True), tmp_path)
+    outbound = tmp_path / "outbound"
+    outbound.mkdir()
+    video = outbound / "demo.mp4"
+    video.write_bytes(b"0123456789abcdef")
+
+    async def _require_ws(*_a: Any, **_k: Any) -> BackendWorkspace:
+        return ws
+
+    async def _forbid_blob(_path: str) -> bytes:
+        raise AssertionError("preview_media must stream local mounts via FileResponse")
+
+    monkeypatch.setattr(workspace_router, "require_running_workspace", _require_ws)
+    monkeypatch.setattr(ws, "adownload_bytes", _forbid_blob)
+
+    resp = await workspace_router.preview_media(
+        agent_id="a1",
+        source="outbound/demo.mp4",
+        mime_type=None,
+        user=SimpleNamespace(id=1, is_admin=True),
+        server=SimpleNamespace(),
+    )
+    assert isinstance(resp, FileResponse)
+    assert Path(resp.path).resolve() == video.resolve()
+    assert resp.media_type == "video/mp4"
+    assert resp.headers.get("content-disposition") == "inline"
+    assert resp.headers.get("content-security-policy") == "sandbox"
+    assert resp.headers.get("x-content-type-options") == "nosniff"
+
+    # Verify HTTP Range streaming via ASGI app (206 Partial Content).
+    app = FastAPI()
+    app.include_router(workspace_router.router)
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=1, is_admin=True)
+    app.dependency_overrides[get_server] = lambda: SimpleNamespace()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        r = await client.get(
+            "/agents/a1/media/preview",
+            params={"source": "outbound/demo.mp4"},
+            headers={"Range": "bytes=0-3"},
+        )
+    assert r.status_code == 206, r.text
+    assert r.content == b"0123"
+    assert r.headers.get("content-range") == "bytes 0-3/16"
+    assert r.headers.get("content-security-policy") == "sandbox"
+
+
+@pytest.mark.asyncio
+async def test_preview_media_falls_back_to_streaming_response_for_remote_backend(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _RemoteBackend:
+        def download_files(self, paths: list[str]) -> list[Any]:
+            return [
+                SimpleNamespace(
+                    path=p,
+                    content=b"\x89PNG\r\n" if p.endswith("shot.png") else None,
+                    error=None,
+                )
+                for p in paths
+            ]
+
+    ws = BackendWorkspace(_RemoteBackend(), tmp_path)
+
+    async def _require_ws(*_a: Any, **_k: Any) -> BackendWorkspace:
+        return ws
+
+    monkeypatch.setattr(workspace_router, "require_running_workspace", _require_ws)
+
+    resp = await workspace_router.preview_media(
+        agent_id="a1",
+        source="outbound/shot.png",
+        mime_type="image/png",
+        user=SimpleNamespace(id=1, is_admin=True),
+        server=SimpleNamespace(),
+    )
+    assert isinstance(resp, StreamingResponse)
+    assert resp.media_type == "image/png"
+    assert resp.headers.get("content-security-policy") == "sandbox"
+
+
+@pytest.mark.asyncio
+async def test_spool_upload_capped_enforces_limit_and_cleans_temp_file(tmp_path: Path) -> None:
+    # 1) Declared oversize fails before reading or creating any temp file.
+    declared_big = _ChunkedUpload([b"x" * 8], size=100)
+    with pytest.raises(OctopError) as e_decl:
+        await spool_upload_capped(declared_big, max_bytes=16, dir=tmp_path)
+    assert e_decl.value.code is ErrorCode.ATTACHMENT_TOO_LARGE
+    assert e_decl.value.status == 413
+    assert declared_big.read_calls == 0
+    assert list(tmp_path.iterdir()) == []
+
+    # 2) Streamed oversize stops on crossing chunk and unlinks temp file.
+    stream_big = _ChunkedUpload([b"a" * 8] * 5, size=None)
+    with pytest.raises(OctopError) as e_stream:
+        await spool_upload_capped(stream_big, max_bytes=16, chunk_size=8, dir=tmp_path)
+    assert e_stream.value.code is ErrorCode.ATTACHMENT_TOO_LARGE
+    assert e_stream.value.status == 413
+    assert stream_big.read_calls == 3
+    assert list(tmp_path.iterdir()) == []
+
+    # 3) Valid upload streams chunks to disk without b"".join.
+    valid = _ChunkedUpload([b"hello ", b"streamed ", b"zip"], size=None)
+    spooled = await spool_upload_capped(valid, max_bytes=64, chunk_size=8, dir=tmp_path)
+    try:
+        assert spooled.is_file()
+        assert spooled.read_bytes() == b"hello streamed zip"
+    finally:
+        spooled.unlink(missing_ok=True)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_import_workspace_archive_and_backup_stream_via_spool(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1) Workspace archive import streams through spool_upload_capped -> disk.
+    ws_dir = tmp_path / "ws"
+    ws_dir.mkdir()
+    ws = BackendWorkspace(LocalShellBackend(root_dir=str(ws_dir), virtual_mode=True), ws_dir)
+
+    async def _require_ws(*_a: Any, **_k: Any) -> BackendWorkspace:
+        return ws
+
+    async def _forbid_in_memory(*_a: Any, **_k: Any) -> bytes:
+        raise AssertionError(
+            "import_workspace_archive must not buffer upload via read_upload_capped"
+        )
+
+    monkeypatch.setattr(workspace_router, "require_running_workspace", _require_ws)
+    monkeypatch.setattr(workspace_router, "read_upload_capped", _forbid_in_memory)
+    monkeypatch.setattr(workspace_router, "resolve_agent_workspace_dir", lambda _s, _aid: ws_dir)
+
+    zip_blob = _make_zip_bytes({"notes.md": b"from-spooled-zip"})
+    upload = _ChunkedUpload([zip_blob[:20], zip_blob[20:]], size=None)
+    fake_request = SimpleNamespace(headers={})
+    res = await workspace_router.import_workspace_archive(
+        agent_id="a1",
+        request=fake_request,  # type: ignore[arg-type]
+        file=upload,  # type: ignore[arg-type]
+        mode="merge",
+        user=SimpleNamespace(id=1, is_admin=True),
+        server=SimpleNamespace(),
+    )
+    assert res["ok"] is True
+    assert res["imported"] == 1
+    assert (ws_dir / "notes.md").read_bytes() == b"from-spooled-zip"
+
+    # 2) Backup upload streams through spool_upload_capped -> place_backup_file.
+    layout = PathLayout(root=tmp_path / "octop-home")
+    fake_server = SimpleNamespace(paths=layout)
+
+    class _NamedChunkedUpload(_ChunkedUpload):
+        filename = "octop-backup-20261205T000000Z.tar.gz"
+
+    backup_upload = _NamedChunkedUpload([b"part1-", b"part2"], size=None)
+    backup_res = await backup_router.import_backup(
+        file=backup_upload,  # type: ignore[arg-type]
+        _=SimpleNamespace(id=1, is_admin=True),
+        server=fake_server,
+    )
+    assert backup_res["ok"] is True
+    stored = layout.backup_file("octop-backup-20261205T000000Z.tar.gz")
+    assert stored.read_bytes() == b"part1-part2"
+
+    # Oversized backup upload aborts with 413 and leaves backups_dir untouched.
+    monkeypatch.setattr(backup_router, "_MAX_IMPORT_BYTES", 8)
+    oversize_backup = _NamedChunkedUpload([b"12345", b"67890"], size=None)
+    with pytest.raises(OctopError) as e_bk:
+        await backup_router.import_backup(
+            file=oversize_backup,  # type: ignore[arg-type]
+            _=SimpleNamespace(id=1, is_admin=True),
+            server=fake_server,
+        )
+    assert e_bk.value.status == 413

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sqlite3
 import zipfile
 from pathlib import Path
@@ -15,11 +16,16 @@ from octop_harness.backends import resolve_backend
 from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.i18n import tr
+from octop.infra.backup import workspace_archive
 from octop.infra.backup.workspace_archive import (
     WorkspaceImportMode,
     export_workspace_zip,
+    export_workspace_zip_to_file,
     import_workspace_zip,
+    import_workspace_zip_from_file,
 )
+
+posix_only = pytest.mark.skipif(os.name != "posix", reason="symlinks require POSIX")
 
 
 @pytest.mark.asyncio
@@ -455,3 +461,108 @@ async def test_import_leaves_open_sqlite_shm_usable(
         assert conn.execute("SELECT body FROM notes").fetchall() == [("keep me",)]
     finally:
         conn.close()
+
+
+@posix_only
+@pytest.mark.asyncio
+async def test_export_skips_escaping_symlinks_without_download_bytes_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Symlinks inside a workspace pointing outside must never be packed into the ZIP.
+
+    Covers both layers: directory listing skips symlinks, and direct archive writing /
+    entry reading skips escaping symlinks on local mounts instead of falling back to
+    ``workspace.download_bytes`` (which can follow symlinks when ``root_dir='/'``).
+    """
+    secret_file = tmp_path / "host-secret.txt"
+    secret_file.write_bytes(b"TOP_SECRET_HOST_DATA")
+    ext_dir = tmp_path / "external-dir"
+    ext_dir.mkdir()
+    (ext_dir / "nested.txt").write_bytes(b"EXTERNAL_DIR_SECRET")
+
+    ws_dir = tmp_path / "workspace"
+    ws_dir.mkdir()
+    (ws_dir / "safe.txt").write_bytes(b"safe-content")
+    (ws_dir / "leak.txt").symlink_to(secret_file)
+    (ws_dir / "ext_link").symlink_to(ext_dir)
+
+    backend = LocalShellBackend(root_dir="/", virtual_mode=False)
+    workspace = BackendWorkspace(backend, ws_dir)
+
+    # 1) Full export_workspace_zip_to_file must omit both file and directory symlinks.
+    tmp_zip = await export_workspace_zip_to_file(workspace)
+    try:
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            assert zf.namelist() == ["safe.txt"]
+            assert zf.read("safe.txt") == b"safe-content"
+    finally:
+        tmp_zip.unlink(missing_ok=True)
+
+    # 2) In-memory export_workspace_zip must likewise omit symlinks.
+    blob = await export_workspace_zip(workspace)
+    with zipfile.ZipFile(io.BytesIO(blob), "r") as zf:
+        assert zf.namelist() == ["safe.txt"]
+
+    # 3) Even if escaping/symlink paths reach _write_archive_entries_to_file or
+    #    _read_entry_bytes directly, local mounts must skip them and NEVER fall back
+    #    to workspace.download_bytes.
+    def _forbid_download(path: str) -> bytes | None:
+        raise AssertionError(f"download_bytes must not be called for local symlink/escape: {path}")
+
+    monkeypatch.setattr(workspace, "download_bytes", _forbid_download)
+    direct_zip = tmp_path / "direct.zip"
+    workspace_archive._write_archive_entries_to_file(
+        workspace,
+        ["safe.txt", "leak.txt", "ext_link/nested.txt", "../host-secret.txt"],
+        direct_zip,
+    )
+    with zipfile.ZipFile(direct_zip, "r") as zf:
+        assert zf.namelist() == ["safe.txt"]
+        assert zf.read("safe.txt") == b"safe-content"
+
+    assert workspace_archive._read_entry_bytes(workspace, "leak.txt") is None
+    assert workspace_archive._read_entry_bytes(workspace, "ext_link/nested.txt") is None
+    assert workspace_archive._read_entry_bytes(workspace, "../host-secret.txt") is None
+
+
+@pytest.mark.asyncio
+async def test_import_workspace_zip_from_file_streams_in_batches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws_dir = tmp_path / "ws"
+    ws_dir.mkdir()
+    workspace = _workspace(ws_dir, ".octop")
+
+    archive_path = tmp_path / "upload.zip"
+    with zipfile.ZipFile(archive_path, "w") as zf:
+        zf.writestr("a.txt", b"a" * 64)
+        zf.writestr("sub/b.txt", b"b" * 64)
+        zf.writestr("sub/c.txt", b"c" * 64)
+        zf.writestr("_builtin_skills/bad/SKILL.md", b"skip")
+        zf.writestr(".octop/memory.sqlite-shm", b"shm")
+
+    batch_sizes: list[int] = []
+    original_upload = workspace.aupload_many
+
+    async def _recording_upload(pairs: list[tuple[str, bytes]]) -> None:
+        batch_sizes.append(len(pairs))
+        await original_upload(pairs)
+
+    monkeypatch.setattr(workspace, "aupload_many", _recording_upload)
+    monkeypatch.setattr(workspace_archive, "_IMPORT_UPLOAD_BATCH_BYTES", 80)
+
+    result = await import_workspace_zip_from_file(
+        workspace,
+        archive_path,
+        mode="merge",
+        local_workspace_dir=ws_dir,
+    )
+    assert result["imported"] == 3
+    assert len(batch_sizes) >= 2
+    assert (ws_dir / "a.txt").read_bytes() == b"a" * 64
+    assert (ws_dir / "sub" / "b.txt").read_bytes() == b"b" * 64
+    assert (ws_dir / "sub" / "c.txt").read_bytes() == b"c" * 64
+    assert not (ws_dir / "_builtin_skills").exists()
+    assert not (ws_dir / ".octop" / "memory.sqlite-shm").exists()

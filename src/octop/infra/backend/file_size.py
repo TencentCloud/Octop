@@ -19,7 +19,7 @@ from octop.infra.errors import ErrorCode, OctopError
 MAX_PREVIEW_FILE_BYTES = 10 * 1024 * 1024  # 10 MiB
 
 
-def _has_local_mount(workspace: BackendWorkspace) -> bool:
+def has_local_mount(workspace: BackendWorkspace) -> bool:
     backend = getattr(workspace, "backend", None)
     if backend is None or getattr(backend, "sandbox_fs", False):
         return False
@@ -35,7 +35,7 @@ def resolve_local_workspace_file(workspace: BackendWorkspace, io_path: str) -> P
     if callable(local_fn):
         result = local_fn(io_path)
         return result if isinstance(result, Path) and result.is_file() else None
-    if not _has_local_mount(workspace):
+    if not has_local_mount(workspace):
         return None
     try:
         local = workspace.materialize_local(io_path)
@@ -117,6 +117,7 @@ async def assert_workspace_preview_size(
 __all__ = [
     "MAX_PREVIEW_FILE_BYTES",
     "assert_workspace_preview_size",
+    "has_local_mount",
     "probe_workspace_file_size",
     "resolve_local_workspace_file",
 ]

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import re
+import tarfile
+import zipfile
 from pathlib import Path
 from typing import Any, Literal
 
@@ -13,9 +16,10 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from octop_harness.backends.utils import BackendOperationNotSupportedError
 from pydantic import BaseModel
 
+from octop.api.common.agent import user_owns_agent
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
-from octop.api.common.upload_limit import read_upload_capped
+from octop.api.common.upload_limit import read_upload_capped, spool_upload_capped
 from octop.api.common.workspace import (
     coerce_read_content,
     file_info_to_dict,
@@ -27,19 +31,21 @@ from octop.api.common.workspace import (
 from octop.api.deps import current_user, get_server
 from octop.infra.backend.file_size import (
     assert_workspace_preview_size,
+    probe_workspace_file_size,
     resolve_local_workspace_file,
 )
 from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.backend.tree_listing import dedupe_tree_rows
 from octop.infra.backup.workspace_archive import (
     export_workspace_zip_to_file,
-    import_workspace_zip,
+    import_workspace_zip_from_file,
 )
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
     is_allowed_host_download_abs_path,
     is_host_absolute_path,
+    resolve_preview_local_file,
     resolve_preview_payload,
 )
 from octop.infra.utils.doc_edit import DocConverter, get_doc_converter
@@ -48,6 +54,203 @@ from octop.infra.utils.locale import resolve_request_locale
 logger = logging.getLogger(__name__)
 
 _PROTECTED_PREFIX = "_builtin_skills"
+
+_MAX_SHARED_ARCHIVE_INSPECT_BYTES = 20 * 1024 * 1024  # 20 MiB
+_ARCHIVE_MAGIC_READ_BYTES = 512
+_ZIP_SUFFIXES = (".zip", ".jar", ".whl", ".skill")
+_TAR_SUFFIXES = (
+    ".tar",
+    ".tgz",
+    ".tar.gz",
+    ".tbz",
+    ".tbz2",
+    ".tar.bz2",
+    ".txz",
+    ".tar.xz",
+)
+_OPAQUE_ARCHIVE_SUFFIXES = (".gz", ".bz2", ".xz", ".zst", ".7z", ".rar")
+_ARCHIVE_SUFFIXES = (*_ZIP_SUFFIXES, *_TAR_SUFFIXES, *_OPAQUE_ARCHIVE_SUFFIXES)
+_ZIP_MAGIC_PREFIXES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+_TAR_STREAM_MAGIC_PREFIXES = (b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00")
+_OPAQUE_ARCHIVE_MAGIC_PREFIXES = (b"\x28\xb5\x2f\xfd", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07")
+_SHARED_ARCHIVE_BLOCKED_DIRS = frozenset({".octop", ".octop-auth", "_builtin_skills", "skills"})
+_SHARED_ARCHIVE_BLOCKED_NAMES = frozenset(
+    {
+        ".env",
+        "agents.md",
+        "checkpoints.sqlite",
+        "checkpoints.sqlite-wal",
+        "memory.sqlite",
+        "memory.sqlite-wal",
+        "skill.md",
+        "soul.md",
+    }
+)
+
+
+def _is_shared_non_owner(agent_id: str, *, user: Any, server: Any) -> bool:
+    """True when *user* is neither an admin nor the owner of *agent_id*."""
+    if getattr(user, "is_admin", False):
+        return False
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    get_row = getattr(registry, "get_row", None)
+    if not callable(get_row):
+        return False
+    row = get_row(agent_id)
+    if row is None:
+        return False
+    return not user_owns_agent(row, user)
+
+
+def _read_file_header(path: Path, max_bytes: int = _ARCHIVE_MAGIC_READ_BYTES) -> bytes:
+    try:
+        with path.open("rb") as handle:
+            return handle.read(max_bytes)
+    except OSError:
+        return b""
+
+
+def _has_tar_magic(header: bytes) -> bool:
+    return len(header) >= 262 and header[257:262] == b"ustar"
+
+
+def _looks_like_archive(name: str, header: bytes) -> bool:
+    """True when *name* suffix or leading *header* magic identifies an archive."""
+    lowered = name.strip().lower()
+    if any(lowered.endswith(suffix) for suffix in _ARCHIVE_SUFFIXES):
+        return True
+    if any(
+        header.startswith(magic)
+        for magic in (
+            *_ZIP_MAGIC_PREFIXES,
+            *_TAR_STREAM_MAGIC_PREFIXES,
+            *_OPAQUE_ARCHIVE_MAGIC_PREFIXES,
+        )
+    ):
+        return True
+    return _has_tar_magic(header)
+
+
+def _archive_member_is_protected(member_name: str) -> bool:
+    normalized = member_name.replace("\\", "/").strip().lstrip("/")
+    parts = [part for part in normalized.split("/") if part not in ("", ".")]
+    if not parts:
+        return False
+    if any(part == ".." for part in parts):
+        return True
+    lowered_parts = [part.casefold() for part in parts]
+    if any(part in _SHARED_ARCHIVE_BLOCKED_DIRS for part in lowered_parts):
+        return True
+    return lowered_parts[-1] in _SHARED_ARCHIVE_BLOCKED_NAMES
+
+
+def _guard_shared_archive_download(
+    io_path: str,
+    data: bytes,
+    *,
+    max_inspect_bytes: int | None = None,
+) -> None:
+    """Inspect downloaded archive bytes before serving to a shared non-owner."""
+    limit = _MAX_SHARED_ARCHIVE_INSPECT_BYTES if max_inspect_bytes is None else max_inspect_bytes
+    header = data[:_ARCHIVE_MAGIC_READ_BYTES]
+    if not _looks_like_archive(io_path, header):
+        return
+    if len(data) > limit:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "archive exceeds inspection size limit for shared download",
+        )
+    lowered = io_path.strip().lower()
+    is_zip = any(header.startswith(magic) for magic in _ZIP_MAGIC_PREFIXES) or any(
+        lowered.endswith(suffix) for suffix in _ZIP_SUFFIXES
+    )
+    if is_zip:
+        try:
+            with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+                names = zf.namelist()
+        except (zipfile.BadZipFile, OSError) as exc:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "cannot inspect archive for shared download",
+            ) from exc
+        if any(_archive_member_is_protected(name) for name in names):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "archive contains restricted workspace files",
+            )
+        return
+
+    is_tar_or_compressed = (
+        _has_tar_magic(header)
+        or any(header.startswith(magic) for magic in _TAR_STREAM_MAGIC_PREFIXES)
+        or any(lowered.endswith(suffix) for suffix in _TAR_SUFFIXES)
+    )
+    if is_tar_or_compressed:
+        try:
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
+                names = tf.getnames()
+        except (tarfile.TarError, OSError) as exc:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "cannot inspect archive for shared download",
+            ) from exc
+        if any(_archive_member_is_protected(name) for name in names):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "archive contains restricted workspace files",
+            )
+        return
+
+    raise OctopError(
+        ErrorCode.FORBIDDEN,
+        "cannot inspect archive for shared download",
+    )
+
+
+def _guard_local_file_download(
+    local: Path,
+    *,
+    io_path: str,
+    shared_non_owner: bool,
+    max_inspect_bytes: int | None = None,
+) -> None:
+    """Enforce shared archive inspection before streaming a local file via ``FileResponse``.
+
+    Checks both filename suffix and leading magic bytes so renamed archives
+    cannot bypass inspection. Archives exceeding *max_inspect_bytes* are rejected
+    with 403 for shared non-owners without buffering them into RAM.
+    """
+    if not shared_non_owner:
+        return
+    limit = _MAX_SHARED_ARCHIVE_INSPECT_BYTES if max_inspect_bytes is None else max_inspect_bytes
+    header = _read_file_header(local)
+    if _looks_like_archive(io_path, header):
+        archive_name = io_path
+    elif _looks_like_archive(local.name, header):
+        archive_name = local.name
+    else:
+        return
+    try:
+        size = local.stat().st_size
+    except OSError as exc:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot inspect archive for shared download",
+        ) from exc
+    if size > limit:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "archive exceeds inspection size limit for shared download",
+        )
+    try:
+        data = local.read_bytes()
+    except OSError as exc:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot inspect archive for shared download",
+        ) from exc
+    _guard_shared_archive_download(archive_name, data, max_inspect_bytes=limit)
 
 
 def _reject_parent_segments(path: str) -> None:
@@ -389,15 +592,30 @@ async def download_file(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_read(io_path, ws.workspace_dir)
+    shared_non_owner = _is_shared_non_owner(agent_id, user=user, server=server)
     fname = io_path.rsplit("/", 1)[-1] or "download.bin"
 
     local = await asyncio.to_thread(resolve_local_workspace_file, ws, io_path)
     if local is not None:
+        await asyncio.to_thread(
+            _guard_local_file_download,
+            local,
+            io_path=io_path,
+            shared_non_owner=shared_non_owner,
+        )
         return FileResponse(
             local,
             media_type="application/octet-stream",
             headers={"Content-Disposition": content_disposition(fname)},
         )
+
+    if shared_non_owner and _looks_like_archive(io_path, b""):
+        remote_size = await probe_workspace_file_size(ws, io_path)
+        if remote_size is not None and remote_size > _MAX_SHARED_ARCHIVE_INSPECT_BYTES:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "archive exceeds inspection size limit for shared download",
+            )
 
     try:
         file_blob = await ws.adownload_bytes(io_path)
@@ -405,6 +623,9 @@ async def download_file(
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}") from exc
     if file_blob is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}") from None
+
+    if shared_non_owner:
+        await asyncio.to_thread(_guard_shared_archive_download, io_path, file_blob)
 
     return StreamingResponse(
         iter([file_blob]),
@@ -476,7 +697,6 @@ async def write_doc(
 @router.get(
     "/agents/{agent_id}/media/preview",
     summary="Preview image or video",
-    response_class=StreamingResponse,
 )
 async def preview_media(
     agent_id: str,
@@ -485,11 +705,32 @@ async def preview_media(
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
+) -> Response:
     """Stream an image or video inline for dashboard tool-result previews."""
     path_agent = _agent_id_from_media_source(source)
     effective_agent = path_agent or agent_id
     ws = await require_running_workspace(effective_agent, user=user, as_user=as_user, server=server)
+
+    # The source bytes are user-controlled (uploads, tool outputs). Serving them
+    # inline without a sandbox CSP would let a navigated SVG (any image/* type)
+    # run scripts on this origin; "sandbox" keeps image/video previews working
+    # while disabling script execution in the document itself.
+    headers = {
+        "Content-Disposition": "inline",
+        "Content-Security-Policy": "sandbox",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+    local_preview = await asyncio.to_thread(
+        resolve_preview_local_file,
+        source=source,
+        workspace=ws,
+        mime_hint=mime_type or "",
+    )
+    if local_preview is not None:
+        local_path, mime = local_preview
+        return FileResponse(local_path, media_type=mime, headers=headers)
+
     payload = await resolve_preview_payload(
         source=source,
         workspace=ws,
@@ -499,18 +740,10 @@ async def preview_media(
         raise OctopError(ErrorCode.NOT_FOUND, "preview not available for this source")
     data, mime = payload
 
-    # The source bytes are user-controlled (uploads, tool outputs). Serving them
-    # inline without a sandbox CSP would let a navigated SVG (any image/* type)
-    # run scripts on this origin; "sandbox" keeps image/video previews working
-    # while disabling script execution in the document itself.
     return StreamingResponse(
         iter([data]),
         media_type=mime,
-        headers={
-            "Content-Disposition": "inline",
-            "Content-Security-Policy": "sandbox",
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )
 
 
@@ -651,16 +884,24 @@ async def import_workspace_archive(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
-    raw = await read_upload_capped(file, max_bytes=_MAX_WORKSPACE_ARCHIVE_BYTES)
-    if not raw:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
-
-    local_ws = resolve_agent_workspace_dir(server, agent_id)
-    result = await import_workspace_zip(
-        ws,
-        raw,
-        mode=mode,
-        local_workspace_dir=local_ws,
-        locale=resolve_request_locale(request),
+    tmp_path = await spool_upload_capped(
+        file,
+        max_bytes=_MAX_WORKSPACE_ARCHIVE_BYTES,
+        prefix="octop-ws-upload-",
+        suffix=".zip",
     )
+    try:
+        if tmp_path.stat().st_size == 0:
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
+
+        local_ws = resolve_agent_workspace_dir(server, agent_id)
+        result = await import_workspace_zip_from_file(
+            ws,
+            tmp_path,
+            mode=mode,
+            local_workspace_dir=local_ws,
+            locale=resolve_request_locale(request),
+        )
+    finally:
+        tmp_path.unlink(missing_ok=True)
     return {"ok": True, **result}
