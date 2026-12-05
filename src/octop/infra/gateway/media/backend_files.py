@@ -291,6 +291,16 @@ def _is_control_plane_protected(
     return False
 
 
+def _expand_host_path(raw: str) -> str | None:
+    """Expand leading ``~`` for host-path validation; reject unexpanded ``~user``."""
+    if not raw.startswith("~"):
+        return raw
+    expanded = os.path.expanduser(raw)
+    if expanded.startswith("~"):
+        return None
+    return expanded
+
+
 def _resolve_allowed_abs_path(
     abs_path: str,
     *,
@@ -300,8 +310,11 @@ def _resolve_allowed_abs_path(
 ) -> str | None:
     if not abs_path or "\0" in abs_path:
         return None
+    expanded = _expand_host_path(abs_path.strip())
+    if expanded is None:
+        return None
     try:
-        resolved = os.path.realpath(abs_path)
+        resolved = os.path.realpath(expanded)
         ws_real = os.path.realpath(os.fspath(workspace))
         shots_real = os.path.realpath(os.fspath(legacy_harness_screenshots_dir()))
     except (OSError, ValueError):
@@ -356,6 +369,7 @@ _DENIED_HOST_DOWNLOAD_PREFIXES = (
     "/proc/",
     "/sys/",
     "/dev/",
+    "/root/",
     "/private/etc/",
 )
 _DENIED_WIN_DOWNLOAD_PREFIXES = (
@@ -372,11 +386,12 @@ def is_allowed_host_download_abs_path(
     control_plane_roots_extra: Sequence[Path] = (),
     agent_id: str | None = None,
 ) -> bool:
-    """Allow host-absolute download under this workspace, OS temp, or a
-    non-system path outside the control-plane home (Desktop tool outputs).
+    """Allow host-absolute download only under this workspace, OS temp, or
+    legacy browser screenshots.
 
-    Deny the filesystem root, OS system roots, and the rest of the Octop home
-    (database, secrets, other agents).
+    Deny everything else outside those allowlisted roots — including ``~``
+    home expansions, ``/root/``, other users' home directories, ``/var/``,
+    OS system roots, and the Octop control plane.
     """
     raw = path.strip()
     if not raw or "\0" in raw:
@@ -385,6 +400,10 @@ def is_allowed_host_download_abs_path(
         raw = file_url_to_abs_path(raw)
         if not raw or "\0" in raw:
             return False
+    expanded = _expand_host_path(raw)
+    if expanded is None:
+        return False
+    raw = expanded
 
     raw_norm = raw.replace("\\", "/")
     # POSIX-style absolute paths (leading /, not a drive letter) — deny system
@@ -399,6 +418,7 @@ def is_allowed_host_download_abs_path(
     try:
         resolved_s = os.path.realpath(raw)
         ws = Path(os.path.realpath(os.fspath(workspace)))
+        shots = Path(os.path.realpath(os.fspath(legacy_harness_screenshots_dir())))
     except (OSError, ValueError):
         return False
     resolved = Path(resolved_s)
@@ -419,7 +439,7 @@ def is_allowed_host_download_abs_path(
         return True
     if is_allowed_host_temp_path(resolved):
         return True
-    return True
+    return _is_under(resolved, shots)
 
 
 def is_allowed_workspace_path(
@@ -469,18 +489,21 @@ def is_allowed_workspace_path(
 
 
 def is_host_absolute_path(path: str) -> bool:
-    """True for host filesystem absolute paths (``/…``, ``file://``, drive letter).
+    """True for host filesystem paths (``/…``, ``~…``, ``file://``, drive letter, UNC).
 
     With ``from_workspace=false``, API leading ``/`` means host-absolute. Workspace
     keys must be passed without a leading slash (``outbound/…``) or with
-    ``from_workspace=true``.
+    ``from_workspace=true``. Leading ``~`` is always treated as a host path
+    because ``BackendWorkspace`` expands ``~`` via ``Path.expanduser()``.
     """
     raw = path.strip().replace("\\", "/")
     if raw.startswith("file://"):
         return True
+    if raw.startswith("~"):
+        return True
     if len(raw) >= 2 and raw[1] == ":":
         return True
-    if raw.startswith("\\\\"):
+    if raw.startswith("//"):
         return True
     return raw.startswith("/")
 

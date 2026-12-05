@@ -2347,7 +2347,9 @@ async def test_create_keeps_user_workspace_dir(
         providers=manager.providers.build_harness_configs(),
         log_dir=str(manager.paths.logs_dir),
     )
-    custom = tmp_path / "custom-user-ws"
+    scoped_root = tmp_path / "scoped-root"
+    scoped_root.mkdir()
+    custom = scoped_root / "custom-user-ws"
     try:
         row = await manager.create(
             AgentCreateSpec(
@@ -2356,7 +2358,7 @@ async def test_create_keeps_user_workspace_dir(
                     **_MEMORY_OFF,
                     "backend": {
                         "type": "local_shell",
-                        "root_dir": str(tmp_path),
+                        "root_dir": str(scoped_root),
                         "virtual_mode": True,
                     },
                     "workspace_dir": str(custom),
@@ -2386,9 +2388,10 @@ async def test_create_persists_rootfs_workspace_under_scoped_root(
         providers=manager.providers.build_harness_configs(),
         log_dir=str(manager.paths.logs_dir),
     )
+    scoped_root = tmp_path / "scoped-root"
+    scoped_root.mkdir()
     try:
-        # manager fixture uses ``{tmp_path}/.octop`` as OCTOP_HOME, so scoping
-        # root_dir to tmp_path places the default workspace inside the rootfs.
+        # Use a dedicated rootfs directory outside OCTOP_HOME ({tmp_path}/.octop).
         row = await manager.create(
             AgentCreateSpec(
                 name="scoped-ws",
@@ -2396,7 +2399,7 @@ async def test_create_persists_rootfs_workspace_under_scoped_root(
                     **_MEMORY_OFF,
                     "backend": {
                         "type": "local_shell",
-                        "root_dir": str(tmp_path),
+                        "root_dir": str(scoped_root),
                         "virtual_mode": True,
                     },
                 },
@@ -2405,7 +2408,7 @@ async def test_create_persists_rootfs_workspace_under_scoped_root(
         cfg = manager.get_config(row.agent_id)
         assert cfg["workspace_dir"] == f"/.octop/workspaces/{row.agent_id}"
         host = manager.resolve_workspace_dir(row.agent_id)
-        assert host == (tmp_path / ".octop" / "workspaces" / row.agent_id).resolve()
+        assert host == (scoped_root / ".octop" / "workspaces" / row.agent_id).resolve()
         assert host.is_dir()
         assert (host / "AGENTS.md").is_file()
         harness_cfg = manager._build_harness_config(row)

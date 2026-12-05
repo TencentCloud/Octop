@@ -75,19 +75,42 @@ async def test_non_admin_cannot_register_control_plane_workspace_dir(
             f"expected 403 for {target}, got {resp.status_code}: {resp.text}"
         )
 
-    # Backend root_dir pointing at OCTOP_HOME is also blocked.
+    # Backend root_dir pointing at OCTOP_HOME or its ancestor is also blocked.
+    for bad_root in (home, home.parent):
+        resp = await c.post(
+            "/api/agents",
+            headers=user_auth,
+            json={
+                "name": f"evil-backend-{bad_root.name}",
+                "config": {
+                    "backend": {
+                        "type": "local_shell",
+                        "root_dir": str(bad_root),
+                        "virtual_mode": True,
+                    }
+                },
+            },
+        )
+        assert resp.status_code == 403, resp.text
+
+    # Named storage backend resolving to OCTOP_HOME is also blocked when referenced by an agent.
+    srv.services.storage_backend_repo.create(
+        name="evil-named-cp",
+        kind="filesystem",
+        endpoint="",
+        access_key="",
+        secret_key="",
+        bucket=str(home),
+        region="",
+        config_json=json.dumps({"root_dir": str(home)}),
+        note="seeded for test",
+    )
     resp = await c.post(
         "/api/agents",
-        headers=user_auth,
+        headers=admin_auth,
         json={
-            "name": "evil-backend",
-            "config": {
-                "backend": {
-                    "type": "local_shell",
-                    "root_dir": str(home),
-                    "virtual_mode": True,
-                }
-            },
+            "name": "evil-named-agent",
+            "config": {"backend": {"type": "named", "name": "evil-named-cp"}},
         },
     )
     assert resp.status_code == 403, resp.text
@@ -103,6 +126,56 @@ async def test_non_admin_cannot_register_control_plane_workspace_dir(
         },
     )
     assert resp.status_code == 403, resp.text
+
+
+async def test_tilde_paths_blocked_across_workspace_routes(
+    env_with_agent: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: leading ``~`` must never bypass host-path guards via expanduser()."""
+    c, srv, auth, aid = env_with_agent
+    assert srv.app_runtime is not None
+    home = srv.app_runtime.agent_registry.paths.root
+    # Make HOME/USERPROFILE point to home.parent so ``~/<home.name>/octop.db`` targets the live DB.
+    monkeypatch.setenv("HOME", str(home.parent))
+    monkeypatch.setenv("USERPROFILE", str(home.parent))
+    tilde_db = f"~/{home.name}/octop.db"
+    tilde_docx = f"~/{home.name}/secret.docx"
+
+    for method, url, kwargs in (
+        ("GET", f"/api/agents/{aid}/workspace/download", {"params": {"path": tilde_db}}),
+        (
+            "GET",
+            f"/api/agents/{aid}/workspace/download",
+            {"params": {"path": f"/{tilde_db}", "from_workspace": "true"}},
+        ),
+        ("GET", f"/api/agents/{aid}/workspace/file", {"params": {"path": tilde_db}}),
+        ("GET", f"/api/agents/{aid}/workspace/doc", {"params": {"path": tilde_docx}}),
+        (
+            "PUT",
+            f"/api/agents/{aid}/workspace/file",
+            {"params": {"path": tilde_db, "from_workspace": "true"}, "json": {"content": "pwn"}},
+        ),
+        (
+            "POST",
+            f"/api/agents/{aid}/workspace/upload",
+            {
+                "params": {"path": tilde_db, "from_workspace": "true"},
+                "files": {"file": ("pwn.txt", b"pwn", "text/plain")},
+            },
+        ),
+    ):
+        resp = await c.request(method, url, headers=auth, **kwargs)
+        assert resp.status_code == 403, (
+            f"expected 403 for {method} {url} ({tilde_db}), got {resp.status_code}: {resp.text}"
+        )
+
+    r_preview = await c.get(
+        f"/api/agents/{aid}/media/preview",
+        params={"source": tilde_db},
+        headers=auth,
+    )
+    assert r_preview.status_code in (403, 404), r_preview.text
 
 
 async def test_defense_in_depth_blocks_download_from_legacy_control_plane_workspace(

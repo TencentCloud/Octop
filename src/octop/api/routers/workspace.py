@@ -165,7 +165,12 @@ def _workspace_io_path(path: str, *, from_workspace: bool = False) -> str:
         return resolved
     if from_workspace:
         return workspace_api_path(raw)
-    if raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":") or raw.startswith("\\\\"):
+    if (
+        raw.startswith("/")
+        or raw.startswith("~")
+        or (len(raw) >= 2 and raw[1] == ":")
+        or raw.startswith("\\\\")
+    ):
         return raw
     return workspace_api_path(raw)
 

@@ -331,13 +331,71 @@ def assert_safe_workspace_dir(
             )
 
 
+def _expand_named_backend_for_guard(
+    backend: Any,
+    storage_backend_repo: Any | None,
+    *,
+    seen: set[str] | None = None,
+) -> Any:
+    """Best-effort expansion of ``named`` storage backend refs for control-plane checks."""
+    if backend is None or storage_backend_repo is None:
+        return backend
+    visited = set() if seen is None else seen
+    name: str | None = None
+    if isinstance(backend, str) and backend.startswith("named:"):
+        name = backend.split(":", 1)[1].strip() or None
+    elif isinstance(backend, dict):
+        kind = str(backend.get("type") or "").strip().lower()
+        if kind == "named":
+            raw_name = backend.get("name")
+            name = str(raw_name).strip() if raw_name else None
+        elif kind == "composite":
+            routes = backend.get("routes")
+            return {
+                "type": "composite",
+                "default": _expand_named_backend_for_guard(
+                    backend.get("default"), storage_backend_repo, seen=visited
+                ),
+                "routes": (
+                    {
+                        str(prefix): _expand_named_backend_for_guard(
+                            sub, storage_backend_repo, seen=visited
+                        )
+                        for prefix, sub in routes.items()
+                    }
+                    if isinstance(routes, dict)
+                    else {}
+                ),
+            }
+        else:
+            return backend
+    else:
+        return backend
+
+    if not name or name in visited:
+        return backend
+    get_by_name = getattr(storage_backend_repo, "get_by_name", None)
+    if not callable(get_by_name):
+        return backend
+    row = get_by_name(name)
+    if row is None:
+        return backend
+    from octop.infra.backend.adapter import row_to_backend_spec  # noqa: PLC0415
+
+    inner = row_to_backend_spec(row)
+    if inner is None:
+        return backend
+    return _expand_named_backend_for_guard(inner, storage_backend_repo, seen=visited | {name})
+
+
 def assert_backend_not_control_plane(
     backend: Any,
     *,
     paths: PathLayout | None = None,
     agent_id: str | None = None,
+    storage_backend_repo: Any | None = None,
 ) -> None:
-    """Reject local backend ``root_dir`` values that point inside ``OCTOP_HOME``."""
+    """Reject local backend ``root_dir`` values that contain or target ``OCTOP_HOME``."""
     if backend is None:
         return
     from octop.infra.utils.host_dirs import (  # noqa: PLC0415
@@ -345,8 +403,9 @@ def assert_backend_not_control_plane(
         iter_local_backend_root_dirs,
     )
 
+    expanded_backend = _expand_named_backend_for_guard(backend, storage_backend_repo)
     roots = control_plane_roots(paths)
-    for raw_root in iter_local_backend_root_dirs(backend):
+    for raw_root in iter_local_backend_root_dirs(expanded_backend):
         if is_host_filesystem_root(raw_root):
             continue
         try:
@@ -356,6 +415,12 @@ def assert_backend_not_control_plane(
         resolved_s = os.path.normcase(os.fspath(resolved))
         for octop_root in roots:
             root_s = os.path.normcase(os.fspath(octop_root))
+            # Reject OCTOP_HOME itself and any ancestor (e.g. $HOME containing .octop).
+            if _norm_path_within(root_s, resolved_s):
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "backend root_dir cannot contain or target the Octop control-plane directory",
+                )
             if _norm_path_within(resolved_s, root_s) and not is_agent_owned_control_plane_subdir(
                 resolved,
                 octop_root=octop_root,

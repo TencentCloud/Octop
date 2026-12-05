@@ -1064,6 +1064,7 @@ class AgentManager:
                 config.get("backend"),
                 paths=self._paths,
                 agent_id=agent_id,
+                storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
             )
             raw_explicit_ws = config.get("workspace_dir")
             if isinstance(raw_explicit_ws, str) and raw_explicit_ws.strip():
@@ -1334,10 +1335,17 @@ class AgentManager:
                 previous = parse_config_json(owner_row.config_json).get(COMPACTION_CONFIG_KEY)
                 if isinstance(previous, dict):
                     parsed_profile_cfg[COMPACTION_CONFIG_KEY] = previous
+            from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+                assert_backend_not_control_plane,
+            )
+
+            assert_backend_not_control_plane(
+                parsed_profile_cfg.get("backend"),
+                paths=self._paths,
+                agent_id=agent_id,
+                storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
+            )
             if owner_row is not None and owner_row.user_id is not None:
-                from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
-                    assert_backend_not_control_plane,
-                )
                 from octop.infra.users.resource_policy import (
                     POLICY_WORKSPACE_ROOT_DIR,
                     apply_workspace_root_to_config,
@@ -1345,12 +1353,6 @@ class AgentManager:
                     persisted_workspace_within_root,
                     raise_if_backend_outside_user_root,
                     raise_if_backend_types_disallowed,
-                )
-
-                assert_backend_not_control_plane(
-                    parsed_profile_cfg.get("backend"),
-                    paths=self._paths,
-                    agent_id=agent_id,
                 )
 
                 allowed_root = effective_workspace_root_dir(
