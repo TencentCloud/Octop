@@ -73,18 +73,14 @@ export function ChannelCard({
     if (testResult) {
       if (testResult.ok) {
         return (
-          <OctopCardState
-            style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-          >
+          <OctopCardState tone="success">
             {t("channels.connected")}
           </OctopCardState>
         );
       }
       return (
         <Tooltip title={testResult.error ?? t("common.unknownError")}>
-          <OctopCardState
-            style={{ color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }}
-          >
+          <OctopCardState tone="danger">
             <Plug size={12} style={{ marginRight: 4 }} />
             {t("channels.disconnected")}
           </OctopCardState>
@@ -94,9 +90,7 @@ export function ChannelCard({
     if (enabled && runtime && !runtime.connected) {
       return (
         <Tooltip title={runtime.error ?? t("channels.unknownReason")}>
-          <OctopCardState
-            style={{ color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }}
-          >
+          <OctopCardState tone="danger">
             <Plug size={12} style={{ marginRight: 4 }} />
             {t("channels.disconnected")}
           </OctopCardState>
@@ -105,18 +99,14 @@ export function ChannelCard({
     }
     if (enabled && runtime?.connected) {
       return (
-        <OctopCardState
-          style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-        >
+        <OctopCardState tone="success">
           {t("channels.connected")}
         </OctopCardState>
       );
     }
     if (enabled) {
       return (
-        <OctopCardState
-          style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-        >
+        <OctopCardState tone="success">
           {t("channels.channelEnabled")}
         </OctopCardState>
       );

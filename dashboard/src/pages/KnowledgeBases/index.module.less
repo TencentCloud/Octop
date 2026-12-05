@@ -1611,6 +1611,7 @@
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   /* styles/layout.css adds !important rules for "[class*=-modal-content]" —
      match that specificity so our flex sizing is not overridden. */
   margin: 0 !important;
@@ -1628,6 +1629,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   margin: 0 !important;
   border-radius: 0;
   /* Fill the screen behind the dialog in native fullscreen. */

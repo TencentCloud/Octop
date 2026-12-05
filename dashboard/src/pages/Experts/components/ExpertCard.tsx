@@ -6,6 +6,7 @@ import cx from "classnames";
 import { pickLocale } from "../../../utils/localizedText";
 import { ExpertIcon, resolveExpertAvatarUrl } from "./iconForName";
 import type { QuickPrompt } from "./welcomeManifest";
+import { interactiveDivProps } from "@/utils/a11y";
 import styles from "../index.module.less";
 
 export interface ExpertSummary {
@@ -49,7 +50,7 @@ export const ExpertCard = memo(function ExpertCard({
   return (
     <div
       className={styles.expertTemplateCard}
-      onClick={() => onCreate(expert)}
+      {...interactiveDivProps(() => onCreate(expert))}
       style={
         {
           "--expert-accent": accent,

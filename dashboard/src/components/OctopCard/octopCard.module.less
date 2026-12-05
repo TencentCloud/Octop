@@ -30,6 +30,11 @@
     transition-duration: 0.05s;
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand, #4b74fa);
+    outline-offset: 2px;
+  }
+
   @media (max-width: 767px) {
     &:hover {
       transform: none;
@@ -146,6 +151,48 @@
   flex-shrink: 0;
   color: var(--fn-text-secondary);
   background: var(--fn-bg-tertiary);
+}
+
+.stateSuccess {
+  color: var(--fn-color-success, #52c41a);
+  background: rgba(82, 196, 26, 0.12);
+}
+
+.stateDanger {
+  color: var(--fn-color-error, #ff4d4f);
+  background: rgba(255, 77, 79, 0.12);
+}
+
+.stateInfo {
+  color: var(--fn-color-info, #1677ff);
+  background: rgba(22, 119, 255, 0.12);
+}
+
+.stateWarning {
+  color: var(--fn-color-warning, #faad14);
+  background: rgba(250, 173, 20, 0.14);
+}
+
+:global([data-theme="dark"]) {
+  .stateSuccess {
+    color: #73d13d;
+    background: rgba(115, 209, 61, 0.16);
+  }
+
+  .stateDanger {
+    color: #ff7875;
+    background: rgba(255, 120, 117, 0.16);
+  }
+
+  .stateInfo {
+    color: #69b1ff;
+    background: rgba(105, 177, 255, 0.16);
+  }
+
+  .stateWarning {
+    color: #ffc53d;
+    background: rgba(255, 197, 61, 0.16);
+  }
 }
 
 .idRow {
