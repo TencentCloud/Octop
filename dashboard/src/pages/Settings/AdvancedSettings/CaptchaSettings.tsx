@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Input, Modal, Select } from "antd";
+import { Alert, Button, Input, Select } from "antd";
 import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
+import { showConfirmModal } from "@/utils/confirmModal";
 import {
   octopSettingsApi,
   type CaptchaSettings,
@@ -93,7 +94,7 @@ export default function CaptchaSettingsPanel() {
       void persist();
       return;
     }
-    Modal.confirm({
+    showConfirmModal({
       title: t("advancedSettings.captcha.confirmStrongTitle"),
       content: t("advancedSettings.captcha.confirmStrong"),
       onOk: () => persist(),
