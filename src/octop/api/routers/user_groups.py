@@ -309,11 +309,13 @@ async def upload_group_avatar(
     server: Any = Depends(get_server),
     _: User = Depends(require_permission("user_groups")),
 ) -> dict[str, str | None]:
+    from octop.api.common.upload_limit import read_avatar_upload
+
     _require_group(server, user_group_id)
     write_profile_avatar(
         server.services.avatars("group"),
         user_group_id,
-        await file.read(),
+        await read_avatar_upload(file),
     )
     return {"avatar_url": _avatar_url(server, user_group_id)}
 

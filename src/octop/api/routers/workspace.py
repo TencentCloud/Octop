@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from octop_harness.backends.utils import BackendOperationNotSupportedError
 from pydantic import BaseModel
 
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import (
     coerce_read_content,
     file_info_to_dict,
@@ -23,9 +25,16 @@ from octop.api.common.workspace import (
     workspace_api_path,
 )
 from octop.api.deps import current_user, get_server
+from octop.infra.backend.file_size import (
+    assert_workspace_preview_size,
+    resolve_local_workspace_file,
+)
 from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.backend.tree_listing import dedupe_tree_rows
-from octop.infra.backup.workspace_archive import export_workspace_zip, import_workspace_zip
+from octop.infra.backup.workspace_archive import (
+    export_workspace_zip_to_file,
+    import_workspace_zip,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
@@ -195,6 +204,7 @@ async def read_file(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_read(io_path, ws.workspace_dir)
+    await assert_workspace_preview_size(ws, io_path)
     content = await ws.aread_text(io_path)
     if content is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
@@ -351,7 +361,8 @@ async def upload_file(
     )
     target = path or f"/{file.filename or 'upload.bin'}"
     io_path = _assert_workspace_mutable(target)
-    data = await file.read()
+    max_bytes = int(server.services.config.max_upload_bytes)
+    data = await read_upload_capped(file, max_bytes=max_bytes)
     try:
         await ws.aupload_bytes(io_path, data)
     except Exception as exc:
@@ -367,7 +378,7 @@ async def download_file(
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
+) -> Response:
     """Stream ``path`` back as application/octet-stream.
 
     See ``from_workspace``: workspace UI uses true; chat/tool downloads use false.
@@ -378,6 +389,15 @@ async def download_file(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_read(io_path, ws.workspace_dir)
+    fname = io_path.rsplit("/", 1)[-1] or "download.bin"
+
+    local = await asyncio.to_thread(resolve_local_workspace_file, ws, io_path)
+    if local is not None:
+        return FileResponse(
+            local,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": content_disposition(fname)},
+        )
 
     try:
         file_blob = await ws.adownload_bytes(io_path)
@@ -386,7 +406,6 @@ async def download_file(
     if file_blob is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}") from None
 
-    fname = io_path.rsplit("/", 1)[-1] or "download.bin"
     return StreamingResponse(
         iter([file_blob]),
         media_type="application/octet-stream",
@@ -408,6 +427,7 @@ async def read_doc(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_read(io_path, ws.workspace_dir)
+    await assert_workspace_preview_size(ws, io_path)
     try:
         blob = await ws.adownload_bytes(io_path)
     except PermissionError as exc:
@@ -580,26 +600,36 @@ async def grep_files(
 _MAX_WORKSPACE_ARCHIVE_BYTES = 200 * 1024 * 1024
 
 
+def _unlink_quiet(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.debug("failed to remove temporary archive %s", path)
+
+
 @router.get(
     "/agents/{agent_id}/workspace/archive",
     summary="Download workspace as zip",
-    response_class=StreamingResponse,
+    response_class=FileResponse,
 )
 async def export_workspace_archive(
     agent_id: str,
+    background_tasks: BackgroundTasks,
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
-    """Pack workspace files into a zip archive."""
+) -> FileResponse:
+    """Pack workspace files into a zip archive streamed from disk."""
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
-    data = await export_workspace_zip(ws)
+    tmp_path = await export_workspace_zip_to_file(ws)
+    background_tasks.add_task(_unlink_quiet, tmp_path)
     filename = f"workspace-{agent_id}.zip"
-    return StreamingResponse(
-        iter([data]),
+    return FileResponse(
+        tmp_path,
         media_type="application/zip",
+        filename=filename,
         headers={"Content-Disposition": content_disposition(filename)},
     )
 
@@ -618,15 +648,13 @@ async def import_workspace_archive(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Import a zip archive into the workspace (merge or replace)."""
-    raw = await file.read()
-    if len(raw) > _MAX_WORKSPACE_ARCHIVE_BYTES:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "workspace archive too large (max 200MB)")
-    if not raw:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
-
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    raw = await read_upload_capped(file, max_bytes=_MAX_WORKSPACE_ARCHIVE_BYTES)
+    if not raw:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
+
     local_ws = resolve_agent_workspace_dir(server, agent_id)
     result = await import_workspace_zip(
         ws,
