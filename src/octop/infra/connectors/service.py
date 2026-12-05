@@ -490,21 +490,46 @@ class ConnectorService:
         transport = str(spec.get("transport") or "").strip()
         if env is not None:
             if transport != "stdio":
-                raise ValueError(
-                    f"server {server_name!r}: env patch is only supported for stdio servers"
+                from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                details = {"server": server_name, "field": "env", "transport": "stdio"}
+                raise OctopError(
+                    ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH,
+                    error_message(
+                        ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH.value, "en", **details
+                    ),
+                    details=details,
                 )
             current_env = dict(spec.get("env") or {}) if isinstance(spec.get("env"), dict) else {}
             for raw_key, raw_val in env.items():
                 key = str(raw_key).strip()
                 if not key:
-                    raise ValueError(f"server {server_name!r}: env key cannot be empty")
+                    from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                    details = {"server": server_name, "field": "env"}
+                    raise OctopError(
+                        ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY,
+                        error_message(
+                            ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY.value, "en", **details
+                        ),
+                        details=details,
+                    )
                 if raw_val is None:
                     current_env.pop(key, None)
                 elif is_masked_secret_placeholder(raw_val):
                     if key not in current_env or not current_env[key]:
-                        raise ValueError(
-                            f"server {server_name!r}: env.{key} looks like a masked placeholder; "
-                            "provide the real value"
+                        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                        from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                        details = {"server": server_name, "field": f"env.{key}"}
+                        raise OctopError(
+                            ErrorCode.CONNECTOR_MCP_MASKED_SECRET,
+                            error_message(
+                                ErrorCode.CONNECTOR_MCP_MASKED_SECRET.value, "en", **details
+                            ),
+                            details=details,
                         )
                 else:
                     current_env[key] = str(raw_val)
@@ -514,9 +539,20 @@ class ConnectorService:
                 spec.pop("env", None)
         if headers is not None:
             if transport not in ("streamable_http", "http"):
-                raise ValueError(
-                    f"server {server_name!r}: headers patch is only supported for "
-                    "streamable_http servers"
+                from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                details = {
+                    "server": server_name,
+                    "field": "headers",
+                    "transport": "streamable_http",
+                }
+                raise OctopError(
+                    ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH,
+                    error_message(
+                        ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH.value, "en", **details
+                    ),
+                    details=details,
                 )
             current_headers = (
                 dict(spec.get("headers") or {}) if isinstance(spec.get("headers"), dict) else {}
@@ -524,14 +560,31 @@ class ConnectorService:
             for raw_key, raw_val in headers.items():
                 key = str(raw_key).strip()
                 if not key:
-                    raise ValueError(f"server {server_name!r}: header key cannot be empty")
+                    from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                    details = {"server": server_name, "field": "headers"}
+                    raise OctopError(
+                        ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY,
+                        error_message(
+                            ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY.value, "en", **details
+                        ),
+                        details=details,
+                    )
                 if raw_val is None:
                     current_headers.pop(key, None)
                 elif is_masked_secret_placeholder(raw_val):
                     if key not in current_headers or not current_headers[key]:
-                        raise ValueError(
-                            f"server {server_name!r}: headers.{key} looks like a masked "
-                            "placeholder; provide the real value"
+                        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                        from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                        details = {"server": server_name, "field": f"headers.{key}"}
+                        raise OctopError(
+                            ErrorCode.CONNECTOR_MCP_MASKED_SECRET,
+                            error_message(
+                                ErrorCode.CONNECTOR_MCP_MASKED_SECRET.value, "en", **details
+                            ),
+                            details=details,
                         )
                 else:
                     current_headers[key] = str(raw_val)
