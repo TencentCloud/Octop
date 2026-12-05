@@ -22,6 +22,7 @@ from octop.infra.gateway.process.message_keys import COMPOSER_CTX_KEY, build_com
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import TurnHistoryTracker, message_inputs
+from octop.infra.users.preferences import get_preferred_model_from_json
 from octop.infra.utils.llm_text import strip_thinking
 from octop.infra.utils.locale import resolve_user_locale
 from octop.infra.utils.turn_failure import log_failed_tool_results
@@ -346,11 +347,12 @@ class CronDeliveryService:
 
         row = self._agent_manager.get_row(command.agent_id)
         default_model = (row.default_model if row is not None else None) or None
+        resolved_model = self._resolve_agent_model(command, session, row)
         composer = build_composer_context(
             mcp_servers=shown_servers or None,
             skills=None,
             target_agent_ids=None,
-            model_ref=command.model,
+            model_ref=resolved_model,
             default_model=default_model,
         )
         message_kwargs = {COMPOSER_CTX_KEY: composer} if composer else None
@@ -361,13 +363,108 @@ class CronDeliveryService:
             session_key=command.session_key,
             source=session.channel_type,
             text=command.prompt,
-            model=command.model,
+            model=resolved_model,
             message_kwargs=message_kwargs,
         )
         if servers:
             request["mcp_servers"] = servers
         self._attach_turn_knowledge_config(request, command, session)
         return request
+
+    def _resolve_agent_model(
+        self,
+        command: CronDeliveryCommand,
+        session: SessionRow,
+        row: Any,
+    ) -> str | None:
+        """Validate ``command.model`` against catalog & user-group policy; fall back if stale."""
+        providers = getattr(self._agent_manager, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if providers is None or not callable(is_usable):
+            return command.model
+
+        check_allowed = getattr(self._agent_manager, "model_ref_allowed_for_user", None)
+        auto_avail = getattr(self._agent_manager, "is_auto_route_model_available", None)
+
+        def _usable(ref: str) -> bool | None:
+            res = is_usable(ref)
+            return res if isinstance(res, bool) else None
+
+        def _allowed(ref: str) -> bool:
+            if not callable(check_allowed):
+                return True
+            res = check_allowed(session.user_id, ref)
+            return res if isinstance(res, bool) else True
+
+        def _usable_for_auto(ref: str) -> bool:
+            if callable(auto_avail):
+                res = auto_avail(ref)
+                if isinstance(res, bool):
+                    return res
+            res = _usable(ref)
+            return bool(res) if res is not None else True
+
+        requested = (command.model or "").strip() or None
+        if requested:
+            usable_res = _usable(requested)
+            if usable_res is None:
+                return command.model
+            if usable_res and _allowed(requested):
+                return requested
+            logger.warning(
+                "CronJob %s model %r is unavailable or not allowed for user %s; falling back",
+                command.cron_id,
+                requested,
+                session.user_id,
+            )
+
+        if row is not None:
+            resolve_default = getattr(providers, "resolve_explicit_default_model", None)
+            if callable(resolve_default):
+                get_cfg = getattr(self._agent_manager, "get_config", None)
+                cfg = get_cfg(command.agent_id) if callable(get_cfg) else None
+                expert_default = resolve_default(row, cfg)
+                if (
+                    isinstance(expert_default, str)
+                    and expert_default
+                    and _usable(expert_default) is True
+                    and _allowed(expert_default)
+                ):
+                    return expert_default
+
+        user_row = self._repos.user_repo.get(session.user_id)
+        preferred = get_preferred_model_from_json(
+            user_row.preferences_json if user_row is not None else None
+        )
+        if (
+            isinstance(preferred, str)
+            and preferred
+            and _usable_for_auto(preferred)
+            and _allowed(preferred)
+        ):
+            return preferred
+
+        resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
+        if callable(resolve_fallback):
+            fallback = resolve_fallback()
+            if isinstance(fallback, str) and fallback and _allowed(fallback):
+                return fallback
+
+        list_models = getattr(providers, "list_resolved_models", None)
+        if callable(list_models):
+            resolved_items = list_models()
+            if isinstance(resolved_items, list):
+                for item in resolved_items:
+                    if not isinstance(item, dict):
+                        continue
+                    pname = str(item.get("provider_name") or "").strip()
+                    mname = str(item.get("model") or "").strip()
+                    if not pname or not mname:
+                        continue
+                    candidate = f"{pname}/{mname}"
+                    if _usable_for_auto(candidate) and _allowed(candidate):
+                        return candidate
+        return None
 
     def _attach_turn_knowledge_config(
         self,
@@ -425,16 +522,41 @@ class CronDeliveryService:
             acting_user_id=session.user_id,
         )
 
+    def _is_turn_active(self, thread_id: object) -> bool:
+        if not isinstance(thread_id, str) or not thread_id:
+            return False
+        hub = getattr(self._gateway, "ws_hub", None)
+        check_turn = getattr(hub, "is_turn_active", None)
+        return callable(check_turn) and check_turn(thread_id) is True
+
     async def _bind_latest_thread(self, session_key: str) -> None:
         """Point this channel at its latest conversation before the run.
 
         The stored ``session_key`` names the channel. Several threads can share
         it; delivery follows the one the user last spoke in, not whichever
-        thread happens to be open.
+        thread happens to be open. When that thread currently has an active
+        in-flight turn, isolate the cron run onto a fresh thread instead of
+        colliding with the live conversation.
         """
         registry = self._gateway.thread_registry
         latest = registry.latest_active_thread(session_key=session_key)
         if not isinstance(latest, ThreadRow):
+            bound = registry.get_bound_thread_id(session_key)
+            if self._is_turn_active(bound):
+                logger.info(
+                    "Cron delivery isolating from active bound thread=%s session_key=%s",
+                    bound,
+                    session_key,
+                )
+                await registry.reset_by_session_key(session_key)
+            return
+        if self._is_turn_active(latest.thread_id):
+            logger.info(
+                "Cron delivery isolating from active latest thread=%s session_key=%s",
+                latest.thread_id,
+                session_key,
+            )
+            await registry.reset_by_session_key(session_key)
             return
         if registry.get_bound_thread_id(session_key) == latest.thread_id:
             return
