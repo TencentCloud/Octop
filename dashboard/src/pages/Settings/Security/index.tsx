@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Modal, Select, Switch, Typography } from "antd";
+import { Button, Form, Input, Select, Switch, Typography } from "antd";
 import { message } from "@/utils/antdMessage";
+import { showConfirmModal } from "@/utils/confirmModal";
 import {
   EyeOff,
   FileSearch,
@@ -34,7 +35,6 @@ import {
 } from "../../../utils/permissions";
 
 const { Text } = Typography;
-const { confirm } = Modal;
 const { TextArea } = Input;
 
 type SecurityTabKey =
@@ -245,7 +245,7 @@ export default function SecuritySettingsPage() {
                 <Switch
                   onChange={(checked) => {
                     if (checked) {
-                      confirm({
+                      showConfirmModal({
                         title: t("security.hitlEnable"),
                         content: t("security.hitlEnableWarning"),
                         okText: t("common.confirm"),

@@ -1,4 +1,4 @@
-import { ConfigProvider, theme as antdTheme } from "antd";
+import { ConfigProvider, Empty, theme as antdTheme } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import enUS from "antd/locale/en_US";
 import dayjs from "dayjs";
@@ -39,6 +39,8 @@ import "./styles/theme-vars.css";
 import "./styles/layout.css";
 import "./styles/form-override.css";
 import "./styles/spin-override.css";
+
+const EMPTY_CONFIG = { image: Empty.PRESENTED_IMAGE_SIMPLE };
 
 function ThemedApp() {
   const { isDark, palette, customColor } = useTheme();
@@ -187,6 +189,7 @@ function ThemedApp() {
       theme={themeConfig}
       prefixCls="octop"
       locale={antdLocale}
+      empty={EMPTY_CONFIG}
       getPopupContainer={popupLayer}
       spin={{ indicator: <OctopSpinner /> }}
     >
