@@ -2624,22 +2624,16 @@
 }
 
 .ssoFooter {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  position: static;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
   margin-top: 8px;
-  padding: 14px 0 4px;
+  padding: 16px 0 0;
   border-top: 1px solid var(--fn-border-primary);
-  background: linear-gradient(
-    to top,
-    var(--fn-bg-primary) 70%,
-    color-mix(in srgb, var(--fn-bg-primary) 80%, transparent)
-  );
+  background: transparent;
 }
 
 .ssoFooterActions {
