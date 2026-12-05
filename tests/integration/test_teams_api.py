@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from tests.support.auth import create_user, resolve_user_id
@@ -61,13 +63,12 @@ async def test_patch_team_icon_url_persists_sample_portrait(env):
     assert row["icon_url"] == _CIRCLE
 
 
-async def test_team_workspace_dir_on_host_root(env):
+async def test_team_workspace_dir_on_host_root(env, tmp_path: Path):
     c, srv, auth = env
     assert srv.app_runtime is not None
     alpha = await _expert(c, auth, "alpha-ws")
     beta = await _expert(c, auth, "beta-ws")
-    home = srv.app_runtime.agent_registry.paths.root
-    picked = home / "team-picked-ws"
+    picked = tmp_path / "team-picked-ws"
     created = await c.post(
         "/api/teams",
         headers=auth,
@@ -89,7 +90,7 @@ async def test_team_workspace_dir_on_host_root(env):
     patched = await c.patch(
         f"/api/teams/{team_id}",
         headers=auth,
-        json={"name": "squad-ws", "config": {"workspace_dir": str(home / "team-moved-ws")}},
+        json={"name": "squad-ws", "config": {"workspace_dir": str(tmp_path / "team-moved-ws")}},
     )
     assert patched.status_code == 200, patched.text
     again = (await c.get(f"/api/agents/{team_id}", headers=auth)).json()

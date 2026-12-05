@@ -27,10 +27,12 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from octop.infra.utils.paths import PathLayout
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.paths import PathLayout, is_single_path_segment
 
 DEFAULT_SYSTEM_FILES_PATH = ".octop"
 SCOPED_WORKSPACE_DIRNAME = "workspaces"
@@ -199,6 +201,170 @@ def remove_agent_host_dirs(
             shutil.rmtree(directory)
         except OSError:
             log.exception("failed to remove agent directory %s", directory)
+
+
+def _norm_realpath(path: Path | str) -> str:
+    return os.path.normcase(os.path.realpath(os.path.expanduser(os.fspath(path))))
+
+
+def _norm_path_within(child_s: str, base_s: str) -> bool:
+    if child_s == base_s:
+        return True
+    if base_s.endswith(os.sep):
+        return child_s.startswith(base_s)
+    return child_s.startswith(base_s + os.sep)
+
+
+def control_plane_roots(
+    paths: PathLayout | None = None,
+    *,
+    extra_roots: Sequence[Path] = (),
+) -> tuple[Path, ...]:
+    """Canonical control-plane home directories (instance home + ``OCTOP_HOME``)."""
+    candidates: list[Path] = []
+    if paths is not None:
+        root = getattr(paths, "root", None)
+        if isinstance(root, (Path, str)):
+            candidates.append(Path(root))
+    candidates.extend(extra_roots)
+    candidates.append(PathLayout.from_env().root)
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        try:
+            resolved_s = os.path.realpath(os.path.expanduser(os.fspath(candidate)))
+        except OSError:
+            continue
+        key = os.path.normcase(resolved_s)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(Path(resolved_s))
+    return tuple(unique)
+
+
+def is_agent_owned_control_plane_subdir(
+    resolved: Path,
+    *,
+    octop_root: Path,
+    agent_id: str | None = None,
+) -> bool:
+    """True only when *resolved* sits inside a single agent's managed directory.
+
+    Inside ``OCTOP_HOME``, only ``agents/<agent_id>(/...)`` and
+    ``workspaces/<agent_id>(/...)`` belong to an agent. Every sibling
+    (``octop.db``, ``config.json``, ``backups/``, ``agents/`` itself, other
+    agents' directories) is control-plane data.
+    """
+    try:
+        resolved_s = _norm_realpath(resolved)
+        root_s = _norm_realpath(octop_root)
+    except OSError:
+        return False
+    if not _norm_path_within(resolved_s, root_s) or resolved_s == root_s:
+        return False
+    rel_s = resolved_s[len(root_s) :].lstrip("\\/")
+    parts = [p for p in rel_s.replace("\\", "/").split("/") if p]
+    if len(parts) < 2:
+        return False
+    bucket, folder = parts[0], parts[1]
+    if bucket not in {"agents", SCOPED_WORKSPACE_DIRNAME}:
+        return False
+    if not is_single_path_segment(folder):
+        return False
+    if agent_id is not None:
+        expected = os.path.normcase(workspace_folder_id(agent_id))
+        if not expected or folder != expected:
+            return False
+    return True
+
+
+def assert_safe_workspace_dir(
+    raw: str,
+    cfg: dict[str, Any] | None = None,
+    *,
+    paths: PathLayout | None = None,
+    agent_id: str | None = None,
+) -> None:
+    """Reject ``workspace_dir`` values that target or expose the control plane.
+
+    Applies unconditionally (including inside containers) so no user can point
+    an agent workspace at ``OCTOP_HOME``, an ancestor of ``OCTOP_HOME`` (such
+    as ``$HOME`` or ``/``), OS system roots, or another agent's directory.
+    """
+    text = raw.strip()
+    if not text:
+        return
+    if "\0" in text:
+        raise OctopError(ErrorCode.FORBIDDEN, "invalid workspace_dir")
+    from octop.infra.utils.host_dirs import assert_safe_host_path  # noqa: PLC0415
+
+    try:
+        host = resolve_workspace_host_path(text, cfg)
+        assert_safe_host_path(os.fspath(host), restrict_to_home=False)
+        resolved = Path(os.path.realpath(os.fspath(host)))
+    except (OSError, ValueError) as exc:
+        raise OctopError(ErrorCode.FORBIDDEN, f"workspace_dir not allowed: {exc}") from exc
+
+    if resolved == Path(resolved.anchor):
+        raise OctopError(ErrorCode.FORBIDDEN, "workspace_dir cannot be filesystem root")
+
+    resolved_s = os.path.normcase(os.fspath(resolved))
+    for octop_root in control_plane_roots(paths):
+        root_s = os.path.normcase(os.fspath(octop_root))
+        # Reject OCTOP_HOME itself and any ancestor (e.g. $HOME containing .octop),
+        # which would expose octop.db via a relative path like `.octop/octop.db`.
+        if _norm_path_within(root_s, resolved_s):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "workspace_dir cannot contain or target the Octop control-plane directory",
+            )
+        # Inside OCTOP_HOME, only this agent's own managed subdirectory is permitted.
+        if _norm_path_within(resolved_s, root_s) and not is_agent_owned_control_plane_subdir(
+            resolved,
+            octop_root=octop_root,
+            agent_id=agent_id,
+        ):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "workspace_dir cannot target Octop control-plane paths",
+            )
+
+
+def assert_backend_not_control_plane(
+    backend: Any,
+    *,
+    paths: PathLayout | None = None,
+    agent_id: str | None = None,
+) -> None:
+    """Reject local backend ``root_dir`` values that point inside ``OCTOP_HOME``."""
+    if backend is None:
+        return
+    from octop.infra.utils.host_dirs import (  # noqa: PLC0415
+        is_host_filesystem_root,
+        iter_local_backend_root_dirs,
+    )
+
+    roots = control_plane_roots(paths)
+    for raw_root in iter_local_backend_root_dirs(backend):
+        if is_host_filesystem_root(raw_root):
+            continue
+        try:
+            resolved = Path(os.path.realpath(os.path.expanduser(raw_root)))
+        except OSError as exc:
+            raise OctopError(ErrorCode.FORBIDDEN, f"backend root_dir not allowed: {exc}") from exc
+        resolved_s = os.path.normcase(os.fspath(resolved))
+        for octop_root in roots:
+            root_s = os.path.normcase(os.fspath(octop_root))
+            if _norm_path_within(resolved_s, root_s) and not is_agent_owned_control_plane_subdir(
+                resolved,
+                octop_root=octop_root,
+                agent_id=agent_id,
+            ):
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "backend root_dir cannot target the Octop control-plane directory",
+                )
 
 
 def _safe_agent_dir(path: Path, *, paths: PathLayout) -> bool:
@@ -587,7 +753,11 @@ __all__ = [
     "agent_auth_dir",
     "agent_facing_workspace_dir_from_config",
     "apply_explicit_workspace_dir",
+    "assert_backend_not_control_plane",
+    "assert_safe_workspace_dir",
     "agent_host_data_dirs",
+    "control_plane_roots",
+    "is_agent_owned_control_plane_subdir",
     "remove_agent_host_dirs",
     "agent_facing_workspace_root",
     "default_agent_workspace_dir",

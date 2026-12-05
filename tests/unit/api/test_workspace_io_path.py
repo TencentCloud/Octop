@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,18 @@ from octop.api.routers.workspace import (
     _guard_workspace_read,
     _workspace_io_path,
 )
+from octop.infra.agents.workspace.dir import (
+    assert_backend_not_control_plane,
+    assert_safe_workspace_dir,
+)
 from octop.infra.errors import OctopError
+from octop.infra.gateway.media.backend_files import (
+    is_allowed_host_download_abs_path,
+    is_allowed_workspace_path,
+)
+from octop.infra.utils.paths import PathLayout
+
+posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX path / symlink semantics")
 
 
 def test_from_workspace_false_slash_is_host_absolute() -> None:
@@ -69,3 +81,126 @@ def test_read_guard_rejects_parent_and_system_root(tmp_path: Path) -> None:
         _guard_workspace_read("outbound/../../etc/passwd", tmp_path)
     with pytest.raises(OctopError):
         _guard_workspace_read("/etc/passwd", tmp_path)
+
+
+def test_assert_safe_workspace_dir_blocks_control_plane_and_ancestors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    octop_root = tmp_path / "home" / ".octop"
+    octop_root.mkdir(parents=True)
+    paths = PathLayout(octop_root)
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "1")
+
+    for bad in (
+        octop_root,
+        octop_root.parent,  # ancestor exposing .octop/octop.db
+        octop_root / "agents",
+        octop_root / "agents" / "other-agent",
+        octop_root / "backups",
+        octop_root / "workspaces",
+        octop_root / "workspaces" / "other-agent",
+    ):
+        with pytest.raises(OctopError) as exc:
+            assert_safe_workspace_dir(str(bad), {}, paths=paths, agent_id="self-agent")
+        assert exc.value.code.value == "FORBIDDEN"
+
+    # Own managed directories and unrelated host directories stay allowed.
+    assert_safe_workspace_dir(
+        str(octop_root / "agents" / "self-agent"), {}, paths=paths, agent_id="self-agent"
+    )
+    assert_safe_workspace_dir(
+        str(octop_root / "workspaces" / "self-agent"), {}, paths=paths, agent_id="self-agent"
+    )
+    assert_safe_workspace_dir(
+        str(tmp_path / "external-project"), {}, paths=paths, agent_id="self-agent"
+    )
+
+
+def test_assert_backend_not_control_plane_blocks_octop_home_root(tmp_path: Path) -> None:
+    octop_root = tmp_path / ".octop"
+    octop_root.mkdir(parents=True)
+    paths = PathLayout(octop_root)
+
+    with pytest.raises(OctopError) as exc:
+        assert_backend_not_control_plane(
+            {"type": "local_shell", "root_dir": str(octop_root), "virtual_mode": True},
+            paths=paths,
+            agent_id="self-agent",
+        )
+    assert exc.value.code.value == "FORBIDDEN"
+
+    # Host root and unrelated roots stay allowed.
+    assert_backend_not_control_plane(
+        {"type": "local_shell", "root_dir": "/", "virtual_mode": True},
+        paths=paths,
+        agent_id="self-agent",
+    )
+    assert_backend_not_control_plane(
+        {"type": "local_shell", "root_dir": str(tmp_path / "work"), "virtual_mode": True},
+        paths=paths,
+        agent_id="self-agent",
+    )
+
+
+def test_control_plane_guard_blocks_even_when_workspace_points_at_octop_home(
+    tmp_path: Path,
+) -> None:
+    octop_root = tmp_path / "user" / ".octop"
+    octop_root.mkdir(parents=True)
+    db_file = octop_root / "octop.db"
+    db_file.write_bytes(b"sqlite")
+
+    # Misconfigured workspace == OCTOP_HOME: both relative and absolute paths must be denied.
+    assert not is_allowed_workspace_path(
+        "octop.db", workspace=octop_root, control_plane_roots_extra=(octop_root,)
+    )
+    assert not is_allowed_host_download_abs_path(
+        str(db_file), workspace=octop_root, control_plane_roots_extra=(octop_root,)
+    )
+    # Ancestor workspace == parent of OCTOP_HOME: relative `.octop/octop.db` must be denied.
+    assert not is_allowed_workspace_path(
+        ".octop/octop.db", workspace=octop_root.parent, control_plane_roots_extra=(octop_root,)
+    )
+
+    # Own agent workspace allows its own files, denies sibling agent and control-plane files.
+    own_ws = octop_root / "agents" / "agentA"
+    own_ws.mkdir(parents=True)
+    assert is_allowed_workspace_path(
+        "notes.md",
+        workspace=own_ws,
+        control_plane_roots_extra=(octop_root,),
+        agent_id="agentA",
+    )
+    assert not is_allowed_host_download_abs_path(
+        str(octop_root / "agents" / "agentB" / "SOUL.md"),
+        workspace=own_ws,
+        control_plane_roots_extra=(octop_root,),
+        agent_id="agentA",
+    )
+
+
+@posix_only
+def test_workspace_guard_blocks_symlink_escape_to_control_plane(tmp_path: Path) -> None:
+    octop_root = tmp_path / ".octop"
+    own_ws = octop_root / "agents" / "agentA"
+    own_ws.mkdir(parents=True)
+    db_file = octop_root / "octop.db"
+    db_file.write_bytes(b"secret")
+    link = own_ws / "leak.db"
+    link.symlink_to(db_file)
+
+    assert not is_allowed_workspace_path(
+        "leak.db",
+        workspace=own_ws,
+        control_plane_roots_extra=(octop_root,),
+        agent_id="agentA",
+    )
+    with pytest.raises(OctopError) as exc:
+        _guard_workspace_read(
+            "leak.db",
+            own_ws,
+            control_plane_roots_extra=(octop_root,),
+            agent_id="agentA",
+        )
+    assert exc.value.code.value == "FORBIDDEN"
