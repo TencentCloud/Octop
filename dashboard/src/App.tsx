@@ -137,6 +137,12 @@ function ThemedApp() {
             Segmented: { itemSelectedBg: "#1a1c28" },
             Card: { colorBgContainer: "#161822" },
             Tooltip: { colorBgSpotlight: "#424242" },
+            Alert: {
+              withDescriptionIconSize: 16,
+              withDescriptionPadding: "12px 16px",
+              defaultPadding: "9px 14px",
+              borderRadiusLG: 10,
+            },
             Button: {
               /* Match --fn-btn-solid-* (soft off-white, not pure #fff glare). */
               colorPrimary: "#e8e8ed",
@@ -167,6 +173,12 @@ function ThemedApp() {
             InputNumber: { activeShadow: focusRing },
             Select: { activeOutlineColor: "rgba(0, 0, 0, 0.18)" },
             DatePicker: { activeShadow: focusRing },
+            Alert: {
+              withDescriptionIconSize: 16,
+              withDescriptionPadding: "12px 16px",
+              defaultPadding: "9px 14px",
+              borderRadiusLG: 10,
+            },
             Button: {
               colorPrimary: "#000000",
               colorPrimaryHover: "rgba(0, 0, 0, 0.8)",

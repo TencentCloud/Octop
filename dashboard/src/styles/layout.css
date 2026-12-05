@@ -485,6 +485,74 @@ html[data-theme="dark"] .ant-empty-image svg [fill="#FFF"] {
   fill: rgba(255, 255, 255, 0.35);
 }
 
+/* Dark-mode legibility for Antd Empty.PRESENTED_IMAGE_SIMPLE (64x41 SVG) inside
+   Select dropdowns, drawers, and tables. */
+html[data-theme="dark"] .octop-empty-image svg[viewBox="0 0 64 41"] ellipse,
+html[data-theme="dark"] .ant-empty-image svg[viewBox="0 0 64 41"] ellipse {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .octop-empty-image svg[viewBox="0 0 64 41"] g[stroke],
+html[data-theme="dark"] .ant-empty-image svg[viewBox="0 0 64 41"] g[stroke] {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme="dark"]
+  .octop-empty-image
+  svg[viewBox="0 0 64 41"]
+  g[stroke]
+  path[fill],
+html[data-theme="dark"]
+  .ant-empty-image
+  svg[viewBox="0 0 64 41"]
+  g[stroke]
+  path[fill] {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+/* Refine Antd Alert typography, icon alignment, and dark-mode surfaces. */
+.octop-alert-with-description {
+  align-items: flex-start;
+}
+
+.octop-alert-with-description .octop-alert-icon {
+  margin-top: 3px;
+  margin-inline-end: 10px;
+}
+
+.octop-alert-with-description .octop-alert-message {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  margin-bottom: 4px;
+}
+
+.octop-alert-with-description .octop-alert-description {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fn-text-secondary);
+}
+
+html[data-theme="dark"] .octop-alert-warning {
+  background-color: color-mix(in srgb, #f59e0b 10%, var(--fn-bg-elevated));
+  border-color: color-mix(in srgb, #f59e0b 28%, transparent);
+}
+
+html[data-theme="dark"] .octop-alert-info {
+  background-color: color-mix(in srgb, #3b82f6 10%, var(--fn-bg-elevated));
+  border-color: color-mix(in srgb, #3b82f6 28%, transparent);
+}
+
+html[data-theme="dark"] .octop-alert-error {
+  background-color: color-mix(in srgb, #ef4444 10%, var(--fn-bg-elevated));
+  border-color: color-mix(in srgb, #ef4444 28%, transparent);
+}
+
+html[data-theme="dark"] .octop-alert-success {
+  background-color: color-mix(in srgb, #22c55e 10%, var(--fn-bg-elevated));
+  border-color: color-mix(in srgb, #22c55e 28%, transparent);
+}
+
 /* Inputs — leave focused border to Ant Design tokens (thin ring). */
 html[data-theme="dark"] .ant-input,
 html[data-theme="dark"] .octop-input,
@@ -525,16 +593,19 @@ html[data-theme="dark"]
 }
 
 html[data-theme="dark"] .ant-select-dropdown,
+html[data-theme="dark"] .octop-select-dropdown,
 html[data-theme="dark"] .octop-ant-select-dropdown {
   background-color: var(--fn-bg-elevated) !important;
 }
 
 html[data-theme="dark"] .ant-select-item-option-active,
+html[data-theme="dark"] .octop-select-item-option-active,
 html[data-theme="dark"] .octop-ant-select-item-option-active {
   background-color: var(--fn-bg-hover) !important;
 }
 
 html[data-theme="dark"] .ant-select-item-option-selected,
+html[data-theme="dark"] .octop-select-item-option-selected,
 html[data-theme="dark"] .octop-ant-select-item-option-selected {
   background-color: var(--fn-bg-active) !important;
 }
