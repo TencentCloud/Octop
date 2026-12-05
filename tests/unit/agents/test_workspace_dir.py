@@ -11,6 +11,7 @@ from octop.infra.agents.workspace.dir import (
     agent_facing_workspace_root,
     agent_host_data_dirs,
     apply_explicit_workspace_dir,
+    assert_workspace_dir_outside_control_plane,
     default_agent_workspace_dir,
     default_workspace_parent_dir,
     harness_workspace_path,
@@ -20,6 +21,7 @@ from octop.infra.agents.workspace.dir import (
     seed_workspace_dir_on_create,
     workspace_dir_from_config,
 )
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.host_dirs import host_path_text
 from octop.infra.utils.paths import PathLayout
 
@@ -245,3 +247,38 @@ def test_agent_host_data_dirs_skips_caller_workspace(tmp_path: Path) -> None:
     removed = agent_host_data_dirs(cfg, paths=paths, agent_id="ag1")
     assert chosen.resolve() not in removed
     assert paths.agent_workspace("ag1").resolve() in removed
+
+
+def test_workspace_dir_covering_control_plane_home_is_rejected(tmp_path: Path) -> None:
+    home = tmp_path / ".octop"
+    home.mkdir()
+    with pytest.raises(OctopError) as raised:
+        assert_workspace_dir_outside_control_plane({"workspace_dir": str(home)}, home=home)
+    assert raised.value.code is ErrorCode.WORKSPACE_ROOT_RESTRICTED
+
+
+def test_workspace_dir_above_control_plane_home_is_rejected(tmp_path: Path) -> None:
+    home = tmp_path / ".octop"
+    home.mkdir()
+    with pytest.raises(OctopError):
+        assert_workspace_dir_outside_control_plane({"workspace_dir": str(tmp_path)}, home=home)
+
+
+def test_workspace_dir_below_control_plane_home_is_allowed(tmp_path: Path) -> None:
+    home = tmp_path / ".octop"
+    (home / "agents" / "ABC123").mkdir(parents=True)
+    assert_workspace_dir_outside_control_plane(
+        {"workspace_dir": str(home / "agents" / "ABC123")}, home=home
+    )
+
+
+def test_workspace_dir_outside_control_plane_home_is_allowed(tmp_path: Path) -> None:
+    home = tmp_path / ".octop"
+    home.mkdir()
+    assert_workspace_dir_outside_control_plane(
+        {"workspace_dir": str(tmp_path / "project")}, home=home
+    )
+
+
+def test_workspace_dir_guard_ignores_an_unset_workspace_dir(tmp_path: Path) -> None:
+    assert_workspace_dir_outside_control_plane({}, home=tmp_path / ".octop")
