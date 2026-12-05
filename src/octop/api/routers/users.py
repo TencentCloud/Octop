@@ -223,33 +223,10 @@ def _resolve_role_template(
 
 
 def _policy_kwargs_replace_from_pairs(pairs: list[tuple[str, str]]) -> dict[str, Any]:
-    """Full replace: every known policy is set or cleared.
+    """Full replace: every known policy is set or cleared."""
+    from octop.infra.users.resource_policy import policy_kwargs_replace_from_pairs
 
-    Used when applying a role template so limits from a previous role cannot
-    linger after a switch (including to admin, which has no resource limits).
-    """
-    from octop.infra.users.resource_policy import (
-        POLICY_ALLOWED_BACKEND_TYPES,
-        POLICY_DEFAULT_BACKEND_TYPE,
-        POLICY_MAX_AGENTS,
-        POLICY_TOKEN_QUOTA,
-        POLICY_WORKSPACE_ROOT_DIR,
-        allowed_backend_types_of,
-        default_backend_type_of,
-        max_agents_of,
-        token_quota_of,
-    )
-
-    by_name = dict(pairs)
-    return {
-        "workspace_root_dir": by_name.get(POLICY_WORKSPACE_ROOT_DIR),
-        "token_quota": token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
-        "max_agents": max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
-        "allowed_backend_types": allowed_backend_types_of(
-            by_name.get(POLICY_ALLOWED_BACKEND_TYPES)
-        ),
-        "default_backend_type": default_backend_type_of(by_name.get(POLICY_DEFAULT_BACKEND_TYPE)),
-    }
+    return policy_kwargs_replace_from_pairs(pairs)
 
 
 def _clean_role_name(raw: str | None) -> str | None:
