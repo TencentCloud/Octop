@@ -31,14 +31,14 @@ const WeatherIcon = ({
   }
 };
 
-const getWeatherLabel = (type: string) => {
+const getWeatherLabel = (type: string, t: (key: string) => string) => {
   switch (type) {
     case "sunny":
-      return "晴朗";
+      return t("chat.weather.sunny");
     case "rainy":
-      return "雨天";
+      return t("chat.weather.rainy");
     case "cloudy":
-      return "多云";
+      return t("chat.weather.cloudy");
     default:
       return type;
   }
@@ -69,7 +69,7 @@ function weatherWeekday(date: string, timeZone: string, lang: string): string {
 export default function Weather(props: {
   data: { content: Array<{ data: { output: string } }> };
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const data = useMemo(() => {
     try {
@@ -113,7 +113,7 @@ export default function Weather(props: {
           <Typography.Text className={styles.degree}>°C</Typography.Text>
         </div>
         <Typography.Text className={styles.condition}>
-          {getWeatherLabel(current.weather)}
+          {getWeatherLabel(current.weather, t)}
         </Typography.Text>
       </div>
 
