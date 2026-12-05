@@ -37,6 +37,12 @@
   color: var(--fn-text-primary);
   padding-right: 26px;
 
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand, #4b74fa);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
   &::placeholder {
     color: var(--fn-text-quaternary);
   }

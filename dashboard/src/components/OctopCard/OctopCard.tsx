@@ -3,6 +3,7 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -18,14 +19,54 @@ export { styles as octopCardStyles };
 
 type DivProps = HTMLAttributes<HTMLDivElement>;
 
+export type OctopCardStateTone =
+  | "neutral"
+  | "success"
+  | "danger"
+  | "info"
+  | "warning";
+
+const STATE_TONE_CLASS: Record<OctopCardStateTone, string | undefined> = {
+  neutral: undefined,
+  success: styles.stateSuccess,
+  danger: styles.stateDanger,
+  info: styles.stateInfo,
+  warning: styles.stateWarning,
+};
+
 export function OctopCard({
   className,
   clickable,
+  onClick,
+  onKeyDown,
+  role,
+  tabIndex,
   ...rest
 }: DivProps & { clickable?: boolean }) {
+  const interactive = Boolean(clickable && onClick);
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event);
+    if (
+      event.defaultPrevented ||
+      !interactive ||
+      !onClick ||
+      event.target !== event.currentTarget
+    ) {
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onClick(event as unknown as MouseEvent<HTMLDivElement>);
+    }
+  };
+
   return (
     <div
       className={cx(styles.root, clickable && styles.clickable, className)}
+      role={role ?? (interactive ? "button" : undefined)}
+      tabIndex={tabIndex ?? (interactive ? 0 : undefined)}
+      onClick={onClick}
+      onKeyDown={onKeyDown || interactive ? handleKeyDown : undefined}
       {...rest}
     />
   );
@@ -56,10 +97,15 @@ export function OctopCardGrid({ className, ...rest }: DivProps) {
 export function OctopCardState({
   className,
   style,
+  tone = "neutral",
   ...rest
-}: HTMLAttributes<HTMLSpanElement>) {
+}: HTMLAttributes<HTMLSpanElement> & { tone?: OctopCardStateTone }) {
   return (
-    <span className={cx(styles.state, className)} style={style} {...rest} />
+    <span
+      className={cx(styles.state, STATE_TONE_CLASS[tone], className)}
+      style={style}
+      {...rest}
+    />
   );
 }
 
