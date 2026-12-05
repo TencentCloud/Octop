@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import mimetypes
-import tempfile
-from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
@@ -13,7 +11,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
-from octop.api.common.upload_limit import read_upload_capped
+from octop.api.common.upload_limit import spool_upload_capped
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.plugins.manager import PluginManager
 from octop.infra.agents.plugins.plugin_tool_defaults import (
@@ -186,21 +184,17 @@ async def upload_plugin(
         if server.services is not None
         else 100 * 1024 * 1024
     )
-    raw = await read_upload_capped(
+    tmp_path = await spool_upload_capped(
         file,
         max_bytes=max_bytes,
         code=ErrorCode.PLUGIN_INVALID_ARCHIVE,
+        prefix="octop-plugin-upload-",
+        suffix=".zip",
     )
-    if not raw:
-        raise OctopError(ErrorCode.PLUGIN_INVALID_ARCHIVE, "empty plugin archive")
     try:
-        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
-            tmp.write(raw)
-            tmp_path = Path(tmp.name)
-        try:
-            loaded = await mgr.install_async("install_archive", tmp_path, force=force)
-        finally:
-            tmp_path.unlink(missing_ok=True)
+        if tmp_path.stat().st_size == 0:
+            raise OctopError(ErrorCode.PLUGIN_INVALID_ARCHIVE, "empty plugin archive")
+        loaded = await mgr.install_async("install_archive", tmp_path, force=force)
     except OctopError:
         raise
     except Exception as exc:
@@ -209,6 +203,8 @@ async def upload_plugin(
             f"plugin install failed: {exc}",
             details={"reason": str(exc)},
         ) from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
     if server.app_runtime is not None:
         mgr.load_installed(install_deps=False)
         await server.refresh_plugin_channels()

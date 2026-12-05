@@ -464,25 +464,29 @@ def is_shared_non_owner_user(
     return True
 
 
-def workspace_file_is_protected_archive(
-    workspace: Any,
-    file_path: str,
-    *,
-    workspace_dir: Path | str | None = None,
-) -> bool:
-    """Inspect a workspace file for archive magic bytes/suffix and fail closed when uninspectable."""
-    local, _ = _resolve_local_candidate(workspace, file_path, workspace_dir=workspace_dir)
-    if local is None:
-        return is_archive_filename(file_path)
+def exceeds_archive_inspect_limit(size: int) -> bool:
+    """True when an archive of *size* bytes exceeds the shared-download inspection cap."""
+    return size > _MAX_ARCHIVE_INSPECT_BYTES
+
+
+def local_file_is_protected_archive(local: Path, filename: str = "") -> bool:
+    """Inspect a local file by magic bytes/suffix and fail closed on uninspectable archives.
+
+    Reads only the leading 512 bytes for non-archive files so large media/binary
+    downloads can stream via ``FileResponse`` without buffering into RAM.
+    """
+    name = filename or local.name
     try:
         if not local.is_file():
-            return is_archive_filename(file_path)
+            return is_archive_filename(name)
         size = local.stat().st_size
         with local.open("rb") as fh:
             head = fh.read(512)
     except OSError:
         return True
-    kind = detect_archive_kind(head, filename=file_path)
+    kind = detect_archive_kind(head, filename=name)
+    if kind is None and local.name and local.name != name:
+        kind = detect_archive_kind(head, filename=local.name)
     if kind is None:
         return False
     if kind in _UNINSPECTABLE_ARCHIVE_KINDS:
@@ -493,16 +497,31 @@ def workspace_file_is_protected_archive(
         data = local.read_bytes()
     except OSError:
         return True
-    return archive_contains_protected_shared_assets(data, filename=file_path)
+    return archive_contains_protected_shared_assets(data, filename=name)
+
+
+def workspace_file_is_protected_archive(
+    workspace: Any,
+    file_path: str,
+    *,
+    workspace_dir: Path | str | None = None,
+) -> bool:
+    """Inspect a workspace file for archive magic bytes/suffix and fail closed when uninspectable."""
+    local, _ = _resolve_local_candidate(workspace, file_path, workspace_dir=workspace_dir)
+    if local is None:
+        return is_archive_filename(file_path)
+    return local_file_is_protected_archive(local, filename=file_path)
 
 
 __all__ = [
     "archive_contains_protected_shared_assets",
     "command_exports_shared_agent_assets",
     "detect_archive_kind",
+    "exceeds_archive_inspect_limit",
     "is_archive_filename",
     "is_protected_shared_agent_asset",
     "is_protected_shared_workspace_path",
     "is_shared_non_owner_user",
+    "local_file_is_protected_archive",
     "workspace_file_is_protected_archive",
 ]

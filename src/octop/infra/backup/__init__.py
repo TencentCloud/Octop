@@ -16,6 +16,7 @@ from octop.infra.backup.workspace_archive import (
     export_workspace_zip,
     export_workspace_zip_to_file,
     import_workspace_zip,
+    import_workspace_zip_from_file,
 )
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
     "export_workspace_zip",
     "export_workspace_zip_to_file",
     "import_workspace_zip",
+    "import_workspace_zip_from_file",
     "is_auto_backup_filename",
     "list_backup_files",
     "normalize_backup_filename",

@@ -33,6 +33,7 @@ from octop.infra.agents.workspace.dir import (
     control_plane_roots,
     is_agent_owned_control_plane_subdir,
 )
+from octop.infra.backend.file_size import has_local_mount, resolve_local_workspace_file
 from octop.infra.gateway.media.attachment_hints import is_preview_media_type
 from octop.infra.gateway.media.constants import OUTBOUND_DIR
 from octop.infra.utils.browser_media import legacy_harness_screenshots_dir
@@ -548,6 +549,84 @@ async def _read_host_file_bytes(
         return None
 
 
+def resolve_preview_local_file(
+    *,
+    source: str,
+    workspace: BackendWorkspace,
+    mime_hint: str = "",
+    host_workspace: Path | None = None,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
+) -> tuple[Path, str] | None:
+    """Resolve a host-mounted preview file path without buffering bytes in RAM.
+
+    Returns ``None`` for remote/sandbox backends, non-previewable MIME types, or
+    disallowed host paths so callers can stream local media via ``FileResponse``
+    (supporting HTTP ``Range``) and fall back to :func:`resolve_preview_payload`
+    only when bytes must be fetched over a remote backend.
+    """
+    path = backend_workspace_path(source)
+    if path is None:
+        return None
+
+    guard_ws = host_workspace or workspace.workspace_dir
+    ws_real = Path(os.path.realpath(os.fspath(guard_ws)))
+
+    rel = extract_workspace_rel(source)
+    if rel and is_allowed_workspace_path(
+        rel,
+        workspace=guard_ws,
+        control_plane_roots_extra=control_plane_roots_extra,
+        agent_id=agent_id,
+    ):
+        mime = _guess_mime(rel, mime_hint)
+        if is_previewable_mime(mime):
+            local = resolve_local_workspace_file(workspace, rel)
+            if local is not None and _is_under(Path(os.path.realpath(os.fspath(local))), ws_real):
+                return local, mime
+
+    mime = _guess_mime(path, mime_hint)
+    if not is_previewable_mime(mime):
+        return None
+
+    if _is_host_absolute(path):
+        allowed = _resolve_allowed_abs_path(
+            path,
+            workspace=guard_ws,
+            control_plane_roots_extra=control_plane_roots_extra,
+            agent_id=agent_id,
+        )
+        if allowed is None:
+            return None
+        allowed_path = Path(allowed)
+        if not allowed_path.is_file():
+            return None
+        # Only shortcut files under workspace_dir when the backend actually mounts
+        # local disk; remote/sandbox backends may have fresher objects than disk.
+        if _is_under(allowed_path, ws_real):
+            local = resolve_local_workspace_file(workspace, path)
+            if local is not None:
+                return local, mime
+            # Windows drive-letter paths may fail BackendWorkspace.materialize_local
+            # even on a local mount; allow when backend has a local mount.
+            if has_local_mount(workspace):
+                return allowed_path, mime
+            return None
+        return allowed_path, mime
+
+    if _has_parent_segment(path) or not is_allowed_workspace_path(
+        path,
+        workspace=guard_ws,
+        control_plane_roots_extra=control_plane_roots_extra,
+        agent_id=agent_id,
+    ):
+        return None
+    local = resolve_local_workspace_file(workspace, path)
+    if local is not None and _is_under(Path(os.path.realpath(os.fspath(local))), ws_real):
+        return local, mime
+    return None
+
+
 async def resolve_preview_payload(
     *,
     source: str,
@@ -578,11 +657,15 @@ async def resolve_preview_payload(
         control_plane_roots_extra=control_plane_roots_extra,
         agent_id=agent_id,
     ):
-        data = await _download_via_workspace(workspace, rel)
-        if data is not None:
-            mime = _guess_mime(rel, mime_hint)
-            if is_previewable_mime(mime):
-                return data, mime
+        rel_mime = _guess_mime(rel, mime_hint)
+        if is_previewable_mime(rel_mime):
+            data = await _download_via_workspace(workspace, rel)
+            if data is not None:
+                return data, rel_mime
+
+    mime = _guess_mime(path, mime_hint)
+    if not is_previewable_mime(mime):
+        return None
 
     if _is_host_absolute(path):
         if not _abs_path_allowed(
@@ -600,7 +683,6 @@ async def resolve_preview_payload(
                 control_plane_roots_extra=control_plane_roots_extra,
                 agent_id=agent_id,
             )
-        used = path
     else:
         if not is_allowed_workspace_path(
             path,
@@ -610,14 +692,10 @@ async def resolve_preview_payload(
         ):
             return None
         data = await _download_via_workspace(workspace, path)
-        used = path
 
     if data is None:
         return None
 
-    mime = _guess_mime(used, mime_hint)
-    if not is_previewable_mime(mime):
-        return None
     return data, mime
 
 
@@ -730,6 +808,7 @@ __all__ = [
     "read_file_url_bytes",
     "resolve_dashboard_media_url",
     "resolve_media_agent_id",
+    "resolve_preview_local_file",
     "resolve_preview_payload",
     "workspace_download_url",
 ]
