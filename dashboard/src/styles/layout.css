@@ -1,3 +1,13 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
 html,
 body {
   /* lvh = largest viewport (behind the home indicator). dvh stops short. */
@@ -449,8 +459,71 @@ html[data-theme="dark"] .octop-ant-table-placeholder td {
 }
 
 html[data-theme="dark"] .ant-empty-description,
+html[data-theme="dark"] .octop-empty-description,
 html[data-theme="dark"] .octop-ant-empty-description {
   color: var(--fn-text-tertiary) !important;
+}
+
+/* Fallback dark tones for any explicit Empty.PRESENTED_IMAGE_DEFAULT SVG. */
+html[data-theme="dark"] .octop-empty-image svg [fill="#F5F5F7"],
+html[data-theme="dark"] .ant-empty-image svg [fill="#F5F5F7"] {
+  fill: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .octop-empty-image svg [fill="#DCE0E6"],
+html[data-theme="dark"] .ant-empty-image svg [fill="#DCE0E6"] {
+  fill: rgba(255, 255, 255, 0.14);
+}
+
+html[data-theme="dark"] .octop-empty-image svg [fill="#AEB8C2"],
+html[data-theme="dark"] .ant-empty-image svg [fill="#AEB8C2"] {
+  fill: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme="dark"] .octop-empty-image svg [fill="#FFF"],
+html[data-theme="dark"] .ant-empty-image svg [fill="#FFF"] {
+  fill: rgba(255, 255, 255, 0.35);
+}
+
+/* Dark-mode legibility for Antd Empty.PRESENTED_IMAGE_SIMPLE (64x41 SVG) inside
+   Select dropdowns, drawers, and tables. */
+html[data-theme="dark"] .octop-empty-image svg[viewBox="0 0 64 41"] ellipse,
+html[data-theme="dark"] .ant-empty-image svg[viewBox="0 0 64 41"] ellipse {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .octop-empty-image svg[viewBox="0 0 64 41"] g[stroke],
+html[data-theme="dark"] .ant-empty-image svg[viewBox="0 0 64 41"] g[stroke] {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme="dark"]
+  .octop-empty-image
+  svg[viewBox="0 0 64 41"]
+  g[stroke]
+  path[fill],
+html[data-theme="dark"]
+  .ant-empty-image
+  svg[viewBox="0 0 64 41"]
+  g[stroke]
+  path[fill] {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+/* Refine Antd Alert icon baseline and typography with zero specificity so
+   page-scoped Alert resets (e.g. Memory overview inline status strips) still win. */
+:where(.octop-alert-with-description) :where(.octop-alert-icon) {
+  margin-top: 3px;
+}
+
+:where(.octop-alert-with-description) :where(.octop-alert-message) {
+  font-weight: 600;
+  line-height: 22px;
+}
+
+:where(.octop-alert-with-description) :where(.octop-alert-description) {
+  line-height: 1.6;
+  color: var(--fn-text-secondary);
 }
 
 /* Inputs — leave focused border to Ant Design tokens (thin ring). */
@@ -493,16 +566,19 @@ html[data-theme="dark"]
 }
 
 html[data-theme="dark"] .ant-select-dropdown,
+html[data-theme="dark"] .octop-select-dropdown,
 html[data-theme="dark"] .octop-ant-select-dropdown {
   background-color: var(--fn-bg-elevated) !important;
 }
 
 html[data-theme="dark"] .ant-select-item-option-active,
+html[data-theme="dark"] .octop-select-item-option-active,
 html[data-theme="dark"] .octop-ant-select-item-option-active {
   background-color: var(--fn-bg-hover) !important;
 }
 
 html[data-theme="dark"] .ant-select-item-option-selected,
+html[data-theme="dark"] .octop-select-item-option-selected,
 html[data-theme="dark"] .octop-ant-select-item-option-selected {
   background-color: var(--fn-bg-active) !important;
 }
