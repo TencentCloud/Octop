@@ -851,6 +851,35 @@ async def test_block_to_content_part_reads_workspace_relative_image() -> None:
 
 
 @pytest.mark.asyncio
+async def test_block_to_content_part_preserves_video_filename(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop_gateway.models import VideoContent
+
+    from octop.infra.gateway.media import tool_media
+
+    class NamedVideoContent(VideoContent):
+        filename: str = ""
+
+    # Exercise the filename-aware gateway model even with the current dependency pin.
+    monkeypatch.setattr(tool_media, "VideoContent", NamedVideoContent)
+    with tempfile.TemporaryDirectory() as ws:
+        workspace = _workspace(ws)
+        await workspace.aupload_bytes("generated/videos/clip.mp4", b"mp4-bytes")
+        part = await tool_media.block_to_content_part(
+            {
+                "type": "video",
+                "filename": "finished-scene.mp4",
+                "source": {"type": "url", "url": "generated/videos/clip.mp4"},
+            },
+            workspace=workspace,
+        )
+        assert isinstance(part, NamedVideoContent)
+        assert part.filename == "finished-scene.mp4"
+        assert part.mime_type == "video/mp4"
+
+
+@pytest.mark.asyncio
 async def test_block_to_content_part_drops_unsafe_paths_and_keeps_http() -> None:
     from octop_gateway.models import ImageContent
 
