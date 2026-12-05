@@ -156,6 +156,7 @@ def _team_workspace_note(
     locale: str,
     *,
     deliver: bool,
+    restrict_shared_assets: bool = False,
 ) -> tuple[str, str] | None:
     """URL and prompt note for the host workspace, or ``None`` when unset."""
     from octop.infra.agents.acp.team_workspace_mcp import (
@@ -197,6 +198,7 @@ def _team_workspace_note(
             deliver=deliver,
             member_agent_id=member,
             mounts=mounts,
+            restrict_shared_assets=restrict_shared_assets,
         )
     elif isinstance(host_id, str) and host_id.strip():
         scope = TeamWorkspaceScope(
@@ -206,6 +208,7 @@ def _team_workspace_note(
             deliver=deliver,
             member_agent_id=member,
             mounts=mounts,
+            restrict_shared_assets=restrict_shared_assets,
         )
     else:
         return None
@@ -456,18 +459,39 @@ async def managed_mcp_specs(
         note, agents = None, None
     if agents is not None:
         specs[_AGENTS_NAME] = agents
-    send_enabled = bool(_enabled(disabled, MANAGED_FILE_TOOLS))
-    workspace_note = _team_workspace_note(manager, cfg, locale, deliver=send_enabled)
-    if send_enabled and workspace_note is None:
-        from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
-            is_shared_non_owner_user,
-        )
+    from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+        is_shared_non_owner_user,
+    )
+    from octop.infra.agents.teams.file_target import HOST_KEY  # noqa: PLC0415
 
-        restrict_shared = is_shared_non_owner_user(
-            user_id,
-            owner_user_id=getattr(stored, "user_id", None),
-            user_repo=getattr(getattr(manager, "_repos", None), "user_repo", None),
-        )
+    user_repo = getattr(getattr(manager, "_repos", None), "user_repo", None)
+    restrict_shared = is_shared_non_owner_user(
+        user_id,
+        owner_user_id=getattr(row, "user_id", None),
+        user_repo=user_repo,
+    )
+    team_restrict = restrict_shared
+    if not team_restrict:
+        host_id = cfg.get(HOST_KEY)
+        if isinstance(host_id, str) and host_id.strip():
+            get_row = getattr(manager, "get_row", None)
+            host_row = get_row(host_id.strip()) if callable(get_row) else None
+            if host_row is not None:
+                team_restrict = is_shared_non_owner_user(
+                    user_id,
+                    owner_user_id=getattr(host_row, "user_id", None),
+                    user_repo=user_repo,
+                )
+
+    send_enabled = bool(_enabled(disabled, MANAGED_FILE_TOOLS))
+    workspace_note = _team_workspace_note(
+        manager,
+        cfg,
+        locale,
+        deliver=send_enabled,
+        restrict_shared_assets=team_restrict,
+    )
+    if send_enabled and workspace_note is None:
         _attach(
             specs,
             _FILES_NAME,
