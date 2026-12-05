@@ -192,6 +192,8 @@ class CustomMcpServerPatchBody(BaseModel):
     shared: bool | None = None
     visibility: Literal["owner", "all", "groups"] | None = None
     group_ids: list[str] | None = None
+    env: dict[str, str | None] | None = None
+    headers: dict[str, str | None] | None = None
 
     @model_validator(mode="after")
     def _require_one_field(self) -> CustomMcpServerPatchBody:
@@ -200,8 +202,12 @@ class CustomMcpServerPatchBody(BaseModel):
             and self.default_open is None
             and self.shared is None
             and self.visibility is None
+            and self.env is None
+            and self.headers is None
         ):
-            raise ValueError("provide enabled, default_open, shared and/or visibility")
+            raise ValueError(
+                "provide enabled, default_open, shared, visibility, env and/or headers"
+            )
         return self
 
 
@@ -847,6 +853,8 @@ async def patch_custom_mcp_server(
             shared=body.shared,
             visibility=body.visibility,
             group_ids=body.group_ids,
+            env=body.env,
+            headers=body.headers,
         )
     except KeyError as exc:
         raise OctopError(
@@ -854,7 +862,11 @@ async def patch_custom_mcp_server(
         ) from exc
     except ValueError as exc:
         raise OctopError(ErrorCode.CONNECTOR_INVALID_CREDENTIALS, str(exc)) from exc
-    _schedule_connector_reload(server, user.id, all_users=body.shared is not None)
+    patched_spec = servers.get(server_name)
+    reload_all_users = body.shared is not None or (
+        isinstance(patched_spec, dict) and patched_spec.get("shared") is True
+    )
+    _schedule_connector_reload(server, user.id, all_users=reload_all_users)
     return {"servers": redact_servers_for_api(servers)}
 
 
