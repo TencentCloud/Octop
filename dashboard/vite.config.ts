@@ -93,7 +93,6 @@ export default defineConfig(({ mode }) => {
               // production with "Cannot access 'FastColor' before initialization".
               if (id.includes("rc-")) return "vendor-antd";
               if (id.includes("/antd/")) return "vendor-antd";
-              if (id.includes("antd-style")) return "vendor-antd";
               if (id.includes("@ant-design")) return "vendor-antd";
               if (id.includes("@xterm")) return "vendor-xterm";
               // mermaid + deps are dynamically imported — skip manualChunks so
@@ -121,11 +120,7 @@ export default defineConfig(({ mode }) => {
               )
                 return undefined;
               if (id.includes("lucide-react")) return "vendor-icons";
-              if (
-                id.includes("i18next") ||
-                id.includes("ahooks") ||
-                id.includes("jszip")
-              )
+              if (id.includes("i18next") || id.includes("jszip"))
                 return "vendor-utils";
             }
           },
@@ -233,9 +228,10 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              // Read-only API calls (chat history, files, config).
+              // Read-only API calls (chat history, workspace tree, memory).
               // NetworkFirst ensures fresh data when online; cache used offline.
-              urlPattern: /^\/api\/(chats|agent\/files|agent\/memory)/,
+              urlPattern:
+                /^\/api\/(?:chats|agent\/(?:files|memory)|agents\/[^/]+\/(?:chats|threads|workspace\/tree|memory))/,
               handler: "NetworkFirst",
               options: {
                 cacheName: "api-readonly",

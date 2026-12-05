@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Segmented } from "antd";
-import { CloseOutlined } from "@ant-design/icons";
+import { X } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -262,7 +262,7 @@ export default function MetricTrendChart({
               }}
             >
               <span className={styles.focusRange}>{focusLabel}</span>
-              <CloseOutlined className={styles.focusClose} />
+              <X size={12} className={styles.focusClose} />
             </button>
           ) : null}
           {group.metrics.map((key) => {
