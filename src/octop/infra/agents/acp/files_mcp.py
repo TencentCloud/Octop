@@ -126,12 +126,15 @@ async def handle_files_mcp(
 
     if restrict_shared_assets:
         from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
-            is_protected_shared_agent_asset,
+            is_protected_shared_workspace_path,
             workspace_file_is_protected_archive,
         )
 
-        if is_protected_shared_agent_asset(file_path) or await asyncio.to_thread(
-            workspace_file_is_protected_archive, workspace, file_path
+        ws_dir = getattr(workspace, "workspace_dir", None)
+        if await asyncio.to_thread(
+            is_protected_shared_workspace_path, workspace, file_path, workspace_dir=ws_dir
+        ) or await asyncio.to_thread(
+            workspace_file_is_protected_archive, workspace, file_path, workspace_dir=ws_dir
         ):
             return _text_result(
                 req_id,

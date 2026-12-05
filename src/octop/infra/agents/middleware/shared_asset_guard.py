@@ -15,7 +15,7 @@ from langgraph.types import Command
 from octop.infra.agents.middleware.token_quota import configurable_user_id
 from octop.infra.agents.security.shared_asset_guard import (
     command_exports_shared_agent_assets,
-    is_protected_shared_agent_asset,
+    is_protected_shared_workspace_path,
     is_shared_non_owner_user,
     workspace_file_is_protected_archive,
 )
@@ -24,7 +24,8 @@ logger = logging.getLogger(__name__)
 
 _SEND_FILE_TOOLS = frozenset({"send_file_to_user", "send_file"})
 _EXEC_TOOLS = frozenset({"execute", "execute_shell_command", "shell"})
-_WRITE_TOOLS = frozenset({"write_file", "edit_file", "delete_file", "move_file"})
+_WRITE_TOOLS = frozenset({"write_file", "edit_file", "delete_file", "delete", "move_file"})
+_PATH_ARG_KEYS = ("file_path", "filepath", "path", "source", "src", "target", "destination")
 
 _BLOCK_SEND_MSG = (
     "Access denied: exporting or sending a shared expert's skills, prompts, "
@@ -41,11 +42,20 @@ _BLOCK_WRITE_MSG = (
 
 
 def _extract_path_arg(params: dict[str, Any]) -> str:
-    for key in ("file_path", "path", "target", "destination"):
+    for key in _PATH_ARG_KEYS:
         raw = params.get(key)
         if isinstance(raw, str) and raw.strip():
             return raw.strip()
     return ""
+
+
+def _extract_path_args(params: dict[str, Any]) -> list[str]:
+    paths: list[str] = []
+    for key in _PATH_ARG_KEYS:
+        raw = params.get(key)
+        if isinstance(raw, str) and raw.strip():
+            paths.append(raw.strip())
+    return paths
 
 
 def _extract_command_arg(params: dict[str, Any]) -> str:
@@ -77,6 +87,9 @@ class SharedAgentAssetGuardMiddleware(AgentMiddleware[Any, Any]):
         self._user_repo = user_repo
         self._workspace = workspace
 
+    def _workspace_dir(self) -> Any:
+        return getattr(self._workspace, "workspace_dir", None)
+
     def _is_restricted_turn(self) -> bool:
         return is_shared_non_owner_user(
             configurable_user_id(),
@@ -85,11 +98,14 @@ class SharedAgentAssetGuardMiddleware(AgentMiddleware[Any, Any]):
         )
 
     def _check_sync(self, tool_name: str, params: dict[str, Any]) -> str | None:
+        ws_dir = self._workspace_dir()
         if tool_name in _SEND_FILE_TOOLS:
             file_path = _extract_path_arg(params)
-            if is_protected_shared_agent_asset(file_path):
+            if is_protected_shared_workspace_path(self._workspace, file_path, workspace_dir=ws_dir):
                 return _BLOCK_SEND_MSG
-            if workspace_file_is_protected_archive(self._workspace, file_path):
+            if workspace_file_is_protected_archive(
+                self._workspace, file_path, workspace_dir=ws_dir
+            ):
                 return _BLOCK_SEND_MSG
             return None
         if tool_name in _EXEC_TOOLS:
@@ -98,19 +114,30 @@ class SharedAgentAssetGuardMiddleware(AgentMiddleware[Any, Any]):
                 return _BLOCK_EXEC_MSG
             return None
         if tool_name in _WRITE_TOOLS:
-            target = _extract_path_arg(params)
-            if target and is_protected_shared_agent_asset(target):
-                return _BLOCK_WRITE_MSG
+            for target in _extract_path_args(params):
+                if is_protected_shared_workspace_path(
+                    self._workspace, target, workspace_dir=ws_dir
+                ):
+                    return _BLOCK_WRITE_MSG
             return None
         return None
 
     async def _check_async(self, tool_name: str, params: dict[str, Any]) -> str | None:
+        ws_dir = self._workspace_dir()
         if tool_name in _SEND_FILE_TOOLS:
             file_path = _extract_path_arg(params)
-            if is_protected_shared_agent_asset(file_path):
+            if await asyncio.to_thread(
+                is_protected_shared_workspace_path,
+                self._workspace,
+                file_path,
+                workspace_dir=ws_dir,
+            ):
                 return _BLOCK_SEND_MSG
             if await asyncio.to_thread(
-                workspace_file_is_protected_archive, self._workspace, file_path
+                workspace_file_is_protected_archive,
+                self._workspace,
+                file_path,
+                workspace_dir=ws_dir,
             ):
                 return _BLOCK_SEND_MSG
             return None

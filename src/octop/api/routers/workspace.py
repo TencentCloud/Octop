@@ -25,8 +25,7 @@ from octop.api.common.workspace import (
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.security.shared_asset_guard import (
     archive_contains_protected_shared_assets,
-    is_archive_filename,
-    is_protected_shared_agent_asset,
+    is_protected_shared_workspace_path,
 )
 from octop.infra.agents.workspace.dir import assert_authorized_workspace_root
 from octop.infra.backend.mention_index import collect_mention_paths
@@ -209,11 +208,13 @@ def _guard_shared_asset_read(
     agent_id: str,
     user: Any,
     server: Any,
+    workspace: Any = None,
 ) -> None:
     """Deny non-owner reads of shared expert skills, prompts, or internal config (#3256)."""
     if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
         return
-    if is_protected_shared_agent_asset(io_path):
+    ws_dir = getattr(workspace, "workspace_dir", None)
+    if is_protected_shared_workspace_path(workspace, io_path, workspace_dir=ws_dir):
         raise OctopError(
             ErrorCode.FORBIDDEN,
             "cannot access shared expert skills, prompts, or internal files",
@@ -231,7 +232,7 @@ def _guard_shared_archive_download(
     """Deny non-owner downloads of archives containing shared expert skills or prompts."""
     if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
         return
-    if is_archive_filename(filename) and archive_contains_protected_shared_assets(data, filename):
+    if archive_contains_protected_shared_assets(data, filename):
         raise OctopError(
             ErrorCode.FORBIDDEN,
             "cannot download packaged shared expert skills or configuration",
@@ -364,7 +365,7 @@ async def read_file(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
-    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
     content = await ws.aread_text(io_path)
     if content is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
@@ -603,7 +604,7 @@ async def download_file(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
-    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
 
     try:
         file_blob = await ws.adownload_bytes(io_path)
@@ -641,7 +642,7 @@ async def read_doc(
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
-    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
     try:
         blob = await ws.adownload_bytes(io_path)
     except PermissionError as exc:
@@ -708,7 +709,9 @@ async def preview_media(
     effective_agent = path_agent or agent_id
     ws = await require_running_workspace(effective_agent, user=user, as_user=as_user, server=server)
     host_ws = _guard_workspace_root(server=server, agent_id=effective_agent, ws=ws)
-    _guard_shared_asset_read(source, agent_id=effective_agent, user=user, server=server)
+    _guard_shared_asset_read(
+        source, agent_id=effective_agent, user=user, server=server, workspace=ws
+    )
     payload = await resolve_preview_payload(
         source=source,
         workspace=ws,
