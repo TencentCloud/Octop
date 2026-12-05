@@ -95,7 +95,18 @@ async def cmd_compact(
     override = d.get_thread_model_override(ctx, tid)
     if not isinstance(override, str) or not override.strip():
         override = None
-    model_ref = ctx.model_ref or override or ctx.agent_manager.resolve_fallback_model_ref()
+    if override and not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, override):
+        override = None
+    explicit = ctx.model_ref
+    if explicit and not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, explicit):
+        explicit = None
+    fallback: str | None = None
+    if not explicit and not override:
+        try:
+            fallback = ctx.agent_manager.resolve_fallback_model_ref(user_id=ctx.user_id)
+        except TypeError:
+            fallback = ctx.agent_manager.resolve_fallback_model_ref()
+    model_ref = explicit or override or fallback
     try:
         result = await compact(tid, model=model_ref)
     except Exception:

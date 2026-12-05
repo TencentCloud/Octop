@@ -34,7 +34,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
-from octop.infra.errors import OctopError
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
     HitlAnswerOutcome,
@@ -983,17 +983,58 @@ class GlobalProcessor:
                 model_ref = preferred
                 automatic = True
         if not model_ref:
-            fallback = self._agent_manager.resolve_fallback_model_ref()
+            try:
+                fallback = self._agent_manager.resolve_fallback_model_ref(user_id=user_id)
+            except TypeError:
+                fallback = self._agent_manager.resolve_fallback_model_ref()
             candidate = fallback.strip() if isinstance(fallback, str) and fallback.strip() else None
             if candidate and self._agent_manager.model_ref_allowed_for_user(user_id, candidate):
                 model_ref = candidate
                 automatic = True
         if not model_ref:
+            if user_id > 0:
+                list_candidates = getattr(providers, "list_auto_route_candidates", None)
+                catalog = (
+                    list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+                )
+                if (
+                    isinstance(catalog, list)
+                    and catalog
+                    and not any(
+                        self._agent_manager.model_ref_allowed_for_user(
+                            user_id, str(getattr(item, "ref", ""))
+                        )
+                        for item in catalog
+                    )
+                ):
+                    raise OctopError(
+                        ErrorCode.FORBIDDEN,
+                        "no models are accessible to this user",
+                    )
             return _ResolvedModelRoute(None, automatic=True)
-        resolved = providers.resolve_model_for_multimodal_turn(
-            model_ref,
-            needs_multimodal=needs_multimodal,
-        )
+        if needs_multimodal and user_id > 0:
+            try:
+                resolved = providers.resolve_model_for_multimodal_turn(
+                    model_ref,
+                    needs_multimodal=needs_multimodal,
+                    allowed=lambda ref: self._agent_manager.model_ref_allowed_for_user(
+                        user_id, ref
+                    ),
+                )
+            except TypeError:
+                resolved = providers.resolve_model_for_multimodal_turn(
+                    model_ref,
+                    needs_multimodal=needs_multimodal,
+                )
+                if resolved and not self._agent_manager.model_ref_allowed_for_user(
+                    user_id, resolved
+                ):
+                    resolved = model_ref
+        else:
+            resolved = providers.resolve_model_for_multimodal_turn(
+                model_ref,
+                needs_multimodal=needs_multimodal,
+            )
         if resolved != model_ref:
             automatic = True
         return _ResolvedModelRoute(resolved, automatic=automatic)
