@@ -2158,7 +2158,12 @@
     "historyRetry": "Retry",
     "creatingSession": "Creating session…",
     "resizePopup": "Resize window",
-    "unreadMessages": "Unread messages"
+    "unreadMessages": "Unread messages",
+    "weather": {
+      "sunny": "Sunny",
+      "rainy": "Rainy",
+      "cloudy": "Cloudy"
+    }
   },
   "tools": {
     "unknown": "Unknown tool",
@@ -5869,7 +5874,23 @@
       "rejectOk": "Discarded",
       "rejectReasonPlaceholder": "Optional reason, e.g. expired / inaccurate / not important",
       "rejectTitle": "Discard this draft",
-      "statusLabel": "Status"
+      "statusLabel": "Status",
+      "statusOptions": {
+        "pending": "Pending",
+        "needsReview": "Needs Review",
+        "conflict": "Potential Conflict",
+        "promoted": "Accepted",
+        "rejected": "Dismissed",
+        "all": "All"
+      },
+      "kindOptions": {
+        "all": "All Types",
+        "fact": "Fact",
+        "decision": "Decision",
+        "task": "Task",
+        "preference": "Preference",
+        "conflict": "Potential Conflict"
+      }
     },
     "journal": {
       "action": {
@@ -8945,7 +8966,39 @@
     "expandSidebar": "Expand node list",
     "backToList": "Back to node list",
     "viewCard": "Cards",
-    "viewTable": "Table"
+    "viewTable": "Table",
+    "nodeDrawer": {
+      "statusHealthy": "Healthy",
+      "statusWarning": "Warning",
+      "statusCritical": "Critical",
+      "statusOffline": "Offline",
+      "metricCpu": "CPU",
+      "metricMem": "Memory",
+      "metricDisk": "Disk",
+      "noteOffline": "This node is stopped; missing samples are not counted as 0 in averages.",
+      "noteDiskAlert": "Disk usage has reached 80%. Consider freeing space or expanding storage soon.",
+      "noteDiskWarn": "Disk usage is between 60% and 80%. Keep an eye on available space.",
+      "noteCritical": "CPU or memory load is high on this node. Investigate active processes promptly.",
+      "noteWarning": "Metrics on this node are approaching thresholds. Switch to the matrix view to track trends.",
+      "noteHealthy": "All resources on this node are within normal ranges.",
+      "metaPrivateIp": "Private IP",
+      "metaRegionId": "Region ID",
+      "metaSpec": "Spec",
+      "metaIndex": "Node Index",
+      "metaOs": "OS",
+      "metaSampleState": "Sampling",
+      "sampleOffline": "Offline · No samples",
+      "sampleLive": "1m interval · Live",
+      "ariaTitle": "{{name}} node details",
+      "eyebrow": "NODE INSPECTOR",
+      "closeAria": "Close node details",
+      "liveReadOnly": "Live sampling · Read-only",
+      "resourceTitle": "Current Resource Usage",
+      "networkLabel": "Network · In / Out",
+      "helpText": "This view displays live sampled metrics only. No commands, restarts, scaling, or authorization actions are performed on the server.",
+      "dismissHint": "Press ESC or click backdrop to close",
+      "openFullMonitor": "View Full Monitor"
+    }
   },
   "textAssist": {
     "hint": "Generate from the name with AI, or polish the current text",

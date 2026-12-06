@@ -937,8 +937,10 @@ class TeamManager:
         self._stamp_member_craft(payload)
         await self._bind_team_file_target(payload, speaker_id, room_thread_id)
         cfg = payload.get("configurable")
-        if isinstance(cfg, dict):
-            cfg[_PEER_RESOURCES_KEY] = True
+        if not isinstance(cfg, dict):
+            cfg = {}
+            payload["configurable"] = cfg
+        cfg[_PEER_RESOURCES_KEY] = True
         from octop.infra.agents.acp.turn import attach_managed_turn
 
         await attach_managed_turn(self._agent_manager, speaker_id, payload)
@@ -3020,7 +3022,9 @@ def wire_host_dispatch(
 
     stream_followup = stream_host or stream_peer
     original_call_agent = getattr(harness_team, "_call_agent", None)
-    if original_call_agent is not None and stream_followup is not None:
+    if original_call_agent is not None and (
+        stream_followup is not None or prepare_member is not None
+    ):
 
         async def call_agent(agent_id: str, request: Any) -> Any:
             source = getattr(request, "source", None)
@@ -3030,12 +3034,21 @@ def wire_host_dispatch(
             if isinstance(request, dict):
                 thread_id = request.get("thread_id")
             room = str(thread_id or "").strip()
-            if source == "inbox" and room and is_team(agent_id):
+            if stream_followup is not None and source == "inbox" and room and is_team(agent_id):
                 return await stream_followup(
                     request,
                     room_thread_id=room,
                     speaker_id=agent_id,
                 )
+            # Prepare member resources (including on-demand MCP reload) BEFORE
+            # harness _call_agent fetches entry = self._registry.get(agent_id)
+            # so a reloaded agent entry is used immediately on sync ask_agent.
+            if (
+                prepare_member is not None
+                and not isinstance(request, str)
+                and not is_team(agent_id)
+            ):
+                await prepare_member(agent_id, request)
             return await original_call_agent(agent_id, request)
 
         harness_team._call_agent = call_agent
@@ -3107,14 +3120,18 @@ def wire_host_dispatch(
 
         harness_team._invoke_peer = invoke_peer
 
-    if take_prompt is None:
+    if take_prompt is None and prepare_member is None:
         return
     original_enrich = getattr(harness_team, "_enrich_request", None)
 
     async def enrich(agent_id: str, req: Any) -> Any:
         if original_enrich is not None:
             req = await original_enrich(agent_id, req)
-        pair = take_prompt(agent_id, getattr(req, "thread_id", None))
+        pair = (
+            take_prompt(agent_id, getattr(req, "thread_id", None))
+            if take_prompt is not None
+            else None
+        )
         if pair:
             from langchain_core.messages import HumanMessage
 

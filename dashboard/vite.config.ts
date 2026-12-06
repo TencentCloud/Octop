@@ -80,7 +80,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         maxParallelFileOps: 3,
         output: {
-          entryFileNames: "assets/index.[hash].js",
+          entryFileNames: "assets/app-entry.[hash].js",
           chunkFileNames: "assets/[name].[hash].js",
           assetFileNames: "assets/[name].[hash].[ext]",
           manualChunks(id) {
@@ -191,18 +191,20 @@ export default defineConfig(({ mode }) => {
           // Notification clicks are handled here. The production worker must
           // not skipWaiting; notify-sw.js only does that when it is the worker.
           importScripts: ["notify-sw.js"],
-          // Precache hashed entry + vendor chunks. Do NOT precache index.html:
-          // Cache-First on the shell pins a stale HTML that points at deleted
-          // hashes after deploy (white screen until a hard refresh).
-          // ``.br`` / ``.gz`` siblings are not URLs; leave them out of the
-          // precache so the worker does not treat compressed bytes as scripts.
+          // Precache the entry and the chunks it loads first. Do NOT match
+          // `assets/index.*.js`: Rollup names lazy route modules `index`,
+          // and Cache-First on index.html pins a stale shell after deploy.
+          // ``.br`` / ``.gz`` siblings are not URLs.
           globPatterns: [
-            "assets/index.*.js",
-            "assets/vendor-*.js",
-            "assets/*.{css,woff2}",
+            "assets/app-entry.*.js",
+            "assets/vendor-react.*.js",
+            "assets/vendor-antd.*.js",
+            "assets/*.woff2",
           ],
-          // A shared vendor chunk can exceed the 2 MiB workbox default.
-          // Raise the precache limit so it is cached instead of skipped.
+          globIgnores: ["**/*.br", "**/*.gz"],
+          // vendor-antd exceeds the 2 MiB workbox default. Raise the limit
+          // so it is cached instead of skipped.
+
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           // FastAPI already serves the SPA fallback. A Workbox NavigationRoute
           // would Cache-First the old shell; use NetworkFirst below instead.
@@ -250,9 +252,10 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              // Read-only API calls (chat history, files, config).
+              // Read-only API calls (chat history, workspace tree, memory).
               // NetworkFirst ensures fresh data when online; cache used offline.
-              urlPattern: /^\/api\/(chats|agent\/files|agent\/memory)/,
+              urlPattern:
+                /^\/api\/(?:chats|agent\/(?:files|memory)|agents\/[^/]+\/(?:chats|threads|workspace\/tree|memory))/,
               handler: "NetworkFirst",
               options: {
                 cacheName: "api-readonly",

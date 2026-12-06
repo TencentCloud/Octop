@@ -48,6 +48,11 @@ def test_only_hashed_assets_skip_the_spa_fallback() -> None:
     assert is_dashboard_asset_path("") is False
 
 
+def test_avatars_and_fonts_are_cached() -> None:
+    assert dashboard_cache_control("experts/avatars/default.svg") == "public, max-age=86400"
+    assert dashboard_cache_control("fonts/sample.woff2") == "public, max-age=86400"
+
+
 def test_brotli_wins_when_quality_ties() -> None:
     assert accepted_content_encodings("gzip, deflate, br") == ["br", "gzip"]
 
@@ -111,3 +116,25 @@ def test_encoded_response_keeps_script_type_and_cache(tmp_path: Path) -> None:
     untouched = _dashboard_response(bare, "assets/solo.js", "br, gzip")
     assert "content-encoding" not in untouched.headers
     assert "vary" not in untouched.headers
+
+
+def test_encoding_header_is_case_insensitive_and_rejects_bad_quality() -> None:
+    assert accepted_content_encodings("BR, gzip") == ["br", "gzip"]
+    assert accepted_content_encodings("br;q=invalid") == []
+    assert accepted_content_encodings("") == []
+
+
+def test_negotiation_uses_gzip_until_brotli_exists(tmp_path: Path) -> None:
+    raw = tmp_path / "app.js"
+    raw.write_bytes(b"console.log(1);")
+    assert negotiated_dashboard_file(raw, "br, gzip") == (raw, None)
+
+    gz = tmp_path / "app.js.gz"
+    gz.write_bytes(b"gz")
+    assert negotiated_dashboard_file(raw, "br, gzip") == (gz, "gzip")
+
+    (tmp_path / "app.js.br").write_bytes(b"br")
+    assert negotiated_dashboard_file(raw, "gzip") == (gz, "gzip")
+    chosen, encoding = negotiated_dashboard_file(raw, "identity")
+    assert chosen == raw
+    assert encoding is None

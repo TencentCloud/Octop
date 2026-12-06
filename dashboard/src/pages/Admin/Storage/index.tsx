@@ -95,9 +95,8 @@ export default function AdminStoragePage() {
       return (
         <StreamSetupGuide
           wide
-          icon={
-            <OctopEmptyMascot size={120} className={styles.emptyGuideMascot} />
-          }
+          plain
+          icon={<OctopEmptyMascot />}
           title={t("storage.emptyGuideTitle")}
           description={t("storage.emptyGuideDesc")}
           steps={[

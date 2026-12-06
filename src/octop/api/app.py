@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,6 +108,8 @@ def dashboard_cache_control(full_path: str) -> str | None:
     # does not keep an editor.main.js that points at removed worker names.
     if full_path.startswith("monaco/"):
         return "no-cache"
+    if full_path.startswith(("experts/avatars/", "fonts/")):
+        return "public, max-age=86400"
     return None
 
 
@@ -117,13 +120,18 @@ def _dashboard_response(
 ) -> FileResponse:
     send_path, encoding = negotiated_dashboard_file(path, accept_encoding)
     headers: dict[str, str] = {}
+    media_type: str | None = None
     if encoding is not None:
         headers["Content-Encoding"] = encoding
         # Range would slice the compressed body. Module scripts are fetched whole.
         headers["Accept-Ranges"] = "none"
+        # The bytes are the sidecar, but the type is the original asset.
+        media_type = mimetypes.guess_type(str(path))[0]
+        if media_type is None and path.suffix.lower() == ".mjs":
+            media_type = "text/javascript"
     if encoding is not None or _has_precompressed_sibling(path):
         headers["Vary"] = "Accept-Encoding"
-    response = FileResponse(send_path, headers=headers)
+    response = FileResponse(send_path, media_type=media_type, headers=headers)
     cache_control = dashboard_cache_control(full_path)
     if cache_control is not None:
         response.headers["Cache-Control"] = cache_control

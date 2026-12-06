@@ -81,11 +81,18 @@ void Promise.all([initI18n(), loadAntdLocale(bootInChinese)])
     console.error("[boot]", err);
   });
 
-// Register SW as early as possible so beforeinstallprompt can fire before the
-// user clicks the header install button (deferring to "load" caused a race).
-// DEV clears stale production workers, then registers the notification worker.
+// Defer Service Worker registration until after initial load so precaching
+// does not compete with critical-path assets on constrained connections.
+// beforeinstallprompt is already captured synchronously by ./pwa-prompt above.
 // The desktop shell serves its own packaged Dashboard and must never register a
 // Service Worker that could cache a stale frontend independently of the shell.
 if (typeof window !== "undefined" && !window.octopDesktop) {
-  void import("./sw-register").then(({ registerSW }) => registerSW());
+  const startSW = () => {
+    void import("./sw-register").then(({ registerSW }) => registerSW());
+  };
+  if (document.readyState === "complete") {
+    window.setTimeout(startSW, 0);
+  } else {
+    window.addEventListener("load", startSW, { once: true });
+  }
 }
