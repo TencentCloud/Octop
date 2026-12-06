@@ -377,6 +377,7 @@ export default function KnowledgeBasesPage() {
     {
       provider_id: string;
       provider_name: string;
+      provider_display_name?: string | null;
       models: { id: string; name: string }[];
     }[]
   >([]);
@@ -423,6 +424,7 @@ export default function KnowledgeBasesPage() {
     {
       provider_id: string;
       provider_name: string;
+      provider_display_name?: string | null;
       models: { id: string; name: string }[];
     }[]
   >([]);
@@ -4346,7 +4348,9 @@ export default function KnowledgeBasesPage() {
                     placeholder={t("knowledgeBases.selectProvider")}
                     options={remoteProviders.map((provider) => ({
                       value: provider.provider_id,
-                      label: provider.provider_name,
+                      label:
+                        provider.provider_display_name?.trim() ||
+                        provider.provider_name,
                     }))}
                     notFoundContent={t("knowledgeBases.noProviders")}
                   />
@@ -4583,7 +4587,9 @@ export default function KnowledgeBasesPage() {
                           placeholder={t("knowledgeBases.selectProvider")}
                           options={ocrRemoteProviders.map((provider) => ({
                             value: provider.provider_id,
-                            label: provider.provider_name,
+                            label:
+                              provider.provider_display_name?.trim() ||
+                              provider.provider_name,
                           }))}
                           notFoundContent={t("knowledgeBases.ocrNoProviders")}
                         />
@@ -4637,7 +4643,9 @@ export default function KnowledgeBasesPage() {
                       placeholder={t("knowledgeBases.selectProvider")}
                       options={rerankProviders.map((provider) => ({
                         value: provider.provider_id,
-                        label: provider.provider_name,
+                        label:
+                          provider.provider_display_name?.trim() ||
+                          provider.provider_name,
                       }))}
                       notFoundContent={t("knowledgeBases.rerankNoProviders")}
                     />
@@ -4694,7 +4702,9 @@ export default function KnowledgeBasesPage() {
                       placeholder={t("knowledgeBases.selectProvider")}
                       options={graphProviders.map((provider) => ({
                         value: provider.provider_id,
-                        label: provider.provider_name,
+                        label:
+                          provider.provider_display_name?.trim() ||
+                          provider.provider_name,
                       }))}
                       notFoundContent={t("knowledgeBases.graphNoProviders")}
                     />
