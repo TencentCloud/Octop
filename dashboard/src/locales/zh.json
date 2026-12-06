@@ -7543,6 +7543,7 @@
     "groupAccessKnowledge": "知识库",
     "groupAccessBridges": "云端协同",
     "groupAccessExperts": "专家",
+    "groupAccessPublishedExperts": "发布模板",
     "groupAccessMissing": "资源已不存在",
     "groupAccessMore": "+{{count}}",
     "groupMembers": "成员",
