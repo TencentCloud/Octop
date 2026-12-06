@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -62,7 +64,10 @@ def _make_manager(*, existing_agent_ids: set[str]):
         agent_repo=SimpleNamespace(get=repo_get, list_all=lambda **kwargs: []),
         user_policy_repo=SimpleNamespace(get=lambda *args, **kwargs: None),
     )
-    mgr._paths = SimpleNamespace(ensure_agent_workspace=ensure_workspace)
+    mgr._paths = SimpleNamespace(
+        root=Path(tempfile.gettempdir()) / "octop-home-double",
+        ensure_agent_workspace=ensure_workspace,
+    )
     mgr._lock = asyncio.Lock()
     mgr._assert_agent_name_available = lambda user_id, name: None  # type: ignore[method-assign]
     return mgr, WorkspaceReached
