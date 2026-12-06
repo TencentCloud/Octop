@@ -18,7 +18,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from zoneinfo import ZoneInfo
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -362,7 +362,19 @@ class ProactiveCareService:
 
         # 6. Call the LLM to generate the care message
         episode_context = _format_episodes_for_prompt(pick_result.episodes)
-        care_model_ref = agent.config.pick_default_model_ref()
+        session_row = self._gateway.thread_registry.get_session(session_key)
+        agent_row = self._agent_manager.get_row(agent_id)
+        uid = int(getattr(session_row, "user_id", 0) or getattr(agent_row, "user_id", 0) or 0)
+        care_model_ref = self._resolve_care_model_ref(
+            agent_id=agent_id, agent=agent, user_id=uid, agent_row=agent_row
+        )
+        if care_model_ref is None:
+            logger.warning(
+                "ProactiveCareService: no authorized and available model for agent=%s user=%s; skipping",
+                agent_id,
+                uid,
+            )
+            return
         care_raw_msg: Any = None
         try:
             llm = agent.model_factory.get(care_model_ref)
@@ -378,24 +390,18 @@ class ProactiveCareService:
                 )
             if self._usage_repo is not None and care_raw_msg is not None:
                 usage = turn_usage_from_messages([care_raw_msg])
-                if usage is not None:
-                    session_row = self._gateway.thread_registry.get_session(session_key)
-                    agent_row = self._agent_manager.get_row(agent_id)
-                    uid = int(
-                        getattr(session_row, "user_id", 0) or getattr(agent_row, "user_id", 0) or 0
+                if usage is not None and uid > 0:
+                    usage_payload = dict(usage)
+                    if not usage_payload.get("model") and care_model_ref:
+                        usage_payload["model"] = str(care_model_ref)
+                    record_turn_usage(
+                        self._usage_repo,
+                        agent_id=agent_id,
+                        user_id=uid,
+                        thread_id=str(getattr(session_row, "thread_id", "") or ""),
+                        usage=usage_payload,
+                        source="proactive_care",
                     )
-                    if uid > 0:
-                        usage_payload = dict(usage)
-                        if not usage_payload.get("model") and care_model_ref:
-                            usage_payload["model"] = str(care_model_ref)
-                        record_turn_usage(
-                            self._usage_repo,
-                            agent_id=agent_id,
-                            user_id=uid,
-                            thread_id=str(getattr(session_row, "thread_id", "") or ""),
-                            usage=usage_payload,
-                            source="proactive_care",
-                        )
             # Truncate to the max length
             if len(care_text) > _MAX_CARE_TEXT_LEN:
                 care_text = care_text[:_MAX_CARE_TEXT_LEN]
@@ -460,3 +466,46 @@ class ProactiveCareService:
             len(episode_ids),
             pick_result.window_days,
         )
+
+    def _resolve_care_model_ref(
+        self,
+        *,
+        agent_id: str,
+        agent: Any,
+        user_id: int,
+        agent_row: Any,
+    ) -> str | None:
+        """Select a usable model granted to *user_id* without unfiltered pick_default fallbacks."""
+        manager = self._agent_manager
+        providers = getattr(manager, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        check_allowed = getattr(manager, "model_ref_allowed_for_user", None)
+        if agent_row is not None and callable(is_usable):
+            resolve_default = getattr(providers, "resolve_explicit_default_model", None)
+            get_cfg = getattr(manager, "get_config", None)
+            if callable(resolve_default):
+                cfg = get_cfg(agent_id) if callable(get_cfg) else None
+                explicit = resolve_default(agent_row, cfg if isinstance(cfg, dict) else {})
+                if (
+                    isinstance(explicit, str)
+                    and explicit.strip()
+                    and is_usable(explicit) is True
+                    and (
+                        not callable(check_allowed) or check_allowed(user_id, explicit) is not False
+                    )
+                ):
+                    return explicit.strip()
+
+        resolve_fallback = getattr(manager, "resolve_fallback_model_ref", None)
+        if callable(resolve_fallback):
+            try:
+                fallback = resolve_fallback(user_id=user_id)
+            except TypeError:
+                fallback = resolve_fallback()
+            if isinstance(fallback, str) and fallback.strip():
+                return fallback.strip()
+            if fallback is None:
+                return None
+
+        # Only bare mock agent managers (where resolve_fallback returns MagicMock) fall back.
+        return cast(str | None, agent.config.pick_default_model_ref())

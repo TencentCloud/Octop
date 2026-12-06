@@ -32,7 +32,11 @@ from octop.infra.gateway.hitl.coordinator import (
 )
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.store import HitlPendingRecord
-from octop.infra.text_assist import require_host_models, run_text_assist
+from octop.infra.text_assist import (
+    require_host_models,
+    resolve_assist_model_for_user,
+    run_text_assist,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
@@ -307,11 +311,18 @@ async def polish_prompt(
 ) -> dict[str, str]:
     """Compat alias for ``POST /api/text/assist`` with ``kind=chat.prompt``."""
     assert_agent_access(server, agent_id, user)
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    default_model = resolve_assist_model_for_user(
+        registry,
+        user_id=user.id,
+        requested_model=body.default_model,
+    )
     polished = await run_text_assist(
         models=require_host_models(server),
         kind="chat.prompt",
         text=body.text,
         locale=resolve_request_locale(request),
-        default_model=body.default_model,
+        default_model=default_model,
     )
     return {"text": polished}

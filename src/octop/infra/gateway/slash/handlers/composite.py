@@ -106,7 +106,16 @@ async def cmd_compact(
             fallback = ctx.agent_manager.resolve_fallback_model_ref(user_id=ctx.user_id)
         except TypeError:
             fallback = ctx.agent_manager.resolve_fallback_model_ref()
+        if not isinstance(fallback, str) or not fallback.strip():
+            fallback = None
     model_ref = explicit or override or fallback
+    if model_ref is None:
+        providers = getattr(ctx.agent_manager, "providers", None)
+        list_candidates = getattr(providers, "list_auto_route_candidates", None)
+        catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+        if ctx.user_id <= 0 or (isinstance(catalog, list) and catalog):
+            await sink.text(tr("compact.unavailable", lang))
+            return
     try:
         result = await compact(tid, model=model_ref)
     except Exception:

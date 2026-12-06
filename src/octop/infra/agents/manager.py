@@ -10,7 +10,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
@@ -754,6 +754,11 @@ class AgentManager:
         return self._teams
 
     async def boot(self) -> None:
+        from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+            install_subagent_model_guard,
+        )
+
+        install_subagent_model_guard()
         self._tool_guard_rules.ensure_seeded()
         providers = self._providers.build_harness_configs()
         self._harness_manager = HarnessAgentManager(
@@ -2318,8 +2323,6 @@ class AgentManager:
     def _turn_model_access_for_user(self, user_id: int) -> Any:
         from octop.infra.agents.providers.turn_access import turn_model_access
 
-        if user_id <= 0:
-            return nullcontext()
         return turn_model_access(user_id, is_admin=self._user_is_admin(user_id))
 
     def _auto_route_candidates(self, *, needs_multimodal: bool) -> list[Any]:
@@ -2408,6 +2411,13 @@ class AgentManager:
     def clear_thread_model(self, agent_id: str, thread_id: str) -> None:
         if self._harness_manager is not None:
             self._harness_manager.clear_thread_model(agent_id, thread_id)
+        repos = getattr(self, "_repos", None)
+        thread_repo = getattr(repos, "thread_repo", None) if repos is not None else None
+        clear_db = (
+            getattr(thread_repo, "clear_model_ref", None) if thread_repo is not None else None
+        )
+        if callable(clear_db):
+            clear_db(thread_id)
 
     def _resolve_configured_fallback_model_ref(self) -> str | None:
         """Return the configured fallback without applying runtime health."""
@@ -2429,8 +2439,10 @@ class AgentManager:
                 effective_uid = access[0]
 
         def _allowed(ref: str) -> bool:
-            if effective_uid is None or effective_uid <= 0:
+            if effective_uid is None:
                 return True
+            if effective_uid <= 0:
+                return False
             return self.model_ref_allowed_for_user(effective_uid, ref)
 
         configured = self._resolve_configured_fallback_model_ref()
@@ -2651,11 +2663,39 @@ class AgentManager:
 
         await asyncio.gather(*(_one(agent_id) for agent_id in agent_ids))
 
-    def _prune_stale_thread_models(self, *, provider_name: str | None = None) -> None:
-        """Evict disabled/deleted provider overrides from every live agent's ``_thread_models``."""
+    def _prune_stale_thread_models(
+        self,
+        *,
+        provider_name: str | None = None,
+        user_ids: Collection[int] | None = None,
+    ) -> None:
+        """Evict unusable or disallowed thread model overrides from memory and DB."""
+        prefix = f"{provider_name}/" if provider_name else None
+        user_filter = {int(uid) for uid in user_ids} if user_ids is not None else None
+        repos = getattr(self, "_repos", None)
+        thread_repo = getattr(repos, "thread_repo", None) if repos is not None else None
+
+        def _is_thread_model_valid(uid: int, ref: str) -> bool:
+            is_usable = getattr(self._providers, "is_model_ref_usable", None)
+            if callable(is_usable) and is_usable(ref) is False:
+                return False
+            return not (
+                repos is not None
+                and getattr(repos, "user_repo", None) is not None
+                and (uid <= 0 or not self.model_ref_allowed_for_user(uid, ref))
+            )
+
+        clear_stale = getattr(thread_repo, "clear_stale_model_refs", None) if thread_repo else None
+        if callable(clear_stale):
+            clear_stale(
+                is_valid=_is_thread_model_valid,
+                provider_name=provider_name,
+                user_ids=user_filter,
+            )
+
         if self._harness_manager is None:
             return
-        prefix = f"{provider_name}/" if provider_name else None
+        get_thread = getattr(thread_repo, "get", None) if thread_repo is not None else None
         for entry in self._harness_manager.list_agents():
             agent = getattr(entry, "agent", None)
             thread_models = getattr(agent, "_thread_models", None)
@@ -2664,14 +2704,40 @@ class AgentManager:
             for tid, ref in list(thread_models.items()):
                 if not isinstance(ref, str) or not ref.strip():
                     continue
-                if prefix is not None and not ref.startswith(prefix):
+                if prefix is not None and not ref.lower().startswith(prefix.lower()):
                     continue
-                if not self._providers.is_model_ref_usable(ref):
+                thread_uid: int | None = None
+                if callable(get_thread):
+                    thread_row = get_thread(tid)
+                    if thread_row is not None:
+                        thread_uid = int(thread_row.user_id or 0)
+                if user_filter is not None and (
+                    thread_uid is None or thread_uid not in user_filter
+                ):
+                    continue
+                stale = self._providers.is_model_ref_usable(ref) is False
+                if (
+                    not stale
+                    and thread_uid is not None
+                    and repos is not None
+                    and getattr(repos, "user_repo", None) is not None
+                ):
+                    stale = thread_uid <= 0 or not self.model_ref_allowed_for_user(thread_uid, ref)
+                if stale:
                     clear = getattr(agent, "clear_thread_model", None)
                     if callable(clear):
                         clear(tid)
                     else:
                         thread_models.pop(tid, None)
+
+    def prune_thread_models(
+        self,
+        *,
+        provider_name: str | None = None,
+        user_ids: Collection[int] | None = None,
+    ) -> None:
+        """Public entry point to prune stale/disallowed thread model selections."""
+        self._prune_stale_thread_models(provider_name=provider_name, user_ids=user_ids)
 
     async def on_provider_changed(
         self,
@@ -3736,7 +3802,7 @@ class AgentManager:
         return normalized_ids
 
     def _user_is_admin(self, user_id: int | None) -> bool:
-        if user_id is None:
+        if user_id is None or user_id <= 0:
             return False
         user = self._repos.user_repo.get(user_id)
         return user is not None and user.role == "admin"
@@ -3745,6 +3811,8 @@ class AgentManager:
         from octop.infra.agents.providers.turn_access import canonicalize_model_ref_for_grants
         from octop.infra.users.groups import model_ref_allowed
 
+        if user_id <= 0:
+            return False
         canonical = canonicalize_model_ref_for_grants(self._repos, model_ref)
         return model_ref_allowed(
             self._repos,
@@ -3760,6 +3828,11 @@ class AgentManager:
         ref = (canonicalize_model_ref_for_grants(self._repos, model_ref) or "").strip()
         if not ref or ref.lower() == "auto" or "/" not in ref:
             return
+        if user_id <= 0:
+            raise OctopError(
+                ErrorCode.RESOURCE_NOT_ALLOWED,
+                "resource is not visible to this user",
+            )
         GroupAccess(self._repos).assert_allowed(
             user_id=user_id,
             is_admin=self._user_is_admin(user_id),
@@ -5433,10 +5506,26 @@ class AgentManager:
             middleware=[*prefix, *(applied.middleware or [])],
         )
         self._tool_guard_rules.ensure_seeded()
-        return replace(
+        final_cfg = replace(
             applied,
             tool_guard_rules_dir=str(self._tool_guard_rules.rules_dir),
         )
+        factory = (
+            self._harness_manager.shared_factory if self._harness_manager is not None else None
+        )
+        get_chat_model = getattr(factory, "get_chat_model", None)
+        if callable(get_chat_model):
+            from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+                SubagentModelGuard,
+            )
+
+            final_cfg._octop_subagent_model_guard = SubagentModelGuard(  # type: ignore[attr-defined]
+                model_allowed=self.model_ref_allowed_for_user,
+                is_model_usable=self._providers.is_model_ref_usable,
+                resolve_fallback=lambda uid: self.resolve_fallback_model_ref(user_id=uid),
+                get_chat_model=get_chat_model,
+            )
+        return final_cfg
 
     def _install_team_host_dispatch(self) -> None:
         """Team hosts always enqueue inbox work, even on harness 1.0.8 (default sync)."""

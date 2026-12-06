@@ -155,6 +155,31 @@ def _sync_model_visibility(
     return cleaned
 
 
+def _require_openai_api_key_if_needed(
+    *,
+    name: str,
+    kind: str,
+    api_key: str | None,
+    base_url: str | None,
+) -> None:
+    if (kind or "").strip().lower() != "openai":
+        return
+    if name == CODEX_PROVIDER_NAME:
+        return
+    if is_local_runtime_provider(
+        name,
+        provider_api_key=api_key,
+        provider_base_url=base_url,
+    ):
+        return
+    if not _blank_to_none(api_key):
+        raise OctopError(
+            ErrorCode.MISSING_CREDENTIALS,
+            "api_key is required for openai providers",
+            status=422,
+        )
+
+
 def _blank_to_none(value: str | None) -> str | None:
     if value is None:
         return None
@@ -474,6 +499,17 @@ async def admin_create_provider(
 ) -> dict[str, Any]:
     import json as _json
 
+    if server.services.provider_repo.get_by_name(body.name) is not None:
+        raise OctopError(
+            ErrorCode.PROVIDER_NAME_TAKEN,
+            f"provider {body.name!r} already exists",
+        )
+    _require_openai_api_key_if_needed(
+        name=body.name,
+        kind=body.kind,
+        api_key=body.api_key,
+        base_url=body.base_url,
+    )
     models = (
         _sync_model_visibility(server, body.name, body.models) if body.models is not None else None
     )
@@ -482,11 +518,6 @@ async def admin_create_provider(
     models_json = _json.dumps(models) if models is not None else None
     extra_json = merge_stream_usage_extra(body.extra_json, body.stream_usage)
     extra_json = merge_provider_purpose_extra(extra_json, body.purpose)
-    if server.services.provider_repo.get_by_name(body.name) is not None:
-        raise OctopError(
-            ErrorCode.PROVIDER_NAME_TAKEN,
-            f"provider {body.name!r} already exists",
-        )
     pid = server.services.provider_repo.create(
         name=body.name,
         kind=body.kind,
@@ -511,11 +542,35 @@ async def admin_patch_provider(
     row = server.services.provider_repo.get(provider_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "provider not found")
+    next_kind = str((body.kind if "kind" in body.model_fields_set else row.kind) or "")
+    next_base_url = (
+        _blank_to_none(body.base_url) if "base_url" in body.model_fields_set else row.base_url
+    )
+    # Explicit ``{"api_key": null}`` revokes stored credentials; reject empty/blank strings
+    # or switching a keyless provider to ``openai``.
+    if "api_key" in body.model_fields_set and isinstance(body.api_key, str):
+        _require_openai_api_key_if_needed(
+            name=row.name,
+            kind=next_kind,
+            api_key=body.api_key,
+            base_url=next_base_url,
+        )
+    elif "kind" in body.model_fields_set and next_kind.strip().lower() == "openai":
+        effective_key = (
+            _blank_to_none(body.api_key) if "api_key" in body.model_fields_set else row.api_key
+        )
+        _require_openai_api_key_if_needed(
+            name=row.name,
+            kind=next_kind,
+            api_key=effective_key,
+            base_url=next_base_url,
+        )
     if body.models is not None:
         body.models = _sync_model_visibility(server, row.name, body.models)
+    updates = _provider_patch_updates(body, current_extra_json=row.extra_json)
     server.services.provider_repo.update(
         provider_id,
-        **_provider_patch_updates(body, current_extra_json=row.extra_json),
+        **updates,
     )
     if body.models is not None:
         clear_stale_pins_for_provider(
