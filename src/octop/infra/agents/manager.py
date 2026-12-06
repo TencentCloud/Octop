@@ -639,6 +639,7 @@ class AgentManager:
         self._active_invocations: dict[str, int] = {}
         # Background workspace archives of CubeSandbox turns (one task per agent).
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}
+        self._archive_dirty: set[str] = set()
         self._invocation_waiters: dict[str, int] = {}
         self._history_backfills: dict[str, asyncio.Event] = {}
         # Agents whose SQLite file should be rebuilt once they are idle.
@@ -2220,28 +2221,46 @@ class AgentManager:
             # after the turn so a rebuild on another node can restore it.
             self._schedule_workspace_archive(agent_id)
 
-    def _schedule_workspace_archive(self, agent_id: str) -> None:
-        """Archive a CubeSandbox workspace in the background, at most one per agent.
+    def schedule_workspace_archive(self, agent_id: str) -> None:
+        """Archive a CubeSandbox workspace in the background, coalescing overlaps.
 
-        Runs after the turn is fully accounted for, so it never delays the reply.
-        Backends without ``archive_workspace`` (local, docker, filesystem) are
-        skipped silently.
+        Runs after a turn or workspace file mutation, so it never delays the
+        reply or upload response. If an archive is already in flight for this
+        agent, marks it dirty so one follow-up pass runs after the current pass
+        finishes. Backends without ``archive_workspace`` (local, docker,
+        filesystem) are skipped silently.
         """
-        if agent_id in self._archive_tasks:
+        if self._workspace_archiver(agent_id) is None:
             return
-        archive = self._workspace_archiver(agent_id)
-        if archive is None:
+        dirty = getattr(self, "_archive_dirty", None)
+        if dirty is None:
+            dirty = set()
+            self._archive_dirty = dirty
+        if agent_id in self._archive_tasks:
+            dirty.add(agent_id)
             return
 
         async def _run() -> None:
             try:
-                await asyncio.to_thread(archive)
-            except Exception:  # noqa: BLE001 - never fail a turn over a mirror
-                logger.warning("workspace archive failed for %s", agent_id, exc_info=True)
+                while True:
+                    dirty.discard(agent_id)
+                    current = self._workspace_archiver(agent_id)
+                    if current is None:
+                        return
+                    try:
+                        await asyncio.to_thread(current)
+                    except Exception:  # noqa: BLE001 - never fail a turn over a mirror
+                        logger.warning("workspace archive failed for %s", agent_id, exc_info=True)
+                        return
+                    if agent_id not in dirty:
+                        return
             finally:
                 self._archive_tasks.pop(agent_id, None)
 
         self._archive_tasks[agent_id] = asyncio.get_running_loop().create_task(_run())
+
+    def _schedule_workspace_archive(self, agent_id: str) -> None:
+        self.schedule_workspace_archive(agent_id)
 
     def _workspace_archiver(self, agent_id: str) -> Callable[[], int] | None:
         """Return the backend's archive callable, if this agent runs in a sandbox."""
@@ -2253,7 +2272,10 @@ class AgentManager:
             return None
         backend = getattr(agent, "backend", None)
         if not getattr(backend, "archives_workspace", False):
-            return None
+            default = getattr(backend, "default", None)
+            if not getattr(default, "archives_workspace", False):
+                return None
+            backend = default
         archive = getattr(backend, "archive_workspace", None)
         return archive if callable(archive) else None
 

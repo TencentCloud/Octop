@@ -3408,3 +3408,56 @@ async def test_restore_respects_runtime_capability_and_expert_scope(
     finally:
         for row in rows:
             await manager.stop(row.agent_id)
+
+
+@pytest.mark.asyncio
+async def test_schedule_workspace_archive_coalesces_overlapping_calls() -> None:
+    import threading as _threading
+
+    mgr = AgentManager.__new__(AgentManager)
+    mgr._archive_tasks = {}
+    mgr._archive_dirty = set()
+
+    started = _threading.Event()
+    release = _threading.Event()
+    calls = 0
+
+    def archive() -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            started.set()
+            assert release.wait(timeout=5)
+        return calls
+
+    backend = SimpleNamespace(archives_workspace=True, archive_workspace=archive)
+    mgr._harness_manager = SimpleNamespace(
+        get_agent=lambda _aid: SimpleNamespace(agent=SimpleNamespace(backend=backend))
+    )
+
+    mgr.schedule_workspace_archive("cube-agent")
+    await asyncio.to_thread(started.wait, 5)
+    # Triggering again while in flight marks dirty and schedules one follow-up pass.
+    mgr.schedule_workspace_archive("cube-agent")
+    mgr.schedule_workspace_archive("cube-agent")
+    assert "cube-agent" in mgr._archive_dirty
+
+    task = mgr._archive_tasks["cube-agent"]
+    release.set()
+    await task
+
+    assert calls == 2
+    assert "cube-agent" not in mgr._archive_tasks
+    assert "cube-agent" not in mgr._archive_dirty
+
+
+def test_workspace_archiver_unwraps_composite_default() -> None:
+    mgr = AgentManager.__new__(AgentManager)
+    inner = SimpleNamespace(archives_workspace=True, archive_workspace=lambda: 3)
+    composite = SimpleNamespace(default=inner)
+    mgr._harness_manager = SimpleNamespace(
+        get_agent=lambda _aid: SimpleNamespace(agent=SimpleNamespace(backend=composite))
+    )
+    archiver = mgr._workspace_archiver("cube-agent")
+    assert archiver is not None
+    assert archiver() == 3
