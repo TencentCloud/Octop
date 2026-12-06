@@ -692,6 +692,9 @@ class AgentManager:
         self._mcp_tool_cache: dict[tuple[int, str, str], list[Any]] = {}
         self._mcp_tool_cache_locks: dict[tuple[int, str], asyncio.Lock] = {}
         self._mcp_tool_cache_guard = asyncio.Lock()
+        self._mcp_tool_cache_global_gen: int = 0
+        self._mcp_tool_cache_user_gen: dict[int, int] = {}
+        self._mcp_tool_cache_entry_gen: dict[tuple[int, str], int] = {}
         # Sanitized plugin tool name → original label (per agent, rebuilt on reload).
         self._plugin_tool_labels: dict[str, dict[str, str]] = {}
 
@@ -2433,6 +2436,7 @@ class AgentManager:
 
     async def reload_all(self) -> None:
         """Rebuild harness runtime for every enabled agent (bounded parallel)."""
+        self.invalidate_mcp_tool_cache(None)
         agent_ids = [
             row.agent_id for row in self._repos.agent_repo.list_all(include_disabled=False)
         ]
@@ -2705,16 +2709,99 @@ class AgentManager:
                 continue
             await self.reload_connectors(row.agent_id, connector_user_id=user_id)
 
+    def _mcp_cache_gen_snapshot(self, user_id: int, server_name: str) -> tuple[int, int, int]:
+        global_gen = getattr(self, "_mcp_tool_cache_global_gen", 0)
+        user_gens: dict[int, int] = getattr(self, "_mcp_tool_cache_user_gen", {})
+        entry_gens: dict[tuple[int, str], int] = getattr(self, "_mcp_tool_cache_entry_gen", {})
+        return (
+            global_gen,
+            user_gens.get(user_id, 0),
+            entry_gens.get((user_id, server_name), 0),
+        )
+
+    def _bump_mcp_entry_gen(self, user_id: int, server_name: str) -> None:
+        entry_gens = getattr(self, "_mcp_tool_cache_entry_gen", None)
+        if entry_gens is None:
+            entry_gens = {}
+            self._mcp_tool_cache_entry_gen = entry_gens
+        key = (user_id, server_name)
+        entry_gens[key] = entry_gens.get(key, 0) + 1
+
     def invalidate_mcp_tool_cache(self, user_id: int | None = None) -> None:
-        """Drop cached custom MCP tools (one user, or all users when ``user_id`` is None)."""
+        """Drop cached custom MCP tools without deleting in-use per-server locks.
+
+        Bumps generation counters so any in-flight ``_get_or_load_mcp_tools``
+        load that started before invalidation discards its stale cache write.
+        """
         if user_id is None:
+            self._mcp_tool_cache_global_gen = getattr(self, "_mcp_tool_cache_global_gen", 0) + 1
             self._mcp_tool_cache.clear()
-            self._mcp_tool_cache_locks.clear()
             return
+        user_gens = getattr(self, "_mcp_tool_cache_user_gen", None)
+        if user_gens is None:
+            user_gens = {}
+            self._mcp_tool_cache_user_gen = user_gens
+        user_gens[user_id] = user_gens.get(user_id, 0) + 1
         for cache_key in [k for k in self._mcp_tool_cache if k[0] == user_id]:
             del self._mcp_tool_cache[cache_key]
-        for lock_key in [k for k in self._mcp_tool_cache_locks if k[0] == user_id]:
-            del self._mcp_tool_cache_locks[lock_key]
+
+    def _invalidate_mcp_cache_for_agent(self, row: AgentRow | None) -> None:
+        """Drop custom MCP tool cache entries reachable by *row* during agent reload."""
+        if row is None or not isinstance(row.user_id, int):
+            self.invalidate_mcp_tool_cache(None)
+            return
+        self.invalidate_mcp_tool_cache(row.user_id)
+
+        from octop.infra.connectors.custom_mcp import (  # noqa: PLC0415
+            CUSTOM_MCP_KIND,
+            parse_shared_mcp_server_name,
+        )
+
+        repos = getattr(self, "_repos", None)
+        connector_repo = getattr(repos, "connector_repo", None) if repos is not None else None
+
+        # 1) If *row.user_id* owns a custom-mcp instance, invalidate every other
+        #    user's cached entries for servers shared from that parent instance
+        #    (named ``custom__<parent_instance_id>__<server_name>``).
+        get_by_user_kind = getattr(connector_repo, "get_by_user_kind", None)
+        if callable(get_by_user_kind):
+            parent = get_by_user_kind(row.user_id, CUSTOM_MCP_KIND)
+            parent_id = getattr(parent, "instance_id", None) if parent is not None else None
+            if isinstance(parent_id, str) and parent_id:
+                shared_prefix = f"custom__{parent_id}__"
+                for cache_key in [
+                    k for k in self._mcp_tool_cache if k[1].startswith(shared_prefix)
+                ]:
+                    del self._mcp_tool_cache[cache_key]
+                    self._bump_mcp_entry_gen(cache_key[0], cache_key[1])
+                for lock_key in list(self._mcp_tool_cache_locks):
+                    if lock_key[1].startswith(shared_prefix):
+                        self._bump_mcp_entry_gen(lock_key[0], lock_key[1])
+
+        # 2) If this agent references shared custom MCP servers owned by another
+        #    user (``custom__<parent_id>__<short_name>``), invalidate that owner's
+        #    matching ``(owner_id, short_name)`` entry without touching unrelated users.
+        raw_servers = self.default_mcp_servers(row.agent_id)
+        if not raw_servers:
+            return
+        get_inst = getattr(connector_repo, "get", None)
+        for name in raw_servers:
+            parsed = parse_shared_mcp_server_name(str(name).strip())
+            if parsed is None:
+                continue
+            parent_id, short_name = parsed
+            owner_uid: int | None = None
+            if callable(get_inst):
+                inst = get_inst(parent_id)
+                raw_uid = getattr(inst, "user_id", None) if inst is not None else None
+                if isinstance(raw_uid, int):
+                    owner_uid = raw_uid
+            if owner_uid is not None:
+                self._bump_mcp_entry_gen(owner_uid, short_name)
+                for cache_key in [
+                    k for k in self._mcp_tool_cache if k[0] == owner_uid and k[1] == short_name
+                ]:
+                    del self._mcp_tool_cache[cache_key]
 
     def mcp_server_labels_for_user(self, user_id: int) -> dict[str, str]:
         labels: dict[str, str] = {}
@@ -2785,9 +2872,11 @@ class AgentManager:
                 self._mcp_tool_cache_locks[(user_id, server_name)] = load_lock
 
         async with load_lock:
-            cached = self._mcp_tool_cache.get(cache_key)
-            if cached is not None:
-                return cached
+            async with self._mcp_tool_cache_guard:
+                cached = self._mcp_tool_cache.get(cache_key)
+                if cached is not None:
+                    return cached
+                start_gen = self._mcp_cache_gen_snapshot(user_id, server_name)
             from octop.infra.utils.env_file import (  # noqa: PLC0415
                 env_file_path,
                 load_env_file,
@@ -2804,21 +2893,30 @@ class AgentManager:
             sanitize_plugin_tool_names(raw)
             server_lock = await self._server_lock(user_id, server_name)
             wrapped = wrap_tools_for_shared_use(raw, server_lock)
-            self._mcp_tool_cache[cache_key] = wrapped
-            stale = [
-                key
-                for key in self._mcp_tool_cache
-                if key[0] == user_id and key[1] == server_name and key[2] != fp
-            ]
-            for key in stale:
-                del self._mcp_tool_cache[key]
-            logger.info(
-                "mcp tool cache store user=%s server=%s fingerprint=%s tools=%d",
-                user_id,
-                server_name,
-                fp,
-                len(wrapped),
-            )
+            async with self._mcp_tool_cache_guard:
+                if self._mcp_cache_gen_snapshot(user_id, server_name) == start_gen:
+                    self._mcp_tool_cache[cache_key] = wrapped
+                    stale = [
+                        key
+                        for key in self._mcp_tool_cache
+                        if key[0] == user_id and key[1] == server_name and key[2] != fp
+                    ]
+                    for key in stale:
+                        del self._mcp_tool_cache[key]
+                    logger.info(
+                        "mcp tool cache store user=%s server=%s fingerprint=%s tools=%d",
+                        user_id,
+                        server_name,
+                        fp,
+                        len(wrapped),
+                    )
+                else:
+                    logger.info(
+                        "mcp tool cache discarded stale load user=%s server=%s fingerprint=%s",
+                        user_id,
+                        server_name,
+                        fp,
+                    )
             return wrapped
 
     def merge_turn_mcp_servers(
@@ -4622,6 +4720,7 @@ class AgentManager:
                 return
             if self._harness_manager.shared_factory is None:
                 return
+            self._invalidate_mcp_cache_for_agent(row)
             try:
                 cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
                 entry = await self._harness_manager.arebuild_agent(
