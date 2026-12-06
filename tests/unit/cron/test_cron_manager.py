@@ -929,6 +929,10 @@ async def test_mail_trigger_validates_owner_delivers_context_and_can_be_disabled
     mgr = _make_manager(services)
     mgr._mail_watch = MagicMock()
     mgr._mail_watch.unsubscribe = AsyncMock()
+    mgr._mail_watch.detach = MagicMock(return_value=[])
+    mgr._mail_watch.detach_instance = MagicMock(return_value=[])
+    mgr._mail_watch.detach_all = MagicMock(return_value=[])
+    mgr._mail_watch.wait_cancelled = AsyncMock()
     mgr._mail_watch.close = AsyncMock()
     mgr._mail_watch.stop_instance = AsyncMock()
     mgr._mail_watch.has_job = MagicMock(return_value=False)
@@ -958,7 +962,8 @@ async def test_mail_trigger_validates_owner_delivers_context_and_can_be_disabled
     assert "mail_source_agently_read" in delivered[0].prompt
     assert mgr.get(cid).prompt == "Read new mail"
     await mgr.update(cid, enabled=0)
-    mgr._mail_watch.unsubscribe.assert_awaited_once_with(cid)
+    mgr._mail_watch.detach.assert_called_once_with(cid)
+    mgr._mail_watch.wait_cancelled.assert_awaited_once()
     await mgr._run_mail_event(cid, "msg_next")
     assert len(delivered) == 1
     await mgr.shutdown()
@@ -1032,6 +1037,10 @@ async def test_sync_mail_watch_does_not_restart_other_mailboxes(tmp_path, monkey
     mgr = _make_manager(services)
     mgr._mail_watch = MagicMock()
     mgr._mail_watch.unsubscribe = AsyncMock()
+    mgr._mail_watch.detach = MagicMock(return_value=[])
+    mgr._mail_watch.detach_instance = MagicMock(return_value=[])
+    mgr._mail_watch.detach_all = MagicMock(return_value=[])
+    mgr._mail_watch.wait_cancelled = AsyncMock()
     mgr._mail_watch.close = AsyncMock()
     mgr._mail_watch.stop_instance = AsyncMock()
     mgr._mail_watch.has_job = MagicMock(return_value=False)
@@ -1057,6 +1066,7 @@ async def test_sync_mail_watch_does_not_restart_other_mailboxes(tmp_path, monkey
     await mgr.sync_mail_watch(second)
     mgr._mail_watch.close.assert_not_awaited()
     mgr._mail_watch.stop_instance.assert_not_awaited()
+    mgr._mail_watch.detach_instance.assert_not_called()
     await mgr.shutdown()
 
 

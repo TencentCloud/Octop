@@ -124,7 +124,8 @@ class CronManager:
         """
         async with self._lock:
             self._scheduled_spec.clear()
-        await self._mail_watch.close()
+            cancelled = self._mail_watch.detach_all()
+        await self._mail_watch.wait_cancelled(cancelled)
         await self.reconcile_user_jobs()
         logger.info("CronManager reloaded from DB")
 
@@ -141,13 +142,18 @@ class CronManager:
             logger.info("CronManager shut down")
 
     async def reconcile_user_jobs(self) -> None:
-        """Match local schedules to enabled rows. Execution itself still claims a lease."""
+        """Match local schedules to enabled rows. Execution itself still claims a lease.
+
+        Every registry mutation (APScheduler + mail-watch detach/subscribe) runs
+        inside ``self._lock`` so a concurrent ``create``/``resume`` can never be
+        wiped by a late ``unsubscribe``. Only the wait for already-cancelled
+        listener tasks happens after the lock is released.
+        """
         run_repo = getattr(self._repos, "cron_run_repo", None)
         finish_orphaned = getattr(run_repo, "finish_orphaned", None)
         if callable(finish_orphaned):
             finish_orphaned()
-        unsubscribe_ids: list[str] = []
-        to_schedule_ids: list[str] = []
+        cancelled: list[asyncio.Task[None]] = []
         async with self._lock:
             rows = self._repos.cron_repo.list_all(include_disabled=False)
             wanted = {row.cron_id: row for row in rows}
@@ -158,36 +164,20 @@ class CronManager:
                 if job_id not in wanted:
                     self._scheduled_spec.pop(job_id, None)
                     self._scheduler.remove_job(job_id)
-                    unsubscribe_ids.append(job_id)
+                    cancelled.extend(self._mail_watch.detach(job_id))
             for cron_id in list(self._scheduled_spec):
                 if cron_id not in wanted and cron_id not in self._system_job_ids:
                     self._unschedule_local(cron_id)
-                    if cron_id not in unsubscribe_ids:
-                        unsubscribe_ids.append(cron_id)
+                    cancelled.extend(self._mail_watch.detach(cron_id))
             for row in rows:
                 if self._scheduled_spec.get(
                     row.cron_id
                 ) == row.trigger and self._schedule_is_attached(row):
                     continue
                 self._unschedule_local(row.cron_id)
-                if row.cron_id not in unsubscribe_ids:
-                    unsubscribe_ids.append(row.cron_id)
-                to_schedule_ids.append(row.cron_id)
-
-        for cron_id in unsubscribe_ids:
-            await self._mail_watch.unsubscribe(cron_id)
-
-        if to_schedule_ids:
-            async with self._lock:
-                for cron_id in to_schedule_ids:
-                    current = self._repos.cron_repo.get(cron_id)
-                    if current is None or not current.enabled:
-                        continue
-                    if self._scheduled_spec.get(
-                        current.cron_id
-                    ) == current.trigger and self._schedule_is_attached(current):
-                        continue
-                    self._schedule(current)
+                cancelled.extend(self._mail_watch.detach(row.cron_id))
+                self._schedule(row)
+        await self._mail_watch.wait_cancelled(cancelled)
 
     async def _reconcile_loop(self) -> None:
         while True:
@@ -298,6 +288,7 @@ class CronManager:
         script_path: str | None | object = UNSET,
     ) -> CronJobRow:
         enabled_bool: bool | None = bool(enabled) if enabled is not None else None
+        cancelled: list[asyncio.Task[None]] = []
         async with self._lock:
             existing = self._repos.cron_repo.get(cron_id)
             if existing is None:
@@ -402,20 +393,17 @@ class CronManager:
             )
             if needs_rebuild:
                 self._unschedule_local(cron_id)
-
-        if needs_rebuild:
-            await self._mail_watch.unsubscribe(cron_id)
-            async with self._lock:
-                latest = self._repos.cron_repo.get(cron_id)
-                if latest is None:
-                    raise OctopError(ErrorCode.NOT_FOUND, f"cron job {cron_id!r} not found")
-                row = latest
+                cancelled = self._mail_watch.detach(cron_id)
                 if row.enabled:
                     self._schedule(row)
                     refreshed = self._repos.cron_repo.get(cron_id)
                     if refreshed is None:
                         raise OctopError(ErrorCode.NOT_FOUND, f"cron job {cron_id!r} not found")
                     row = refreshed
+
+        # Only the wait for already-cancelled listener tasks leaves the lock, so
+        # a cancellation here can no longer strand the job unscheduled.
+        await self._mail_watch.wait_cancelled(cancelled)
         logger.info("CronJob %s updated", cron_id)
         return row
 
@@ -447,9 +435,10 @@ class CronManager:
     async def delete(self, cron_id: str) -> None:
         async with self._lock:
             self._unschedule_local(cron_id)
+            cancelled = self._mail_watch.detach(cron_id)
             self._repos.cron_repo.delete(cron_id)
             self._repos.audit_repo.write(actor=ACTOR_SYSTEM, action="cron.delete", target=cron_id)
-        await self._mail_watch.unsubscribe(cron_id)
+        await self._mail_watch.wait_cancelled(cancelled)
         logger.info("CronJob %s deleted", cron_id)
 
     async def run_now(self, cron_id: str, *, wait: bool = False) -> None:
@@ -717,15 +706,16 @@ class CronManager:
 
     async def reload_mail_watches(self) -> None:
         """Rebuild every mailbox watch after a full cron reload."""
-        await self._mail_watch.close()
         async with self._lock:
+            cancelled = self._mail_watch.detach_all()
             for row in self._repos.cron_repo.list_all(include_disabled=False):
                 if row.trigger.startswith("agently:"):
                     self._schedule(row)
+        await self._mail_watch.wait_cancelled(cancelled)
 
     async def sync_mail_watch(self, instance_id: str) -> None:
         """Start or stop watches for one mailbox without touching others."""
-        should_stop = False
+        cancelled: list[asyncio.Task[None]] = []
         async with self._lock:
             source = self._repos.connector_repo.get(instance_id)
             available = (
@@ -736,18 +726,19 @@ class CronManager:
                 and self._mailbox_authorized(source)
             )
             if not available:
-                should_stop = True
+                cancelled = self._mail_watch.detach_instance(instance_id)
             else:
                 for row in self._repos.cron_repo.list_all(include_disabled=False):
                     if row.trigger == f"agently:{instance_id}" and not self._mail_watch.has_job(
                         row.cron_id
                     ):
                         self._schedule(row)
-        if should_stop:
-            await self._mail_watch.stop_instance(instance_id)
+        await self._mail_watch.wait_cancelled(cancelled)
 
     async def stop_mail_watch(self, instance_id: str) -> None:
-        await self._mail_watch.stop_instance(instance_id)
+        async with self._lock:
+            cancelled = self._mail_watch.detach_instance(instance_id)
+        await self._mail_watch.wait_cancelled(cancelled)
 
     async def resume_mail_watch(self, instance_id: str) -> None:
         await self.sync_mail_watch(instance_id)

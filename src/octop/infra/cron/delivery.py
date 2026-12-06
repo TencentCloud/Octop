@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -129,6 +129,7 @@ class CronDeliveryService:
                 raise ValueError(
                     f"session {command.session_key!r} does not belong to user {command.user_id!r}"
                 )
+            isolated_thread_id: str | None = None
             if command.fresh_thread:
                 # Reuse the recovery thread if it is still empty when we acquire the lock.
                 recovered = (
@@ -141,8 +142,13 @@ class CronDeliveryService:
             elif pinned:
                 await self._bind_pinned_thread(session_key, pinned)
             else:
-                await self._bind_latest_thread(session_key)
+                isolated_thread_id = await self._bind_latest_thread(session_key)
             session = self._gateway.require_session(command.agent_id, session_key)
+            if isolated_thread_id is not None:
+                # Run this single delivery on its own thread. The channel's
+                # ``sessions.thread_id`` pointer is left alone so later messages
+                # without an explicit thread still land in the user's conversation.
+                session = replace(session, thread_id=isolated_thread_id)
             if command.task_type == "text":
                 await self._publish_fixed(command, session, command.prompt)
             elif command.task_type == "script":
@@ -477,6 +483,9 @@ class CronDeliveryService:
         ):
             return preferred
 
+        # Real runtime catalog: ``ProviderStore.list_auto_route_candidates`` (there is
+        # no ``list_resolved_models`` on the store). Pick the first candidate that is
+        # usable, routable and granted to the job owner.
         resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
         explicit_empty_fallback = False
         if callable(resolve_fallback):
@@ -497,9 +506,16 @@ class CronDeliveryService:
                 if ref and _usable_for_auto(ref) and _allowed(ref):
                     return ref
 
+        # Bare ``MagicMock()`` agent_manager doubles in unrelated delivery tests leave
+        # ``list_auto_route_candidates`` and ``resolve_fallback_model_ref`` returning
+        # mocks rather than a real list or ``str | None``. Only fail closed when we
+        # have a real catalog (or an explicit ``None`` fallback).
         if not isinstance(candidates, (list, tuple)) and not explicit_empty_fallback:
             return command.model
 
+        # Never hand ``None`` to the harness: it would silently run on the model
+        # baked into the agent at build time, which may be disabled or not
+        # granted to this user. Fail the run so ``last_error`` records why.
         raise RuntimeError(
             f"cron job {command.cron_id}: no authorized and available model "
             f"for user {session.user_id}"
@@ -568,16 +584,18 @@ class CronDeliveryService:
         check_turn = getattr(hub, "is_turn_active", None)
         return callable(check_turn) and check_turn(thread_id) is True
 
-    async def _bind_latest_thread(self, session_key: str) -> None:
+    async def _bind_latest_thread(self, session_key: str) -> str | None:
         """Point this channel at its latest conversation before the run.
 
         The stored ``session_key`` names the channel. Several threads can share
         it; delivery follows the one the user last spoke in, not whichever
         thread happens to be open. When that thread currently has an active
-        in-flight turn, isolate the cron run onto a fresh thread instead of
-        colliding with the live conversation.
+        in-flight turn, return the id of a fresh, isolated thread for this one
+        delivery. The session's default thread pointer is never rewritten, so a
+        busy conversation is not hijacked by the scheduled report.
         """
         registry = self._gateway.thread_registry
+        session = registry.get_session(session_key)
         latest = registry.latest_active_thread(session_key=session_key)
         if not isinstance(latest, ThreadRow):
             bound = registry.get_bound_thread_id(session_key)
@@ -587,26 +605,37 @@ class CronDeliveryService:
                     bound,
                     session_key,
                 )
-                await registry.reset_by_session_key(session_key)
-            return
+                return self._create_isolated_thread(session, session_key)
+            return None
         if self._is_turn_active(latest.thread_id):
             logger.info(
                 "Cron delivery isolating from active latest thread=%s session_key=%s",
                 latest.thread_id,
                 session_key,
             )
-            await registry.reset_by_session_key(session_key)
-            return
+            return self._create_isolated_thread(session, session_key)
         if registry.get_bound_thread_id(session_key) == latest.thread_id:
-            return
-        session = registry.get_session(session_key)
+            return None
         if session is None:
-            return
+            return None
         await registry.rebind(
             session_key=session_key,
             thread_id=latest.thread_id,
             agent_id=session.agent_id,
             acting_user_id=session.user_id,
+        )
+        return None
+
+    def _create_isolated_thread(self, session: Any, session_key: str) -> str | None:
+        """Insert a thread row without touching ``sessions.thread_id``."""
+        if session is None:
+            return None
+        return self._gateway.thread_registry.create_thread(
+            agent_id=session.agent_id,
+            user_id=session.user_id,
+            channel_type=session.channel_type,
+            session_key=session_key,
+            last_active=0,
         )
 
     def _remember_thread_title(self, session: SessionRow, command: CronDeliveryCommand) -> None:
