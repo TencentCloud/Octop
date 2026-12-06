@@ -429,8 +429,8 @@ Bundled experts live in `src/octop/infra/agents/experts/library/`
 | `GET`    | `/subagent-catalog/{slug}` | user | full subagent definition |
 | `GET`    | `/agents/{aid}/subagents` | owner | installed subagents for an agent |
 | `POST`   | `/agents/{aid}/subagents` | owner | install a bundled subagent |
-| `GET`    | `/agents/{aid}/heartbeat-config` | owner | read heartbeat YAML |
-| `PUT`    | `/agents/{aid}/heartbeat-config` | owner | write heartbeat YAML |
+| `GET`    | `/agents/{aid}/heartbeat-config` | owner | read stored heartbeat JSON settings (automatic execution is not implemented) |
+| `PUT`    | `/agents/{aid}/heartbeat-config` | owner | save heartbeat JSON settings only; does not schedule tasks |
 | `GET`    | `/agents/{aid}/memory/daily` | owner | list daily memory files |
 | `GET`/`PUT` | `/agents/{aid}/memory/extract-config` | owner/admin | Read/update memory runtime and extraction options. `aux_model_mode` and `extract_rules_mode` independently accept `inherit` or `custom`. Omitted fields keep their values. A legacy `aux_model: null` leaves the selection unchanged. Explicit `custom` with a null model follows the expert’s chat model. For a selected extraction model such as HY4, `extract_thinking: "auto"` or `"off"` uses the provider’s request-body switch when available. Explicit `extract_extra_body` values take priority. |
 | `GET`/`PUT` | `/settings/memory-defaults` | `memory_defaults` | Read or patch the global `aux_model`, `extract_keep_rules` and `extract_skip_rules`. The caller must have access to a newly selected model. On save, `affected_agent_count` counts enabled experts inheriting a changed setting, including stopped experts that will pick it up when started. |
@@ -441,6 +441,13 @@ Bundled experts live in `src/octop/infra/agents/experts/library/`
 | `GET`    | `/agents/{aid}/memory/daily/{filename}` | owner | read one daily memory |
 | `DELETE` | `/agents/{aid}/memory/daily/{filename}` | owner | delete one daily memory |
 | `GET`/`POST` | `/memory/...` | user | memory API (dashboard memory tab) |
+
+Heartbeat settings are stored in `agent.config_json["heartbeat"]`. Saving
+`enabled: true` does not schedule a run or execute `HEARTBEAT.md`; the interval,
+target and active-hour fields are stored preferences only. To run a checklist
+periodically, create an **agent** task in **Automations**, choose its schedule and
+delivery session, and instruct the agent to read `HEARTBEAT.md` from its workspace
+and follow the checklist. Editing that file alone does not create a scheduled task.
 
 The extraction-config API accepts independent `memory_capture_enabled` and
 `memory_recall_inject_enabled` booleans. Both default to `true`: set the first to
