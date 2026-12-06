@@ -5,6 +5,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [语义化版本规范](https://semver.org/spec/v2.0.0.html)。
 
 ## [Unreleased]
+### 修复
+- 浏览器工作台不再把 `Ctrl/Cmd+Shift+A` 当成全选：只有不带 Shift 的 `Ctrl+A` / `Cmd+A` 才注入 `selectAll`，带 Shift 的组合交还给页面自身的快捷键。
 
 ### 新增
 - ACP 协作新增内置 Antigravity Runner（`agy acp`），含主机探测、安装脚本与托管专家会话模式
