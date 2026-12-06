@@ -997,6 +997,8 @@ class AgentManager:
                 config["persona"] = spec.persona_mbti.upper()
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
                 DEFAULT_SYSTEM_FILES_PATH,
+                assert_backend_not_control_plane,
+                assert_safe_workspace_dir,
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
@@ -1057,6 +1059,21 @@ class AgentManager:
                     require_present=True,
                 )
                 self._assert_model_ref(spec.user_id, spec.default_model)
+
+            assert_backend_not_control_plane(
+                config.get("backend"),
+                paths=self._paths,
+                agent_id=agent_id,
+                storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
+            )
+            raw_explicit_ws = config.get("workspace_dir")
+            if isinstance(raw_explicit_ws, str) and raw_explicit_ws.strip():
+                assert_safe_workspace_dir(
+                    raw_explicit_ws,
+                    config,
+                    paths=self._paths,
+                    agent_id=agent_id,
+                )
 
             # Create-time: user-assigned workspace_dir wins; otherwise default+encode.
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
@@ -1263,8 +1280,11 @@ class AgentManager:
             out["system_files_path"] = current_raw["system_files_path"]
         else:
             out.pop("system_files_path", None)
-        if pin_workspace_dir and "workspace_dir" in current_raw:
-            out["workspace_dir"] = current_raw["workspace_dir"]
+        if pin_workspace_dir:
+            if "workspace_dir" in current_raw:
+                out["workspace_dir"] = current_raw["workspace_dir"]
+            else:
+                out.pop("workspace_dir", None)
         return out
 
     async def update(self, agent_id: str, **kwargs: Any) -> AgentRow:
@@ -1315,6 +1335,16 @@ class AgentManager:
                 previous = parse_config_json(owner_row.config_json).get(COMPACTION_CONFIG_KEY)
                 if isinstance(previous, dict):
                     parsed_profile_cfg[COMPACTION_CONFIG_KEY] = previous
+            from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+                assert_backend_not_control_plane,
+            )
+
+            assert_backend_not_control_plane(
+                parsed_profile_cfg.get("backend"),
+                paths=self._paths,
+                agent_id=agent_id,
+                storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
+            )
             if owner_row is not None and owner_row.user_id is not None:
                 from octop.infra.users.resource_policy import (
                     POLICY_WORKSPACE_ROOT_DIR,
