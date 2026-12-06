@@ -1,5 +1,5 @@
 /**
- * Admin Storage Management page — /admin/storage
+ * Admin storage and sandbox page — /admin/storage
  *
  * Tab A, my storage: configured storage backends in a card grid.
  * Tab B, supported types: preset backend type cards; click to configure.
