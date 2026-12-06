@@ -15,11 +15,19 @@ from octop.infra.agents.middleware.binary_read_guard import (
 )
 
 
-def test_blocks_inbound_pdf() -> None:
-    reason = read_file_block_reason("inbound/01KWB9MG2Z570P7QB367KDJ75R.pdf")
-    assert reason is not None
-    assert "pdf" in reason.lower()
-    assert "execute_shell_command" in reason
+def test_allows_inbound_pdf() -> None:
+    # deepagents maps ".pdf" to a base64 "file" content block, so the guard must
+    # not push the model into a shell workaround for PDFs.
+    assert read_file_block_reason("inbound/01KWB9MG2Z570P7QB367KDJ75R.pdf") is None
+
+
+def test_allows_inbound_pdf_labeled_application_pdf() -> None:
+    assert (
+        read_file_block_reason(
+            "inbound/01KWB9MG2Z570P7QB367KDJ75R.pdf", media_type="application/pdf"
+        )
+        is None
+    )
 
 
 def test_allows_inbound_txt() -> None:
@@ -92,8 +100,18 @@ def test_blocks_binary_mime_with_an_unknown_extension() -> None:
     assert "binary attachment" in reason
 
 
-def test_blocks_pdf_anywhere() -> None:
-    assert read_file_block_reason("docs/report.pdf") is not None
+def test_allows_pdf_anywhere() -> None:
+    assert read_file_block_reason("docs/report.pdf") is None
+
+
+def test_blocks_extensionless_path_labeled_application_pdf() -> None:
+    # No ".pdf" suffix means deepagents cannot map it to a file block, so the
+    # raw bytes would land in the context.
+    reason = read_file_block_reason(
+        "inbound/01KWB9MG2Z570P7QB367KDJ75R", media_type="application/pdf"
+    )
+    assert reason is not None
+    assert "binary attachment" in reason
 
 
 def test_workspace_path_accepts_inbound_prefix() -> None:
