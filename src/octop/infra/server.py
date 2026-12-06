@@ -874,9 +874,6 @@ class OctopServer:
 
         root = logging.getLogger()
         _attach_log_handler(root, handler)
-        # Persist framework (uvicorn) request/error logs into the same file too.
-        for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
-            _attach_log_handler(logging.getLogger(name), handler)
 
         level = os.environ.get("OCTOP_LOG_LEVEL", "info").upper()
         root.setLevel(getattr(logging, level, logging.INFO))
