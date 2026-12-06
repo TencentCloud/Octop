@@ -45,29 +45,58 @@ class AgentlyWatchManager:
             watch.task = asyncio.create_task(self._listen(instance_id, creds, watch))
         watch.callbacks[cron_id] = callback
 
-    async def unsubscribe(self, cron_id: str) -> None:
+    # --- Synchronous detach -------------------------------------------------
+    # Registry mutation is synchronous so callers can run it while holding their
+    # own lock (no await between "decide" and "mutate"); only the wait for the
+    # cancelled listener tasks happens outside the lock.
+
+    def detach(self, cron_id: str) -> list[asyncio.Task[None]]:
+        """Drop one job's callback; cancel the listener when it was the last."""
+        cancelled: list[asyncio.Task[None]] = []
         for instance_id, watch in list(self._watches.items()):
             watch.callbacks.pop(cron_id, None)
             if not watch.callbacks:
                 del self._watches[instance_id]
                 if watch.task is not None:
                     watch.task.cancel()
-                    await asyncio.gather(watch.task, return_exceptions=True)
+                    cancelled.append(watch.task)
+        return cancelled
 
-    async def close(self) -> None:
+    def detach_instance(self, instance_id: str) -> list[asyncio.Task[None]]:
+        """Drop every callback of one mailbox and cancel its listener."""
+        watch = self._watches.pop(instance_id, None)
+        if watch is None:
+            return []
+        watch.callbacks.clear()
+        if watch.task is None:
+            return []
+        watch.task.cancel()
+        return [watch.task]
+
+    def detach_all(self) -> list[asyncio.Task[None]]:
+        """Drop every watch and in-flight delivery; return the cancelled tasks."""
         watches, self._watches = self._watches, {}
-        tasks = [w.task for w in watches.values() if w.task is not None]
+        tasks: list[asyncio.Task[None]] = [w.task for w in watches.values() if w.task is not None]
         tasks.extend(self._deliveries)
         for watch in watches.values():
             watch.callbacks.clear()
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        return tasks
+
+    @staticmethod
+    async def wait_cancelled(tasks: list[asyncio.Task[None]]) -> None:
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def unsubscribe(self, cron_id: str) -> None:
+        await self.wait_cancelled(self.detach(cron_id))
+
+    async def close(self) -> None:
+        await self.wait_cancelled(self.detach_all())
 
     async def stop_instance(self, instance_id: str) -> None:
-        watch = self._watches.get(instance_id)
-        for cron_id in list(watch.callbacks if watch else []):
-            await self.unsubscribe(cron_id)
+        await self.wait_cancelled(self.detach_instance(instance_id))
 
     def has_job(self, cron_id: str) -> bool:
         return any(cron_id in watch.callbacks for watch in self._watches.values())
