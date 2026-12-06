@@ -1288,6 +1288,9 @@
     "invalid_slug": "请提供有效的 {field}。",
     "invalid_index": "请提供有效的 Issue 编号。",
     "invalid_path": "请提供有效的仓库文件路径。",
+    "invalid_ref": "请提供有效的 {field} 分支、标签或提交 SHA。",
+    "invalid_number": "{field} 必须是有效的整数。",
+    "invalid_boolean": "{field} 必须是布尔值。",
     "query_required": "请提供检索关键词。",
     "body_required": "评论内容不能为空。",
     "unknown_tool": "未知的 Gitea 工具：{name}"
