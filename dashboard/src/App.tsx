@@ -1,9 +1,10 @@
 import { ConfigProvider, Empty, theme as antdTheme } from "antd";
-import zhCN from "antd/locale/zh_CN";
-import enUS from "antd/locale/en_US";
-import dayjs from "dayjs";
-import "dayjs/locale/zh-cn";
-import { lazy, Suspense, useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  applyDayjsLocale,
+  cachedAntdLocale,
+  loadAntdLocale,
+} from "./antdLocale";
 import {
   DesktopChromeProvider,
   useDesktopChrome,
@@ -18,13 +19,6 @@ import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
 import DesktopWindowDragBand from "./components/DesktopWindowDragBand";
 import WindowsAppMenu from "./components/WindowsAppMenu";
 import OctopSpinner from "./components/OctopSpinner";
-
-const MainLayout = lazy(() => import("./layouts/MainLayout"));
-const LoginPage = lazy(() => import("./pages/Login"));
-const OidcComplete = lazy(() => import("./pages/Login/OidcComplete"));
-const SetupPage = lazy(() => import("./pages/Setup"));
-const InvitePage = lazy(() => import("./pages/Invite"));
-const SharePage = lazy(() => import("./pages/Share"));
 import { AntdAppProvider } from "./components/AntdAppProvider";
 import { popupLayer } from "./utils/overlayLayers";
 import GlobalErrorBoundary from "./components/ErrorBoundary";
@@ -39,6 +33,13 @@ import "./styles/theme-vars.css";
 import "./styles/layout.css";
 import "./styles/form-override.css";
 import "./styles/spin-override.css";
+
+const MainLayout = lazy(() => import("./layouts/MainLayout"));
+const LoginPage = lazy(() => import("./pages/Login"));
+const OidcComplete = lazy(() => import("./pages/Login/OidcComplete"));
+const SetupPage = lazy(() => import("./pages/Setup"));
+const InvitePage = lazy(() => import("./pages/Invite"));
+const SharePage = lazy(() => import("./pages/Share"));
 
 const EMPTY_CONFIG = { image: Empty.PRESENTED_IMAGE_SIMPLE };
 
@@ -57,10 +58,21 @@ function ThemedApp() {
   // Pagination, DatePicker, Table… ) follow the current UI language.
   // DatePicker month/weekday labels come from dayjs — keep it in sync too.
   const isZh = i18n.language?.toLowerCase().startsWith("zh") ?? false;
-  const antdLocale = isZh ? zhCN : enUS;
-  dayjs.locale(isZh ? "zh-cn" : "en");
+  const [antdLocale, setAntdLocale] = useState(() => cachedAntdLocale(isZh));
 
   useUnauthorizedRedirect();
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadAntdLocale(isZh).then((locale) => {
+      if (cancelled) return;
+      applyDayjsLocale(isZh);
+      setAntdLocale(locale);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isZh]);
 
   // Set document title based on current language
   useEffect(() => {
