@@ -784,9 +784,10 @@ export function ProviderConfigModal({
   };
 
   const handleRevoke = () => {
+    const displayLabel = provider.display_name?.trim() || provider.name;
     modal.confirm({
       title: t("models.revokeConfirmTitle"),
-      content: t("models.revokeConfirmContentSimple", { name: provider.name }),
+      content: t("models.revokeConfirmContentSimple", { name: displayLabel }),
       okText: t("models.revoke"),
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
@@ -799,7 +800,7 @@ export function ProviderConfigModal({
           await onSaved();
           onClose();
           message.success(
-            t("models.authorizationRevokedSimpleAlt", { name: provider.name }),
+            t("models.authorizationRevokedSimpleAlt", { name: displayLabel }),
           );
         } catch (err) {
           message.error(
@@ -907,9 +908,15 @@ export function ProviderConfigModal({
             result.latency_ms != null
               ? t("models.testConnectionLatency", { time: result.latency_ms })
               : "";
+          const displayLabel =
+            (
+              form.getFieldValue("display_name") as string | undefined
+            )?.trim() ||
+            provider.display_name?.trim() ||
+            provider.name;
           message.success(
             t("models.testConnectionSuccess", {
-              name: provider.name,
+              name: displayLabel,
               latency,
             }),
           );
@@ -1042,6 +1049,7 @@ export function ProviderConfigModal({
               magpieRefreshLeavesDirty(
                 body,
                 {
+                  display_name: provider.display_name,
                   base_url: provider.base_url,
                   note: provider.note,
                   model: provider.model,
@@ -1049,6 +1057,7 @@ export function ProviderConfigModal({
                   stream_usage: provider.stream_usage,
                 },
                 {
+                  display_name: current.display_name as string | undefined,
                   base_url: current.base_url as string | undefined,
                   api_key: current.api_key as string | undefined,
                   note: current.note as string | undefined,

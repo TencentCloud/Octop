@@ -165,7 +165,7 @@ export function ModelListEditor({
       title: t("models.removeModel"),
       content: t("models.removeModelConfirm", {
         name: modelName,
-        provider: provider.name,
+        provider: provider.display_name?.trim() || provider.name,
       }),
       okText: t("common.delete"),
       okButtonProps: { danger: true },
