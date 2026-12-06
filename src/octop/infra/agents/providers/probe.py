@@ -125,9 +125,21 @@ def make_probe_provider_row(
 
 
 def _probe_model_id(row: Any, model_id: str | None) -> str:
-    models = row.get_models() if hasattr(row, "get_models") else []
+    """Explicit request wins, then the first entry that is still switched on.
+
+    The dashboard's "test" button omits ``model_id``, so ``models[0]`` used to
+    be probed even when that entry was already disabled (#3330). Entries
+    without an ``enabled`` flag are legacy rows and stay usable.
+    """
     if model_id:
         return model_id
+    models = row.get_models() if hasattr(row, "get_models") else []
+    for entry in models:
+        if not isinstance(entry, dict) or entry.get("enabled") is False:
+            continue
+        chosen = str(entry.get("id") or "").strip()
+        if chosen:
+            return chosen
     if models:
         return str(models[0].get("id") or "gpt-4o-mini")
     return "gpt-4o-mini"
