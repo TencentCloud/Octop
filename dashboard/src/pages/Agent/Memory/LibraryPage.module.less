@@ -272,3 +272,12 @@
     color: var(--mem-accent);
   }
 }
+
+.workspace:has(> section[data-view="atlas"]) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  > nav {
+    margin-bottom: 8px;
+  }
+}

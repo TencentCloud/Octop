@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button, Input, Spin } from "antd";
-import { ChevronDown, FolderTree, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerDate } from "@/utils/formatMessageTime";
@@ -11,7 +11,10 @@ import {
 import { AtomDetailDrawer } from "./MemoryTree";
 import styles from "./MemoryFocus.module.less";
 
-const PAGE = 5;
+import { MEMORY_PAGE_SIZE as PAGE, useMemoryPage } from "./useMemoryPage";
+import Pager from "./MemoryPager";
+import MemoryAtlas from "./MemoryAtlas";
+import { GraphViewSwitch, type TreeView } from "./GraphViewSwitch";
 const types = ["Project", "User", "Person", "Task", "Decision", "Fact"];
 const labels: Record<string, string> = {
   Project: "项目",
@@ -38,52 +41,6 @@ function useCopy() {
   };
 }
 
-type Page<T> = { items: T[]; total: number };
-type Read<T> = (page: number) => Promise<Page<T>>;
-
-// A changed search, page, or expert must never flash the previous response.
-function usePage<T>(
-  read: Read<T>,
-  page: number,
-  setPage: (page: number) => void,
-  version: number,
-) {
-  const [attempt, retry] = useState(0);
-  const [last, setLast] = useState<{
-    read: Read<T>;
-    page: number;
-    version: number;
-    attempt: number;
-    data?: Page<T>;
-  }>();
-  useEffect(() => {
-    let current = true;
-    read(page)
-      .then((data) => {
-        if (!current) return;
-        const end = Math.max(0, Math.ceil(data.total / PAGE) - 1);
-        if (page > end) setPage(end);
-        else setLast({ read, page, version, attempt, data });
-      })
-      .catch(() => {
-        if (current) setLast({ read, page, version, attempt });
-      });
-    return () => {
-      current = false;
-    };
-  }, [read, page, version, attempt, setPage]);
-  const match =
-    last?.read === read &&
-    last.page === page &&
-    last.version === version &&
-    last.attempt === attempt;
-  return {
-    data: match ? last.data : undefined,
-    failed: match && !last.data,
-    retry: () => retry((n) => n + 1),
-  };
-}
-
 function Status({ failed, retry }: { failed?: boolean; retry?: () => void }) {
   const { tr } = useCopy();
   if (failed)
@@ -99,43 +56,6 @@ function Status({ failed, retry }: { failed?: boolean; retry?: () => void }) {
     <div className={styles.note} role="status">
       <Spin size="small" /> {tr("加载中…", "Loading…")}
     </div>
-  );
-}
-
-function Pager({
-  total,
-  page,
-  change,
-  name,
-}: {
-  total: number;
-  page: number;
-  change: (n: number) => void;
-  name: string;
-}) {
-  const { tr } = useCopy();
-  const pages = Math.ceil(total / PAGE);
-  if (pages < 2) return null;
-  return (
-    <nav className={styles.pages} aria-label={name}>
-      <Button
-        size="small"
-        disabled={page === 0}
-        onClick={() => change(page - 1)}
-      >
-        {tr("上一页", "Previous")}
-      </Button>
-      <span>
-        {page + 1} / {pages}
-      </span>
-      <Button
-        size="small"
-        disabled={page + 1 >= pages}
-        onClick={() => change(page + 1)}
-      >
-        {tr("下一页", "Next")}
-      </Button>
-    </nav>
   );
 }
 
@@ -166,7 +86,7 @@ function Memories({
       }),
     [agentId, entityId, query],
   );
-  const { data, failed, retry } = usePage(read, page, setPage, version);
+  const { data, failed, retry } = useMemoryPage(read, page, setPage, version);
   if (!data) return <Status failed={failed} retry={retry} />;
   return (
     <>
@@ -244,8 +164,16 @@ function Topics({
       }),
     [agentId, group, query],
   );
-  const { data, failed, retry } = usePage(read, page, setPage, version);
+  const { data, failed, retry } = useMemoryPage(read, page, setPage, version);
   if (!data) return <Status failed={failed} retry={retry} />;
+  const topicPager = (
+    <Pager
+      total={data.total}
+      page={page}
+      change={setPage}
+      name={tr("主题分页", "Topic pages")}
+    />
+  );
   return (
     <>
       {query && (
@@ -304,12 +232,7 @@ function Topics({
           })}
         </ul>
       )}
-      <Pager
-        total={data.total}
-        page={page}
-        change={setPage}
-        name={tr("主题分页", "Topic pages")}
-      />
+      {topicPager}
     </>
   );
 }
@@ -322,6 +245,7 @@ export default function MemoryFocus({
   onManage?: () => void;
 }) {
   const { tr, label } = useCopy();
+  const [view, setView] = useState<TreeView>("atlas");
   const [group, setGroup] = useState("");
   const [page, setPage] = useState(0);
   const [searchPage, setSearchPage] = useState(0);
@@ -340,29 +264,14 @@ export default function MemoryFocus({
   }, [typed, term]);
   const ctx = { agentId, version, onOpen: setAtom };
   return (
-    <section className={styles.panel} aria-label={tr("记忆树", "Memory tree")}>
-      <header className={styles.header}>
-        <h3>
-          <FolderTree size={20} aria-hidden />
-          {tr("记忆树", "Memory tree")}
-        </h3>
-        <div className={styles.actions}>
-          {onManage && (
-            <Button size="small" onClick={onManage}>
-              {tr("管理记忆", "Manage memories")}
-            </Button>
-          )}
-          <Button
-            size="small"
-            icon={<RefreshCw size={14} />}
-            aria-label={tr("刷新记忆树", "Refresh memory tree")}
-            title={tr("刷新记忆树", "Refresh memory tree")}
-            onClick={() => setVersion((n) => n + 1)}
-          />
-        </div>
-      </header>
-      <div className={styles.tools}>
+    <section
+      className={styles.panel}
+      data-view={view}
+      aria-label={tr("记忆树", "Memory tree")}
+    >
+      <header className={styles.toolbar}>
         <Input
+          className={styles.search}
           type="search"
           prefix={<Search size={15} />}
           allowClear
@@ -373,6 +282,7 @@ export default function MemoryFocus({
         />
         {!typed && (
           <select
+            className={styles.typeFilter}
             aria-label={tr("筛选主题类型", "Filter topic type")}
             value={group}
             onChange={(e) => {
@@ -388,30 +298,53 @@ export default function MemoryFocus({
             ))}
           </select>
         )}
-      </div>
-      <div hidden={Boolean(typed || term)}>
-        <Topics
-          key={"browse-" + group}
-          {...ctx}
-          group={group || undefined}
-          page={page}
-          setPage={setPage}
-        />
-      </div>
-      {typed !== term ? (
-        <Status />
-      ) : term ? (
-        <div>
-          <Topics
-            key={"search-" + term}
-            {...ctx}
-            query={term}
-            page={searchPage}
-            setPage={setSearchPage}
-          />
-          <Memories key={"hits-" + term} {...ctx} query={term} />
+        <div className={styles.views}>
+          <GraphViewSwitch view={view} onChange={setView} />
         </div>
-      ) : null}
+        <div className={styles.actions}>
+          {onManage && (
+            <Button size="small" onClick={onManage}>
+              {tr("管理记忆", "Manage memories")}
+            </Button>
+          )}
+          <Button
+            size="small"
+            icon={<RefreshCw size={14} />}
+            aria-label={tr("刷新记忆树", "Refresh memory tree")}
+            title={tr("刷新记忆树", "Refresh memory tree")}
+            onClick={() => setVersion((n) => n + 1)}
+          />
+        </div>
+      </header>
+      {view === "atlas" ? (
+        <MemoryAtlas {...ctx} query={term} type={typed ? "" : group} />
+      ) : (
+        <>
+          <div hidden={Boolean(typed || term)}>
+            <Topics
+              key={"browse-" + group}
+              {...ctx}
+              group={group || undefined}
+              page={page}
+              setPage={setPage}
+            />
+          </div>
+          {typed !== term ? (
+            <Status />
+          ) : term ? (
+            <div>
+              <Topics
+                key={"search-" + term}
+                {...ctx}
+                query={term}
+                page={searchPage}
+                setPage={setSearchPage}
+              />
+              <Memories key={"hits-" + term} {...ctx} query={term} />
+            </div>
+          ) : null}
+        </>
+      )}
       <AtomDetailDrawer
         open={!!atom}
         atom={atom}

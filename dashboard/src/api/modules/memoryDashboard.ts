@@ -287,6 +287,24 @@ export interface CandidateItem {
   session_id?: string | null;
 }
 
+export type AtlasAtomIndex = Pick<
+  AtomItem,
+  "id" | "importance" | "confidence" | "entity_id" | "candidate_id" | "kind"
+>;
+export type AtlasDraftIndex = Pick<
+  CandidateItem,
+  | "id"
+  | "importance"
+  | "confidence"
+  | "target_entity_id"
+  | "candidate_type"
+  | "status"
+  | "subject_name"
+  | "subject_entity_type"
+>;
+type AtlasIndexPage<T> = { items: T[]; total: number; has_more: boolean };
+type AtlasIndexQuery = { offset: number; limit: number; query?: string };
+
 export interface ListCandidatesResponse {
   items: CandidateItem[];
   total: number;
@@ -632,6 +650,16 @@ export const memoryDashboardApi = {
     ),
 
   // listings
+  atlasAtoms: (aid: string, body: AtlasIndexQuery) =>
+    post<AtlasIndexPage<AtlasAtomIndex>>(
+      `${base(aid)}/atlas/atoms/index`,
+      body,
+    ),
+  atlasDrafts: (aid: string, body: AtlasIndexQuery) =>
+    post<AtlasIndexPage<AtlasDraftIndex>>(
+      `${base(aid)}/atlas/candidates/index`,
+      body,
+    ),
   listAtoms: (aid: string, body?: ListAtomsBody) =>
     post<ListAtomsResponse>(`${base(aid)}/atoms/list`, body),
 
@@ -651,8 +679,10 @@ export const memoryDashboardApi = {
     post<ListRawEventsResponse>(`${base(aid)}/raw_events/list`, body),
 
   // single fetches
-  getAtom: (aid: string, atomId: string) =>
-    request<AtomItem>(`${base(aid)}/atoms/${encodeURIComponent(atomId)}`),
+  getAtom: (aid: string, atomId: string, signal?: AbortSignal) =>
+    request<AtomItem>(`${base(aid)}/atoms/${encodeURIComponent(atomId)}`, {
+      signal,
+    }),
 
   getEntity: (aid: string, entityId: string) =>
     request<EntityDetail>(
@@ -667,9 +697,10 @@ export const memoryDashboardApi = {
   getRawEvent: (aid: string, eventId: string) =>
     request<unknown>(`${base(aid)}/raw_events/${encodeURIComponent(eventId)}`),
 
-  getCandidate: (aid: string, candidateId: string) =>
-    request<unknown>(
+  getCandidate: (aid: string, candidateId: string, signal?: AbortSignal) =>
+    request<CandidateItem>(
       `${base(aid)}/candidates/${encodeURIComponent(candidateId)}`,
+      { signal },
     ),
 
   // stats / overview

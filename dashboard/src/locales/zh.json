@@ -5301,6 +5301,82 @@
       "window": "关心时段",
       "intensity": "强度 {{count}}"
     },
+    "atlas": {
+      "unassigned": "待定主题",
+      "moreViews": "更多视图",
+      "combined": "记忆与草稿",
+      "noFormed": "记忆树里暂时没有记忆。",
+      "noCandidates": "当前没有待处理的记忆草稿。",
+      "noConflicts": "当前没有可能冲突的草稿。",
+      "nearbyTopics": "附近 {{n}} 个主题",
+      "minimap": "在缩略图中定位",
+      "view": "全景",
+      "cards": "张记忆卡片",
+      "title": "记忆全景画布",
+      "ungrouped": "未归类",
+      "memory": "记忆",
+      "focusTopic": "聚焦 {{name}}",
+      "expand": "展开大图",
+      "exit": "退出大图",
+      "touchHint": "双指缩放",
+      "hint": "拖动画布或卡片 · 滚轮或双指缩放",
+      "fit": "回到全景",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "pause": "暂停动效",
+      "play": "播放动效",
+      "noMatches": "当前筛选下没有匹配的卡片。",
+      "empty": "有了记忆，这里就会出现第一张卡片。",
+      "kinds": {
+        "Fact": "事实",
+        "Decision": "决定",
+        "Task": "任务",
+        "Preference": "偏好",
+        "ConflictCandidate": "可能冲突"
+      },
+      "all": "全部",
+      "layers": "信息图层",
+      "layersMap": {
+        "candidate": "记忆草稿",
+        "conflict": "可能冲突"
+      },
+      "lens": "筛选线索",
+      "filters": {
+        "important": "高重要性",
+        "uncertain": "低置信度",
+        "history": "记忆与全部草稿（含已处理）"
+      },
+      "states": {
+        "pending": "待处理",
+        "needs_review": "待复核",
+        "conflict": "可能冲突",
+        "promoted": "已采纳",
+        "rejected": "已忽略"
+      },
+      "levels": {
+        "high": "高",
+        "medium": "中",
+        "low": "低",
+        "unknown": "未知"
+      },
+      "formal": "记忆",
+      "proposed": "提议主题",
+      "importance": "重要性",
+      "confidence": "置信度",
+      "inspect": "卡片信息",
+      "events": "{{n}} 个来源事件",
+      "derived": "形成 {{n}} 条记忆",
+      "hasDraft": "可追溯至草稿",
+      "visible": "当前 {{n}} 张",
+      "candidateError": "记忆草稿加载失败。",
+      "draftsInMore": "{{n}} 条记忆草稿可在「更多视图」中查看。"
+    },
+    "topicGraph": {
+      "list": "列表",
+      "view": "记忆树视图",
+      "previous": "上一页",
+      "next": "下一页"
+    },
     "topicBrowser": {
       "open": "查看完整记忆树",
       "top": "按记忆数量展示前 {{n}} 个主题，共 {{total}} 个",
