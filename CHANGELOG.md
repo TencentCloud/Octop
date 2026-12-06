@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 新增
+- ACP 协作新增内置 Antigravity Runner（`agy acp`），含主机探测、安装脚本与托管专家会话模式
+
 ## [1.0.3b9] - 2026-12-03
 
 ### 新增
