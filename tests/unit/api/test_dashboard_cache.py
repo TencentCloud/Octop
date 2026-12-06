@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from octop.api.app import (
     _dashboard_response,
     accepted_content_encodings,
@@ -105,6 +107,22 @@ def test_encoded_response_keeps_script_type_and_cache(tmp_path: Path) -> None:
     assert encoded.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert encoded.media_type == "text/javascript"
     assert Path(encoded.path).name == "index.abc.js.br"
+
+
+def test_script_media_type_ignores_the_os_mime_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = tmp_path / "index.abc.js"
+    original.write_bytes(b"console.log(1)\n")
+    (tmp_path / "index.abc.js.br").write_bytes(b"compressed")
+
+    def windows_js_map(name: str, strict: bool = True) -> tuple[str | None, str | None]:
+        del name, strict
+        return "application/javascript", None
+
+    monkeypatch.setattr("octop.api.app.mimetypes.guess_type", windows_js_map)
+    encoded = _dashboard_response(original, "assets/index.abc.js", "br")
+    assert encoded.media_type == "text/javascript"
 
     plain = _dashboard_response(original, "assets/index.abc.js", "identity")
     assert "content-encoding" not in plain.headers

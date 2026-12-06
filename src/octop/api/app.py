@@ -113,6 +113,17 @@ def dashboard_cache_control(full_path: str) -> str | None:
     return None
 
 
+def _asset_media_type(path: Path) -> str | None:
+    """MIME type of the original asset, not its compressed sibling.
+
+    ``.js`` is ``text/javascript`` on every platform. Windows registers it as
+    ``application/javascript``, and ``mimetypes.guess_type`` follows that map.
+    """
+    if path.suffix.lower() in {".js", ".mjs"}:
+        return "text/javascript"
+    return mimetypes.guess_type(str(path))[0]
+
+
 def _dashboard_response(
     path: Path,
     full_path: str,
@@ -126,9 +137,7 @@ def _dashboard_response(
         # Range would slice the compressed body. Module scripts are fetched whole.
         headers["Accept-Ranges"] = "none"
         # The bytes are the sidecar, but the type is the original asset.
-        media_type = mimetypes.guess_type(str(path))[0]
-        if media_type is None and path.suffix.lower() == ".mjs":
-            media_type = "text/javascript"
+        media_type = _asset_media_type(path)
     if encoding is not None or _has_precompressed_sibling(path):
         headers["Vary"] = "Accept-Encoding"
     response = FileResponse(send_path, media_type=media_type, headers=headers)
