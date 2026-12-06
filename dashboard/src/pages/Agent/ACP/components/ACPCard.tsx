@@ -1,15 +1,26 @@
 import { Switch, Tooltip } from "antd";
-import { CheckCircle, Plug } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
 import type { ACPRunnerConfig } from "../../../../api/types/acp";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
 import {
   isBuiltinRunner,
   runnerIcon,
   runnerIntroKey,
   runnerLabelKey,
 } from "../constants";
-import styles from "../../Channels/index.module.less";
 import acpStyles from "../index.module.less";
 
 interface ACPCardProps {
@@ -32,7 +43,6 @@ function isConfigured(config: ACPRunnerConfig): boolean {
 export function ACPCard({
   runnerKey,
   config,
-  isHover,
   toggleLoading,
   interactionDisabled = false,
   onClick,
@@ -57,56 +67,52 @@ export function ACPCard({
     (interactionDisabled && !config.enabled) ||
     (!configured && !config.enabled);
 
-  const cardClass = cx(
-    styles.channelCard,
-    config.enabled ? styles.enabled : styles.normal,
-    isHover && !interactionDisabled && styles.hover,
-    interactionDisabled && acpStyles.runnerCardDisabled,
-  );
-
-  const renderStatusBadge = () => {
+  const renderStatus = () => {
     if (interactionDisabled && !config.enabled) {
-      return (
-        <span className={cx(styles.statusBadge, styles.statusInactive)}>
-          <Plug size={14} />
-          {t("acp.runnerUnavailable")}
-        </span>
-      );
+      return <OctopCardState>{t("acp.runnerUnavailable")}</OctopCardState>;
     }
     if (config.enabled) {
       return (
-        <span className={cx(styles.statusBadge, styles.statusConnected)}>
-          <CheckCircle size={14} />
+        <OctopCardState
+          style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
+        >
           {configured ? t("common.enabled") : t("acp.runnerNeedsConfig")}
-        </span>
+        </OctopCardState>
       );
     }
-    return (
-      <span className={cx(styles.statusBadge, styles.statusInactive)}>
-        <Plug size={14} />
-        {t("common.disabled")}
-      </span>
-    );
+    return <OctopCardState>{t("common.disabled")}</OctopCardState>;
   };
 
   return (
-    <div
-      className={cardClass}
+    <OctopCard
+      clickable={!interactionDisabled}
+      style={interactionDisabled ? { opacity: 0.72 } : undefined}
       onClick={interactionDisabled ? undefined : onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <div className={styles.cardTop}>
-        <img
-          src={icon}
-          alt={label}
-          className={cx(
-            styles.channelIcon,
-            runnerKey === "pi" && acpStyles.invertOnDark,
-          )}
-        />
-        <span className={styles.cardTitle}>{label}</span>
-        <div onClick={(e) => e.stopPropagation()}>
+      <OctopCardHeader centered>
+        <OctopCardIcon style={{ background: "transparent" }}>
+          <img
+            src={icon}
+            alt={label}
+            className={runnerKey === "pi" ? acpStyles.invertOnDark : undefined}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              display: "block",
+              borderRadius: "inherit",
+            }}
+          />
+        </OctopCardIcon>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName>{label}</OctopCardName>
+            {renderStatus()}
+          </OctopCardNameRow>
+        </OctopCardTitleBlock>
+        <OctopCardHeaderActions onClick={(e) => e.stopPropagation()}>
           <Tooltip
             title={
               interactionDisabled && !config.enabled
@@ -124,12 +130,20 @@ export function ACPCard({
               onChange={(checked) => onToggleEnabled(runnerKey, checked)}
             />
           </Tooltip>
-        </div>
-      </div>
+        </OctopCardHeaderActions>
+      </OctopCardHeader>
 
-      <p className={styles.cardDescription}>{intro}</p>
+      <OctopCardDesc>{intro}</OctopCardDesc>
 
-      <div className={styles.cardBottom}>{renderStatusBadge()}</div>
-    </div>
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          {!interactionDisabled ? (
+            <OctopCardHint>{t("acp.clickToConfigure")}</OctopCardHint>
+          ) : (
+            <OctopCardHint>{t("acp.outboundBlockedTooltip")}</OctopCardHint>
+          )}
+        </OctopCardFooterStart>
+      </OctopCardFooter>
+    </OctopCard>
   );
 }

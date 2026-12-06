@@ -185,8 +185,13 @@ def test_extractor_sends_the_passage_and_parses_the_reply(
         "knowledge_graph_model": "chat-1",
     }
     prompts: list[str] = []
+    bound: list[dict[str, object]] = []
 
     class _Model:
+        def bind(self, **options: object) -> _Model:
+            bound.append(options)
+            return self
+
         def invoke(self, messages: list[object]) -> SimpleNamespace:
             prompts.append(str(messages[0].content))  # type: ignore[attr-defined]
             return SimpleNamespace(content='{"entities":[{"name":"Apollo","type":"product"}]}')
@@ -206,7 +211,49 @@ def test_extractor_sends_the_passage_and_parses_the_reply(
     graph = GraphExtractor(services)(filename="plan.md", ordinal=2, text="Apollo ships in May.")
 
     assert built == [(provider, "chat-1")]
+    assert bound == [{"max_tokens": graph_extract.MAX_OUTPUT_TOKENS}]
     assert "Document: plan.md" in prompts[0]
     assert "Apollo ships in May." in prompts[0]
     assert graph.ordinal == 2
     assert [item.name for item in graph.entities] == ["Apollo"]
+
+
+def _reasoning_provider(model: dict[str, object]) -> SimpleNamespace:
+    return SimpleNamespace(base_url="https://api.deepseek.com", get_models=lambda: [model])
+
+
+def test_extraction_switches_thinking_off_where_the_model_allows_it() -> None:
+    model = {
+        "id": "deepseek-v4-flash",
+        "reasoning_config": {
+            "adapter": "thinking",
+            "toggle": True,
+            "default_mode": "auto",
+            "efforts": ["high", "max"],
+            "default_effort": "high",
+        },
+    }
+    chat = SimpleNamespace(extra_body={"user": "kb"})
+
+    options = graph_extract.extraction_options(
+        _reasoning_provider(model), "deepseek-v4-flash", chat
+    )
+
+    assert options == {
+        "max_tokens": graph_extract.MAX_OUTPUT_TOKENS,
+        "extra_body": {"user": "kb", "thinking": {"type": "disabled"}},
+    }
+
+
+def test_extraction_leaves_models_that_always_think_uncapped() -> None:
+    model = {
+        "id": "deepseek-reasoner",
+        "reasoning_config": {"adapter": "status_only", "toggle": False},
+    }
+
+    assert (
+        graph_extract.extraction_options(
+            _reasoning_provider(model), "deepseek-reasoner", SimpleNamespace()
+        )
+        == {}
+    )

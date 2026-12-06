@@ -14,6 +14,7 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
+from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import normalize_cron_task
 from octop.infra.cron.trigger import build_trigger
@@ -255,6 +256,12 @@ def create_cron_offline(
     with open_cli_services(home) as svc:
         if svc.agent_repo.get(agent_id) is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        if task.task_type == "script":
+            assert_cron_script_allowed(
+                svc.repos,
+                agent_id=agent_id,
+                user_id=user_id,
+            )
         if pinned:
             thread = svc.thread_repo.get(pinned)
             if thread is None or thread.agent_id != agent_id:
@@ -330,6 +337,7 @@ def delete_agent_offline(agent_id: str, *, home: Path | None = None) -> None:
     from octop.infra.agents.memory.thread_cleanup import (
         agent_config_from_row,
         delete_agent_memory_and_checkpoints,
+        runtime_memory_namespace_for,
     )
     from octop.infra.agents.workspace.dir import workspace_dir_from_config_json
 
@@ -348,6 +356,10 @@ def delete_agent_offline(agent_id: str, *, home: Path | None = None) -> None:
             octop_config=svc.config,
             workspace_dir=workspace_dir,
             paths=svc.paths,
+            namespace=runtime_memory_namespace_for(
+                agent_id,
+                svc.agent_repo.list_all(include_disabled=True),
+            ),
         )
         try:
             from octop.infra.agents.workspace.dir import remove_agent_host_dirs
@@ -544,6 +556,11 @@ def create_channel_offline(
         )
         row = svc.channel_repo.get(channel_id)
         assert row is not None
+        svc.session_repo.assign_dm_channel(
+            agent_id=row.agent_id,
+            channel_type=row.kind,
+            channel_id=row.channel_id,
+        )
         return _channel_row_to_dict(row)
 
 
@@ -577,6 +594,11 @@ def patch_channel_offline(
         )
         updated = svc.channel_repo.get(channel_id)
         assert updated is not None
+        svc.session_repo.assign_dm_channel(
+            agent_id=updated.agent_id,
+            channel_type=updated.kind,
+            channel_id=updated.channel_id,
+        )
         return _channel_row_to_dict(updated)
 
 
@@ -586,6 +608,11 @@ def delete_channel_offline(agent_id: str, channel_id: str, *, home: Path | None 
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.NOT_FOUND, f"channel {channel_id!r} not found")
         svc.channel_repo.delete(channel_id)
+        svc.session_repo.clear_dm_channel(
+            agent_id=row.agent_id,
+            channel_type=row.kind,
+            channel_id=row.channel_id,
+        )
 
 
 # ── Threads ──────────────────────────────────────────────────────────────────

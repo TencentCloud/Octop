@@ -1,0 +1,28 @@
+// Use the host palette in every memory view, including embedded overview cards.
+.memory-colors() {
+  --mem-ink: var(--fn-text-primary);
+  --mem-muted: var(--fn-text-secondary);
+  --mem-sheet: var(--fn-bg-primary);
+  --mem-canvas: var(--fn-bg-secondary);
+  --mem-line: var(--fn-card-border-subtle);
+  --mem-brand: var(--fn-color-brand);
+  --mem-accent: var(--fn-text-brand);
+  --mem-wash: var(--fn-color-brand-light);
+  --mem-edge: var(--fn-color-brand-border);
+  --mem-warn: color-mix(
+    in srgb,
+    var(--fn-color-warning-text) 62%,
+    var(--fn-text-primary)
+  );
+  --mem-warn-bg: var(--fn-bg-warning-light);
+  --mem-danger: color-mix(
+    in srgb,
+    var(--fn-color-danger) 70%,
+    var(--fn-text-primary)
+  );
+}
+
+.memory-focus() {
+  outline: 2px solid var(--mem-accent);
+  outline-offset: 2px;
+}

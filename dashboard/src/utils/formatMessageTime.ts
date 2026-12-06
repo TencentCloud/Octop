@@ -133,3 +133,89 @@ export function formatServerIsoDateTime(
     ...timeZoneOptions(timeZone),
   });
 }
+
+/** YYYY-MM-DD HH:mm:ss in the given timezone. */
+export function formatServerDateTimeSeconds(
+  input: Date | string | number,
+  timeZone?: string,
+): string {
+  const d = asDate(input);
+  if (!d) return "—";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "00";
+  return `${value("year")}-${value("month")}-${value("day")} ${value(
+    "hour",
+  )}:${value("minute")}:${value("second")}`;
+}
+
+/** HH:mm or HH:mm:ss (24h) in the given server timezone. */
+export function formatServerClock(
+  input: Date | string | number,
+  timeZone?: string,
+  withSeconds = false,
+): string {
+  const d = asDate(input);
+  if (!d) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(withSeconds ? { second: "2-digit" } : {}),
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  return withSeconds
+    ? `${part("hour")}:${part("minute")}:${part("second")}`
+    : `${part("hour")}:${part("minute")}`;
+}
+
+/** M/D (unpadded month/day) in the given server timezone. */
+export function formatServerMonthDay(
+  input: Date | string | number,
+  timeZone?: string,
+): string {
+  const d = asDate(input);
+  if (!d) return "";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(d);
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  return month && day ? `${month}/${day}` : "";
+}
+
+/** M/D HH:mm in the given server timezone (compact chart axis / tooltip). */
+export function formatServerMonthDayTime(
+  input: Date | string | number,
+  timeZone?: string,
+): string {
+  const md = formatServerMonthDay(input, timeZone);
+  const hm = formatServerClock(input, timeZone, false);
+  return md && hm ? `${md} ${hm}` : md || hm;
+}
+
+/** Localized short date in the given server timezone. */
+export function formatServerDate(
+  input: Date | string | number,
+  timeZone?: string,
+  locale?: string,
+): string {
+  const d = asDate(input);
+  if (!d) return "";
+  return d.toLocaleDateString(locale || undefined, {
+    ...timeZoneOptions(timeZone),
+  });
+}

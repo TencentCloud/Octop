@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import suppress
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -15,10 +26,9 @@ from octop.api.common.content_disposition import content_disposition
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server, require_permission
 from octop.config import DEFAULT_MAX_UPLOAD_MB, MAX_MAX_UPLOAD_MB, upload_mb_to_bytes
+from octop.i18n import tr
 from octop.infra.agents.providers.model_flags import (
     is_chat_eligible_model,
-    is_embedding_model,
-    is_onnx_local_provider,
     is_vision_model,
 )
 from octop.infra.agents.providers.onnx_catalog import (
@@ -49,15 +59,16 @@ from octop.infra.knowledge.graph_extract import (
     set_graph_settings,
 )
 from octop.infra.knowledge.jobs import enqueue_index_document, reindex_all_documents
+from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.ocr import (
     ensure_ocr_deps_async,
     get_ocr_capability,
     set_ocr_settings,
     validate_ocr_settings,
 )
+from octop.infra.knowledge.params import set_advanced_settings
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
-    rerank_models,
     set_rerank_settings,
 )
 from octop.infra.knowledge.service import (
@@ -81,6 +92,19 @@ def _kb_avatars(server: OctopServer) -> Any:
 
 
 _TEXT_DOC_MAX_LENGTH = upload_mb_to_bytes(MAX_MAX_UPLOAD_MB)
+
+
+class KnowledgeAdvancedSettings(BaseModel):
+    chunk_size: int = Field(
+        strict=True, description="Maximum characters per indexed chunk (100–8000)."
+    )
+    chunk_overlap: int = Field(
+        strict=True, description="Characters shared by neighboring chunks, below the chunk size."
+    )
+    retrieval_k: int = Field(strict=True, description="Default maximum retrieved passages (1–20).")
+    context_char_budget: int = Field(
+        strict=True, description="Character budget for retrieved passage content (500–50000)."
+    )
 
 
 class FeatureBody(BaseModel):
@@ -128,6 +152,14 @@ class GraphStats(BaseModel):
     )
     documents_pending: int = Field(description="Documents queued or being extracted.")
     documents_failed: int
+    passages_total: int = Field(default=0, description="Passages of the indexed documents.")
+    passages_extracted: int = Field(
+        default=0,
+        description=(
+            "Passages whose extraction is stored. Building again only sends the others "
+            "to the model."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -424,8 +456,10 @@ def _map_knowledge_error(
         return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
     if "unique constraint" in text or "duplicate key" in text or "already exists" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_TAKEN, locale)
-    if "invalid knowledge document name" in text:
+    if "invalid knowledge document name" in text or "invalid knowledge document filename" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_INVALID, locale)
+    if "invalid knowledge document path" in text or "invalid knowledge folder path" in text:
+        return OctopError.localized(ErrorCode.KNOWLEDGE_PATH_INVALID, locale)
     if "prerequisite" in text or "embedding model" in text or "embedding_model" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
     logger.exception("unhandled error in knowledge base router: %s", exc)
@@ -504,6 +538,41 @@ async def capability(
     return _capability_payload(server)
 
 
+@router.put(
+    "/advanced-settings",
+    summary="Update knowledge indexing and retrieval settings",
+    description=(
+        "Applies instance-wide. Chunk size and overlap apply on the next indexing run. "
+        "Retrieval defaults apply on the next search."
+    ),
+)
+def put_advanced_settings(
+    body: KnowledgeAdvancedSettings,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    _user: User = Depends(require_permission("knowledge_settings")),
+) -> KnowledgeAdvancedSettings:
+    assert server.services is not None
+    repo = server.services.settings_repo
+    updates: dict[str, str] = {}
+    try:
+        set_advanced_settings(
+            repo.get,
+            updates.__setitem__,
+            chunk_size=body.chunk_size,
+            chunk_overlap=body.chunk_overlap,
+            retrieval_k=body.retrieval_k,
+            context_char_budget=body.context_char_budget,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_advanced_settings", resolve_request_locale(request)),
+        ) from exc
+    repo.set_many(updates)
+    return body
+
+
 @router.get("/embedding-options", summary="List knowledge embedding backend options")
 async def embedding_options(
     all_onnx: bool = Query(
@@ -516,20 +585,7 @@ async def embedding_options(
     assert server.services is not None
     remote = []
     for provider in server.services.provider_repo.list_all():
-        if is_onnx_local_provider(
-            provider.name, provider_api_key=getattr(provider, "api_key", None)
-        ):
-            continue
-        models = [
-            {"id": str(model["id"]), "name": str(model.get("name") or model["id"])}
-            for model in provider.get_models()
-            if str(model.get("id") or "").strip()
-            and is_embedding_model(
-                model,
-                provider_name=provider.name,
-                provider_api_key=getattr(provider, "api_key", None),
-            )
-        ]
+        models = remote_models(provider, "embedding")
         if models:
             remote.append(
                 {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
@@ -580,7 +636,7 @@ async def rerank_options(
     assert server.services is not None
     providers = []
     for provider in server.services.provider_repo.list_all():
-        models = rerank_models(provider) if provider.enabled else []
+        models = remote_models(provider, "rerank")
         if models:
             providers.append(
                 {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
@@ -1016,11 +1072,17 @@ async def list_documents(
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
     try:
+        service = _knowledge_service(server)
+        documents = service.list_documents(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
+        )
+        excerpts = service.document_chunk_excerpts(kb_id)
         return [
-            _row_payload(document, server=server)
-            for document in _knowledge_service(server).list_documents(
-                kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
-            )
+            {
+                **_row_payload(document, server=server),
+                "chunk_excerpt": excerpts.get(document.id, ""),
+            }
+            for document in documents
         ]
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1209,8 +1271,13 @@ async def get_text_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).read_text_document(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        # Reads (and in PostgreSQL mode downloads) the whole file and decodes it.
+        return await asyncio.to_thread(
+            _knowledge_service(server).read_text_document,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1445,10 +1512,12 @@ async def get_graph_entity(
     response_model=GraphBuildResponse,
     summary="Build or rebuild a knowledge base's entity graph",
     description=(
-        "Queues entity and relation extraction for every indexed document, using the "
-        "chat model chosen in knowledge settings. Extraction runs in the background and "
-        "sends each passage to that model. Once built, documents indexed later are "
-        "added automatically."
+        "Queues entity and relation extraction for the indexed documents that are not "
+        "fully in the graph yet, using the chat model chosen in knowledge settings. "
+        "Extraction runs in the background and sends each passage to that model once: "
+        "passages extracted by an earlier or interrupted build are reused, so building "
+        "again continues where the last build stopped. Delete the graph first to start "
+        "over. Once built, documents indexed later are added automatically."
     ),
 )
 async def build_graph(

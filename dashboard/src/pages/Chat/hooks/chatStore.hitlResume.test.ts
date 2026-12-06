@@ -4,6 +4,7 @@ import {
   getActiveTurnId,
   getSnapshot,
   onSteerRestore,
+  onStreamEvent,
   removeSession,
   resumeHitl,
   sendSteerWhileBusy,
@@ -469,6 +470,10 @@ describe("resumeHitl", () => {
       ),
     );
     const onStreamEnd = vi.fn();
+    const events: string[] = [];
+    const unsubscribe = onStreamEvent((event) => {
+      if (event.sessionId === SESSION) events.push(event.kind);
+    });
 
     await resumeHitl(
       SESSION,
@@ -477,9 +482,11 @@ describe("resumeHitl", () => {
       [{ type: "approve" }],
       onStreamEnd,
     );
+    unsubscribe();
 
     const snap = getSnapshot(SESSION);
     expect(onStreamEnd).not.toHaveBeenCalled();
+    expect(events).toEqual(["streamStart", "streamEnd"]);
     expect(snap.isStreaming).toBe(false);
     expect(getActiveTurnId(SESSION)).toBe("turn-1");
     expect(snap.messages.some((message) => message.id === "steer:c1")).toBe(
@@ -591,5 +598,40 @@ describe("resumeHitl", () => {
       ),
     ).toBe(true);
     stop();
+  });
+
+  it("sends the pinned local directory with a steer", async () => {
+    const agentId = "bridge:conn:EXPERT1";
+    const threadId = "thr-local";
+    localStorage.setItem(
+      `octop.bridge.exec.thread.${agentId}.${threadId}`,
+      JSON.stringify({
+        mode: "local",
+        directory: "/data/notes",
+        workspaces: [],
+      }),
+    );
+    const sockets = installSocket();
+    await attachThread(SESSION, agentId, threadId);
+    const socket = sockets[0];
+    socket?.push({
+      type: "turn.started",
+      turn_id: "turn-1",
+      thread_id: threadId,
+    });
+    expect(
+      sendSteerWhileBusy(SESSION, "keep going", {
+        expectedTurnId: "turn-1",
+        clientPendingId: "c-local",
+      }),
+    ).toBe("ok");
+    const frames = (socket?.sent ?? []).map(
+      (raw) => JSON.parse(raw) as { type?: string; local_directory?: string },
+    );
+    const steer = frames.find(
+      (frame) => frame.type === "user_turn" && frame.local_directory,
+    );
+    expect(steer?.local_directory).toBe("/data/notes");
+    localStorage.removeItem(`octop.bridge.exec.thread.${agentId}.${threadId}`);
   });
 });

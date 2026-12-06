@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from octop.api.routers.chat.serialize import _serialize_history_message
-from octop.api.routers.chat.sse import json_chunk_default
+from octop.api.routers.chat.sse import dumps_ws_frame, json_chunk_default
 
 
 def test_json_chunk_default_serializes_langchain_messages() -> None:
@@ -120,8 +121,101 @@ def test_serialize_history_message_includes_decision() -> None:
     assert entry["decision"]["parts"][0]["kept"][0]["name"] == "pdf"
 
 
+def test_serialize_history_message_restores_sent_file_on_the_reply() -> None:
+    path = "/home/wally/.octop/agents/50VTYY/deck.pptx"
+    msg = AIMessage(
+        content="PPT文件已发给你",
+        additional_kwargs={
+            "outbound_attachments": [
+                {
+                    "type": "file",
+                    "filename": "deck.pptx",
+                    "workspace_path": path,
+                    "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                }
+            ]
+        },
+    )
+    entry = _serialize_history_message(msg)
+    assert entry is not None
+    file_blocks = [block for block in entry["content"] if block.get("type") == "file"]
+    assert file_blocks == [
+        {
+            "type": "file",
+            "workspace_path": path,
+            "filename": "deck.pptx",
+            "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        }
+    ]
+
+
+def test_serialize_history_message_restores_send_file_tool_result() -> None:
+    payload = json.dumps(
+        {
+            "type": "file",
+            "path": "/tmp/notes.txt",
+            "filename": "notes.txt",
+            "source": {"type": "url", "url": "file:///tmp/notes.txt", "media_type": "text/plain"},
+        }
+    )
+    msg = ToolMessage(content=payload, tool_call_id="call-send", name="send_file_to_user")
+    entry = _serialize_history_message(msg)
+    assert entry is not None
+    assert entry["content"][0]["type"] == "tool_result"
+    assert entry["content"][1] == {
+        "type": "file",
+        "workspace_path": "/tmp/notes.txt",
+        "filename": "notes.txt",
+        "media_type": "text/plain",
+    }
+
+
+def test_serialize_history_message_ignores_write_file_media_shape() -> None:
+    payload = json.dumps(
+        {
+            "type": "file",
+            "path": "/tmp/notes.txt",
+            "filename": "notes.txt",
+            "source": {"type": "url", "url": "file:///tmp/notes.txt", "media_type": "text/plain"},
+        }
+    )
+    msg = ToolMessage(content=payload, tool_call_id="call-write", name="write_file")
+    entry = _serialize_history_message(msg)
+    assert entry is not None
+    assert [block["type"] for block in entry["content"]] == ["tool_result"]
+
+
 def test_serialize_history_message_omits_artifact_key_when_absent() -> None:
     msg = ToolMessage(content="found", tool_call_id="call_1", name="search")
     entry = _serialize_history_message(msg)
     assert entry is not None
     assert "artifact" not in entry["content"][0]
+
+
+@pytest.mark.asyncio
+async def test_dumps_ws_frame_keeps_short_tokens_on_the_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail_offloop(*_args: object, **_kwargs: object) -> str:
+        raise AssertionError("short token frames stay on the event loop")
+
+    monkeypatch.setattr("octop.api.routers.chat.sse.asyncio.to_thread", fail_offloop)
+    text = await dumps_ws_frame({"type": "token", "content": "hi"})
+    assert json.loads(text) == {"type": "token", "content": "hi"}
+
+
+@pytest.mark.asyncio
+async def test_dumps_ws_frame_serializes_tool_results_off_the_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    async def offloop(fn, /, *args, **kwargs):  # type: ignore[no-untyped-def]
+        calls.append(getattr(fn, "__name__", ""))
+        return fn(*args, **kwargs)
+
+    monkeypatch.setattr("octop.api.routers.chat.sse.asyncio.to_thread", offloop)
+    frame = {"type": "tool_result", "messages": [{"content": "file body"}]}
+    text = await dumps_ws_frame(frame)
+    assert calls == ["dumps_frame"]
+    assert json.loads(text) == frame

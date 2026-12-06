@@ -98,11 +98,11 @@ describe("appearanceStorage", () => {
 
     const appearance = loadAppearanceOnBoot();
     expect(appearance.preference).toBe("dark");
-    expect(appearance.palette).toBe("amber");
+    expect(appearance.palette).toBe("slate");
     expect(localStorage.getItem(LEGACY_PALETTE_STORAGE_KEY)).toBeNull();
     expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!)).toEqual({
       preference: "dark",
-      palette: "amber",
+      palette: "slate",
       customColor: DEFAULT_CUSTOM_COLOR.toLowerCase(),
     });
   });

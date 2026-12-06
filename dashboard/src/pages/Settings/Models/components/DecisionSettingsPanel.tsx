@@ -14,7 +14,7 @@ import {
   Switch,
   Typography,
 } from "antd";
-import { Activity, Settings2 } from "lucide-react";
+import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import {
@@ -28,6 +28,20 @@ import jevLogo from "../../../../assets/providers/jev.png";
 import layaLogo from "../../../../assets/providers/laya.png";
 import microsoftLogo from "../../../../assets/providers/microsoft.png";
 import { apiErrorMessage } from "../../../../utils/apiError";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
 import styles from "./DecisionSettingsPanel.module.less";
 import { LayaLocalInstall } from "./LayaLocalInstall";
 
@@ -64,6 +78,8 @@ interface ServiceDraft {
   apiKey: string;
   apiKeySet: boolean;
   filledSavedKey: boolean;
+  /** Provider whose stored key should be copied when apiKey is blank. */
+  sourceProviderId: number | null;
   edited: boolean;
 }
 
@@ -74,6 +90,7 @@ function blankDraft(): ServiceDraft {
     apiKey: "",
     apiKeySet: false,
     filledSavedKey: false,
+    sourceProviderId: null,
     edited: false,
   };
 }
@@ -111,6 +128,7 @@ function draftsFrom(
       apiKeySet:
         saved?.api_key_set ?? (selected ? settings.api_key_set : false),
       filledSavedKey: false,
+      sourceProviderId: null,
       edited: false,
     };
   }
@@ -171,7 +189,7 @@ function DrawerFields({
   apiKey,
   apiKeySet,
   filledSavedKey,
-  openRouterKey,
+  openRouterProviderId,
   onEndpoint,
   onModel,
   onApiKey,
@@ -185,7 +203,7 @@ function DrawerFields({
   apiKey: string;
   apiKeySet: boolean;
   filledSavedKey: boolean;
-  openRouterKey?: string | null;
+  openRouterProviderId?: number;
   onEndpoint: (value: string) => void;
   onModel: (value: string) => void;
   onApiKey: (value: string) => void;
@@ -222,7 +240,7 @@ function DrawerFields({
           (value) => ({ value, label: value }),
         );
   const showSavedKey =
-    cloud && Boolean(openRouterKey) && endpoint.includes("openrouter.ai");
+    cloud && openRouterProviderId != null && endpoint.includes("openrouter.ai");
   return (
     <div className={styles.drawerBody}>
       <div className={styles.drawerHint}>
@@ -352,9 +370,9 @@ function DrawerFields({
 }
 
 export function DecisionSettingsPanel({
-  openRouterKey,
+  openRouterProviderId,
 }: {
-  openRouterKey?: string | null;
+  openRouterProviderId?: number;
 }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -516,6 +534,8 @@ export function DecisionSettingsPanel({
             endpoint: connection.endpoint,
             model: connection.model,
             api_key: keep && drafts[id].apiKey ? drafts[id].apiKey : null,
+            source_provider_id:
+              keep && !drafts[id].apiKey ? drafts[id].sourceProviderId : null,
           };
         }),
       });
@@ -561,6 +581,9 @@ export function DecisionSettingsPanel({
         model: connection.model,
         provider: connection.provider,
         api_key: drafts[id].apiKey || undefined,
+        source_provider_id: drafts[id].apiKey
+          ? undefined
+          : drafts[id].sourceProviderId ?? undefined,
       });
       if (result.ok) {
         message.success(
@@ -656,86 +679,91 @@ export function DecisionSettingsPanel({
                 const configured = Boolean(savedEndpoints[id]);
                 const selected = preset === id;
                 return (
-                  <div
+                  <OctopCard
                     key={id}
-                    className={cx(styles.choice, selected && styles.choiceOn)}
+                    clickable
                     aria-pressed={selected}
                     onClick={() => selectProvider(id)}
                   >
-                    <span className={styles.choiceTop}>
-                      <span className={styles.logoTile}>
+                    <OctopCardHeader>
+                      <OctopCardIcon style={{ background: "transparent" }}>
                         <img
                           className={cx(
-                            styles.logo,
+                            styles.catalogLogo,
                             presetLogos[id].mark && styles.logoMark,
                           )}
                           src={presetLogos[id].src}
                           alt=""
                         />
-                      </span>
-                      <span className={styles.titleBlock}>
-                        <span className={styles.choiceName}>{copy.name}</span>
-                      </span>
-                      <span className={styles.badgeRow}>
-                        <span className={styles.badgePair}>
-                          <span className={cx(styles.hostFlag, copy.hostTone)}>
-                            {copy.host}
-                          </span>
+                      </OctopCardIcon>
+                      <OctopCardTitleBlock>
+                        <OctopCardNameRow>
+                          <OctopCardName>{copy.name}</OctopCardName>
+                          {selected ? (
+                            <OctopCardState
+                              style={{
+                                color: "#52c41a",
+                                background: "rgba(82, 196, 26, 0.12)",
+                              }}
+                            >
+                              {t("models.decisionInUse")}
+                            </OctopCardState>
+                          ) : null}
                           {id === "laya" && layaReady ? (
-                            <span
-                              className={cx(
-                                styles.hostFlag,
-                                styles.serviceReady,
-                              )}
+                            <OctopCardState
+                              style={{
+                                color: "#047857",
+                                background: "rgba(16, 185, 129, 0.12)",
+                              }}
                             >
                               {t("models.decisionServiceReady")}
-                            </span>
+                            </OctopCardState>
                           ) : null}
+                          {configured && !selected ? (
+                            <OctopCardState>
+                              {t("models.decisionConfiguredInactive")}
+                            </OctopCardState>
+                          ) : null}
+                        </OctopCardNameRow>
+                        <span className={cx(styles.hostFlag, copy.hostTone)}>
+                          {copy.host}
                         </span>
-                        {configured && !selected ? (
-                          <span
-                            className={cx(
-                              styles.hostFlag,
-                              styles.serviceConfigured,
-                            )}
-                          >
-                            {t("models.decisionConfiguredInactive")}
-                          </span>
-                        ) : null}
-                      </span>
-                    </span>
-                    <span className={styles.choiceBlurb}>{copy.blurb}</span>
-                    <span className={styles.actions}>
-                      {drafts[id].endpoint ? (
-                        <Button
-                          type="text"
-                          size="small"
-                          className={styles.iconBtn}
-                          aria-label={t("models.decisionTest")}
-                          title={t("models.decisionTest")}
-                          icon={<Activity size={15} />}
-                          loading={testingId === id}
+                      </OctopCardTitleBlock>
+                    </OctopCardHeader>
+                    <OctopCardDesc>{copy.blurb}</OctopCardDesc>
+                    <OctopCardFooter>
+                      <OctopCardFooterStart>
+                        <OctopCardHint
                           onClick={(event) => {
                             event.stopPropagation();
-                            void runTest(id);
+                            openEditor(id);
                           }}
-                        />
+                          style={{ cursor: "pointer" }}
+                        >
+                          {configured
+                            ? t("models.decisionClickToEdit")
+                            : t("models.decisionClickToConfigure")}
+                        </OctopCardHint>
+                      </OctopCardFooterStart>
+                      {drafts[id].endpoint ? (
+                        <OctopCardFooterRight>
+                          <Button
+                            type="text"
+                            size="small"
+                            className={styles.iconBtn}
+                            aria-label={t("models.decisionTest")}
+                            title={t("models.decisionTest")}
+                            icon={<Activity size={15} />}
+                            loading={testingId === id}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void runTest(id);
+                            }}
+                          />
+                        </OctopCardFooterRight>
                       ) : null}
-                      <Button
-                        size="small"
-                        type={configured ? "default" : "primary"}
-                        icon={<Settings2 size={14} />}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openEditor(id);
-                        }}
-                      >
-                        {configured
-                          ? t("common.edit")
-                          : t("advancedSettings.search.configure")}
-                      </Button>
-                    </span>
-                  </div>
+                    </OctopCardFooter>
+                  </OctopCard>
                 );
               })}
             </div>
@@ -850,7 +878,7 @@ export function DecisionSettingsPanel({
         title={editing ? choiceCopy[editing].name : ""}
         open={editing !== null}
         onClose={() => setEditing(null)}
-        width={440}
+        width={520}
         placement="right"
         destroyOnHidden
         footer={
@@ -885,7 +913,7 @@ export function DecisionSettingsPanel({
             apiKey={drafts[editing].apiKey}
             apiKeySet={drafts[editing].apiKeySet && !drafts[editing].apiKey}
             filledSavedKey={drafts[editing].filledSavedKey}
-            openRouterKey={openRouterKey}
+            openRouterProviderId={openRouterProviderId}
             layaActive={savedActive && savedProvider === "laya"}
             onLayaStatus={(status) => setLayaReady(status.running)}
             onEndpoint={(value) =>
@@ -898,10 +926,11 @@ export function DecisionSettingsPanel({
               patchDraft(editing, { apiKey: value, edited: true })
             }
             onUseSavedKey={() => {
-              if (!openRouterKey) return;
+              if (openRouterProviderId == null) return;
               patchDraft(editing, {
-                apiKey: openRouterKey,
+                apiKey: "",
                 filledSavedKey: true,
+                sourceProviderId: openRouterProviderId,
                 edited: true,
               });
             }}

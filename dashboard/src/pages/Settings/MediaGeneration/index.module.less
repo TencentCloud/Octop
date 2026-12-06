@@ -71,7 +71,7 @@
 
 .routeGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
@@ -131,9 +131,32 @@
 
 .providerGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
   min-width: 0;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+.catalogLogo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.footerStatus {
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .providerCard {
@@ -274,7 +297,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  margin: 8px 20px 12px;
 }
 
 .detailRow {

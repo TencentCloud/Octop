@@ -5,6 +5,74 @@
   min-width: 0;
 }
 
+.embedded {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: visible;
+
+  :global(.ant-spin-nested-loading),
+  :global(.octop-spin-nested-loading),
+  :global(.ant-spin-container),
+  :global(.octop-spin-container) {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .toolbar,
+  .notice {
+    flex-shrink: 0;
+  }
+}
+
+.bodyFill {
+  && {
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: stretch;
+  }
+}
+
+.canvasPaneFill {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.canvasFrame {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+
+  .canvas,
+  .placeholder {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.detailPaneFill {
+  && {
+    align-self: stretch;
+    max-height: none;
+    height: auto;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -224,6 +292,38 @@
   border: 1px solid var(--fn-border-secondary);
   border-radius: var(--fn-radius-md);
   overflow-y: auto;
+}
+
+.embedded .body {
+  flex: none;
+  align-items: stretch;
+  width: 100%;
+  height: auto;
+  min-height: 0 !important;
+}
+
+.embedded .canvasPane {
+  flex: 1 1 0;
+  align-self: stretch;
+  height: auto;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.embedded .canvas,
+.embedded .placeholder {
+  height: 100%;
+  min-height: 0 !important;
+}
+
+.embedded .detailPane {
+  flex: none;
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 340px;
+  height: auto;
+  max-height: 100%;
 }
 
 .detailHint {

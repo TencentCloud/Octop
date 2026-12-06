@@ -11,7 +11,14 @@ export interface KnowledgeLimits {
   max_document_bytes: number;
 }
 
-export interface KnowledgeCapability {
+export interface KnowledgeAdvancedSettings {
+  chunk_size: number;
+  chunk_overlap: number;
+  retrieval_k: number;
+  context_char_budget: number;
+}
+
+export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
   feature_enabled: boolean;
   backend: "onnx" | "remote";
   selected_model: string;
@@ -91,6 +98,8 @@ export interface KnowledgeDocument {
   status: "pending" | "processing" | "ready" | "failed";
   error_message: string;
   chunk_count: number;
+  /** First indexed slice, shortened for catalog cards. */
+  chunk_excerpt?: string;
   created_at: number;
   updated_at: number;
   /** True when the uploaded original still exists on disk. */
@@ -148,6 +157,10 @@ export interface KnowledgeGraphStats {
   documents_partial: number;
   documents_pending: number;
   documents_failed: number;
+  /** Absent on servers that do not keep extracted passages. */
+  passages_total?: number;
+  /** Passages whose extraction is stored; building again skips them. */
+  passages_extracted?: number;
 }
 
 export interface KnowledgeGraphNode {
@@ -213,6 +226,12 @@ export const knowledgeBasesApi = {
   getCapability: (agentId?: string | null) =>
     request<KnowledgeCapability>("/knowledge-bases/capability", {
       headers: bridgeAgentHeaders(agentId),
+    }),
+
+  setAdvancedSettings: (body: KnowledgeAdvancedSettings) =>
+    request<KnowledgeAdvancedSettings>("/knowledge-bases/advanced-settings", {
+      method: "PUT",
+      body: JSON.stringify(body),
     }),
 
   setFeature: (body: {

@@ -515,7 +515,13 @@ async def test_catalog_weknora_dify_last(env):
     assert kinds.index("obsidian-cli") < kinds.index("weknora")
     assert kinds.index("wecom-cli") < kinds.index("dify")
     assert kinds.index("didi") < kinds.index("weknora")
-    assert kinds[-2:] == ["weknora", "dify"]
+    assert kinds.index("weknora") < kinds.index("dify")
+    assert kinds.index("dify") < kinds.index("github")
+    assert kinds.index("github") < kinds.index("gitea")
+    assert "kdocs" in kinds
+    assert "eastmoney-mxds" in kinds
+    assert "cnb" in kinds
+    assert "wps-knowledgebase" in kinds
 
 
 async def test_obsidian_cli_install_registers_binary(
@@ -661,6 +667,38 @@ async def test_patch_custom_mcp_server_default_open_only(env):
     )
     assert patch_off.status_code == 200
     assert "default_open" not in patch_off.json()["servers"]["linear"]
+
+
+async def test_custom_mcp_requires_connector_custom_permission(env):
+    c, _, admin_auth, _ = env
+    denied_auth = await create_user(c, admin_auth, username="no_custom_mcp", permissions=[])
+    stdio = {"transport": "stdio", "command": "python"}
+
+    probed = await c.post(
+        "/api/connectors/custom-mcp/test",
+        headers=denied_auth,
+        json={"server": stdio},
+    )
+    assert probed.status_code == 403
+    assert probed.json()["error"]["code"] == "FORBIDDEN"
+    assert probed.json()["error"]["details"]["permission"] == "connector_custom"
+
+    listed = await c.get("/api/connectors/custom-mcp", headers=denied_auth)
+    assert listed.status_code == 403
+
+    saved = await c.put(
+        "/api/connectors/custom-mcp",
+        headers=denied_auth,
+        json={"servers": {"local": stdio}},
+    )
+    assert saved.status_code == 403
+
+    allowed_auth = await create_user(
+        c, admin_auth, username="custom_mcp_user", permissions=["connector_custom"]
+    )
+    listed_ok = await c.get("/api/connectors/custom-mcp", headers=allowed_auth)
+    assert listed_ok.status_code == 200
+    assert listed_ok.json()["servers"] == {}
 
 
 async def test_shared_custom_mcp_is_visible_with_collision_safe_name(env):
@@ -1189,3 +1227,119 @@ async def test_custom_mcp_mutation_requires_permission(env):
         json={"server": {"transport": "stdio", "command": "npx"}},
     )
     assert probe.status_code == 403
+
+
+async def test_wps_browser_login_routes(env):
+    c, _, auth, _ = env
+    start = await c.post(
+        "/api/connectors/auth/kdocs/browser-login/start",
+        headers=auth,
+        json={},
+    )
+    assert start.status_code == 200
+    body = start.json()
+    assert body["kind"] == "kdocs"
+    assert body["code"]
+    assert body["authorize_url"].startswith(
+        "https://mcp-center.wps.cn/kdocs-auth/auth-guide?auth_code="
+    )
+
+    with patch(
+        "octop.api.routers.connectors.poll_wps_browser_login",
+        new_callable=AsyncMock,
+        return_value={"status": "authorized", "token": "kdocs-route-token"},
+    ) as mocked_poll:
+        polled = await c.post(
+            "/api/connectors/auth/kdocs/browser-login/poll",
+            headers=auth,
+            json={"code": body["code"]},
+        )
+    assert polled.status_code == 200
+    assert polled.json() == {"status": "authorized", "token": "kdocs-route-token"}
+    mocked_poll.assert_awaited_once()
+
+    unsupported = await c.post(
+        "/api/connectors/auth/github/browser-login/start",
+        headers=auth,
+        json={},
+    )
+    assert unsupported.status_code == 400
+
+
+async def test_cnb_browser_login_routes_and_pat_switch_clears_refresh_token(env):
+    c, server, auth, _ = env
+    long_device_code = "cnb_dc_" + "X" * 90
+    with patch(
+        "octop.api.routers.connectors.start_wps_browser_login",
+        new_callable=AsyncMock,
+        return_value={
+            "kind": "cnb",
+            "code": long_device_code,
+            "authorize_url": "https://cnb.cool/oauth2/device/verify?user_code=zHgPw93L",
+            "user_code": "zHgPw93L",
+            "expires_in": 599,
+            "interval": 5,
+        },
+    ) as mocked_start:
+        start = await c.post(
+            "/api/connectors/auth/cnb/browser-login/start",
+            headers=auth,
+            json={},
+        )
+    assert start.status_code == 200
+    assert start.json()["user_code"] == "zHgPw93L"
+    assert start.json()["authorize_url"].startswith("https://cnb.cool/oauth2/device/")
+    mocked_start.assert_awaited_once_with("cnb", base_url="")
+
+    with patch(
+        "octop.api.routers.connectors.poll_wps_browser_login",
+        new_callable=AsyncMock,
+        return_value={
+            "status": "authorized",
+            "token": "cnb-oauth-tok",
+            "refresh_token": "cnb-oauth-rt",
+            "expires_in": 3600,
+            "oauth_client_id": "cnb_cli",
+        },
+    ):
+        polled = await c.post(
+            "/api/connectors/auth/cnb/browser-login/poll",
+            headers=auth,
+            json={"code": long_device_code},
+        )
+    assert polled.status_code == 200
+    assert polled.json()["token"] == "cnb-oauth-tok"
+    assert polled.json()["refresh_token"] == "cnb-oauth-rt"
+
+    created = await c.post(
+        "/api/connector-instances",
+        headers=auth,
+        json={
+            "kind": "cnb",
+            "display_name": "CNB OAuth",
+            "credentials": {
+                "token": "cnb-oauth-tok",
+                "refresh_token": "cnb-oauth-rt",
+                "expires_in": 3600,
+                "oauth_client_id": "cnb_cli",
+            },
+        },
+    )
+    assert created.status_code == 201
+    instance_id = created.json()["instance_id"]
+    svc = _connector_service(server)
+    stored = svc.decrypt(instance_id)
+    assert stored["refresh_token"] == "cnb-oauth-rt"
+    assert isinstance(stored["expires_at"], int)
+
+    patched = await c.patch(
+        f"/api/connector-instances/{instance_id}",
+        headers=auth,
+        json={"credentials": {"token": "cnb-manual-pat"}},
+    )
+    assert patched.status_code == 200
+    updated = svc.decrypt(instance_id)
+    assert updated["token"] == "cnb-manual-pat"
+    assert "refresh_token" not in updated
+    assert "expires_at" not in updated
+    assert "oauth_client_id" not in updated

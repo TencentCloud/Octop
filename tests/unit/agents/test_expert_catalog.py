@@ -68,7 +68,7 @@ def test_resolve_expert_icon_url_uses_scene_for_skillhub() -> None:
             None,
             scene="healthcare",
         )
-        == "/experts/avatars/scene-healthcare.svg"
+        == "/experts/avatars/cvm-ai-doctor.svg"
     )
     # Do not invent missing per-skillset SVG paths.
     assert (
@@ -77,7 +77,7 @@ def test_resolve_expert_icon_url_uses_scene_for_skillhub() -> None:
             "/experts/avatars/healthcare-nursing-plan.svg",
             scene="healthcare",
         )
-        == "/experts/avatars/scene-healthcare.svg"
+        == "/experts/avatars/cvm-ai-doctor.svg"
     )
     assert resolve_expert_icon_url("stock-assistant", None) == (
         "/experts/avatars/stock-assistant.svg"
@@ -99,10 +99,10 @@ def test_bundled_avatar_ids_discovered_from_public_dir() -> None:
     assert avatars is not None
     discovered = discover_bundled_avatar_ids(avatars)
     assert "stock-assistant" in discovered
-    assert "scene-healthcare" in discovered
+    assert "cvm-ai-doctor" in discovered
     assert discovered == _BUNDLED_AVATAR_IDS
     # Empty / missing dir falls back without crashing.
-    assert "scene-default" in discover_bundled_avatar_ids(avatars / "missing")
+    assert "general-assistant" in discover_bundled_avatar_ids(avatars / "missing")
 
 
 def test_skillhub_market_manifest_gets_scene_icon_url(tmp_path: Path) -> None:
@@ -126,7 +126,7 @@ def test_skillhub_market_manifest_gets_scene_icon_url(tmp_path: Path) -> None:
 
     expert = catalog.get("healthcare-nursing-plan")
     assert expert is not None
-    assert expert.summary.icon_url == "/experts/avatars/scene-healthcare.svg"
+    assert expert.summary.icon_url == "/experts/avatars/cvm-ai-doctor.svg"
 
 
 def test_expert_catalog_reads_extra_roots(tmp_path: Path) -> None:

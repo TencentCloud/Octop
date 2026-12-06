@@ -7,6 +7,7 @@ import { DefaultToolRenderer } from "./DefaultToolRenderer";
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: string) => fallback ?? key,
+    i18n: { exists: () => false },
   }),
 }));
 
@@ -68,6 +69,18 @@ describe("DefaultToolRenderer streaming chrome", () => {
     );
 
     expect(screen.getByText("按需调用")).toBeInTheDocument();
+  });
+
+  it("shows a stopped tool as stopped, without the running dots", () => {
+    render(
+      <DefaultToolRenderer {...base} status="cancelled" isStreaming={false} />,
+    );
+
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+    expect(
+      document.querySelector(`.${styles.inlineToolLiveDots}`),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps a completed status without the breathing dots", () => {

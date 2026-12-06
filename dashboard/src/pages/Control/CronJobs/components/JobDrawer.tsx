@@ -46,6 +46,7 @@ interface JobDrawerProps {
   open: boolean;
   editingJob: CronJobFormValues | null;
   activeAgentId: string | null;
+  scriptSupported?: boolean;
   cronTimezone: string;
   form: FormInstance<CronJobFormValues>;
   onClose: () => void;
@@ -89,6 +90,7 @@ export function JobDrawer({
   open,
   editingJob,
   activeAgentId,
+  scriptSupported = true,
   cronTimezone,
   form,
   onClose,
@@ -505,11 +507,20 @@ export function JobDrawer({
             <Select.Option value="text">
               {t("cronJobs.form.taskTypeText")}
             </Select.Option>
-            <Select.Option value="script">
+            <Select.Option value="script" disabled={!scriptSupported}>
               {t("cronJobs.form.taskTypeScript")}
             </Select.Option>
           </Select>
         </Form.Item>
+
+        {!scriptSupported && taskType === "script" ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={t("cronJobs.form.scriptBackendUnsupported")}
+          />
+        ) : null}
 
         {taskType === "agent" ? (
           <Form.Item

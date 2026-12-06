@@ -138,3 +138,134 @@ async def test_create_channel_rejects_name_taken_by_other_kind(tmp_path: Path) -
             )
         )
     assert exc.value.code is ErrorCode.CHANNEL_NAME_TAKEN
+
+
+def _gw(services) -> Gateway:
+    registry = AgentManager(
+        repos=services.repos,
+        paths=services.paths,
+        config=services.config,
+    )
+    gw = Gateway(agent_manager=registry, repos=services.repos)
+    gw._channel_manager = MagicMock()
+    gw._channel_manager.add_channel = AsyncMock()
+    gw._channel_manager.remove_channel = AsyncMock()
+    gw._channel_manager.get_channel = MagicMock(return_value=MagicMock())
+    gw._processor = MagicMock()
+    return gw
+
+
+def _put_session(
+    services,
+    *,
+    agent_id: str,
+    user_id: int,
+    kind: str,
+    chat: str,
+    channel_id: str | None,
+    metadata: dict,
+) -> str:
+    session_key = f"{agent_id}:{kind}:{chat}-peer:{chat}"
+    services.repos.session_repo.upsert(
+        session_key=session_key,
+        agent_id=agent_id,
+        user_id=user_id,
+        channel_type=kind,
+        chat_type=chat,
+        thread_id=f"thr-{kind}-{chat}",
+        channel_subject_id=f"{chat}-peer",
+        channel_chat_type=chat,
+        channel_metadata=metadata,
+        channel_id=channel_id,
+    )
+    return session_key
+
+
+@pytest.mark.asyncio
+async def test_saving_any_channel_rebinds_dm_sessions_only(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    agent_id, user_id = _seed_agent(services, tmp_path)
+    gw = _gw(services)
+    meta = {"from_user_id": "wx-user", "context_token": "keep-me", "group_id": "platform-group"}
+
+    feishu = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="feishu",
+            name="feishu",
+            config={"app_id": "a"},
+        )
+    )
+    qq = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="qq",
+            name="qq",
+            config={},
+        )
+    )
+    feishu_dm = _put_session(
+        services,
+        agent_id=agent_id,
+        user_id=user_id,
+        kind="feishu",
+        chat="dm",
+        channel_id="stale-feishu",
+        metadata=meta,
+    )
+    feishu_group = _put_session(
+        services,
+        agent_id=agent_id,
+        user_id=user_id,
+        kind="feishu",
+        chat="group",
+        channel_id="platform-group-channel",
+        metadata=meta,
+    )
+    qq_dm = _put_session(
+        services,
+        agent_id=agent_id,
+        user_id=user_id,
+        kind="qq",
+        chat="dm",
+        channel_id="stale-qq",
+        metadata={"group_openid": "leave-qq"},
+    )
+
+    await gw.update_channel(feishu.channel_id, config_json=json.dumps({"app_id": "b"}))
+    sessions = services.repos.session_repo
+    assert sessions.get(feishu_dm).channel_id == feishu.channel_id
+    assert sessions.get(feishu_dm).channel_metadata["context_token"] == "keep-me"
+    assert sessions.get(feishu_dm).channel_metadata["group_id"] == "platform-group"
+    assert sessions.get(feishu_group).channel_id == "platform-group-channel"
+    assert sessions.get(qq_dm).channel_id == "stale-qq"
+
+    await gw.delete_channel(feishu.channel_id)
+    assert sessions.get(feishu_dm).channel_id is None
+    assert sessions.get(feishu_dm).channel_metadata["context_token"] == "keep-me"
+    assert sessions.get(feishu_group).channel_id == "platform-group-channel"
+    assert sessions.get(qq_dm).channel_id == "stale-qq"
+    with pytest.raises(ValueError, match="已解绑"):
+        gw._channel_id_for_session(sessions.get(feishu_dm))
+
+    rebound = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="feishu",
+            name="feishu",
+            config={"app_id": "c"},
+        )
+    )
+    assert rebound.channel_id != feishu.channel_id
+    assert sessions.get(feishu_dm).channel_id == rebound.channel_id
+    assert sessions.get(feishu_group).channel_id == "platform-group-channel"
+    assert sessions.get(qq_dm).channel_id == "stale-qq"
+
+    await gw.update_channel(qq.channel_id, config_json="{}")
+    assert sessions.get(qq_dm).channel_id == qq.channel_id

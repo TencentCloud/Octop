@@ -1,0 +1,187 @@
+@import (reference) "./visual-review/palette.less";
+.activity {
+  .memory-colors();
+  --turns-fill: color-mix(in srgb, var(--mem-brand) 52%, var(--mem-sheet));
+  --turns-selected: color-mix(in srgb, var(--mem-brand) 85%, var(--mem-sheet));
+  --axis: 38px;
+  padding: clamp(14px, 2vw, 22px);
+  background: var(--mem-sheet);
+  border: 1px solid var(--mem-line);
+  border-radius: 14px;
+  min-width: 0;
+  color: var(--mem-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lane {
+  margin: 0;
+  min-width: 0;
+  + .lane {
+    margin-top: 18px;
+  }
+  figcaption {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--mem-ink);
+    &::before {
+      content: "";
+      width: 4px;
+      height: 13px;
+      border-radius: 2px;
+      background: var(--turns-fill);
+    }
+  }
+  &[data-metric="atoms"] h3::before {
+    background: var(--mem-brand);
+  }
+  figcaption span {
+    font-size: 12px;
+    color: var(--mem-muted);
+  }
+  figcaption b {
+    font-size: 17px;
+    color: var(--mem-ink);
+  }
+}
+.scale {
+  display: grid;
+  grid-template-columns: var(--axis) minmax(0, 1fr);
+}
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--mem-muted);
+  line-height: 1;
+}
+.plot {
+  position: relative;
+  height: 68px;
+  border-block: 1px solid var(--mem-line);
+  margin: 4px 0;
+  touch-action: pan-y;
+}
+.plot::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--mem-line);
+}
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline-start: 1px dashed var(--turns-fill);
+}
+.bar {
+  position: absolute;
+  bottom: 0;
+  width: 7%;
+  max-width: 28px;
+  transform: translateX(-50%);
+  background: var(--turns-fill);
+  box-shadow: inset 0 2px var(--mem-brand);
+  border-radius: 4px 4px 0 0;
+}
+.bar[data-selected="true"] {
+  background: var(--turns-selected);
+}
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.line path {
+  fill: none;
+  stroke: var(--mem-brand);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--mem-brand);
+  border-radius: 50%;
+  background: var(--mem-sheet);
+}
+.dot[data-selected="true"] {
+  width: 9px;
+  height: 9px;
+  background: var(--mem-brand);
+}
+.dates {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  padding-inline-start: var(--axis);
+  margin-top: 4px;
+}
+.dates button {
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mem-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dates button[aria-pressed="true"] span {
+  display: inline-block;
+  padding: 3px clamp(2px, 0.7cqi, 9px);
+  border-radius: 6px;
+  color: var(--mem-accent);
+  background: var(--mem-wash);
+  font-weight: 600;
+}
+.dates button:focus-visible {
+  .memory-focus();
+}
+.readout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--mem-line);
+  color: var(--mem-muted);
+  font-size: 12px;
+}
+.readout b,
+.readout time {
+  color: var(--mem-ink);
+}
+.readout small {
+  margin-inline-start: auto;
+}
+@container memory (max-width:480px) {
+  .activity {
+    --axis: 28px;
+  }
+  .dates button {
+    font-size: 11px;
+  }
+}
+@media (pointer: coarse) {
+  .dates button {
+    min-height: 44px;
+  }
+}

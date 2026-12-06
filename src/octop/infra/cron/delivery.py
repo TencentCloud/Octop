@@ -11,10 +11,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from octop.i18n import tr
 from octop.infra.agents.security.hitl_session import HitlSessionPolicy, ephemeral_hitl_policy
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.script_run import ScriptRunError, run_cron_script
 from octop.infra.cron.session_target import pinned_thread_id
 from octop.infra.cron.task_type import CronTaskType, normalize_cron_task_type
 from octop.infra.db.repos.threads import ThreadRow
+from octop.infra.errors import OctopError
 from octop.infra.gateway.process import build_harness_request
 from octop.infra.gateway.process.message_keys import COMPOSER_CTX_KEY, build_composer_context
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
@@ -76,19 +78,41 @@ class CronDeliveryService:
     async def deliver(self, command: CronDeliveryCommand) -> None:
         """Run one delivery under the target channel session lock."""
         session_key, pinned = self._target_session(command)
+        registry = self._gateway.thread_registry
+        recovered_thread_id = None
+        if registry.get_session(session_key) is None:
+            if session_key != ThreadRegistry.dashboard_key(
+                agent_id=command.agent_id, user_id=command.user_id
+            ):
+                raise self._missing_target_error(command.user_id)
+            # Gateway.run_in_session requires the session to resolve its channel.
+            recovered_thread_id = await registry.get_or_create_by_key(
+                session_key=session_key,
+                agent_id=command.agent_id,
+                user_id=command.user_id,
+                channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
+            )
 
         async def _locked() -> None:
-            if command.fresh_thread:
-                await self._gateway.thread_registry.reset_by_session_key(session_key)
-            elif pinned:
-                await self._bind_pinned_thread(session_key, pinned)
-            else:
-                await self._bind_latest_thread(session_key)
             session = self._gateway.require_session(command.agent_id, session_key)
             if session.user_id != command.user_id:
                 raise ValueError(
                     f"session {command.session_key!r} does not belong to user {command.user_id!r}"
                 )
+            if command.fresh_thread:
+                # Reuse the recovery thread if it is still empty when we acquire the lock.
+                recovered = (
+                    registry.get_thread(session.thread_id)
+                    if session.thread_id == recovered_thread_id
+                    else None
+                )
+                if recovered is None or recovered.last_active > 0:
+                    await registry.reset_by_session_key(session_key)
+            elif pinned:
+                await self._bind_pinned_thread(session_key, pinned)
+            else:
+                await self._bind_latest_thread(session_key)
+            session = self._gateway.require_session(command.agent_id, session_key)
             if command.task_type == "text":
                 await self._publish_fixed(command, session, command.prompt)
             elif command.task_type == "script":
@@ -157,6 +181,14 @@ class CronDeliveryService:
             user_id=session.user_id,
             channel_type=session.channel_type,
         )
+        try:
+            assert_cron_script_allowed(
+                self._repos,
+                agent_id=command.agent_id,
+                user_id=command.user_id,
+            )
+        except OctopError as exc:
+            raise RuntimeError(exc.localized_message(locale)) from exc
         workspace = self._agent_manager.workspace_for_agent(command.agent_id)
         if workspace is None:
             raise RuntimeError(tr("cron.script.unreadable", locale, path=command.script_path or ""))
@@ -208,6 +240,8 @@ class CronDeliveryService:
         command: CronDeliveryCommand,
     ) -> str:
         runtime = command.script_lang or exc.detail or ""
+        if exc.code == "backend_unsupported":
+            return tr("cron.script.backend_unsupported", locale)
         if exc.code == "interpreter_missing":
             return tr("cron.script.interpreter_missing", locale, runtime=runtime)
         if exc.code == "timeout":
@@ -267,6 +301,13 @@ class CronDeliveryService:
             self._project_best_effort(session.thread_id, tracker.inputs)
             self._remember_thread_title(session, command)
         if usage.usage is not None:
+            agent_row = self._repos.agent_repo.get(command.agent_id)
+            user_row = self._repos.user_repo.get(session.user_id)
+            agent = self._agent_manager.get_agent(command.agent_id)
+            cfg = getattr(agent, "config", None) if agent is not None else None
+            resolved_ref = command.model or (
+                getattr(cfg, "default_model", None) if cfg is not None else None
+            )
             record_turn_usage(
                 self._repos.usage_repo,
                 agent_id=command.agent_id,
@@ -274,6 +315,9 @@ class CronDeliveryService:
                 thread_id=session.thread_id,
                 usage=usage.usage,
                 source="cron",
+                model_ref=str(resolved_ref) if resolved_ref else None,
+                agent_name=str(getattr(agent_row, "name", "") or ""),
+                username=str(getattr(user_row, "username", "") or ""),
             )
         await self._gateway.push_session_text(
             session,
@@ -359,8 +403,12 @@ class CronDeliveryService:
             or row.agent_id != command.agent_id
             or row.user_id != command.user_id
         ):
-            raise ValueError(f"thread {pinned!r} is not available for this job")
+            raise self._missing_target_error(command.user_id)
         return row.session_key, pinned
+
+    def _missing_target_error(self, user_id: int) -> ValueError:
+        locale = resolve_user_locale(user_repo=self._repos.user_repo, user_id=user_id)
+        return ValueError(tr("cron.missing_target_session", locale))
 
     async def _bind_pinned_thread(self, session_key: str, thread_id: str) -> None:
         """Point the channel at the historical conversation chosen for this job."""

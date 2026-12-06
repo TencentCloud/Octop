@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../hooks/sseHelpers";
 import {
+  checkpointMatchesGroup,
   fileChangeChipLabel,
   lineChangeStats,
   summarizeTurnFileChanges,
@@ -213,5 +214,59 @@ describe("summarizeTurnFileChanges", () => {
     expect(summary.activePath).toBe("src/app.py");
     expect(summary.files[0]?.pending).toBe(true);
     expect(summary.measured).toBe(false);
+  });
+
+  it("attributes team member edits to the room host workspace", () => {
+    const summary = summarizeTurnFileChanges(
+      [
+        {
+          ...tool({
+            id: "answer",
+            name: "write_file",
+            arguments: {},
+            editedFiles: [
+              "/home/wally/.octop/agents/50VTYY/cat_article.md",
+              "cat_article.md",
+            ],
+          }),
+          speakerAgentId: "ETYE0Z",
+        },
+      ],
+      "50VTYY",
+    );
+    expect(summary.files).toHaveLength(1);
+    expect(summary.files[0]).toMatchObject({
+      openPath: "/home/wally/.octop/agents/50VTYY/cat_article.md",
+      displayPath: "cat_article.md",
+      agentId: "50VTYY",
+    });
+  });
+});
+
+describe("checkpointMatchesGroup", () => {
+  it("adopts a checkpoint only when the paths are this group's files", () => {
+    const messages = [
+      tool({
+        name: "write_file",
+        arguments: { file_path: "notes.md", content: "new" },
+        output: "Wrote notes.md",
+      }),
+    ];
+    expect(checkpointMatchesGroup([{ path: "notes.md" }], messages, "ag")).toBe(
+      true,
+    );
+    expect(checkpointMatchesGroup([{ path: "other.md" }], messages, "ag")).toBe(
+      false,
+    );
+    expect(
+      checkpointMatchesGroup(
+        [{ path: "notes.md" }, { path: "other.md" }],
+        messages,
+        "ag",
+      ),
+    ).toBe(false);
+    expect(checkpointMatchesGroup([{ path: "notes.md" }], [], "ag")).toBe(
+      false,
+    );
   });
 });

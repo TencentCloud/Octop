@@ -10,6 +10,7 @@ import {
 import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
 import * as chatStore from "./chatStore";
 import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
+import { localDirectoryMissing, pinLocalExecution } from "../localExecution";
 import { message } from "@/utils/antdMessage";
 
 import {
@@ -24,6 +25,8 @@ interface UseChatSendParams {
   activeThreadId: string | null;
   selectedModel: string | null;
   selectedConnectors: string[];
+  /** False while the agent's connector catalog is still loading; omit mcp_servers on turn so backend applies agent defaults. */
+  connectorsReady?: boolean;
   selectedKnowledgeBaseIds: string[];
   selectedTargetAgents?: string[];
   reasoningMode: "auto" | "enabled" | "disabled";
@@ -76,6 +79,7 @@ export function useChatSend({
   activeThreadId,
   selectedModel,
   selectedConnectors,
+  connectorsReady = true,
   selectedKnowledgeBaseIds,
   selectedTargetAgents = [],
   reasoningMode,
@@ -110,9 +114,14 @@ export function useChatSend({
       const mode = overrides?.conversationMode ?? conversationMode;
       const policy = overrides?.hitlPolicy ?? hitlPolicy;
       const restricted = mode === "ask" || mode === "plan";
+      const connectorsResolved =
+        restricted ||
+        overrides?.selectedConnectors !== undefined ||
+        connectorsReady;
       const connectors = restricted
         ? []
         : overrides?.selectedConnectors ?? selectedConnectors;
+      const mcpServersForTurn = connectorsResolved ? connectors : undefined;
       const knowledgeBaseIds =
         overrides?.selectedKnowledgeBaseIds ?? selectedKnowledgeBaseIds;
       const targetAgents = restricted
@@ -150,7 +159,7 @@ export function useChatSend({
           attachments,
           tid,
           modelOverride,
-          connectors,
+          mcpServersForTurn,
           knowledgeBaseIds,
           targetAgents,
           composerContext,
@@ -164,6 +173,10 @@ export function useChatSend({
 
       const targetThreadId =
         overrides?.threadId !== undefined ? overrides.threadId : activeThreadId;
+      if (!targetThreadId && localDirectoryMissing(agent, null)) {
+        message.warning(t("chat.remoteExpert.localDirectoryRequired"));
+        return false;
+      }
 
       if (targetThreadId) {
         if (isPendingThread(targetThreadId)) {
@@ -194,6 +207,7 @@ export function useChatSend({
           return;
         }
         chatStore.renameSessionKey(PENDING_THREAD_ID, tid);
+        pinLocalExecution(agent, tid);
         // Title is filled by the server from an AI summary of this first
         // message. Do not lock the raw question in as the thread name.
         if (policy) syncSessionHitlPolicy(tid, policy);
@@ -206,7 +220,7 @@ export function useChatSend({
           undefined,
           modelOverride,
           tid,
-          connectors,
+          mcpServersForTurn,
           knowledgeBaseIds,
           targetAgents,
           composerContext?.reasoningMode ?? reasoningMode,
@@ -228,6 +242,7 @@ export function useChatSend({
       resolvedAgentId,
       selectedModel,
       selectedConnectors,
+      connectorsReady,
       selectedKnowledgeBaseIds,
       selectedTargetAgents,
       reasoningMode,

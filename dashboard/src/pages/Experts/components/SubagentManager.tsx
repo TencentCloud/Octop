@@ -11,38 +11,32 @@ import {
 } from "react";
 import { Alert, App, Empty, Form, Input, Spin, Tabs } from "antd";
 
-import type { LucideIcon } from "lucide-react";
 import {
-  Box,
-  Boxes,
-  CircleCheck,
-  ClipboardList,
-  Code,
-  DollarSign,
   Download,
   Eye,
-  FlaskConical,
-  Gamepad2,
-  GraduationCap,
-  Layers,
-  LayoutGrid,
-  LifeBuoy,
-  Map,
-  Megaphone,
   Pencil,
-  PenTool,
   Plus,
   RefreshCw,
   Search,
-  ShieldCheck,
-  Sparkles,
-  Target,
   Trash2,
-  TrendingUp,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import TabLabel from "../../../components/TabLabel";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardHeader,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardOutlineBtn,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import {
   installSubagent,
   listAgentSubagents,
@@ -74,29 +68,6 @@ import styles from "../index.module.less";
 
 const INSTALLED_TAB = "installed";
 const ALL_TAB = "all";
-
-const DIVISION_ICONS: Record<string, LucideIcon> = {
-  Box,
-  Boxes,
-  ClipboardList,
-  Code,
-  DollarSign,
-  FlaskConical,
-  Gamepad2,
-  GraduationCap,
-  LifeBuoy,
-  Map,
-  Megaphone,
-  PenTool,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  TrendingUp,
-};
-
-function tabIcon(name: string | null | undefined): LucideIcon {
-  return (name && DIVISION_ICONS[name]) || Layers;
-}
 
 function subagentFilePath(path: string): string {
   return path.startsWith("/") ? path : `/${path}`;
@@ -217,7 +188,6 @@ export default function SubagentManager({
     (item: SubagentCatalogItem) => pickLocale(item.description, lang),
     [lang],
   );
-
   const divisionLabel = useCallback(
     (id: string, fallback?: string, labels?: LocalizedText) =>
       pickLocale(labels, lang) ||
@@ -270,27 +240,20 @@ export default function SubagentManager({
     () => [
       {
         key: INSTALLED_TAB,
-        label: (
-          <TabLabel icon={CircleCheck}>{t("subagents.installedTab")}</TabLabel>
-        ),
+        label: <TabLabel>{t("subagents.installedTab")}</TabLabel>,
       },
       {
         key: ALL_TAB,
-        label: (
-          <TabLabel icon={LayoutGrid}>{t("subagents.allDivisions")}</TabLabel>
-        ),
+        label: <TabLabel>{t("subagents.allDivisions")}</TabLabel>,
       },
-      ...divisions.map((d) => {
-        const Icon = tabIcon(d.icon);
-        return {
-          key: d.id,
-          label: (
-            <TabLabel icon={Icon}>
-              {`${divisionLabel(d.id, d.label, d.labels)} (${d.count})`}
-            </TabLabel>
-          ),
-        };
-      }),
+      ...divisions.map((d) => ({
+        key: d.id,
+        label: (
+          <TabLabel>
+            {`${divisionLabel(d.id, d.label, d.labels)} (${d.count})`}
+          </TabLabel>
+        ),
+      })),
     ],
     [divisions, divisionLabel, t],
   );
@@ -438,52 +401,47 @@ export default function SubagentManager({
           const installed = installedSlugs.has(item.slug);
           const accent = resolveSubagentAccent(item.color);
           return (
-            <div
+            <OctopCard
               key={item.slug}
-              className={styles.catalogCard}
               style={{ "--agent-accent": accent } as CSSProperties}
             >
-              <div className={styles.catalogCardAccent} />
-              <div className={styles.catalogCardHeader}>
-                <div
-                  className={styles.catalogCardIcon}
-                  style={subagentAccentIconStyle(accent)}
-                >
-                  {item.emoji ?? "🤖"}
-                </div>
-                <div className={styles.catalogCardTitle}>{itemName(item)}</div>
-                <span
-                  className={styles.catalogCardInstalledSlot}
-                  title={installed ? t("subagents.installed") : undefined}
-                >
-                  {installed ? (
-                    <CircleCheck
-                      size={16}
-                      className={styles.catalogCardInstalled}
-                    />
-                  ) : null}
-                </span>
-              </div>
-              <p className={styles.catalogCardDesc}>
+              <OctopCardHeader>
+                <OctopCardIcon style={subagentAccentIconStyle(accent)}>
+                  <span style={{ fontSize: 26, lineHeight: 1 }}>
+                    {item.emoji ?? "🤖"}
+                  </span>
+                </OctopCardIcon>
+                <OctopCardTitleBlock>
+                  <OctopCardNameRow>
+                    <OctopCardName>{itemName(item)}</OctopCardName>
+                    {installed ? (
+                      <OctopCardState
+                        style={{
+                          color: "#52c41a",
+                          background: "rgba(82, 196, 26, 0.12)",
+                        }}
+                      >
+                        {t("subagents.installed")}
+                      </OctopCardState>
+                    ) : null}
+                  </OctopCardNameRow>
+                  <OctopCardId
+                    value={item.slug}
+                    label={t("subagents.idLabel")}
+                    copyTitle={t("subagents.copyId")}
+                  />
+                </OctopCardTitleBlock>
+              </OctopCardHeader>
+              <OctopCardDesc>
                 {itemDescription(item) || t("subagents.noDescription")}
-              </p>
-              <div className={styles.catalogCardFooter}>
-                <span className={styles.catalogCardSlug}>{item.slug}</span>
-                <div className={styles.catalogCardActions}>
-                  <button
-                    type="button"
-                    className={styles.catalogCardActionBtn}
-                    onClick={() => setPreviewItem(item)}
-                  >
+              </OctopCardDesc>
+              <OctopCardFooter>
+                <OctopCardFooterRight>
+                  <OctopCardOutlineBtn onClick={() => setPreviewItem(item)}>
                     <Eye size={13} />
                     {t("common.view")}
-                  </button>
-                  <button
-                    type="button"
-                    className={cx(
-                      styles.catalogCardActionBtn,
-                      !installed && styles.catalogCardActionBtnPrimary,
-                    )}
+                  </OctopCardOutlineBtn>
+                  <OctopCardOutlineBtn
                     disabled={!agentReady || installingSlug === item.slug}
                     onClick={() => void handleInstall(item)}
                   >
@@ -501,10 +459,10 @@ export default function SubagentManager({
                           : t("subagents.install")}
                       </>
                     )}
-                  </button>
-                </div>
-              </div>
-            </div>
+                  </OctopCardOutlineBtn>
+                </OctopCardFooterRight>
+              </OctopCardFooter>
+            </OctopCard>
           );
         })}
       </div>
@@ -546,60 +504,56 @@ export default function SubagentManager({
         {filteredInstalled.map((subagent) => {
           const accent = resolveSubagentAccent(subagent.color);
           return (
-            <div
+            <OctopCard
               key={subagent.slug}
-              className={styles.catalogCard}
               style={{ "--agent-accent": accent } as CSSProperties}
             >
-              <div className={styles.catalogCardAccent} />
-              <div className={styles.catalogCardHeader}>
-                <div
-                  className={styles.catalogCardIcon}
-                  style={subagentAccentIconStyle(accent)}
-                >
-                  {subagent.emoji ?? "🤖"}
-                </div>
-                <div className={styles.catalogCardTitle}>{subagent.name}</div>
-                <span
-                  className={styles.catalogCardInstalledSlot}
-                  title={t("subagents.installed")}
-                >
-                  <CircleCheck
-                    size={16}
-                    className={styles.catalogCardInstalled}
+              <OctopCardHeader>
+                <OctopCardIcon style={subagentAccentIconStyle(accent)}>
+                  <span style={{ fontSize: 26, lineHeight: 1 }}>
+                    {subagent.emoji ?? "🤖"}
+                  </span>
+                </OctopCardIcon>
+                <OctopCardTitleBlock>
+                  <OctopCardNameRow>
+                    <OctopCardName>{subagent.name}</OctopCardName>
+                    <OctopCardState
+                      style={{
+                        color: "#52c41a",
+                        background: "rgba(82, 196, 26, 0.12)",
+                      }}
+                    >
+                      {t("subagents.installed")}
+                    </OctopCardState>
+                  </OctopCardNameRow>
+                  <OctopCardId
+                    value={subagent.slug}
+                    label={t("subagents.idLabel")}
+                    copyTitle={t("subagents.copyId")}
                   />
-                </span>
-              </div>
-              <p className={styles.catalogCardDesc}>
+                </OctopCardTitleBlock>
+              </OctopCardHeader>
+              <OctopCardDesc>
                 {subagent.description || t("subagents.noDescription")}
-              </p>
-              <div className={styles.catalogCardFooter}>
-                <span className={styles.catalogCardSlug}>{subagent.slug}</span>
-                <div className={styles.catalogCardActions}>
-                  <button
-                    type="button"
-                    className={styles.catalogCardActionBtn}
+              </OctopCardDesc>
+              <OctopCardFooter>
+                <OctopCardFooterRight>
+                  <OctopCardOutlineBtn
                     onClick={() => void openFileEditor(subagent)}
                   >
                     <Pencil size={13} />
                     {t("common.edit")}
-                  </button>
-                  <button
-                    type="button"
-                    className={cx(
-                      styles.catalogCardActionBtn,
-                      styles.catalogCardActionBtnIcon,
-                      styles.catalogCardActionBtnDanger,
-                    )}
+                  </OctopCardOutlineBtn>
+                  <OctopCardOutlineBtn
+                    danger
                     onClick={() => confirmDeleteSubagent(subagent)}
-                    aria-label={t("common.delete")}
-                    title={t("common.delete")}
                   >
                     <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            </div>
+                    {t("common.delete")}
+                  </OctopCardOutlineBtn>
+                </OctopCardFooterRight>
+              </OctopCardFooter>
+            </OctopCard>
           );
         })}
       </div>

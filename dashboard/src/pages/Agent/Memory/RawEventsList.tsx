@@ -1,3 +1,4 @@
+import ui from "./LibraryPage.module.less";
 /**
  * RawEventsList.tsx — paginated view of L0 raw events (captured conversation
  * material). This is the evidence layer the distillation pipeline reads; showing
@@ -42,6 +43,37 @@ const EVENT_TYPE_OPTIONS: {
     labelKey: "memory.raw.typeAssistant",
     fallback: "AI 回复",
   },
+  {
+    value: "tool_call",
+    labelKey: "memory.raw.typeToolCall",
+    fallback: "工具调用",
+  },
+  {
+    value: "tool_result",
+    labelKey: "memory.raw.typeToolResult",
+    fallback: "工具结果",
+  },
+  {
+    value: "host_memory_write",
+    labelKey: "memory.catalog.hostWrite",
+    fallback: "宿主写入",
+  },
+  {
+    value: "session_start",
+    labelKey: "memory.catalog.sessionStart",
+    fallback: "会话开始",
+  },
+  {
+    value: "session_end",
+    labelKey: "memory.catalog.sessionEnd",
+    fallback: "会话结束",
+  },
+  {
+    value: "compaction",
+    labelKey: "memory.catalog.compaction",
+    fallback: "上下文压缩",
+  },
+  { value: "manual", labelKey: "memory.catalog.manual", fallback: "手动录入" },
 ];
 
 interface Props {
@@ -49,24 +81,8 @@ interface Props {
 }
 
 function eventTypeLabel(type: string, t: TFunction): string {
-  switch (type) {
-    case "user_message":
-      return t("memory.raw.typeUser", "用户消息");
-    case "assistant_message":
-      return t("memory.raw.typeAssistant", "AI 回复");
-    case "tool_call":
-      return t("memory.raw.typeToolCall", "工具调用");
-    case "tool_result":
-      return t("memory.raw.typeToolResult", "工具结果");
-    default:
-      return type;
-  }
-}
-
-function eventTypeColor(type: string): string | undefined {
-  if (type === "user_message") return "blue";
-  if (type === "assistant_message") return "green";
-  return undefined;
+  const source = EVENT_TYPE_OPTIONS.find((option) => option.value === type);
+  return source ? t(source.labelKey, source.fallback) : type;
 }
 
 export default function RawEventsList({ agentId }: Props) {
@@ -120,24 +136,25 @@ export default function RawEventsList({ agentId }: Props) {
 
   const toolbar = (
     <>
-      <span style={{ color: "#595959" }}>
-        {t("memory.raw.typeFilter", "类型")}:
-      </span>
-      <Select
-        style={{ width: 140 }}
-        value={eventType}
-        onChange={(v) => {
-          setEventType(v);
-          setPage(1);
-        }}
-        options={EVENT_TYPE_OPTIONS.map((o) => ({
-          value: o.value,
-          label: t(o.labelKey, o.fallback),
-        }))}
-      />
+      <label>
+        <span>{t("memory.raw.typeFilter", "类型")}</span>
+        <Select
+          virtual={false}
+          aria-label={t("memory.raw.typeFilter", "类型")}
+          value={eventType}
+          onChange={(v) => {
+            setEventType(v);
+            setPage(1);
+          }}
+          options={EVENT_TYPE_OPTIONS.map((o) => ({
+            value: o.value,
+            label: t(o.labelKey, o.fallback),
+          }))}
+        />
+      </label>
       <Input.Search
         allowClear
-        style={{ width: 220 }}
+        aria-label={t("memory.raw.searchPlaceholder", "搜索素材内容")}
         placeholder={t("memory.raw.searchPlaceholder", "搜索素材内容")}
         onSearch={(v) => {
           setQuery(v);
@@ -151,6 +168,7 @@ export default function RawEventsList({ agentId }: Props) {
 
   return (
     <MemoryLayerView<RawEventItem>
+      title={t("memory.library.viewRaw", "原始素材")}
       toolbar={toolbar}
       items={items}
       total={total}
@@ -167,37 +185,21 @@ export default function RawEventsList({ agentId }: Props) {
       emptyContent={
         noFilterActive ? <MemoryPipelineEmpty agentId={agentId} /> : undefined
       }
-      renderItem={(e) => (
-        <div>
-          <Space size={4}>
-            <Tag color={eventTypeColor(e.event_type)}>
-              {eventTypeLabel(e.event_type, t)}
-            </Tag>
-          </Space>
-          <div
-            style={{
-              marginTop: 4,
-              fontSize: 13,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              display: "-webkit-box",
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: "vertical",
-            }}
-          >
-            {e.content}
-          </div>
-          <div style={{ marginTop: 2, fontSize: 12, color: "#8c8c8c" }}>
-            {formatServerIsoDateTime(e.timestamp, timeZone)}
-          </div>
-        </div>
+      renderItem={(event) => (
+        <>
+          <span className={ui.statement}>{event.content}</span>
+          <span className={ui.metadata}>
+            <span>{eventTypeLabel(event.event_type, t)}</span>
+            <time dateTime={event.timestamp}>
+              {formatServerIsoDateTime(event.timestamp, timeZone)}
+            </time>
+          </span>
+        </>
       )}
       renderDrawer={(e) => (
         <div>
           <Space size={8} wrap style={{ marginBottom: 12 }}>
-            <Tag color={eventTypeColor(e.event_type)}>
-              {eventTypeLabel(e.event_type, t)}
-            </Tag>
+            <Tag>{eventTypeLabel(e.event_type, t)}</Tag>
           </Space>
 
           <Typography.Title level={5}>

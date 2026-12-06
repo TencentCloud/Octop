@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useState,
   useCallback,
   useEffect,
@@ -59,8 +61,9 @@ import {
   ProfileAvatar,
   ProfileAvatarPicker,
 } from "../pages/Admin/Users/ProfileAvatar";
-import AccountSecurityDrawer from "./AccountSecurityDrawer";
 import styles from "./AvatarDropdown.module.less";
+
+const AccountSecurityDrawer = lazy(() => import("./AccountSecurityDrawer"));
 
 const GITHUB_URL = "https://github.com/TencentCloud/Octop";
 const HELP_FEEDBACK_URL = "https://octop.cloud";
@@ -114,6 +117,7 @@ export default function AvatarDropdown({
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [securityMounted, setSecurityMounted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ssoProviders, setSsoProviders] = useState<
     { kind: string; display_name: string; enabled: boolean }[]
@@ -247,7 +251,10 @@ export default function AvatarDropdown({
   const openSecurity = () => {
     setMenuOpen(false);
     onBeforeOpenSettings?.();
-    deferOpen(() => setSecurityOpen(true));
+    deferOpen(() => {
+      setSecurityMounted(true);
+      setSecurityOpen(true);
+    });
   };
 
   const openCustomizeNav = () => {
@@ -741,7 +748,7 @@ export default function AvatarDropdown({
         open={settingsOpen}
         onClose={closeSettings}
         placement="right"
-        width={isMobile ? "100%" : 480}
+        width={isMobile ? "100%" : 520}
         destroyOnHidden
         className={styles.settingsDrawer}
         footer={
@@ -760,10 +767,14 @@ export default function AvatarDropdown({
         {settingsBody}
       </Drawer>
 
-      <AccountSecurityDrawer
-        open={securityOpen}
-        onClose={() => setSecurityOpen(false)}
-      />
+      {securityMounted ? (
+        <Suspense fallback={null}>
+          <AccountSecurityDrawer
+            open={securityOpen}
+            onClose={() => setSecurityOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

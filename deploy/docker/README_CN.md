@@ -45,7 +45,7 @@ docker run -d \
   octop:latest
 ```
 
-已发布标签：`ghcr.io/tencentcloud/octop:<version>` 和 `:latest` 是精简版。`:<version>-full` 和 `:full` 才带桌面、OCR 和本地向量。本地构建默认是完整版，精简版要加 `--build-arg OCTOP_IMAGE_VARIANT=lite`。
+已发布标签：`ghcr.io/tencentcloud/octop:<version>` 和 `:latest` 是精简版。`:<version>-full` 和 `:full` 才带桌面、OCR 和本地向量。本地构建默认是完整版，精简版要加 `--build-arg OCTOP_IMAGE_VARIANT=lite`。`docker-compose.cn.yml` 和 `docker-compose.cluster.yml` 拉取的 `:latest` 是精简版。知识库要用本地 ONNX 向量或本地 OCR，请使用 `:<version>-full`（见[知识库依赖](#知识库依赖)）。
 
 ### 国内镜像加速
 
@@ -80,18 +80,24 @@ Compose 可在 `deploy/docker/.env` 中配置上述变量。注意：`.env` 只�
 
 ### 知识库依赖
 
-镜像除 `browser` 外，还包含 `local-embedding` 和 `knowledge-ocr` 可选依赖。
-两次依赖安装均指定这些 extras，避免最后一次 `uv sync` 将其移除。构建时会检查
-嵌入与 OCR 模块能否导入；不会下载模型权重，也不会自动开启知识库或 OCR。
+只有完整版镜像包含 `local-embedding` 和 `knowledge-ocr` 可选依赖：即发布的
+`:<version>-full`、`:full` 标签，以及默认的本地构建。精简版（`:<version>`、
+`:latest` 或 `OCTOP_IMAGE_VARIANT=lite`）只装 `browser`，无法使用本地 ONNX 向量和
+本地 OCR；使用精简版时请改用远程向量 / OCR 模型。
 
-通过控制台安装到运行中容器的依赖位于容器可写层，重建容器后会丢失。应重新构建或
-拉取已包含这些 extras 的镜像，而不是依赖运行时安装。保留 `/data/.octop` 数据卷，
-即可保留配置、知识库索引与本地嵌入模型缓存。已有部署需要重新构建或升级镜像才能
-获得这些依赖，仅重启旧镜像无效。
+完整版的两次依赖安装均指定这些 extras，避免最后一次 `uv sync` 将其移除。构建时会
+检查嵌入与 OCR 模块能否导入；不会下载模型权重，也不会自动开启知识库或 OCR。
+
+通过控制台安装到运行中容器的依赖位于容器可写层，重建容器后会丢失。应拉取
+`ghcr.io/tencentcloud/octop:<version>-full`（或按默认完整版本地构建），而不是依赖
+运行时安装。保留 `/data/.octop` 数据卷，即可保留配置、知识库索引与本地嵌入模型缓存。
+升级时新标签也要带 `-full` 后缀：换成 `:<version>` 或 `:latest` 就是精简版，使用
+本地向量的知识库会不可用，直到换回完整版。
 
 ### 数据持久化
 
-- Compose 默认将宿主机 `~/.octop` 挂载到容器 `/data/.octop`
+- Compose 把当前用户的 `~/.octop` 挂到容器 `/data/.octop`。已有安装不用改配置、不用迁数据，升级后仍是这个目录
+- compose 文件写的是 `${HOME}/.octop`（`HOME` 未设置时为 `/root/.octop`）。字面 `~` 在 `HOME` 缺失时不会被 Compose 展开，会挂到 compose 文件旁一个空的 `~` 目录
 - `docker run` 示例使用命名卷 `octop-data`
 - 首次启动：`OCTOP_DEFAULT_PASSWORD` 合格则执行 `octop init` 并写入 `credential.txt`；未设置或不合格则不建管理员，向导口令写入 `/data/.octop/octop-login.txt`，打开页面完成设置（容器不会因弱密码退出）。
 

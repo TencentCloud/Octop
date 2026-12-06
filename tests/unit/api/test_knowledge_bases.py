@@ -70,6 +70,11 @@ async def test_enabling_without_model_maps_prerequisite_error(
 ) -> None:
     from octop.api.routers import knowledge_bases
 
+    async def ready(**_kwargs: object) -> str:
+        return "ready"
+
+    monkeypatch.setattr(knowledge_bases, "ensure_local_embedding_deps_async", ready)
+
     server = SimpleNamespace(services=_services())
 
     def fail(*_args: object, **_kwargs: object) -> None:
@@ -366,6 +371,8 @@ async def test_embedding_options_excludes_onnx_local_provider() -> None:
         SimpleNamespace(
             id=1,
             name="ONNX (Local)",
+            enabled=True,
+            base_url="http://localhost",
             api_key="onnx",
             get_models=lambda: [
                 {
@@ -378,6 +385,8 @@ async def test_embedding_options_excludes_onnx_local_provider() -> None:
         SimpleNamespace(
             id=2,
             name="OpenAI",
+            enabled=True,
+            base_url="https://example.test/v1",
             api_key="sk-test",
             get_models=lambda: [
                 {"id": "text-embedding-3-small", "name": "embed", "embedding": True},
@@ -445,6 +454,9 @@ def _rerank_provider(**overrides: object) -> SimpleNamespace:
         "get_models": lambda: [
             {"id": "BAAI/bge-reranker-v2-m3", "name": "BGE Reranker"},
             {"id": "BAAI/bge-m3", "name": "BGE M3"},
+            {"id": "BAAI/bge-large-zh-v1.5", "embedding": True},
+            {"id": "Pro/BAAI/bge-m3", "enabled": False},
+            {"id": "Pro/BAAI/bge-reranker-v2-m3", "enabled": False},
         ],
     }
     values.update(overrides)
@@ -452,18 +464,31 @@ def _rerank_provider(**overrides: object) -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
-async def test_rerank_options_list_enabled_providers_with_a_rerank_model() -> None:
+async def test_knowledge_options_reuse_enabled_models_from_mixed_providers() -> None:
     from octop.api.routers import knowledge_bases
 
     providers = [
         _rerank_provider(),
         _rerank_provider(id=5, name="disabled", enabled=False),
         _rerank_provider(id=6, name="chat-only", get_models=lambda: [{"id": "chat-1"}]),
+        _rerank_provider(id=7, name="missing-url", base_url=""),
+        _rerank_provider(id=8, name="missing-key", api_key=None),
     ]
     server = SimpleNamespace(
         services=SimpleNamespace(provider_repo=SimpleNamespace(list_all=lambda: providers))
     )
 
+    embeddings = await knowledge_bases.embedding_options(server=server, _admin=object())
+    assert embeddings["remote"] == [
+        {
+            "provider_id": "4",
+            "provider_name": "siliconflow",
+            "models": [
+                {"id": "BAAI/bge-m3", "name": "BGE M3"},
+                {"id": "BAAI/bge-large-zh-v1.5", "name": "BAAI/bge-large-zh-v1.5"},
+            ],
+        }
+    ]
     options = await knowledge_bases.rerank_options(server=server, _admin=object())
 
     assert options == {
@@ -928,6 +953,110 @@ async def test_rename_document_maps_invalid_name(
         )
 
     assert raised.value.code == ErrorCode.KNOWLEDGE_NAME_INVALID
+
+
+@pytest.mark.parametrize(
+    ("message", "code", "zh", "en"),
+    [
+        (
+            "invalid knowledge document path",
+            ErrorCode.KNOWLEDGE_PATH_INVALID,
+            "路径无效。",
+            "Invalid path.",
+        ),
+        (
+            "invalid knowledge folder path",
+            ErrorCode.KNOWLEDGE_PATH_INVALID,
+            "路径无效。",
+            "Invalid path.",
+        ),
+        (
+            "invalid knowledge document filename",
+            ErrorCode.KNOWLEDGE_NAME_INVALID,
+            "名称无效。",
+            "Invalid name.",
+        ),
+    ],
+)
+def test_map_knowledge_error_invalid_path_is_client_error(
+    message: str, code: ErrorCode, zh: str, en: str
+) -> None:
+    from octop.api.routers.knowledge_bases import _map_knowledge_error
+
+    # #909: these reject caller input, so they must not fall through to 500 INTERNAL_ERROR.
+    err = _map_knowledge_error(ValueError(message), locale="zh")
+    assert err.code == code
+    assert err.status == 400
+    assert err.message == zh
+    assert err.details == {}
+    assert _map_knowledge_error(ValueError(message), locale="en").message == en
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [".", "/", "..", "a/../b"])
+async def test_create_folder_maps_invalid_path(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.db.repos.knowledge import KnowledgeRepo
+
+    # The repo validates the path before touching the database.
+    repo = KnowledgeRepo(SimpleNamespace())
+
+    class _Svc:
+        def create_folder(self, kb_id: str, *, path: str, **_: object) -> object:
+            return repo.ensure_folder(kb_id, path)
+
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: _Svc())
+
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.create_folder(
+            kb_id="kb-1",
+            body=knowledge_bases.CreateFolderBody(path=path),
+            request=_request(),
+            server=SimpleNamespace(services=_services()),
+            user=SimpleNamespace(id=1, is_admin=False),
+        )
+
+    assert raised.value.code == ErrorCode.KNOWLEDGE_PATH_INVALID
+    assert raised.value.status == 400
+
+
+@pytest.mark.asyncio
+async def test_get_text_document_reads_off_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from octop.api.routers import knowledge_bases
+
+    loop_thread = threading.get_ident()
+    calls: list[tuple[int, str, str, int, bool]] = []
+
+    class _Svc:
+        def read_text_document(
+            self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
+        ) -> dict[str, str]:
+            calls.append((threading.get_ident(), kb_id, doc_id, actor_user_id, is_admin))
+            if doc_id == "bad":
+                raise LookupError("knowledge document not found")
+            return {"content": "hello"}
+
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: _Svc())
+    user = SimpleNamespace(id=7, is_admin=False)
+    server = SimpleNamespace(services=_services())
+
+    result = await knowledge_bases.get_text_document(
+        kb_id="kb-1", doc_id="doc-1", request=_request(), server=server, user=user
+    )
+
+    # #1650: the full read + UTF-8 decode must not run on the event-loop thread.
+    assert result == {"content": "hello"}
+    assert calls[0][1:] == ("kb-1", "doc-1", 7, False)
+    assert calls[0][0] != loop_thread
+
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.get_text_document(
+            kb_id="kb-1", doc_id="bad", request=_request(), server=server, user=user
+        )
+    assert raised.value.code == ErrorCode.KNOWLEDGE_NOT_FOUND
+    assert calls[1][0] != loop_thread
 
 
 @pytest.mark.asyncio

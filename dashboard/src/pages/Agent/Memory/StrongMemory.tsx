@@ -1,3 +1,4 @@
+import ui from "./LibraryPage.module.less";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Input, Skeleton } from "antd";
 import { useTranslation } from "react-i18next";
@@ -23,9 +24,13 @@ export default function StrongMemory({
   agentId,
   document = "strong",
   onReviewCandidates,
+  drafts,
+  onDocumentChange,
 }: {
   agentId: string;
   document?: "strong" | "user";
+  drafts?: Map<string, string>;
+  onDocumentChange?: (file: "user" | "strong") => void;
   onReviewCandidates?: () => void;
 }) {
   const { t } = useTranslation();
@@ -38,6 +43,12 @@ export default function StrongMemory({
   const [failed, setFailed] = useState(false);
   const [exists, setExists] = useState(false);
   const [retry, setRetry] = useState(0);
+  const draftKey = agentId + "/" + document;
+  function changeContent(value: string) {
+    if (value === savedContent) drafts?.delete(draftKey);
+    else drafts?.set(draftKey, value);
+    setContent(value);
+  }
   const generation = useRef(0);
   const reviewRequest = useRef(0);
   const [review, setReview] = useState<ManualMemoryReview | null>(null);
@@ -58,7 +69,7 @@ export default function StrongMemory({
     load(agentId)
       .then((file) => {
         if (generation.current !== current) return;
-        setContent(file.content);
+        setContent(drafts?.get(draftKey) ?? file.content);
         setSavedContent(file.content);
         setExists(file.exists);
       })
@@ -95,7 +106,7 @@ export default function StrongMemory({
     return () => {
       generation.current = current + 1;
     };
-  }, [agentId, document, userFile, retry]);
+  }, [agentId, document, userFile, retry, drafts, draftKey]);
 
   const checkSaved = async () => {
     const current = generation.current;
@@ -134,6 +145,7 @@ export default function StrongMemory({
         ? memoryApi.putUserProfile
         : memoryApi.putStrongMemory;
       const file = await put(agentId, content);
+      if (drafts?.get(draftKey) === content) drafts.delete(draftKey);
       if (generation.current !== current) return;
       setSavedContent(file.content);
       setExists(file.exists);
@@ -166,60 +178,56 @@ export default function StrongMemory({
     : "";
   return (
     <div className={styles.strongMemory}>
-      <Alert
-        type="info"
-        showIcon
-        message={t(
-          `${scope}.contextNotice`,
-          userFile
-            ? "每个会话开始时加载一次 USER.md 用户档案，并持续用于该会话上下文。"
-            : "每个会话开始时加载一次强记忆，并持续用于该会话上下文。",
-        )}
-        description={t(
-          `${scope}.description`,
-          userFile
-            ? "USER.md 由你手动维护，Agent 只读，适合填写个人信息、称呼和沟通偏好。修改后对新会话生效。与普通记忆冲突时以手动档案为准，冲突记忆转为候选待审核。对 Agent 说“记住”会保存到普通记忆，不会改动这里。"
-            : "强记忆由你手动维护，适合填写始终需要参考的重要背景和约定。同一会话内内容保持不变，修改后对新会话生效。普通记忆按需召回，每次将相关记忆加入上下文。对 Agent 说“记住”会保存到普通记忆，不会改动这里。",
-        )}
-      />
-      {review && (
-        <Alert
-          showIcon
-          type={
-            review.conflicts > 0 ||
-            !["complete", "not_checked"].includes(review.status)
-              ? "warning"
-              : "info"
-          }
-          message={
-            review.conflicts > 0
-              ? t("memory.manualReview.conflicts", {
-                  count: review.conflicts,
-                  defaultValue: "发现 {{count}} 条冲突，已转为候选待审核。",
-                })
-              : reviewStatus
-          }
-          description={
-            <>
-              {review.conflicts > 0 && review.status !== "complete" && (
-                <p>{reviewStatus}</p>
-              )}
-              {t("memory.manualReview.details", {
-                count: review.duplicates,
-                defaultValue:
-                  "手动文档优先。相同档案快照中的 {{count}} 条重复记忆不再重复注入；已确认的冲突转为候选，旧记忆停用并保留原始证据。核对基于已保存的 USER.md 和 MEMORY.md。",
-              })}
-            </>
-          }
-          action={
-            review.conflicts > 0 && onReviewCandidates ? (
-              <Button onClick={onReviewCandidates}>
-                {t("memory.manualReview.openCandidates", "查看候选")}
-              </Button>
-            ) : undefined
-          }
-        />
+      {onDocumentChange && (
+        <>
+          <h3 className={ui.pageTitle}>
+            {t("memory.catalog.documents", "记忆文档")}
+          </h3>
+          <div
+            className={ui.files}
+            role="group"
+            aria-label={t("memory.catalog.fileChoice", "选择文档")}
+          >
+            {(["user", "strong"] as const).map((file) => (
+              <button
+                key={file}
+                type="button"
+                aria-pressed={document === file}
+                disabled={saving || reviewing}
+                onClick={() => onDocumentChange(file)}
+              >
+                {file === "user"
+                  ? t("memory.tabs.userFile", "用户档案")
+                  : t("memory.tabs.strong", "强记忆")}
+                <code>{file === "user" ? "USER.md" : "MEMORY.md"}</code>
+                {drafts?.has(agentId + "/" + file) && (
+                  <span className={ui.draft}>
+                    {t("memory.catalog.draft", "未保存")}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </>
       )}
+      <details className={ui.docHelp}>
+        <summary>
+          {t(
+            `${scope}.contextNotice`,
+            userFile
+              ? "每个会话开始时加载一次 USER.md 用户档案，并持续用于该会话上下文。"
+              : "每个会话开始时加载一次强记忆，并持续用于该会话上下文。",
+          )}
+        </summary>
+        <p>
+          {t(
+            `${scope}.description`,
+            userFile
+              ? "USER.md 由你手动维护，Agent 只读，适合填写个人信息、称呼和沟通偏好。修改后对新会话生效。与普通记忆冲突时以手动档案为准，冲突记忆转为候选待审核。对 Agent 说“记住”会保存到普通记忆，不会改动这里。"
+              : "强记忆由你手动维护，适合填写始终需要参考的重要背景和约定。同一会话内内容保持不变，修改后对新会话生效。普通记忆按需召回，每次将相关记忆加入上下文。对 Agent 说“记住”会保存到普通记忆，不会改动这里。",
+          )}
+        </p>
+      </details>
       {failed && (
         <Alert
           type="error"
@@ -250,9 +258,9 @@ export default function StrongMemory({
           <Input.TextArea
             id={`manual-memory-${document}-${agentId}`}
             value={content}
-            onChange={(event) => setContent(event.target.value)}
+            onChange={(event) => changeContent(event.target.value)}
             disabled={disabled}
-            autoSize={{ minRows: 16, maxRows: 32 }}
+            autoSize={{ minRows: 8, maxRows: 32 }}
             placeholder={t(
               `${scope}.placeholder`,
               userFile
@@ -273,12 +281,12 @@ export default function StrongMemory({
         </Button>
         <Button
           disabled={disabled || content === savedContent}
-          onClick={() => setContent(savedContent)}
+          onClick={() => changeContent(savedContent)}
         >
           {t("memory.strong.discard", "撤销修改")}
         </Button>
         <Button
-          type="primary"
+          type={content !== savedContent ? "primary" : "default"}
           loading={saving}
           disabled={
             disabled || reviewing || (exists && content === savedContent)
@@ -288,6 +296,49 @@ export default function StrongMemory({
           {t("common.save", "保存")}
         </Button>
       </div>
+      {review && (
+        <Alert
+          showIcon
+          type={
+            review.conflicts > 0 ||
+            !["complete", "not_checked"].includes(review.status)
+              ? "warning"
+              : "info"
+          }
+          message={
+            review.conflicts > 0
+              ? t("memory.manualReview.conflicts", {
+                  count: review.conflicts,
+                  defaultValue: "发现 {{count}} 条冲突，已转为候选待审核。",
+                })
+              : reviewStatus
+          }
+          description={
+            <>
+              {review.conflicts > 0 && review.status !== "complete" && (
+                <p>{reviewStatus}</p>
+              )}
+              <details className={ui.auditHelp}>
+                <summary>
+                  {t("memory.catalog.auditDetails", "核对详情")}
+                </summary>
+                {t("memory.manualReview.details", {
+                  count: review.duplicates,
+                  defaultValue:
+                    "手动文档优先。相同档案快照中的 {{count}} 条重复记忆不再重复注入；已确认的冲突转为候选，旧记忆停用并保留原始证据。核对基于已保存的 USER.md 和 MEMORY.md。",
+                })}
+              </details>
+            </>
+          }
+          action={
+            review.conflicts > 0 && onReviewCandidates ? (
+              <Button onClick={onReviewCandidates}>
+                {t("memory.manualReview.openCandidates", "查看候选")}
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
     </div>
   );
 }

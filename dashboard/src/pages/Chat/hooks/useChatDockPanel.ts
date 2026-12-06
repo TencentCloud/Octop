@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PanelMode } from "../../../components/BrowserWorkspace";
 import {
+  agentIdFromWorkspacePath,
   canonicalizeDockFilePath,
   dockFileTabId,
   isHostAbsolutePath,
@@ -24,7 +25,19 @@ export type DockTab =
   | { id: "workspace"; kind: "workspace" }
   | { id: "browser"; kind: "browser" }
   | { id: "terminal"; kind: "terminal" }
+  | { id: "trajectory"; kind: "trajectory" }
   | { id: string; kind: "file"; path: string; agentId?: string }
+  | { id: "git"; kind: "git"; focusPath?: string; focusSeq?: number }
+  | { id: "gitHistory"; kind: "gitHistory" }
+  | {
+      id: string;
+      kind: "turnDiff";
+      agentId: string;
+      threadId: string;
+      messageId: string;
+      path: string;
+      displayPath: string;
+    }
   | {
       id: string;
       kind: "knowledge";
@@ -39,13 +52,6 @@ export type DockTab =
     };
 
 export type DockTabId = DockTab["id"];
-
-/** Drop retired dock tabs (pre-drawer trajectory) if they appear in stored lists. */
-export function ensureNoTrajectoryTab<T extends { kind: string }>(
-  tabs: readonly T[],
-): T[] {
-  return tabs.filter((t) => t.kind !== "trajectory");
-}
 
 function loadPanelMode(): PanelMode {
   try {
@@ -167,7 +173,12 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
         openFileList();
         return;
       }
-      const ownerId = (fileAgentId || agentId || "").trim() || null;
+      // Prefer agents/<id>/ when the path names a workspace; otherwise the
+      // caller/room host. Team dispatch writes to the host, so chat passes
+      // the room agent — not the speaking member.
+      const pathAgent = agentIdFromWorkspacePath(path);
+      const ownerId =
+        (pathAgent || fileAgentId || agentId || "").trim() || null;
       const hostAbs = normalizeDockFilePath(path);
       // Keep host-absolute tool paths. Collapsing ``~/.octop/agents/<id>/…`` to a
       // relative key breaks virtual ``root_dir`` nests (bytes live under
@@ -225,6 +236,88 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     openDock();
   }, [openDock]);
 
+  const openTrajectoryTab = useCallback(() => {
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.id === "trajectory")) return prev;
+      return [...prev, { id: "trajectory", kind: "trajectory" }];
+    });
+    setActiveTabId("trajectory");
+    openDock();
+  }, [openDock]);
+
+  const openGitTab = useCallback(
+    (focusPath?: string) => {
+      const focus = focusPath?.trim() || undefined;
+      setOpenTabs((prev) => {
+        const existing = prev.find(
+          (t): t is Extract<DockTab, { kind: "git" }> => t.kind === "git",
+        );
+        if (existing) {
+          if (!focus) return prev;
+          // Bump focusSeq so the panel re-selects the file even when the
+          // path repeats.
+          return prev.map((t) =>
+            t.id === "git"
+              ? {
+                  ...t,
+                  focusPath: focus,
+                  focusSeq: (existing.focusSeq ?? 0) + 1,
+                }
+              : t,
+          );
+        }
+        return [
+          ...prev,
+          { id: "git", kind: "git" as const, focusPath: focus, focusSeq: 1 },
+        ];
+      });
+      setActiveTabId("git");
+      openDock();
+    },
+    [openDock],
+  );
+
+  const openGitHistoryTab = useCallback(() => {
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.id === "gitHistory")) return prev;
+      return [...prev, { id: "gitHistory", kind: "gitHistory" as const }];
+    });
+    setActiveTabId("gitHistory");
+    openDock();
+  }, [openDock]);
+
+  const openTurnDiffTab = useCallback(
+    (
+      agentId: string,
+      threadId: string,
+      messageId: string,
+      path: string,
+      displayPath?: string,
+    ) => {
+      const target = path.trim();
+      if (!target) return;
+      const id = `turndiff:${messageId}:${target}`;
+      setOpenTabs((prev) => {
+        if (prev.some((t) => t.id === id)) return prev;
+        return [
+          ...prev,
+          {
+            id,
+            kind: "turnDiff" as const,
+            agentId,
+            threadId,
+            messageId,
+            path: target,
+            displayPath: displayPath?.trim() || target,
+          },
+        ];
+      });
+      setActiveTabId(id);
+      openDock();
+    },
+    [openDock],
+  );
+
   const openKnowledgeCitation = useCallback(
     (citation: KnowledgeCitation) => {
       const kbId = citation.kbId?.trim();
@@ -280,7 +373,12 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
 
   /** Toggle dock open/closed around a dedicated tab. */
   const toggleDockTab = useCallback(
-    (tab: Extract<DockTab, { kind: "browser" | "terminal" | "workspace" }>) => {
+    (
+      tab: Extract<
+        DockTab,
+        { kind: "browser" | "terminal" | "workspace" | "trajectory" }
+      >,
+    ) => {
       setDockOpen((prevOpen) => {
         if (prevOpen && activeTabId === tab.id) {
           return false;
@@ -318,6 +416,10 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
 
   const toggleTerminalPanel = useCallback(() => {
     toggleDockTab({ id: "terminal", kind: "terminal" });
+  }, [toggleDockTab]);
+
+  const toggleTrajectoryPanel = useCallback(() => {
+    toggleDockTab({ id: "trajectory", kind: "trajectory" });
   }, [toggleDockTab]);
 
   const closeTab = useCallback((id: DockTabId) => {
@@ -384,6 +486,11 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     toggleBrowserPanel,
     openTerminalTab,
     toggleTerminalPanel,
+    openTrajectoryTab,
+    toggleTrajectoryPanel,
+    openGitTab,
+    openGitHistoryTab,
+    openTurnDiffTab,
     openToolUiTab,
     focusToolUiTab,
     closeTab,

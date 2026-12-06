@@ -78,6 +78,16 @@ def test_content_from_parts_text_and_image():
     assert payload[1]["image_url"]["url"] == "http://x"
 
 
+@pytest.mark.parametrize("messages", [None, [{"role": "user", "content": "hello"}]])
+def test_tool_ceiling_is_preserved_in_both_request_paths(
+    messages: list[dict[str, object]] | None,
+) -> None:
+    request = build_harness_request(
+        thread_id="t", user_id=1, source="test", text="hello", messages=messages, allowed_tools=[]
+    )
+    assert request["allowed_tools"] == []
+
+
 def test_build_harness_request_with_messages_override():
     req = build_harness_request(
         thread_id="t1",
@@ -132,6 +142,27 @@ def test_build_harness_request_marks_auto_route() -> None:
     )
 
     assert req["configurable"]["octop_auto_route"] is True
+    assert "octop_api_user" not in req["configurable"]
+
+
+def test_build_harness_request_stamps_confirmed_api_user() -> None:
+    confirmed = build_harness_request(
+        thread_id="t1",
+        user_id=7,
+        source="dashboard/ws",
+        text="hello",
+        api_user_id=42,
+    )
+    im = build_harness_request(
+        thread_id="t1",
+        user_id=7,
+        source="feishu/ch",
+        text="hello",
+    )
+
+    assert confirmed["user"] == "7"
+    assert confirmed["configurable"]["octop_api_user"] == 42
+    assert "configurable" not in im or "octop_api_user" not in im.get("configurable", {})
 
 
 @pytest.mark.asyncio

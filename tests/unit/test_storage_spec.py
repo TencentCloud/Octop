@@ -8,6 +8,7 @@ import pytest
 
 from octop.infra.backend.adapter import row_to_backend_spec, storage_backend_kind_agent_resolvable
 from octop.infra.backend.resolver import (
+    backend_spec_can_execute_script,
     backend_spec_supports_execution,
     collect_named_storage_backend_refs,
     find_agents_using_storage_backend,
@@ -79,6 +80,20 @@ def test_backend_spec_supports_execution() -> None:
             "type": "composite",
             "default": {"type": "filesystem", "virtual_mode": True},
             "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert not backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "filesystem", "virtual_mode": True},
+            "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "docker", "image": "python:3.12-slim"},
+            "routes": {"/archive": {"type": "s3"}},
         }
     )
 
@@ -273,16 +288,12 @@ def test_enrich_docker_backend_spec_defaults() -> None:
     assert "agent_id" not in fixed or fixed.get("agent_id") == "ZE6GR2"
 
 
-def test_omit_docker_volumes_drops_host_mounts(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_omit_docker_volumes_drops_host_mounts() -> None:
     from octop.infra.backend.docker_spec import (
         enrich_docker_backend_spec,
         omit_docker_volumes,
     )
 
-    monkeypatch.setattr(
-        "octop.infra.backend.docker_spec.running_in_container",
-        lambda: False,
-    )
     mounted = {
         "type": "docker",
         "image": "python:3.12-slim",
@@ -314,24 +325,22 @@ def test_omit_docker_volumes_drops_host_mounts(monkeypatch: pytest.MonkeyPatch) 
     assert enriched["agent_id"] == "ZE6GR2"
 
 
-def test_omit_docker_volumes_keeps_mounts_in_container(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_omit_docker_volumes_drops_mounts_in_container() -> None:
     from octop.infra.backend.docker_spec import (
         enrich_docker_backend_spec,
         omit_docker_volumes,
     )
 
-    monkeypatch.setattr(
-        "octop.infra.backend.docker_spec.running_in_container",
-        lambda: True,
-    )
     mounted = {
         "type": "docker",
         "image": "python:3.12-slim",
-        "volumes": {"/var/lib/octop": {"bind": "/host", "mode": "rw"}},
+        "volumes": {"/": {"bind": "/host", "mode": "rw"}},
     }
-    assert omit_docker_volumes(mounted) is mounted
+    stripped = omit_docker_volumes(mounted)
+    assert "volumes" not in stripped
+    assert "volumes" in mounted
     enriched = enrich_docker_backend_spec(mounted, agent_id="ZE6GR2")
-    assert enriched["volumes"] == mounted["volumes"]
+    assert "volumes" not in enriched
     assert enriched["agent_id"] == "ZE6GR2"
 
 

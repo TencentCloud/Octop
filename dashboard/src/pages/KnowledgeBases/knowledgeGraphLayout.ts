@@ -18,6 +18,8 @@ export interface LayoutOptions {
   /** Space kept clear at every side so node labels stay inside the box. */
   margin?: number;
   iterations?: number;
+  /** Cap on how far a compact graph is blown up to fill the box. */
+  maxStretch?: number;
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -37,6 +39,7 @@ export function layoutGraph(
 ): Map<string, LayoutPoint> {
   const { width, height } = options;
   const margin = options.margin ?? 40;
+  const maxStretch = options.maxStretch ?? MAX_STRETCH;
   const iterations = options.iterations ?? 300;
   const positions = new Map<string, LayoutPoint>();
   if (nodes.length === 0) return positions;
@@ -127,8 +130,8 @@ export function layoutGraph(
   const minY = Math.min(...ys);
   const spanX = Math.max(Math.max(...xs) - minX, 1);
   const spanY = Math.max(Math.max(...ys) - minY, 1);
-  const scaleX = Math.min(innerWidth / spanX, MAX_STRETCH);
-  const scaleY = Math.min(innerHeight / spanY, MAX_STRETCH);
+  const scaleX = Math.min(innerWidth / spanX, maxStretch);
+  const scaleY = Math.min(innerHeight / spanY, maxStretch);
   nodes.forEach((node, index) => {
     positions.set(node.id, {
       x: centerX + (xs[index] - minX - spanX / 2) * scaleX,

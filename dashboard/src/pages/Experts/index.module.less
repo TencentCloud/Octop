@@ -7,6 +7,7 @@
 .tabBetaBadge {
   display: inline-flex;
   align-items: center;
+  margin-left: 6px;
   padding: 2px 6px;
   font-size: 10px;
   font-weight: 700;
@@ -24,62 +25,80 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  row-gap: 16px;
-  column-gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(304px, 1fr));
+  gap: 16px;
   padding: 20px 0 40px;
+  width: 100%;
+  min-width: 0;
 
-  @media (max-width: 640px) {
-    grid-template-columns: 1fr;
+  /* Large desktop displays (>= 1880px): settle cleanly at 5 columns so
+     1920px+ screens get 5-up density without collapsing into 6–7 narrow
+     tracks on 2K/4K monitors. */
+  @media (min-width: 1880px) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  /* Match useIsMobile. Plain `1fr` keeps minmax(auto,1fr) and lets chip /
+     action rows force a wider track that PageShell then clips. */
+  @media (max-width: 767px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }
 
 .agentCard2 {
+  container: expert-card / inline-size;
   background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-card-border-normal);
+  border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-width: 320px;
-  min-height: 196px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s;
-
-  @media (max-width: 640px) {
-    min-width: 0;
-  }
+  min-width: 0;
+  min-height: 192px;
+  transition: transform 0.2s;
 
   &:hover {
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
     transform: translateY(-1px);
   }
 }
 
-.agentCard2Accent {
-  height: 2px;
-  background: var(--agent-accent, #6366f1);
-}
-
 .agentCard2Header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  padding: 14px 16px 10px;
+  padding: 16px 16px 0;
+  min-width: 0;
+
+  @media (max-width: 767px) {
+    padding: 14px 14px 0;
+    gap: 10px;
+  }
+}
+
+/* No ID / second line — name vertically centers with the 44px icon. */
+.agentCard2HeaderCentered {
+  align-items: center;
 }
 
 .agentCard2Icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  background: transparent;
+}
+
+.agentCard2IconFill {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .avatarWithMark {
@@ -115,40 +134,6 @@
     height: 68%;
     object-fit: contain;
   }
-}
-
-.managedFileHint {
-  margin: 0 0 8px;
-  color: var(--fn-text-tertiary);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.managedFileLabel {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.managedFileName {
-  color: var(--fn-text-tertiary);
-  font-size: 11px;
-}
-
-:global(html[data-theme="dark"]) .invertOnDark {
-  filter: invert(1);
-}
-
-.managedFilePreview {
-  max-height: 200px;
-  margin: 0;
-  overflow-y: auto;
-  padding: 8px;
-  border-radius: 4px;
-  background: var(--fn-bg-secondary, #f5f5f5);
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .avatarPicker {
@@ -191,23 +176,25 @@
 .agentCard2TitleBlock {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .agentCard2Name {
+  /* 14px PingFang Medium. */
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--fn-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.3;
+  line-height: 24px;
   min-width: 0;
 }
 
 .agentCard2NameRow {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -372,21 +359,17 @@
 }
 
 .agentCard2State {
+  /* Figma 970:21403 — 20px pill, 4px radius, 12px text. */
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.6;
-}
-
-.stateDot2 {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.45px;
+  line-height: 20px;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -394,31 +377,125 @@
   flex-shrink: 0;
 }
 
+.agentCard2More {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--fn-bg-hover);
+  }
+}
+
 .agentCard2HeaderActions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+
+  @media (max-width: 767px) {
+    gap: 6px;
+  }
 }
 
 .agentCard2Desc {
-  font-size: 12px;
-  color: var(--fn-text-secondary);
-  line-height: 1.55;
-  margin: 0 16px 2px;
-  min-height: 2.4em;
+  /* 13px / 22px, two lines. */
+  font-size: 13px;
+  color: var(--fn-card-desc-text);
+  line-height: 22px;
+  margin: 12px 16px 14px;
+  height: 44px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+
+  @media (max-width: 767px) {
+    margin: 10px 14px 12px;
+  }
 }
 
 .agentCard2Footer {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 16px 14px;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  height: auto;
+  padding: 10px 16px;
   margin-top: auto;
+  min-width: 0;
+  background: var(--fn-bg-secondary);
+  border-top: 1px solid var(--fn-card-border-subtle);
+
+  @media (max-width: 767px) {
+    min-height: 48px;
+    padding: 8px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.agentCard2Chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.agentCard2FooterRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+
+  @media (max-width: 767px) {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+}
+
+.agentCard2Chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--fn-card-border-subtle);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.16s ease;
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--fn-bg-hover);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
 }
 
 .agentCard2EditBtn {
@@ -459,57 +536,105 @@
     background 0.15s;
 
   &:hover {
-    color: #ff4d4f;
-    border-color: #ff4d4f;
-    background: #fff1f0;
+    color: var(--fn-color-danger);
+    border-color: var(--fn-color-danger-border);
+    background: var(--fn-bg-danger-light);
   }
 }
 
 .agentCard2ChatBtn {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 5px 12px;
-  font-size: 12px;
+  justify-content: center;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
   font-weight: 500;
-  border-radius: var(--fn-radius-sm);
-  border: 1px solid;
-  background: transparent;
+  line-height: 1;
+  border-radius: 6px;
+  border: 0.923px solid var(--fn-card-border-subtle);
+  background: var(--fn-bg-primary);
+  color: var(--fn-text-secondary);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition:
-    opacity 0.15s,
-    background 0.15s;
+  transition: box-shadow 0.16s ease;
 
-  &:hover {
-    opacity: 0.8;
+  &:hover:not(:disabled) {
+    box-shadow: var(--fn-shadow-sm);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 }
 
-/* ── Team card (no fill; roster + badge distinguish from experts) ─ */
+/* ── Team card (roster + badge distinguish from experts) ─ */
 
 .teamCard {
-  min-height: 0;
+  min-height: 192px;
 
   .agentCard2Header {
-    padding: 20px 16px 12px;
+    padding: 16px 16px 12px;
     align-items: center;
   }
 
   .agentCard2Footer {
-    margin-top: 4px;
-    padding-top: 8px;
+    margin-top: auto;
+  }
+}
+
+/* Compact density when cards sit 5-up (~304–336px wide) so all 3 footer
+   chips and the primary CTA stay cleanly on one row without clipping. */
+@container expert-card (max-width: 336px) {
+  .agentCard2Header {
+    padding: 14px 12px 0;
+    gap: 10px;
+  }
+
+  .teamCard .agentCard2Header {
+    padding: 14px 12px 10px;
+  }
+
+  .agentCard2HeaderActions {
+    gap: 5px;
+  }
+
+  .agentCard2Desc {
+    margin: 10px 12px 12px;
+  }
+
+  .agentCard2Footer {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+
+  .agentCard2Chips {
+    gap: 4px;
+  }
+
+  .agentCard2Chip {
+    height: 24px;
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .agentCard2ChatBtn {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 }
 
 .teamCardIcon {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  /* Match .agentCard2Icon footprint (44×44). */
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   color: var(--fn-color-brand);
-  background: var(--fn-color-brand-light, #f5f5f5);
+  background: transparent;
   line-height: 0;
   overflow: hidden;
   flex-shrink: 0;
@@ -522,8 +647,8 @@
   }
 
   svg {
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
     display: block;
     flex-shrink: 0;
   }
@@ -534,15 +659,15 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  padding: 0 6px;
+  padding: 0;
   height: 16px;
-  border-radius: 4px;
+  border-radius: 0;
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.02em;
   color: var(--fn-color-brand);
-  background: var(--fn-color-brand-light, #f5f5f5);
+  background: transparent;
   white-space: nowrap;
 }
 
@@ -574,7 +699,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 0 16px;
+  margin: 4px 16px 16px;
 }
 
 .teamCardRosterLabel {
@@ -689,7 +814,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--fn-on-brand, #fff);
   background: var(--fn-color-brand);
 }
 
@@ -731,9 +856,8 @@
   font-size: 12px;
   color: var(--fn-text-secondary);
   line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   overflow: hidden;
 }
 
@@ -862,7 +986,7 @@
 
 .agentCardDesc {
   font-size: 12px;
-  color: var(--fn-text-secondary);
+  color: var(--fn-card-desc-text);
   line-height: 1.5;
   min-height: 2.4em;
   max-height: 3em;
@@ -875,7 +999,7 @@
 }
 
 .agentCardErrorWrap {
-  margin: 4px 16px 8px;
+  margin: 0 20px 8px;
   min-width: 0;
 }
 
@@ -991,6 +1115,23 @@
   padding-top: 10px;
 }
 
+/* Backend field hint lines (AgentBackendFields): normal description
+ * in tertiary; safety warning as plain warning-colored text — no card,
+ * same shape as the other extra rows (per review). */
+.backendDesc {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-tertiary);
+}
+
+.backendWarning {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-warning, #d48806);
+}
+
 .cardBtn {
   display: inline-flex;
   align-items: center;
@@ -1064,31 +1205,22 @@
 }
 
 .expertTemplateCard {
+  /* Same chrome as .agentCard2 / OctopCard. */
+  container: expert-card / inline-size;
   background: var(--fn-bg-primary);
-  border: 2px solid var(--fn-card-border-normal);
+  border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
-  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 168px;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 196px;
   cursor: pointer;
   position: relative;
-  transition:
-    border-color 0.2s,
-    background 0.2s,
-    transform 0.2s,
-    box-shadow 0.2s;
+  transition: transform 0.2s;
 
   &:hover {
-    border-color: var(--expert-accent, var(--fn-color-brand));
-    background: color-mix(
-      in srgb,
-      var(--expert-accent, var(--fn-color-brand)) 4%,
-      var(--fn-bg-primary)
-    );
-    transform: translateY(-2px);
-    box-shadow: var(--fn-shadow-brand-lg, 0 8px 24px rgba(0, 0, 0, 0.12));
+    transform: translateY(-1px);
   }
 
   &:active {
@@ -1096,7 +1228,7 @@
     transition-duration: 0.05s;
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 767px) {
     &:hover {
       transform: none;
     }
@@ -1241,15 +1373,9 @@
   padding-bottom: 0;
 }
 
-.marketCardHeader {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
 .marketCardHeaderFeatured {
-  padding-right: 22px;
+  /* Keep room for the absolute featured bookmark. */
+  padding-right: 36px;
 }
 
 .marketFeaturedMark {
@@ -1269,7 +1395,7 @@
   gap: 8px;
   min-width: 0;
 
-  .agentCardName {
+  .agentCard2Name {
     flex: 0 1 auto;
     min-width: 0;
   }
@@ -1298,22 +1424,32 @@
 
 .marketIconImg {
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
 }
 
 .marketCardFooter {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: auto;
+  gap: 16px;
+  /* 通栏贴卡片左右/底部边缘（卡片内边距为 20px） */
+  margin: auto -20px -20px;
+  padding: 0 20px;
+  min-height: 48px;
   min-width: 0;
+  background: var(--fn-bg-quaternary);
+  border-top: 1px solid var(--fn-border-subtle);
+  border-radius: 0 0 calc(var(--fn-radius-lg) - 1px)
+    calc(var(--fn-radius-lg) - 1px);
 
   @media (max-width: 640px) {
     align-items: stretch;
     flex-direction: column;
+    padding: 10px 20px;
+    gap: 10px;
+    min-height: 0;
   }
 }
 
@@ -1641,19 +1777,23 @@
 .toolbarBtn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 14px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid var(--fn-color-brand);
+  line-height: 1;
+  border: 1px solid var(--fn-btn-outline-border);
   background: transparent;
-  color: var(--fn-color-brand);
+  color: var(--fn-btn-outline-text);
   border-radius: var(--fn-radius-md);
   cursor: pointer;
   transition: background 0.15s;
 
   &:hover {
-    background: var(--fn-color-brand-light, #e6f4ff);
+    background: var(--fn-btn-outline-bg-hover);
   }
 }
 
@@ -1770,11 +1910,12 @@
 }
 
 /* ── Drawer shared styles ──────────────────────────────────────── */
+/* Note: .expertDrawer / .expertDrawerRoot also pick up the redesign type
+ * scale from expertDrawer/expertDrawer.module.less (.expertDrawer scope). */
 
 .expertDrawerRoot,
 .expertDrawer,
-.drawerSection,
-.moreConfig {
+.drawerSection {
   :global(.octop-form-item-extra),
   :global(.ant-form-item-extra) {
     min-height: unset;
@@ -1783,10 +1924,6 @@
     line-height: 1.5;
     color: var(--fn-text-tertiary);
   }
-}
-
-.textAssistField {
-  margin-bottom: 4px !important;
 }
 
 .drawerSection {
@@ -1836,44 +1973,6 @@
   line-height: 1.4;
 }
 
-.moreConfig {
-  margin-top: 4px;
-}
-
-.moreConfigToggle {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  margin: 0;
-  padding: 8px 0 4px;
-  border: none;
-  background: transparent;
-  color: var(--fn-text-tertiary);
-  font-size: 13px;
-  line-height: 1.4;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--fn-text-secondary);
-  }
-}
-
-.moreConfigLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.moreConfigIcon,
-.moreConfigIconOpen {
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.moreConfigIconOpen {
-  transform: rotate(180deg);
-}
-
 /* Section toggles in the create/edit drawers. Headers only — expanded bodies stay as-is. */
 .drawerCollapse {
   width: 100%;
@@ -1904,40 +2003,6 @@
     flex: 1 1 auto;
     min-width: 0;
     margin-inline: 0 !important;
-  }
-}
-
-.drawerCancelBtn {
-  padding: 7px 16px;
-  font-size: 14px;
-  border: 1px solid var(--fn-border-primary);
-  background: transparent;
-  color: var(--fn-text-secondary);
-  border-radius: var(--fn-radius-md);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--fn-sidebar-item-hover);
-  }
-}
-
-.drawerSaveBtn {
-  padding: 7px 20px;
-  font-size: 14px;
-  font-weight: 500;
-  border: none;
-  background: var(--fn-color-brand);
-  color: #fff;
-  border-radius: var(--fn-radius-md);
-  cursor: pointer;
-  transition: opacity 0.15s;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  &:not(:disabled):hover {
-    opacity: 0.88;
   }
 }
 
@@ -2068,13 +2133,17 @@
 .toolbarBtnPrimary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 14px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid var(--fn-color-brand);
-  background: var(--fn-color-brand);
-  color: #fff;
+  line-height: 1;
+  border: 1px solid var(--fn-btn-solid-bg);
+  background: var(--fn-btn-solid-bg);
+  color: var(--fn-btn-solid-text, #fff);
   border-radius: var(--fn-radius-md);
   cursor: pointer;
   transition: opacity 0.15s;
@@ -2106,7 +2175,7 @@
 
 .catalogGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
   padding-top: 4px;
@@ -2123,37 +2192,24 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   width: 100%;
   box-sizing: border-box;
-  padding: 16px;
-  min-height: 148px;
+  padding: 0;
+  min-height: 196px;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
   background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-card-border-normal);
+  border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
-  box-shadow: var(--fn-card-shadow-normal);
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s,
-    transform 0.15s;
+  transition: transform 0.2s;
 
   &:hover {
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 22%,
-      var(--fn-card-border-normal)
-    );
-    box-shadow: var(--fn-shadow-sm);
     transform: translateY(-1px);
   }
 
   @media (max-width: 767px) {
     min-height: 0;
-    padding: 12px;
-    gap: 8px;
 
     &:hover {
       transform: none;
@@ -2162,37 +2218,47 @@
 }
 
 .catalogCardAccent {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--agent-accent, #6366f1);
+  display: none;
 }
 
 .catalogCardHeader {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 19px 20px 0;
   min-width: 0;
 }
 
 .catalogCardIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 18px;
+  font-size: 22px;
+  overflow: hidden;
+}
+
+.catalogCardTitleBlock {
+  flex: 1;
+  min-width: 0;
+}
+
+.catalogCardNameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .catalogCardTitle {
   flex: 1;
   min-width: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 24px;
   color: var(--fn-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2214,39 +2280,46 @@
   justify-content: center;
 }
 
+.catalogCardState {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.45px;
+  line-height: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #52c41a;
+  background: rgba(82, 196, 26, 0.12);
+}
+
 .catalogCardDesc {
-  flex: 1;
-  margin: 0;
+  margin: 16px 20px 0;
+  height: 44px;
   font-size: 13px;
-  line-height: 1.55;
-  color: var(--fn-text-secondary);
+  line-height: 22px;
+  color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
-
-  @media (max-width: 767px) {
-    flex: 0 0 auto;
-    -webkit-line-clamp: 2;
-    font-size: 12px;
-    line-height: 1.5;
-  }
 }
 
 .catalogCardFooter {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 48px;
+  padding: 0 20px;
   margin-top: auto;
   min-width: 0;
-
-  @media (max-width: 767px) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
+  background: var(--fn-bg-secondary, #fbfbfb);
+  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
 }
 
 .catalogCardSlug {
@@ -2326,14 +2399,34 @@
 }
 
 .catalogCardActionBtnPrimary {
-  color: #fff;
-  background: var(--fn-color-brand);
-  border-color: var(--fn-color-brand);
+  color: var(--fn-btn-solid-text, #fff);
+  background: var(--fn-btn-solid-bg);
+  border-color: var(--fn-btn-solid-bg);
 
   &:hover:not(:disabled) {
-    color: #fff;
-    background: color-mix(in srgb, var(--fn-color-brand) 88%, #000);
-    border-color: color-mix(in srgb, var(--fn-color-brand) 88%, #000);
+    color: var(--fn-btn-solid-text, #fff);
+    background: var(--fn-btn-solid-bg-hover);
+    border-color: var(--fn-btn-solid-bg-hover);
+  }
+}
+
+.marketCreateBtn {
+  &.marketCreateBtn:global(.octop-btn-primary) {
+    flex-shrink: 0;
+    color: var(--fn-btn-outline-text);
+    font-size: 12px;
+    background: var(--fn-bg-elevated);
+    border: 1px solid var(--fn-border-subtle);
+    border-radius: var(--fn-radius-md);
+    box-shadow: none;
+    height: 32px;
+    padding: 0 16px;
+
+    &:not(:disabled):not(:global(.octop-btn-disabled)):hover {
+      color: var(--fn-btn-outline-text);
+      background: var(--fn-bg-elevated);
+      border-color: var(--fn-border-primary);
+    }
   }
 }
 
@@ -2497,6 +2590,15 @@
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  background: transparent;
+}
+
+.tableIconFill {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .tableNameText {
@@ -2674,32 +2776,101 @@
 }
 
 .quickPromptItem {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  background: var(--fn-bg-secondary);
+  padding-inline: 12px;
+  background: var(--fn-bg-primary);
   border: 1px solid var(--fn-card-border-normal);
   border-radius: var(--fn-radius-md);
+
+  &:has([aria-expanded="true"]) {
+    border-color: var(--fn-border-primary);
+  }
 }
 
 .quickPromptHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  min-height: 52px;
 }
 
-.quickPromptIndex {
-  font-size: 12px;
+.quickPromptToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  border: 0;
+  padding: 8px 0;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--fn-color-brand);
+  }
+
+  &[aria-expanded="true"] .quickPromptChevron {
+    transform: rotate(180deg);
+  }
+}
+
+.quickPromptBadge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: var(--fn-radius-sm);
+  color: #334155;
+}
+
+.quickPromptSummary {
+  display: grid;
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
-  color: var(--fn-text-tertiary);
+}
+
+.quickPromptDescription {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.quickPromptChevron {
+  flex-shrink: 0;
+  transition: transform 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickPromptChevron {
+    transition: none;
+  }
+}
+
+.quickPromptDelete {
+  color: var(--fn-text-secondary);
+
+  &:hover svg,
+  &:focus-visible svg {
+    color: var(--fn-color-danger);
+  }
+}
+
+.quickPromptPanel {
+  overflow: hidden;
 }
 
 .quickPromptFields {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--fn-border-secondary);
 }
 
 .quickPromptRow {
@@ -2710,7 +2881,7 @@
 
 .quickPromptField {
   flex: 1;
-  min-width: 160px;
+  min-width: min(100%, 160px);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2724,79 +2895,73 @@
   gap: 6px;
 }
 
-.quickPromptField label {
+.quickPromptField label,
+.quickPromptFieldFull label {
   font-size: 12px;
   font-weight: 500;
-  color: var(--fn-text-tertiary);
+  color: var(--fn-text-secondary);
+}
+
+.quickPromptAppearance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fn-border-secondary);
 }
 
 .colorPicker {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  padding: 2px;
 }
 
 .colorOption {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  border: 2px solid transparent;
+  display: grid;
+  flex: 0 1 32px;
+  min-width: 0;
+  padding: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--fn-border-primary);
+  color: #253247;
   cursor: pointer;
-  transition: all 0.15s;
 }
 
-.colorOption:hover {
-  transform: scale(1.1);
-}
-
-.colorOption:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-  transform: none;
+.colorOption:hover,
+.colorOptionActive {
+  border-color: var(--fn-color-brand);
 }
 
 .colorOptionActive {
-  border-color: var(--fn-color-brand);
-  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.2);
+  outline: 1px solid var(--fn-color-brand);
+  outline-offset: 1px;
 }
 
 .iconPicker {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 6px;
 }
 
 .iconOption {
-  width: 28px;
-  height: 28px;
+  min-width: 0;
+  height: 36px;
   border-radius: 6px;
   border: 1px solid var(--fn-border-primary);
   background: var(--fn-bg-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  transition: all 0.15s;
   color: var(--fn-text-secondary);
-  font-size: 14px;
 }
 
 .iconOption:hover {
   border-color: var(--fn-color-brand);
   background: var(--fn-sidebar-item-hover);
-}
-
-.iconOption:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-/* "无图标" 按钮：文字宽度自适应，避免溢出固定 28px 的图标框 */
-.iconOptionNoIcon {
-  width: auto;
-  padding: 0 8px;
-  white-space: nowrap;
 }
 
 .iconOptionActive {
@@ -2889,4 +3054,278 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ── Expert card grid (Figma 970:21393) ───────────────────────────────────── */
+
+.expertsGridWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.expertsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.expertCard {
+  display: flex;
+  flex-direction: column;
+  background: var(--fn-bg-primary, #fff);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: box-shadow 0.16s ease;
+
+  &:hover {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  }
+}
+
+.expertCardBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 19px;
+  flex: 1;
+}
+
+.expertCardTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.expertCardIcon {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.expertCardInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.expertCardNameRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.expertCardNameWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.expertCardName {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--fn-text-primary, #000);
+  line-height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.expertStatePill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  letter-spacing: -0.45px;
+
+  &.stateRunning {
+    background: var(--fn-agent-state-running-bg);
+    color: var(--fn-agent-state-running-fg);
+  }
+
+  &.stateStarting,
+  &.stateStopping {
+    background: var(--fn-agent-state-transient-bg);
+    color: var(--fn-agent-state-transient-fg);
+  }
+
+  &.stateFailed {
+    background: var(--fn-agent-state-failed-bg);
+    color: var(--fn-agent-state-failed-fg);
+  }
+
+  &.stateStopped,
+  &.stateCreated {
+    background: var(--fn-agent-state-stopped-bg);
+    color: var(--fn-agent-state-stopped-fg);
+  }
+}
+
+.expertCardTopRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.expertCardMore {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--fn-bg-hover);
+  }
+}
+
+.expertCardId {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--fn-text-tertiary);
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+
+  svg {
+    flex-shrink: 0;
+    opacity: 0.6;
+  }
+
+  &:hover {
+    color: var(--fn-text-secondary);
+  }
+}
+
+.expertCardDesc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fn-card-desc-text);
+  line-height: 22px;
+  height: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  width: 100%;
+}
+
+.expertCardError {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -8px 0 0;
+  font-size: 12px;
+  color: var(--fn-color-danger);
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expertCardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 48px;
+  padding: 0 20px;
+  background: var(--fn-bg-secondary);
+  border-top: 1px solid var(--fn-card-border-subtle);
+}
+
+.expertCardChips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.expertChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--fn-card-border-subtle);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+  line-height: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.16s ease;
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--fn-bg-hover);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.expertChatBtn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 16px;
+  background: var(--fn-bg-primary);
+  border: 0.923px solid var(--fn-card-border-subtle);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fn-text-secondary);
+  line-height: 21px;
+  transition: box-shadow 0.16s ease;
+
+  &:hover:not(:disabled) {
+    box-shadow: var(--fn-shadow-sm);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
 }

@@ -1,4 +1,4 @@
-import { request } from "../request";
+import { request, requestUpload } from "../request";
 
 export type ConnectorCategory =
   | "office"
@@ -64,6 +64,8 @@ export interface ConnectorInstance {
   group_ids?: string[];
   /** False when this instance is not usable by the current user. */
   usable?: boolean;
+  avatar_icon?: string | null;
+  avatar_url?: string | null;
   owner_user_id: number;
   owner_username?: string | null;
   owner_display_name?: string | null;
@@ -169,6 +171,9 @@ export interface CustomMcpServerSpec {
   /** When true, chat composer pre-selects this MCP server. */
   default_open?: boolean;
   shared?: boolean;
+  visibility?: "owner" | "all" | "groups";
+  group_ids?: string[];
+  avatar_icon?: string | null;
   oauth?: CustomMcpOAuthPreview;
   oauth_client?: CustomMcpOAuthClient;
 }
@@ -223,6 +228,25 @@ export interface FeishuUserAuthCompleteResult {
   search_docs_scope?: boolean;
   warning?: string | null;
   cli_config_key: string;
+}
+
+export interface BrowserLoginStartResult {
+  kind: string;
+  code: string;
+  authorize_url: string;
+  expires_in?: number;
+  user_code?: string;
+  interval?: number;
+}
+
+export interface BrowserLoginPollResult {
+  status: "pending" | "authorized" | "cancelled" | "error";
+  token?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  oauth_client_id?: string;
+  slow_down?: boolean;
+  error?: string;
 }
 
 export interface AgentlyAuthStatus {
@@ -339,6 +363,24 @@ export const connectorsApi = {
       { method: "POST", body: JSON.stringify(body) },
     ),
 
+  startBrowserLogin: (kind: string, baseUrl?: string) =>
+    request<BrowserLoginStartResult>(
+      `/connectors/auth/${encodeURIComponent(kind)}/browser-login/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(baseUrl ? { base_url: baseUrl } : {}),
+      },
+    ),
+
+  pollBrowserLogin: (kind: string, code: string, baseUrl?: string) =>
+    request<BrowserLoginPollResult>(
+      `/connectors/auth/${encodeURIComponent(kind)}/browser-login/poll`,
+      {
+        method: "POST",
+        body: JSON.stringify(baseUrl ? { code, base_url: baseUrl } : { code }),
+      },
+    ),
+
   testCredentials: (body: {
     kind: string;
     credentials: Record<string, unknown>;
@@ -429,9 +471,30 @@ export const connectorsApi = {
       body: JSON.stringify({ servers }),
     }),
 
+  uploadCustomMcpAvatar: (name: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return requestUpload<{ avatar_url: string }>(
+      `/connectors/custom-mcp/servers/${encodeURIComponent(name)}/avatar`,
+      body,
+    );
+  },
+
+  deleteCustomMcpAvatar: (name: string) =>
+    request<void>(
+      `/connectors/custom-mcp/servers/${encodeURIComponent(name)}/avatar`,
+      { method: "DELETE" },
+    ),
+
   patchCustomMcpServer: (
     name: string,
-    body: { enabled?: boolean; default_open?: boolean; shared?: boolean },
+    body: {
+      enabled?: boolean;
+      default_open?: boolean;
+      shared?: boolean;
+      visibility?: "owner" | "all" | "groups";
+      group_ids?: string[];
+    },
   ) =>
     request<{ servers: CustomMcpServers }>(
       `/connectors/custom-mcp/servers/${encodeURIComponent(name)}`,

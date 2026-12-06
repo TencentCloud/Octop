@@ -361,6 +361,10 @@ async function fetchSessionsPage(
   const hasMore = rows.length > limit;
   const sessions = sortSessions(
     rows.slice(0, limit).map((row) => toSession({ ...row, agent_id: agentId })),
+  ).map((session) =>
+    chatStore.hostWorkDelegated(session.id)
+      ? { ...session, turnActive: false }
+      : session,
   );
   return { sessions, hasMore };
 }
@@ -580,6 +584,20 @@ export function useSessions(agentId: string | null) {
             }
             return { ...session, name: title };
           });
+        });
+        return;
+      }
+      if (event.kind === "turnSettled") {
+        setModuleSessions((prev) => {
+          let changed = false;
+          const next = prev.map((session) => {
+            if (session.id !== event.sessionId || !session.turnActive) {
+              return session;
+            }
+            changed = true;
+            return { ...session, turnActive: false };
+          });
+          return changed ? next : prev;
         });
         return;
       }

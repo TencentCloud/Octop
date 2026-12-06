@@ -160,14 +160,22 @@ function AskQuestionCard({
 }: AskQuestionCardProps) {
   const { t } = useTranslation();
   const interactive = status === "pending" && Boolean(onSubmit);
+  const effectiveQuestions =
+    questions.length > 0
+      ? questions
+      : interactive
+      ? [{ question: t("chat.ask.openPrompt") }]
+      : [];
   const [answers, setAnswers] = useState<Answer[]>(() =>
-    questions.map(() => ({ picked: [], other: "" })),
+    effectiveQuestions.map(() => ({ picked: [], other: "" })),
   );
   const [current, setCurrent] = useState(0);
   const [reviewing, setReviewing] = useState(false);
 
-  const total = questions.length;
-  const resolved = questions.map((q, i) => answerText(q, answers[i]));
+  const total = effectiveQuestions.length;
+  const resolved = effectiveQuestions.map((q, i) =>
+    answerText(q, answers[i] ?? { picked: [], other: "" }),
+  );
   const currentAnswer = resolved[current];
   const isLast = current === total - 1;
 
@@ -179,13 +187,17 @@ function AskQuestionCard({
         <summary className={styles.completedSummary}>
           <span className={styles.completedStatus}>
             {status === "approved"
-              ? t("chat.ask.answeredSummary", { count: questions.length })
-              : t("chat.ask.dismissedSummary", { count: questions.length })}
+              ? t("chat.ask.answeredSummary", {
+                  count: effectiveQuestions.length,
+                })
+              : t("chat.ask.dismissedSummary", {
+                  count: effectiveQuestions.length,
+                })}
           </span>
           <span className={styles.expandHint}>{t("chat.ask.expand")}</span>
         </summary>
         <div className={styles.completedQuestions}>
-          {questions.map((question, index) => (
+          {effectiveQuestions.map((question, index) => (
             <div key={index} className={styles.block}>
               <div className={styles.questionRow}>
                 <span className={styles.qIndex}>{index + 1}.</span>
@@ -208,7 +220,7 @@ function AskQuestionCard({
 
   const submit = () => {
     if (!onSubmit || resolved.some((text) => text === null)) return;
-    const body = questions
+    const body = effectiveQuestions
       .map((q, i) => {
         const head = q.header?.trim() || q.question;
         return `${head}: ${resolved[i]}`;
@@ -226,8 +238,8 @@ function AskQuestionCard({
     // Single-select: picking a preset option is a commitment, so advance
     // straight to the next question. Multi-select needs explicit confirmation
     // to know when the user is done toggling; "other" needs free text.
-    const question = questions[index];
-    if (!question.multi_select && changed !== OTHER) {
+    const question = effectiveQuestions[index];
+    if (question && !question.multi_select && changed !== OTHER) {
       if (index === total - 1) {
         setReviewing(true);
       } else {
@@ -260,13 +272,13 @@ function AskQuestionCard({
 
       <div className={styles.steps}>
         {reviewing ? (
-          questions.map((question, index) => (
+          effectiveQuestions.map((question, index) => (
             <QuestionCard
               key={index}
               question={question}
               index={index}
               state="done"
-              answer={answers[index]}
+              answer={answers[index] ?? { picked: [], other: "" }}
               onAnswer={(answer, changed) =>
                 setAnswerAt(index, answer, changed)
               }
@@ -275,10 +287,10 @@ function AskQuestionCard({
         ) : (
           <QuestionCard
             key={current}
-            question={questions[current]}
+            question={effectiveQuestions[current]!}
             index={current}
             state="current"
-            answer={answers[current]}
+            answer={answers[current] ?? { picked: [], other: "" }}
             onAnswer={(answer, changed) =>
               setAnswerAt(current, answer, changed)
             }

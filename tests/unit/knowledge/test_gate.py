@@ -6,6 +6,7 @@ import logging
 
 import pytest
 
+from octop import __version__
 from octop.infra.knowledge import gate
 
 
@@ -91,8 +92,10 @@ def test_assert_knowledge_usable_distinguishes_disabled_from_prerequisites(
         gate.assert_knowledge_usable(settings.get)
 
 
+@pytest.mark.parametrize("model_enabled", [True, False])
 def test_remote_capability_requires_enabled_embedding_provider(
     monkeypatch: pytest.MonkeyPatch,
+    model_enabled: bool,
 ) -> None:
     provider = type(
         "Provider",
@@ -102,7 +105,7 @@ def test_remote_capability_requires_enabled_embedding_provider(
             "api_key": "key",
             "base_url": "https://example.test/v1",
             "name": "Remote",
-            "get_models": lambda self: [{"id": "embed-1", "embedding": True}],
+            "get_models": lambda self: [{"id": "embed-1", "enabled": model_enabled}],
         },
     )()
     monkeypatch.setattr(gate, "_provider_for_settings", lambda _repo, _id: provider)
@@ -117,14 +120,17 @@ def test_remote_capability_requires_enabled_embedding_provider(
 
     assert capability["backend"] == "remote"
     assert capability["provider_id"] == "7"
-    assert capability["prerequisites_ok"] is True
-    assert capability["checks"]["provider_ready"] is True
+    assert capability["prerequisites_ok"] is model_enabled
+    assert capability["checks"]["provider_ready"] is model_enabled
 
 
+@pytest.mark.parametrize("in_container", [True, False])
 def test_warns_when_enabled_local_embedding_deps_are_missing(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    in_container: bool,
 ) -> None:
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "1" if in_container else "0")
     monkeypatch.setattr(gate, "local_embedding_deps_available", lambda: False)
     monkeypatch.setattr(gate, "is_model_downloaded", lambda _model: True)
     monkeypatch.setattr(gate, "embedding_prerequisites_ok_for_model", lambda _model: False)
@@ -138,6 +144,7 @@ def test_warns_when_enabled_local_embedding_deps_are_missing(
         gate.warn_if_local_embedding_deps_missing(values.get)
 
     assert "local-embedding" in caplog.text
+    assert (f"octop:{__version__}-full" in caplog.text) is in_container
 
 
 def test_skips_embedding_dep_warning_when_runtime_is_present_or_unused(

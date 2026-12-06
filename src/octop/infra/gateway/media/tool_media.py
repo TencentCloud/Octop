@@ -55,6 +55,7 @@ MEDIA_PUSH_TOOL_BASES = frozenset(
         "mobile_screenshot",
         "generate_image",
         "generate_video",
+        "generate_3d",
     }
 )
 # browser_use / write_file / read_file may embed media-shaped payloads or
@@ -199,35 +200,39 @@ def _generated_media_blocks(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
     result_type = value.get("type")
+    groups: list[tuple[str, str]]
     if result_type == "image_gen_tool_result":
-        kind, field = "image", "images"
+        groups = [("image", "images")]
     elif result_type == "video_gen_tool_result":
-        kind, field = "video", "videos"
+        groups = [("video", "videos")]
+    elif result_type == "3d_gen_tool_result":
+        groups = [("image", "previews"), ("file", "models")]
     else:
-        return []
-    rows = value.get(field)
-    if not isinstance(rows, list):
         return []
 
     blocks: list[dict[str, Any]] = []
-    for row in rows:
-        if not isinstance(row, dict):
+    for kind, field in groups:
+        rows = value.get(field)
+        if not isinstance(rows, list):
             continue
-        path = row.get("path")
-        if not isinstance(path, str) or not path.strip():
-            continue
-        mime = row.get("mediaType")
-        source: dict[str, Any] = {"type": "url", "url": path}
-        block: dict[str, Any] = {
-            "type": kind,
-            "path": path,
-            "filename": Path(path).name,
-            "source": source,
-        }
-        if isinstance(mime, str) and mime:
-            block["media_type"] = mime
-            source["media_type"] = mime
-        blocks.append(block)
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            path = row.get("path")
+            if not isinstance(path, str) or not path.strip():
+                continue
+            mime = row.get("mediaType")
+            source: dict[str, Any] = {"type": "url", "url": path}
+            block: dict[str, Any] = {
+                "type": kind,
+                "path": path,
+                "filename": Path(path).name,
+                "source": source,
+            }
+            if isinstance(mime, str) and mime:
+                block["media_type"] = mime
+                source["media_type"] = mime
+            blocks.append(block)
     return blocks
 
 
@@ -585,12 +590,19 @@ async def _enrich_block_with_backend(
     return _block_with_preview_url(block, url)
 
 
-def enrich_tool_output_string_sync(output: str, *, agent_id: str) -> str:
+def enrich_tool_output_string_sync(
+    output: str,
+    *,
+    agent_id: str,
+    tool_name: str | None = None,
+) -> str:
     """Cheap URL rewrite for history loads — no workspace file import."""
     if not output.strip():
         return output
     stripped = output.strip()
     if stripped[0] not in "{[":
+        if tool_name is not None and not is_media_push_tool(tool_name):
+            return output
         return _enrich_plain_text_tool_media_sync(output, agent_id=agent_id)
     enriched = enrich_tool_message_content(output, agent_id=agent_id)
     return enriched if isinstance(enriched, str) else output
@@ -996,6 +1008,80 @@ async def media_events_from_tool_result(
             yield MessageEvent(type=MessageEventType.MESSAGE, content=[part])
 
 
+OUTBOUND_ATTACHMENTS_KEY = "outbound_attachments"
+
+
+def history_attachment_from_block(block: dict[str, Any]) -> dict[str, Any] | None:
+    """One dashboard history attachment. ``workspace_path`` is what refresh reloads."""
+    raw_url, mime, filename = _block_file_refs(block)
+    path = _file_block_path(block, raw_url)
+    if not path:
+        return None
+    btype = str(block.get("type") or "file")
+    if btype not in _MEDIA_BLOCK_TYPES:
+        btype = "file"
+    name = filename.strip() if isinstance(filename, str) else ""
+    item: dict[str, Any] = {
+        "type": btype,
+        "filename": name or Path(path).name or "file",
+        "workspace_path": path,
+    }
+    if mime:
+        item["media_type"] = mime
+    return item
+
+
+def history_attachments_from_message(
+    message: Any,
+    *,
+    chunk_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Structured file cards for a delivery tool. Other tools stay text-only."""
+    if not _delivers_media(message, chunk_name=chunk_name):
+        return []
+    out: list[dict[str, Any]] = []
+    for block in iter_media_blocks(extract_message_content(message)):
+        item = history_attachment_from_block(block)
+        if item is not None:
+            out.append(item)
+    return out
+
+
+def history_attachments_from_chunk(chunk: dict[str, Any]) -> list[dict[str, Any]]:
+    messages = chunk.get("messages")
+    if not isinstance(messages, list):
+        return []
+    raw_name = chunk.get("name")
+    chunk_name = raw_name if isinstance(raw_name, str) else None
+    out: list[dict[str, Any]] = []
+    for message in messages:
+        out.extend(history_attachments_from_message(message, chunk_name=chunk_name))
+    return out
+
+
+def history_attachments_from_messages(messages: list[Any]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for message in messages:
+        out.extend(history_attachments_from_message(message))
+    return out
+
+
+def merge_history_attachments(*groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the first card for each workspace path."""
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for group in groups:
+        for item in group:
+            if not isinstance(item, dict):
+                continue
+            path = str(item.get("workspace_path") or "").strip()
+            if not path or path in seen:
+                continue
+            seen.add(path)
+            out.append(item)
+    return out
+
+
 def _workspace_media_key(raw: str) -> str | None:
     """Workspace-relative key for a schemeless media path.
 
@@ -1024,8 +1110,14 @@ __all__ = [
     "enrich_tool_output_string",
     "enrich_tool_result_for_dashboard",
     "enrich_tool_result_with_backend",
+    "OUTBOUND_ATTACHMENTS_KEY",
+    "history_attachment_from_block",
+    "history_attachments_from_chunk",
+    "history_attachments_from_message",
+    "history_attachments_from_messages",
     "is_media_push_tool",
     "iter_dashboard_attachment_frames",
+    "merge_history_attachments",
     "iter_media_blocks",
     "media_events_from_tool_result",
     "note_live_tool_call",

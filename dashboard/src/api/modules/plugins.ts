@@ -33,6 +33,12 @@ export interface InstalledPlugin {
     description?: string;
     config_fields?: PluginConfigField[];
   }[];
+  /** Skill directory names copied into an expert workspace. */
+  skills?: string[];
+  /** Middleware hooks registered in ``setup``. */
+  hooks?: number;
+  /** Chat UI surfaces (manifest renderers, or one when ``ui`` exists). */
+  ui_windows?: number;
 }
 
 export interface AgentPluginTool {
@@ -117,10 +123,11 @@ export const pluginsApi = {
 
   install(
     url: string,
+    force = false,
   ): Promise<{ id: string; version: string; name: string; kind: string }> {
     return request("/plugins/install", {
       method: "POST",
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, force }),
     });
   },
 
