@@ -397,12 +397,14 @@ async def upload_role_avatar(
     row = _repo(server).get(user_role_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+    from octop.api.common.upload_limit import read_avatar_upload
     from octop.infra.users.profile_avatar import write_profile_avatar
 
+    data = await read_avatar_upload(file)
     write_profile_avatar(
         server.services.avatars("role"),
         user_role_id,
-        await file.read(),
+        data,
     )
     return {"avatar_url": _public(server, row)["avatar_url"]}
 

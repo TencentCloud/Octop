@@ -173,7 +173,9 @@ async def transcribe_audio(
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    data = await audio.read()
+    from octop.api.common.upload_limit import read_upload_capped
+
+    data = await read_upload_capped(audio, max_bytes=int(server.services.config.max_upload_bytes))
     if not data:
         raise OctopError(ErrorCode.SLASH_BAD_ARGS, "audio file is empty")
     mime = audio.content_type or "audio/webm"

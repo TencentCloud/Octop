@@ -455,11 +455,13 @@ async def upload_bridge_avatar(
     server: Any = Depends(get_server),
 ) -> dict[str, str]:
     mgr = _bridge(server)
+    from octop.api.common.upload_limit import read_avatar_upload
+
     mgr.get_owned(connection_id, user.id)
     write_profile_avatar(
         server.services.avatars("bridge"),
         connection_id,
-        await file.read(),
+        await read_avatar_upload(file),
     )
     icon_url = _bridge_avatar_api_path(connection_id)
     mgr.set_icon_url(connection_id, owner_user_id=user.id, icon_url=icon_url)

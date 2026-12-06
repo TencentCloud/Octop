@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import os
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
@@ -23,6 +25,8 @@ if TYPE_CHECKING:
     from octop_harness.backends.workspace import BackendWorkspace
 
 WorkspaceImportMode = Literal["merge", "replace"]
+
+logger = logging.getLogger(__name__)
 
 _SKIP_DIR_NAMES = frozenset({".git", "__pycache__", ".venv", "node_modules"})
 # WAL index files. SQLite rebuilds them; a live one is memory-mapped and Windows
@@ -68,16 +72,29 @@ def _normalize_listed_path(storage: str, workspace_dir: Path) -> str | None:
 
 
 def _list_local_file_paths(workspace_dir: Path) -> list[str]:
-    """Walk the host workspace tree, including hidden dirs like ``.octop``."""
+    """Walk the host workspace tree, including hidden dirs like ``.octop``.
+
+    Skips all symlinks (both file and directory links) so a symlink inside the
+    workspace cannot pull external host files into the exported archive.
+    """
     root = workspace_dir.resolve()
     if not root.is_dir():
         return []
     paths: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames[:] = [name for name in dirnames if name not in _SKIP_DIR_NAMES]
+        cur_dir = Path(dirpath)
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if name not in _SKIP_DIR_NAMES and not (cur_dir / name).is_symlink()
+        ]
         for name in filenames:
-            full = Path(dirpath) / name
-            if not full.is_file():
+            full = cur_dir / name
+            if full.is_symlink() or not full.is_file():
+                continue
+            try:
+                full.resolve().relative_to(root)
+            except (OSError, ValueError):
                 continue
             paths.append(full.relative_to(root).as_posix())
     return sorted(set(paths))
@@ -171,17 +188,65 @@ def _clear_local_workspace(workspace_dir: Path) -> None:
             child.unlink()
 
 
-def _iter_zip_entries(data: bytes) -> list[tuple[str, bytes]]:
-    out: list[tuple[str, bytes]] = []
-    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
-        for info in zf.infolist():
+_IMPORT_UPLOAD_BATCH_BYTES = 8 * 1024 * 1024  # 8 MiB per aupload_many batch
+
+
+def _plan_zip_import(
+    workspace: BackendWorkspace,
+    source: Path | io.BytesIO,
+) -> tuple[list[tuple[int, str]], int, int]:
+    """Inspect ZIP headers once (blocking) without decompressing all entries into RAM.
+
+    Returns ``(kept_entries, skipped_builtin, skipped_shm)`` where each kept entry is
+    ``(infolist_index, safe_rel_path)``.
+    """
+    kept: list[tuple[int, str]] = []
+    skipped_builtin = 0
+    skipped_shm = 0
+    with zipfile.ZipFile(source, "r") as zf:
+        for idx, info in enumerate(zf.infolist()):
             if info.is_dir():
                 continue
             safe = _safe_zip_name(info.filename)
             if safe is None:
                 continue
-            out.append((safe, zf.read(info)))
-    return out
+            if is_octop_builtin_skills_path(safe):
+                skipped_builtin += 1
+                continue
+            if _is_managed_sqlite_shm(workspace, safe):
+                skipped_shm += 1
+                continue
+            kept.append((idx, safe))
+    return kept, skipped_builtin, skipped_shm
+
+
+def _read_zip_batch(
+    source: Path | io.BytesIO,
+    entries: list[tuple[int, str]],
+    start: int,
+    *,
+    max_batch_bytes: int | None = None,
+) -> tuple[list[tuple[str, bytes]], int]:
+    """Decompress one memory-bounded batch of ZIP entries starting at *start*."""
+    limit = _IMPORT_UPLOAD_BATCH_BYTES if max_batch_bytes is None else max_batch_bytes
+    batch: list[tuple[str, bytes]] = []
+    batch_bytes = 0
+    cursor = start
+    with zipfile.ZipFile(source, "r") as zf:
+        infos = zf.infolist()
+        while cursor < len(entries):
+            idx, safe = entries[cursor]
+            info = infos[idx]
+            est_size = max(0, int(info.file_size))
+            if batch and batch_bytes + est_size > limit:
+                break
+            data = zf.read(info)
+            batch.append((safe, data))
+            batch_bytes += len(data)
+            cursor += 1
+            if batch_bytes >= limit:
+                break
+    return batch, cursor
 
 
 def _local_mount(workspace: BackendWorkspace) -> Path | None:
@@ -262,10 +327,43 @@ def _without_managed_sqlite_shm(workspace: BackendWorkspace, paths: list[str]) -
     return [path for path in paths if not _is_managed_sqlite_shm(workspace, path)]
 
 
-def _without_managed_sqlite_shm_pairs(
-    workspace: BackendWorkspace, pairs: list[tuple[str, bytes]]
-) -> list[tuple[str, bytes]]:
-    return [(rel, blob) for rel, blob in pairs if not _is_managed_sqlite_shm(workspace, rel)]
+def _has_symlink_component(root: Path, rel: str) -> bool:
+    """True when *rel* or any intermediate segment under *root* is a symlink or escapes."""
+    cleaned = rel.replace("\\", "/").lstrip("/")
+    if not cleaned:
+        return False
+    cur = root
+    for part in PurePosixPath(cleaned).parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            return True
+        cur = cur / part
+        try:
+            if cur.is_symlink():
+                return True
+        except OSError:
+            return True
+    return False
+
+
+def _resolve_local_entry_path(workspace: BackendWorkspace, rel: str) -> Path | None:
+    """Resolve a regular, non-symlink file inside a host-mounted workspace."""
+    if _local_mount(workspace) is None:
+        return None
+    root = workspace.workspace_dir.resolve()
+    if _has_symlink_component(root, rel):
+        return None
+    cleaned = rel.replace("\\", "/").lstrip("/")
+    if not cleaned:
+        return None
+    candidate = root / cleaned
+    try:
+        local = candidate.resolve()
+        local.relative_to(root)
+    except (OSError, ValueError):
+        return None
+    return local if local.is_file() else None
 
 
 def _read_entry_bytes(workspace: BackendWorkspace, rel: str) -> bytes | None:
@@ -279,25 +377,69 @@ def _read_entry_bytes(workspace: BackendWorkspace, rel: str) -> bytes | None:
     ``present_path`` reports entries against — rather than through
     ``resolve_path()``, which re-maps system entries (``skills/``, ``agents/``,
     ``sessions/``, …) under ``system_files_path`` and would miss a workspace that
-    still keeps them at its root. Names escaping the workspace are skipped rather
-    than packed. Remote and sandbox backends keep going through the backend
-    protocol so stale local files cannot shadow remote objects.
+    still keeps them at its root. Symlinks and names escaping the workspace are
+    skipped rather than packed (and NEVER fall back to ``workspace.download_bytes``).
+    Remote and sandbox backends keep going through the backend protocol so stale
+    local files cannot shadow remote objects.
 
     Kept synchronous so callers can run it in one thread hop (see
     :func:`export_workspace_zip`) instead of blocking the event loop.
     """
     if _local_mount(workspace) is not None:
-        root = workspace.workspace_dir
-        local = (root / rel).resolve()
-        try:
-            local.relative_to(root)
-        except ValueError:
+        local = _resolve_local_entry_path(workspace, rel)
+        if local is None:
             return None
-        if local.is_file():
-            blob = workspace.download_bytes(str(local))
-            if blob is not None:
-                return blob
+        blob = workspace.download_bytes(str(local))
+        if blob is not None:
+            return blob
+        try:
+            return local.read_bytes()
+        except OSError:
+            return None
     return workspace.download_bytes(rel)
+
+
+def _write_archive_entries_to_file(
+    workspace: BackendWorkspace,
+    paths: list[str],
+    out_path: Path,
+) -> None:
+    """Stream workspace entries into an on-disk ZIP file without holding them all in RAM."""
+    is_local = _local_mount(workspace) is not None
+    with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in paths:
+            arcname = path.lstrip("/")
+            if is_local:
+                local = _resolve_local_entry_path(workspace, path)
+                if local is None:
+                    continue
+                try:
+                    zf.write(local, arcname=arcname)
+                except OSError:
+                    logger.warning("zip stream write failed for %s; skipping entry", local)
+                continue
+            blob = _read_entry_bytes(workspace, path)
+            if blob is None:
+                continue
+            zf.writestr(arcname, blob)
+
+
+async def export_workspace_zip_to_file(workspace: BackendWorkspace) -> Path:
+    """Pack workspace files into a temporary on-disk ZIP archive (#3229).
+
+    Callers own unlinking the returned file (e.g. via ``BackgroundTasks`` after
+    ``FileResponse`` completes). Avoids ``BytesIO`` 2x RAM spikes and moves
+    compression off the event loop.
+    """
+    paths = await _list_file_paths(workspace)
+    with tempfile.NamedTemporaryFile(prefix="octop-ws-", suffix=".zip", delete=False) as tmp:
+        out_path = Path(tmp.name)
+    try:
+        await asyncio.to_thread(_write_archive_entries_to_file, workspace, paths, out_path)
+    except Exception:
+        out_path.unlink(missing_ok=True)
+        raise
+    return out_path
 
 
 async def export_workspace_zip(workspace: BackendWorkspace) -> bytes:
@@ -313,20 +455,22 @@ async def export_workspace_zip(workspace: BackendWorkspace) -> bytes:
     return buf.getvalue()
 
 
-async def import_workspace_zip(
+async def _import_workspace_zip_source(
     workspace: BackendWorkspace,
-    data: bytes,
+    source: Path | io.BytesIO,
     *,
     mode: WorkspaceImportMode,
     local_workspace_dir: Path | None = None,
     locale: str = "en",
 ) -> dict[str, int | str | list[str]]:
-    """Import a zip archive into the workspace."""
-    entries = _iter_zip_entries(data)
+    """Stream entries from a ZIP file or buffer into *workspace* in bounded batches."""
+    kept, skipped_builtin, skipped_shm = await asyncio.to_thread(
+        _plan_zip_import, workspace, source
+    )
     warnings: list[str] = []
 
     if mode == "replace" and local_workspace_dir is not None:
-        _clear_local_workspace(local_workspace_dir)
+        await asyncio.to_thread(_clear_local_workspace, local_workspace_dir)
     elif mode == "replace":
         warnings.append(
             "replace mode cleared only the local harness workspace; remote-only files may remain"
@@ -335,21 +479,58 @@ async def import_workspace_zip(
     # ``DELETE`` / ``move`` refuse this prefix, so writing it from an archive would
     # leave entries the user cannot remove; the files Octop owns are re-seeded on
     # every agent start anyway.
-    pairs = [(rel, blob) for rel, blob in entries if not is_octop_builtin_skills_path(rel)]
-    skipped = len(entries) - len(pairs)
-    if skipped:
+    if skipped_builtin:
         warnings.append(
-            f"skipped {skipped} {OCTOP_BUILTIN_SKILLS_ROOT!r} entry/entries (owned by Octop)"
+            f"skipped {skipped_builtin} {OCTOP_BUILTIN_SKILLS_ROOT!r} entry/entries (owned by Octop)"
         )
-    upload_pairs = await asyncio.to_thread(_without_managed_sqlite_shm_pairs, workspace, pairs)
-    skipped_shm = len(pairs) - len(upload_pairs)
     if skipped_shm:
         warnings.append(tr("workspace_archive.skipped_sqlite_shm", locale, count=skipped_shm))
-    if upload_pairs:
-        await workspace.aupload_many(upload_pairs)
+
+    cursor = 0
+    while cursor < len(kept):
+        batch, cursor = await asyncio.to_thread(_read_zip_batch, source, kept, cursor)
+        if batch:
+            await workspace.aupload_many(batch)
 
     return {
         "mode": mode,
-        "imported": len(upload_pairs),
+        "imported": len(kept),
         "warnings": warnings,
     }
+
+
+async def import_workspace_zip_from_file(
+    workspace: BackendWorkspace,
+    archive_path: Path,
+    *,
+    mode: WorkspaceImportMode,
+    local_workspace_dir: Path | None = None,
+    locale: str = "en",
+) -> dict[str, int | str | list[str]]:
+    """Import an on-disk workspace ZIP without loading the whole archive into RAM."""
+    return await _import_workspace_zip_source(
+        workspace,
+        archive_path,
+        mode=mode,
+        local_workspace_dir=local_workspace_dir,
+        locale=locale,
+    )
+
+
+async def import_workspace_zip(
+    workspace: BackendWorkspace,
+    data: bytes | Path,
+    *,
+    mode: WorkspaceImportMode,
+    local_workspace_dir: Path | None = None,
+    locale: str = "en",
+) -> dict[str, int | str | list[str]]:
+    """Import a zip archive (bytes or file path) into the workspace."""
+    source: Path | io.BytesIO = data if isinstance(data, Path) else io.BytesIO(data)
+    return await _import_workspace_zip_source(
+        workspace,
+        source,
+        mode=mode,
+        local_workspace_dir=local_workspace_dir,
+        locale=locale,
+    )

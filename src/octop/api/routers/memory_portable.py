@@ -212,12 +212,16 @@ async def adopt_agent_memory(
     require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
     _refuse_postgres_portable(server, agent_id)
 
+    from octop.api.common.upload_limit import read_upload_capped
+
+    max_bytes = int(server.services.config.max_upload_bytes)
+    content = await read_upload_capped(pkg_file, max_bytes=max_bytes)
+
     try:
         from octop_memory.operations.migration.portable import adopt
 
         # Write the uploaded file to a temp file
         with tempfile.NamedTemporaryFile(suffix=".hmpkg", delete=False) as tmp:
-            content = await pkg_file.read()
             tmp.write(content)
             tmp.flush()
             tmp_path = Path(tmp.name)
@@ -263,6 +267,15 @@ async def doctor_agent_memory(
     require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
     _refuse_postgres_portable(server, agent_id)
 
+    compare_content: bytes | None = None
+    if compare_pkg is not None:
+        from octop.api.common.upload_limit import read_upload_capped
+
+        compare_content = await read_upload_capped(
+            compare_pkg,
+            max_bytes=int(server.services.config.max_upload_bytes),
+        )
+
     try:
         from octop_memory.operations.migration.portable import doctor
 
@@ -273,10 +286,9 @@ async def doctor_agent_memory(
         # Handle the optional comparison package
         compare_path: Path | None = None
         tmp_compare: Path | None = None
-        if compare_pkg is not None:
+        if compare_content is not None:
             with tempfile.NamedTemporaryFile(suffix=".hmpkg", delete=False) as tmp:
-                content = await compare_pkg.read()
-                tmp.write(content)
+                tmp.write(compare_content)
                 tmp.flush()
                 tmp_compare = Path(tmp.name)
             compare_path = tmp_compare
