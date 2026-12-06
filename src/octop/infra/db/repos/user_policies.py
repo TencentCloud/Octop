@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, now_ts, sql_in_placeholders
@@ -39,9 +40,21 @@ class UserPolicyRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
 
-    def get(self, user_id: int, name: str) -> UserPolicyRow | None:
-        with self._db.connect() as conn:
+    def get(
+        self,
+        user_id: int,
+        name: str,
+        *,
+        conn: Any | None = None,
+    ) -> UserPolicyRow | None:
+        if conn is not None:
             row = conn.execute(
+                "SELECT * FROM user_policies WHERE user_id = ? AND name = ?",
+                (user_id, name),
+            ).fetchone()
+            return UserPolicyRow.from_row(row) if row is not None else None
+        with self._db.connect() as local_conn:
+            row = local_conn.execute(
                 "SELECT * FROM user_policies WHERE user_id = ? AND name = ?",
                 (user_id, name),
             ).fetchone()
@@ -81,35 +94,53 @@ class UserPolicyRepo:
     def set(self, user_id: int, name: str, value: str | None) -> None:
         self.merge(user_id, {name: value})
 
-    def merge(self, user_id: int, updates: Mapping[str, str | None]) -> None:
+    def _merge_on_conn(
+        self,
+        conn: Any,
+        user_id: int,
+        updates: Mapping[str, str | None],
+        ts: int,
+    ) -> None:
+        for name, value in updates.items():
+            if value is None:
+                conn.execute(
+                    """
+                    UPDATE user_policies
+                    SET enabled = 0, updated_at = ?
+                    WHERE user_id = ? AND name = ?
+                    """,
+                    (ts, user_id, name),
+                )
+                continue
+            conn.execute(
+                """
+                INSERT INTO user_policies(
+                  policy_id, user_id, name, enabled, value, created_at, updated_at
+                )
+                VALUES (?, ?, ?, 1, ?, ?, ?)
+                ON CONFLICT(user_id, name) DO UPDATE SET
+                  enabled = 1,
+                  value = excluded.value,
+                  updated_at = excluded.updated_at
+                """,
+                (new_ulid(), user_id, name, value, ts, ts),
+            )
+
+    def merge(
+        self,
+        user_id: int,
+        updates: Mapping[str, str | None],
+        *,
+        conn: Any | None = None,
+    ) -> None:
         if not updates:
             return
         ts = now_ts()
-        with self._db.transaction() as conn:
-            for name, value in updates.items():
-                if value is None:
-                    conn.execute(
-                        """
-                        UPDATE user_policies
-                        SET enabled = 0, updated_at = ?
-                        WHERE user_id = ? AND name = ?
-                        """,
-                        (ts, user_id, name),
-                    )
-                    continue
-                conn.execute(
-                    """
-                    INSERT INTO user_policies(
-                      policy_id, user_id, name, enabled, value, created_at, updated_at
-                    )
-                    VALUES (?, ?, ?, 1, ?, ?, ?)
-                    ON CONFLICT(user_id, name) DO UPDATE SET
-                      enabled = 1,
-                      value = excluded.value,
-                      updated_at = excluded.updated_at
-                    """,
-                    (new_ulid(), user_id, name, value, ts, ts),
-                )
+        if conn is not None:
+            self._merge_on_conn(conn, user_id, updates, ts)
+            return
+        with self._db.transaction() as local_conn:
+            self._merge_on_conn(local_conn, user_id, updates, ts)
 
 
 def _enabled_values(rows: list[UserPolicyRow]) -> dict[str, str]:
