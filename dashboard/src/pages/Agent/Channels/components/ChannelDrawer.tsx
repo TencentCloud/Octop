@@ -253,6 +253,22 @@ export function FormItemForField({
           },
         ]
       : [];
+  if (field.type === "number") {
+    return (
+      <Form.Item
+        name={field.name}
+        label={fieldLabel}
+        rules={rules}
+        extra={extra}
+      >
+        <InputNumber
+          disabled={disabled}
+          placeholder={field.placeholder}
+          style={{ width: "100%" }}
+        />
+      </Form.Item>
+    );
+  }
   if (field.type === "json") {
     rules.push({
       validator: async (_: unknown, value: unknown) => {
