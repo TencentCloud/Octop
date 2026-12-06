@@ -528,7 +528,10 @@ export default function ChatInputActionsRow({
     return (
       modelOptionLabel(model).toLowerCase().includes(modelQueryNormalized) ||
       model.model.toLowerCase().includes(modelQueryNormalized) ||
-      model.provider_name.toLowerCase().includes(modelQueryNormalized)
+      model.provider_name.toLowerCase().includes(modelQueryNormalized) ||
+      (model.provider_display_name ?? "")
+        .toLowerCase()
+        .includes(modelQueryNormalized)
     );
   });
   const autoLabel = t("chat.modelAuto", "Auto");
