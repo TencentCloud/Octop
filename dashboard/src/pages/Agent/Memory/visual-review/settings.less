@@ -1,0 +1,52 @@
+.settingsPage {
+  gap: 12px;
+}
+.pageHeader {
+  padding: 0 0 7px;
+  h2 {
+    color: var(--mem-ink);
+    font-size: 22px;
+    letter-spacing: -0.03em;
+  }
+}
+.headerIcon,
+.settingIcon {
+  background: var(--mem-canvas);
+  color: var(--mem-muted);
+}
+.settingTitle {
+  color: var(--mem-ink);
+  font-size: 16px;
+}
+.settingDescription,
+.pageHeader p {
+  color: var(--mem-muted);
+  line-height: 1.6;
+}
+.saveBar {
+  border-color: var(--mem-line);
+}
+.statusOn,
+.statusOff,
+.saveBar > span {
+  color: var(--mem-muted);
+}
+.unsaved {
+  display: inline-block;
+  margin-inline-end: 10px;
+  color: var(--mem-accent);
+  font-weight: 600;
+}
+.timingHelp {
+  color: var(--mem-muted);
+  font-size: 13px;
+  line-height: 1.55;
+  summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+  p {
+    max-width: 76ch;
+    margin: 5px 0 0;
+  }
+}

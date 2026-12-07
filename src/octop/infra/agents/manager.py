@@ -4263,6 +4263,19 @@ class AgentManager:
                     row.agent_id,
                     exc_info=True,
                 )
+            if getattr(row, "template_name", None) == "general-assistant":
+                try:
+                    from octop.infra.agents.experts.supplements import (  # noqa: PLC0415
+                        install_supplements,
+                    )
+
+                    await install_supplements(ws)
+                except Exception:
+                    logger.warning(
+                        "Agent %s: failed to sync supplement skills",
+                        row.agent_id,
+                        exc_info=True,
+                    )
             if self._plugin_manager is not None:
                 agent_plugins = self.get_config(row.agent_id).get("plugins")
                 await asyncio.to_thread(
@@ -4889,6 +4902,35 @@ class AgentManager:
                 built.subagents_path = managed_subagent_dir(runner_id)
         return built
 
+    def _make_aux_usage_callback(self, row: AgentRow) -> Callable[[Any], None]:
+        """Record token usage emitted by harness background LLM calls."""
+        agent_id = row.agent_id
+        owner_id = int(row.user_id or 0)
+
+        def _on_aux_usage(event: Any) -> None:
+            usage_repo = getattr(self._repos, "usage_repo", None)
+            if usage_repo is None or owner_id <= 0:
+                return
+            raw_usage = getattr(event, "usage", None)
+            if not isinstance(raw_usage, dict):
+                return
+            from octop.infra.gateway.process.usage_record import record_turn_usage  # noqa: PLC0415
+
+            source = str(getattr(event, "source", "") or "memory_extract")
+            model_ref = str(getattr(event, "model_ref", "") or "").strip()
+            response_model = str(getattr(event, "response_model", "") or "").strip()
+            thread_id = str(getattr(event, "thread_id", "") or "")
+            record_turn_usage(
+                usage_repo,
+                agent_id=agent_id,
+                user_id=owner_id,
+                thread_id=thread_id,
+                usage={**raw_usage, "model": response_model or model_ref},
+                source=source,
+            )
+
+        return _on_aux_usage
+
     def _build_harness_config(self, row: AgentRow) -> HarnessAgentConfig:
         """Convert an AgentRow into a HarnessAgentConfig."""
         from octop_harness.middleware.bootstrap import bootstrap_marker_exists  # noqa: PLC0415
@@ -4967,6 +5009,12 @@ class AgentManager:
         if not team_host:
             knowledge_tools = build_knowledge_tools(KnowledgeToolServices(self))
 
+        api_tools: list[Any] = []
+        if not team_host:
+            from octop.infra.agents.octop_api import build_octop_api_tool  # noqa: PLC0415
+
+            api_tools = [build_octop_api_tool(self._repos)]
+
         mobile_tools: list[Any] = []
         if not team_host and self._config.capabilities.mobile.enabled:
             from octop.infra.control.mobile.tools import build_mobile_tools  # noqa: PLC0415
@@ -5030,7 +5078,7 @@ class AgentManager:
             plugin_tools,
             reserved={
                 str(getattr(t, "name", ""))
-                for t in [*(cron_tools or []), *knowledge_tools, *mobile_tools]
+                for t in [*(cron_tools or []), *knowledge_tools, *api_tools, *mobile_tools]
             },
         )
         self._plugin_tool_labels[row.agent_id] = {
@@ -5070,6 +5118,12 @@ class AgentManager:
         # OctopUiOffload stays innermost so every outer middleware observes the
         # slimmed content consistently; it only touches octop_ui plugin envelopes,
         # disjoint from the file-tool results ThreadArtifacts cares about.
+        uid = getattr(row, "user_id", None)
+        agent_locale = (
+            resolve_user_locale(user_repo=self._repos.user_repo, user_id=uid)
+            if isinstance(uid, int) and uid > 0
+            else DEFAULT_LOCALE
+        )
         agent_middleware: list[Any] = [
             *plugin_middleware,
             TokenQuotaMiddleware(
@@ -5083,7 +5137,7 @@ class AgentManager:
             BrowserProfileMiddleware(),
             BinaryReadGuardMiddleware(),
             *(() if harness_handles_mcp_tool_errors() else (McpOutputSchemaMiddleware(),)),
-            WorkspaceImageMaterializeMiddleware(workspace=ws),
+            WorkspaceImageMaterializeMiddleware(workspace=ws, locale=agent_locale),
             ThreadArtifactsMiddleware(
                 thread_repo=self._repos.thread_repo,
                 workspace_dir=harness_workspace,
@@ -5092,18 +5146,13 @@ class AgentManager:
             OctopUiOffloadMiddleware(),
         ]
         if team_host:
-            uid = getattr(row, "user_id", None)
-            locale = (
-                resolve_user_locale(user_repo=self._repos.user_repo, user_id=uid)
-                if isinstance(uid, int) and uid > 0
-                else DEFAULT_LOCALE
-            )
-            agent_middleware.append(HostDispatchGuardMiddleware(locale=locale))
+            agent_middleware.append(HostDispatchGuardMiddleware(locale=agent_locale))
 
         merged_tools: list[Any] = []
         if cron_tools:
             merged_tools.extend(cron_tools)
         merged_tools.extend(knowledge_tools)
+        merged_tools.extend(api_tools)
         merged_tools.extend(mobile_tools)
         merged_tools.extend(plugin_tools)
         merged_tools.extend(
@@ -5222,6 +5271,8 @@ class AgentManager:
         harness_fields: dict[str, Any] = {}
         if "decision" in _HARNESS_AGENT_CONFIG_FIELDS:
             harness_fields["decision"] = self._decision.harness_config()
+        if "on_aux_usage" in _HARNESS_AGENT_CONFIG_FIELDS:
+            harness_fields["on_aux_usage"] = self._make_aux_usage_callback(row)
 
         harness_cfg = HarnessAgentConfig(
             name=self._runtime_memory_namespace(row.agent_id),
@@ -5282,6 +5333,12 @@ class AgentManager:
         applied = self._merge_agently_write_interrupts(
             applied, self._connector_uid_for(row) if not team_host else None
         )
+        if api_tools:
+            from octop.infra.agents.octop_api import write_interrupt_on  # noqa: PLC0415
+
+            applied = replace(
+                applied, interrupt_on={**(applied.interrupt_on or {}), **write_interrupt_on()}
+            )
         interrupt_on = apply_session_bypass(applied.interrupt_on, self._hitl_session_store)
         if interrupt_on is not applied.interrupt_on:
             applied = replace(applied, interrupt_on=interrupt_on)
@@ -5355,6 +5412,7 @@ class AgentManager:
             stream_host=getattr(room, "stream_host_followup_to_room", None),
             take_prompt=getattr(room, "take_peer_prompt", None)
             or getattr(proc, "take_team_peer_prompt", None),
+            prepare_member=getattr(room, "_prepare_member_request", None),
         )
 
     def _agently_write_interrupts(self, user_id: int | None) -> dict[str, Any]:

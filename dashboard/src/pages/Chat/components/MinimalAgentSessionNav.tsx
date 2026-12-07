@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
@@ -32,7 +41,7 @@ import { useExpertSessionCatalog } from "../hooks/useExpertSessionCatalog";
 import { useHiddenSharedExperts } from "../hooks/useHiddenSharedExperts";
 import HiddenExpertsToggle from "./HiddenExpertsToggle";
 import { useExpertSort } from "../hooks/useExpertSort";
-import { useChatNavDrawers } from "./ChatNavDrawers";
+import { ChatNavDrawerHost, useChatNavDrawers } from "./useChatNavDrawers";
 import { usePinnedExperts } from "../hooks/usePinnedExperts";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
 import { sortExpertsByPin } from "../utils/pinnedExpertsPrefs";
@@ -63,9 +72,9 @@ import TeamChatBadge from "./TeamChatBadge";
 import { isTeamAgent } from "../../../utils/teamAgent";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
-import ChatEditExpertDrawer, {
-  canEditExpertFromChat,
-} from "./ChatEditExpertDrawer";
+import { canEditExpertFromChat } from "./canEditExpertFromChat";
+
+const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 import styles from "../index.module.less";
 
 /** Default preview size per expert in minimal nav (matches session page size). */
@@ -401,6 +410,10 @@ export default function MinimalAgentSessionNav({
 
   const [searchQuery, setSearchQuery] = useState("");
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
+  // The editor pulls PDF, JSZip, and the skill catalog. Load it on first edit
+  // and keep it mounted so the drawer can animate closed.
+  const editDrawerMounted = useRef(false);
+  if (editAgent) editDrawerMounted.current = true;
   const [showingHidden, setShowingHidden] = useState(false);
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
@@ -730,10 +743,14 @@ export default function MinimalAgentSessionNav({
 
   return (
     <div className={cx(styles.sessionList, styles.minimalAgentNav)}>
-      <ChatEditExpertDrawer
-        agent={editAgent}
-        onClose={() => setEditAgent(null)}
-      />
+      {editDrawerMounted.current ? (
+        <Suspense fallback={null}>
+          <ChatEditExpertDrawer
+            agent={editAgent}
+            onClose={() => setEditAgent(null)}
+          />
+        </Suspense>
+      ) : null}
       <div className={styles.sessionSearchWrap}>
         <Search
           size={14}
@@ -759,7 +776,7 @@ export default function MinimalAgentSessionNav({
         />
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
       </div>
-      {navCreate.drawers}
+      <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
       {visibleAgents.length === 0 &&
       (searching || loading || hiddenAgents.length === 0) ? (
         searching ? (

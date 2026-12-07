@@ -17,15 +17,36 @@
   color: var(--fn-text-primary);
 }
 
+.catalogLogo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.kindLine {
+  margin-top: 2px;
+  color: var(--fn-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  row-gap: 14px;
+  row-gap: 16px;
   column-gap: 12px;
   margin-bottom: 8px;
 
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }

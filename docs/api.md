@@ -24,7 +24,7 @@ previous confirmed value and retains its history. An uncertain change creates a 
 `candidate_id` for older uploaders. An empty review returns `status: skipped`. Review credentials and
 existing completed-turn receipts retain their original scope.
 
-The dashboard pins the terminal installer to the octop-memory v1.0.7 release. Writable Codex
+The dashboard pins the terminal installer to the octop-memory v1.0.8 release. Writable Codex
 installations opt in with `OCTOP_CODEX_PANEL_SYNC=1` and the dashboard's review URL. A build
 can also supply a matching same-origin wheel with `VITE_CODEX_HARNESS_WHEEL` and a SHA-256
 fragment. Installation commands prompt for a token locally, and manual JSON contains a

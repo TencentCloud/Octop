@@ -2,10 +2,9 @@ import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Group, IdCard, KeyRound, Network, Users } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Group, IdCard, Network, Users } from "lucide-react";
+import { Network } from "lucide-react";
 import PageShell from "../../../layouts/PageShell";
 import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
-import { TAB_ICON_SIZE } from "../../../components/TabLabel";
 import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
 import RolesPanel from "./RolesPanel";
 import GroupsPanel from "./GroupsPanel";
@@ -32,52 +31,20 @@ const OAUTH_BRAND_ICONS: Record<Exclude<OauthAppKind, "external">, string> = {
   dingtalk: dingtalkIcon,
 };
 
-function BrandTabIcon({
-  src,
-  size = TAB_ICON_SIZE,
-}: {
-  src: string;
-  size?: number;
-}) {
+function BrandPanelIcon({ src, size = 22 }: { src: string; size?: number }) {
   return <img src={src} alt="" width={size} height={size} draggable={false} />;
 }
 
 const TABS: TabBarItem<TabKey>[] = [
-  { key: "local", labelKey: "adminUsers.tabLocal", icon: Users },
-  { key: "roles", labelKey: "adminUsers.tabRoles", icon: IdCard },
-  { key: "groups", labelKey: "adminUsers.tabGroups", icon: Group },
-  {
-    key: "feishu",
-    labelKey: "adminUsers.tabFeishu",
-    icon: <BrandTabIcon src={feishuIcon} />,
-  },
-  {
-    key: "wecom",
-    labelKey: "adminUsers.tabWecom",
-    icon: <BrandTabIcon src={wecomIcon} />,
-  },
-  {
-    key: "dingtalk",
-    labelKey: "adminUsers.tabDingtalk",
-    icon: <BrandTabIcon src={dingtalkIcon} />,
-  },
-  {
-    key: "oidc",
-    labelKey: "adminUsers.tabOidc",
-    icon: <BrandTabIcon src={openidIcon} />,
-  },
-  {
-    key: "ldap",
-    labelKey: "adminUsers.tabLdap",
-    icon: Network,
-  },
-  {
-    key: "external",
-    labelKey: "adminUsers.tabExternal",
-    icon: KeyRound,
-    // 直链与 F12 检索用的可见中文；i18n 未命中时仍显示
-    fallback: "外部系统登录",
-  },
+  { key: "local", labelKey: "adminUsers.tabLocal" },
+  { key: "roles", labelKey: "adminUsers.tabRoles" },
+  { key: "groups", labelKey: "adminUsers.tabGroups" },
+  { key: "feishu", labelKey: "adminUsers.tabFeishu" },
+  { key: "wecom", labelKey: "adminUsers.tabWecom" },
+  { key: "dingtalk", labelKey: "adminUsers.tabDingtalk" },
+  { key: "oidc", labelKey: "adminUsers.tabOidc" },
+  { key: "ldap", labelKey: "adminUsers.tabLdap" },
+  { key: "external", labelKey: "adminUsers.tabExternal" },
 ];
 
 function parseTab(raw: string | null): TabKey {
@@ -115,12 +82,8 @@ function OauthTabPanel({ kind }: { kind: OauthAppKind }) {
           ) : (
             <BrandTabIcon src={OAUTH_BRAND_ICONS[kind]} size={22} />
           )
-        }
-        title={
-          kind === "external"
-            ? t(provider.titleKey, "外部系统登录")
-            : t(provider.titleKey)
-        }
+        }        
+        title={t(provider.titleKey)}
         description={t(provider.descKey)}
       />
       <OauthProviderCard provider={provider} standalone />
@@ -156,7 +119,7 @@ function AdminUsersPageBody() {
     body = (
       <div className={styles.ssoPanel}>
         <TabPanelHeader
-          icon={<BrandTabIcon src={openidIcon} size={22} />}
+          icon={<BrandPanelIcon src={openidIcon} />}
           title={t("adminSso.oidcTitle")}
           description={t("adminSso.oidcDesc")}
         />
@@ -188,7 +151,12 @@ function AdminUsersPageBody() {
       title={t("pageShell.adminUsers.title")}
       subtitle={t("pageShell.adminUsers.subtitle")}
       tabBar={
-        <TabBar tabs={allowedTabs} activeKey={activeTab} onChange={selectTab} />
+        <TabBar
+          plain
+          tabs={allowedTabs}
+          activeKey={activeTab}
+          onChange={selectTab}
+        />
       }
     >
       {body}

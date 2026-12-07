@@ -262,6 +262,20 @@ def observe_ws_client_host(websocket: Any) -> str:
     return _host_label(host)
 
 
+def _looks_like_ip_label(name: str) -> bool:
+    """True when ``name`` is a bare IPv4/IPv6 string (legacy inbound defaults)."""
+    text = (name or "").strip()
+    if not text:
+        return False
+    # Zone id (fe80::1%eth0) — compare the address part only.
+    host = text.split("%", 1)[0].strip("[]")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def inbound_default_display_name(
     *,
     connection_id: str,
@@ -269,26 +283,58 @@ def inbound_default_display_name(
     advertise_base_url: str = "",
     peer_username: str = "",
     existing_name: str | None = None,
+    locale: str = "zh",
 ) -> str:
     """Local label for a reverse row.
 
-    A name already stored on this side always wins, so renaming here does not
-    follow the initiator and an initiator rename does not overwrite this side.
-    New rows default to the observed client IP (or a non-loopback advertised
-    host), which the owner can edit afterwards.
+    Owner renames stick. Legacy auto names that were just an IP are refreshed
+    to ``{peer_username} 的 Octop`` on the next hello so reconnects clean up
+    ugly defaults without clobbering intentional edits.
     """
+    from octop.i18n import tr
+
     existing = (existing_name or "").strip()
-    if existing:
+    auto_hosts = {
+        value
+        for value in (
+            _host_label(client_host),
+            _advertise_host_label(advertise_base_url),
+            connection_id,
+            "Remote",
+        )
+        if value
+    }
+    if existing and existing not in auto_hosts and not _looks_like_ip_label(existing):
         return existing[:64]
+    username = (peer_username or "").strip()
+    if username:
+        return tr("bridge.inbound_display_name", locale, name=username)[:64]
     for candidate in (
         _host_label(client_host),
         _advertise_host_label(advertise_base_url),
-        (peer_username or "").strip(),
         connection_id,
     ):
         if candidate:
             return candidate[:64]
     return "Remote"
+
+
+def inbound_default_notes(
+    *,
+    existing_notes: str | None = None,
+    locale: str = "zh",
+) -> str:
+    """Description shown on inbound cards (same slot as outbound notes).
+
+    Owner-edited notes stick; empty / missing notes get the localized default
+    so reverse cards match outbound layout without a separate hint block.
+    """
+    from octop.i18n import tr
+
+    existing = (existing_notes or "").strip()
+    if existing:
+        return existing[:500]
+    return tr("bridge.inbound_default_notes", locale)[:500]
 
 
 def _absolute_peer_url(base_url: str, maybe_path: str | None) -> str | None:
@@ -1267,17 +1313,29 @@ class BridgeManager:
             await websocket.close(code=4008, reason="connection limit")
             return
         client_host = observe_ws_client_host(websocket)
+        from octop.infra.utils.locale import resolve_user_locale
+
+        locale = resolve_user_locale(
+            user_repo=self._users,
+            user_id=int(user.id),
+            channel_type="dashboard",
+        )
         preferred = inbound_default_display_name(
             connection_id=connection_id,
             client_host=client_host,
             advertise_base_url=advertise_base,
             peer_username=advertise_user,
             existing_name=existing.display_name if existing is not None else None,
+            locale=locale,
         )
         display_name = self._allocate_display_name(
             owner_user_id=int(user.id),
             preferred=preferred,
             exclude_connection_id=connection_id if existing is not None else None,
+        )
+        notes = inbound_default_notes(
+            existing_notes=existing.notes if existing is not None else None,
+            locale=locale,
         )
 
         self._repo.upsert_reverse(
@@ -1286,6 +1344,7 @@ class BridgeManager:
             peer_base_url=advertise_base,
             peer_username=advertise_user,
             display_name=display_name,
+            notes=notes,
             status="connected",
             peer_client_host=client_host or None,
         )

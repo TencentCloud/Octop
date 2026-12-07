@@ -1,5 +1,6 @@
 import { Tabs } from "antd";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import TabLabel, { type TabIcon } from "./index";
 import styles from "./index.module.less";
 
@@ -9,10 +10,8 @@ export interface TabBarItem<T extends string = string> {
   key: T;
   /** i18n 文案键 */
   labelKey: string;
-  /** 页签图标 */
-  icon: TabIcon;
-  /** 文案兜底：传给 i18next 作为 defaultValue，未翻译时仍能显示 */
-  fallback?: string;
+  /** Optional; page-level tabs should omit icons. */
+  icon?: TabIcon;
 }
 
 /** 底栏组件属性 */
@@ -23,6 +22,11 @@ interface TabBarProps<T extends string> {
   activeKey: T;
   /** 切换回调 */
   onChange: (key: T) => void;
+  /**
+   * Match Experts-style underline tabs. Also suppresses the extra
+   * container border so Ant Design's nav line is the only separator.
+   */
+  plain?: boolean;
 }
 
 /** 带下划线的共享页签栏（管理页高级设置风格）。 */
@@ -30,6 +34,7 @@ export default function TabBar<T extends string>({
   tabs,
   activeKey,
   onChange,
+  plain = false,
 }: TabBarProps<T>) {
   const { t } = useTranslation();
 
@@ -55,7 +60,7 @@ export default function TabBar<T extends string>({
       })}
     </div>
     <Tabs
-      className={styles.tabBar}
+      className={cx(styles.tabBar, plain && styles.tabBarPlainAnt)}
       activeKey={activeKey}
       onChange={(key) => onChange(key as T)}
       items={tabs.map((tab) => ({

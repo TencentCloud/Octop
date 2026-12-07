@@ -237,6 +237,35 @@ def test_rename_rejects_name_with_separator(service: KnowledgeService) -> None:
         service.rename_document(kb.id, folder.id, actor_user_id=owner, new_name="b/c")
 
 
+@pytest.mark.parametrize("new_name", [".", " . ", "..", " .. "])
+def test_rename_rejects_dot_names(service: KnowledgeService, new_name: str) -> None:
+    # #1609: "." normalized away and collapsed the folder into the root; ".." escaped it.
+    users = service._services.user_repo
+    owner = users.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    folder = service.create_folder(kb.id, actor_user_id=owner, path="notes/sub")
+    root = service._services.knowledge_repo.get_document_by_path(kb.id, "notes")
+    assert root is not None
+    before = sorted(row.path for row in service._services.knowledge_repo.list_documents(kb.id))
+
+    for doc in (root, folder):
+        with pytest.raises(ValueError, match="invalid knowledge document name"):
+            service.rename_document(kb.id, doc.id, actor_user_id=owner, new_name=new_name)
+
+    after = sorted(row.path for row in service._services.knowledge_repo.list_documents(kb.id))
+    assert after == before == ["notes", "notes/sub"]
+
+
+def test_rename_allows_hidden_name(service: KnowledgeService) -> None:
+    users = service._services.user_repo
+    owner = users.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    folder = service.create_folder(kb.id, actor_user_id=owner, path="notes")
+
+    renamed = service.rename_document(kb.id, folder.id, actor_user_id=owner, new_name=".notes")
+    assert renamed.path == ".notes"
+
+
 def test_rename_same_name_is_idempotent(service: KnowledgeService) -> None:
     users = service._services.user_repo
     owner = users.create(username="owner", password_hash="h", role="user")

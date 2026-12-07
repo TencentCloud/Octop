@@ -20,83 +20,83 @@
   }
 }
 
-.memoryTabs {
-  height: 100%;
-  min-height: 0;
+.memoryWorkspace {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
 
-  /* App uses ConfigProvider prefixCls="octop"; keep ant-* as fallback. */
-  :global(.octop-tabs-nav),
-  :global(.ant-tabs-nav) {
-    margin-bottom: 12px;
-    flex-shrink: 0;
+.memoryNav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--fn-border-secondary);
+
+  a {
+    font-size: inherit;
+    margin-bottom: 0;
+    padding-bottom: 10px;
+    text-decoration: none;
   }
 
-  :global(.octop-tabs-content-holder),
-  :global(.ant-tabs-content-holder) {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
+  a[aria-current="page"] {
+    font-weight: 400;
+    text-shadow: 0 0 0.25px currentColor;
   }
 
-  /* Ant Design forces display:block; height:100% is required for fill. */
-  :global(.octop-tabs-content),
-  :global(.ant-tabs-content) {
-    height: 100% !important;
+  a:focus-visible {
+    outline-offset: -2px;
   }
 
-  :global(.octop-tabs-tabpane),
-  :global(.ant-tabs-tabpane) {
-    height: 100% !important;
+  a:last-child {
+    margin-right: 0;
+  }
+}
+
+.memoryScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.libraryViews {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.settingsScope {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+
+  > span {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
   }
 
-  @media (max-width: 767px) {
-    height: auto;
+  @container memory (max-width: 480px) {
+    :global(.octop-segmented) {
+      max-width: 100%;
+    }
 
-    :global(.octop-tabs-content-holder),
-    :global(.ant-tabs-content-holder),
-    :global(.octop-tabs-content),
-    :global(.ant-tabs-content),
-    :global(.octop-tabs-tabpane),
-    :global(.ant-tabs-tabpane) {
-      height: auto !important;
-      overflow: visible;
+    :global(.octop-segmented-item-label) {
+      white-space: normal;
+      line-height: 1.4;
+      padding-block: 6px;
     }
   }
 }
 
-.tabBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #fff;
-  background: #ff4d4f;
-  border-radius: 9px;
-  line-height: 1;
-}
-
-/* Internal view switch row for the memory-library tab. */
-.librarySwitchRow {
+.browseButtons {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
   flex-wrap: wrap;
-}
-
-.librarySwitchHint {
-  font-size: 12px;
-  color: var(--fn-text-tertiary);
-
-  @media (max-width: 767px) {
-    display: none;
-  }
+  gap: 4px;
 }
 
 .editorCard {
@@ -207,7 +207,7 @@
 
     .editHintBanner {
       background: var(--fn-color-brand);
-      color: #fff;
+      color: var(--fn-on-brand);
     }
   }
 }
@@ -820,3 +820,5 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+@import "./visual-review/workspace.less";

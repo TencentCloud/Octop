@@ -172,3 +172,165 @@ async def test_yuanbao_auth_error_in_body(monkeypatch: pytest.MonkeyPatch) -> No
     )
     assert result["success"] is False
     assert result["error_type"] == "auth_error"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("env_vars", [{}, {"MOONSHOT_API_KEY": "   "}])
+async def test_kimi_missing_key(env_vars: dict[str, str]) -> None:
+    result = await search_probe.probe_search_provider("kimi", env_vars)
+    assert result["success"] is False
+    assert result["error_type"] == "invalid_config"
+    assert "MOONSHOT_API_KEY" in (result.get("error") or "")
+
+
+@pytest.mark.asyncio
+async def test_kimi_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        assert request.url == "https://api.moonshot.cn/v1/tools/search"
+        assert request.headers.get("Authorization") == "Bearer kimi-key"
+        assert request.headers.get("Content-Type") == "application/json"
+        assert json.loads(request.content) == {
+            "text_query": "octop connectivity probe",
+            "limit": 1,
+            "include_content": False,
+        }
+        return httpx.Response(200, json={"search_results": [{"url": "https://example.com"}]})
+
+    _patch_client(monkeypatch, httpx.MockTransport(handler))
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": " kimi-key "},
+    )
+    assert seen == ["https://api.moonshot.cn/v1/tools/search"]
+    assert result["success"] is True
+    assert result["result_count"] == 1
+    assert result["provider_id"] == "kimi"
+    assert result["message"] == "Kimi search test successful"
+
+
+@pytest.mark.asyncio
+async def test_kimi_empty_results_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"search_results": []})
+
+    _patch_client(monkeypatch, httpx.MockTransport(handler))
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "kimi-key"},
+    )
+    assert result["success"] is True
+    assert result["result_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_kimi_intl_region_calls_ai_endpoint_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        assert request.url == "https://api.moonshot.ai/v1/tools/search"
+        assert request.headers.get("Authorization") == "Bearer intl-key"
+        assert request.headers.get("Content-Type") == "application/json"
+        assert json.loads(request.content) == {
+            "text_query": "octop connectivity probe",
+            "limit": 1,
+            "include_content": False,
+        }
+        return httpx.Response(200, json={"search_results": [{"url": "https://example.com"}]})
+
+    _patch_client(monkeypatch, httpx.MockTransport(handler))
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "intl-key"},
+        settings={"region": " INTL "},
+    )
+    assert seen == ["https://api.moonshot.ai/v1/tools/search"]
+    assert result["success"] is True
+    assert result["result_count"] == 1
+    assert result["message"] == "Kimi search test successful"
+
+
+@pytest.mark.asyncio
+async def test_kimi_invalid_region_returns_invalid_config() -> None:
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "kimi-key"},
+        settings={"region": "eu"},
+    )
+    assert result["success"] is False
+    assert result["error_type"] == "invalid_config"
+    assert "region" in (result.get("error") or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("settings", "expected_url"),
+    [
+        (None, "https://api.moonshot.cn/v1/tools/search"),
+        ({"region": "intl"}, "https://api.moonshot.ai/v1/tools/search"),
+    ],
+)
+async def test_kimi_401_does_not_cross_region_retry(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: dict[str, str] | None,
+    expected_url: str,
+) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(401, text="invalid auth")
+
+    _patch_client(monkeypatch, httpx.MockTransport(handler))
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "bad-kimi-key"},
+        settings=settings,
+    )
+    assert seen == [expected_url]
+    assert result["success"] is False
+    assert result["error_type"] == "auth_error"
+    assert "bad-kimi-key" not in (result.get("error") or "")
+
+
+@pytest.mark.asyncio
+async def test_kimi_network_error_redacts_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connect failed (sk-secret-kimi)", request=request)
+
+    _patch_client(monkeypatch, httpx.MockTransport(handler))
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "sk-secret-kimi"},
+    )
+    assert result["success"] is False
+    assert "sk-secret-kimi" not in (result.get("error") or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "error_type"),
+    [(402, "insufficient_balance"), (403, "auth_error"), (429, "rate_limit")],
+)
+async def test_kimi_actionable_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    error_type: str,
+) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(status, text="probe failed")
+
+    _patch_client(monkeypatch, httpx.MockTransport(handler))
+    result = await search_probe.probe_search_provider(
+        "kimi",
+        {"MOONSHOT_API_KEY": "kimi-key"},
+    )
+    assert seen == ["https://api.moonshot.cn/v1/tools/search"]
+    assert result["success"] is False
+    assert result["error_type"] == error_type

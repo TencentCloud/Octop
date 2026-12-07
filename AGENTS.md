@@ -200,6 +200,24 @@ No `octop user login` — CLI trusts local filesystem access to `~/.octop`. Pin 
 
 Frontend talks to Octop **only** via `/api` HTTP — never import or assume Python module layout.
 
+### Dashboard catalog cards (`OctopCard`)
+
+Resource / catalog cards (Experts, Skills, Channels, ACP, Plugins, Storage, Users/Roles, Skill Packages, Subagents, …) follow the Experts `agentCard2` language via `dashboard/src/components/OctopCard/`:
+
+1. **Header** — 44×44 icon on the left; title (+ optional status pill) and copyable ID on the right, two rows. If there is no ID, keep a single title row and vertically center it with the icon (`OctopCardHeader centered`).
+2. **Status** — runtime / enabled / installed / configured pills sit **beside the name** (same footprint as Experts「运行中」), not in a separate meta chip row under the title.
+3. **Enable switch** — when a card has an on/off switch, put it in **`OctopCardHeaderActions`** (header top-right), same as Experts / Channels / ACP — not in the footer.
+4. **Footer actions** — left side is for secondary chips / hints; **destructive or multi-action controls** (delete, uninstall, start chat, install/update, …) go in **`OctopCardFooterRight`** and must stay right-aligned (`margin-left: auto` on the primitive). Do not leave edit/delete only in `OctopCardFooterStart`, and do not rely on `justify-content: space-between` alone when the left slot is empty.
+5. **Single soft CTA** — when the footer’s only call-to-action is a soft prompt like「点击配置 / 点击连接 / 点击编辑」(card itself is clickable), render **`OctopCardHint`** on the left — same style as Admin Storage「点击配置此后端」. Do **not** use `OctopCardOutlineBtn` / chip / bordered button for that solitary prompt; prefer a slightly longer phrase so the footer does not look empty.
+6. **Dense body** — cards with extra mid-body rows (Users / Bridge / Groups) should use **`OctopCardDesc compact`** (no reserved 44px blank line) and keep body section gaps tight (`~4–6px`, margins `8px 20px 12px`). Do not leave a full two-line desc spacer above a one-line facts/meta block.
+7. **Width / grid** — `minmax(320px, 1fr)` grids, card `min-width: 320px` (collapse on mobile), header padding `19px 20px 0`, desc `16px 20px 0` with 2-line clamp, footer height `48px` with secondary background + top border.
+8. **Icons** — container 44px / portrait 42px / glyph 22px.
+9. **Reuse** — prefer `OctopCard*` primitives (including `OctopCardId`, `OctopCardState`, `OctopCardGrid`) over one-off card LESS; page-local styles may mirror the same tokens when a full migration is not practical.
+
+### Dashboard page tabs
+
+Page-level tabs (Experts「我的专家 / 我的团队 / 发现专家」, Connectors, Tools, Memory, Admin Users, Settings, Skill Packages, …) are **text-only** — do not put Lucide / brand icons in `TabLabel` / `TabBar` items. `TabBar` must not add a second bottom border on top of Ant Design Tabs’ nav line (that double line is a bug). Panel headers / empty-state CTAs may still use icons.
+
 ## 6. Run commands
 
 ```bash
@@ -241,7 +259,7 @@ New agents additionally keep system-scoped files under `{workspace}/.octop/` (e.
 
 **Database:** SQLite and PostgreSQL share one schema. Add or change tables via a numbered pair
 `infra/db/migrations/00N_description.sql` **and** `00N_description.pg.sql`, then bump the
-version assertion in `tests/unit/db/test_db_pool.py` (currently `v == 22`). Rebuilds that SQLite
+version assertion in `tests/unit/db/test_db_pool.py` (currently `v == 28`). Rebuilds that SQLite
 cannot express as `ALTER` live in `infra/db/migrate.py` helpers and must stay idempotent.
 
 Unreleased schema work on `develop` **folds into the current unreleased `00N`**, not a new
@@ -329,7 +347,9 @@ User-facing datetime display and cron/scheduling defaults MUST use the server ti
 
 **Workspace storage:** `infra/backend/resolver.py` resolves harness `BackendProtocol` from agent config; remote backends use `probe.py` for fast tree listing. Docker sandbox (`type: "docker"` / storage `kind=docker`) uses `sandbox_scope` + `sandbox_prefix` (Octop default `octop_sandbox`) — see `docs/agent-backend-file-io.md` §13.
 
-**Connectors:** `infra/connectors/` — catalog, OAuth registry, MCP gateway; HTTP surface in `api/routers/connectors.py`.
+**Connectors:** `infra/connectors/catalog.json` is the only catalog source; `docs/connectors.md` must match it. Credentials are Fernet-encrypted with `secrets.connector_fernet` into `credential_blob`. Remote connectors and blob-only gateway connectors do not touch local files. CLI kinds (`feishu-cli`, `wecom-cli`, `dingtalk-cli`, `agently-cli`) keep login state under `OCTOP_HOME/connector-cli/<kind>/<cli_config_key|instance_id>/`. That directory is node-local: do not NFS-share `OCTOP_HOME` across writers. Feishu user-device tokens and Agently login sessions stay on the node that logged in until they are copied into `credential_blob`. WeCom can rebuild `bot.enc` from the bot id and secret already stored in the blob. In-process asyncio locks and login sessions are not cluster locks. OAuth `state` rows live in `connector_oauth_states`. An internal MCP URL is loopback on the process running the turn, which matches cookie affinity.
+
+**Single-owner leases:** Channel runtime, cron runs, and connector credential rotation share `infra/db/lease.py` (`claim_lease_sql`, `renew_lease_sql`, `release_lease_sql`). One row, the database clock, a token fence, and a 90-second crash timeout (`LEASE_SECONDS`). Release when the work finishes. Renew every 30 seconds only for a long owner (an open channel connection or a cron run). Credential refresh claims, performs the provider call outside the transaction, writes the blob, then releases. A lost claim re-reads the stored credentials and does not call the provider. Do not add a second lock scheme for these rows.
 
 **Metrics:** `from octop.infra.metrics import METRICS` — lazy-import inside functions to avoid circular imports.
 

@@ -10,7 +10,7 @@ import {
 } from "../utils/desktopChrome";
 import styles from "./PageShell.module.less";
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 /** One option for URL-synced path tabs (Workbench / Personalization). */
 export interface PathTabOption {
@@ -43,6 +43,18 @@ interface PageShellProps {
   hideManaged?: boolean;
   /** When true, the content area does not scroll; children fill remaining height. */
   fill?: boolean;
+  /**
+   * Override the visual gap between the title row and the content below it
+   * (default 24px; 12px when agentScoped). Tab shells default this to 8px.
+   */
+  titleGap?: number;
+  /**
+   * Override total bottom breathing room. When set, the outer shell removes
+   * its bottom padding and applies this value at the end of the content area
+   * (plus the safe-area inset on scrolling pages), avoiding double bottom
+   * padding or allowing fill layouts to manage their own pinned footer inset.
+   */
+  bottomGap?: number;
   children: React.ReactNode;
 }
 
@@ -83,7 +95,7 @@ function PathTabsSegmented({
  *  - Subtitle: 13px / secondary colour, 4px below title
  *  - Optional agent bar (`agentScoped`): below title, outside content card
  *  - Gap between title row and content: 24px (12px + agent bar when scoped)
- *  - Content: colorBgContainer background, 24px padding, 8px radius
+ *  - Content bottom inset: 12px. Shell bottom inset: 16px desktop, 12px mobile.
  *  - Only the content area scrolls internally
  *  - `actions` slot: right-aligned in the title row
  *  - `pathTabs`: desktop in title row; mobile full-width bar in content
@@ -100,15 +112,20 @@ function PageShell({
   showTeams,
   hideManaged,
   fill,
+  titleGap,
+  bottomGap,
   children,
 }: PageShellProps) {
   const isMobile = useIsMobile();
   const { activeAgent } = useAgent();
   const outerPad = isMobile ? 12 : 32;
   const outerPadTop = isMobile ? 12 : 24;
-  const contentPad = isMobile ? 12 : 24;
+  // Bottom is tighter than the sides. Desktop was 32 + 24; keep about half.
+  const outerPadBottomPx = isMobile ? outerPad : 16;
+  const contentPadBottomPx = 12;
   /** Fill layout, or mobile path-tabs that must stay pinned above the body. */
   const pinBody = Boolean(fill || (isMobile && pathTabs));
+  const hasBottomGap = bottomGap !== undefined;
   /**
    * iOS PWA home-indicator band. When the content area scrolls, the inset
    * belongs at the end of the scrollport so it is only spent once the user
@@ -117,9 +134,11 @@ function PageShell({
    * outside the card.
    */
   const safeBottom = "env(safe-area-inset-bottom, 0px)";
-  const outerPadBottom = pinBody
-    ? `calc(${outerPad}px + ${safeBottom})`
-    : `${outerPad}px`;
+  const outerPadBottom = hasBottomGap
+    ? "0px"
+    : pinBody
+    ? `calc(${outerPadBottomPx}px + ${safeBottom})`
+    : `${outerPadBottomPx}px`;
 
   const titleActions =
     !isMobile && pathTabs ? (
@@ -150,7 +169,7 @@ function PageShell({
           justifyContent: "space-between",
           gap: 12,
           flexShrink: 0,
-          marginBottom: agentScoped ? 12 : 24,
+          marginBottom: agentScoped ? 12 : titleGap ?? 24,
           paddingRight: titleRowEndPadding(outerPad),
         }}
       >
@@ -166,14 +185,7 @@ function PageShell({
           >
             {title}
           </Title>
-          {subtitle && (
-            <Text
-              type="secondary"
-              style={{ fontSize: 13, marginTop: 4, display: "block" }}
-            >
-              {subtitle}
-            </Text>
-          )}
+          {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         {titleActions && (
           <div style={{ flexShrink: 0, paddingTop: 2 }}>{titleActions}</div>
@@ -193,12 +205,16 @@ function PageShell({
         className={DESKTOP_NO_DRAG_CLASS}
         style={{
           flex: 1,
-          background: "var(--fn-bg-container, var(--fn-bg-elevated))",
+          background: "transparent",
           borderRadius: 8,
-          padding: contentPad,
-          paddingBottom: pinBody
-            ? contentPad
-            : `calc(${contentPad}px + ${safeBottom})`,
+          padding: 0,
+          paddingBottom: hasBottomGap
+            ? pinBody
+              ? `${bottomGap}px`
+              : `calc(${bottomGap}px + ${safeBottom})`
+            : pinBody
+            ? contentPadBottomPx
+            : `calc(${contentPadBottomPx}px + ${safeBottom})`,
           // Mobile: never create a page-level horizontal scrollbar; wide
           // tables scroll via antd scroll.x inside their own wrapper.
           overflowX: pinBody || isMobile ? "hidden" : "auto",
@@ -231,10 +247,10 @@ type TabbedShellProps = Omit<PageShellProps, "fill" | "children"> & {
 };
 
 /** Ant Design Tabs: pin nav, scroll only the active pane (desktop). */
-function PageShellFillTabs({ children, ...shell }: TabbedShellProps) {
+function PageShellFillTabs({ children, titleGap, ...shell }: TabbedShellProps) {
   const isMobile = useIsMobile();
   return (
-    <PageShell {...shell} fill={!isMobile}>
+    <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className={styles.fillTabs}>{children}</div>
     </PageShell>
   );
@@ -246,10 +262,15 @@ type PageShellTabbedProps = TabbedShellProps & {
 };
 
 /** Custom tab bar + scrollable body (desktop pins the bar). */
-function PageShellTabbed({ tabBar, children, ...shell }: PageShellTabbedProps) {
+function PageShellTabbed({
+  tabBar,
+  children,
+  titleGap,
+  ...shell
+}: PageShellTabbedProps) {
   const isMobile = useIsMobile();
   return (
-    <PageShell {...shell} fill={!isMobile}>
+    <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className={styles.tabbed}>
         {tabBar}
         <div className={styles.tabbedBody}>{children}</div>

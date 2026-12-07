@@ -1,22 +1,22 @@
 """tests/integration/test_file_checkpoints_api.py — per-turn checkpoint endpoints.
 
-Seeds checkpoint files under OCTOP_HOME and workspace files on disk, then
-exercises summary / diff / rewind preview + apply over HTTP, including the
-all-or-nothing rewind gate.
+Seeds checkpoint files under the agent workspace ``.octop`` directory and
+workspace files on disk, then exercises summary / diff / rewind preview +
+apply over HTTP, including the all-or-nothing rewind gate.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from octop.infra.agents.file_checkpoints import save_checkpoints
-from octop.infra.utils.paths import PathLayout
 
 MSG_ID = "01JTESTMSG0000000000000000"
 
 
-def _seed_turn(agent_id: str, thread_id: str, changes: list[dict[str, Any]]) -> None:
-    save_checkpoints(PathLayout.from_env().root, agent_id, thread_id, MSG_ID, changes)
+def _seed_turn(workspace: Path, thread_id: str, changes: list[dict[str, Any]]) -> None:
+    save_checkpoints(workspace, thread_id, MSG_ID, changes)
 
 
 async def test_summary_diff_and_rewind_roundtrip(env_with_agent) -> None:
@@ -26,7 +26,7 @@ async def test_summary_diff_and_rewind_roundtrip(env_with_agent) -> None:
     (ws_dir / "story.md").write_text("v2\n")
     (ws_dir / "created.md").write_text("fresh\n")
     _seed_turn(
-        agent_id,
+        ws_dir,
         thread_id,
         [
             {"path": "story.md", "before": "v1\n", "after": "v2\n"},
@@ -71,7 +71,7 @@ async def test_rewind_apply_blocked_when_any_file_unsafe(env_with_agent) -> None
     (ws_dir / "story.md").write_text("v2\n")
     (ws_dir / "touched.md").write_text("after\n")
     _seed_turn(
-        agent_id,
+        ws_dir,
         thread_id,
         [
             {"path": "story.md", "before": "v1\n", "after": "v2\n"},

@@ -1,12 +1,16 @@
 import {
+  cloneElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent,
+  type ReactElement,
   type WheelEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   Alert,
   App,
@@ -28,7 +32,6 @@ import {
   type KnowledgeGraph,
   type KnowledgeGraphEntityDetail,
 } from "../../api/modules/knowledgeBases";
-import BetaBadge from "../../components/BetaBadge";
 import { apiErrorMessage } from "../../utils/apiError";
 import { layoutGraph, neighborIds } from "./knowledgeGraphLayout";
 import styles from "./KnowledgeGraphModal.module.less";
@@ -69,6 +72,10 @@ interface Props {
   /** An extraction model is configured, so a build can start. */
   canBuild: boolean;
   onClose: () => void;
+  /** Fill the knowledge-base page instead of opening a dialog. */
+  embedded?: boolean;
+  /** When embedded, search / rebuild / delete render into this page toolbar slot. */
+  actionsHost?: HTMLElement | null;
 }
 
 export default function KnowledgeGraphModal({
@@ -78,6 +85,8 @@ export default function KnowledgeGraphModal({
   canWrite,
   canBuild,
   onClose,
+  embedded = false,
+  actionsHost = null,
 }: Props) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -178,15 +187,85 @@ export default function KnowledgeGraphModal({
         .join("|")}`,
     [nodes, edges],
   );
+  const frameRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!embedded) return;
+    const row = bodyRef.current;
+    if (!row) return;
+    const measure = () => {
+      const top = row.getBoundingClientRect().top;
+      if (top < 48) return;
+      // Stop at the page area that actually clips, so the relation box keeps
+      // its bottom border on screen instead of running past the window.
+      let limit = window.innerHeight - 12;
+      let node = row.parentElement;
+      while (node && node !== document.body) {
+        const style = getComputedStyle(node);
+        const overflowY = style.overflowY;
+        const clips =
+          overflowY === "hidden" ||
+          overflowY === "auto" ||
+          overflowY === "scroll";
+        if (clips) {
+          const rect = node.getBoundingClientRect();
+          if (rect.height > 180 && rect.bottom > top + 80) {
+            const pad = Number.parseFloat(style.paddingBottom) || 0;
+            limit = Math.min(limit, rect.bottom - pad);
+          }
+        }
+        node = node.parentElement;
+      }
+      const height = Math.max(320, Math.floor(limit - top - 8));
+      row.style.height = `${height}px`;
+      row.style.maxHeight = `${height}px`;
+      row.style.flex = "none";
+    };
+    measure();
+    const frame = window.requestAnimationFrame(measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+    };
+  }, [embedded, open, loading, pending]);
+  const [frameSize, setFrameSize] = useState({
+    width: CANVAS_WIDTH,
+    height: CANVAS_HEIGHT,
+  });
+  useEffect(() => {
+    if (!embedded) return;
+    const node = frameRef.current;
+    if (!node) return;
+    const measure = () => {
+      const box = node.getBoundingClientRect();
+      if (box.width < 40 || box.height < 40) return;
+      const width = Math.max(320, Math.round(box.width));
+      const height = Math.max(280, Math.round(box.height));
+      setFrameSize((current) =>
+        current.width === width && current.height === height
+          ? current
+          : { width, height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [embedded, open, loading]);
+  const canvasWidth = embedded ? frameSize.width : CANVAS_WIDTH;
+  const canvasHeight = embedded ? frameSize.height : CANVAS_HEIGHT;
   const positions = useMemo(
     () =>
       layoutGraph(nodes, edges, {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
+        width: canvasWidth,
+        height: canvasHeight,
         margin: 56,
+        maxStretch: embedded ? 6 : undefined,
       }),
+    // layoutKey already captures the node and edge identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [layoutKey],
+    [layoutKey, canvasWidth, canvasHeight],
   );
   const maxMentions = useMemo(
     () => Math.max(1, ...nodes.map((node) => node.mentions)),
@@ -217,9 +296,13 @@ export default function KnowledgeGraphModal({
     setBuilding(true);
     try {
       const result = await knowledgeBasesApi.buildGraph(kbId);
-      message.success(
-        t("knowledgeBases.graphBuildQueued", { count: result.enqueued }),
-      );
+      if (result.enqueued > 0) {
+        message.success(
+          t("knowledgeBases.graphBuildQueued", { count: result.enqueued }),
+        );
+      } else {
+        message.info(t("knowledgeBases.graphUpToDate"));
+      }
       await load(true);
     } catch (error) {
       message.error(
@@ -246,8 +329,8 @@ export default function KnowledgeGraphModal({
 
   const onWheel = (event: WheelEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    const pointX = ((event.clientX - box.left) / box.width) * CANVAS_WIDTH;
-    const pointY = ((event.clientY - box.top) / box.height) * CANVAS_HEIGHT;
+    const pointX = ((event.clientX - box.left) / box.width) * canvasWidth;
+    const pointY = ((event.clientY - box.top) / box.height) * canvasHeight;
     setView((current) => {
       const scale = Math.min(
         Math.max(current.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15), 0.5),
@@ -273,8 +356,8 @@ export default function KnowledgeGraphModal({
     const start = drag.current;
     if (!start) return;
     const box = event.currentTarget.getBoundingClientRect();
-    const moveX = ((event.clientX - start.x) / box.width) * CANVAS_WIDTH;
-    const moveY = ((event.clientY - start.y) / box.height) * CANVAS_HEIGHT;
+    const moveX = ((event.clientX - start.x) / box.width) * canvasWidth;
+    const moveY = ((event.clientY - start.y) / box.height) * canvasHeight;
     drag.current = { x: event.clientX, y: event.clientY };
     setView((current) => ({
       ...current,
@@ -289,6 +372,31 @@ export default function KnowledgeGraphModal({
 
   const stats = graph?.stats;
   const built = Boolean(stats?.built);
+  const passagesTotal = stats?.passages_total ?? 0;
+  // Passages a build would still send to the model, one paid call each.
+  const passagesLeft = Math.max(
+    passagesTotal - (stats?.passages_extracted ?? 0),
+    0,
+  );
+  const confirmBuild = (button: ReactElement<{ onClick?: () => void }>) =>
+    passagesLeft > 0 ? (
+      <Popconfirm
+        title={t("knowledgeBases.graphBuildConfirm", { count: passagesLeft })}
+        okText={t("common.confirm")}
+        cancelText={t("common.cancel")}
+        disabled={!canBuild || building}
+        onConfirm={() => void build()}
+      >
+        {button}
+      </Popconfirm>
+    ) : (
+      cloneElement(button, { onClick: () => void build() })
+    );
+  const showBuildingNotice =
+    built &&
+    pending > 0 &&
+    (stats?.entities ?? 0) === 0 &&
+    (stats?.relations ?? 0) === 0;
 
   const renderCanvas = () => {
     if (!graph || !stats) return null;
@@ -314,16 +422,17 @@ export default function KnowledgeGraphModal({
               </>
             }
           >
-            {canWrite && canBuild ? (
-              <Button
-                type="primary"
-                loading={building}
-                disabled={stats.documents_total === 0}
-                onClick={() => void build()}
-              >
-                {t("knowledgeBases.graphBuild")}
-              </Button>
-            ) : null}
+            {canWrite && canBuild
+              ? confirmBuild(
+                  <Button
+                    type="primary"
+                    loading={building}
+                    disabled={stats.documents_total === 0}
+                  >
+                    {t("knowledgeBases.graphBuild")}
+                  </Button>,
+                )
+              : null}
           </Empty>
         </div>
       );
@@ -346,7 +455,7 @@ export default function KnowledgeGraphModal({
     return (
       <svg
         className={styles.canvas}
-        viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
+        viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
         role="img"
         aria-label={t("knowledgeBases.graphTitle", { name: kbName })}
         onWheel={onWheel}
@@ -567,20 +676,56 @@ export default function KnowledgeGraphModal({
     );
   };
 
-  return (
-    <Modal
-      open={open}
-      onCancel={onClose}
-      footer={null}
-      width={1160}
-      destroyOnHidden
-      title={
-        <span className={styles.modalTitle}>
-          {t("knowledgeBases.graphTitle", { name: kbName })}
-          <BetaBadge tooltip={t("knowledgeBases.graphBetaTooltip")} />
-        </span>
-      }
-    >
+  const graphActions = built ? (
+    <div className={styles.actions}>
+      <Input
+        className={styles.search}
+        allowClear
+        prefix={<Search size={14} />}
+        placeholder={t("knowledgeBases.graphSearch")}
+        value={searchDraft}
+        onChange={(event) => {
+          setSearchDraft(event.target.value);
+          if (!event.target.value) setSearch("");
+        }}
+        onPressEnter={() => setSearch(searchDraft.trim())}
+      />
+      {canWrite
+        ? confirmBuild(
+            <Button
+              icon={<RefreshCw size={14} />}
+              loading={building}
+              disabled={!canBuild}
+              title={t(
+                canBuild
+                  ? "knowledgeBases.graphRebuildHint"
+                  : "knowledgeBases.graphNeedsModel",
+              )}
+            >
+              {t("knowledgeBases.graphRebuild")}
+            </Button>,
+          )
+        : null}
+      {canWrite ? (
+        <Popconfirm
+          title={t("knowledgeBases.graphDeleteConfirm")}
+          okText={t("common.confirm")}
+          cancelText={t("common.cancel")}
+          onConfirm={() => void remove()}
+        >
+          <Button
+            danger
+            icon={<Trash2 size={14} />}
+            aria-label={t("knowledgeBases.graphDelete")}
+            title={t("knowledgeBases.graphDelete")}
+          />
+        </Popconfirm>
+      ) : null}
+    </div>
+  ) : null;
+
+  const panel = (
+    <>
       <div className={styles.toolbar}>
         <div className={styles.stats}>
           {stats && built ? (
@@ -599,6 +744,14 @@ export default function KnowledgeGraphModal({
                   total: stats.documents_total,
                 })}
               </Tag>
+              {passagesTotal > 0 ? (
+                <Tag color={pending > 0 ? "processing" : undefined}>
+                  {t("knowledgeBases.graphPassagesExtracted", {
+                    done: passagesTotal - passagesLeft,
+                    total: passagesTotal,
+                  })}
+                </Tag>
+              ) : null}
               {stats.documents_failed > 0 ? (
                 <Tag color="error">
                   {t("knowledgeBases.graphDocumentsFailed", {
@@ -609,52 +762,11 @@ export default function KnowledgeGraphModal({
             </>
           ) : null}
         </div>
-        {built ? (
-          <div className={styles.actions}>
-            <Input
-              className={styles.search}
-              allowClear
-              prefix={<Search size={14} />}
-              placeholder={t("knowledgeBases.graphSearch")}
-              value={searchDraft}
-              onChange={(event) => {
-                setSearchDraft(event.target.value);
-                if (!event.target.value) setSearch("");
-              }}
-              onPressEnter={() => setSearch(searchDraft.trim())}
-            />
-            {canWrite ? (
-              <Button
-                icon={<RefreshCw size={14} />}
-                loading={building}
-                disabled={!canBuild}
-                title={
-                  canBuild ? undefined : t("knowledgeBases.graphNeedsModel")
-                }
-                onClick={() => void build()}
-              >
-                {t("knowledgeBases.graphRebuild")}
-              </Button>
-            ) : null}
-            {canWrite ? (
-              <Popconfirm
-                title={t("knowledgeBases.graphDeleteConfirm")}
-                okText={t("common.confirm")}
-                cancelText={t("common.cancel")}
-                onConfirm={() => void remove()}
-              >
-                <Button
-                  danger
-                  icon={<Trash2 size={14} />}
-                  aria-label={t("knowledgeBases.graphDelete")}
-                  title={t("knowledgeBases.graphDelete")}
-                />
-              </Popconfirm>
-            ) : null}
-          </div>
-        ) : null}
+        {embedded && actionsHost
+          ? createPortal(graphActions, actionsHost)
+          : graphActions}
       </div>
-      {stats && built && pending > 0 ? (
+      {stats && showBuildingNotice ? (
         <Alert
           className={styles.notice}
           type={canBuild ? "info" : "warning"}
@@ -678,9 +790,20 @@ export default function KnowledgeGraphModal({
         />
       ) : null}
       <Spin spinning={loading}>
-        <div className={styles.body}>
-          <div className={styles.canvasPane}>
-            {renderCanvas()}
+        <div
+          ref={bodyRef}
+          className={cx(styles.body, embedded && styles.bodyFill)}
+        >
+          <div
+            className={cx(styles.canvasPane, embedded && styles.canvasPaneFill)}
+          >
+            {embedded ? (
+              <div ref={frameRef} className={styles.canvasFrame}>
+                {renderCanvas()}
+              </div>
+            ) : (
+              renderCanvas()
+            )}
             {built && nodes.length > 0 ? (
               <div className={styles.legend}>
                 {typesPresent.map((type) => (
@@ -701,10 +824,36 @@ export default function KnowledgeGraphModal({
             ) : null}
           </div>
           {built ? (
-            <aside className={styles.detailPane}>{renderDetail()}</aside>
+            <aside
+              className={cx(
+                styles.detailPane,
+                embedded && styles.detailPaneFill,
+              )}
+            >
+              {renderDetail()}
+            </aside>
           ) : null}
         </div>
       </Spin>
+    </>
+  );
+
+  if (embedded) {
+    if (!open) return null;
+    return <div className={styles.embedded}>{panel}</div>;
+  }
+
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      width={1160}
+      style={{ maxWidth: "calc(100vw - 24px)" }}
+      destroyOnHidden
+      title={t("knowledgeBases.graphTitle", { name: kbName })}
+    >
+      {panel}
     </Modal>
   );
 }

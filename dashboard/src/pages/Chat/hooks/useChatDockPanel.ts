@@ -25,6 +25,7 @@ export type DockTab =
   | { id: "workspace"; kind: "workspace" }
   | { id: "browser"; kind: "browser" }
   | { id: "terminal"; kind: "terminal" }
+  | { id: "trajectory"; kind: "trajectory" }
   | { id: string; kind: "file"; path: string; agentId?: string }
   | { id: "git"; kind: "git"; focusPath?: string; focusSeq?: number }
   | { id: "gitHistory"; kind: "gitHistory" }
@@ -51,13 +52,6 @@ export type DockTab =
     };
 
 export type DockTabId = DockTab["id"];
-
-/** Drop retired dock tabs (pre-drawer trajectory) if they appear in stored lists. */
-export function ensureNoTrajectoryTab<T extends { kind: string }>(
-  tabs: readonly T[],
-): T[] {
-  return tabs.filter((t) => t.kind !== "trajectory");
-}
 
 function loadPanelMode(): PanelMode {
   try {
@@ -242,6 +236,15 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     openDock();
   }, [openDock]);
 
+  const openTrajectoryTab = useCallback(() => {
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.id === "trajectory")) return prev;
+      return [...prev, { id: "trajectory", kind: "trajectory" }];
+    });
+    setActiveTabId("trajectory");
+    openDock();
+  }, [openDock]);
+
   const openGitTab = useCallback(
     (focusPath?: string) => {
       const focus = focusPath?.trim() || undefined;
@@ -370,7 +373,12 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
 
   /** Toggle dock open/closed around a dedicated tab. */
   const toggleDockTab = useCallback(
-    (tab: Extract<DockTab, { kind: "browser" | "terminal" | "workspace" }>) => {
+    (
+      tab: Extract<
+        DockTab,
+        { kind: "browser" | "terminal" | "workspace" | "trajectory" }
+      >,
+    ) => {
       setDockOpen((prevOpen) => {
         if (prevOpen && activeTabId === tab.id) {
           return false;
@@ -408,6 +416,10 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
 
   const toggleTerminalPanel = useCallback(() => {
     toggleDockTab({ id: "terminal", kind: "terminal" });
+  }, [toggleDockTab]);
+
+  const toggleTrajectoryPanel = useCallback(() => {
+    toggleDockTab({ id: "trajectory", kind: "trajectory" });
   }, [toggleDockTab]);
 
   const closeTab = useCallback((id: DockTabId) => {
@@ -474,6 +486,8 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     toggleBrowserPanel,
     openTerminalTab,
     toggleTerminalPanel,
+    openTrajectoryTab,
+    toggleTrajectoryPanel,
     openGitTab,
     openGitHistoryTab,
     openTurnDiffTab,

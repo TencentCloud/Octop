@@ -22,13 +22,38 @@
 
   .sidebar {
     height: 100%;
-    /* Vertical line drawn by RailEdgeControl */
-    border-right: none;
+    /* Figma: 1px right stroke #000 8% (RailEdgeControl only draws on hover). */
+    border-right: 1px solid
+      color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+    transition: border-right-color 0.15s ease;
+
+    &:hover {
+      border-right-color: color-mix(
+        in srgb,
+        var(--fn-text-primary) 12%,
+        transparent
+      );
+    }
+  }
+
+  /* Edge control is a sibling of .sidebar — keep the stroke in sync on hover. */
+  &:has(.chatRailEdgeOpen:hover) .sidebar {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
   }
 }
 
 .chatRailEdgeOpen {
   right: -8px;
+  --rail-edge-line-hover: color-mix(
+    in srgb,
+    var(--fn-text-primary) 12%,
+    transparent
+  );
+  --rail-edge-line-hover-opacity: 1;
 }
 
 .chatRailEdgeClosed {
@@ -65,7 +90,17 @@
   background: var(--fn-bg-elevated, #fff);
   box-shadow: none;
   border: none;
-  border-right: none;
+  border-right: 1px solid
+    color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  transition: border-right-color 0.15s ease;
+
+  &:hover {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
+  }
 
   @media (max-width: 767px) {
     left: 16px;
@@ -255,7 +290,8 @@
 
   &:hover {
     color: var(--fn-text-secondary);
-    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.06));
+    /* Neutral gray hover: #000 8% (same as default agent action buttons). */
+    background: color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
   }
 }
 
@@ -836,8 +872,9 @@
   @media (max-width: 767px) {
     padding-top: 6px;
     padding-inline: 12px;
-    padding-bottom: calc(
-      6px + max(env(safe-area-inset-bottom, 0px), var(--keyboard-offset, 0px))
+    padding-bottom: max(
+      env(safe-area-inset-bottom, 0px),
+      var(--keyboard-offset, 0px)
     );
   }
 }
@@ -853,28 +890,31 @@
 }
 
 .inputWrapper {
-  max-width: 960px;
+  max-width: 1000px;
   min-width: 280px;
+  min-height: 140px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
-  border-radius: 24px;
-  padding: 10px 12px 10px 16px;
-  background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-assistant-bubble-border);
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+  border-radius: 16px;
+  padding: 16px 20px;
+  background: var(--fn-bg-elevated);
+  border: 0.5px solid var(--fn-card-border-subtle);
+  box-shadow: var(--fn-shadow-sm);
 
   @media (max-width: 767px) {
-    padding: 6px 10px 6px 14px;
-    border-radius: 20px;
+    min-height: 0;
+    padding: 10px 12px;
   }
 }
 
+.inputWrapper:hover,
 .inputWrapper:focus-within {
-  border-color: color-mix(in srgb, var(--fn-color-brand) 30%, transparent);
-  box-shadow:
-    0 0 0 4px var(--fn-color-brand-glow),
-    0 22px 46px var(--fn-color-brand-shadow);
+  /* Keep the idle shadow — bumping to md reads as a thick black rim in dark mode. */
+  border-color: var(--fn-border-input);
+  border-radius: 16px;
+  background: var(--fn-bg-elevated);
+  box-shadow: var(--fn-shadow-sm);
 }
 
 .textarea {
@@ -890,7 +930,8 @@
 .actionsRow {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--fn-color-brand-glow);
+  /* Figma: no divider line above the action bar. */
+  border-top: none;
 
   @media (max-width: 767px) {
     margin-top: 4px;
@@ -900,22 +941,23 @@
 
 .secondaryBtn,
 .newChatBtn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--fn-color-brand-glow);
-  background: var(--fn-bg-secondary);
+  width: 28px;
+  height: 28px;
+  /* Figma: 1px #000 8% stroke, transparent fill. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  background: transparent;
 }
 
 .secondaryBtn:hover,
 .newChatBtn:hover {
-  background: var(--fn-color-brand-bg);
+  background: var(--fn-bg-hover);
 }
 
 .sendBtn {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  box-shadow: var(--fn-shadow-brand);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--fn-radius-full);
+  box-shadow: none;
 }
 
 .shortcutPopover {

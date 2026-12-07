@@ -1,3 +1,4 @@
+import ui from "./LibraryPage.module.less";
 /**
  * AtomsList.tsx — paginated list of memories with a detail drawer.
  *
@@ -33,6 +34,7 @@ import {
   type Importance,
   type ListAtomsBody,
 } from "../../../api/modules/memoryDashboard";
+import KindBreakdown from "./KindBreakdown";
 import MemoryLayerView from "./shared/MemoryLayerView";
 import LineageStrip from "./shared/LineageStrip";
 import MemoryPipelineEmpty from "./shared/MemoryPipelineEmpty";
@@ -67,13 +69,13 @@ interface Props {
 export default function AtomsList({ agentId }: Props) {
   const { t } = useTranslation();
   const [items, setItems] = useState<AtomItem[]>([]);
+  const [revision, setRevision] = useState(0);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [kind, setKind] = useState<AtomKind | "">("");
   const [importance, setImportance] = useState<Importance | "">("");
   const [selected, setSelected] = useState<AtomItem | null>(null);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [entities, setEntities] = useState<EntityItem[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const listGate = useMemoryRequestGate(
@@ -88,7 +90,6 @@ export default function AtomsList({ agentId }: Props) {
     setPage(1);
     setLoading(Boolean(agentId));
     setSelected(null);
-    setHoveredId(null);
     setEntities([]);
     setCreateOpen(false);
     return () => {
@@ -155,6 +156,7 @@ export default function AtomsList({ agentId }: Props) {
       onSuccess: () => {
         if (!entityGate.isActive()) return;
         setSelected(null);
+        setRevision((n) => n + 1);
         void reload.current();
       },
     });
@@ -168,6 +170,7 @@ export default function AtomsList({ agentId }: Props) {
       onSuccess: (next) => {
         if (!entityGate.isActive()) return;
         setSelected(next);
+        setRevision((n) => n + 1);
         void reload.current();
       },
     });
@@ -175,28 +178,30 @@ export default function AtomsList({ agentId }: Props) {
 
   const toolbar = (
     <>
-      <span style={{ color: "#595959" }}>{t("memory.list.kind", "类型")}:</span>
-      <Select
-        style={{ width: 160 }}
-        value={kind}
-        onChange={(v) => {
-          setKind(v);
-          setPage(1);
-        }}
-        options={KIND_OPTIONS}
-      />
-      <span style={{ color: "#595959" }}>
-        {t("memory.list.importanceMin", "重要程度不低于")}:
-      </span>
-      <Select
-        style={{ width: 140 }}
-        value={importance}
-        onChange={(v) => {
-          setImportance(v);
-          setPage(1);
-        }}
-        options={IMPORTANCE_OPTIONS}
-      />
+      <label>
+        <span>{t("memory.list.kind", "类型")}</span>
+        <Select
+          aria-label={t("memory.list.kind", "类型")}
+          value={kind}
+          onChange={(v) => {
+            setKind(v);
+            setPage(1);
+          }}
+          options={KIND_OPTIONS}
+        />
+      </label>
+      <label>
+        <span>{t("memory.list.importanceMin", "重要程度不低于")}</span>
+        <Select
+          aria-label={t("memory.list.importanceMin", "重要程度不低于")}
+          value={importance}
+          onChange={(v) => {
+            setImportance(v);
+            setPage(1);
+          }}
+          options={IMPORTANCE_OPTIONS}
+        />
+      </label>
       <Button
         size="small"
         icon={<Plus size={14} />}
@@ -214,6 +219,15 @@ export default function AtomsList({ agentId }: Props) {
   return (
     <>
       <MemoryLayerView<AtomItem>
+        title={t("memory.workspace.all", "全部记忆")}
+        belowToolbar={
+          <KindBreakdown
+            key={agentId}
+            agentId={agentId}
+            revision={revision}
+            label={kindLabel}
+          />
+        }
         toolbar={toolbar}
         items={items}
         total={total}
@@ -231,80 +245,61 @@ export default function AtomsList({ agentId }: Props) {
         drawerTitle={t("memory.atomDetail", "记忆详情")}
         drawerWidth={560}
         renderItem={(a) => (
-          <div
-            style={{
-              position: "relative",
-              paddingRight: isAtomDeprecated(a) ? 0 : 56,
-            }}
-            onMouseEnter={() => setHoveredId(a.id)}
-            onMouseLeave={() => setHoveredId(null)}
-          >
-            <Space size={4}>
-              <ImportanceStars importance={a.importance} />
-              {isAtomDeprecated(a) ? <Tag color="red">已忘记</Tag> : null}
-            </Space>
-            <div style={{ marginTop: 4, fontSize: 13 }}>{a.assertion}</div>
-            <div style={{ marginTop: 2, fontSize: 12, color: "#8c8c8c" }}>
-              {formatRelativeTime(a.created_at)}
-              {a.kind ? ` · ${kindLabel(a.kind)}` : ""}
-            </div>
-            {!isAtomDeprecated(a) && hoveredId === a.id ? (
-              <span
-                style={{
-                  position: "absolute",
-                  right: 0,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  display: "inline-flex",
-                  gap: 4,
-                }}
-              >
-                <Tooltip title={t("memory.edit.tooltip", "编辑这条记忆")}>
-                  <span
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleEdit(a);
-                    }}
-                    style={{
-                      color: "#1677ff",
-                      cursor: "pointer",
-                      padding: "2px 4px",
-                      borderRadius: 4,
-                      lineHeight: 1,
-                    }}
-                  >
-                    <Pencil size={14} />
-                  </span>
-                </Tooltip>
-                <Tooltip
-                  title={t("memory.tree.deprecateTooltip", "弃用这条记忆")}
-                >
-                  <span
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeprecate(a);
-                    }}
-                    style={{
-                      color: "#ff4d4f",
-                      cursor: "pointer",
-                      padding: "2px 4px",
-                      borderRadius: 4,
-                      lineHeight: 1,
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </span>
-                </Tooltip>
+          <>
+            <span className={ui.statement}>{a.assertion}</span>
+            <span className={ui.metadata}>
+              {isAtomDeprecated(a) && (
+                <span>{t("memory.catalog.forgotten", "已忘记")}</span>
+              )}
+              {a.kind && <span>{kindLabel(a.kind)}</span>}
+              <span>
+                {IMPORTANCE_OPTIONS.find((item) => item.value === a.importance)
+                  ?.label ?? a.importance}
               </span>
-            ) : null}
-          </div>
+              <span>{formatRelativeTime(a.created_at)}</span>
+            </span>
+          </>
         )}
+        renderActions={(a) =>
+          !isAtomDeprecated(a) && (
+            <div className={ui.quickActions}>
+              <Tooltip title={t("memory.edit.tooltip", "编辑这条记忆")}>
+                <Button
+                  type="text"
+                  size="small"
+                  aria-label={
+                    t("memory.edit.tooltip", "编辑这条记忆") +
+                    " · " +
+                    a.assertion
+                  }
+                  icon={<Pencil size={14} />}
+                  onClick={() => handleEdit(a)}
+                />
+              </Tooltip>
+              <Tooltip
+                title={t("memory.tree.deprecateTooltip", "弃用这条记忆")}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  aria-label={
+                    t("memory.tree.deprecateTooltip", "弃用这条记忆") +
+                    " · " +
+                    a.assertion
+                  }
+                  icon={<Trash2 size={14} />}
+                  onClick={() => handleDeprecate(a)}
+                />
+              </Tooltip>
+            </div>
+          )
+        }
         renderDrawer={(atom) => (
           <div>
             <Space size={8} wrap style={{ marginBottom: 12 }}>
               {atom.kind ? <Tag>{kindLabel(atom.kind)}</Tag> : null}
               <ImportanceStars importance={atom.importance} />
-              <Tag color={isAtomDeprecated(atom) ? "red" : "green"}>
+              <Tag color={isAtomDeprecated(atom) ? "red" : "default"}>
                 {isAtomDeprecated(atom) ? "已忘记" : "在用"}
               </Tag>
             </Space>
@@ -373,6 +368,7 @@ export default function AtomsList({ agentId }: Props) {
         }}
         onSuccess={() => {
           if (!entityGate.isActive()) return;
+          setRevision((n) => n + 1);
           void reload.current();
           void loadEntities(false);
         }}
@@ -413,10 +409,16 @@ function ImportanceStars({ importance }: { importance: string }) {
           ? "重要"
           : "一般"
       }`}
-      style={{ color: "#faad14", fontSize: 13, letterSpacing: 1 }}
+      style={{
+        color: "var(--fn-color-warning)",
+        fontSize: 13,
+        letterSpacing: 1,
+      }}
     >
       {"★".repeat(n)}
-      <span style={{ color: "#d9d9d9" }}>{"★".repeat(3 - n)}</span>
+      <span style={{ color: "var(--fn-border-strong)" }}>
+        {"★".repeat(3 - n)}
+      </span>
     </span>
   );
 }
@@ -436,10 +438,10 @@ function ConfidenceBar({ confidence }: { confidence: string }) {
         size="small"
         strokeColor={
           confidence === "high"
-            ? "#52c41a"
+            ? "var(--fn-text-brand)"
             : confidence === "medium"
-            ? "#faad14"
-            : "#ff7875"
+            ? "var(--fn-color-warning)"
+            : "var(--fn-color-danger)"
         }
         format={() => label}
       />

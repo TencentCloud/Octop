@@ -1,0 +1,269 @@
+@import (reference) "./visual-review/palette.less";
+
+.panel {
+  .memory-colors();
+  box-sizing: border-box;
+  min-width: 0;
+  align-self: start;
+  width: 100%;
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid var(--mem-line);
+  border-radius: 15px;
+  background: var(--mem-sheet);
+  color: var(--mem-ink);
+  font-family:
+    Inter,
+    -apple-system,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  font-size: 14px;
+  container: topics / inline-size;
+  button {
+    font-family: inherit;
+  }
+  button:focus-visible {
+    .memory-focus();
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+.header,
+.topicRow,
+.atom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.header {
+  flex-wrap: wrap;
+  padding-bottom: 15px;
+}
+.mark,
+.topicIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--mem-wash);
+  color: var(--mem-accent);
+}
+.titleBlock {
+  min-width: 0;
+  flex: 1;
+  h3 {
+    margin: 0;
+    color: var(--mem-ink);
+    font-size: 18px;
+    line-height: 1.35;
+    letter-spacing: -0.035em;
+  }
+  p {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--mem-muted);
+    overflow-wrap: anywhere;
+  }
+}
+.headerActions,
+.actions,
+.atomActions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.actions,
+.atomActions {
+  flex-shrink: 0;
+}
+.link,
+.disclosure,
+.atomButton,
+.note button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+.link,
+.note button {
+  color: var(--mem-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+}
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.topic {
+  border-top: 1px solid var(--mem-line);
+}
+.topicRow {
+  gap: 6px;
+}
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+  padding: 10px 6px;
+  &:hover {
+    background: var(--mem-canvas);
+  }
+}
+.topicIcon {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--mem-line);
+  border-radius: 9px;
+  background: var(--mem-canvas);
+  color: var(--mem-muted);
+}
+.identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  strong {
+    color: var(--mem-ink);
+    font-weight: 600;
+    line-height: 1.4;
+    font-size: 15px;
+  }
+  small {
+    font-size: 12px;
+    color: var(--mem-muted);
+  }
+}
+.chevron {
+  margin-inline-start: auto;
+  flex: none;
+  transform: rotate(-90deg);
+  color: var(--mem-muted);
+}
+.topic[data-open="true"] {
+  .topicIcon {
+    background: var(--mem-wash);
+    border-color: var(--mem-edge);
+    color: var(--mem-accent);
+  }
+  .chevron {
+    transform: none;
+    color: var(--mem-accent);
+  }
+}
+.dirty {
+  color: var(--mem-warn);
+  font-size: 11px;
+}
+.branch {
+  margin: 0 2px 10px 21px;
+  padding: 0 0 0 17px;
+  border-inline-start: 1px solid var(--mem-edge);
+}
+.atom {
+  position: relative;
+  align-items: center;
+  gap: 5px;
+}
+.atom::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -18px;
+  top: 18px;
+  width: 12px;
+  height: 1px;
+  background: var(--mem-edge);
+}
+.atomButton {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  padding: 7px;
+  border-radius: 6px;
+  &:hover {
+    background: var(--mem-canvas);
+  }
+}
+.assertion {
+  font-size: 14px;
+  color: var(--mem-ink);
+  overflow-wrap: anywhere;
+}
+.assertion[data-deprecated="true"] {
+  text-decoration: line-through;
+  color: var(--mem-muted);
+}
+.metadata,
+.note {
+  font-size: 12px;
+  color: var(--mem-muted);
+}
+.note {
+  margin: 0;
+  padding: 8px 0;
+}
+@container topics (max-width: 410px) {
+  .topicRow {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .disclosure {
+    flex-basis: 100%;
+  }
+  .actions {
+    padding: 0 0 8px 43px;
+  }
+  .branch {
+    margin-inline-start: 16px;
+    padding-inline-start: 13px;
+  }
+  .atom::before {
+    inset-inline-start: -14px;
+    width: 9px;
+  }
+  .header {
+    gap: 7px;
+  }
+}
+@container topics (max-width: 285px) {
+  .headerActions {
+    flex-basis: 100%;
+    padding-inline-start: 42px;
+  }
+  .atom {
+    flex-wrap: wrap;
+  }
+  .atomButton {
+    flex-basis: 100%;
+  }
+}
+@media (pointer: coarse) {
+  .actions button,
+  .atomActions button,
+  .headerActions button,
+  .branch > .link {
+    min-height: 40px;
+  }
+  .atomActions button {
+    min-width: 34px;
+  }
+}

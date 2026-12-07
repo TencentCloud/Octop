@@ -2,12 +2,14 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
 import { octopCronApi } from "../../../api/modules/cronjob";
+import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { useAgent } from "../../../context/AgentContext";
 import type { CronJobSpecOutput, OctopCronRow } from "../../../api/types";
 import {
   LATEST_SESSION_TARGET,
   THREAD_TARGET_PREFIX,
   channelFromSessionKey,
+  cronDisplayChannel,
   pinnedThreadId,
 } from "./cronDisplay";
 import { presetToCron, cronToPreset } from "./components/constants";
@@ -61,9 +63,13 @@ function promptLabel(prompt: string, id: string): string {
   return text.length > 40 ? `${text.slice(0, 40)}…` : text;
 }
 
-function fromOctop(row: OctopCronRow, timezone: string): CronJob {
+function fromOctop(
+  row: OctopCronRow,
+  timezone: string,
+  threadChannels?: ReadonlyMap<string, string>,
+): CronJob {
   const cron = scheduleFieldFromTrigger(row.trigger);
-  const channel = channelFromSessionKey(row.session_key);
+  const channel = cronDisplayChannel(row.session_key, threadChannels);
 
   return {
     id: row.id,
@@ -288,6 +294,32 @@ export function useCronJobs() {
   jobsOwnerRef.current = jobsOwnerId;
   /** Per-agent list cache — instant paint when hopping back to an expert. */
   const jobsCacheRef = useRef(new Map<string, CronJob[]>());
+  const threadChannelsRef = useRef(new Map<string, string>());
+
+  const resolveThreadChannels = useCallback(
+    async (agentId: string, sessionKeys: string[]) => {
+      const missing = sessionKeys.some((key) => {
+        const threadId = pinnedThreadId(key);
+        return Boolean(threadId) && !threadChannelsRef.current.has(threadId);
+      });
+      if (!missing) return threadChannelsRef.current;
+      try {
+        const threads = await octopThreadsApi.list(agentId, 200);
+        const next = new Map(threadChannelsRef.current);
+        for (const thread of threads) {
+          const channel =
+            thread.channel_type ||
+            channelFromSessionKey(thread.session_key || "");
+          if (thread.thread_id && channel) next.set(thread.thread_id, channel);
+        }
+        threadChannelsRef.current = next;
+      } catch (error) {
+        console.error("Failed to resolve task thread channels", error);
+      }
+      return threadChannelsRef.current;
+    },
+    [],
+  );
 
   const writeJobs = useCallback((agentId: string, next: CronJob[]) => {
     jobsCacheRef.current.set(agentId, next);
@@ -395,8 +427,13 @@ export function useCronJobs() {
       try {
         const data = await octopCronApi.list(agentId);
         if (gen !== fetchGenRef.current) return;
+        const channels = await resolveThreadChannels(
+          agentId,
+          (data || []).map((row) => row.session_key),
+        );
+        if (gen !== fetchGenRef.current) return;
         const mapped = (data || []).map((row) =>
-          fromOctop(row, timezoneRef.current),
+          fromOctop(row, timezoneRef.current, channels),
         );
         writeJobs(agentId, mapped);
       } catch (error) {
@@ -415,7 +452,7 @@ export function useCronJobs() {
         }
       }
     },
-    [t, writeJobs],
+    [resolveThreadChannels, t, writeJobs],
   );
 
   // Expert switch: paint cache immediately, revalidate in background.
@@ -430,7 +467,10 @@ export function useCronJobs() {
         activeAgentId,
         toOctopCreateBody(values),
       );
-      const row = fromOctop(created, cronTimezone);
+      const channels = await resolveThreadChannels(activeAgentId, [
+        created.session_key,
+      ]);
+      const row = fromOctop(created, cronTimezone, channels);
       patchJobs(activeAgentId, (prev) => [row, ...prev]);
       if (values.enabled && !row.enabled && isOnceTrigger(row.schedule?.cron)) {
         message.warning(t("cronJobs.oneShotEnableBlocked"));
@@ -481,7 +521,10 @@ export function useCronJobs() {
 
     try {
       const updated = await octopCronApi.patch(activeAgentId, jobId, body);
-      const row = fromOctop(updated, cronTimezone);
+      const channels = await resolveThreadChannels(activeAgentId, [
+        updated.session_key,
+      ]);
+      const row = fromOctop(updated, cronTimezone, channels);
       patchJobs(activeAgentId, (prev) =>
         prev.map((j) => (j.id === jobId ? row : j)),
       );
@@ -534,7 +577,10 @@ export function useCronJobs() {
       const returned = await octopCronApi.patch(activeAgentId, job.id, {
         enabled: nextEnabled,
       });
-      const row = fromOctop(returned, cronTimezone);
+      const channels = await resolveThreadChannels(activeAgentId, [
+        returned.session_key,
+      ]);
+      const row = fromOctop(returned, cronTimezone, channels);
       patchJobs(activeAgentId, (prev) =>
         prev.map((j) => (j.id === job.id ? row : j)),
       );

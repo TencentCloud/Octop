@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -18,7 +20,12 @@ from octop.infra.connectors.auth_status import (
     custom_auth_status,
 )
 from octop.infra.connectors.builder import build_http_mcp_spec, mcp_server_name, new_internal_token
-from octop.infra.connectors.catalog import get_catalog_entry, uses_internal_http_mcp
+from octop.infra.connectors.catalog import (
+    ConnectorCatalogEntry,
+    get_catalog_entry,
+    is_inprocess_gateway,
+    uses_internal_http_mcp,
+)
 from octop.infra.connectors.crypto import decrypt_credentials, encrypt_credentials
 from octop.infra.connectors.custom_mcp import (
     CUSTOM_MCP_DISPLAY_NAME,
@@ -51,6 +58,8 @@ from octop.infra.connectors.gateway.feishu_user_auth import (
 )
 from octop.infra.connectors.oauth import refresh_oauth_credentials
 from octop.infra.connectors.oauth.registry import refresh_custom_mcp_oauth
+from octop.infra.connectors.wps_auth import refresh_cnb_oauth_token_async
+from octop.infra.db.lease import LEASE_SECONDS
 from octop.infra.db.repos.connectors import ConnectorRepo, ConnectorRow
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -99,6 +108,7 @@ class ConnectorService:
         self._secret_repo = secret_repo
         self._settings_repo = settings_repo
         self._config = config
+        self._instance_id = uuid.uuid4().hex
 
     def list_user_instances(
         self,
@@ -130,7 +140,7 @@ class ConnectorService:
         row = self._repo.get(instance_id)
         if row is not None:
             entry = get_catalog_entry(row.kind)
-            if entry is not None and uses_internal_http_mcp(entry):
+            if entry is not None and (uses_internal_http_mcp(entry) or is_inprocess_gateway(entry)):
                 existing = (
                     decrypt_credentials(self._secret_repo, row.credential_blob)
                     if row.credential_blob
@@ -151,6 +161,62 @@ class ConnectorService:
         blob = encrypt_credentials(self._secret_repo, stored)
         self._repo.upsert_credentials(instance_id=instance_id, blob=blob, expires_at=exp)
 
+    def _backfill_internal_token(
+        self,
+        instance_id: str,
+        entry: ConnectorCatalogEntry | None,
+        creds: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Backfill internal_token when a connector migrates from remote to gateway/internal."""
+        if not _needs_internal_token(entry, creds):
+            return creds
+        claimed = self._repo.claim_credential_lease(
+            instance_id,
+            owner=self._instance_id,
+            lease_seconds=LEASE_SECONDS,
+        )
+        if claimed is None or not claimed.cred_lease_token:
+            return self.decrypt(instance_id)
+        try:
+            current = self.decrypt(instance_id)
+            if str(current.get("internal_token") or "").strip():
+                return current
+            updated = {**current, "internal_token": new_internal_token()}
+            self.encrypt_and_store(instance_id=instance_id, payload=updated)
+            return updated
+        finally:
+            self._repo.release_credential_lease(instance_id, token=claimed.cred_lease_token)
+
+    async def _rotate_under_lease(
+        self,
+        instance_id: str,
+        refresh: Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]],
+    ) -> dict[str, Any]:
+        """Refresh one connector while this process holds its credential lease.
+
+        ``refresh`` returns fields to merge, or ``None`` when the re-read copy
+        is already fresh. A lost claim returns the stored credentials and does
+        not call the provider. The lease is the same claim/release used by
+        channel runtime and cron runs; it is released when the call returns.
+        Provider errors propagate so the caller can keep the previous copy.
+        """
+        claimed = self._repo.claim_credential_lease(
+            instance_id,
+            owner=self._instance_id,
+            lease_seconds=LEASE_SECONDS,
+        )
+        if claimed is None or not claimed.cred_lease_token:
+            return self.decrypt(instance_id)
+        try:
+            creds = self.decrypt(instance_id)
+            update = await refresh(creds)
+            if update:
+                creds.update(update)
+                self.encrypt_and_store(instance_id=instance_id, payload=creds)
+            return creds
+        finally:
+            self._repo.release_credential_lease(instance_id, token=claimed.cred_lease_token)
+
     async def ensure_fresh_credentials(
         self,
         instance_id: str,
@@ -158,27 +224,43 @@ class ConnectorService:
     ) -> dict[str, Any]:
         if kind == "qcc":
             return await self._fresh_qcc(instance_id)
-        creds = self.decrypt(instance_id)
         entry = get_catalog_entry(kind)
+        creds = self._backfill_internal_token(instance_id, entry, self.decrypt(instance_id))
+        if kind == "cnb":
+            if not _cnb_refresh_due(creds):
+                return creds
+
+            async def _refresh_cnb(current: dict[str, Any]) -> dict[str, Any] | None:
+                if not _cnb_refresh_due(current):
+                    return None
+                return await refresh_cnb_oauth_token_async(
+                    base_url=str(current.get("base_url") or ""),
+                    refresh_token=str(current.get("refresh_token") or ""),
+                    client_id=str(current.get("oauth_client_id") or "cnb_cli"),
+                )
+
+            try:
+                return await self._rotate_under_lease(instance_id, _refresh_cnb)
+            except Exception:
+                return creds
         if entry is None or entry.auth_kind != "oauth2":
             return creds
-        expires_at = creds.get("expires_at")
-        if expires_at and int(expires_at) > int(time.time()) + 120:
+        if not _oauth2_refresh_due(creds):
             return creds
-        refresh = str(creds.get("refresh_token") or "")
-        if not refresh:
-            return creds
-        try:
-            refreshed = await refresh_oauth_credentials(
+
+        async def _refresh_oauth(current: dict[str, Any]) -> dict[str, Any] | None:
+            if not _oauth2_refresh_due(current):
+                return None
+            return await refresh_oauth_credentials(
                 kind=kind,
-                creds=creds,
+                creds=current,
                 settings_repo=self._settings_repo,
             )
+
+        try:
+            return await self._rotate_under_lease(instance_id, _refresh_oauth)
         except Exception:
             return creds
-        creds.update(refreshed)
-        self.encrypt_and_store(instance_id=instance_id, payload=creds)
-        return creds
 
     def _qcc_lock(self, instance_id: str) -> asyncio.Lock:
         locks = _QCC_LOCKS.setdefault(self._repo, {})
@@ -206,12 +288,22 @@ class ConnectorService:
                 return creds
             if not creds.get("oauth_client_id"):
                 raise ValueError("QCC client registration missing; please authorize again")
-            refreshed = await refresh_oauth_credentials(
-                kind="qcc", creds=creds, settings_repo=self._settings_repo
-            )
-            creds.update(refreshed)
-            self.encrypt_and_store(instance_id=instance_id, payload=creds)
-            return creds
+
+            async def _refresh_qcc(current: dict[str, Any]) -> dict[str, Any] | None:
+                token = qcc.bearer_token(current)
+                still_rejected = rejected_token is not None and rejected_token == token
+                expires = int(current.get("expires_at") or 0)
+                if not still_rejected and expires > int(time.time()) + _OAUTH_REFRESH_SKEW_SEC:
+                    return None
+                if not current.get("refresh_token") or not current.get("oauth_client_id"):
+                    return None
+                return await refresh_oauth_credentials(
+                    kind="qcc",
+                    creds=current,
+                    settings_repo=self._settings_repo,
+                )
+
+            return await self._rotate_under_lease(instance_id, _refresh_qcc)
 
     async def _qcc_request(
         self, instance_id: str, resource: str, method: str, params: dict[str, Any]
@@ -369,6 +461,25 @@ class ConnectorService:
         return self._save_custom_servers(user_id, servers)
 
     async def ensure_fresh_custom_servers(self, user_id: int) -> dict[str, Any]:
+        servers = dict(self.get_custom_servers(user_id))
+        if not any(_custom_server_needs_lease(raw) for raw in servers.values()):
+            return servers
+        row = self._repo.get_by_user_kind(user_id, CUSTOM_MCP_KIND)
+        if row is None:
+            return servers
+        claimed = self._repo.claim_credential_lease(
+            row.instance_id,
+            owner=self._instance_id,
+            lease_seconds=LEASE_SECONDS,
+        )
+        if claimed is None or not claimed.cred_lease_token:
+            return self.get_custom_servers(user_id)
+        try:
+            return await self._refresh_custom_servers_locked(user_id)
+        finally:
+            self._repo.release_credential_lease(row.instance_id, token=claimed.cred_lease_token)
+
+    async def _refresh_custom_servers_locked(self, user_id: int) -> dict[str, Any]:
         servers = dict(self.get_custom_servers(user_id))
         changed = False
         now = int(time.time())
@@ -1072,3 +1183,51 @@ async def _token_rejected(url: str, headers: dict[str, str], *, kind: str) -> bo
         logger.warning("auth probe failed for %s", kind, exc_info=True)
         return False
     return result.get("error_type") == "auth"
+
+
+def _needs_internal_token(
+    entry: ConnectorCatalogEntry | None,
+    creds: dict[str, Any],
+) -> bool:
+    return bool(
+        creds
+        and entry is not None
+        and (uses_internal_http_mcp(entry) or is_inprocess_gateway(entry))
+        and not str(creds.get("internal_token") or "").strip()
+    )
+
+
+def _cnb_refresh_due(creds: dict[str, Any]) -> bool:
+    refresh = str(creds.get("refresh_token") or "").strip()
+    expires_at = creds.get("expires_at")
+    if not refresh or expires_at is None or isinstance(expires_at, bool):
+        return False
+    try:
+        exp = int(expires_at)
+    except (TypeError, ValueError):
+        return False
+    return exp <= int(time.time()) + _OAUTH_REFRESH_SKEW_SEC
+
+
+def _oauth2_refresh_due(creds: dict[str, Any]) -> bool:
+    refresh = str(creds.get("refresh_token") or "")
+    if not refresh:
+        return False
+    expires_at = creds.get("expires_at")
+    return not (expires_at and int(expires_at) > int(time.time()) + _OAUTH_REFRESH_SKEW_SEC)
+
+
+def _custom_server_needs_lease(raw: Any) -> bool:
+    """True when this custom MCP server would write tokens or a reauth flag."""
+    if not isinstance(raw, dict) or not oauth_configured(raw):
+        return False
+    oauth = oauth_tokens_from_spec(raw)
+    expires_at_raw = oauth.get("expires_at")
+    expires_at = int(expires_at_raw) if expires_at_raw is not None else None
+    refresh = str(oauth.get("refresh_token") or "").strip()
+    now = int(time.time())
+    if expires_at is not None and expires_at <= now and not refresh:
+        return True
+    if not refresh:
+        return False
+    return expires_at is None or expires_at <= now + _OAUTH_REFRESH_SKEW_SEC

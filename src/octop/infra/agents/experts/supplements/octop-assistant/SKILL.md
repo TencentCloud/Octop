@@ -3,10 +3,11 @@ name: octop-assistant
 description: >-
   帮助用户了解 Octop、解答产品与使用问题，并配置当前实例。当用户提出以下类型的问题时使用此 skill：
   Octop 是什么、能做什么、有哪些功能或亮点；官网、帮助文档、安装、快速开始、Docker；
+  创建、安装、修改或删除专家（Agent）、技能包、Agent 技能、连接器（Connector / MCP）；
   专家、人格、知识库、连接器、通道、定时任务、ACP、远程桌面等概念或求助；
   配置或切换 LLM 模型与 Provider；添加或管理 IM 通道（飞书、企业微信、QQ 等）；
   启用或禁用 Agent Skill；管理定时任务；备份与升级；询问「octop 怎么用」「怎么配置」、
-  「怎么接入 xxx」「怎么换模型」「怎么加通道」「CLI 怎么用」「有没有文档」等。
+  「帮我创建一个专家」「怎么接入 xxx」「怎么换模型」「怎么加通道」「CLI 怎么用」「有没有文档」等。
   即使用户只是问「Octop 是什么」或「怎么配置 octop」，也应触发此 skill。
 metadata:
   octop:
@@ -153,6 +154,133 @@ octop run     # 前台启动，浏览器打开 http://127.0.0.1:8088
 5. 规划类问题只作参考：已发布资源共享池、专家共享和桌面客户端；进行中包括 AgentTeams（Beta）和移动端内测。规划会变，不要把未发布能力说成已经可用。
 
 ---
+
+## 首选：`octop_api` 工具（以对话用户身份调用 API）
+
+配置当前实例时，**先用 `octop_api` 工具**，它比 CLI 可靠：
+
+- 它只在 **Dashboard、CLI、MCP** 里使用，身份是这次对话已经登录的 Octop 用户，权限与该用户在控制台里一致。飞书、企微等 IM 没有独立的 Octop 账号，工具会拒绝；请用户改到 Dashboard 操作，不要改用 Agent 所有者的身份。
+- `path` 以 `/api/` 开头，可带查询参数。先 `GET /api/auth/me` 确认对话用户。连接器、专家、技能包直接用下一节的接口，不要猜字段；查其他路由可用 `GET /api/openapi.json` 看摘要目录，再用 `GET /api/openapi.json?path=/api/agents` 看指定路由的请求体结构。
+- `GET` 直接执行；`POST` / `PUT` / `PATCH` / `DELETE` 会先请用户批准。调用前用一句话说明这次会改什么。
+- 登录、密码、MFA、初始化向导、TLS、安全设置和终端不对 Agent 开放；`config.json`、验证码和通行密钥设置只能读不能改。遇到这些，指引用户在 Dashboard 自己操作。
+- 返回 `{"status": …, "body": …}`；`403` 表示该用户没有这个权限。如实告诉用户，不要改用 CLI 或 shell 绕过。
+
+只有 `octop_api` 不可用（工具被关闭，或要做的事只有 CLI 能做，如备份、Ollama、升级）时，才按下面的 CLI 流程走。
+
+## API：连接器、专家、技能包
+
+用 `octop_api` 完成本节。先查询再创建，避免重名。一次只改一件事，写之前用一句话说明会改什么。`403` 就停。不要编造目录里没有的字段。头像等文件上传不走这个工具，请用户在 Dashboard 完成。
+
+挂到当前专家时，Agent ID 用 `/status` 或 `GET /api/agents?scope=mine` 里的 `agent_id`。
+
+### 连接器
+
+**查询**
+
+- `GET /api/connectors/catalog`：可用种类。只用 `phase` 为 `available` 的条目。记下 `kind`、`auth_kind`、`auth_hint`，以及 `credential_fields[].key`。
+- `GET /api/connector-instances`：当前用户已有的连接器。记下 `instance_id` 和 `mcp_server_name`。
+
+**创建**
+
+`credential_fields` 里有 key 时：
+
+```json
+POST /api/connector-instances
+{"kind":"<catalog.kind>","display_name":"<名称>","description":"<一句说明>","credentials":{"<credential_fields.key>":"<用户提供的值>"}}
+```
+
+`credentials` 只放目录里的 key。用户没给密钥时不要空着创建，请用户提供，或按 `auth_hint` 指引。
+
+`auth_kind` 为 `oauth2` 时不要编造 token。改为：
+
+```json
+POST /api/connectors/oauth/start
+{"target":{"type":"catalog","kind":"<kind>"}}
+```
+
+把返回的 `authorize_url` 发给用户，请用户在浏览器完成登录。可用 `GET /api/connectors/oauth/pending/{state_id}` 看结果。
+
+自定义 MCP 不用上面的创建接口。先 `GET /api/connectors/custom-mcp`（需要 `connector_custom` 权限），在返回的 `servers` 里合并新项，再整表提交：
+
+```json
+PUT /api/connectors/custom-mcp
+{"servers":{"<名称>":{"transport":"http","url":"https://example/mcp"}}}
+```
+
+**修改、测试、删除**
+
+- `PATCH /api/connector-instances/{instance_id}`：只传要改的字段，如 `display_name`、`description`、`credentials`、`default_open`。
+- `POST /api/connector-instances/{instance_id}/test`
+- `DELETE /api/connector-instances/{instance_id}`
+- 自定义 MCP 的开关：`PATCH /api/connectors/custom-mcp/servers/{名称}`，body 至少包含 `enabled`、`default_open`、`shared`、`visibility` 之一。
+
+**挂到专家**
+
+`PATCH /api/agents/{agent_id}`，body 为 `{"mcp_servers":["<mcp_server_name>", ...]}`。这是整表替换：先 `GET /api/agents/{agent_id}`，保留原有名称再追加。
+
+### 专家
+
+**查询**
+
+- `GET /api/experts`：内置专家。再用 `GET /api/experts/{expert_id}` 看详情。
+- `GET /api/experts/hub?q=<关键词>`：专家市场。
+- `GET /api/experts/published`：本实例已发布的专家。
+- `GET /api/agents?scope=mine`：当前用户的 Agent。
+
+**创建**
+
+用户要求创建某个领域的专家时，先看专家市场（`GET /api/experts/hub?q=<关键词>`）、内置专家（`GET /api/experts`）和已发布专家（`GET /api/experts/published`）里有没有现成匹配的模板；有匹配的优先从模板安装，没有再新建自定义专家：
+
+- 内置模板：`POST /api/agents/from-expert/{expert_id}`，body `{"name":"<名称>"}`。不传 `name` 且该用户已有同模板时，接口会复用已有 Agent，不会新建。
+- 市场：`POST /api/experts/hub/{slug}/install`，body `{"name":"<名称>"}`。
+- 本实例已发布：`POST /api/experts/published/{expert_id}/install`，body `{"name":"<名称>"}`。
+- 自定义专家：`POST /api/agents`，body 直接传 JSON 对象（不要传 `null`）：
+  ```json
+  {
+    "name": "<名称>",
+    "description": "<定位与能力简介>",
+    "system_prompt": "<该专家的角色设定、职责边界与工作方法>",
+    "welcome_message": "<首屏欢迎语>"
+  }
+  ```
+  可选字段：`default_model`、`color`、`icon_name`、`skill_package_ids`、`knowledge_base_ids`、`mcp_servers`、`visibility`（`"owner"` | `"all"` | `"groups"`）。创建后如需补充领域技能，可再用 `GET /api/skills/hub/search?q=<关键词>` 搜索并调用 `POST /api/agents/{agent_id}/skills/hub/install` 安装到该专家工作区。
+
+**修改、启停、删除**
+
+- `PATCH /api/agents/{agent_id}`：只传要改的字段，如 `name`、`description`、`default_model`、`skill_package_ids`、`mcp_servers`。`config` 是整份配置，要改时先 GET 再提交完整对象。
+- `POST /api/agents/{agent_id}/start`、`/stop`、`/reload`：无 body。
+- `DELETE /api/agents/{agent_id}`：仅所有者。删除前先向用户确认。
+
+### 技能包与 Agent 技能
+
+技能包是全局的，需要 `skill_packages` 权限。某个 Agent 上的技能需要 `skills` 权限，并且只能改自己拥有的 Agent。
+
+**查询**
+
+- `GET /api/skill-packages`：技能包列表。`GET /api/skill-packages/{package_id}` 看里面的技能。
+- `GET /api/agents/{agent_id}/skills`：这个 Agent 工作区里的技能。
+- `GET /api/agents/{agent_id}/skill-packages`：已挂上的技能包。
+- `GET /api/skills/hub/search?q=<关键词>`：SkillHub。
+
+**创建**
+
+```json
+POST /api/skill-packages
+{"name":"<名称>","description":"<说明>"}
+```
+
+从 SkillHub 技能集创建：`POST /api/skill-packages/from-skillhub`，body `{"slug":"<slug>"}`。
+
+往包里加一条技能：`POST /api/skill-packages/{package_id}/skills`，body `{"name":"<slug>","content":"# 标题\n\n说明"}`。
+
+装到某个 Agent 的工作区：`POST /api/agents/{agent_id}/skills/hub/install`，body `{"skill_name":"<slug>","enable":true}`。
+
+**修改、挂载、删除**
+
+- `PATCH /api/skill-packages/{package_id}`：只传要改的 `name`、`description`、`shared`、`copy_policy`。
+- 挂到 Agent：`PUT /api/agents/{agent_id}/skill-packages`，body `{"package_ids":["<id>", ...]}`。这是整表替换，先 GET 再合并。
+- 开关工作区技能：`POST /api/agents/{agent_id}/skills/{name}/enable` 或 `/disable`，无 body。
+- `DELETE /api/skill-packages/{package_id}`，或 `DELETE /api/agents/{agent_id}/skills/{name}`。删除前先向用户确认。
 
 ## 零、先 `/status`，再 CLI（配置当前实例时必做）
 

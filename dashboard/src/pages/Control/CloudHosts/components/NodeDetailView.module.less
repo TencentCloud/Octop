@@ -1,7 +1,7 @@
 @mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-@line: #e9ecf1;
-@secondary: #727b8b;
-@ink: #202735;
+@line: var(--fn-border-secondary);
+@secondary: var(--fn-text-secondary);
+@ink: var(--fn-text-primary);
 
 .page {
   display: flex;
@@ -49,7 +49,7 @@
 }
 
 .slash {
-  color: #bac1cc;
+  color: var(--fn-text-tertiary);
 }
 
 .backLink {
@@ -66,7 +66,7 @@
 }
 
 .backLink:hover {
-  color: #e85d75;
+  color: var(--fn-color-brand, #e85d75);
 }
 
 .identityRow {
@@ -91,8 +91,8 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  color: #9ba5b6;
-  background: #fff;
+  color: var(--fn-text-tertiary);
+  background: var(--fn-bg-elevated);
   border: 1px solid @line;
   border-radius: 9px;
 }
@@ -119,27 +119,27 @@
 
 .badge[data-tone="good"] {
   color: #138c6b;
-  background: #eaf8f1;
+  background: color-mix(in srgb, #10b981 12%, transparent);
 }
 
 .badge[data-tone="normal"] {
   color: #2f6fb5;
-  background: #e9f1fb;
+  background: color-mix(in srgb, #3b82f6 12%, transparent);
 }
 
 .badge[data-tone="warn"] {
   color: #c56a12;
-  background: #fdf3e8;
+  background: color-mix(in srgb, #e6862a 13%, transparent);
 }
 
 .badge[data-tone="alert"] {
   color: #c64756;
-  background: #fdefef;
+  background: color-mix(in srgb, #df5665 13%, transparent);
 }
 
 .badge[data-tone="offline"] {
   color: @secondary;
-  background: #f0f2f5;
+  background: var(--fn-bg-secondary);
 }
 
 .identityMeta {
@@ -168,7 +168,7 @@
 }
 
 .sep {
-  color: #cad0d9;
+  color: var(--fn-text-tertiary);
 }
 
 .ipCopy {
@@ -177,21 +177,21 @@
   align-items: center;
   padding: 0;
   font-size: 11px;
-  color: #69788e;
+  color: var(--fn-text-secondary);
   cursor: pointer;
   background: none;
   border: 0;
 }
 
 .ipCopy:hover {
-  color: #e85d75;
+  color: var(--fn-color-brand, #e85d75);
 }
 
 .specChip {
   padding: 1px 5px;
   font-size: 11px;
-  color: #6f7c8f;
-  background: #eceff4;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-secondary);
   border-radius: 4px;
 }
 
@@ -220,8 +220,8 @@
   gap: 2px;
   padding: 3px;
   white-space: nowrap;
-  background: #f3f4f6;
-  border: 1px solid #ebedf0;
+  background: var(--fn-bg-secondary);
+  border: 1px solid var(--fn-border-secondary);
   border-radius: 7px;
 }
 
@@ -237,14 +237,14 @@
 }
 
 .segmented button:hover:not(.segActive) {
-  color: #354050;
+  color: var(--fn-text-primary);
 }
 
 .segActive {
   font-weight: 600;
-  color: #354050 !important;
-  background: #fff !important;
-  box-shadow: 0 1px 3px #14203410;
+  color: var(--fn-text-primary) !important;
+  background: var(--fn-bg-elevated) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 /* ---------- summary band ---------- */
@@ -255,9 +255,9 @@
   min-height: 37px;
   padding: 8px 11px;
   font-size: 11px;
-  color: #55708f;
-  background: #f2f7fd;
-  border: 1px solid #dfe9f7;
+  color: var(--fn-text-secondary);
+  background: color-mix(in srgb, #3b82f6 10%, transparent);
+  border: 1px solid color-mix(in srgb, #3b82f6 25%, transparent);
   border-radius: 7px;
 }
 
@@ -273,7 +273,7 @@
 }
 
 .summaryDivider {
-  color: #c2d4e8;
+  color: var(--fn-text-tertiary);
 }
 
 .summaryTime {
@@ -284,14 +284,14 @@
 /* 延迟与自动刷新说明：弱化，不跟主状态抢注意力 */
 .summaryHint {
   font-size: 11px;
-  color: #8ba6c2;
+  color: var(--fn-text-tertiary);
   white-space: nowrap;
 }
 
 .summaryBand[data-tone="warn"] {
   color: #a56a28;
-  background: #fff8f0;
-  border-color: #f3e0c8;
+  background: color-mix(in srgb, #e6862a 11%, transparent);
+  border-color: color-mix(in srgb, #e6862a 28%, transparent);
 }
 
 .summaryBand[data-tone="warn"] strong {
@@ -304,8 +304,8 @@
 
 .summaryBand[data-tone="alert"] {
   color: #b4636e;
-  background: #fff1f2;
-  border-color: #f5dfe2;
+  background: color-mix(in srgb, #df5665 12%, transparent);
+  border-color: color-mix(in srgb, #df5665 28%, transparent);
 }
 
 .summaryBand[data-tone="alert"] strong {
@@ -318,8 +318,8 @@
 
 .summaryBand[data-tone="good"] {
   color: #3f7f6b;
-  background: #f0faf6;
-  border-color: #d9efe5;
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  border-color: color-mix(in srgb, #10b981 28%, transparent);
 }
 
 .summaryBand[data-tone="good"] strong {
@@ -332,8 +332,8 @@
 
 .summaryBand[data-tone="offline"] {
   color: @secondary;
-  background: #eef1f5;
-  border-color: #e3e7ef;
+  background: var(--fn-bg-secondary);
+  border-color: var(--fn-border-secondary);
 }
 
 .summaryBand[data-tone="offline"] strong {
@@ -341,7 +341,7 @@
 }
 
 .summaryBand[data-tone="offline"] svg {
-  color: #a0aabb;
+  color: var(--fn-text-tertiary);
 }
 
 /* ---------- KPI ---------- */
@@ -356,7 +356,7 @@
   min-width: 0;
   padding: 12px 14px 10px;
   overflow: hidden;
-  background: #fff;
+  background: var(--fn-bg-elevated);
   border: 1px solid @line;
   border-radius: 9px;
 }
@@ -371,12 +371,12 @@
 }
 
 .kpiHead svg {
-  color: #a2adbd;
+  color: var(--fn-text-tertiary);
 }
 
 .cpuCard {
   /* 四张 KPI 卡保持同一视觉层级，不再单独高亮 CPU。 */
-  background: #fff;
+  background: var(--fn-bg-elevated);
   border-color: @line;
 }
 
@@ -392,7 +392,7 @@
 .resourceCard .kpiStatRow {
   padding-top: 8px;
   margin-top: 11px;
-  border-top: 1px solid #eff1f5;
+  border-top: 1px solid var(--fn-border-secondary);
 }
 
 .resourceCard .kpiUpdate {
@@ -409,7 +409,7 @@
 
 .resourceRing {
   --ring-color: #4a86d8;
-  --ring-track: #e6eefb;
+  --ring-track: var(--fn-border-secondary);
   position: relative;
   flex-shrink: 0;
   width: 78px;
@@ -434,7 +434,7 @@
 }
 
 .ringMissing .ringTrack {
-  stroke: #dfe5ed;
+  stroke: var(--fn-border-secondary);
   stroke-dasharray: 3 3;
 }
 
@@ -443,7 +443,7 @@
 }
 
 .ringMissing .kpiNumber {
-  color: #8993a3;
+  color: var(--fn-text-tertiary);
 }
 
 .ringCenter {
@@ -460,14 +460,14 @@
   font-size: 17px;
   font-weight: 550;
   line-height: 1.15;
-  color: #273244;
+  color: var(--fn-text-primary);
   letter-spacing: -0.6px;
 }
 
 .kpiUnit {
   margin-left: 2px;
   font-size: 11px;
-  color: #7e899a;
+  color: var(--fn-text-secondary);
   letter-spacing: 0;
 }
 
@@ -490,28 +490,28 @@
   line-height: 1.5;
   color: #2f6fb5;
   white-space: nowrap;
-  background: #e9f1fb;
+  background: color-mix(in srgb, #3b82f6 12%, transparent);
   border-radius: 5px;
 }
 
 .ringState[data-tone="good"] {
   color: #138c6b;
-  background: #eaf8f1;
+  background: color-mix(in srgb, #10b981 12%, transparent);
 }
 
 .ringState[data-tone="warn"] {
   color: #c56a12;
-  background: #fdf3e8;
+  background: color-mix(in srgb, #e6862a 13%, transparent);
 }
 
 .ringState[data-tone="alert"] {
   color: #c64756;
-  background: #fdefef;
+  background: color-mix(in srgb, #df5665 13%, transparent);
 }
 
 .ringState[data-tone="offline"] {
   color: @secondary;
-  background: #f0f2f5;
+  background: var(--fn-bg-secondary);
 }
 
 .kpiCaption {
@@ -534,7 +534,7 @@
 .kpiStatRow strong {
   margin-left: 2px;
   font-weight: 500;
-  color: #5e6a7d;
+  color: var(--fn-text-secondary);
 }
 
 .kpiUpdate {
@@ -550,7 +550,7 @@
 .kpiUpdate .dot {
   width: 3px;
   height: 3px;
-  color: #a9b2c0;
+  color: var(--fn-text-tertiary);
 }
 
 .networkCard {
@@ -612,7 +612,7 @@
 .panel {
   min-width: 0;
   overflow: hidden;
-  background: #fff;
+  background: var(--fn-bg-elevated);
   border: 1px solid @line;
   border-radius: 9px;
 }
@@ -651,7 +651,7 @@
   font-weight: 400;
   color: @secondary;
   white-space: nowrap;
-  background: #f4f5f7;
+  background: var(--fn-bg-secondary);
   border-radius: 5px;
 }
 
@@ -676,7 +676,7 @@
   align-items: center;
   padding: 1px 0;
   font-size: 11px;
-  color: #667387;
+  color: var(--fn-text-secondary);
   cursor: pointer;
   background: none;
   border: 0;
@@ -695,7 +695,7 @@
   font-family: @mono;
   font-size: 11px;
   font-weight: 500;
-  color: #566375;
+  color: var(--fn-text-secondary);
 }
 
 .legendHidden {
@@ -703,7 +703,7 @@
 }
 
 .legendHidden .lineMark {
-  background: #a5adbb;
+  background: var(--fn-text-quaternary);
 }
 
 .legendHidden strong {
@@ -748,7 +748,7 @@
   height: 38px;
   margin: 0 0 8px;
   pointer-events: none;
-  border-top: 1px solid #e6ebf2;
+  border-top: 1px solid var(--fn-border-secondary);
 }
 
 .timeTick {
@@ -756,12 +756,12 @@
   top: 0;
   width: 1px;
   height: 5px;
-  background: #d7dee8;
+  background: var(--fn-border-primary);
 }
 
 .timeTickMajor {
   height: 9px;
-  background: #b7c0cc;
+  background: var(--fn-text-quaternary);
 }
 
 .timeTickLabel {
@@ -769,7 +769,7 @@
   top: 12px;
   font-size: 11px;
   line-height: 1;
-  color: #727b8b;
+  color: var(--fn-text-secondary);
   white-space: nowrap;
 }
 
@@ -795,10 +795,10 @@
   padding: 8px 10px;
   font-size: 12px;
   line-height: 1.5;
-  color: #5c6b80;
+  color: var(--fn-text-secondary);
   pointer-events: none;
-  background: #f8fafce6;
-  border: 1px solid #e6ebf2;
+  background: color-mix(in srgb, var(--fn-bg-elevated) 90%, transparent);
+  border: 1px solid var(--fn-border-secondary);
   border-radius: 6px;
 }
 
@@ -813,11 +813,11 @@
   font-size: 12px;
   color: @secondary;
   pointer-events: none;
-  background: #ffffff80;
+  background: color-mix(in srgb, var(--fn-bg-elevated) 55%, transparent);
 }
 
 .chartEmpty svg {
-  color: #a7b0be;
+  color: var(--fn-text-tertiary);
 }
 
 .chartEmpty small {
@@ -832,12 +832,12 @@
   padding: 10px 12px;
   font-size: 11px;
   line-height: 1.7;
-  color: #667387;
+  color: var(--fn-text-secondary);
   pointer-events: none;
-  background: #fff;
-  border: 1px solid #e6eaf0;
+  background: var(--fn-bg-elevated);
+  border: 1px solid var(--fn-border-secondary);
   border-radius: 7px;
-  box-shadow: 0 8px 24px #15223c12;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
 .tooltipTitle {
@@ -845,7 +845,7 @@
   margin-bottom: 5px;
   font-size: 11px;
   color: @secondary;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--fn-border-secondary);
 }
 
 .tooltipRow {
@@ -865,15 +865,15 @@
   font-family: @mono;
   font-size: 11px;
   font-weight: 600;
-  color: #354050;
+  color: var(--fn-text-primary);
 }
 
 /* ---------- info panel ---------- */
 .loadBlock {
   padding: 10px 12px;
   margin: 0 17px 12px;
-  background: #f8fafc;
-  border: 1px solid #edf0f5;
+  background: var(--fn-bg-secondary);
+  border: 1px solid var(--fn-border-secondary);
   border-radius: 7px;
 }
 
@@ -897,7 +897,7 @@
   font-size: 27px;
   font-weight: 500;
   line-height: 1.1;
-  color: #344355;
+  color: var(--fn-text-primary);
   letter-spacing: -1px;
 }
 
@@ -912,14 +912,14 @@
   margin-bottom: 2px;
   font-family: @mono;
   font-size: 13px;
-  color: #4e647b;
+  color: var(--fn-text-secondary);
 }
 
 .track {
   height: 4px;
   margin-top: 8px;
   overflow: hidden;
-  background: #eff1f5;
+  background: var(--fn-bg-secondary);
   border-radius: 4px;
 }
 
@@ -933,7 +933,7 @@
 .loadBlock .track {
   height: 3px;
   margin-top: 8px;
-  background: #e7edf3;
+  background: var(--fn-border-secondary);
 }
 
 .loadCaption {
@@ -965,7 +965,7 @@
 
 .detailRow dd {
   margin: 0;
-  color: #576578;
+  color: var(--fn-text-secondary);
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -991,7 +991,7 @@
 }
 
 .observations h3 svg {
-  color: #9ba6b6;
+  color: var(--fn-text-tertiary);
 }
 
 .observation {
@@ -1012,7 +1012,7 @@
 
 .observation strong {
   font-weight: 550;
-  color: #566578;
+  color: var(--fn-text-secondary);
 }
 
 /* ---------- bottom grid ---------- */
@@ -1037,7 +1037,7 @@
 }
 
 .miniHead svg {
-  color: #a4afbf;
+  color: var(--fn-text-tertiary);
 }
 
 .miniMain {
@@ -1046,14 +1046,14 @@
   align-items: baseline;
   justify-content: space-between;
   font-size: 12px;
-  color: #526077;
+  color: var(--fn-text-secondary);
 }
 
 .miniMain strong {
   font-family: @mono;
   font-size: 16px;
   font-weight: 500;
-  color: #344359;
+  color: var(--fn-text-primary);
 }
 
 .miniPanel .track {
@@ -1086,7 +1086,7 @@
 .eventInline strong {
   font-size: 12px;
   font-weight: 550;
-  color: #526077;
+  color: var(--fn-text-secondary);
 }
 
 .eventInline p {
@@ -1115,7 +1115,7 @@
 .footer .dot {
   width: 4px;
   height: 4px;
-  color: #98a6b9;
+  color: var(--fn-text-tertiary);
 }
 
 .footerRight {
