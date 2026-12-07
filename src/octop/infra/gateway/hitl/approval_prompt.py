@@ -6,18 +6,30 @@ have no native-card entry point, so callers still use the plain-text card.
 
 from __future__ import annotations
 
+import importlib
 from dataclasses import dataclass
 from typing import Any, Literal
-
-try:
-    import octop_gateway.approval as _gateway_approval
-except ImportError:  # released gateway without native approval cards
-    _gateway_approval = None  # type: ignore[assignment]
 
 from octop.i18n.domains.slash import tr
 from octop.i18n.domains.tools import tool_display_name
 from octop.infra.gateway.hitl.format import extract_questions, is_ask_action_requests
 from octop.infra.utils.locale import Locale, normalize_locale
+
+
+def _load_gateway_approval() -> Any:
+    """Return the gateway approval module, or None on an older release.
+
+    A direct import plus ``type: ignore`` does not type-check on both the
+    published wheel (missing module, so the ignore is unused) and a local
+    checkout (module exists, so ``None`` is not assignable).
+    """
+    try:
+        return importlib.import_module("octop_gateway.approval")
+    except ImportError:
+        return None
+
+
+_gateway_approval = _load_gateway_approval()
 
 _DETAIL_KEYS = ("command", "cmd", "path", "file_path", "url", "query", "summary")
 
