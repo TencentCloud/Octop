@@ -23,6 +23,7 @@ from octop.api.common.workspace import (
     workspace_api_path,
 )
 from octop.api.deps import current_user, get_server
+from octop.infra.agents.workspace.dir import assert_authorized_workspace_root
 from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.backend.tree_listing import dedupe_tree_rows
 from octop.infra.backup.workspace_archive import export_workspace_zip, import_workspace_zip
@@ -33,8 +34,13 @@ from octop.infra.gateway.media.backend_files import (
     is_host_absolute_path,
     resolve_preview_payload,
 )
+from octop.infra.users.resource_policy import (
+    POLICY_WORKSPACE_ROOT_DIR,
+    effective_workspace_root_dir,
+)
 from octop.infra.utils.doc_edit import DocConverter, get_doc_converter
 from octop.infra.utils.locale import resolve_request_locale
+from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
@@ -82,13 +88,60 @@ def _guard_workspace_read(
         raise OctopError(ErrorCode.FORBIDDEN, "path not allowed")
 
 
-def _server_control_plane_roots(server: Any) -> tuple[Path, ...]:
+def _server_paths_layout(server: Any) -> PathLayout | None:
     paths = getattr(server, "paths", None)
     if paths is None:
         services = getattr(server, "services", None)
         paths = getattr(services, "paths", None) if services is not None else None
+    if isinstance(paths, PathLayout):
+        return paths
     root = getattr(paths, "root", None) if paths is not None else None
-    return (Path(root),) if root is not None else ()
+    if isinstance(root, (Path, str)):
+        return PathLayout(Path(root))
+    return None
+
+
+def _server_control_plane_roots(server: Any) -> tuple[Path, ...]:
+    paths = _server_paths_layout(server)
+    return (paths.root,) if paths is not None else ()
+
+
+def _agent_workspace_guard_context(
+    server: Any,
+    agent_id: str,
+) -> tuple[dict[str, Any] | None, str | None, PathLayout | None, Any | None]:
+    """Return ``(cfg, allowed_root, paths, storage_backend_repo)`` for *agent_id*."""
+    paths = _server_paths_layout(server)
+    services = getattr(server, "services", None)
+    repos = getattr(services, "repos", None) if services is not None else None
+    policy_repo = getattr(services, "user_policy_repo", None) or (
+        getattr(repos, "user_policy_repo", None) if repos is not None else None
+    )
+    storage_backend_repo = getattr(services, "storage_backend_repo", None) or (
+        getattr(repos, "storage_backend_repo", None) if repos is not None else None
+    )
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+
+    row = None
+    cfg: dict[str, Any] | None = None
+    if registry is not None:
+        get_row = getattr(registry, "get_row", None)
+        if callable(get_row):
+            row = get_row(agent_id)
+        get_config = getattr(registry, "get_config", None)
+        if callable(get_config):
+            raw_cfg = get_config(agent_id)
+            if isinstance(raw_cfg, dict):
+                cfg = raw_cfg
+
+    allowed_root: str | None = None
+    owner_user_id = getattr(row, "user_id", None) if row is not None else None
+    if owner_user_id is not None and policy_repo is not None:
+        allowed_root = effective_workspace_root_dir(
+            policy_repo.get(int(owner_user_id), POLICY_WORKSPACE_ROOT_DIR)
+        )
+    return cfg, allowed_root, paths, storage_backend_repo
 
 
 def _effective_host_workspace(server: Any, agent_id: str, fallback: Path) -> Path:
@@ -105,8 +158,25 @@ def _effective_host_workspace(server: Any, agent_id: str, fallback: Path) -> Pat
     return fallback
 
 
-def _guard_workspace_target(io_path: str, *, server: Any, agent_id: str, ws: Any) -> None:
+def _guard_workspace_root(*, server: Any, agent_id: str, ws: Any) -> Path:
+    """Ensure the agent's workspace root itself satisfies workspace-root policy."""
     host_ws = _effective_host_workspace(server, agent_id, ws.workspace_dir)
+    cfg, allowed_root, paths, storage_backend_repo = _agent_workspace_guard_context(
+        server, agent_id
+    )
+    assert_authorized_workspace_root(
+        host_ws,
+        cfg,
+        paths=paths,
+        agent_id=agent_id,
+        allowed_root=allowed_root,
+        storage_backend_repo=storage_backend_repo,
+    )
+    return host_ws
+
+
+def _guard_workspace_target(io_path: str, *, server: Any, agent_id: str, ws: Any) -> None:
+    host_ws = _guard_workspace_root(server=server, agent_id=agent_id, ws=ws)
     _guard_workspace_read(
         io_path,
         host_ws,
@@ -423,9 +493,10 @@ async def download_file(
     """Stream ``path`` back as application/octet-stream.
 
     See ``from_workspace``: workspace UI uses true; chat/tool downloads use false.
-    ``file://`` and other host-absolute paths are allowed for this workspace,
-    OS temp, and tool outputs outside the control-plane home (for example Desktop).
-    The control-plane home and system roots are denied.
+    The agent's workspace root must itself be server-assigned or inside the
+    owner's ``workspace_root_dir`` policy. ``file://`` and other host-absolute
+    paths are allowed only for this workspace, OS temp, and legacy browser
+    screenshots. The control-plane home and system roots are denied.
     """
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
@@ -525,11 +596,12 @@ async def preview_media(
     path_agent = _agent_id_from_media_source(source)
     effective_agent = path_agent or agent_id
     ws = await require_running_workspace(effective_agent, user=user, as_user=as_user, server=server)
+    host_ws = _guard_workspace_root(server=server, agent_id=effective_agent, ws=ws)
     payload = await resolve_preview_payload(
         source=source,
         workspace=ws,
         mime_hint=mime_type or "",
-        host_workspace=_effective_host_workspace(server, effective_agent, ws.workspace_dir),
+        host_workspace=host_ws,
         control_plane_roots_extra=_server_control_plane_roots(server),
         agent_id=effective_agent,
     )
@@ -573,6 +645,7 @@ async def mention_index(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_root(server=server, agent_id=agent_id, ws=ws)
     paths, truncated = await collect_mention_paths(ws)
     return MentionIndexBody(paths=paths, truncated=truncated)
 

@@ -1002,9 +1002,11 @@ class AgentManager:
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
+                POLICY_WORKSPACE_ROOT_DIR,
                 apply_default_backend_type,
                 apply_workspace_root_to_config,
                 assert_agent_quota_available,
+                effective_workspace_root_dir,
                 raise_if_backend_outside_user_root,
                 raise_if_backend_types_disallowed,
                 raise_if_workspace_dir_outside_user_root,
@@ -1022,9 +1024,13 @@ class AgentManager:
                 apply_managed_backend(config)
                 pin_managed_runtime(config)
                 raw_workspace = config.get("workspace_dir")
-                if not isinstance(raw_workspace, str) or not raw_workspace.strip():
+                if spec.user_id is None and (
+                    not isinstance(raw_workspace, str) or not raw_workspace.strip()
+                ):
                     config["workspace_dir"] = managed_default_workspace(agent_id)
-                require_managed_fields(config)
+                runner_raw = config.get("managed_runner")
+                if not isinstance(runner_raw, str) or not runner_raw.strip():
+                    require_managed_fields(config)
             elif spec.user_id is not None:
                 apply_default_backend_type(self._repos.user_policy_repo, spec.user_id, config)
             if spec.user_id is not None:
@@ -1045,11 +1051,20 @@ class AgentManager:
                     spec.user_id,
                     config.get("backend"),
                 )
-                raise_if_workspace_dir_outside_user_root(
-                    self._repos.user_policy_repo,
-                    spec.user_id,
-                    config,
+                allowed_workspace_root = effective_workspace_root_dir(
+                    self._repos.user_policy_repo.get(spec.user_id, POLICY_WORKSPACE_ROOT_DIR)
                 )
+                if allowed_workspace_root is None:
+                    # Without an admin-configured workspace_root_dir policy, ignore
+                    # any request-supplied workspace_dir and use the server-assigned
+                    # directory for this agent.
+                    config.pop("workspace_dir", None)
+                else:
+                    raise_if_workspace_dir_outside_user_root(
+                        self._repos.user_policy_repo,
+                        spec.user_id,
+                        config,
+                    )
                 self._assert_named_storage_backends(spec.user_id, config.get("backend"))
                 raise_if_backend_types_disallowed(
                     self._repos.user_policy_repo,
@@ -1075,9 +1090,14 @@ class AgentManager:
                     agent_id=agent_id,
                 )
 
-            # Create-time: user-assigned workspace_dir wins; otherwise default+encode.
+            # Create-time: user-assigned workspace_dir wins when allowed by policy;
+            # otherwise allocate the server-assigned default directory.
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
             seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+            if kind == "managed":
+                from octop.infra.agents.managed import require_managed_fields  # noqa: PLC0415
+
+                require_managed_fields(config)
             # ``system_files_path`` is an internal layout control and must not
             # be user-configurable. New agents always use the default prefix.
             config.pop("system_files_path", None)

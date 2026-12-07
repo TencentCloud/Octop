@@ -13,8 +13,10 @@ from octop.api.routers.workspace import (
     _workspace_io_path,
 )
 from octop.infra.agents.workspace.dir import (
+    assert_authorized_workspace_root,
     assert_backend_not_control_plane,
     assert_safe_workspace_dir,
+    is_authorized_workspace_root,
 )
 from octop.infra.errors import OctopError
 from octop.infra.gateway.media.backend_files import (
@@ -204,3 +206,77 @@ def test_workspace_guard_blocks_symlink_escape_to_control_plane(tmp_path: Path) 
             agent_id="agentA",
         )
     assert exc.value.code.value == "FORBIDDEN"
+
+
+def test_is_authorized_workspace_root_enforces_server_default_or_user_root(
+    tmp_path: Path,
+) -> None:
+    octop_root = tmp_path / "home" / ".octop"
+    octop_root.mkdir(parents=True)
+    paths = PathLayout(octop_root)
+    own_ws = octop_root / "agents" / "agentA"
+    own_ws.mkdir(parents=True)
+    own_legacy_ws = octop_root / "workspaces" / "agentA"
+    own_legacy_ws.mkdir(parents=True)
+    other_user_dir = tmp_path / "other-user"
+    other_user_dir.mkdir()
+    user_root = tmp_path / "alice-root"
+    user_project = user_root / "proj"
+    user_project.mkdir(parents=True)
+    scoped_root = tmp_path / "scoped-jail"
+    scoped_ws = scoped_root / ".octop" / "workspaces" / "agentA"
+    scoped_ws.mkdir(parents=True)
+    scoped_cfg = {
+        "backend": {"type": "local_shell", "root_dir": str(scoped_root), "virtual_mode": True},
+        "workspace_dir": "/.octop/workspaces/agentA",
+    }
+
+    # Without allowed_root: server-assigned dirs (and scoped server-assigned dir) pass; arbitrary dirs fail.
+    assert is_authorized_workspace_root(own_ws, {}, paths=paths, agent_id="agentA")
+    assert is_authorized_workspace_root(own_legacy_ws, {}, paths=paths, agent_id="agentA")
+    assert is_authorized_workspace_root(scoped_ws, scoped_cfg, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(other_user_dir, {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(user_project, {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(octop_root, {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(octop_root.parent, {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(
+        octop_root / "agents" / "agentB", {}, paths=paths, agent_id="agentA"
+    )
+    with pytest.raises(OctopError) as exc:
+        assert_authorized_workspace_root(other_user_dir, {}, paths=paths, agent_id="agentA")
+    assert exc.value.code.value == "FORBIDDEN"
+
+    # With allowed_root: paths inside allowed_root AND server-assigned dirs pass; outside fails.
+    assert is_authorized_workspace_root(
+        user_project, {}, paths=paths, agent_id="agentA", allowed_root=str(user_root)
+    )
+    assert is_authorized_workspace_root(
+        own_ws, {}, paths=paths, agent_id="agentA", allowed_root=str(user_root)
+    )
+    assert not is_authorized_workspace_root(
+        other_user_dir, {}, paths=paths, agent_id="agentA", allowed_root=str(user_root)
+    )
+    # Scoped root outside allowed_root is rejected.
+    assert not is_authorized_workspace_root(
+        scoped_ws, scoped_cfg, paths=paths, agent_id="agentA", allowed_root=str(user_root)
+    )
+    # Even if allowed_root is an ancestor of OCTOP_HOME, control-plane paths remain blocked.
+    assert not is_authorized_workspace_root(
+        octop_root, {}, paths=paths, agent_id="agentA", allowed_root=str(octop_root.parent)
+    )
+    assert not is_authorized_workspace_root(
+        octop_root.parent, {}, paths=paths, agent_id="agentA", allowed_root=str(octop_root.parent)
+    )
+
+
+@posix_only
+def test_is_authorized_workspace_root_rejects_symlinked_agent_dir(tmp_path: Path) -> None:
+    octop_root = tmp_path / "home" / ".octop"
+    (octop_root / "agents").mkdir(parents=True)
+    paths = PathLayout(octop_root)
+    outside = tmp_path / "outside-target"
+    outside.mkdir()
+    swapped = octop_root / "agents" / "agentA"
+    swapped.symlink_to(outside)
+
+    assert not is_authorized_workspace_root(swapped, {}, paths=paths, agent_id="agentA")

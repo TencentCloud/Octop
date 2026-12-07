@@ -432,6 +432,115 @@ def assert_backend_not_control_plane(
                 )
 
 
+def _norm_joined_path(base_real: str, *segments: str) -> str:
+    return os.path.normcase(os.path.normpath(os.path.join(base_real, *segments)))
+
+
+def is_authorized_workspace_root(
+    workspace: Path | str,
+    cfg: dict[str, Any] | None = None,
+    *,
+    paths: PathLayout | None = None,
+    agent_id: str | None = None,
+    allowed_root: str | None = None,
+    storage_backend_repo: Any | None = None,
+) -> bool:
+    """True when *workspace* satisfies the server-assigned or user-root policy.
+
+    * Unconditionally rejects control-plane roots/ancestors, OS system roots,
+      and other agents' managed directories via :func:`assert_safe_workspace_dir`.
+    * Always allows the server-assigned directory for *agent_id*
+      (``{OCTOP_HOME}/agents/<id>``, ``{OCTOP_HOME}/workspaces/<id>``, or a
+      scoped backend's ``{root_dir}/.octop/workspaces/<id>`` whose ``root_dir``
+      is itself safe and within *allowed_root* when configured).
+    * When *allowed_root* is set (the owner's ``workspace_root_dir`` policy),
+      also allows any safe directory resolving inside *allowed_root*.
+    * Rejects everything else (e.g. legacy DB rows pointing to ``/tmp``,
+      ``/var``, or another user's home directory).
+    """
+    raw = os.fspath(workspace).strip()
+    if not raw:
+        return False
+    try:
+        assert_safe_workspace_dir(raw, cfg, paths=paths, agent_id=agent_id)
+        host = resolve_workspace_host_path(raw, cfg)
+        resolved_s = os.path.normcase(os.path.realpath(os.fspath(host)))
+    except (OctopError, OSError, ValueError):
+        return False
+
+    from octop.infra.utils.host_dirs import assert_safe_host_path  # noqa: PLC0415
+
+    folder = workspace_folder_id(agent_id) if agent_id else ""
+    if folder and is_single_path_segment(folder):
+        for octop_root in control_plane_roots(paths):
+            root_real = os.path.realpath(os.fspath(octop_root))
+            expected_agent = _norm_joined_path(root_real, "agents", folder)
+            expected_ws = _norm_joined_path(root_real, SCOPED_WORKSPACE_DIRNAME, folder)
+            if resolved_s in (expected_agent, expected_ws):
+                return True
+
+        root_raw = local_backend_root_dir(cfg)
+        if root_raw is not None and not _is_host_root_sentinel(root_raw):
+            try:
+                assert_backend_not_control_plane(
+                    (cfg or {}).get("backend"),
+                    paths=paths,
+                    agent_id=agent_id,
+                    storage_backend_repo=storage_backend_repo,
+                )
+                scoped_root_real = os.path.realpath(os.path.expanduser(root_raw))
+                assert_safe_host_path(
+                    scoped_root_real,
+                    restrict_to_home=False,
+                    restrict_to_root=allowed_root,
+                )
+            except (OctopError, OSError, ValueError):
+                pass
+            else:
+                expected_scoped = _norm_joined_path(
+                    scoped_root_real,
+                    DEFAULT_SYSTEM_FILES_PATH,
+                    SCOPED_WORKSPACE_DIRNAME,
+                    folder,
+                )
+                if resolved_s == expected_scoped:
+                    return True
+
+    if allowed_root and allowed_root.strip():
+        try:
+            assert_safe_host_path(
+                os.fspath(host),
+                restrict_to_home=False,
+                restrict_to_root=allowed_root,
+            )
+            return True
+        except (OSError, ValueError):
+            return False
+
+    return False
+
+
+def assert_authorized_workspace_root(
+    workspace: Path | str,
+    cfg: dict[str, Any] | None = None,
+    *,
+    paths: PathLayout | None = None,
+    agent_id: str | None = None,
+    allowed_root: str | None = None,
+    storage_backend_repo: Any | None = None,
+) -> None:
+    """Raise ``FORBIDDEN`` when *workspace* violates workspace-root confinement."""
+    if not is_authorized_workspace_root(
+        workspace,
+        cfg,
+        paths=paths,
+        agent_id=agent_id,
+        allowed_root=allowed_root,
+        storage_backend_repo=storage_backend_repo,
+    ):
+        raise OctopError(ErrorCode.FORBIDDEN, "workspace_dir not allowed")
+
+
 def _safe_agent_dir(path: Path, *, paths: PathLayout) -> bool:
     """Refuse to delete a filesystem root, the home directory, or OCTOP_HOME."""
     try:
@@ -818,11 +927,13 @@ __all__ = [
     "agent_auth_dir",
     "agent_facing_workspace_dir_from_config",
     "apply_explicit_workspace_dir",
+    "assert_authorized_workspace_root",
     "assert_backend_not_control_plane",
     "assert_safe_workspace_dir",
     "agent_host_data_dirs",
     "control_plane_roots",
     "is_agent_owned_control_plane_subdir",
+    "is_authorized_workspace_root",
     "remove_agent_host_dirs",
     "agent_facing_workspace_root",
     "default_agent_workspace_dir",

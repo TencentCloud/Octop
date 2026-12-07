@@ -575,10 +575,43 @@ async def test_patch_agent_composer_defaults(env: Any) -> None:
     assert cleared.json()["mcp_servers"] == []
 
 
-async def test_from_expert_workspace_dir_follows_storage_root(env: Any, tmp_path: Path) -> None:
-    """Host-root local backends keep a chosen workspace; scoped roots ignore it."""
+async def test_from_expert_workspace_dir_follows_storage_root(
+    env: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without workspace_root_dir policy, chosen workspace_dir is ignored; with policy, host-root keeps it while scoped roots ignore it."""
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
     c, srv, auth = env
     assert srv.app_runtime is not None
+    home = srv.app_runtime.agent_registry.paths.root
+
+    # 1) No workspace_root_dir policy: request workspace_dir is ignored and server assigns default.
+    ignored = tmp_path / "ignored-ws"
+    unassigned = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={
+            "name": "no-policy-ws-bot",
+            "backend": {"type": "local_shell", "virtual_mode": True, "root_dir": "/"},
+            "workspace_dir": str(ignored),
+        },
+    )
+    assert unassigned.status_code == 201, unassigned.text
+    unassigned_id = unassigned.json()["agent_id"]
+    unassigned_detail = (await c.get(f"/api/agents/{unassigned_id}", headers=auth)).json()
+    assert unassigned_detail["config"]["workspace_dir"] == str(
+        (home / "agents" / unassigned_id).resolve()
+    )
+    assert not ignored.exists()
+
+    # 2) Admin assigns workspace_root_dir policy: chosen path inside root is kept on host-root backend.
+    me = (await c.get("/api/auth/me", headers=auth)).json()
+    set_root = await c.patch(
+        f"/api/users/{me['id']}",
+        headers=auth,
+        json={"workspace_root_dir": tmp_path.as_posix()},
+    )
+    assert set_root.status_code == 200, set_root.text
+
     picked = tmp_path / "picked-ws"
     created = await c.post(
         "/api/agents/from-expert/default",

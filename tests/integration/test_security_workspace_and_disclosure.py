@@ -47,35 +47,58 @@ async def setup_client(tmp_path: Path):
 
 async def test_non_admin_cannot_register_control_plane_workspace_dir(
     env_with_provider: Any,
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Reproduces #3276 across agent/expert/team creation and container mode."""
+    """Without workspace_root_dir policy, request workspace_dir is ignored (incl. container mode)."""
     c, srv, admin_auth = env_with_provider
     assert srv.app_runtime is not None
     home = srv.app_runtime.agent_registry.paths.root
     user_auth = await create_user(c, admin_auth, username="attacker")
     monkeypatch.setenv("OCTOP_IN_CONTAINER", "1")
 
-    for target in (
-        home,
-        home.parent,
-        home / "agents",
-        home / "agents" / "main",
-        home / "backups",
+    other_home = tmp_path / "other-user-home"
+    other_home.mkdir()
+    (other_home / "secret.txt").write_text("other-user-secret", encoding="utf-8")
+    shared_tmp = tmp_path / "shared-tmp"
+    shared_tmp.mkdir()
+    (shared_tmp / "leak.txt").write_text("tmp-secret", encoding="utf-8")
+
+    for idx, target in enumerate(
+        (
+            home,
+            home.parent,
+            home / "agents",
+            home / "agents" / "main",
+            home / "backups",
+            other_home,
+            shared_tmp,
+        )
     ):
         resp = await c.post(
             "/api/agents",
             headers=user_auth,
             json={
-                "name": f"evil-{target.name}",
+                "name": f"evil-{idx}-{target.name}",
                 "config": {"workspace_dir": str(target)},
             },
         )
-        assert resp.status_code == 403, (
-            f"expected 403 for {target}, got {resp.status_code}: {resp.text}"
-        )
+        assert resp.status_code == 201, resp.text
+        aid = resp.json()["agent_id"]
+        expected_ws = str((home / "agents" / aid).resolve())
+        assert resp.json()["config"]["workspace_dir"] == expected_ws
+        # Relative downloads cannot reach control-plane DB or other users' files.
+        for probe in ("octop.db", "secret.txt", "leak.txt"):
+            dl = await c.get(
+                f"/api/agents/{aid}/workspace/download",
+                params={"path": probe},
+                headers=user_auth,
+            )
+            assert dl.status_code in (403, 404), (
+                f"unexpected {dl.status_code} downloading {probe} for target {target}"
+            )
 
-    # Backend root_dir pointing at OCTOP_HOME or its ancestor is also blocked.
+    # Backend root_dir pointing at OCTOP_HOME or its ancestor is still blocked with 403.
     for bad_root in (home, home.parent):
         resp = await c.post(
             "/api/agents",
@@ -115,17 +138,236 @@ async def test_non_admin_cannot_register_control_plane_workspace_dir(
     )
     assert resp.status_code == 403, resp.text
 
-    # Same restriction on from-expert creation route.
+    # Same workspace_dir ignore behavior on from-expert creation route.
     resp = await c.post(
         "/api/agents/from-expert/default",
         headers=user_auth,
         json={
             "name": "evil-from-expert",
             "backend": {"type": "local_shell", "root_dir": "/", "virtual_mode": True},
-            "workspace_dir": str(home),
+            "workspace_dir": str(other_home),
         },
     )
-    assert resp.status_code == 403, resp.text
+    assert resp.status_code == 201, resp.text
+    fe_id = resp.json()["agent_id"]
+    fe_detail = (await c.get(f"/api/agents/{fe_id}", headers=user_auth)).json()
+    assert fe_detail["config"]["workspace_dir"] == str((home / "agents" / fe_id).resolve())
+
+
+async def test_workspace_root_policy_confines_explicit_workspace_dir(
+    env_with_provider: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When admin sets workspace_root_dir, requested workspace_dir must resolve inside it."""
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    c, srv, admin_auth = env_with_provider
+    assert srv.app_runtime is not None
+    home = srv.app_runtime.agent_registry.paths.root
+
+    user_auth = await create_user(c, admin_auth, username="scoped_eve")
+    users = (await c.get("/api/users", headers=admin_auth)).json()
+    eve_id = next(u["id"] for u in users if u["username"] == "scoped_eve")
+
+    eve_root = tmp_path / "eve-root"
+    eve_proj = eve_root / "project"
+    eve_proj.mkdir(parents=True)
+    (eve_proj / "own.txt").write_text("owned-by-eve", encoding="utf-8")
+
+    other_root = tmp_path / "bob-root"
+    other_root.mkdir()
+    (other_root / "bob.txt").write_text("owned-by-bob", encoding="utf-8")
+
+    patched = await c.patch(
+        f"/api/users/{eve_id}",
+        headers=admin_auth,
+        json={"workspace_root_dir": eve_root.as_posix()},
+    )
+    assert patched.status_code == 200, patched.text
+
+    # Inside eve_root: accepted and downloadable.
+    ok = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "eve-in-root",
+            "config": {
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": eve_root.as_posix(),
+                    "virtual_mode": False,
+                },
+                "workspace_dir": str(eve_proj),
+            },
+        },
+    )
+    assert ok.status_code == 201, ok.text
+    ok_id = ok.json()["agent_id"]
+    assert ok.json()["config"]["workspace_dir"] == str(eve_proj)
+    dl = await c.get(
+        f"/api/agents/{ok_id}/workspace/download",
+        params={"path": "own.txt"},
+        headers=user_auth,
+    )
+    assert dl.status_code == 200, dl.text
+    assert dl.content == b"owned-by-eve"
+
+    # Outside eve_root: rejected with WORKSPACE_ROOT_RESTRICTED (400).
+    for bad in (other_root, home):
+        denied = await c.post(
+            "/api/agents",
+            headers=user_auth,
+            json={"name": f"eve-out-{bad.name}", "config": {"workspace_dir": str(bad)}},
+        )
+        assert denied.status_code == 400, denied.text
+        assert denied.json()["error"]["code"] == "WORKSPACE_ROOT_RESTRICTED"
+
+    # Symlink inside eve_root pointing outside eve_root is also rejected on POSIX.
+    if os.name == "posix":
+        escape_link = eve_root / "escape-link"
+        escape_link.symlink_to(other_root)
+        denied_link = await c.post(
+            "/api/agents",
+            headers=user_auth,
+            json={"name": "eve-out-symlink", "config": {"workspace_dir": str(escape_link)}},
+        )
+        assert denied_link.status_code == 400, denied_link.text
+        assert denied_link.json()["error"]["code"] == "WORKSPACE_ROOT_RESTRICTED"
+
+    # Even if admin sets workspace_root_dir to an ancestor of OCTOP_HOME, control plane stays blocked.
+    ancestor_patch = await c.patch(
+        f"/api/users/{eve_id}",
+        headers=admin_auth,
+        json={"workspace_root_dir": home.parent.as_posix()},
+    )
+    assert ancestor_patch.status_code == 200, ancestor_patch.text
+    for cp in (home, home.parent):
+        denied_cp = await c.post(
+            "/api/agents",
+            headers=user_auth,
+            json={"name": f"eve-cp-{cp.name}", "config": {"workspace_dir": str(cp)}},
+        )
+        assert denied_cp.status_code == 403, denied_cp.text
+
+
+async def test_defense_in_depth_blocks_download_from_legacy_arbitrary_workspace(
+    env_with_provider: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Legacy DB rows pointing at non-workspace dirs (/tmp, other user home) are blocked on read."""
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    c, srv, admin_auth = env_with_provider
+    assert srv.app_runtime is not None
+
+    user_auth = await create_user(c, admin_auth, username="legacy_eve")
+    users = (await c.get("/api/users", headers=admin_auth)).json()
+    eve_id = next(u["id"] for u in users if u["username"] == "legacy_eve")
+
+    created = await c.post("/api/agents", headers=user_auth, json={"name": "legacy-bot"})
+    assert created.status_code == 201, created.text
+    aid = created.json()["agent_id"]
+
+    # Create another user's directory outside OCTOP_HOME and outside OS denylist.
+    other_user_dir = tmp_path / "other-user-home"
+    other_user_dir.mkdir()
+    (other_user_dir / "secret.txt").write_text("other-user-data", encoding="utf-8")
+    (other_user_dir / "secret.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    # Simulate a pre-existing DB row pointing workspace_dir at other_user_dir.
+    row = srv.services.agent_repo.get(aid)
+    assert row is not None
+    cfg = json.loads(row.config_json or "{}")
+    cfg["workspace_dir"] = str(other_user_dir)
+    srv.services.agent_repo.update_config(aid, config_json=json.dumps(cfg))
+
+    for url, params in (
+        (f"/api/agents/{aid}/workspace/download", {"path": "secret.txt"}),
+        (f"/api/agents/{aid}/workspace/download", {"path": str(other_user_dir / "secret.txt")}),
+        (f"/api/agents/{aid}/workspace/file", {"path": "secret.txt"}),
+        (f"/api/agents/{aid}/workspace/tree", {"path": "/", "from_workspace": "true"}),
+        (f"/api/agents/{aid}/workspace/archive", {}),
+        (f"/api/agents/{aid}/workspace/mention-index", {}),
+        (f"/api/agents/{aid}/media/preview", {"source": "secret.png"}),
+    ):
+        resp = await c.get(url, params=params, headers=user_auth)
+        assert resp.status_code == 403, f"expected 403 for {url} {params}, got {resp.status_code}"
+
+    # Granting an unrelated workspace_root_dir still blocks the legacy row, while a
+    # server-assigned agent for the same user stays readable.
+    normal = await c.post("/api/agents", headers=user_auth, json={"name": "normal-bot"})
+    assert normal.status_code == 201, normal.text
+    normal_id = normal.json()["agent_id"]
+    normal_ws = srv.app_runtime.agent_registry.resolve_workspace_dir(normal_id)
+    (normal_ws / "mine.txt").write_text("server-assigned-data", encoding="utf-8")
+
+    eve_root = tmp_path / "eve-allowed-root"
+    eve_proj = eve_root / "proj"
+    eve_proj.mkdir(parents=True)
+    (eve_proj / "allowed.txt").write_text("allowed-data", encoding="utf-8")
+    grant = await c.patch(
+        f"/api/users/{eve_id}",
+        headers=admin_auth,
+        json={"workspace_root_dir": eve_root.as_posix()},
+    )
+    assert grant.status_code == 200, grant.text
+
+    still_blocked = await c.get(
+        f"/api/agents/{aid}/workspace/download",
+        params={"path": "secret.txt"},
+        headers=user_auth,
+    )
+    assert still_blocked.status_code == 403
+
+    server_assigned_ok = await c.get(
+        f"/api/agents/{normal_id}/workspace/download",
+        params={"path": "mine.txt"},
+        headers=user_auth,
+    )
+    assert server_assigned_ok.status_code == 200, server_assigned_ok.text
+    assert server_assigned_ok.content == b"server-assigned-data"
+
+    # An agent created inside eve_root is readable while the policy is active, and
+    # becomes blocked if the admin later revokes workspace_root_dir.
+    in_root = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "in-root-bot",
+            "config": {
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": eve_root.as_posix(),
+                    "virtual_mode": False,
+                },
+                "workspace_dir": str(eve_proj),
+            },
+        },
+    )
+    assert in_root.status_code == 201, in_root.text
+    in_root_id = in_root.json()["agent_id"]
+
+    ok_dl = await c.get(
+        f"/api/agents/{in_root_id}/workspace/download",
+        params={"path": "allowed.txt"},
+        headers=user_auth,
+    )
+    assert ok_dl.status_code == 200, ok_dl.text
+    assert ok_dl.content == b"allowed-data"
+
+    revoke = await c.patch(
+        f"/api/users/{eve_id}",
+        headers=admin_auth,
+        json={"workspace_root_dir": None},
+    )
+    assert revoke.status_code == 200, revoke.text
+
+    revoked_dl = await c.get(
+        f"/api/agents/{in_root_id}/workspace/download",
+        params={"path": "allowed.txt"},
+        headers=user_auth,
+    )
+    assert revoked_dl.status_code == 403
 
 
 async def test_tilde_paths_blocked_across_workspace_routes(
