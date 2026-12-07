@@ -33,7 +33,7 @@
 
 一台 Octop 配一个 SQLite，个人或者一个小组用着很合适。用户、专家、模型、通道和知识库都在这台机器的 `~/.octop` 里。再加一台机器时，这个目录不能直接拷过去用。两台会各有一份配置，在这边改了模型，另一边看不到。原来那台停了，服务也跟着停。
 
-多台一起跑时，这些配置改存到同一台 PostgreSQL。每台 Octop 启动后都从这个库读取用户、模型和专家。前面放一个入口，用 cookie 把同一个浏览器固定到其中一台，这样一次对话的后续请求还会回到这台机器。定时任务和即时通讯通道在数据库里各占一行租约，同一时刻只有拿到租约的那台在执行。再增加一台 Octop，让它连上这个库即可。
+多台一起跑时，这些配置改存到同一台 PostgreSQL。每台 Octop 启动后都从这个库读取用户、模型和专家。前面放一个入口，用 cookie 把同一个浏览器固定到其中一台，这样一次对话的后续请求还会回到这台机器。定时任务、即时通讯通道和连接器凭证刷新在数据库里各占一行租约，同一时刻只有拿到租约的那台在执行。再增加一台 Octop，让它连上这个库即可。
 
 PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不可用。Octop 进程可以加机器。数据库的故障转移要另外准备，例如使用托管的 PostgreSQL，或者自己做复制，然后让所有 Octop 连那个地址。
 
@@ -47,13 +47,13 @@ PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不�
 
 升级时可以先启动新进程，确认它已经连上数据库，再停掉旧进程。旧进程退出时会释放自己持有的通道和任务。新进程在下一轮检查时接手。已经打开的页面会断开一次，刷新后进入还在运行的那台，对话记录仍在数据库里。
 
-定时任务和通道不会因为开了两台就执行两次。任务开始前要先拿到这一行的租约，通道也一样。租约大约保持 90 秒，持有它的那台大约每 30 秒续一次，进程退出时会释放。租约过期以后，其他台大约每 25 秒检查一次，先拿到的那台继续执行。所以可以同时开着两三台，同一条飞书连接、同一次定时任务仍然只在一台上面进行。
+定时任务、通道和连接器凭证刷新不会因为开了两台就各做一次。任务开始前要先拿到这一行的租约，通道连接和一次凭证刷新也一样：同一行、数据库自己的时钟、凭 token 才能续期或释放。租约大约保持 90 秒。通道和定时任务持有它的那台大约每 30 秒续一次，进程退出时会释放。凭证刷新只在调用提供方的这一小段时间里占着租约，写回数据库后立刻释放，不会把 HTTP 请求包在数据库事务里。没抢到租约的那台改读库里已经写好的凭证，不再去刷新。租约过期以后，其他台大约每 25 秒检查一次通道和定时任务，先拿到的那台继续执行。所以可以同时开着两三台，同一条飞书连接、同一次定时任务、同一次令牌刷新仍然只在一台上面进行。
 
 备份对着这一个库来做。`pg_dump` 会包含控制面、技能包源、知识库和专家记忆。
 
 【插图 2】数据库里的内容和每台自己的磁盘
 
-提示词：一张分层架构图，白底，细线框，扁平。画面中央是一个大矩形，标题「PostgreSQL」。矩形内用小标签列出五行：用户和模型、技能包源、知识库、专家记忆 agent_id、通道和任务租约。大矩形左右各有一个方框「Octop」，各自用箭头连向中央数据库。每个 Octop 旁边另画一块磁盘，磁盘上写两行：「本机工作区」「feishu-dedup.sqlite」。磁盘不要连到另一台 Octop。所有文字用简体中文，布局左右对称，不要卡通风格。
+提示词：一张分层架构图，白底，细线框，扁平。画面中央是一个大矩形，标题「PostgreSQL」。矩形内用小标签列出五行：用户和模型、技能包源、知识库、专家记忆 agent_id、通道任务和凭证租约。大矩形左右各有一个方框「Octop」，各自用箭头连向中央数据库。每个 Octop 旁边另画一块磁盘，磁盘上写三行：「本机工作区」「feishu-dedup.sqlite」「connector-cli」。磁盘不要连到另一台 Octop。所有文字用简体中文，布局左右对称，不要卡通风格。
 
 ## 3. 什么时候用多台
 
@@ -71,7 +71,7 @@ PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不�
 
 ## 4. 一次请求会到哪一台
 
-每台 Octop 启动时，都会把已启用的专家加载到自己的内存里。租约只限制通道和定时任务，规则见 [第 2 节](#2-存在数据库里的内容)。两个用户如果被分到不同的机器，就会各自使用那台机器上的专家。工作区如果是共享的对象存储，这两台可能同时写同一批文件。入口用 cookie 把同一个浏览器固定在一台，是为了让同一次对话的请求都到这台机器。
+每台 Octop 启动时，都会把已启用的专家加载到自己的内存里。租约限制通道、定时任务和连接器凭证刷新，规则见 [第 2 节](#2-存在数据库里的内容)。两个用户如果被分到不同的机器，就会各自使用那台机器上的专家。工作区如果是共享的对象存储，这两台可能同时写同一批文件。入口用 cookie 把同一个浏览器固定在一台，是为了让同一次对话的请求都到这台机器。对话里的内部 MCP 地址指向正在跑这一轮的那台本机回环，换到另一台就对不上。
 
 页面上的实时消息和轨迹由处理这次请求的进程推送，其他进程没有这份连接。请求如果换到另一台，页面上的输出会中断。刷新之后，入口会把浏览器送到还在运行的机器。
 
@@ -79,7 +79,7 @@ PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不�
 
 ### 4.1 每台自己的数据目录
 
-每台机器使用自己的数据目录。容器里这个目录是 `/data/.octop`。同一目录不要用 NFS 挂给多台同时写。飞书去重和默认工作区都是本机文件。各台共用的是数据库。
+每台机器使用自己的数据目录。容器里这个目录是 `/data/.octop`。同一目录不要用 NFS 挂给多台同时写。飞书去重、默认工作区，以及 `connector-cli` 里的飞书、企微、钉钉、Agently 登录状态，都是本机文件。飞书用户设备登录的令牌和 Agently 的登录会话还留在完成登录的那一台，没有写进数据库里的凭证。企微可以从数据库里的机器人密钥重新写出本机文件。各台共用的是数据库。
 
 ### 4.2 入口和管理员密码
 
@@ -216,7 +216,7 @@ curl -fsS http://127.0.0.1:8089/api/health
 
 机器已经在 Kubernetes 里时，用 Helm 一次装上三部分：带 pgvector 的 PostgreSQL、默认两个副本的 Octop，以及对外的 Ingress。数据库是单副本，数据卷 20Gi，集群需要有默认的 StorageClass。要能拉取 `pgvector/pgvector:pg16` 和 `ghcr.io/tencentcloud/octop:<版本>`。需要 Kubernetes 1.25 或更新版本，以及 Helm 3。参数说明写在 [deploy/helm/octop/README_CN.md](../deploy/helm/octop/README_CN.md)。Chart 不安装 HorizontalPodAutoscaler，副本数只通过 `replicaCount` 修改。
 
-安装直接用线上包 `oci://ghcr.io/tencentcloud/octop/charts/octop`，不必克隆仓库。打 `v*` 标签时流水线推这个包。镜像 tag 是 `1.0.3b7` 这种形式。Helm 要求 chart 版本是 SemVer，所以同一次发布里 chart 版本写成 `1.0.3-b7`；没有字母后缀的 `1.0.3` 两边相同。发布包里的 `appVersion` 已经是镜像 tag，安装命令不用再写 `image.tag`。要虚拟桌面、本地向量或 OCR 时，把 `image.tag` 设为 `<版本>-full`，并设 `shm.enabled=true`。改 chart 源码时仍用仓库目录 `deploy/helm/octop`。已经发出的 `v1.0.3b5` 不含这份 chart，要等下一次版本标签。
+安装直接用线上包 `oci://ghcr.io/tencentcloud/octop/charts/octop`，不必克隆仓库。打 `v*` 标签时流水线推这个包。镜像 tag 是 `1.0.3b9` 这种形式。Helm 要求 chart 版本是 SemVer，所以同一次发布里 chart 版本写成 `1.0.3-b9`；没有字母后缀的 `1.0.3` 两边相同。发布包里的 `appVersion` 已经是镜像 tag，安装命令不用再写 `image.tag`。要虚拟桌面、本地向量或 OCR 时，把 `image.tag` 设为 `<版本>-full`，并设 `shm.enabled=true`。改 chart 源码时仍用仓库目录 `deploy/helm/octop`。已经发出的 `v1.0.3b5` 不含这份 chart，要等下一次版本标签。
 
 【插图 5】Kubernetes 里的三个部分
 
@@ -227,7 +227,7 @@ curl -fsS http://127.0.0.1:8089/api/health
 Chart 不保存口令，也不会根据 values 生成 Secret。线上包的默认值用下面这条命令查看：
 
 ```bash
-helm show values oci://ghcr.io/tencentcloud/octop/charts/octop --version 1.0.3-b7
+helm show values oci://ghcr.io/tencentcloud/octop/charts/octop --version 1.0.3-b9
 ```
 
 仓库里的 `deploy/helm/octop/values.example.yaml` 是带注释的同一批参数，`secrets.example.yaml` 是口令样例。复制后改域名，占位符换成真实口令。填好的口令文件不要提交进仓库。
@@ -265,7 +265,7 @@ kubectl -n octop create secret tls octop-tls \
   --cert=fullchain.pem --key=privkey.pem
 
 helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b7 \
+  --version 1.0.3-b9 \
   -n octop \
   --set ingress.host=octop.example.com
 ```
@@ -278,7 +278,7 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 
 ```bash
 helm upgrade octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b7 \
+  --version 1.0.3-b9 \
   -n octop \
   --reuse-values \
   --set ingress.host=octop.example.com
@@ -307,7 +307,7 @@ curl -fsS http://127.0.0.1:8088/api/health
 
 ```bash
 helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b7 \
+  --version 1.0.3-b9 \
   -n octop \
   --set postgresql.enabled=false \
   --set database.host=pg.example.com \
@@ -318,7 +318,7 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 
 ```bash
 helm upgrade octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b7 \
+  --version 1.0.3-b9 \
   -n octop \
   --reuse-values \
   --set replicaCount=3
@@ -345,6 +345,6 @@ helm upgrade octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 - chart 自带的数据库没有自动故障转移，也没有定时备份。
 - 实时对话不会自动换到另一台。入口如果没有按 cookie 固定，一次会话可能被分到两台，页面输出会中断。
 - 专家没有单独的租约，每台都会加载已启用的专家。
-- 飞书去重文件在持有通道的那台本地。
+- 飞书去重文件在持有通道的那台本地。`connector-cli` 里的登录状态也在本机；飞书用户令牌和 Agently 会话还没有写进数据库。
 - 已有的 SQLite 数据不会自动迁入 PostgreSQL。
 - Chart 不提供 HorizontalPodAutoscaler，副本数在 values 里手写。

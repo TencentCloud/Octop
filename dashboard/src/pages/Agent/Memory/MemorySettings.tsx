@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -19,6 +20,7 @@ import {
   Brain,
   Cpu,
   Database,
+  ScrollText,
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
@@ -29,8 +31,12 @@ import {
   memoryDashboardApi,
   type ExtractConfig,
   type ExtractTriggerMode,
+  type GlobalMemoryDefaults,
+  type MemoryOverrideMode,
 } from "../../../api/modules/memoryDashboard";
 import { providerApi } from "../../../api/modules/provider";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { userCan } from "../../../utils/permissions";
 import {
   MODEL_AUTO_VALUE,
   buildModelSelectOptions,
@@ -39,6 +45,8 @@ import {
   type ModelPickerOption,
 } from "../../../utils/modelOptions";
 import styles from "./MemorySettings.module.less";
+import { memoryPaths } from "../../../routes/memoryPaths";
+import MigrateMemory from "./MigrateMemory";
 import MemoryStorage from "./MemoryStorage";
 
 interface Props {
@@ -51,27 +59,96 @@ const MIN_INTERVAL_HOURS = 0.1;
 const AUTO_SENTINEL = 0;
 const MAX_AUX_TIMEOUT_S = 3600;
 const MAX_AUX_TOKENS = 65536;
+import MemoryRuleField from "./shared/MemoryRuleField";
+
+function draftFromConfig(cfg?: ExtractConfig) {
+  return {
+    memoryEnabled: cfg?.memory_enabled ?? true,
+    mode: cfg?.extract_trigger_mode ?? "idle",
+    idleMinutes: Math.max(
+      MIN_IDLE_MINUTES,
+      Math.round(((cfg?.extract_idle_seconds ?? 300) / 60) * 10) / 10,
+    ),
+    intervalHours:
+      Math.round(((cfg?.extract_interval_seconds ?? 21600) / 3600) * 10) / 10,
+    auxModelMode:
+      cfg?.aux_model_mode ?? (cfg?.aux_model ? "custom" : "inherit"),
+    auxModel: defaultModelToForm(cfg?.aux_model),
+    rulesMode:
+      cfg?.extract_rules_mode ??
+      (cfg?.extract_keep_rules || cfg?.extract_skip_rules
+        ? "custom"
+        : "inherit"),
+    keepRules: cfg?.extract_keep_rules ?? "",
+    skipRules: cfg?.extract_skip_rules ?? "",
+    extractMaxTokens: Math.max(0, cfg?.extract_max_tokens ?? AUTO_SENTINEL),
+    lightTimeoutS: Math.max(0, cfg?.extract_light_timeout_s ?? AUTO_SENTINEL),
+    heavyTimeoutS: Math.max(0, cfg?.extract_heavy_timeout_s ?? AUTO_SENTINEL),
+    thinking: cfg?.extract_thinking ?? "auto",
+    maxRetries: cfg?.extract_max_retries ?? 2,
+    retryBackoffS: cfg?.extract_retry_backoff_s ?? 1,
+    extraBody: cfg?.extract_extra_body
+      ? JSON.stringify(cfg.extract_extra_body, null, 2)
+      : "",
+  };
+}
+
+type SettingsDraft = ReturnType<typeof draftFromConfig>;
+
+function effectiveDraft(draft: SettingsDraft) {
+  return {
+    ...draft,
+    auxModel:
+      draft.auxModelMode === "custom" ? draft.auxModel : MODEL_AUTO_VALUE,
+    keepRules: draft.rulesMode === "custom" ? draft.keepRules : "",
+    skipRules: draft.rulesMode === "custom" ? draft.skipRules : "",
+  };
+}
 
 export default function MemorySettings({ agentId }: Props) {
   const { t } = useTranslation();
+  const currentUser = useCurrentUser();
+  const canEditGlobalMemory = userCan(currentUser, "memory_defaults");
   const loadFailedMessage = t("memory.settings.loadFailed", "记忆设置加载失败");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [memoryEnabled, setMemoryEnabled] = useState(true);
-  const [mode, setMode] = useState<ExtractTriggerMode>("idle");
-  const [idleMinutes, setIdleMinutes] = useState(5);
-  const [intervalHours, setIntervalHours] = useState(6);
-  const [auxModel, setAuxModel] = useState<string>(MODEL_AUTO_VALUE);
+  const [draft, setDraft] = useState(() => draftFromConfig());
+  const [savedDraft, setSavedDraft] = useState(draft);
+  const dirty =
+    JSON.stringify(effectiveDraft(draft)) !==
+    JSON.stringify(effectiveDraft(savedDraft));
+  const {
+    memoryEnabled,
+    mode,
+    idleMinutes,
+    intervalHours,
+    auxModelMode,
+    auxModel,
+    rulesMode,
+    keepRules,
+    skipRules,
+    extractMaxTokens,
+    lightTimeoutS,
+    heavyTimeoutS,
+    thinking,
+    maxRetries,
+    retryBackoffS,
+    extraBody,
+  } = draft;
+  function setField<K extends keyof SettingsDraft>(
+    field: K,
+    value: SettingsDraft[K],
+  ) {
+    setDraft((current) => ({ ...current, [field]: value }));
+  }
+  const [globalDefaults, setGlobalDefaults] = useState<GlobalMemoryDefaults>({
+    aux_model: null,
+    aux_model_usable: true,
+    extract_keep_rules: "",
+    extract_skip_rules: "",
+  });
   const [models, setModels] = useState<ModelPickerOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
-  const [extractMaxTokens, setExtractMaxTokens] =
-    useState<number>(AUTO_SENTINEL);
-  const [lightTimeoutS, setLightTimeoutS] = useState<number>(AUTO_SENTINEL);
-  const [heavyTimeoutS, setHeavyTimeoutS] = useState<number>(AUTO_SENTINEL);
-  const [thinking, setThinking] = useState<"auto" | "off" | "on">("auto");
-  const [maxRetries, setMaxRetries] = useState(2);
-  const [retryBackoffS, setRetryBackoffS] = useState(1);
-  const [extraBody, setExtraBody] = useState("");
   const [extraBodyError, setExtraBodyError] = useState(false);
   const [supportedCallOptions, setSupportedCallOptions] = useState<
     string[] | undefined
@@ -96,47 +173,24 @@ export default function MemorySettings({ agentId }: Props) {
     };
   }, []);
 
-  const applyConfig = useCallback((cfg: ExtractConfig) => {
-    setMemoryEnabled(cfg.memory_enabled ?? true);
-    setMode(cfg.extract_trigger_mode);
-    setAuxModel(defaultModelToForm(cfg.aux_model));
-    setSupportedCallOptions(cfg.supported_call_options);
-    setThinking(cfg.extract_thinking ?? "auto");
-    setMaxRetries(cfg.extract_max_retries ?? 2);
-    setRetryBackoffS(cfg.extract_retry_backoff_s ?? 1);
-    setExtraBody(
-      cfg.extract_extra_body
-        ? JSON.stringify(cfg.extract_extra_body, null, 2)
-        : "",
-    );
-    setExtraBodyError(false);
-    setIdleMinutes(
-      Math.max(
-        MIN_IDLE_MINUTES,
-        Math.round((cfg.extract_idle_seconds / 60) * 10) / 10,
-      ),
-    );
-    setIntervalHours(
-      Math.round((cfg.extract_interval_seconds / 3600) * 10) / 10,
-    );
-    setExtractMaxTokens(
-      typeof cfg.extract_max_tokens === "number" && cfg.extract_max_tokens > 0
-        ? cfg.extract_max_tokens
-        : AUTO_SENTINEL,
-    );
-    setLightTimeoutS(
-      typeof cfg.extract_light_timeout_s === "number" &&
-        cfg.extract_light_timeout_s > 0
-        ? cfg.extract_light_timeout_s
-        : AUTO_SENTINEL,
-    );
-    setHeavyTimeoutS(
-      typeof cfg.extract_heavy_timeout_s === "number" &&
-        cfg.extract_heavy_timeout_s > 0
-        ? cfg.extract_heavy_timeout_s
-        : AUTO_SENTINEL,
-    );
-  }, []);
+  const applyConfig = useCallback(
+    (cfg: ExtractConfig, submitted?: SettingsDraft) => {
+      const normalized = draftFromConfig(cfg);
+      setSavedDraft(normalized);
+      setDraft((current) =>
+        submitted && current !== submitted ? current : normalized,
+      );
+      setGlobalDefaults({
+        aux_model: cfg.global_defaults?.aux_model ?? null,
+        aux_model_usable: cfg.global_defaults?.aux_model_usable ?? true,
+        extract_keep_rules: cfg.global_defaults?.extract_keep_rules ?? "",
+        extract_skip_rules: cfg.global_defaults?.extract_skip_rules ?? "",
+      });
+      setSupportedCallOptions(cfg.supported_call_options);
+      setExtraBodyError(false);
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -191,7 +245,12 @@ export default function MemorySettings({ agentId }: Props) {
           Math.max(MIN_IDLE_MINUTES, idleMinutes) * 60,
         ),
         extract_interval_seconds: Math.round(intervalHours * 3600),
-        aux_model: defaultModelFromForm(auxModel) ?? "",
+        aux_model_mode: auxModelMode,
+        aux_model:
+          auxModelMode === "custom" ? defaultModelFromForm(auxModel) : null,
+        extract_rules_mode: rulesMode,
+        extract_keep_rules: rulesMode === "custom" ? keepRules.trim() : "",
+        extract_skip_rules: rulesMode === "custom" ? skipRules.trim() : "",
         extract_max_tokens:
           extractMaxTokens > 0 ? extractMaxTokens : AUTO_SENTINEL,
         extract_light_timeout_s:
@@ -203,7 +262,7 @@ export default function MemorySettings({ agentId }: Props) {
         extract_retry_backoff_s: retryBackoffS,
         extract_extra_body: parsedExtraBody,
       });
-      applyConfig(cfg);
+      applyConfig(cfg, draft);
       message.success(t("memory.settings.saved", "已保存，agent 将自动重载"));
     } catch {
       message.error(t("memory.settings.saveFailed", "保存失败"));
@@ -259,11 +318,19 @@ export default function MemorySettings({ agentId }: Props) {
             <span
               className={memoryEnabled ? styles.statusOn : styles.statusOff}
             >
-              {memoryEnabled
+              {memoryEnabled !== savedDraft.memoryEnabled
+                ? memoryEnabled
+                  ? t("memory.settings.enableOnSave", "保存后开启")
+                  : t("memory.settings.disableOnSave", "保存后关闭")
+                : memoryEnabled
                 ? t("memory.settings.enabled", "已开启")
                 : t("memory.settings.disabled", "已关闭")}
             </span>
-            <Switch checked={memoryEnabled} onChange={setMemoryEnabled} />
+            <Switch
+              aria-label={t("memory.settings.storageTitle", "存储记忆")}
+              checked={memoryEnabled}
+              onChange={(value) => setField("memoryEnabled", value)}
+            />
           </div>
         </div>
 
@@ -311,7 +378,7 @@ export default function MemorySettings({ agentId }: Props) {
           <Radio.Group
             value={mode}
             onChange={(event) =>
-              setMode(event.target.value as ExtractTriggerMode)
+              setField("mode", event.target.value as ExtractTriggerMode)
             }
           >
             <Space direction="vertical" size={14}>
@@ -349,7 +416,8 @@ export default function MemorySettings({ agentId }: Props) {
                   max={7 * 24 * 60}
                   value={idleMinutes}
                   onChange={(value) =>
-                    setIdleMinutes(
+                    setField(
+                      "idleMinutes",
                       Math.max(MIN_IDLE_MINUTES, value ?? MIN_IDLE_MINUTES),
                     )
                   }
@@ -365,7 +433,7 @@ export default function MemorySettings({ agentId }: Props) {
                   step={0.5}
                   value={intervalHours}
                   onChange={(value) =>
-                    setIntervalHours(value ?? MIN_INTERVAL_HOURS)
+                    setField("intervalHours", value ?? MIN_INTERVAL_HOURS)
                   }
                 />
                 <span>{t("memory.extractConfig.hours", "小时提炼一次")}</span>
@@ -383,14 +451,17 @@ export default function MemorySettings({ agentId }: Props) {
               )}
             />
           ) : null}
-          <Alert
-            type="info"
-            showIcon
-            message={t(
-              "memory.settings.timeoutVsIdleNote",
-              "空闲时间只决定何时开始提炼；请求超时决定每次请求最多等多久。超时或临时服务错误会按设置重试，重试和模型回退可能延长总耗时。思考参数仅在模型支持时生效。",
-            )}
-          />
+          <details className={styles.timingHelp}>
+            <summary>
+              {t("memory.settings.timingHelp", "提炼时机与请求超时的区别")}
+            </summary>
+            <p>
+              {t(
+                "memory.settings.timeoutVsIdleNote",
+                "空闲时间只决定何时开始提炼；请求超时决定每次请求最多等多久。超时或临时服务错误会按设置重试，重试和模型回退可能延长总耗时。思考参数仅在模型支持时生效。",
+              )}
+            </p>
+          </details>
         </fieldset>
       </Card>
 
@@ -400,37 +471,236 @@ export default function MemorySettings({ agentId }: Props) {
           !memoryEnabled && styles.cardDisabled,
         )}
       >
-        <div className={styles.sectionHeading}>
-          <span className={styles.settingIcon}>
-            <Cpu size={18} />
-          </span>
-          <div>
-            <div className={styles.settingTitle}>
-              {t("memory.settings.extractModelTitle", "记忆提取模型")}
-            </div>
-            <div className={styles.settingDescription}>
-              {t(
-                "memory.settings.extractModelDescription",
-                "提炼记忆时调用的模型。选择“自动”跟随对话使用的默认模型；也可以指定一个更便宜或更快的模型专门做提炼。",
-              )}
+        <div className={styles.overrideHeader}>
+          <div className={styles.sectionHeading}>
+            <span className={styles.settingIcon}>
+              <Cpu size={18} />
+            </span>
+            <div>
+              <div className={styles.settingTitle}>
+                {t("memory.settings.extractModelTitle", "记忆提取模型")}
+              </div>
+              <div className={styles.settingDescription}>
+                {t(
+                  "memory.settings.extractModelDescription",
+                  "提炼记忆时调用的模型。默认继承全局设置，也可为当前专家单独指定模型或跟随其对话模型。",
+                )}
+              </div>
             </div>
           </div>
+          <Radio.Group
+            optionType="button"
+            size="small"
+            disabled={!memoryEnabled}
+            value={auxModelMode}
+            onChange={(e) => {
+              const next = e.target.value as MemoryOverrideMode;
+              setField("auxModelMode", next);
+              if (
+                next === "custom" &&
+                auxModel === MODEL_AUTO_VALUE &&
+                globalDefaults.aux_model &&
+                globalDefaults.aux_model_usable !== false
+              ) {
+                setField(
+                  "auxModel",
+                  defaultModelToForm(globalDefaults.aux_model),
+                );
+              }
+            }}
+            aria-label={t(
+              "memory.settings.extractModelSource",
+              "记忆提取模型来源",
+            )}
+            options={[
+              {
+                value: "inherit",
+                label: t("memory.settings.inheritGlobal", "继承全局"),
+              },
+              {
+                value: "custom",
+                label: t("memory.settings.customOverride", "自定义"),
+              },
+            ]}
+          />
         </div>
         <fieldset className={styles.strategyFields} disabled={!memoryEnabled}>
-          <Select
-            aria-label={t("memory.settings.extractModelTitle", "记忆提取模型")}
-            style={{ minWidth: 280, maxWidth: 420 }}
-            value={auxModel}
-            loading={modelsLoading}
+          {auxModelMode === "inherit" ? (
+            <div className={styles.inheritSummary}>
+              <div className={styles.inheritRow}>
+                <span>
+                  {globalDefaults.aux_model
+                    ? globalDefaults.aux_model_usable === false
+                      ? t(
+                          "memory.settings.inheritModelUnavailable",
+                          "当前继承全局：{{model}}（该模型当前不可用，已自动回退到本专家对话模型）",
+                          { model: globalDefaults.aux_model },
+                        )
+                      : t(
+                          "memory.settings.inheritModelValue",
+                          "当前继承全局：{{model}}",
+                          { model: globalDefaults.aux_model },
+                        )
+                    : t(
+                        "memory.settings.inheritModelUnset",
+                        "当前继承全局：未设置（沿用本专家对话模型）",
+                      )}
+                </span>
+                {canEditGlobalMemory ? (
+                  <Link to={memoryPaths.global}>
+                    {t("memory.settings.manageGlobalMemory", "管理全局默认")}
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <div className={styles.customControlsRow}>
+              <Select
+                aria-label={t(
+                  "memory.settings.extractModelTitle",
+                  "记忆提取模型",
+                )}
+                style={{ minWidth: 280, maxWidth: 420 }}
+                value={auxModel}
+                loading={modelsLoading}
+                disabled={!memoryEnabled}
+                onChange={(value) => setField("auxModel", value)}
+                options={buildModelSelectOptions(
+                  models,
+                  t("memory.settings.extractModelAuto", "自动（跟随对话模型）"),
+                )}
+                showSearch
+                optionFilterProp="label"
+              />
+              <Button
+                type="link"
+                size="small"
+                disabled={!memoryEnabled}
+                onClick={() => {
+                  setField("auxModelMode", "inherit");
+                  setField("auxModel", MODEL_AUTO_VALUE);
+                }}
+              >
+                {t("memory.settings.restoreInherit", "恢复继承全局")}
+              </Button>
+            </div>
+          )}
+        </fieldset>
+      </Card>
+
+      <Card
+        className={cx(
+          styles.settingCard,
+          !memoryEnabled && styles.cardDisabled,
+        )}
+      >
+        <div className={styles.overrideHeader}>
+          <div className={styles.sectionHeading}>
+            <span className={styles.settingIcon}>
+              <ScrollText size={18} />
+            </span>
+            <div>
+              <div className={styles.settingTitle}>
+                {t("memory.settings.rulesTitle", "记忆规则")}
+              </div>
+              <div className={styles.settingDescription}>
+                {t(
+                  "memory.settings.rulesDescription",
+                  "定义哪些信息值得保留为长期记忆、哪些信息应跳过。默认继承全局规则，也可为当前专家单独覆盖。",
+                )}
+              </div>
+            </div>
+          </div>
+          <Radio.Group
+            optionType="button"
+            size="small"
             disabled={!memoryEnabled}
-            onChange={setAuxModel}
-            options={buildModelSelectOptions(
-              models,
-              t("memory.settings.extractModelAuto", "自动（跟随对话模型）"),
-            )}
-            showSearch
-            optionFilterProp="label"
+            value={rulesMode}
+            onChange={(e) => {
+              const next = e.target.value as MemoryOverrideMode;
+              setField("rulesMode", next);
+              if (next === "custom" && !keepRules && !skipRules) {
+                if (globalDefaults.extract_keep_rules) {
+                  setField("keepRules", globalDefaults.extract_keep_rules);
+                }
+                if (globalDefaults.extract_skip_rules) {
+                  setField("skipRules", globalDefaults.extract_skip_rules);
+                }
+              }
+            }}
+            aria-label={t("memory.settings.rulesSource", "记忆规则来源")}
+            options={[
+              {
+                value: "inherit",
+                label: t("memory.settings.inheritGlobal", "继承全局"),
+              },
+              {
+                value: "custom",
+                label: t("memory.settings.customOverride", "自定义"),
+              },
+            ]}
           />
+        </div>
+        <fieldset className={styles.strategyFields} disabled={!memoryEnabled}>
+          {Array.isArray(supportedCallOptions) &&
+          !supportedCallOptions.includes("extract_rules") ? (
+            <Alert
+              type="info"
+              showIcon
+              message={t(
+                "memory.settings.rulesUnsupported",
+                "当前运行环境尚不支持自定义记忆规则。规则会保存，升级 octop-harness 和 octop-memory 后生效。",
+              )}
+            />
+          ) : null}
+
+          <MemoryRuleField
+            id="expert-memory-keep-rules"
+            kind="keep"
+            inheritedRule={
+              rulesMode === "inherit"
+                ? globalDefaults.extract_keep_rules
+                : undefined
+            }
+            value={keepRules}
+            onChange={(value) => setField("keepRules", value)}
+            disabled={!memoryEnabled}
+          />
+          <MemoryRuleField
+            id="expert-memory-skip-rules"
+            kind="skip"
+            inheritedRule={
+              rulesMode === "inherit"
+                ? globalDefaults.extract_skip_rules
+                : undefined
+            }
+            value={skipRules}
+            onChange={(value) => setField("skipRules", value)}
+            disabled={!memoryEnabled}
+          />
+          {rulesMode === "inherit" ? (
+            canEditGlobalMemory && (
+              <Link to={memoryPaths.global}>
+                {t("memory.settings.manageGlobalMemory", "管理全局默认")}
+              </Link>
+            )
+          ) : (
+            <div>
+              <Button
+                type="link"
+                size="small"
+                style={{ paddingLeft: 0 }}
+                disabled={!memoryEnabled}
+                onClick={() => {
+                  setField("rulesMode", "inherit");
+                  setField("keepRules", "");
+                  setField("skipRules", "");
+                }}
+              >
+                {t("memory.settings.restoreInherit", "恢复继承全局")}
+              </Button>
+            </div>
+          )}
         </fieldset>
       </Card>
 
@@ -512,7 +782,8 @@ export default function MemorySettings({ agentId }: Props) {
                         max={MAX_AUX_TOKENS}
                         value={extractMaxTokens}
                         onChange={(value) =>
-                          setExtractMaxTokens(
+                          setField(
+                            "extractMaxTokens",
                             Math.max(0, value ?? AUTO_SENTINEL),
                           )
                         }
@@ -546,7 +817,10 @@ export default function MemorySettings({ agentId }: Props) {
                         }
                         value={lightTimeoutS}
                         onChange={(value) =>
-                          setLightTimeoutS(Math.max(0, value ?? AUTO_SENTINEL))
+                          setField(
+                            "lightTimeoutS",
+                            Math.max(0, value ?? AUTO_SENTINEL),
+                          )
                         }
                       />
                       <span>
@@ -575,7 +849,10 @@ export default function MemorySettings({ agentId }: Props) {
                         }
                         value={heavyTimeoutS}
                         onChange={(value) =>
-                          setHeavyTimeoutS(Math.max(0, value ?? AUTO_SENTINEL))
+                          setField(
+                            "heavyTimeoutS",
+                            Math.max(0, value ?? AUTO_SENTINEL),
+                          )
                         }
                       />
                       <span>
@@ -601,7 +878,7 @@ export default function MemorySettings({ agentId }: Props) {
                           (supportedCallOptions &&
                             !supportedCallOptions.includes("extract_thinking"))
                         }
-                        onChange={setThinking}
+                        onChange={(value) => setField("thinking", value)}
                         options={[
                           {
                             value: "auto",
@@ -644,7 +921,7 @@ export default function MemorySettings({ agentId }: Props) {
                         max={10}
                         precision={0}
                         value={maxRetries}
-                        onChange={(value) => setMaxRetries(value ?? 2)}
+                        onChange={(value) => setField("maxRetries", value ?? 2)}
                       />
                       <span>
                         {t(
@@ -672,7 +949,9 @@ export default function MemorySettings({ agentId }: Props) {
                         max={60}
                         step={0.5}
                         value={retryBackoffS}
-                        onChange={(value) => setRetryBackoffS(value ?? 1)}
+                        onChange={(value) =>
+                          setField("retryBackoffS", value ?? 1)
+                        }
                       />
                       <span>
                         {t(
@@ -717,7 +996,7 @@ export default function MemorySettings({ agentId }: Props) {
                                 status={extraBodyError ? "error" : undefined}
                                 placeholder={'{ "reasoning_effort": "low" }'}
                                 onChange={(event) => {
-                                  setExtraBody(event.target.value);
+                                  setField("extraBody", event.target.value);
                                   setExtraBodyError(false);
                                 }}
                               />
@@ -737,6 +1016,7 @@ export default function MemorySettings({ agentId }: Props) {
                   </Space>
                 </fieldset>
                 <MemoryStorage key={agentId} agentId={agentId} />
+                <MigrateMemory agentId={agentId} />
               </>
             ),
           },
@@ -744,14 +1024,23 @@ export default function MemorySettings({ agentId }: Props) {
       />
 
       <div className={styles.saveBar}>
-        <span>
+        <span aria-live="polite">
+          {dirty && (
+            <strong className={styles.unsaved}>
+              {t("memory.settings.unsavedChanges", "有未保存的更改")}
+            </strong>
+          )}
           {t(
             "memory.settings.reloadHint",
             "保存后 Agent 会自动重载，当前对话不会被删除。",
           )}
         </span>
-        <Button type="primary" loading={saving} onClick={handleSave}>
-          {t("common.save", "保存设置")}
+        <Button
+          type={dirty ? "primary" : "default"}
+          loading={saving}
+          onClick={handleSave}
+        >
+          {t("memory.workspace.saveExpert", "保存专家设置")}
         </Button>
       </div>
     </div>

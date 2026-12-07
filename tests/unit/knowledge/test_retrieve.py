@@ -227,3 +227,28 @@ def test_retrieve_context_survives_a_broken_graph(tmp_path, monkeypatch) -> None
 
     assert "Apollo team" in context
     assert "is funded by" not in context
+
+
+def test_retrieve_context_ignores_higher_scoring_chunks_of_non_ready_documents(
+    tmp_path, monkeypatch
+) -> None:
+    services, owner, base = _graph_services(tmp_path, monkeypatch)
+    ready = services.knowledge_repo.list_documents(base.id)[0]
+    index = KnowledgeIndex(base.id)
+    index.replace_doc_chunks(ready.id, ["ready fact"], [[0.6, 0.4]])
+    for status in ("pending", "processing", "failed"):
+        stale = services.knowledge_repo.create_document(
+            kb_id=base.id,
+            filename=f"{status}.md",
+            content_type="text/markdown",
+            byte_size=1,
+            status=status,
+        )
+        index.replace_doc_chunks(stale.id, [f"{status} chunk"], [[1.0, 0.0]])
+    # Residual chunks whose control-plane row is already gone.
+    index.replace_doc_chunks("deleted-doc", ["deleted chunk"], [[1.0, 0.0]])
+
+    context = _retrieve(services, owner, base, k=1)
+
+    assert "ready fact" in context
+    assert "chunk" not in context

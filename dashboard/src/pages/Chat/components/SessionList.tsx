@@ -1,4 +1,13 @@
-import { memo, useCallback, useMemo, useState, useRef, useEffect } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useMemo,
+  useState,
+  useRef,
+  useEffect,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Dropdown } from "antd";
@@ -58,14 +67,14 @@ import ChatNavScopeTabs, {
   ChatNavCreateButton,
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
-import { useChatNavDrawers } from "./ChatNavDrawers";
+import { ChatNavDrawerHost, useChatNavDrawers } from "./useChatNavDrawers";
 import ExpertSortMenu from "./ExpertSortMenu";
 import AgentUnreadBadge from "./AgentUnreadBadge";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
-import ChatEditExpertDrawer, {
-  canEditExpertFromChat,
-} from "./ChatEditExpertDrawer";
+import { canEditExpertFromChat } from "./canEditExpertFromChat";
+
+const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 import {
   resolveSessionWorkStatus,
   type SessionWorkStatus,
@@ -383,13 +392,7 @@ function ActiveAgentCard({
   const sessionsEnabled = isAgentChatReady(agent.state);
 
   return (
-    <div
-      className={styles.agentCardActive}
-      style={{
-        background: `${accent}08`,
-        borderColor: `${accent}18`,
-      }}
-    >
+    <div className={styles.agentCardActive}>
       <div className={styles.agentCardProfile}>
         <SharedExpertHint agent={agent}>
           <ManagedAvatarMark runner={managedRunnerId(agent)}>
@@ -398,13 +401,12 @@ function ActiveAgentCard({
               style={{
                 color: accent,
                 background: `${accent}14`,
-                boxShadow: `0 0 0 1px ${accent}22`,
               }}
             >
               <ExpertIcon
                 iconUrl={agent.icon_url}
                 iconName={agent.icon_name}
-                size={agent.icon_url?.trim() ? 28 : 16}
+                size={agent.icon_url?.trim() ? 26 : 14}
               />
             </div>
           </ManagedAvatarMark>
@@ -450,60 +452,60 @@ function ActiveAgentCard({
         </div>
       </div>
 
-      <div className={styles.agentCardSessions}>
-        {!sessionsEnabled ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.agentNotRunningHint")}
-          </div>
-        ) : sessions.length === 0 ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.noSessionsYet", "直接发消息即可开始对话")}
-          </div>
-        ) : filteredSessions.length === 0 ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.noSearchResults", "没有匹配的会话")}
-          </div>
-        ) : (
-          <>
-            {filteredSessions.map((s) => (
-              <SessionItem
-                key={s.id}
-                session={s}
-                isActive={activeId === s.id}
-                workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
-                onSelect={(id) => onSelect(id, agent.agent_id)}
-                onDelete={onDelete}
-                onRename={onRename}
-                onPin={onPin}
-                onContribute={onContribute}
-                shareable={Boolean(agent.is_shared)}
-                onShare={
-                  onShare ? (id) => onShare(id, agent.agent_id) : undefined
-                }
-                onFork={(id) => onFork(id, agent.agent_id)}
-                forkDisabled={
-                  activeId === s.id ? activeForkDisabled : undefined
-                }
-                forkDisabledHint={
-                  activeId === s.id ? activeForkDisabledHint : undefined
-                }
-              />
-            ))}
-            {showExpandMore ? (
-              <button
-                type="button"
-                className={styles.sessionLoadMore}
-                onClick={onLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore
-                  ? t("common.loading")
-                  : t("chat.expandMore", "展开更多")}
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
+      {/* Skip the (padded) sessions container entirely when there is nothing
+          to show, so the card bottom matches the collapsed row spacing. */}
+      {!sessionsEnabled || sessions.length !== 0 || showExpandMore ? (
+        <div className={styles.agentCardSessions}>
+          {!sessionsEnabled ? (
+            <div className={styles.agentCardSessionsEmpty}>
+              {t("chat.agentNotRunningHint")}
+            </div>
+          ) : sessions.length === 0 ? null : filteredSessions.length === 0 ? (
+            <div className={styles.agentCardSessionsEmpty}>
+              {t("chat.noSearchResults", "没有匹配的会话")}
+            </div>
+          ) : (
+            <>
+              {filteredSessions.map((s) => (
+                <SessionItem
+                  key={s.id}
+                  session={s}
+                  isActive={activeId === s.id}
+                  workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
+                  onSelect={(id) => onSelect(id, agent.agent_id)}
+                  onDelete={onDelete}
+                  onRename={onRename}
+                  onPin={onPin}
+                  onContribute={onContribute}
+                  shareable={Boolean(agent.is_shared)}
+                  onShare={
+                    onShare ? (id) => onShare(id, agent.agent_id) : undefined
+                  }
+                  onFork={(id) => onFork(id, agent.agent_id)}
+                  forkDisabled={
+                    activeId === s.id ? activeForkDisabled : undefined
+                  }
+                  forkDisabledHint={
+                    activeId === s.id ? activeForkDisabledHint : undefined
+                  }
+                />
+              ))}
+              {showExpandMore ? (
+                <button
+                  type="button"
+                  className={styles.sessionLoadMore}
+                  onClick={onLoadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore
+                    ? t("common.loading")
+                    : t("chat.expandMore", "展开更多")}
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -652,6 +654,8 @@ export default function SessionList({
   const [searchQuery, setSearchQuery] = useState("");
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
+  const editDrawerMounted = useRef(false);
+  if (editAgent) editDrawerMounted.current = true;
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
       agents.find((agent) => agent.agent_id === activeAgentId),
@@ -884,10 +888,14 @@ export default function SessionList({
 
   return (
     <div className={styles.sessionList}>
-      <ChatEditExpertDrawer
-        agent={editAgent}
-        onClose={() => setEditAgent(null)}
-      />
+      {editDrawerMounted.current ? (
+        <Suspense fallback={null}>
+          <ChatEditExpertDrawer
+            agent={editAgent}
+            onClose={() => setEditAgent(null)}
+          />
+        </Suspense>
+      ) : null}
       {agents.length > 0 ? (
         <div className={styles.sessionHeaderRow}>
           <div className={styles.sessionSearchWrap} data-octop-no-drag>
@@ -918,7 +926,7 @@ export default function SessionList({
         />
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
       </div>
-      {navCreate.drawers}
+      <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
       <div className={styles.sessionItems}>
         {listedAgents.length === 0 &&

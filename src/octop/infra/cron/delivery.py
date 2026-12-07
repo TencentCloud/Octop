@@ -11,10 +11,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from octop.i18n import tr
 from octop.infra.agents.security.hitl_session import HitlSessionPolicy, ephemeral_hitl_policy
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.script_run import ScriptRunError, run_cron_script
 from octop.infra.cron.session_target import pinned_thread_id
 from octop.infra.cron.task_type import CronTaskType, normalize_cron_task_type
 from octop.infra.db.repos.threads import ThreadRow
+from octop.infra.errors import OctopError
 from octop.infra.gateway.process import build_harness_request
 from octop.infra.gateway.process.message_keys import COMPOSER_CTX_KEY, build_composer_context
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
@@ -74,6 +76,35 @@ class CronDeliveryService:
         self._repos = repos
 
     async def deliver(self, command: CronDeliveryCommand) -> None:
+        """Run one delivery. A live registry lets the run pause for approval."""
+        registry = self._execution_registry()
+        if registry is None:
+            await self._deliver_untracked(command)
+            return
+        await self._deliver_tracked(command, registry)
+
+    async def _deliver_tracked(self, command: CronDeliveryCommand, registry: Any) -> None:
+        from octop.infra.cron.live_run import deliver_tracked
+
+        await deliver_tracked(self, command, registry)
+
+    def _execution_registry(self) -> Any:
+        from octop.infra.gateway.session_execution import SessionExecutionRegistry
+
+        candidate = getattr(self._gateway, "session_executions", None)
+        if isinstance(candidate, SessionExecutionRegistry):
+            return candidate
+        return None
+
+    def _run_repo(self) -> Any:
+        from octop.infra.db.repos.cron_runs import CronRunRepo
+
+        candidate = getattr(self._repos, "cron_run_repo", None)
+        if isinstance(candidate, CronRunRepo):
+            return candidate
+        return None
+
+    async def _deliver_untracked(self, command: CronDeliveryCommand) -> None:
         """Run one delivery under the target channel session lock."""
         session_key, pinned = self._target_session(command)
         registry = self._gateway.thread_registry
@@ -173,12 +204,20 @@ class CronDeliveryService:
         self,
         command: CronDeliveryCommand,
         session: SessionRow,
-    ) -> None:
+    ) -> str:
         locale = resolve_user_locale(
             user_repo=self._repos.user_repo,
             user_id=session.user_id,
             channel_type=session.channel_type,
         )
+        try:
+            assert_cron_script_allowed(
+                self._repos,
+                agent_id=command.agent_id,
+                user_id=command.user_id,
+            )
+        except OctopError as exc:
+            raise RuntimeError(exc.localized_message(locale)) from exc
         workspace = self._agent_manager.workspace_for_agent(command.agent_id)
         if workspace is None:
             raise RuntimeError(tr("cron.script.unreadable", locale, path=command.script_path or ""))
@@ -209,6 +248,7 @@ class CronDeliveryService:
             name=command.cron_name,
         )
         await self._publish_fixed(command, session, outbound)
+        return outbound
 
     def _backend_spec(self, agent_id: str) -> Any:
         row = self._agent_manager.get_row(agent_id)
@@ -230,6 +270,8 @@ class CronDeliveryService:
         command: CronDeliveryCommand,
     ) -> str:
         runtime = command.script_lang or exc.detail or ""
+        if exc.code == "backend_unsupported":
+            return tr("cron.script.backend_unsupported", locale)
         if exc.code == "interpreter_missing":
             return tr("cron.script.interpreter_missing", locale, runtime=runtime)
         if exc.code == "timeout":
@@ -243,7 +285,7 @@ class CronDeliveryService:
     ) -> None:
         request = await self._build_agent_request(command, session)
         if command.allow_all:
-            _stamp_managed_allow_all(self._agent_manager, command.agent_id, request)
+            stamp_managed_allow_all(self._agent_manager, command.agent_id, request)
         tracker = TurnHistoryTracker.from_request(request)
         usage = UsageTracker()
         parts: list[str] = []
@@ -253,14 +295,17 @@ class CronDeliveryService:
         try:
             from octop.infra.connectors.gateway.adapters.agently_cli import write_scope
 
-            store = getattr(self._agent_manager, "_hitl_session_store", None)
-            policy = ephemeral_hitl_policy(
-                store if command.allow_all else None,
-                session.thread_id,
-                HitlSessionPolicy(mode="allow_all"),
-            )
+            policy = cron_hitl_scope(self._agent_manager, session.thread_id, command)
             with write_scope(allowed=False), policy:
-                async for chunk in self._agent_manager.stream(command.agent_id, request):
+                from octop.infra.cron.live_run import _auto_approve_stream
+
+                source = _auto_approve_stream(
+                    self,
+                    self._agent_manager.stream(command.agent_id, request),
+                    session,
+                    command,
+                )
+                async for chunk in source:
                     tracker.observe(chunk)
                     usage.observe(chunk)
                     kind = chunk.get("type")
@@ -289,6 +334,13 @@ class CronDeliveryService:
             self._project_best_effort(session.thread_id, tracker.inputs)
             self._remember_thread_title(session, command)
         if usage.usage is not None:
+            agent_row = self._repos.agent_repo.get(command.agent_id)
+            user_row = self._repos.user_repo.get(session.user_id)
+            agent = self._agent_manager.get_agent(command.agent_id)
+            cfg = getattr(agent, "config", None) if agent is not None else None
+            resolved_ref = command.model or (
+                getattr(cfg, "default_model", None) if cfg is not None else None
+            )
             record_turn_usage(
                 self._repos.usage_repo,
                 agent_id=command.agent_id,
@@ -296,6 +348,9 @@ class CronDeliveryService:
                 thread_id=session.thread_id,
                 usage=usage.usage,
                 source="cron",
+                model_ref=str(resolved_ref) if resolved_ref else None,
+                agent_name=str(getattr(agent_row, "name", "") or ""),
+                username=str(getattr(user_row, "username", "") or ""),
             )
         await self._gateway.push_session_text(
             session,
@@ -480,7 +535,25 @@ class CronDeliveryService:
             )
 
 
-def _stamp_managed_allow_all(manager: Any, agent_id: str, request: dict[str, Any]) -> None:
+def cron_hitl_scope(manager: Any, thread_id: str, command: CronDeliveryCommand) -> Any:
+    """Cover one scheduled run with the job's own approval choice.
+
+    ``allow_all`` skips ordinary tool approval for this run. Otherwise the run
+    asks, including when the target conversation already allows tools. The
+    conversation's saved policy is restored when the scope ends.
+    """
+    from octop.infra.agents.security.hitl_session import HitlSessionPolicyStore
+
+    store = getattr(manager, "_hitl_session_store", None)
+    if not isinstance(store, HitlSessionPolicyStore):
+        store = None
+    policy = (
+        HitlSessionPolicy(mode="allow_all") if command.allow_all else HitlSessionPolicy(mode="ask")
+    )
+    return ephemeral_hitl_policy(store, thread_id, policy)
+
+
+def stamp_managed_allow_all(manager: Any, agent_id: str, request: dict[str, Any]) -> None:
     """Turn this run into the managed expert's unattended mode without saving it."""
     from octop.infra.agents.acp.session_modes import yolo_session_mode_id
     from octop.infra.agents.managed import is_managed_agent
@@ -508,6 +581,10 @@ def _stamp_managed_allow_all(manager: Any, agent_id: str, request: dict[str, Any
         request["session_mode"] = mode
         configurable["acp_session_mode"] = mode
     configurable["acp_permission_mode"] = "yolo"
+
+
+_cron_hitl_scope = cron_hitl_scope
+_stamp_managed_allow_all = stamp_managed_allow_all
 
 
 def command_from_row(row: Any) -> CronDeliveryCommand:

@@ -14,6 +14,23 @@ import { useAgent } from "../../../../context/AgentContext";
 import { PackageIcon } from "../../../SkillPackages/PackageIcon";
 import { OctopEmptyMascot } from "../../../../components/EmptyState";
 import StreamSetupGuide from "../../../../components/StreamSetupGuide/StreamSetupGuide";
+import {
+  OctopCard,
+  OctopCardChip,
+  OctopCardDesc,
+  OctopCardEnabled,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
 import { showApiError } from "../../../../utils/showApiToast";
 import { createDetailRequestGate } from "../../../../utils/detailRequestGate";
 import { supportsHostSkillPackagesFromConfig } from "../../../Experts/components/agentBackendForm";
@@ -295,108 +312,99 @@ export default function SkillPackagesTab({
           message={t("skills.skillPackagesUnsupportedHint")}
         />
       )}
-      <div className={styles.skillsGrid}>
+      <div className={styles.channelWidthGrid}>
         {catalog.map((pack) => {
           const mounted = mountedSet.has(pack.id);
           return (
-            <div
+            <OctopCard
               key={pack.id}
-              className={styles.skillCard}
+              className={styles.shrinkCard}
+              clickable
               onClick={() => void openDetail(pack)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => e.key === "Enter" && void openDetail(pack)}
             >
-              <div className={styles.cardBody}>
-                <div className={styles.cardHeader}>
-                  <div
-                    className={styles.iconWrapper}
-                    style={{
-                      color: "#8B5CF6",
-                      backgroundColor: "#8B5CF618",
-                    }}
-                  >
-                    <PackageIcon
-                      iconUrl={pack.icon_url}
-                      iconName={pack.icon_name}
-                      size={22}
-                      imageClassName={styles.packageIconImage}
-                    />
-                  </div>
-                  <div className={styles.cardMeta}>
-                    <div className={styles.cardTitle}>{pack.name}</div>
-                    <div className={styles.cardBadges}>
-                      <span className={styles.builtinBadge}>
-                        {t("skillPackages.skillCount", {
-                          count: pack.skill_count,
-                        })}
-                      </span>
-                      {mounted ? (
-                        <span className={styles.enabledBadge}>
-                          ✓ {t("common.enabled")}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div
-                    className={styles.packageCardSwitch}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Switch
-                      checked={mounted}
-                      disabled={!packagesSupported && !mounted}
-                      loading={mountingId === pack.id}
-                      onChange={(checked) => handleToggleMount(pack, checked)}
-                      aria-label={
-                        mounted
-                          ? t("skills.unmountPackage")
-                          : t("skills.mountPackage")
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div
-                  className={styles.cardDesc}
-                  title={pack.description || undefined}
+              <OctopCardHeader>
+                <OctopCardIcon
+                  style={{
+                    color: "var(--fn-color-brand)",
+                    backgroundColor: "transparent",
+                  }}
                 >
-                  {pack.description || t("skills.noDescription")}
-                </div>
+                  <PackageIcon
+                    iconUrl={pack.icon_url}
+                    iconName={pack.icon_name}
+                    size={pack.icon_url ? 44 : 26}
+                    imageClassName={
+                      pack.icon_url ? styles.packageIconImage : undefined
+                    }
+                  />
+                </OctopCardIcon>
+                <OctopCardTitleBlock>
+                  <OctopCardNameRow>
+                    <OctopCardName>{pack.name}</OctopCardName>
+                    <OctopCardFlag>
+                      {t("skillPackages.skillCount", {
+                        count: pack.skill_count,
+                      })}
+                    </OctopCardFlag>
+                  </OctopCardNameRow>
+                  <OctopCardId
+                    value={pack.id}
+                    label={t("skills.idLabel")}
+                    copyTitle={t("skills.copyId")}
+                  />
+                </OctopCardTitleBlock>
+                <OctopCardHeaderActions onClick={(e) => e.stopPropagation()}>
+                  <Switch
+                    size="small"
+                    checked={mounted}
+                    disabled={!packagesSupported && !mounted}
+                    loading={mountingId === pack.id}
+                    onChange={(checked) => handleToggleMount(pack, checked)}
+                    aria-label={
+                      mounted
+                        ? t("skills.unmountPackage")
+                        : t("skills.mountPackage")
+                    }
+                  />
+                </OctopCardHeaderActions>
+              </OctopCardHeader>
 
-                <div className={styles.cardFooter}>
-                  <button
-                    type="button"
-                    className={styles.detailBtn}
+              <OctopCardDesc title={pack.description || undefined}>
+                {pack.description || t("skills.noDescription")}
+              </OctopCardDesc>
+
+              <OctopCardFooter>
+                <OctopCardFooterStart>
+                  <OctopCardChip
                     onClick={(e) => {
                       e.stopPropagation();
                       void openDetail(pack);
                     }}
                   >
-                    <Info size={14} />
+                    <Info size={12} />
                     {t("common.viewDetail")}
-                  </button>
-                  <div
-                    className={styles.footerActions}
-                    onClick={(e) => e.stopPropagation()}
+                  </OctopCardChip>
+                  {mounted ? <OctopCardEnabled /> : null}
+                </OctopCardFooterStart>
+                <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
+                  <OctopCardChip
+                    disabled={pack.can_copy === false}
+                    title={
+                      pack.can_copy === false
+                        ? t("skills.copyDenied")
+                        : undefined
+                    }
+                    onClick={() => void openCopyModal(pack)}
                   >
-                    <button
-                      type="button"
-                      className={styles.detailBtn}
-                      disabled={pack.can_copy === false}
-                      title={
-                        pack.can_copy === false
-                          ? t("skills.copyDenied")
-                          : undefined
-                      }
-                      onClick={() => void openCopyModal(pack)}
-                    >
-                      <Copy size={14} />
-                      {t("skills.copySkills")}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+                    <Copy size={12} />
+                    {t("skills.copySkills")}
+                  </OctopCardChip>
+                </OctopCardFooterRight>
+              </OctopCardFooter>
+            </OctopCard>
           );
         })}
       </div>

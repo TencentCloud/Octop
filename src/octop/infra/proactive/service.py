@@ -25,10 +25,11 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from octop.i18n.loader import tr as i18n_tr
 from octop.infra.db.repos.threads import ThreadRow
+from octop.infra.gateway.process.usage_record import record_turn_usage, turn_usage_from_messages
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import message_inputs
 from octop.infra.proactive.picker import EpisodePicker
-from octop.infra.utils.llm_text import ainvoke_text
+from octop.infra.utils.llm_text import ainvoke_text, ainvoke_text_with_message
 from octop.infra.utils.locale import normalize_locale
 from octop.infra.utils.ulid import new_ulid
 
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from octop.infra.gateway.gateway import Gateway
 
 logger = logging.getLogger(__name__)
+_DEFAULT_AINVOKE_TEXT = ainvoke_text
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -118,12 +120,14 @@ class ProactiveCareService:
         care_push_repo: CarePushRepo,
         agent_manager: AgentManager,
         thread_message_repo: ThreadMessageRepo | None = None,
+        usage_repo: Any | None = None,
         timezone: str = "Asia/Shanghai",
     ) -> None:
         self._gateway = gateway
         self._care_push_repo = care_push_repo
         self._agent_manager = agent_manager
         self._thread_message_repo = thread_message_repo
+        self._usage_repo = usage_repo
         self._timezone = timezone or "Asia/Shanghai"
         self._picker = EpisodePicker(
             top_k=3,
@@ -358,13 +362,40 @@ class ProactiveCareService:
 
         # 6. Call the LLM to generate the care message
         episode_context = _format_episodes_for_prompt(pick_result.episodes)
+        care_model_ref = agent.config.pick_default_model_ref()
+        care_raw_msg: Any = None
         try:
-            llm = agent.model_factory.get(agent.config.pick_default_model_ref())
+            llm = agent.model_factory.get(care_model_ref)
             messages = [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=f"User's recent life events:\n\n{episode_context}"),
             ]
-            care_text = await ainvoke_text(llm, messages, timeout=30.0)
+            if ainvoke_text is not _DEFAULT_AINVOKE_TEXT:
+                care_text = await ainvoke_text(llm, messages, timeout=30.0)
+            else:
+                care_text, care_raw_msg = await ainvoke_text_with_message(
+                    llm, messages, timeout=30.0
+                )
+            if self._usage_repo is not None and care_raw_msg is not None:
+                usage = turn_usage_from_messages([care_raw_msg])
+                if usage is not None:
+                    session_row = self._gateway.thread_registry.get_session(session_key)
+                    agent_row = self._agent_manager.get_row(agent_id)
+                    uid = int(
+                        getattr(session_row, "user_id", 0) or getattr(agent_row, "user_id", 0) or 0
+                    )
+                    if uid > 0:
+                        usage_payload = dict(usage)
+                        if not usage_payload.get("model") and care_model_ref:
+                            usage_payload["model"] = str(care_model_ref)
+                        record_turn_usage(
+                            self._usage_repo,
+                            agent_id=agent_id,
+                            user_id=uid,
+                            thread_id=str(getattr(session_row, "thread_id", "") or ""),
+                            usage=usage_payload,
+                            source="proactive_care",
+                        )
             # Truncate to the max length
             if len(care_text) > _MAX_CARE_TEXT_LEN:
                 care_text = care_text[:_MAX_CARE_TEXT_LEN]

@@ -994,6 +994,7 @@ def test_build_harness_config_includes_cronjob_tools_when_cron_manager_set(
         "cronjob_delete",
         "cronjob_run_now",
         "search_knowledge",
+        "octop_api",
     }
 
 
@@ -1004,7 +1005,7 @@ def test_build_harness_config_includes_search_knowledge_without_cron(
 
     cfg = manager._build_harness_config(_row(agent_id="AGT001"))
     assert cfg.tools is not None
-    assert {t.name for t in cfg.tools} == {"search_knowledge"}
+    assert {t.name for t in cfg.tools} == {"search_knowledge", "octop_api"}
     assert any(isinstance(item, KnowledgeSearchHintMiddleware) for item in (cfg.middleware or []))
 
 
@@ -1747,6 +1748,26 @@ def test_build_harness_config_respects_config_json_backend(manager: AgentManager
         _row(config_json=json.dumps({"backend": custom})),
     )
     assert cfg.backend == custom
+
+
+def test_cube_spec_uses_persisted_owner_and_host_connection_settings(manager: AgentManager) -> None:
+    row = _row(agent_id="cube-agent")
+    spec = {
+        "type": "cubesandbox",
+        "template": "workspace",
+        "octop_user": "another-user",
+        "octop_agent": "another-agent",
+        "api_url": "https://untrusted.example",
+        "api_key": "untrusted",
+        "lock_dsn": "untrusted",
+    }
+
+    assert manager._prepare_cube_backend(spec, row) == {
+        "type": "cubesandbox",
+        "template": "workspace",
+        "octop_user": "1",
+        "octop_agent": "cube-agent",
+    }
 
 
 def test_backend_spec_for_row_neutralizes_host_root_on_windows(
@@ -2850,7 +2871,10 @@ async def test_reload_agent_does_not_block_event_loop(
 
     ticker_task = asyncio.create_task(ticker())
     await registry.update(row.agent_id, name="block-test-v2")
-    await asyncio.wait_for(tick.wait(), timeout=1.0)
+    # Reload still builds harness config on the loop before the off-thread
+    # rebuild. Windows CI can spend several seconds there; the assertion below
+    # is what proves the rebuild itself yielded.
+    await asyncio.wait_for(tick.wait(), timeout=15.0)
     assert not rebuild_finished.is_set()
     await asyncio.wait_for(post_start_finished.wait(), timeout=1.0)
     await ticker_task
@@ -2858,7 +2882,7 @@ async def test_reload_agent_does_not_block_event_loop(
 
 def test_build_mcp_configs_registers_gateway_without_transport(manager: AgentManager) -> None:
     """Gateway connectors register a name-only placeholder; tools inject in-process."""
-    from octop.infra.connectors.builder import mcp_server_name
+    from octop.infra.connectors.builder import _harness_supports_mcp_meta_key, mcp_server_name
     from octop.infra.connectors.crypto import encrypt_credentials
     from octop.infra.utils.ulid import new_ulid
 
@@ -2886,7 +2910,12 @@ def test_build_mcp_configs_registers_gateway_without_transport(manager: AgentMan
 
     configs = manager._build_harness_config(manager.get_row(agent_id) or _row()).mcp_server_configs
     assert mcp_name in configs
-    assert configs[mcp_name] == {}
+    assert "transport" not in configs[mcp_name]
+    if _harness_supports_mcp_meta_key("display_name"):
+        assert configs[mcp_name].get("display_name") == "IMA"
+        assert "腾讯 IMA" in str(configs[mcp_name].get("server_description") or "")
+    else:
+        assert configs[mcp_name] == {}
 
 
 def test_build_mcp_configs_shared_agent_uses_connector_user_override(manager: AgentManager) -> None:

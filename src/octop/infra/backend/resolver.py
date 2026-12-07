@@ -225,11 +225,11 @@ def backend_spec_supports_execution(spec: Any) -> bool:
     if spec is None:
         return True
     if isinstance(spec, str):
-        return spec in {"local_shell", "docker", "opensandbox"}
+        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox"}
     if not isinstance(spec, dict):
         return False
     kind = spec.get("type")
-    if kind in {"local_shell", "docker", "opensandbox"}:
+    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox"}:
         return True
     if kind == "composite":
         if backend_spec_supports_execution(spec.get("default")):
@@ -237,4 +237,24 @@ def backend_spec_supports_execution(spec: Any) -> bool:
         routes = spec.get("routes")
         if isinstance(routes, dict):
             return any(backend_spec_supports_execution(route) for route in routes.values())
+    return False
+
+
+def backend_spec_can_execute_script(spec: Any) -> bool:
+    """True when the default execution backend of *spec* runs shell commands.
+
+    Unlike :func:`backend_spec_supports_execution`, ``CompositeBackend.execute``
+    delegates only to ``default`` and never to path ``routes``.
+    """
+    if spec is None:
+        return True
+    if isinstance(spec, str):
+        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox"}
+    if not isinstance(spec, dict):
+        return False
+    kind = spec.get("type")
+    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox"}:
+        return True
+    if kind == "composite":
+        return backend_spec_can_execute_script(spec.get("default"))
     return False

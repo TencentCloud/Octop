@@ -7,7 +7,8 @@ export const TAB_ICON_SIZE = 15;
 export type TabIcon = LucideIcon | ReactNode;
 
 interface TabLabelProps {
-  icon: TabIcon;
+  /** Optional leading icon — page-level tabs omit icons to reduce chrome noise. */
+  icon?: TabIcon | null;
   children: ReactNode;
 }
 
@@ -27,13 +28,16 @@ function renderTabIcon(icon: TabIcon): ReactNode {
   return <Icon size={TAB_ICON_SIZE} />;
 }
 
-/** Tab title with a leading Lucide icon or custom React node (e.g. brand SVG). */
+/** Tab title; icons are optional and omitted on page-level shells by default. */
 export default function TabLabel({ icon, children }: TabLabelProps) {
+  const rendered = icon != null ? renderTabIcon(icon) : null;
   return (
     <span className={styles.tabLabel}>
-      <span className={styles.tabIcon} aria-hidden="true">
-        {renderTabIcon(icon)}
-      </span>
+      {rendered != null ? (
+        <span className={styles.tabIcon} aria-hidden="true">
+          {rendered}
+        </span>
+      ) : null}
       {children}
     </span>
   );

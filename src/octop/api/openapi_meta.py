@@ -115,13 +115,13 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     },
     {
         "name": "search",
-        "description": "Web-search provider API key probes (Tavily, Brave, DeepSeek, Google, Kimi).",
+        "description": "Web-search provider settings and API key probes (Tavily, Brave, DeepSeek, Google, Kimi).",
     },
     {"name": "providers", "description": "LLM provider configuration and active model selection."},
     {"name": "voice", "description": "Speech-to-text and text-to-speech provider configuration."},
     {
         "name": "observability",
-        "description": "LLM observability integrations (Langfuse tracing).",
+        "description": "LLM observability integrations (Langfuse and Tencent Cloud CLS AgentObs tracing).",
     },
     {
         "name": "tls",

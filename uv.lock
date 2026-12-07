@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -911,6 +911,19 @@ wheels = [
 ]
 
 [[package]]
+name = "cubesandbox"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3a/0a/571c88406b1471303f04989a780fe564d400589edba49b245d216cab3dcd/cubesandbox-0.8.0.tar.gz", hash = "sha256:1bcec73025e7ec9049a1802fc7cc9ebc61b647d5c68a627aa5d0268ac8447901", size = 88215, upload-time = "2026-11-12T15:19:34.409Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/ec/7658c4335afe6e6c5f0978f0ef10b71eb227666890b81e2b10f50e533740/cubesandbox-0.8.0-py3-none-any.whl", hash = "sha256:09347450164e537b8a9acc07f3b2152791ef300a66e45d74b10c161d7020cc02", size = 55273, upload-time = "2026-11-12T15:19:33.286Z" },
+]
+
+[[package]]
 name = "deepagents"
 version = "0.7.35"
 source = { registry = "https://pypi.org/simple" }
@@ -1522,6 +1535,11 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz", hash = "sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc", size = 141406, upload-time = "2024-12-06T15:37:23.222Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl", hash = "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad", size = 73517, upload-time = "2024-12-06T15:37:21.509Z" },
+]
+
+[package.optional-dependencies]
+socks = [
+    { name = "socksio" },
 ]
 
 [[package]]
@@ -2589,7 +2607,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "1.0.3b7"
+version = "1.0.3b9"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2602,7 +2620,7 @@ dependencies = [
     { name = "edge-tts" },
     { name = "fastapi" },
     { name = "firecrawl-anydoc" },
-    { name = "httpx" },
+    { name = "httpx", extra = ["socks"] },
     { name = "josepy" },
     { name = "langchain-core" },
     { name = "langgraph-checkpoint-postgres" },
@@ -2611,7 +2629,7 @@ dependencies = [
     { name = "mcp" },
     { name = "octop-browser" },
     { name = "octop-gateway" },
-    { name = "octop-harness", extra = ["all"] },
+    { name = "octop-harness", extra = ["all", "cubesandbox-native", "remote-backends"] },
     { name = "octop-memory" },
     { name = "openpyxl" },
     { name = "packaging" },
@@ -2699,8 +2717,8 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
     { name = "fastembed", marker = "extra == 'local-embedding'", specifier = ">=0.4" },
     { name = "firecrawl-anydoc", specifier = ">=0.2.4" },
-    { name = "httpx", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
+    { name = "httpx", extras = ["socks"], specifier = ">=0.27" },
     { name = "huggingface-hub", marker = "extra == 'local-embedding'", specifier = ">=0.20" },
     { name = "josepy", specifier = ">=2.2.0" },
     { name = "langchain-core", specifier = ">=1.4.8" },
@@ -2710,10 +2728,10 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.9,<2" },
     { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
-    { name = "octop-browser", specifier = ">=1.0.0" },
-    { name = "octop-gateway", specifier = ">=1.0.4" },
-    { name = "octop-harness", extras = ["all"], specifier = ">=1.0.11" },
-    { name = "octop-memory", specifier = ">=1.0.5" },
+    { name = "octop-browser", specifier = ">=1.0.1" },
+    { name = "octop-gateway", specifier = ">=1.0.6" },
+    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.14" },
+    { name = "octop-memory", specifier = ">=1.0.8" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "packaging", specifier = ">=24" },
@@ -2769,7 +2787,7 @@ dev = [
 
 [[package]]
 name = "octop-browser"
-version = "1.0.0"
+version = "1.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2777,14 +2795,14 @@ dependencies = [
     { name = "pydantic" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/a6/a89e5d3c6b27bb5dc310290f52fb85a3d1f59279b7854ebd5c9973855651/octop_browser-1.0.0.tar.gz", hash = "sha256:a7e12bcf7ca1541d6c81e05d88ecb6a3aaf988ee648fe05922d06f94de18210c", size = 455743, upload-time = "2026-09-24T10:14:17.347Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/6c/843c4018176a58f4b2c5b9045fec0f59807e00433b26a342da2c8e7bb805/octop_browser-1.0.1.tar.gz", hash = "sha256:f494ea1a3e9ebcb690aaf8ab5abcfcc812337fa1328d7e2644131cee0fb8554a", size = 492172, upload-time = "2026-12-01T10:39:12.238Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/2a/16ab16287ea1e3f2357c12ccfe1c90dd0ec7af70d71605c54933c5e7db86/octop_browser-1.0.0-py3-none-any.whl", hash = "sha256:9856d0a3449ff8fb63dc86acb6cf51e492e3d70d77f7f9a35c1802c99566a174", size = 108073, upload-time = "2026-09-24T10:14:15.855Z" },
+    { url = "https://files.pythonhosted.org/packages/45/5c/36644c8fc8e2f90c2a78459ecbc5dcc437fc8b17be3a88f5b23aa717e12a/octop_browser-1.0.1-py3-none-any.whl", hash = "sha256:3b6d2fdbba2eefbe92e35f7263c38b73d3dea39d390bb555246287aabfc1f73e", size = 139445, upload-time = "2026-12-01T10:39:10.787Z" },
 ]
 
 [[package]]
 name = "octop-gateway"
-version = "1.0.4"
+version = "1.0.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2802,14 +2820,14 @@ dependencies = [
     { name = "websockets" },
     { name = "wecom-aibot-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8c/34/8bd52235aabd4cf6945ec5e1c20c0cd711efd8ed3ceeb9564e20a0cddcb6/octop_gateway-1.0.4.tar.gz", hash = "sha256:a4b33a71bcb85b0a20dc2d48a30a51b7f04f31cdacf09096f572fc4c756ee316", size = 665814, upload-time = "2026-11-17T13:01:34.912Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ae/db/8459914996c201cc2c3929110e1bc23a8d0218273d28290ec0c609ff75f1/octop_gateway-1.0.6.tar.gz", hash = "sha256:0cd98d61e81f707184ec3c904df2db03c89f997a17587059298a4e5cce32bd53", size = 734995, upload-time = "2026-12-03T03:24:24.967Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/b9/1a77418edb3c0f0f1af84431f5607eb732ae72c2306830aca75788c9a564/octop_gateway-1.0.4-py3-none-any.whl", hash = "sha256:9e5209080f6db477b5f79842d99775aa2af6bce49f33be0c972b9a183c37a12e", size = 188945, upload-time = "2026-11-17T13:01:33.794Z" },
+    { url = "https://files.pythonhosted.org/packages/49/a1/355ae7c4c195c97d5aab3aeaef24c2fd51b219cbf11879e7640dca4b2454/octop_gateway-1.0.6-py3-none-any.whl", hash = "sha256:33769e5ec51ef53441be5578b1c2e03f70cdf23d3225c78578d85b93ab20f9b3", size = 227323, upload-time = "2026-12-03T03:24:24.01Z" },
 ]
 
 [[package]]
 name = "octop-harness"
-version = "1.0.11"
+version = "1.0.14"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepagents" },
@@ -2827,9 +2845,9 @@ dependencies = [
     { name = "octop-memory" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/70/d84beb04aaee40833a9ff09ee5799f08d1a968767b5b86f02c3922a8e1d8/octop_harness-1.0.11.tar.gz", hash = "sha256:8e6cf38731247b57fce81339aeda2dbf2c88afe7962a9879aa4ccf4471f942ac", size = 1040612, upload-time = "2026-11-17T13:50:10.653Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/12/af/6a067414cf9cc8308f375f6af99c948904563c5b287c6ed48bacf4e8aeb5/octop_harness-1.0.14.tar.gz", hash = "sha256:90ea7368372a0f596061883a44b60b11352bad4fdac0baabad2da3cb1e354b16", size = 1083474, upload-time = "2026-12-02T13:33:29.396Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b4/8a/f780abb74552b0da7b5052dd503f2b19daa69cb0ae1fd943b0993e12f644/octop_harness-1.0.11-py3-none-any.whl", hash = "sha256:2972e5a345943c97eebf00ebfef067606c1ea172f245d54bd464a6ba3f401362", size = 1239294, upload-time = "2026-11-17T13:50:08.993Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/1c/d18a822d09af30f9cf3b5910dcb423cf8505a79525d7640d34ef22b51c97/octop_harness-1.0.14-py3-none-any.whl", hash = "sha256:4c092d0d6f53d8d7970c22da7b52afe0327e8dbc6d1e130a2c8ebd59d3ca2745", size = 1287078, upload-time = "2026-12-02T13:33:27.975Z" },
 ]
 
 [package.optional-dependencies]
@@ -2851,14 +2869,21 @@ all = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pynput" },
 ]
+cubesandbox-native = [
+    { name = "cubesandbox" },
+]
+remote-backends = [
+    { name = "deepagents-backends" },
+    { name = "psycopg", extra = ["binary"] },
+]
 
 [[package]]
 name = "octop-memory"
-version = "1.0.5"
+version = "1.0.8"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/64/b6/d9f3bd989aea1fd799ad026338d662c59f65aeaa8e687b94b3f6e50c1080/octop_memory-1.0.5.tar.gz", hash = "sha256:c406870d598cd38bc9424817b51c4d69832e36c89c83d1b8c80698eef57ca55f", size = 647402, upload-time = "2026-11-17T12:15:12.763Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b0/19/c25daac7da3e49bfb032c85c8d9a0b41b1f96d12a7a428313cbb0cdc74b4/octop_memory-1.0.8.tar.gz", hash = "sha256:55492efd66b13a35e00e0e385c45353d86aefea3b1657d3b3024d3bfbe553886", size = 738155, upload-time = "2026-12-02T08:37:52.11Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dc/26/c95a66fe2d925391102d0b17fc8353e265dffc5f587bcdd83c76305b6388/octop_memory-1.0.5-py3-none-any.whl", hash = "sha256:aa17fa4c2576cc2f9bef15f61f2a8e103233bc86fd479d2c50208b11e2fc1ca9", size = 405810, upload-time = "2026-11-17T12:15:11.121Z" },
+    { url = "https://files.pythonhosted.org/packages/28/2e/ab18e8add4cb491bd172f7686eb96ff99af6fc3f1e4dee0cb12dcc21b7b1/octop_memory-1.0.8-py3-none-any.whl", hash = "sha256:28e05ba255b2475ca37713fb70385e1fa03c661f0750848e32dc44eeecb404b3", size = 460330, upload-time = "2026-12-02T08:37:51.071Z" },
 ]
 
 [[package]]
@@ -4653,6 +4678,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a2/87/a6771e1546d97e7e041b6ae58d80074f81b7d5121207425c964ddf5cfdbd/sniffio-1.3.1.tar.gz", hash = "sha256:f4324edc670a0f49750a81b895f35c3adb843cca46f0530f79fc1babb23789dc", size = 20372, upload-time = "2024-02-25T23:20:04.057Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl", hash = "sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2", size = 10235, upload-time = "2024-02-25T23:20:01.196Z" },
+]
+
+[[package]]
+name = "socksio"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/5c/48a7d9495be3d1c651198fd99dbb6ce190e2274d0f28b9051307bdec6b85/socksio-1.0.0.tar.gz", hash = "sha256:f88beb3da5b5c38b9890469de67d0cb0f9d494b78b106ca1845f96c10b91c4ac", size = 19055, upload-time = "2020-04-17T15:50:34.664Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/37/c3/6eeb6034408dac0fa653d126c9204ade96b819c936e136c5e8a6897eee9c/socksio-1.0.0-py3-none-any.whl", hash = "sha256:95dc1f15f9b34e8d7b16f06d74b8ccf48f609af32ab33c608d08761c5dcbb1f3", size = 12763, upload-time = "2020-04-17T15:50:31.878Z" },
 ]
 
 [[package]]

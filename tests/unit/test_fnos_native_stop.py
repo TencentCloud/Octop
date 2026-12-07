@@ -111,11 +111,15 @@ def test_native_main_stop_releases_listen_port() -> None:
     ]
     assert "exit 1" in abort_fn
     assert 'printf "%s" "$octop_pid" > "${PID_FILE}"' in text
+    assert 'STOP_WAIT_ROUNDS="${OCTOP_STOP_WAIT_ROUNDS:-100}"' in text
     helpers = COMMON_SH.read_text(encoding="utf-8")
     assert "pgrep -P" in helpers
     assert "ss -ltnp" in helpers
     assert "pgrep -f -- 'octop.cli.main run'" in helpers
     assert "OCTOP_INSTALL_MODE=fpk-native" in helpers
+    assert 'wait_rounds="${OCTOP_PORT_FREE_WAIT_ROUNDS:-50}"' in helpers
+    launcher = (FNOS_NATIVE / "app" / "bin" / "octop").read_text(encoding="utf-8")
+    assert 'chattr +C "$OCTOP_HOME"' in launcher
 
 
 def test_native_manifest_does_not_block_start_on_stale_port() -> None:
@@ -254,6 +258,9 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
         "TRIM_TEMP_LOGFILE": str(pkgvar / "appcenter.log"),
         "OCTOP_PORT": str(port),
         "OCTOP_START_WAIT_SECS": "10",
+        # Keep stop's TERM wait shorter than the subprocess timeout so the
+        # KILL fallback can still run when the fake listener ignores TERM.
+        "OCTOP_STOP_WAIT_ROUNDS": "25",
     }
     start = subprocess.run(
         ["bash", str(cmd / "main"), "start"],
@@ -272,7 +279,7 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
             check=False,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=30,
         )
         assert stop.returncode == 0, stop.stderr or (pkgvar / "info.log").read_text(
             encoding="utf-8"
@@ -296,7 +303,7 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
             env=env,
             check=False,
             capture_output=True,
-            timeout=20,
+            timeout=30,
         )
         pid_file = pkgvar / "octop.pid"
         if pid_file.is_file():

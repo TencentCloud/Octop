@@ -94,8 +94,10 @@ def extract_questions(action_requests: list[dict[str, Any]]) -> list[dict[str, A
             continue
         raw = args.get("questions")
         if isinstance(raw, str) and raw.strip():
+            from octop.infra.utils.llm_text import loads_llm_json  # noqa: PLC0415
+
             try:
-                parsed = json.loads(raw)
+                parsed = loads_llm_json(raw)
             except ValueError:
                 continue
             raw = parsed

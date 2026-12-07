@@ -14,7 +14,14 @@ from octop.infra.cron.task_type import (
     normalize_cron_task_type,
     require_cron_task_type,
 )
-from octop.infra.db.lease import cell, opt_int, unix_now_sql
+from octop.infra.db.lease import (
+    cell,
+    claim_lease_sql,
+    opt_int,
+    release_lease_sql,
+    renew_lease_sql,
+    unix_now_sql,
+)
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import (
     UNSET,
@@ -254,13 +261,14 @@ class CronJobRepo:
     ) -> CronJobRow | None:
         """Take the run lease when it is free or expired. ``force`` ignores enabled."""
         token = uuid.uuid4().hex
-        now = self._now_sql()
-        sql = (
-            "UPDATE cron_jobs SET run_lease_owner = ?, run_lease_token = ?, "
-            f"run_lease_until = {now} + ? "
-            "WHERE cron_id = ? AND (? = 1 OR enabled = 1) "
-            f"AND (run_lease_until IS NULL OR run_lease_until < {now}) "
-            "RETURNING *"
+        sql = claim_lease_sql(
+            self._db.dialect,
+            table="cron_jobs",
+            id_column="cron_id",
+            owner_column="run_lease_owner",
+            token_column="run_lease_token",
+            until_column="run_lease_until",
+            predicate="AND (? = 1 OR enabled = 1)",
         )
         with self._db.transaction() as conn:
             row = conn.execute(
@@ -270,12 +278,12 @@ class CronJobRepo:
         return CronJobRow.from_row(row) if row else None
 
     def renew_run_lease(self, cron_id: str, *, token: str, lease_seconds: int) -> bool:
-        now = self._now_sql()
-        sql = (
-            "UPDATE cron_jobs SET "
-            f"run_lease_until = {now} + ? "
-            "WHERE cron_id = ? AND run_lease_token = ? "
-            f"AND run_lease_until >= {now}"
+        sql = renew_lease_sql(
+            self._db.dialect,
+            table="cron_jobs",
+            id_column="cron_id",
+            token_column="run_lease_token",
+            until_column="run_lease_until",
         )
         with self._db.transaction() as conn:
             cur = conn.execute(sql, (int(lease_seconds), cron_id, token))
@@ -303,12 +311,15 @@ class CronJobRepo:
             return int(cur.rowcount or 0) > 0
 
     def release_run_lease(self, cron_id: str, *, token: str) -> bool:
+        sql = release_lease_sql(
+            table="cron_jobs",
+            id_column="cron_id",
+            owner_column="run_lease_owner",
+            token_column="run_lease_token",
+            until_column="run_lease_until",
+        )
         with self._db.transaction() as conn:
-            cur = conn.execute(
-                "UPDATE cron_jobs SET run_lease_owner = NULL, run_lease_token = NULL, "
-                "run_lease_until = NULL WHERE cron_id = ? AND run_lease_token = ?",
-                (cron_id, token),
-            )
+            cur = conn.execute(sql, (cron_id, token))
             return int(cur.rowcount or 0) > 0
 
     def set_run_status(

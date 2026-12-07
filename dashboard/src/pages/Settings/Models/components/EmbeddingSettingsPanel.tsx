@@ -3,12 +3,11 @@
  *
  * Logical split from the chat Models tab (scheme A): same providers table,
  * but ``purpose=embedding`` / ONNX rows are added and edited here.
- * Spacing / card grid mirror the chat Models tab.
+ * Service cards use the shared catalog card.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Divider, Typography } from "antd";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
 import type { ProviderPreset, ProviderRow } from "../useProviders";
 import { isEmbeddingProvider } from "../useProviders";
 import { findConfiguredProvider, isOnnxProviderRow } from "../presetUtils";
@@ -18,7 +17,6 @@ import { PresetProviderCard } from "./cards/PresetProviderCard";
 import { ProviderCard } from "./cards/ProviderCard";
 import { CustomProviderModal } from "./modals/CustomProviderModal";
 import { EmbeddingModelPool } from "./EmbeddingModelPool";
-import pageStyles from "../index.module.less";
 import styles from "./EmbeddingSettingsPanel.module.less";
 
 const { Paragraph, Title } = Typography;
@@ -129,14 +127,10 @@ export function EmbeddingSettingsPanel({
             <Title level={5} className={styles.sectionTitle}>
               {t("models.embeddingServicesSection")}
             </Title>
-            <div
-              className={cx(
-                pageStyles.providerCards,
-                pageStyles.serviceCardsArea,
-              )}
-            >
+            <div className={styles.catalogGrid}>
               {showLocal && onnxPreset ? (
                 <LocalServiceCard
+                  catalog
                   preset={onnxPreset}
                   provider={onnxProvider}
                   onSaved={handleSaved}
@@ -149,6 +143,7 @@ export function EmbeddingSettingsPanel({
                 ? cloudEmbeddingPresets.map((preset) => (
                     <PresetProviderCard
                       key={preset.id}
+                      catalog
                       preset={preset}
                       providers={providers}
                       onSaved={handleSaved}
@@ -162,6 +157,7 @@ export function EmbeddingSettingsPanel({
                 ? customEmbeddingProviders.map((provider) => (
                     <ProviderCard
                       key={provider.id}
+                      catalog
                       provider={provider}
                       onSaved={handleSaved}
                       isHover={hoveredCard === `p-${provider.id}`}
@@ -173,6 +169,7 @@ export function EmbeddingSettingsPanel({
                 : null}
               {showCloud ? (
                 <AddProviderCard
+                  catalog
                   onClick={() => setAddOpen(true)}
                   isHover={hoveredCard === "add"}
                   onMouseEnter={() => setHoveredCard("add")}

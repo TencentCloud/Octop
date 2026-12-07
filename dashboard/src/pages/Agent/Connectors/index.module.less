@@ -27,19 +27,41 @@
 
 .typeGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  /* Narrower than the expert 320px track so ~1960px fits five cards, while
+     1fr still stretches the row. Beats OctopCardGrid's minmax(320px, 1fr). */
+  && {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+  && > * {
+    min-width: 0;
+  }
   row-gap: 16px;
   column-gap: 12px;
-  /* Extra room for 2px border + hover translateY(-2px) inside overflow. */
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding: 20px 0 40px;
+
+  @media (max-width: 640px) {
+    && {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    gap: 12px;
+  }
 }
 
 .instanceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
+  padding: 20px 0 40px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 }
 
 .emptyLayout {
@@ -693,7 +715,8 @@
     border-top: 1px solid var(--fn-border-secondary);
   }
 
-  :global(.ant-switch) {
+  :global(.ant-switch),
+  :global(.octop-switch) {
     flex-shrink: 0;
     margin-top: 2px;
   }
@@ -978,9 +1001,13 @@
 
 .customMcpGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 14px;
   column-gap: 12px;
+
+  > * {
+    min-width: 0;
+  }
 }
 
 .customMcpServerCard {
@@ -1028,9 +1055,10 @@
 }
 
 .customMcpAvatarMark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 
 .customMcpServerCardOpen {
@@ -1063,12 +1091,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
   color: var(--mcp-accent);
-  background: color-mix(in srgb, var(--mcp-accent) 14%, transparent);
+  background: transparent;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .customMcpServerMeta {

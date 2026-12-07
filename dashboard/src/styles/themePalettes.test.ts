@@ -26,39 +26,46 @@ describe("theme palettes", () => {
   it("exposes the curated palette set", () => {
     expect(VALID_PALETTES).toEqual([
       "rose",
+      "crimson",
       "tech",
       "indigo",
       "teal",
       "violet",
       "emerald",
-      "amber",
       "slate",
     ]);
   });
 
-  it("keeps the historic Elegant Rose default brand tokens", () => {
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimary).toBe("#E85D75");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#D14A62");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#B83A50");
-    expect(ANTD_BRAND_TOKENS.rose.dark.colorPrimary).toBe("#F08B9A");
-    expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#F08B9A");
+  it("uses black / white monochrome default brand tokens", () => {
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimary).toBe("#000000");
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#262626");
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#000000");
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryBg).toBe(
+      "rgba(0, 0, 0, 0.06)",
+    );
+    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryBorder).toBe(
+      "rgba(0, 0, 0, 0.15)",
+    );
+    expect(ANTD_BRAND_TOKENS.rose.dark.colorPrimary).toBe("#FFFFFF");
+    expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#FFFFFF");
   });
 
-  it.each(VALID_PALETTES.filter((palette) => palette !== "rose"))(
-    "keeps %s solid Ant Design states readable with white text",
-    (palette) => {
-      for (const mode of ["light", "dark"] as const) {
-        const tokens = ANTD_BRAND_TOKENS[palette][mode];
-        for (const color of [
-          tokens.colorPrimary,
-          tokens.colorPrimaryHover,
-          tokens.colorPrimaryActive,
-        ]) {
-          expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-        }
+  it.each(
+    VALID_PALETTES.filter(
+      (palette) => palette !== "rose" && palette !== "crimson",
+    ),
+  )("keeps %s solid Ant Design states readable with white text", (palette) => {
+    for (const mode of ["light", "dark"] as const) {
+      const tokens = ANTD_BRAND_TOKENS[palette][mode];
+      for (const color of [
+        tokens.colorPrimary,
+        tokens.colorPrimaryHover,
+        tokens.colorPrimaryActive,
+      ]) {
+        expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
       }
-    },
-  );
+    }
+  });
 
   it.each(VALID_PALETTES)(
     "uses the brighter %s link color for dark charts",

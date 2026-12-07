@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-# Copyright (C) 2025 Tencent. All rights reserved.
-#
-# This software is independently developed by Tencent Lighthouse Team.
-# Unauthorized copying, modification, distribution, or commercial use
-# of this software, in whole or in part, is strictly prohibited.
-# Violators will be held liable under applicable laws.
+# Copyright (C) 2025 Tencent.
+# SPDX-License-Identifier: MIT
 #
 # Author: Tencent Lighthouse Team
 """Feishu / Lark Open Platform — scan-to-create app via lark-oapi.
@@ -24,11 +20,10 @@ import contextlib
 import importlib.metadata
 import json
 import os
-import ssl
+import re
 import sys
+import tempfile
 import time
-import urllib.request
-import uuid
 from typing import Any
 
 import lark_oapi as lark
@@ -49,7 +44,6 @@ _PLATFORM_CONFIGS = {
         "open_base": "https://open.feishu.cn",
         "accounts_domain": "https://accounts.feishu.cn",
         "lark_domain": "https://accounts.larksuite.com",
-        "default_greeting": "Hi，我是你刚刚使用 Octop 创建的飞书机器人，你现在可以跟我聊天了！",
         "app_desc": "由 Octop 一键创建的飞书机器人",
         "state_file_prefix": "octop-feishu-bot",
     },
@@ -57,14 +51,14 @@ _PLATFORM_CONFIGS = {
         "open_base": "https://open.larksuite.com",
         "accounts_domain": "https://accounts.larksuite.com",
         "lark_domain": "https://accounts.larksuite.com",
-        "default_greeting": "Hi, I'm the bot you just created with Octop. You can chat with me now!",
         "app_desc": "Lark bot created by Octop",
         "state_file_prefix": "octop-lark-bot",
     },
 }
 
-STATE_DIR = "/tmp"
+STATE_DIR = tempfile.gettempdir()
 MIN_LARK_OAPI = (1, 5, 5)
+_SAFE_SCOPE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def _pcfg(key: str) -> Any:
@@ -72,7 +66,9 @@ def _pcfg(key: str) -> Any:
 
 
 def _state_file() -> str:
-    return os.path.join(STATE_DIR, f"{_pcfg('state_file_prefix')}-creator-state.json")
+    raw_scope = os.environ.get("OCTOP_FEISHU_CREATOR_SCOPE", "").strip()
+    scope = raw_scope if _SAFE_SCOPE_RE.match(raw_scope) else str(os.getpid())
+    return os.path.join(STATE_DIR, f"{_pcfg('state_file_prefix')}-creator-state-{scope}.json")
 
 
 def _save_state(data: dict[str, Any]) -> None:
@@ -142,52 +138,6 @@ def _open_base_for_brand(tenant_brand: str | None) -> str:
     return str(_pcfg("open_base"))
 
 
-def _send_greeting(
-    app_id: str, app_secret: str, open_id: str, *, open_base: str, greeting: str
-) -> None:
-    _log_info("greeting", "Sending initial greeting message")
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-
-    token_payload = json.dumps({"app_id": app_id, "app_secret": app_secret}).encode()
-    token_req = urllib.request.Request(
-        f"{open_base}/open-apis/auth/v3/tenant_access_token/internal",
-        data=token_payload,
-        headers={"Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(token_req, context=ctx) as resp:
-            token_data = json.loads(resp.read())
-        token = token_data.get("tenant_access_token")
-        if not token:
-            return
-    except Exception:
-        return
-
-    send_payload = json.dumps(
-        {
-            "receive_id": open_id,
-            "msg_type": "text",
-            "content": json.dumps({"text": greeting}),
-            "uuid": str(uuid.uuid4()),
-        }
-    ).encode()
-    send_req = urllib.request.Request(
-        f"{open_base}/open-apis/im/v1/messages?receive_id_type=open_id",
-        data=send_payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-        },
-    )
-    try:
-        with urllib.request.urlopen(send_req, context=ctx) as resp:
-            resp.read()
-    except Exception:
-        pass
-
-
 def _on_qr_code(info: dict[str, Any]) -> None:
     url = str(info.get("url") or "")
     expire_in = int(info.get("expire_in") or 0)
@@ -225,7 +175,9 @@ def _on_status_change(info: dict[str, Any]) -> None:
 def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str, Any]:
     """Run ``lark.register_app`` and return finish data (app_id / app_secret / …)."""
     avatar = avatar_url.strip()
-    greeting_text = greeting.strip() or str(_pcfg("default_greeting"))
+    # The installer's open_id is returned to Octop. The expert writes the
+    # introduction after the channel is saved, so this process does not send one.
+    del greeting
     app_preset: dict[str, Any] = {"desc": str(_pcfg("app_desc"))}
     if avatar:
         app_preset["avatar"] = avatar
@@ -257,10 +209,8 @@ def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str
     bot_name = str(result.get("app_name") or result.get("name") or "")
     manage_url = f"{open_base}/app/{app_id}"
 
-    if open_id:
-        _send_greeting(app_id, app_secret, open_id, open_base=open_base, greeting=greeting_text)
-    else:
-        _log_warn("owner", "open_id not obtained, skipping greeting")
+    if not open_id:
+        _log_warn("owner", "open_id not obtained, channel intro has no private recipient")
 
     finish = {
         "app_id": app_id,

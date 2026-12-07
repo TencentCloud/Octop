@@ -3,7 +3,7 @@
  *
  * What we cover:
  *   - mount → listCandidates without a status filter (All) by default
- *   - row renders title + verbatim_quote + subject_name
+ *   - row shows the memory statement; opening the draft reveals its evidence
  *   - clicking the promote button opens the Popconfirm, confirming
  *     fires promoteCandidate and re-loads the list
  *   - clicking the reject button opens the Modal, submitting calls
@@ -40,12 +40,13 @@ beforeEach(() => {
 });
 
 describe("<CandidatesReview />", () => {
-  it("loads all candidates by default and renders title + quote", async () => {
+  it("shows the assertion in the list and the exact quote in the detail drawer", async () => {
     api.listCandidates.mockResolvedValue(
       listCandidatesResp([
         makeCandidate({
           id: "cand-1",
           title: "咖啡偏好",
+          assertion: "用户每天喝美式咖啡。",
           verbatim_quote: "我每天必须喝美式",
           subject_name: "用户",
         }),
@@ -62,8 +63,10 @@ describe("<CandidatesReview />", () => {
       offset: 0,
       limit: 20,
     });
-    // verbatim quote and subject_name render in the meta line
-    expect(screen.getByText(/每天必须喝美式/)).toBeInTheDocument();
+    expect(screen.getByText("用户每天喝美式咖啡。")).toBeVisible();
+    expect(screen.queryByText(/每天必须喝美式/)).toBeNull();
+    await userEvent.click(screen.getByText("咖啡偏好"));
+    expect(await screen.findByText(/每天必须喝美式/)).toBeVisible();
   });
 
   it("promotes a candidate via Popconfirm and re-loads", async () => {
@@ -141,7 +144,7 @@ describe("<CandidatesReview />", () => {
     expect(screen.getByText("暂无记忆内容")).toBeInTheDocument();
   });
 
-  it("disables promote/reject buttons for already-decided candidates", async () => {
+  it("shows the outcome and omits redundant actions for decided candidates", async () => {
     api.listCandidates.mockResolvedValue(
       listCandidatesResp([
         makeCandidate({
@@ -159,9 +162,8 @@ describe("<CandidatesReview />", () => {
       expect(screen.getByText("已升级的候选")).toBeInTheDocument(),
     );
 
-    const promoteBtn = screen.getByRole("button", { name: /采\s*纳/ });
-    const rejectBtn = screen.getByRole("button", { name: /忽\s*略/ });
-    expect(promoteBtn).toBeDisabled();
-    expect(rejectBtn).toBeDisabled();
+    expect(screen.getByText("已采纳")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^采\s*纳$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^忽\s*略$/ })).toBeNull();
   });
 });

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from octop.infra.agents.settings.acp import host_runner_argv
+from octop.infra.utils.host_dirs import assert_safe_host_file
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +216,19 @@ _CATALOG: dict[str, _RunnerSpec] = {
             ),
         },
     ),
+    "antigravity": _RunnerSpec(
+        command="agy",
+        args=("acp",),
+        requires=(),
+        docs_url="https://antigravity.google/docs/install?tab=cli",
+        label_zh="Antigravity",
+        label_en="Antigravity",
+        scripts={
+            "linux": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "darwin": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "win32": _win("irm https://antigravity.google/cli/install.ps1 | iex"),
+        },
+    ),
 }
 
 
@@ -244,6 +258,7 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
         home / ".cursor" / "bin",
         home / "AppData" / "Local" / "codebuddy" / "bin",
         home / "AppData" / "Local" / "cursor-agent",
+        home / "AppData" / "Local" / "agy" / "bin",
     )
     existing = [str(path) for path in candidates if path.is_dir()]
     if existing:
@@ -252,10 +267,13 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
 
 
 def _which(name: str, env: dict[str, str]) -> str | None:
-    if not name:
+    if not name or "\0" in name:
         return None
-    if os.path.isabs(name) or "/" in name or "\\" in name:
-        return name if os.path.isfile(name) else None
+    if os.path.isabs(name) or "/" in name or "\\" in name or name.startswith("~"):
+        try:
+            return assert_safe_host_file(name, restrict_to_home=False)
+        except ValueError:
+            return None
     return shutil.which(name, path=env.get("PATH"))
 
 

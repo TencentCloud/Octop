@@ -151,7 +151,7 @@ export function CustomMcpServerCard({
                 className={styles.customMcpAvatarMark}
               />
             ) : (
-              <Cable size={22} aria-hidden />
+              <Cable size={26} aria-hidden />
             )}
           </span>
           <div className={styles.customMcpServerMeta}>

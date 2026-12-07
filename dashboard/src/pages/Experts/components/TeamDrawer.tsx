@@ -53,13 +53,11 @@ import {
 } from "./agentBackendForm";
 import AgentBackendFields from "./AgentBackendFields";
 import { metaForFile } from "./iconForName";
-import {
+import TeamMemberPicker, {
   mergeTeamPickerExperts,
   selectedRosterIds,
   type TeamMemberOption,
 } from "./TeamMemberPicker";
-import TeamMembersConfig from "./TeamMembersConfig";
-import WelcomeConfig from "./WelcomeConfig";
 import ExpertSettingsDrawer from "./expertDrawer/ExpertSettingsDrawer";
 import { expertDrawerWidth } from "./expertDrawer/expertDrawerWidth";
 import ExpertTextAssistField from "./expertDrawer/ExpertTextAssistField";
@@ -517,7 +515,7 @@ export default function TeamDrawer({
             <ResourceAvatarPicker
               compact
               imageUrl={imageUrl}
-              presetId={presetId === "team-host" ? null : presetId}
+              presetId={presetId === "team-1" ? null : presetId}
               presets={TEAM_AVATAR_PRESETS}
               disabled={submitting || avatarBusy}
               onPick={(file) => {
@@ -671,6 +669,8 @@ export default function TeamDrawer({
         <ExpertDrawerSection id={SECTION_IDS.resources}>
           <Form.Item
             name="member_ids"
+            label={t("experts.teams.members")}
+            tooltip={t("experts.teams.membersHint")}
             rules={[
               {
                 validator: async (_, value: string[]) => {
@@ -681,7 +681,7 @@ export default function TeamDrawer({
               },
             ]}
           >
-            <TeamMembersConfig experts={pickerExperts} disabled={submitting} />
+            <TeamMemberPicker experts={pickerExperts} />
           </Form.Item>
           {sharingAvailable ? (
             <ResourceVisibilityFormItem
@@ -698,14 +698,22 @@ export default function TeamDrawer({
         </ExpertDrawerSection>
 
         <ExpertDrawerSection id={SECTION_IDS.advanced}>
-          <Form.Item name="welcome_message" noStyle>
-            <WelcomeConfig
-              showPrompts={false}
-              editing={mode === "edit"}
-              kind="team.welcome_message"
+          <ExpertTextAssistField
+            name="welcome_message"
+            label={t("experts.pageConfigTitle")}
+            tooltip={t(
+              mode === "edit"
+                ? "experts.editWelcomeHint"
+                : "experts.createWelcomeHint",
+            )}
+            kind="team.welcome_message"
+          >
+            <Input.TextArea
+              autoSize={{ minRows: 2 }}
               disabled={submitting}
+              placeholder={t("experts.welcomeMessagePlaceholder")}
             />
-          </Form.Item>
+          </ExpertTextAssistField>
           <ExpertSettingsDrawer
             title={t("experts.teamFilesTitle")}
             summary={t(

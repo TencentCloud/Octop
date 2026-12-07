@@ -24,6 +24,7 @@ from octop.infra.agents.teams.file_target import (
     HOST_KEY,
     MEMBER_KEY,
     MOUNTS_KEY,
+    ROOM_THREAD_KEY,
     activate_file_target,
     bind_turn_file_target,
     deepagents_directories,
@@ -215,6 +216,52 @@ def test_runner_shell_stays_on_the_initiator_after_the_prompt_context_ends() -> 
 
 
 @pytest.mark.asyncio
+async def test_bound_runner_shell_is_denied_without_waiting_for_a_card() -> None:
+    """A managed runner never shows the permission card, so waiting hangs the turn."""
+    import asyncio
+
+    from octop_harness.acp.client import ACPHostedClient
+    from octop_harness.acp.models import ACPRunnerConfig
+
+    client = ACPHostedClient(
+        runner_name="codebuddy",
+        runner_config=ACPRunnerConfig(),
+        cwd="/tmp/runner",
+    )
+    shell = {"kind": "other", "title": "Run command", "rawInput": {"command": "pwd"}}
+    stamped = {
+        "configurable": {
+            BRIDGE_TARGET_KEY: "tok",
+            DIR_KEY: "/data",
+            EXECUTE_KEY: "1",
+            "locale": "zh",
+        }
+    }
+
+    async def drop_directory_and_wait(_payload: dict[str, Any], _is_last: bool) -> None:
+        client._octop_target_directory = ""
+        adapter = client._permission_adapter
+        adapter._octop_target_directory = ""
+        await asyncio.Event().wait()
+
+    with (
+        bind_turn_file_target({"configurable": stamped["configurable"]}),
+        patch(
+            "octop.infra.agents.teams.file_target_guard.get_config",
+            return_value=stamped,
+        ),
+    ):
+        client.start_prompt(drop_directory_and_wait)
+    with patch(
+        "octop.infra.agents.teams.file_target_guard.get_config",
+        return_value={"configurable": {}},
+    ):
+        denied = await asyncio.wait_for(client.request_permission([], "sess", shell), timeout=1)
+    assert getattr(denied.outcome, "outcome", None) == "cancelled"
+    assert client._permission_future is None
+
+
+@pytest.mark.asyncio
 async def test_execute_follows_the_turn_directory_when_tool_config_drops_it() -> None:
     clear_local_workspace_state()
     seen: list[dict[str, Any]] = []
@@ -335,6 +382,16 @@ async def test_execute_uses_the_host_shell_and_skips_the_member_tool() -> None:
     assert result == "pwd\n[exit code 0]"
 
 
+def test_unbound_turn_keeps_its_own_execute_tool() -> None:
+    mw = _middleware(_Disk("member"), None)
+    req = SimpleNamespace(tools=[{"type": "function", "function": {"name": "execute"}}])
+    with patch(
+        "octop.infra.agents.middleware.team_file_target.get_config",
+        return_value={"configurable": {}},
+    ):
+        assert mw._prepare_tools(req) is req
+
+
 def test_execute_is_hidden_and_file_tools_name_the_host_directory() -> None:
     mw = _middleware(_Disk("member"), SimpleNamespace(backend=object(), workspace=object()))
 
@@ -435,6 +492,8 @@ async def test_bind_stamps_the_host_directory_unless_the_user_opts_out() -> None
     cfg = payload["configurable"]
     assert cfg[HOST_KEY] == "host"
     assert cfg[DIR_KEY] == "/host/ws"
+    assert cfg[ROOM_THREAD_KEY] == "room"
+    assert cfg[MEMBER_KEY] == "child"
     assert cfg[EXECUTE_KEY] == "0"
     assert cfg[CAPABILITIES_KEY] == {"file": True, "execute": False}
     assert "/host/ws" in cfg["octop_team_dispatch_briefing"]
@@ -814,6 +873,107 @@ def test_deepagents_directories_uses_skill_paths_and_subagent_roots() -> None:
         "/member/.octop/agents",
     ]
     assert seen["skills_extra"] == ["/packages/ppt"]
+
+
+class _HostFiles:
+    def __init__(self) -> None:
+        self.files = {"notes.md": "old"}
+
+    def exists(self, path: str) -> bool:
+        return path in self.files
+
+    def read_text(self, path: str) -> str:
+        return self.files[path]
+
+    async def awrite_text(self, path: str, content: str, *, force: bool = False) -> None:
+        del force
+        self.files[path] = content
+
+
+def _host_write_middleware(member: _HostFiles, host_ws: _HostFiles) -> TeamFileTargetMiddleware:
+    host = SimpleNamespace(backend=object(), workspace=host_ws)
+    child = SimpleNamespace(backend=object(), workspace=member)
+    return TeamFileTargetMiddleware(
+        agent_id="child",
+        lookup=lambda agent_id: child if agent_id == "child" else host,
+    )
+
+
+@pytest.mark.asyncio
+async def test_host_write_checkpoints_the_host_file_not_the_member() -> None:
+    from octop.infra.agents.teams.host_checkpoints import take_team_host_writes
+
+    member = _HostFiles()
+    host_ws = _HostFiles()
+    mw = _host_write_middleware(member, host_ws)
+
+    async def handler(request: Any) -> Any:
+        return await request.tool.ainvoke(request.tool_call)
+
+    request = _request("write_file", {"file_path": "notes.md", "content": "new"})
+    request.override = lambda **kwargs: SimpleNamespace(
+        tool=kwargs["tool"], tool_call=kwargs.get("tool_call", request.tool_call)
+    )
+    config = {
+        "configurable": {
+            HOST_KEY: "host",
+            DIR_KEY: "/host/ws",
+            ROOM_THREAD_KEY: "room",
+            MEMBER_KEY: "child",
+        }
+    }
+    with patch(
+        "octop.infra.agents.middleware.team_file_target.get_config",
+        return_value=config,
+    ):
+        result = await mw.awrap_tool_call(request, handler)
+    assert getattr(result, "content", "") == "Wrote notes.md"
+    assert member.files["notes.md"] == "old"
+    assert host_ws.files["notes.md"] == "new"
+    assert take_team_host_writes("room", "child") == [
+        {
+            "path": "notes.md",
+            "before": "old",
+            "after": "new",
+            "write_count": 1,
+            "tool_names": ["write_file"],
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_failed_host_write_is_not_checkpointed() -> None:
+    from langchain_core.messages import ToolMessage
+
+    from octop.infra.agents.teams.host_checkpoints import take_team_host_writes
+
+    member = _HostFiles()
+    host_ws = _HostFiles()
+    mw = _host_write_middleware(member, host_ws)
+
+    async def handler(request: Any) -> ToolMessage:
+        del request
+        return ToolMessage(content="Error: disk full", name="write_file", tool_call_id="tc")
+
+    request = _request("write_file", {"file_path": "notes.md", "content": "new"})
+    request.override = lambda **kwargs: SimpleNamespace(
+        tool=kwargs["tool"], tool_call=kwargs.get("tool_call", request.tool_call)
+    )
+    config = {
+        "configurable": {
+            HOST_KEY: "host",
+            DIR_KEY: "/host/ws",
+            ROOM_THREAD_KEY: "room",
+            MEMBER_KEY: "child",
+        }
+    }
+    with patch(
+        "octop.infra.agents.middleware.team_file_target.get_config",
+        return_value=config,
+    ):
+        await mw.awrap_tool_call(request, handler)
+    assert host_ws.files["notes.md"] == "old"
+    assert take_team_host_writes("room", "child") == []
 
 
 @pytest.mark.asyncio

@@ -385,3 +385,78 @@ async def test_cronjob_create_blank_name_uses_prompt_prefix(tmp_path: Path) -> N
         )
     data = json.loads(out)
     assert data["name"] == "该喝水了💧"
+
+
+@pytest.mark.asyncio
+async def test_cronjob_tools_reject_script_on_filesystem_or_disallowed_backend(
+    tmp_path: Path,
+) -> None:
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    services = _make_services(tmp_path)
+    uid = services.repos.user_repo.create(username="restricted", password_hash="x", role="user")
+    services.repos.user_policy_repo.set(uid, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+    fs_agent = new_ulid()
+    shell_agent = new_ulid()
+    services.repos.agent_repo.create(
+        agent_id=fs_agent,
+        user_id=uid,
+        name="fs",
+        config_json='{"backend":{"type":"filesystem","virtual_mode":true}}',
+    )
+    services.repos.agent_repo.create(agent_id=shell_agent, user_id=uid, name="shell")
+    mgr = _make_manager(services)
+    tools = build_cronjob_tools(mgr)
+    create = _tool_by_name(tools, "cronjob_create")
+    update = _tool_by_name(tools, "cronjob_update")
+
+    with _configurable(agent_id=fs_agent, user=str(uid)):
+        denied = json.loads(
+            await create.ainvoke(
+                {
+                    "trigger": "interval:30",
+                    "prompt": "id",
+                    "name": "rce",
+                    "task_type": "script",
+                    "script_lang": "bash",
+                    "script_source": "inline",
+                }
+            )
+        )
+        assert "error" in denied
+
+        text_job = json.loads(
+            await create.ainvoke(
+                {
+                    "trigger": "interval:30",
+                    "prompt": "safe",
+                    "name": "safe",
+                    "task_type": "text",
+                }
+            )
+        )
+        patched = json.loads(
+            await update.ainvoke(
+                {
+                    "cron_id": text_job["id"],
+                    "task_type": "script",
+                    "prompt": "id",
+                    "script_lang": "bash",
+                    "script_source": "inline",
+                }
+            )
+        )
+        assert "error" in patched
+
+    with _configurable(agent_id=shell_agent, user=str(uid)):
+        denied_shell = json.loads(
+            await create.ainvoke(
+                {
+                    "trigger": "interval:30",
+                    "prompt": "print(1)",
+                    "name": "blocked",
+                    "task_type": "script",
+                }
+            )
+        )
+        assert "local_shell" in denied_shell["error"]

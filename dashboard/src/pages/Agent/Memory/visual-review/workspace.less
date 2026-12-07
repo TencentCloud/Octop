@@ -1,0 +1,65 @@
+@import (reference) "./palette.less";
+
+.memoryWorkspace {
+  .memory-colors();
+  container: memory / inline-size;
+  font-family:
+    Inter,
+    -apple-system,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  :focus-visible {
+    .memory-focus();
+  }
+  :global(.octop-card-bordered),
+  :global(.octop-collapse) {
+    border-color: var(--mem-line);
+    border-radius: 12px;
+  }
+  :global(.octop-card) {
+    background: var(--mem-sheet);
+  }
+  :global(
+      .octop-radio-checked:not(.octop-radio-disabled) .octop-radio-inner
+    )::after {
+    background-color: var(--fn-on-brand);
+  }
+}
+.memoryScroll {
+  scrollbar-gutter: stable;
+  padding: 1px 3px 10px 1px;
+}
+
+.libraryViews {
+  border: 1px solid var(--mem-line);
+  padding: 11px 14px;
+  gap: 6px;
+  border-radius: 12px;
+  background: var(--mem-canvas);
+}
+.browseButtons {
+  gap: 3px;
+  :global(.octop-btn) {
+    border: 1px solid transparent;
+    box-shadow: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mem-muted);
+  }
+  :global(.octop-btn)[aria-pressed="true"] {
+    background: var(--mem-sheet);
+    color: var(--mem-accent);
+    border-color: var(--mem-line);
+    font-weight: 650;
+  }
+}
+.conversationTitle {
+  color: var(--mem-ink);
+  font-size: 19px;
+}
+@container memory (max-width: 560px) {
+  .libraryViews {
+    padding: 8px;
+  }
+}
