@@ -1896,6 +1896,16 @@ def _ensure_instance_lease_schema(db: DatabasePool) -> None:
         )
 
 
+def _ensure_connector_credential_lease_schema(db: DatabasePool) -> None:
+    """Credential-rotation lease on connectors (v28). Idempotent."""
+    if not _table_exists(db, "connectors"):
+        return
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    _ensure_column(db, "connectors", "cred_lease_owner", "TEXT")
+    _ensure_column(db, "connectors", "cred_lease_token", "TEXT")
+    _ensure_column(db, "connectors", "cred_lease_until", until)
+
+
 def _ensure_control_blobs_schema(db: DatabasePool) -> None:
     """Profile avatars and shared file trees (plugins, published experts)."""
     if db.dialect == "postgresql":
@@ -2925,6 +2935,13 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
+        # Replaying from an older watermark re-runs this file. SQLite ALTER
+        # COLUMN is not idempotent, so use the same helper as the final repair.
+        if version == 28:
+            _ensure_connector_credential_lease_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
             with db.connect() as conn, conn.transaction():
@@ -2974,6 +2991,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_thread_shares_schema(db)
     _ensure_user_last_login_schema(db)
     _ensure_instance_lease_schema(db)
+    _ensure_connector_credential_lease_schema(db)
     _ensure_control_blobs_schema(db)
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)

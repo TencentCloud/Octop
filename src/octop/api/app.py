@@ -33,6 +33,68 @@ class _RouterMount:
 
 _NO_CACHE_DASHBOARD_NAMES = frozenset({"sw.js", "manifest.json", "index.html"})
 
+# Build emits ``path.br`` / ``path.gz`` beside these. Negotiation never
+# compresses on the request path.
+_PRECOMPRESSED_BY_ENCODING = {"br": ".br", "gzip": ".gz"}
+_COMPRESSIBLE_SUFFIXES = frozenset({".js", ".mjs", ".css", ".html", ".svg", ".json"})
+
+
+def accepted_content_encodings(header: str) -> list[str]:
+    """``br`` and ``gzip`` the client accepts, best first.
+
+    Equal quality prefers brotli. ``q=0`` refuses that encoding.
+    """
+    ranked: list[tuple[float, int, int, str]] = []
+    for index, part in enumerate(header.split(",")):
+        piece = part.strip().lower()
+        if not piece:
+            continue
+        name, _, params = piece.partition(";")
+        name = name.strip()
+        if name not in _PRECOMPRESSED_BY_ENCODING:
+            continue
+        quality = 1.0
+        for param in params.split(";"):
+            key, separator, value = param.strip().partition("=")
+            if separator and key.strip() == "q":
+                try:
+                    quality = float(value.strip())
+                except ValueError:
+                    quality = 0.0
+        if quality <= 0:
+            continue
+        brotli_bias = 1 if name == "br" else 0
+        ranked.append((quality, brotli_bias, -index, name))
+    ranked.sort(reverse=True)
+    chosen: list[str] = []
+    for _, _, _, name in ranked:
+        if name not in chosen:
+            chosen.append(name)
+    return chosen
+
+
+def is_precompressed_sidecar(full_path: str) -> bool:
+    """True for a build-time ``.br`` / ``.gz`` sibling, which is not its own URL."""
+    outer = Path(Path(full_path).name.lower())
+    if outer.suffix not in _PRECOMPRESSED_BY_ENCODING.values():
+        return False
+    return Path(outer.stem).suffix in _COMPRESSIBLE_SUFFIXES
+
+
+def negotiated_dashboard_file(path: Path, accept_encoding: str) -> tuple[Path, str | None]:
+    """Return a precompressed sibling when the client accepts it and the file exists."""
+    if path.suffix.lower() not in _COMPRESSIBLE_SUFFIXES:
+        return path, None
+    for encoding in accepted_content_encodings(accept_encoding):
+        variant = Path(f"{path}{_PRECOMPRESSED_BY_ENCODING[encoding]}")
+        if variant.is_file():
+            return variant, encoding
+    return path, None
+
+
+def _has_precompressed_sibling(path: Path) -> bool:
+    return any(Path(f"{path}{suffix}").is_file() for suffix in _PRECOMPRESSED_BY_ENCODING.values())
+
 
 def dashboard_cache_control(full_path: str) -> str | None:
     """Cache-Control for a dashboard SPA path, or ``None`` to leave unset."""
@@ -51,55 +113,34 @@ def dashboard_cache_control(full_path: str) -> str | None:
     return None
 
 
-def _accepts_encoding(accept_encoding: str, encoding: str) -> bool:
-    """Return True when ``accept_encoding`` lists ``encoding`` with q > 0."""
-    target = encoding.lower()
-    for part in accept_encoding.split(","):
-        item = part.strip()
-        if not item:
-            continue
-        name, *params = (segment.strip() for segment in item.split(";"))
-        if name.lower() != target:
-            continue
-        q = 1.0
-        for param in params:
-            if param.lower().startswith("q="):
-                try:
-                    q = float(param[2:].strip())
-                except ValueError:
-                    q = 0.0
-                break
-        if q > 0:
-            return True
-    return False
+def _asset_media_type(path: Path) -> str | None:
+    """MIME type of the original asset, not its compressed sibling.
+
+    ``.js`` is ``text/javascript`` on every platform. Windows registers it as
+    ``application/javascript``, and ``mimetypes.guess_type`` follows that map.
+    """
+    if path.suffix.lower() in {".js", ".mjs"}:
+        return "text/javascript"
+    return mimetypes.guess_type(str(path))[0]
 
 
-def _negotiate_precompressed(path: Path, accept_encoding: str) -> tuple[Path, str | None, bool]:
-    """Select a ``.br`` or ``.gz`` sidecar when the client accepts it."""
-    br_path = path.with_name(f"{path.name}.br")
-    gz_path = path.with_name(f"{path.name}.gz")
-    has_br = br_path.is_file()
-    has_gz = gz_path.is_file()
-    has_variant = has_br or has_gz
-    if has_br and _accepts_encoding(accept_encoding, "br"):
-        return br_path, "br", True
-    if has_gz and _accepts_encoding(accept_encoding, "gzip"):
-        return gz_path, "gzip", True
-    return path, None, has_variant
-
-
-def _dashboard_response(path: Path, full_path: str, accept_encoding: str = "") -> FileResponse:
-    serve_path, encoding, has_variant = _negotiate_precompressed(path, accept_encoding)
+def _dashboard_response(
+    path: Path,
+    full_path: str,
+    accept_encoding: str = "",
+) -> FileResponse:
+    send_path, encoding = negotiated_dashboard_file(path, accept_encoding)
+    headers: dict[str, str] = {}
+    media_type: str | None = None
     if encoding is not None:
-        media_type = mimetypes.guess_type(str(path))[0]
-        if media_type is None and path.suffix.lower() == ".mjs":
-            media_type = "text/javascript"
-        response = FileResponse(serve_path, media_type=media_type)
-        response.headers["Content-Encoding"] = encoding
-    else:
-        response = FileResponse(path)
-    if has_variant:
-        response.headers["Vary"] = "Accept-Encoding"
+        headers["Content-Encoding"] = encoding
+        # Range would slice the compressed body. Module scripts are fetched whole.
+        headers["Accept-Ranges"] = "none"
+        # The bytes are the sidecar, but the type is the original asset.
+        media_type = _asset_media_type(path)
+    if encoding is not None or _has_precompressed_sibling(path):
+        headers["Vary"] = "Accept-Encoding"
+    response = FileResponse(send_path, media_type=media_type, headers=headers)
     cache_control = dashboard_cache_control(full_path)
     if cache_control is not None:
         response.headers["Cache-Control"] = cache_control
@@ -117,7 +158,9 @@ def is_dashboard_asset_path(full_path: str) -> bool:
 
 
 def _dashboard_fallback(
-    index_file: Path, full_path: str, accept_encoding: str = ""
+    index_file: Path,
+    full_path: str,
+    accept_encoding: str = "",
 ) -> FileResponse:
     """Serve the SPA shell for routes; 404 for a missing hashed asset.
 
@@ -125,7 +168,7 @@ def _dashboard_fallback(
     browser reject HTML as a module script ("not a valid JavaScript MIME
     type"), which hides the real cause — a stale shell after an upgrade.
     """
-    if is_dashboard_asset_path(full_path):
+    if is_dashboard_asset_path(full_path) or is_precompressed_sidecar(full_path):
         raise HTTPException(status_code=404, detail="Not Found")
     return _dashboard_response(index_file, "", accept_encoding)
 
@@ -418,11 +461,16 @@ def build_app(server: OctopServer) -> FastAPI:
         if index_file.exists():
 
             @app.get("/{full_path:path}", include_in_schema=False)
-            async def spa_fallback(full_path: str, request: Request) -> FileResponse:
+            async def spa_fallback(request: Request, full_path: str) -> FileResponse:
                 if full_path.startswith(("api/", "ws/")):
                     raise HTTPException(status_code=404, detail="Not Found")
 
                 accept_encoding = request.headers.get("accept-encoding", "")
+                # Sidecars are selected by negotiation. A direct ``.js.br`` URL
+                # would execute compressed bytes as a script.
+                if is_precompressed_sidecar(full_path):
+                    raise HTTPException(status_code=404, detail="Not Found")
+
                 if full_path:
                     raw_path = Path(full_path)
                     # Reject absolute paths and parent-dir references before

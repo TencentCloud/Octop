@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 新增
+- ACP 协作新增内置 Antigravity Runner（`agy acp`），含主机探测、安装脚本与托管专家会话模式
+
 ### 修复
 - CLI `channel patch --config` 递归合并配置，避免更新单个字段时丢失已有凭据（#1190）
 
