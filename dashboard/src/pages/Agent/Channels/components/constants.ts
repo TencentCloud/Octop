@@ -190,7 +190,14 @@ export interface ChannelField {
   /** Visible label (Chinese; falls back when no i18n key). */
   label: string;
   /** Antd input type. */
-  type?: "text" | "password" | "textarea" | "json" | "switch" | "select";
+  type?:
+    | "text"
+    | "password"
+    | "textarea"
+    | "json"
+    | "switch"
+    | "select"
+    | "number";
   options?: string[];
   /** Optional i18n key prefix for select option labels (defaults to Telegram option prefix). */
   optionLabelPrefix?: string;
@@ -566,7 +573,7 @@ export const CHANNEL_FIELDS: Partial<Record<ChannelKey, ChannelField[]>> = {
   ],
   mqtt: [
     { name: "host", label: "Broker Host", required: true },
-    { name: "port", label: "Port", placeholder: "8883" },
+    { name: "port", label: "Port", type: "number", placeholder: "8883" },
     { name: "username", label: "Username" },
     { name: "password", label: "Password", type: "password" },
     {
