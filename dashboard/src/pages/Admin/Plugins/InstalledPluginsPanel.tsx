@@ -112,12 +112,12 @@ function statusTag(row: InstalledPlugin, t: (key: string) => string) {
 
 function statusPill(row: InstalledPlugin, t: (key: string) => string) {
   const label = statusLabel(row, t);
-  const style = row.error
-    ? { color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }
+  const tone = row.error
+    ? "danger"
     : row.enabled !== false && row.loaded
-    ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
-    : undefined;
-  return <OctopCardState style={style}>{label}</OctopCardState>;
+    ? "success"
+    : "neutral";
+  return <OctopCardState tone={tone}>{label}</OctopCardState>;
 }
 
 /** Server-wide plugin install, reload, enable, detail, and uninstall surface. */

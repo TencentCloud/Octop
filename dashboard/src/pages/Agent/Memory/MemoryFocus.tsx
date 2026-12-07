@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Button, Input, Spin } from "antd";
 import { ChevronDown, FolderTree, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDate } from "@/utils/formatMessageTime";
 import {
   memoryDashboardApi as api,
   type AtomItem,
@@ -26,9 +28,11 @@ const labels: Record<string, string> = {
 
 function useCopy() {
   const { i18n } = useTranslation();
+  const timeZone = useServerTimezone();
   const zh = i18n.language?.startsWith("zh");
   return {
     language: i18n.language,
+    timeZone,
     tr: (cn: string, en: string) => (zh ? cn : en),
     label: (name: string) => (zh ? labels[name] ?? name : name),
   };
@@ -148,7 +152,7 @@ function Memories({
   entityId,
   query,
 }: Context & { entityId?: string; query?: string }) {
-  const { tr, label, language } = useCopy();
+  const { tr, label, language, timeZone } = useCopy();
   const [page, setPage] = useState(0);
   const read = useCallback(
     (index: number) =>
@@ -180,11 +184,9 @@ function Memories({
       ) : (
         <ul className={styles.memories}>
           {data.items.map((atom) => {
-            const date = new Date(atom.created_at);
             const meta = [
               atom.kind && label(atom.kind),
-              !Number.isNaN(date.getTime()) &&
-                date.toLocaleDateString(language),
+              formatServerDate(atom.created_at, timeZone, language),
             ]
               .filter(Boolean)
               .join(" · ");

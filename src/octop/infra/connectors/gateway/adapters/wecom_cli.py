@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
 
-from octop.infra.connectors.gateway.cli_dirs import resolve_cli_config_key
+from octop.infra.connectors.gateway.cli_dirs import resolve_cli_config_key, scrubbed_environ
 from octop.infra.connectors.gateway.cli_runner import resolve_binary, run_cli
 from octop.infra.connectors.gateway.wecom_creds import (
     materialize_wecom_bot_config,
@@ -159,8 +158,11 @@ def _prepare_env(creds: dict[str, Any]) -> dict[str, str]:
     instance_key = resolve_cli_config_key(creds)
     config_dir = PathLayout.from_env().ensure_connector_cli_instance_dir(_KIND, instance_key)
     materialize_wecom_bot_config(config_dir, bot_id=bot_id, bot_secret=bot_secret)
-    env = os.environ.copy()
-    env["WECOM_CLI_CONFIG_DIR"] = str(config_dir)
+    # Bot id/secret live in this instance's config dir. Any WECOM_CLI_* value
+    # inherited from the process (access token, config dir, future names)
+    # would override that file for every user.
+    env = scrubbed_environ("WECOM_CLI_")
+    env["WECOM_CLI_CONFIG_DIR"] = str(config_dir.resolve())
     return env
 
 

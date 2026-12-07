@@ -14,7 +14,7 @@ from octop.infra.connectors.gateway import feishu_creds, feishu_user_auth
 def test_start_user_login_parses_device_flow(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    calls: list[list[str]] = []
+    calls: list[tuple[list[str], dict[str, str]]] = []
 
     def _fake_run(
         argv: list[str],
@@ -25,7 +25,7 @@ def test_start_user_login_parses_device_flow(
         stdin_text: str | None = None,
     ) -> str:
         del timeout_s, cwd, stdin_text
-        calls.append(list(argv))
+        calls.append((list(argv), dict(env or {})))
         if argv[1:3] == ["config", "init"]:
             return "{}"
         if argv[1:3] == ["config", "default-as"]:
@@ -41,6 +41,8 @@ def test_start_user_login_parses_device_flow(
             )
         raise AssertionError(argv)
 
+    monkeypatch.setenv("LARKSUITE_CLI_DATA_DIR", str(tmp_path / "host-data"))
+    monkeypatch.setenv("LARKSUITE_CLI_FUTURE_TOKEN", "leak")
     monkeypatch.setattr(feishu_user_auth, "run_cli", _fake_run)
     monkeypatch.setattr(feishu_creds, "run_cli", _fake_run)
     monkeypatch.setattr(feishu_creds, "resolve_binary", lambda _n: fake_bin_path("lark-cli"))
@@ -53,7 +55,14 @@ def test_start_user_login_parses_device_flow(
     assert out["device_code"] == "DEVCODE"
     assert out["verification_url"].startswith("https://accounts.feishu.cn/")
     assert out["expires_in"] == 600
-    login = next(c for c in calls if c[1:3] == ["auth", "login"] and "--no-wait" in c)
+    login_argv, login_env = next(
+        item for item in calls if item[0][1:3] == ["auth", "login"] and "--no-wait" in item[0]
+    )
+    login = login_argv
+    data_dir = (tmp_path / "keychain").resolve()
+    assert all(Path(env["LARKSUITE_CLI_DATA_DIR"]) == data_dir for _argv, env in calls)
+    assert "LARKSUITE_CLI_FUTURE_TOKEN" not in login_env
+    assert login_env["LARKSUITE_CLI_DATA_DIR"] != str(tmp_path / "host-data")
     assert "--json" in login
     # Full domain scopes (not --recommend-only): docs +search needs search:docs:read
     assert "--domain" in login and "all" in login

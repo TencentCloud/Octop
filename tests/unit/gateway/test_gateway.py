@@ -101,6 +101,41 @@ async def test_create_channel_updates_existing_same_kind(tmp_path: Path) -> None
 
 
 @pytest.mark.asyncio
+async def test_create_channel_skips_reconnect_when_config_unchanged(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    agent_id, user_id = _seed_agent(services, tmp_path)
+    gw = _gw(services)
+    cfg = {"app_id": "cli_1", "app_secret": "sec", "open_id": "ou_1", "response_mode": "stream"}
+
+    first = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="feishu",
+            name="feishu",
+            config=cfg,
+        )
+    )
+    assert gw._channel_manager.add_channel.await_count == 1
+    assert gw._channel_manager.remove_channel.await_count == 0
+
+    second = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="feishu",
+            name="feishu",
+            config=dict(cfg),
+        )
+    )
+    assert second.channel_id == first.channel_id
+    assert gw._channel_manager.add_channel.await_count == 1
+    assert gw._channel_manager.remove_channel.await_count == 0
+
+
+@pytest.mark.asyncio
 async def test_create_channel_rejects_name_taken_by_other_kind(tmp_path: Path) -> None:
     services = _make_services(tmp_path)
     agent_id, user_id = _seed_agent(services, tmp_path)

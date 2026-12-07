@@ -108,7 +108,7 @@
       "expired": "审批请求已过期，请重新发送消息后再试。",
       "approved_ack": "已批准，继续执行…",
       "approved_tool_ack": "已批准。本对话中这个工具不再询问。",
-      "approved_all_ack": "已批准。本对话后续工具审批将自动通过，提问仍会询问。",
+      "approved_all_ack": "已批准。本对话后续工具审批将自动通过。",
       "reset_ack": "已恢复为每次审批。",
       "reset_pending_ack": "已恢复为每次审批。当前这条仍需要你批准或拒绝。",
       "rejected_ack": "已拒绝，继续处理…",
@@ -117,7 +117,17 @@
       "pending_title": "待审批工具",
       "pending_empty": "当前会话没有待审批项。",
       "pending_line": "`{pending_id}` — {count} 个工具",
-      "dashboard_hint": "控制台聊天请使用审批卡片；IM 通道请使用 `/approve` 或 `/reject`。"
+      "dashboard_hint": "控制台聊天请使用审批卡片；IM 通道请使用 `/approve` 或 `/reject`。",
+      "native_title": "需要确认这次操作",
+      "native_approve": "批准",
+      "native_allow_session": "本会话允许",
+      "native_allow_all": "放通所有",
+      "native_reject": "拒绝",
+        "native_number_hint": "请直接回复 1、2、3 或 4",
+      "native_settled_approve": "已批准",
+      "native_settled_allow_session": "已本会话允许",
+      "native_settled_allow_all": "已放通所有",
+      "native_settled_reject": "已拒绝"
     },
     "ask": {
       "card_title": "❓ 有个地方需要你拍板",
@@ -133,7 +143,10 @@
       "answer_ack": "收到，继续处理…",
       "answer_recorded": "✅ 已记录，下面是下一个问题。",
       "not_owner": "仅被提问的用户可以回答。",
-      "answered_prefix": "用户回答："
+      "answered_prefix": "用户回答：",
+      "native_title": "先问几个问题",
+      "native_number_hint": "直接回复编号即可",
+      "native_settled": "已选：{answer}"
     },
     "title": {
       "usage": "用法：/title <标题>",
@@ -570,6 +583,7 @@
     "KNOWLEDGE_NAME_TAKEN": "您已有同名知识库。",
     "KNOWLEDGE_GRAPH_NOT_READY": "请先在知识库设置中为知识图谱选择一个可用的对话模型。",
     "KNOWLEDGE_NAME_INVALID": "名称无效。",
+    "KNOWLEDGE_PATH_INVALID": "路径无效。",
     "KNOWLEDGE_MOVE_INVALID": "不能把文件夹移动到它自身或其子文件夹中。",
     "KNOWLEDGE_MOVE_NAME_TAKEN": "目标文件夹中已有同名项目。",
     "KNOWLEDGE_RERANK_NOT_READY": "所选的重排序模型不可用，请选择已启用且提供重排序模型的供应商。",
@@ -776,6 +790,7 @@
     "tool_hint_start": "🔧 正在调用工具：{tool_name}",
     "tool_hint_end": "✅ {tool_name} 已完成",
     "delivery_unbound": "该通道已解绑，无法向这个私聊投递。",
+    "install_welcome_prompt": "介绍一下你自己。用几句话说明你能帮我做什么，并给出几个我可以直接复制去问你的例子。",
     "runtime": {
       "disabled": "频道已停用",
       "unregistered": "未注册",
@@ -836,6 +851,12 @@
   },
   "cron": {
     "missing_target_session": "此定时任务的会话已不可用，请在任务设置中重新选择投递目标。",
+    "session": {
+      "busy": "这个会话正在执行定时任务。你可以审批、回答或停止，但暂时不能发送新消息。",
+      "cancelled": "已停止这个会话里的定时任务。",
+      "queue_timeout": "会话一直在忙，这次定时执行已跳过。",
+      "approval_timeout": "长时间没有人处理，这次定时执行已取消。"
+    },
     "history": {
       "executed": "任务{cron_id} :{name} 执行.",
       "script_done": "脚本 {name} 已执行，没有输出。"
