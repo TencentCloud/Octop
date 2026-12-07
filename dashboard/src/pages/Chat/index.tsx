@@ -326,6 +326,10 @@ function ChatPageInner() {
     void fetchAllSessions(activeThreadId ?? undefined);
   }, [fetchAllSessions, activeThreadId]);
 
+  const handleRefreshSessions = useCallback(() => {
+    return fetchSessions(activeThreadId ?? undefined);
+  }, [fetchSessions, activeThreadId]);
+
   useEffect(() => {
     if (routeAgentId && routeAgentId !== activeAgentId) {
       setActiveAgent(routeAgentId);
@@ -1437,6 +1441,7 @@ function ChatPageInner() {
       sessionsLoadingMore={sessionsLoadingMore}
       onLoadMoreSessions={handleLoadMoreSessions}
       onFetchAllSessions={handleFetchAllSessions}
+      onRefreshSessions={handleRefreshSessions}
       onSelectSession={(sessionId, agentId) => {
         setActiveAgent(agentId);
         if (agentId && agentId !== resolvedAgentId) {

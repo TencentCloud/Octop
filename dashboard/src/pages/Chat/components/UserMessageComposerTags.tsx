@@ -8,8 +8,11 @@ import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import ExpertAgentAvatar from "./ExpertAgentAvatar";
 import { incomingShareProps } from "../../../components/SharedResourceBadge";
-import { ConnectorLogo } from "../../Agent/Connectors/connectorDefs";
-import { knowledgeIconForName } from "../../KnowledgeBases/knowledgeIcons";
+import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
+import {
+  ConnectorFace,
+  type ChatConnectorOption,
+} from "./ConnectorPickerPopover";
 import ContextChip, { type ContextChipVariant } from "./ContextChip";
 import { skillChipIcon } from "../utils/skillChipIcon";
 import {
@@ -20,7 +23,7 @@ import styles from "../index.module.less";
 
 export interface ComposerTagLookups {
   skills?: SkillSpec[];
-  connectors?: { mcp_server_name: string; label: string; kind: string }[];
+  connectors?: ChatConnectorOption[];
   knowledgeBases?: KnowledgeBase[];
   agents?: ChatAgentOption[];
   models?: readonly ModelPickerOption[];
@@ -81,7 +84,12 @@ export default function UserMessageComposerTags({
         key: `connector-${name}`,
         variant: "connector",
         icon: connector ? (
-          <ConnectorLogo kind={connector.kind} size={14} />
+          <ConnectorFace
+            kind={connector.kind}
+            avatarIcon={connector.avatar_icon}
+            avatarUrl={connector.avatar_url}
+            size={14}
+          />
         ) : (
           "⛓"
         ),
@@ -96,7 +104,13 @@ export default function UserMessageComposerTags({
       items.push({
         key: `knowledge-${id}`,
         variant: "knowledge",
-        icon: knowledgeIconForName(knowledgeBase?.icon_name, 11),
+        icon: (
+          <KnowledgeBaseAvatar
+            iconUrl={knowledgeBase?.icon_url}
+            iconName={knowledgeBase?.icon_name}
+            size={knowledgeBase?.icon_url?.trim() ? 16 : 11}
+          />
+        ),
         label: knowledgeBase?.name || id,
       });
     }

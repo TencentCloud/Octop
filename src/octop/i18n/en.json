@@ -108,7 +108,7 @@
       "expired": "This approval request has expired. Send a new message to retry.",
       "approved_ack": "Approved. Continuing…",
       "approved_tool_ack": "Approved. This tool will not ask again in this chat.",
-      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically. Questions still ask.",
+      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically.",
       "reset_ack": "Approval is required again for every tool.",
       "reset_pending_ack": "Approval is required again for every tool. This one still needs approve or reject.",
       "rejected_ack": "Rejected. Continuing…",

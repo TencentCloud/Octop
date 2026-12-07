@@ -125,6 +125,8 @@ interface ChatInputProps {
     mcp_server_name: string;
     label: string;
     kind: string;
+    avatar_icon?: string | null;
+    avatar_url?: string | null;
   }[];
   selectedConnectors?: string[];
   onConnectorsChange?: (names: string[]) => void;
@@ -979,6 +981,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             <MentionPickerMenu
               items={mentionItems}
               query={mentionQuery}
+              connectors={availableConnectors}
               agents={mentionAgents}
               subagents={availableSubagents}
               filesLoading={filesLoading}
