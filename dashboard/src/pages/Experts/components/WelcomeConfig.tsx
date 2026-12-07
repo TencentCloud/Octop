@@ -9,9 +9,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Button, Form, Input, Typography, type InputRef } from "antd";
-import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { agentChatApi } from "@/api/modules/agentChat";
 import { pickLocale } from "@/utils/localizedText";
 import { pastelIconBackground } from "@/utils/pastelIconBackground";
@@ -191,7 +190,7 @@ function WelcomeEditor({
           <div className={styles.quickPromptsHeader}>
             <h4>{t("experts.quickPromptsTitle")}</h4>
             <Button
-              icon={<PlusOutlined />}
+              icon={<Plus size={14} />}
               disabled={status !== "ready"}
               onClick={addQuickPrompt}
             >
@@ -265,7 +264,7 @@ function WelcomeEditor({
                       <Button
                         type="text"
                         className={styles.quickPromptDelete}
-                        icon={<DeleteOutlined />}
+                        icon={<Trash2 size={14} />}
                         aria-label={t("experts.deleteQuickPrompt", { title })}
                         onClick={() => removeQuickPrompt(index)}
                       />

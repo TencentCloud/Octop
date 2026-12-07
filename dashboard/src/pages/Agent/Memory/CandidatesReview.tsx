@@ -59,22 +59,28 @@ import styles from "./CandidatesReview.module.less";
 
 const PAGE_SIZE = 20;
 
-const STATUS_OPTIONS: { value: CandidateStatus | ""; label: string }[] = [
-  { value: "pending", label: "待处理" },
-  { value: "needs_review", label: "待复核" },
-  { value: "conflict", label: "可能冲突" },
-  { value: "promoted", label: "已采纳" },
-  { value: "rejected", label: "已忽略" },
-  { value: "", label: "全部" },
+const STATUS_OPTIONS: { value: CandidateStatus | ""; labelKey: string }[] = [
+  { value: "pending", labelKey: "memory.candidates.statusOptions.pending" },
+  {
+    value: "needs_review",
+    labelKey: "memory.candidates.statusOptions.needsReview",
+  },
+  { value: "conflict", labelKey: "memory.candidates.statusOptions.conflict" },
+  { value: "promoted", labelKey: "memory.candidates.statusOptions.promoted" },
+  { value: "rejected", labelKey: "memory.candidates.statusOptions.rejected" },
+  { value: "", labelKey: "memory.candidates.statusOptions.all" },
 ];
 
-const KIND_OPTIONS: { value: AtomKind | ""; label: string }[] = [
-  { value: "", label: "全部类型" },
-  { value: "Fact", label: "事实" },
-  { value: "Decision", label: "决定" },
-  { value: "Task", label: "任务" },
-  { value: "Preference", label: "偏好" },
-  { value: "ConflictCandidate", label: "可能冲突" },
+const KIND_OPTIONS: { value: AtomKind | ""; labelKey: string }[] = [
+  { value: "", labelKey: "memory.candidates.kindOptions.all" },
+  { value: "Fact", labelKey: "memory.candidates.kindOptions.fact" },
+  { value: "Decision", labelKey: "memory.candidates.kindOptions.decision" },
+  { value: "Task", labelKey: "memory.candidates.kindOptions.task" },
+  { value: "Preference", labelKey: "memory.candidates.kindOptions.preference" },
+  {
+    value: "ConflictCandidate",
+    labelKey: "memory.candidates.kindOptions.conflict",
+  },
 ];
 
 interface Props {
@@ -220,7 +226,10 @@ export default function CandidatesReview({
               setStatus(v);
               setPage(1);
             }}
-            options={STATUS_OPTIONS}
+            options={STATUS_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: t(opt.labelKey),
+            }))}
           />
         </div>
         <div className={styles.candidatesFilterField}>
@@ -235,7 +244,10 @@ export default function CandidatesReview({
               setKind(v);
               setPage(1);
             }}
-            options={KIND_OPTIONS}
+            options={KIND_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: t(opt.labelKey),
+            }))}
           />
         </div>
         {!loading && (

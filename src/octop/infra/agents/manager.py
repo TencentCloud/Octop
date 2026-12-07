@@ -5412,6 +5412,7 @@ class AgentManager:
             stream_host=getattr(room, "stream_host_followup_to_room", None),
             take_prompt=getattr(room, "take_peer_prompt", None)
             or getattr(proc, "take_team_peer_prompt", None),
+            prepare_member=getattr(room, "_prepare_member_request", None),
         )
 
     def _agently_write_interrupts(self, user_id: int | None) -> dict[str, Any]:

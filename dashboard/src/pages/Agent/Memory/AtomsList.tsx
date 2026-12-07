@@ -18,6 +18,8 @@ import {
 import { Button, Progress, Select, Space, Tag, Typography } from "antd";
 import { Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDate } from "@/utils/formatMessageTime";
 
 import {
   memoryDashboardApi,
@@ -80,6 +82,7 @@ export default function AtomsList({
   onChange,
 }: Props) {
   const { t, i18n } = useTranslation();
+  const timeZone = useServerTimezone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [items, setItems] = useState<AtomItem[]>([]);
   const [revision, setRevision] = useState(0);
@@ -383,7 +386,7 @@ export default function AtomsList({
                   t("memory.list.unnamedTopic", "未命名主题")}
               </span>
               <time dateTime={a.created_at}>
-                {new Date(a.created_at).toLocaleDateString(i18n.language)}
+                {formatServerDate(a.created_at, timeZone, i18n.language)}
               </time>
             </span>
           </>

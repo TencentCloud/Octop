@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -21,8 +29,9 @@ import {
   isChatPath,
 } from "./chatHistoryRail";
 import type { MinimalNavPane } from "./layoutModeStorage";
-import MinimalRecordsHost from "./MinimalRecordsHost";
 import SidebarCollapsedIconNav from "./SidebarCollapsedIconNav";
+
+const MinimalRecordsHost = lazy(() => import("./MinimalRecordsHost"));
 import SidebarMinimalPaneToggle from "./SidebarMinimalPaneToggle";
 import { useChatSidebarOpen } from "../pages/Chat/hooks/useChatSidebarState";
 import {
@@ -711,7 +720,11 @@ export default function Sidebar({
         className={styles.minimalRecordsPane}
         hidden={isRailCollapsed || minimalPane !== "records"}
       >
-        {!onChatPath ? <MinimalRecordsHost /> : null}
+        {!onChatPath ? (
+          <Suspense fallback={null}>
+            <MinimalRecordsHost />
+          </Suspense>
+        ) : null}
       </div>
     </div>
   );

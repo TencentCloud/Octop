@@ -33,6 +33,18 @@
   }
 }
 
+.studioSpin {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+
+  :global(.octop-spin-container),
+  :global(.ant-spin-container) {
+    min-height: 240px;
+  }
+}
+
 /* ---------- Command Bar ---------- */
 .commandBar {
   flex-shrink: 0;

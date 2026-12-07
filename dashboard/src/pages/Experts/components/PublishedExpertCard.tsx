@@ -5,6 +5,7 @@ import { Download, Zap } from "lucide-react";
 import cx from "classnames";
 import { ExpertIcon } from "./iconForName";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
+import { interactiveDivProps } from "@/utils/a11y";
 import styles from "../index.module.less";
 
 interface PublishedExpertCardProps {
@@ -22,7 +23,7 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
   return (
     <div
       className={styles.expertTemplateCard}
-      onClick={() => onInstall(expert)}
+      {...interactiveDivProps(() => onInstall(expert))}
       style={{ "--expert-accent": accent } as React.CSSProperties}
     >
       <div

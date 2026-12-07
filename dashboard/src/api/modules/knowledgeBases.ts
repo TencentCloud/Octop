@@ -157,6 +157,10 @@ export interface KnowledgeGraphStats {
   documents_partial: number;
   documents_pending: number;
   documents_failed: number;
+  /** Absent on servers that do not keep extracted passages. */
+  passages_total?: number;
+  /** Passages whose extraction is stored; building again skips them. */
+  passages_extracted?: number;
 }
 
 export interface KnowledgeGraphNode {

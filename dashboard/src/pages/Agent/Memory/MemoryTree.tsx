@@ -699,6 +699,7 @@ function EntitySummaryDrawer({
       open={!!entity}
       onClose={onClose}
       width={560}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
     >
       {entity ? (
         <div>

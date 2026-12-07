@@ -290,22 +290,14 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
               : plugin.enabled
               ? t("common.enabled")
               : t("common.disabled");
-            const statusStyle =
-              plugin.global_enabled && plugin.enabled
-                ? {
-                    color: "#52c41a",
-                    background: "rgba(82, 196, 26, 0.12)",
-                  }
-                : undefined;
+            const statusTone =
+              plugin.global_enabled && plugin.enabled ? "success" : "neutral";
             return (
               <OctopCard
                 key={plugin.id}
                 clickable
                 className={cx(!plugin.enabled && pluginStyles.cardDisabled)}
                 onClick={() => setDetailId(plugin.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && setDetailId(plugin.id)}
               >
                 <OctopCardHeader>
                   <OctopCardIcon style={{ background: "transparent" }}>
@@ -314,7 +306,7 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
                   <OctopCardTitleBlock>
                     <OctopCardNameRow>
                       <OctopCardName>{plugin.name || plugin.id}</OctopCardName>
-                      <OctopCardState style={statusStyle}>
+                      <OctopCardState tone={statusTone}>
                         {status}
                       </OctopCardState>
                     </OctopCardNameRow>

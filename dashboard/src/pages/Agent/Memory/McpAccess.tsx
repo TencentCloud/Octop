@@ -1281,6 +1281,7 @@ export default function McpAccess() {
         open={created !== null}
         title={t("memory.mcp.plaintextTitle", "Token 已创建")}
         width={780}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
         maskClosable={false}
         onCancel={() => setCreated(null)}
         footer={
@@ -1445,6 +1446,7 @@ export default function McpAccess() {
         open={commandTarget !== null}
         title={t("memory.mcp.commandTitle", "轮换 Token")}
         width={780}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
         okText={t("memory.mcp.commandRegenerate", "确认轮换")}
         cancelText={t("common.cancel", "取消")}
         confirmLoading={rotating}

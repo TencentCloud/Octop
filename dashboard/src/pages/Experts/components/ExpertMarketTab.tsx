@@ -36,6 +36,7 @@ import {
 } from "../../../utils/markdown";
 import { ExpertIcon, iconForName } from "./iconForName";
 import { MARKET_SCENE_FEATURED, visibleMarketExperts } from "./marketFeatured";
+import { interactiveDivProps } from "@/utils/a11y";
 import styles from "../index.module.less";
 
 interface ExpertMarketTabProps {
@@ -416,7 +417,7 @@ export default function ExpertMarketTab({
                   <div
                     key={expert.id}
                     className={styles.expertTemplateCard}
-                    onClick={() => void openDetail(expert)}
+                    {...interactiveDivProps(() => void openDetail(expert))}
                     style={
                       {
                         "--expert-accent": accent,
@@ -512,6 +513,7 @@ export default function ExpertMarketTab({
       <Drawer
         open={!!selected}
         width={560}
+        styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
         onClose={() => setSelected(null)}
         title={selected ? labelOf(selected, lang) : ""}

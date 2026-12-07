@@ -210,16 +210,32 @@ def normalize_wps_knowledgebase_base_url(raw: str) -> str:
     )
 
 
+def _pasted_field_value(text: str, name: str, separator: str, *, allow_export: bool) -> str | None:
+    """Return the value after ``name`` + ``separator``, or None.
+
+    The scan is case-insensitive and linear, so a long pasted string cannot
+    force polynomial backtracking. ``export`` is recognized only when
+    ``allow_export`` is set and it is followed by whitespace.
+    """
+    body = text
+    if allow_export and body[:6].lower() == "export" and len(body) > 6 and body[6].isspace():
+        body = body[6:].lstrip()
+    if len(body) < len(name) or body[: len(name)].lower() != name.lower():
+        return None
+    rest = body[len(name) :].lstrip()
+    if not rest.startswith(separator):
+        return None
+    return rest[len(separator) :].strip()
+
+
 def normalize_wps_knowledgebase_token(raw: str) -> str:
     """Extract X-Kwiki-Auth token from pasted env vars, headers, or Bearer snippets."""
     token = raw.strip().strip('"').strip("'")
-    env_match = re.match(r"^(?:export\s+)?X_KWIKI_AUTH\s*=\s*(.+)$", token, re.IGNORECASE)
-    if env_match:
-        token = env_match.group(1).strip().strip('"').strip("'")
-    else:
-        hdr_match = re.match(r"^X-Kwiki-Auth\s*:\s*(.+)$", token, re.IGNORECASE)
-        if hdr_match:
-            token = hdr_match.group(1).strip().strip('"').strip("'")
+    extracted = _pasted_field_value(token, "X_KWIKI_AUTH", "=", allow_export=True)
+    if extracted is None:
+        extracted = _pasted_field_value(token, "X-Kwiki-Auth", ":", allow_export=False)
+    if extracted is not None:
+        token = extracted.strip().strip('"').strip("'")
     lower = token.lower()
     if lower == "bearer":
         token = ""
