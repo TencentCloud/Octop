@@ -109,6 +109,9 @@ async def iter_dashboard_hitl_resume_sse(
     Follow-up interrupts during resume must land in the pending store so history
     reload / refresh can reinject the approval card (same as the initial turn).
     """
+    if pending is not None and hitl_coordinator.try_handoff(pending.pending_id, decisions):
+        yield format_sse("chunk", {"type": "done", "cron_continuing": True})
+        return
     rejected = any(isinstance(d, dict) and d.get("type") == "reject" for d in decisions)
     if pending is not None and pending.resume_agent_id:
         from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415

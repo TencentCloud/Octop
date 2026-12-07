@@ -1,4 +1,4 @@
-export type HitlSessionMode = "ask" | "allow_all" | "allow_tools";
+export type HitlSessionMode = "ask" | "allow_all" | "allow_tools" | "smart";
 
 export interface HitlSessionPolicy {
   mode: HitlSessionMode;

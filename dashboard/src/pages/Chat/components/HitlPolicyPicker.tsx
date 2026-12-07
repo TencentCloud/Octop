@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { ScanSearch, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { Popover, Tooltip } from "antd";
 import cx from "classnames";
 import { useToolDisplayNames } from "../hooks/toolDisplayNames";
@@ -28,10 +28,15 @@ export default function HitlPolicyPicker({
   const toolLabelOf = useToolDisplayNames();
   const [open, setOpen] = useState(false);
   const bypass = isHitlBypassPolicy(policy);
-  const toolNames = policy.mode === "allow_tools" ? policy.tools ?? [] : [];
+  const toolNames =
+    policy.mode === "allow_tools" || policy.mode === "smart"
+      ? policy.tools ?? []
+      : [];
   const triggerLabel =
     policy.mode === "allow_all"
       ? t("chat.hitl.policy.allowAll")
+      : policy.mode === "smart"
+      ? t("chat.hitl.policy.smart")
       : policy.mode === "allow_tools"
       ? t("chat.hitl.policy.allowToolsCount", { count: toolNames.length })
       : t("chat.hitl.policy.ask");
@@ -62,6 +67,25 @@ export default function HitlPolicyPicker({
             </span>
             <span className={styles.modeMenuHint}>
               {t("chat.hitl.policy.askHint")}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={cx(
+              styles.modeMenuItem,
+              policy.mode === "smart" && styles.modeMenuItemActive,
+            )}
+            onClick={() => {
+              onChange({ mode: "smart" });
+              setOpen(false);
+            }}
+          >
+            <span className={styles.modeMenuTitle}>
+              <ScanSearch size={16} />
+              {t("chat.hitl.policy.smart")}
+            </span>
+            <span className={styles.modeMenuHint}>
+              {t("chat.hitl.policy.smartHint")}
             </span>
           </button>
           <button
@@ -126,6 +150,8 @@ export default function HitlPolicyPicker({
         >
           {policy.mode === "ask" ? (
             <ShieldAlert size={16} />
+          ) : policy.mode === "smart" ? (
+            <ScanSearch size={16} />
           ) : (
             <ShieldCheck size={16} />
           )}

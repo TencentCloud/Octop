@@ -66,6 +66,7 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    chat_type_from_message,
     conversation_api_user_id,
     resolve_user_id_for_message,
     session_key_from_message,
@@ -1068,6 +1069,15 @@ class GlobalProcessor:
             channel_type=channel_type,
             metadata=msg.metadata,
         )
+        if cmd is None:
+            numbered = self._hitl.numeric_approval_command(
+                msg.text,
+                session_key,
+                agent_id=agent_id,
+                user_id=user_id,
+            )
+            if numbered is not None:
+                cmd = parse_slash(numbered)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
             async for ev in self._relay_im_approval(
                 msg,
@@ -1143,6 +1153,11 @@ class GlobalProcessor:
                 yield MessageEvent.completed()
                 return
 
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            bound = self._thread_registry.get_bound_thread_id(session_key)
+            if isinstance(bound, str) and bound:
+                self._cancel_scheduled_run(bound, agent_id)
+
         if cmd is not None:
             sink = _MessageEventSink()
             handled = await self._dispatcher.handle(
@@ -1162,6 +1177,20 @@ class GlobalProcessor:
                 yield MessageEvent.completed()
                 return
 
+        if cmd is None and msg.text.strip() and self._gateway is not None:
+            from octop.infra.gateway.install_welcome import (  # noqa: PLC0415
+                welcome_reply_for_inbound,
+            )
+            from octop.infra.gateway.threads import ThreadRegistry as _Threads  # noqa: PLC0415
+
+            if (
+                not _Threads.is_virtual_channel(channel_type)
+                and chat_type_from_message(msg) != _Threads.CHAT_TYPE_GROUP
+            ):
+                welcome_text = await welcome_reply_for_inbound(self._gateway, msg)
+                if welcome_text:
+                    yield MessageEvent.text(welcome_text)
+
         thread_id = await self._thread_registry.get_or_create_by_key(
             session_key=session_key,
             agent_id=agent_id,
@@ -1171,6 +1200,18 @@ class GlobalProcessor:
             channel_metadata=im_meta,
         )
         self._schedule_auto_thread_title(thread_id, msg.text, user_id=user_id)
+        executions = self._session_executions()
+        if executions is not None and executions.blocks_input(thread_id):
+            from octop.i18n import tr  # noqa: PLC0415
+
+            if cmd is not None and cmd.name in ("stop", "cancel"):
+                self._cancel_scheduled_run(thread_id, agent_id)
+                yield MessageEvent.text(tr("cron.session.cancelled", locale))
+                yield MessageEvent.completed()
+                return
+            yield MessageEvent.text(tr("cron.session.busy", locale))
+            yield MessageEvent.completed()
+            return
 
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
         content = await build_content_from_message(
@@ -1338,6 +1379,28 @@ class GlobalProcessor:
                     thread_id, history_tracker, title_source=msg.text
                 )
         yield MessageEvent.completed()
+
+    def _session_executions(self) -> Any:
+        from octop.infra.gateway.session_execution import SessionExecutionRegistry  # noqa: PLC0415
+
+        candidate = getattr(self._gateway, "session_executions", None)
+        if isinstance(candidate, SessionExecutionRegistry):
+            return candidate
+        return None
+
+    def _cancel_scheduled_run(self, thread_id: str, agent_id: str) -> None:
+        executions = self._session_executions()
+        if executions is not None:
+            executions.cancel(thread_id)
+        self._agent_manager.cancel_stream(agent_id, thread_id)
+
+    def _scheduled_occupancy_notice(self, thread_id: str, locale: str) -> str | None:
+        executions = self._session_executions()
+        if executions is None or not executions.blocks_input(thread_id):
+            return None
+        from octop.i18n import tr  # noqa: PLC0415
+
+        return tr("cron.session.busy", locale)
 
     def cancel_agent_stream(self, agent_id: str, thread_id: str) -> None:
         """Signal the harness to stop the active stream (mid-turn steer preemption).
@@ -1507,6 +1570,11 @@ class GlobalProcessor:
                 yield _maybe_stamp_team_host(done, agent_id, team_host)
                 return
 
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            bound = self._thread_registry.get_bound_thread_id(session_key)
+            if isinstance(bound, str) and bound:
+                self._cancel_scheduled_run(bound, agent_id)
+
         handled, slash_lines, slash_actions = await try_handle_slash(
             msg.text,
             dispatcher=self._dispatcher,
@@ -1566,6 +1634,13 @@ class GlobalProcessor:
             )
 
         self._schedule_auto_thread_title(thread_id, msg.text, user_id=user_id)
+        occupancy = self._scheduled_occupancy_notice(thread_id, locale)
+        if occupancy is not None:
+            yield _maybe_stamp_team_host(
+                {"type": "token", "content": occupancy}, agent_id, team_host
+            )
+            yield _maybe_stamp_team_host({"type": "done"}, agent_id, team_host)
+            return
         turn_started = time.perf_counter()
         self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
         self.teams.cancel_member_hitl(thread_id)
