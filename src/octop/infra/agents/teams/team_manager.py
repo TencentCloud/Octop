@@ -17,7 +17,7 @@ import inspect
 import json
 import logging
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import fields
+from dataclasses import fields, replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -1757,14 +1757,10 @@ class TeamManager:
         if not room:
             return
         store = getattr(self._hitl, "store", None)
-        records = getattr(store, "_records", None)
-        if not isinstance(records, dict):
+        bound = getattr(store, "bound_to_thread", None)
+        if not callable(bound):
             return
-        for record in list(records.values()):
-            bound = str(getattr(record, "thread_id", "") or "")
-            resume_thread = str(getattr(record, "resume_thread_id", "") or "")
-            if bound != room and resume_thread != room:
-                continue
+        for record in bound(room):
             pending_id = str(getattr(record, "pending_id", "") or "")
             fut = self._hitl_waiters.get(pending_id)
             if fut is None or fut.done():
@@ -1824,12 +1820,11 @@ class TeamManager:
                 channel_type=channel,
             ),
             resume_agent_id=speaker_id,
+            resume_thread_id=member_thread_id,
         )
         if not record.action_requests:
             self._expire_hitl(record.pending_id)
             raise RuntimeError("team member paused without an approval request")
-        record.resume_agent_id = speaker_id
-        record.resume_thread_id = member_thread_id
         loop = asyncio.get_running_loop()
         self._hitl_waiters[record.pending_id] = loop.create_future()
         request = dict(request)
@@ -1864,18 +1859,49 @@ class TeamManager:
         if not isinstance(request, dict):
             return
         pending_id = str(chunk.get("pending_id") or request.get("pending_id") or "")
-        actions = request.get("action_requests")
-        if not pending_id or not isinstance(actions, list) or not actions:
+        raw_actions = request.get("action_requests")
+        if not pending_id or not isinstance(raw_actions, list) or not raw_actions:
             return
+        actions = [item for item in raw_actions if isinstance(item, dict)]
+        if not actions:
+            return
+        from octop.infra.gateway.hitl.approval_prompt import build_approval_prompt  # noqa: PLC0415
         from octop.infra.gateway.hitl.format import format_hitl_card  # noqa: PLC0415
 
-        _host_id, user_id, _session_key, _channel = self._room_hitl_view(room_thread_id, {})
-        card = format_hitl_card(
-            actions,
-            pending_id=pending_id,
-            locale=self._locale_for(user_id or None),
-        )
-        await self._push_room_to_channels(room_thread_id, speaker_id, card)
+        sessions = self._thread_registry.im_sessions_for_thread(room_thread_id)
+        if not sessions:
+            return
+        name = self._display_name(speaker_id)
+        request_card = getattr(self._gateway, "request_session_approval", None)
+        for session in sessions:
+            locale = self._locale_for(int(session.user_id))
+            prompt = build_approval_prompt(actions, pending_id, locale)
+            if prompt is not None and name:
+                prompt = replace(prompt, body=self._channel_line(locale, name, prompt.body))
+            delivered = False
+            if prompt is not None and callable(request_card):
+                try:
+                    delivered = bool(await request_card(session, prompt))
+                except Exception:
+                    logger.warning(
+                        "team approval card failed thread=%s speaker=%s",
+                        room_thread_id,
+                        speaker_id,
+                        exc_info=True,
+                    )
+            if delivered:
+                continue
+            card = format_hitl_card(actions, pending_id=pending_id, locale=locale)
+            outbound = self._channel_line(locale, name, card) if name else card
+            try:
+                await self._push_session_channel(session, outbound)
+            except Exception:
+                logger.warning(
+                    "failed to push team approval thread=%s speaker=%s",
+                    room_thread_id,
+                    speaker_id,
+                    exc_info=True,
+                )
 
     async def _peer_result_messages(
         self,

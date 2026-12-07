@@ -2,7 +2,7 @@ import { Button, Dropdown, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
 import type { CronJobSpecOutput } from "../../../../api/types";
-import { MoreHorizontal } from "lucide-react";
+import { History, MoreHorizontal } from "lucide-react";
 import { TFunction } from "i18next";
 import {
   CHANNEL_ICONS,
@@ -29,6 +29,7 @@ interface ColumnHandlers {
   onDetail: (job: CronJob) => void;
   onToggleEnabled: (job: CronJob) => void;
   onExecuteNow: (job: CronJob) => void;
+  onOpenRuns: (job: CronJob) => void;
   onEdit: (job: CronJob) => void;
   onDelete: (jobId: string) => void;
   t: TFunction;
@@ -308,6 +309,12 @@ export const createColumns = (
       className: styles.actionCell,
       render: (_: unknown, record: CronJob) => {
         const menuItems: MenuProps["items"] = [
+          {
+            key: "runs",
+            label: handlers.t("cronJobs.runs.open"),
+            icon: <History size={14} />,
+            onClick: () => handlers.onOpenRuns(record),
+          },
           {
             key: "edit",
             label: handlers.t("common.edit"),
