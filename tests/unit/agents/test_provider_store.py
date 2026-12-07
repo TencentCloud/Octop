@@ -296,12 +296,14 @@ def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
     configs = {item.id: item for item in store.build_harness_configs()}
     codex = configs["openai-codex"]
     fields = type(codex).__dataclass_fields__
-    if "auth_mode" in fields:
+    if "stateless_responses" in fields:
+        assert codex.stateless_responses is True
+        assert "temperature" in codex.unsupported_params
+        assert configs["openai"].stateless_responses is False
+        assert configs["openai"].unsupported_params == ()
+    elif "auth_mode" in fields:
         assert codex.auth_mode == "chatgpt_oauth"
         assert configs["openai"].auth_mode == "api_key"
-    elif "chatgpt_plan" in fields:
-        assert codex.chatgpt_plan is True
-        assert configs["openai"].chatgpt_plan is False
 
 
 def test_build_harness_configs_skips_disabled(store: ProviderStore) -> None:

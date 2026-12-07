@@ -13,7 +13,29 @@ from octop.infra.agents.providers.codex_oauth import (
 from octop.infra.utils.paths import PathLayout
 
 CODEX_PROVIDER_NAME = "openai-codex"
-CHATGPT_PLAN_AUTH_MODE = "chatgpt_plan"
+CHATGPT_OAUTH_AUTH_MODE = "chatgpt_oauth"
+# ``chatgpt_plan`` is the marker stored before this value was ``chatgpt_oauth``.
+CHATGPT_OAUTH_AUTH_MODES = frozenset({CHATGPT_OAUTH_AUTH_MODE, "chatgpt_plan"})
+# Responses fields this OAuth route rejects. Harness drops whatever names it
+# is given; this list stays with the host that knows the route.
+CHATGPT_OAUTH_UNSUPPORTED_PARAMS: tuple[str, ...] = (
+    "background",
+    "conversation",
+    "max_output_tokens",
+    "max_tool_calls",
+    "metadata",
+    "moderation",
+    "multi_agent",
+    "previous_response_id",
+    "prompt",
+    "prompt_cache_retention",
+    "safety_identifier",
+    "temperature",
+    "top_logprobs",
+    "top_p",
+    "truncation",
+    "user",
+)
 
 
 def is_chatgpt_plan_row(
@@ -23,7 +45,7 @@ def is_chatgpt_plan_row(
     extra: dict[str, Any] | None = None,
 ) -> bool:
     """Return True when a provider row authenticates via Sign in with ChatGPT."""
-    if isinstance(extra, dict) and extra.get("auth_mode") == CHATGPT_PLAN_AUTH_MODE:
+    if isinstance(extra, dict) and extra.get("auth_mode") in CHATGPT_OAUTH_AUTH_MODES:
         return True
     if name == CODEX_PROVIDER_NAME:
         return True
@@ -43,7 +65,7 @@ def apply_codex_credentials(
     save_credentials(paths, cred)
     extra_json = json.dumps(
         {
-            "auth_mode": CHATGPT_PLAN_AUTH_MODE,
+            "auth_mode": CHATGPT_OAUTH_AUTH_MODE,
             "chatgpt_email": cred.get("email", ""),
             "chatgpt_client_id": cred.get("client_id", ""),
         }

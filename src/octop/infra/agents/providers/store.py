@@ -74,17 +74,23 @@ def resolve_provider_stream_usage(
 def chatgpt_oauth_config_kwargs(*, enabled: bool) -> dict[str, Any]:
     """Map a ChatGPT OAuth provider row onto the installed harness config.
 
-    Host rows keep ``extra.auth_mode == "chatgpt_plan"``. Harness receives
-    ``auth_mode="chatgpt_oauth"``. A harness build that only has the retired
-    ``chatgpt_plan`` field still receives that boolean.
+    Current harness receives ``stateless_responses`` and ``unsupported_params``.
+    An older build that still has ``auth_mode`` receives ``chatgpt_oauth``.
     """
     if not enabled:
         return {}
     fields = ProviderConfig.__dataclass_fields__
+    if "stateless_responses" in fields or "unsupported_params" in fields:
+        from octop.infra.agents.providers.codex_apply import CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+
+        kwargs: dict[str, Any] = {}
+        if "stateless_responses" in fields:
+            kwargs["stateless_responses"] = True
+        if "unsupported_params" in fields:
+            kwargs["unsupported_params"] = CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+        return kwargs
     if "auth_mode" in fields:
         return {"auth_mode": "chatgpt_oauth"}
-    if "chatgpt_plan" in fields:
-        return {"chatgpt_plan": True}
     return {}
 
 
