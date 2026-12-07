@@ -481,7 +481,10 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     }, [text, agentId, threadId]);
     const submitRef = useRef<() => void>(() => {});
 
-    const MIN_TEXTAREA_HEIGHT = isMobile ? 42 : 78;
+    // One text line is 14px * 1.6. Desktop floor is two lines under the old
+    // 78px box (34px still fits one line plus the 4px vertical padding).
+    // The script, not CSS min-height, sets the live box.
+    const MIN_TEXTAREA_HEIGHT = isMobile ? 42 : 34;
 
     const {
       slashMenuOpen,
