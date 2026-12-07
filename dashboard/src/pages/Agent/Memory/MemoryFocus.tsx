@@ -1,16 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Input, Spin } from "antd";
-import {
-  ChevronDown,
-  Plus,
-  RefreshCw,
-  Search,
-  Settings2,
-  X,
-} from "lucide-react";
+import { Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  memoryDashboardApi as api,
   type AtomItem,
   type EntityItem,
 } from "../../../api/modules/memoryDashboard";
@@ -21,10 +13,8 @@ import { readMemoryTopics } from "./memoryTopicDirectory";
 import AtomsList, { type MemoryTopic } from "./AtomsList";
 import { AtomDetailDrawer } from "./MemoryTree";
 import styles from "./MemoryFocus.module.less";
-import ui from "./LibraryPage.module.less";
+import TopicDirectory from "./TopicDirectory";
 
-import { MEMORY_PAGE_SIZE as PAGE, useMemoryPage } from "./useMemoryPage";
-import Pager from "./MemoryPager";
 import MemoryAtlas from "./MemoryAtlas";
 import { GraphViewSwitch, type TreeView } from "./GraphViewSwitch";
 const types = ["Project", "User", "Person", "Task", "Decision", "Fact"];
@@ -69,101 +59,11 @@ function Status({ failed, retry }: { failed?: boolean; retry?: () => void }) {
   );
 }
 
-function Topics({
-  agentId,
-  version,
-  group,
-  onChange,
-}: {
-  agentId: string;
-  version: number;
-  group: string;
-  onChange: () => void;
-}) {
-  const [page, setPage] = useState(0);
-  const { tr } = useCopy();
-  const [open, setOpen] = useState<string | null>(null);
-  const id = useId();
-  const read = useCallback(
-    (index: number) =>
-      api.listEntities(agentId, {
-        entity_type: group,
-        limit: PAGE,
-        offset: index * PAGE,
-        order_by: "atom_count",
-        order: "desc",
-      }),
-    [agentId, group],
-  );
-  const { data, failed, retry } = useMemoryPage(read, page, setPage, version);
-  if (!data) return <Status failed={failed} retry={retry} />;
-  const topicPager = (
-    <Pager
-      total={data.total}
-      page={page}
-      change={setPage}
-      name={tr("主题分页", "Topic pages")}
-    />
-  );
-  return (
-    <>
-      {data.items.length === 0 ? (
-        <p className={styles.note}>
-          {group
-            ? tr("该类型暂无主题。", "No topics of this type.")
-            : tr("暂无记忆主题。", "No memory topics yet.")}
-        </p>
-      ) : (
-        <ul className={styles.topics}>
-          {data.items.map((topic) => {
-            const expanded = open === topic.id;
-            const region = id + "-" + topic.id;
-            return (
-              <li key={topic.id} className={styles.topic}>
-                <button
-                  type="button"
-                  className={styles.topicButton}
-                  id={region + "-label"}
-                  aria-expanded={expanded}
-                  aria-controls={expanded ? region : undefined}
-                  onClick={() => setOpen(expanded ? null : topic.id)}
-                >
-                  <span className={styles.name}>{topic.canonical_name}</span>
-                  <small>
-                    {topic.atom_count}
-                    {tr(" 条记忆", " memories")}
-                  </small>
-                  <ChevronDown size={16} aria-hidden />
-                </button>
-                {expanded && (
-                  <div
-                    role="group"
-                    id={region}
-                    aria-labelledby={region + "-label"}
-                    className={styles.children}
-                  >
-                    <AtomsList
-                      agentId={agentId}
-                      topic={{ id: topic.id, name: topic.canonical_name }}
-                      onChange={onChange}
-                      version={version}
-                    />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {topicPager}
-    </>
-  );
-}
-
 export default function MemoryFocus({
   agentId,
   onManage,
   revision = 0,
+  startWithAll = false,
   view,
   onViewChange,
 }: {
@@ -172,12 +72,24 @@ export default function MemoryFocus({
   onViewChange: (view: TreeView) => void;
   onManage: () => void;
   revision?: number;
+  startWithAll?: boolean;
 }) {
   const { tr, label } = useCopy();
   const [group, setGroup] = useState("");
-  const [grouped, setGrouped] = useState(false);
-  const refocusLayout = useRef(false);
-  const [topic, setTopic] = useState<MemoryTopic | null>(null);
+  const [atlasTopic, setAtlasTopic] = useState<MemoryTopic | null>(null);
+  // undefined follows the default topic, null explicitly selects all memories.
+  const [selectedId, setSelectedId] = useState<string | null | undefined>(
+    startWithAll ? null : undefined,
+  );
+  const [searchPick, setSearchPick] = useState<{
+    term: string;
+    id: string;
+  }>();
+  const [directory, setDirectory] = useState<{
+    agent: string;
+    items?: EntityItem[];
+    failed?: boolean;
+  }>();
   const [text, setText] = useState("");
   const [term, setTerm] = useState("");
   const [localVersion, setVersion] = useState(0);
@@ -191,13 +103,71 @@ export default function MemoryFocus({
     entities: EntityItem[];
     topicId?: string;
   } | null>(null);
+  useEffect(() => {
+    if (view !== "list" || !agentId) return;
+    let active = true;
+    void readMemoryTopics(agentId, () => active).then(
+      (items) => {
+        if (active) setDirectory({ agent: agentId, items });
+      },
+      () => {
+        if (active) setDirectory({ agent: agentId, failed: true });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [agentId, view, version]);
+  const entities = directory?.agent === agentId ? directory.items : undefined;
+  const matches = useMemo(() => {
+    const needle = term.toLocaleLowerCase();
+    const eligible = (entities ?? []).filter(
+      (item) => !group || item.entity_type === group,
+    );
+    if (!needle) return eligible;
+    const named = eligible.filter((item) =>
+      [item.canonical_name, ...(item.aliases ?? [])].some((name) =>
+        name.toLocaleLowerCase().includes(needle),
+      ),
+    );
+    // Body-only searches use all memories, or a topic within the chosen type.
+    return !named.length && group ? eligible : named;
+  }, [entities, group, term]);
+  const requestedId = term
+    ? searchPick?.term === term
+      ? searchPick.id
+      : selectedId === null
+      ? null
+      : undefined
+    : selectedId;
+  const selected =
+    requestedId === null
+      ? undefined
+      : matches.find((item) => item.id === requestedId) ?? matches[0];
+  const topic =
+    view === "atlas"
+      ? atlasTopic
+      : selected
+      ? {
+          id: selected.id,
+          name: selected.canonical_name,
+          aliases: selected.aliases,
+        }
+      : null;
+  function pickTopic(id: string) {
+    if (term) setSearchPick({ term, id });
+    else setSelectedId(id);
+  }
   async function openCreate() {
     const current = createGate.begin();
     if (!current) return;
     setLoadingTopics(true);
     try {
-      const entities = topic ? [] : await readMemoryTopics(agentId, current);
-      if (current()) setCreate({ entities, topicId: topic?.id });
+      const choices = topic
+        ? []
+        : (view === "list" && entities) ||
+          (await readMemoryTopics(agentId, current));
+      if (current()) setCreate({ entities: choices, topicId: topic?.id });
     } catch {
       if (current())
         message.error(
@@ -215,7 +185,6 @@ export default function MemoryFocus({
     }, 180);
     return () => window.clearTimeout(timer);
   }, [typed, term]);
-  const browseTopics = grouped && !typed && !topic;
   const refresh = () => setVersion((n) => n + 1);
   const typeFilter = (
     <select
@@ -224,38 +193,26 @@ export default function MemoryFocus({
       value={group}
       onChange={(e) => {
         setGroup(e.target.value);
-        setTopic(null);
+        setAtlasTopic(null);
+        setSelectedId(undefined);
+        setSearchPick(undefined);
       }}
     >
       <option value="">{tr("类型不限", "Any type")}</option>
-      {types.map((t) => (
+      {(view === "list"
+        ? [
+            ...new Set([
+              ...(entities ?? []).map((item) => item.entity_type),
+              ...types,
+            ]),
+          ]
+        : types
+      ).map((t) => (
         <option value={t} key={t}>
           {label(t)}
         </option>
       ))}
     </select>
-  );
-  const listLayout = !typed && !topic && (
-    <span className={styles.listLayout}>
-      <select
-        aria-label={tr("列表显示方式", "List layout")}
-        value={grouped ? "topic" : "time"}
-        ref={(node) => {
-          if (node && refocusLayout.current) {
-            node.focus({ preventScroll: true });
-            refocusLayout.current = false;
-          }
-        }}
-        onChange={(event) => {
-          refocusLayout.current = true;
-          setGrouped(event.target.value === "topic");
-        }}
-      >
-        <option value="time">{tr("按时间", "By time")}</option>
-        <option value="topic">{tr("按主题", "By topic")}</option>
-      </select>
-      <ChevronDown size={13} aria-hidden />
-    </span>
   );
   return (
     <section
@@ -278,7 +235,8 @@ export default function MemoryFocus({
           <GraphViewSwitch
             view={view}
             onChange={(next) => {
-              if (next === "atlas") setTopic(null);
+              if (next === "atlas") setAtlasTopic(null);
+              else if (atlasTopic) pickTopic(atlasTopic.id);
               onViewChange(next);
             }}
           />
@@ -320,54 +278,48 @@ export default function MemoryFocus({
           agentId={agentId}
           version={version}
           onOpen={setAtom}
-          onFocusTopic={setTopic}
+          onFocusTopic={setAtlasTopic}
           query={term}
           type={typed ? "" : group}
           topicFilter={!typed && typeFilter}
         />
-      ) : browseTopics ? (
-        <section
-          className={ui.page}
-          aria-label={tr("按主题浏览", "Browse by topic")}
-        >
-          <div className={styles.topicHeader}>
-            {listLayout}
-            {typeFilter}
-          </div>
-          <Topics
-            key={group}
-            agentId={agentId}
-            version={version}
-            group={group}
-            onChange={refresh}
-          />
-        </section>
+      ) : !entities ? (
+        <Status
+          failed={directory?.agent === agentId && directory.failed}
+          retry={refresh}
+        />
       ) : (
-        <>
-          {topic && (
-            <button
-              type="button"
-              className={styles.topicScope}
-              onClick={() => setTopic(null)}
-              aria-label={
-                tr("清除主题范围", "Clear topic filter") + " · " + topic.name
-              }
-            >
-              {topic.name}
-              <X size={13} aria-hidden />
-            </button>
-          )}
-          <AtomsList
-            key={topic?.id ?? ""}
-            agentId={agentId}
-            version={version}
-            topic={topic}
-            query={term}
-            listLayout={listLayout}
-            showCreate={false}
-            onPickTopic={setTopic}
+        <div className={styles.browser}>
+          <TopicDirectory
+            topics={matches}
+            selectedId={selected?.id}
+            onSelect={pickTopic}
+            filter={typeFilter}
           />
-        </>
+          <div className={styles.detail}>
+            {!selected && group ? (
+              <p className={styles.note}>
+                {tr("没有符合条件的主题", "No matching topics")}
+              </p>
+            ) : (
+              <AtomsList
+                key={JSON.stringify([agentId, selected?.id])}
+                agentId={agentId}
+                version={version}
+                topic={topic}
+                directory={entities}
+                query={term}
+                listLayout={
+                  <h3 className={styles.detailTitle}>
+                    {topic?.name ?? tr("全部记忆", "All memories")}
+                  </h3>
+                }
+                showCreate={false}
+                onChange={refresh}
+              />
+            )}
+          </div>
+        </div>
       )}
       <AtomDetailDrawer
         open={!!atom}

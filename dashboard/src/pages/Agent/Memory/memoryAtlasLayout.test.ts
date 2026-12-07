@@ -5,7 +5,9 @@ import {
   makeEntity,
 } from "../../../test/memoryFixtures";
 import {
+  CARD,
   layoutAtlas,
+  openingAtlasCamera,
   readAtlasPages,
   recordId,
   type AtlasScope,
@@ -13,6 +15,32 @@ import {
 } from "./memoryAtlasLayout";
 
 describe("memory atlas", () => {
+  it.each([
+    [320, 320],
+    [1440, 640],
+  ])(
+    "opens on a full memory card at %i × %i, including on a dense atlas",
+    (w, h) => {
+      for (const count of [1, 240]) {
+        const entity = makeEntity({ id: "p", atom_count: count });
+        const atoms = Array.from({ length: count }, (_, i) =>
+          makeAtom({ id: String(i), entity_id: "p" }),
+        );
+        const atlas = layoutAtlas([entity], atoms, "", "", w / h, "");
+        const camera = openingAtlasCamera(atlas, { w, h })!;
+        expect(camera.k).toBeGreaterThanOrEqual(0.68);
+        expect(camera.k).toBeLessThan(1);
+        const group = atlas.groups[0],
+          card = group.cards[0];
+        const x = (group.x + card.x) * camera.k + camera.x;
+        const y = (group.y + card.y) * camera.k + camera.y;
+        expect(x - (CARD.w * camera.k) / 2).toBeGreaterThanOrEqual(0);
+        expect(x + (CARD.w * camera.k) / 2).toBeLessThanOrEqual(w);
+        expect(y - (CARD.h * camera.k) / 2).toBeGreaterThanOrEqual(0);
+        expect(y + (CARD.h * camera.k) / 2).toBeLessThanOrEqual(h);
+      }
+    },
+  );
   it("reads all server pages using the returned page length and deduplicates IDs", async () => {
     const load = vi
       .fn()

@@ -38,6 +38,54 @@ export type AtlasGroup = Box & {
   cards: (Point & { record: AtlasIndexRecord; tilt: number })[];
 };
 
+// Open on readable cards. A separate fit-to-content camera handles the overview.
+export function openingAtlasCamera(
+  atlas: { groups: AtlasGroup[]; w: number; h: number },
+  viewport: { w: number; h: number },
+) {
+  const k = 0.82;
+  const group = atlas.groups.reduce<AtlasGroup | undefined>(
+    (best, item) =>
+      item.cards.length > (best?.cards.length ?? 0) ? item : best,
+    undefined,
+  );
+  const card = group?.cards[0];
+  if (!group || !card) return undefined;
+
+  function place(
+    view: number,
+    extent: number,
+    hub: number,
+    point: number,
+    cardSize: number,
+  ) {
+    if (extent * k <= view) return (view - extent * k) / 2;
+    // Include the hub when there is space, keeping the opening card inside the viewport.
+    const room = Math.max(0, (view - cardSize * k) / 2 - 12);
+    const towardHub = Math.max(-room, Math.min(room, ((hub - point) * k) / 2));
+    const offset = view / 2 - point * k - towardHub;
+    return Math.max(view - extent * k, Math.min(0, offset));
+  }
+
+  return {
+    k,
+    x: place(
+      viewport.w,
+      atlas.w,
+      group.x + group.hub.x,
+      group.x + card.x,
+      CARD.w,
+    ),
+    y: place(
+      viewport.h,
+      atlas.h,
+      group.y + group.hub.y,
+      group.y + card.y,
+      CARD.h,
+    ),
+  };
+}
+
 export async function readAtlasPages<T extends { id: string }>(
   load: (offset: number) => Promise<{ items: T[]; has_more: boolean }>,
   active: () => boolean,

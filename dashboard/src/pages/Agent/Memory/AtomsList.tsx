@@ -64,6 +64,7 @@ interface Props {
   agentId: string;
   query?: string;
   topic?: MemoryTopic | null;
+  directory?: EntityItem[];
   listLayout?: ReactNode;
   showCreate?: boolean;
   version?: number;
@@ -75,6 +76,7 @@ export default function AtomsList({
   agentId,
   query = "",
   topic,
+  directory,
   listLayout,
   showCreate = true,
   version = 0,
@@ -93,7 +95,8 @@ export default function AtomsList({
   const [kind, setKind] = useState<AtomKind | "">("");
   const [importance, setImportance] = useState<Importance | "">("");
   const [selected, setSelected] = useState<AtomItem | null>(null);
-  const [entities, setEntities] = useState<EntityItem[]>([]);
+  const [loadedEntities, setEntities] = useState<EntityItem[]>([]);
+  const entities = directory ?? loadedEntities;
   const [createOpen, setCreateOpen] = useState(false);
   const names = useMemo(
     () => new Map(entities.map((e) => [e.id, e])),
@@ -105,7 +108,7 @@ export default function AtomsList({
       value.toLocaleLowerCase().includes(needle),
     );
   const matches =
-    needle && !topic
+    needle && onPickTopic && !topic
       ? entities.filter((e) => matchesName(e.canonical_name, e.aliases))
       : [];
   const bodyQuery =
@@ -178,7 +181,7 @@ export default function AtomsList({
   const loadEntities = useCallback(
     async (clearOnError: boolean) => {
       const isCurrent = entityGate.begin();
-      if (!isCurrent || entityId) return;
+      if (!isCurrent || entityId || directory) return;
       try {
         const result = await readMemoryTopics(agentId, isCurrent);
         if (isCurrent()) setEntities(result);
@@ -186,7 +189,7 @@ export default function AtomsList({
         if (isCurrent() && clearOnError) setEntities([]);
       }
     },
-    [agentId, entityGate, entityId],
+    [agentId, entityGate, entityId, directory],
   );
 
   useEffect(() => {
@@ -289,7 +292,7 @@ export default function AtomsList({
     <>
       <MemoryLayerView<AtomItem>
         icon={Layers}
-        title={t("memory.workspace.all", "全部记忆")}
+        title={topic?.name ?? t("memory.workspace.all", "全部记忆")}
         embedded
         headerControl={listLayout}
         belowToolbar={
@@ -381,9 +384,11 @@ export default function AtomsList({
                 <span>{t("memory.catalog.forgotten", "已忘记")}</span>
               )}
               <span>
-                {names.get(a.entity_id)?.canonical_name ??
-                  topic?.name ??
-                  t("memory.list.unnamedTopic", "未命名主题")}
+                {topic && a.kind
+                  ? kindLabel(a.kind)
+                  : names.get(a.entity_id)?.canonical_name ??
+                    topic?.name ??
+                    t("memory.list.unnamedTopic", "未命名主题")}
               </span>
               <time dateTime={a.created_at}>
                 {formatServerDate(a.created_at, timeZone, i18n.language)}

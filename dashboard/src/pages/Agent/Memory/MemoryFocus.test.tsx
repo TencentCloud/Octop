@@ -5,7 +5,13 @@ import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
 import MemoryFocus from "./MemoryFocus";
 
 vi.mock("./MemoryAtlas", () => ({ default: () => null }));
-vi.mock("./AtomsList", () => ({ default: () => null }));
+vi.mock("./AtomsList", () => ({
+  default: ({ topic, query }: { topic?: { name: string }; query: string }) => (
+    <output>
+      {topic?.name ?? "全部记忆"}|{query}
+    </output>
+  ),
+}));
 
 afterEach(() => vi.mocked(memoryDashboardApi.listEntities).mockRestore());
 
@@ -34,7 +40,7 @@ describe("memory tree toolbar", () => {
       await user.type(search, "阅读");
       await user.click(screen.getByRole("button", { name: "管理记忆" }));
       expect(onManage).toHaveBeenCalledWith();
-      expect(topics).not.toHaveBeenCalled();
+      expect(topics).toHaveBeenCalledTimes(view === "atlas" ? 0 : 1);
       await user.click(screen.getByRole("button", { name: "新建记忆" }));
       const dialog = await screen.findByRole("dialog", { name: "新建记忆" });
       expect(
@@ -44,4 +50,54 @@ describe("memory tree toolbar", () => {
       expect(search).toHaveValue("阅读");
     },
   );
+});
+
+it("scopes the list to the first topic, follows selection and restores it after searching", async () => {
+  const user = userEvent.setup();
+  const project = {
+    id: "p",
+    entity_type: "Project",
+    canonical_name: "Octop",
+    aliases: ["章鱼"],
+    atom_count: 3,
+    created_at: "",
+  };
+  const person = {
+    ...project,
+    id: "u",
+    canonical_name: "小陈",
+    aliases: [],
+    entity_type: "Person",
+    atom_count: 1,
+  };
+  vi.spyOn(memoryDashboardApi, "listEntities").mockResolvedValue({
+    items: [project, person],
+    total: 2,
+    has_more: false,
+  });
+  render(
+    <MemoryFocus
+      agentId="a"
+      view="list"
+      onManage={vi.fn()}
+      onViewChange={vi.fn()}
+    />,
+  );
+  expect(await screen.findByText("Octop|")).toBeVisible();
+  const directory = within(
+    screen.getByRole("navigation", { name: "记忆主题" }),
+  );
+  expect(directory.queryByRole("button", { name: "全部记忆" })).toBeNull();
+  expect(
+    directory.queryByRole("option", { name: "全部记忆", hidden: true }),
+  ).toBeNull();
+  await user.click(screen.getByRole("button", { name: /小陈/ }));
+  expect(screen.getByText("小陈|")).toBeVisible();
+  const search = screen.getByRole("searchbox");
+  await user.type(search, "章鱼");
+  expect(await screen.findByText("Octop|章鱼")).toBeVisible();
+  await user.clear(search);
+  expect(await screen.findByText("小陈|")).toBeVisible();
+  await user.type(search, "正文");
+  expect(await screen.findByText("全部记忆|正文")).toBeVisible();
 });

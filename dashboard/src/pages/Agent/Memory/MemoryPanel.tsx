@@ -64,7 +64,7 @@ export default function MemoryEntry({ agentId, fill, mcpAccess }: Props) {
             search: location.search,
             hash:
               anchor ??
-              (["#profile", "#episodes", "#schedule", "#list"].includes(
+              (["#profile", "#episodes", "#schedule", "#list", "#all"].includes(
                 location.hash,
               )
                 ? ""

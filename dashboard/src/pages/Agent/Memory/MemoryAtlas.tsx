@@ -43,6 +43,7 @@ import {
   CARD,
   HUB,
   layoutAtlas,
+  openingAtlasCamera,
   readAtlasPages,
   type AtlasGroup,
   isCandidate,
@@ -675,7 +676,11 @@ function AtlasBoard({
     setSelected("");
     onFocusTopic?.(null);
     setPeek(undefined);
-    fly(fitted, initialized);
+    const opening =
+      !initialized && scope === "memory" && !lens && !query && !type
+        ? openingAtlasCamera(atlas, size)
+        : undefined;
+    fly(opening ?? fitted, initialized);
   }, [scope, lens, query, type, size, atlas, fitted, fly, onFocusTopic]);
   function reset() {
     setSelected("");

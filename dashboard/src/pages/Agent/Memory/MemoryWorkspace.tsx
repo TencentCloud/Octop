@@ -59,7 +59,13 @@ export default function MemoryPanel({
   const care = useRef<HTMLElement>(null);
   const [savedDefaults, setSavedDefaults] = useState<GlobalMemoryDefaults>();
   const { search, hash } = useLocation();
-  const navHash = ["#episodes", "#schedule", "#profile", "#list"].includes(hash)
+  const navHash = [
+    "#episodes",
+    "#schedule",
+    "#profile",
+    "#list",
+    "#all",
+  ].includes(hash)
     ? ""
     : hash;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -197,7 +203,7 @@ export default function MemoryPanel({
           onReviewProfile={() => setPanel({ kind: "review" })}
           onProfilePage={(file) => setPanel({ kind: "documents", file })}
           onJudgment={(status) => setPanel({ kind: "review", status })}
-          onViewAll={() => onNavigate("library", "#list")}
+          onViewAll={() => onNavigate("library", "#all")}
           onBrowseEntities={(entityId) =>
             setPanel({ kind: "topics", entityId })
           }
@@ -219,9 +225,11 @@ export default function MemoryPanel({
     return (
       <div className={ui.workspace}>
         <MemoryFocus
+          key={hash === "#all" ? "all" : "tree"}
+          startWithAll={hash === "#all"}
           agentId={agentId}
           revision={revision}
-          view={hash === "#list" ? "list" : "atlas"}
+          view={hash === "#list" || hash === "#all" ? "list" : "atlas"}
           onViewChange={(next) =>
             onNavigate("library", next === "list" ? "#list" : "")
           }
