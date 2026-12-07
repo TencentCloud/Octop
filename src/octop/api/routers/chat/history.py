@@ -437,6 +437,7 @@ async def get_thread_context_usage(
         mcp_servers=_parse_csv_query(mcp_servers),
         skills=_parse_csv_query(skills),
         usage_repo=server.services.usage_repo,
+        message_repo=server.services.thread_message_repo,
     )
     return {
         "max_tokens": breakdown.max_tokens,

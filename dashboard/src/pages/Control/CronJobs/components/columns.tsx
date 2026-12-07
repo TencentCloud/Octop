@@ -2,7 +2,7 @@ import { Button, Dropdown, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
 import type { CronJobSpecOutput } from "../../../../api/types";
-import { History, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { TFunction } from "i18next";
 import {
   CHANNEL_ICONS,
@@ -304,16 +304,17 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.action"),
       key: "action",
-      width: 220,
+      width: 248,
       fixed: sticky ? "right" : undefined,
       className: styles.actionCell,
       render: (_: unknown, record: CronJob) => {
         const menuItems: MenuProps["items"] = [
           {
-            key: "runs",
-            label: handlers.t("cronJobs.runs.open"),
-            icon: <History size={14} />,
-            onClick: () => handlers.onOpenRuns(record),
+            key: "toggle",
+            label: record.enabled
+              ? handlers.t("common.disable")
+              : handlers.t("common.enable"),
+            onClick: () => handlers.onToggleEnabled(record),
           },
           {
             key: "edit",
@@ -335,11 +336,9 @@ export const createColumns = (
             <Button
               type="link"
               size="small"
-              onClick={() => handlers.onToggleEnabled(record)}
+              onClick={() => handlers.onOpenRuns(record)}
             >
-              {record.enabled
-                ? handlers.t("common.disable")
-                : handlers.t("common.enable")}
+              {handlers.t("cronJobs.runs.open")}
             </Button>
             <Button
               type="link"

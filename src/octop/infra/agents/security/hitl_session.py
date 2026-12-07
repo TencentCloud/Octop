@@ -287,11 +287,11 @@ class HitlSessionPolicyStore:
         overlay = self._ephemeral.get(tid)
         if overlay is not None:
             return overlay
-        if self._repo is None:
-            return self._cache.get(tid, HitlSessionPolicy())
-        policy = self._load(tid)
-        self._cache[tid] = policy
-        return policy
+        saved = self._explicit(tid)
+        if saved is not None:
+            self._cache[tid] = saved
+            return saved
+        return self._inherited(tid)
 
     def set(self, thread_id: str, policy: HitlSessionPolicy | object) -> HitlSessionPolicy:
         tid = (thread_id or "").strip()
@@ -350,14 +350,30 @@ class HitlSessionPolicyStore:
             return False
         return self.allows(tid, tool_name, _args_from_interrupt(req))
 
-    def _load(self, thread_id: str) -> HitlSessionPolicy:
-        repo = self._repo
-        if repo is None:
+    def _explicit(self, thread_id: str) -> HitlSessionPolicy | None:
+        """Return a choice saved on this thread.
+
+        ``None`` means the thread has not chosen. An explicit ``ask`` is stored
+        and does not count as missing.
+        """
+        if self._repo is None:
+            return self._cache.get(thread_id)
+        row = self._repo.get(thread_id)
+        raw = getattr(row, "hitl_policy", None) if row is not None else None
+        if not isinstance(raw, str) or not raw.strip():
+            return None
+        return parse_hitl_session_policy(raw)
+
+    def _inherited(self, thread_id: str) -> HitlSessionPolicy:
+        """Use the team room policy for a member thread that never chose.
+
+        The room row stays the only saved choice. Member rows are not updated,
+        so clearing the room applies to the next member tool immediately.
+        """
+        room, sep, member = thread_id.partition("~")
+        if not sep or not room or not member:
             return HitlSessionPolicy()
-        row = repo.get(thread_id)
-        if row is None:
-            return HitlSessionPolicy()
-        return parse_hitl_session_policy(row.hitl_policy)
+        return self.get(room)
 
 
 def apply_session_bypass(

@@ -355,6 +355,7 @@ User-facing datetime display and cron/scheduling defaults MUST use the server ti
 
 - IM channels and managed experts (ACP) share one four-choice `ApprovalPrompt` (`approve`, `allow_tools`, `allow_all`, `reject`) built in `infra/gateway/hitl/approval_prompt.py` and rendered natively by `octop-gateway` (`request_approval`). Text fallbacks show numbered options `1..4` without `/approve` or `/reject` command lines; slash commands remain accepted on ingress.
 - `ask_user_question` and security-guard interrupts are **never** bypassed by `allow_tools` or `allow_all`. Session-level `allow_all` lives in `HitlSessionPolicyStore` (`threads.hitl_policy`), not by mutating persistent ACP runner modes.
+- A team member thread (`{room}~{agent}`) with no saved choice inherits the room thread's policy at read time. Do not copy that policy onto the member row. An explicit choice on the member thread wins; clearing the room applies on the next member tool.
 - Background / scheduled runs (`infra/cron/delivery.py`, `infra/cron/live_run.py`, `infra/gateway/install_welcome.py`) must scope their approval mode explicitly via `ephemeral_hitl_policy(store, thread_id, ...)` (`allow_all` when the job flag is on, `ask` otherwise) so they neither inherit nor overwrite the conversation's saved policy.
 
 **Channel lifecycle & thread titles:**

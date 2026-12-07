@@ -254,6 +254,45 @@ def test_build_harness_config_skips_interrupt_for_allowed_thread(
         assert write_cfg["when"](None) is True
 
 
+def test_team_member_inherits_room_policy_without_copying_it() -> None:
+    saved: dict[str, str | None] = {
+        "thr_room": '{"mode": "allow_all"}',
+        "thr_room~agt": None,
+    }
+
+    def _update(tid: str, *, hitl_policy: str) -> None:
+        saved[tid] = hitl_policy
+
+    repo = MagicMock()
+    repo.update_composer.side_effect = _update
+    repo.get.side_effect = lambda tid: SimpleNamespace(hitl_policy=saved.get(tid))
+    store = HitlSessionPolicyStore(repo)
+    wrapped = apply_session_bypass({"execute": {}, "ask_user_question": {}}, store)
+    assert wrapped is not None
+    member = SimpleNamespace(
+        tool_call={"args": {"command": "ls"}},
+        runtime=SimpleNamespace(config={"configurable": {"thread_id": "thr_room~agt"}}),
+    )
+
+    assert store.allows("thr_room~agt", "execute")
+    assert store.allows("thr_room~agt", "ask_user_question") is False
+    assert wrapped["execute"]["when"](member) is False
+    assert "when" not in wrapped["ask_user_question"]
+    repo.update_composer.assert_not_called()
+
+    store.set("thr_room", {"mode": "ask"})
+    assert saved["thr_room~agt"] is None
+    assert store.allows("thr_room~agt", "execute") is False
+    assert wrapped["execute"]["when"](member) is True
+
+
+def test_explicit_member_policy_beats_the_room() -> None:
+    store = HitlSessionPolicyStore()
+    store.set("thr_room", HitlSessionPolicy(mode="allow_all"))
+    store.set("thr_room~agt", HitlSessionPolicy(mode="ask"))
+    assert store.allows("thr_room~agt", "execute") is False
+
+
 def test_ephemeral_allow_all_does_not_persist() -> None:
     repo = MagicMock()
     repo.get.return_value = SimpleNamespace(hitl_policy=None)

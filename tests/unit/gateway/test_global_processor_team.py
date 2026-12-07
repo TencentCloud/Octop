@@ -1707,6 +1707,92 @@ async def test_member_hitl_waits_for_each_approval_before_finishing(processor_en
 
 
 @pytest.mark.asyncio
+async def test_member_inherits_room_allow_all_and_still_asks(processor_env: dict) -> None:
+    from octop_harness.request import ChatRequest
+
+    processor = processor_env["processor"]
+    gateway = processor_env["gateway"]
+    room_frames: list[dict[str, object]] = []
+
+    async def capture_room(frame: dict[str, object]) -> None:
+        room_frames.append(frame)
+
+    gateway.ws_hub.register("conn-room", capture_room)
+    gateway.ws_hub.subscribe("thr_parent", "conn-room")
+    processor.teams._hitl.session_policies.set("thr_parent", {"mode": "allow_all"})
+    resumes: list[list[dict[str, str]]] = []
+
+    async def fake_stream(_agent_id: str, _request: dict[str, object]) -> object:
+        yield {
+            "type": "hitl_required",
+            "request": {
+                "action_requests": [{"name": "execute", "args": {"command": "echo ok"}}],
+                "review_configs": [
+                    {"action_name": "execute", "allowed_decisions": ["approve", "reject"]}
+                ],
+            },
+        }
+
+    async def fake_resume(
+        _agent_id: str, thread_id: str, decisions: list[dict[str, str]]
+    ) -> object:
+        assert thread_id == "thr_parent~child"
+        resumes.append(decisions)
+        if len(resumes) == 1:
+            yield {
+                "type": "hitl_required",
+                "request": {
+                    "action_requests": [{"name": "ask_user_question", "args": {"question": "go?"}}],
+                    "review_configs": [
+                        {"action_name": "ask_user_question", "allowed_decisions": ["respond"]}
+                    ],
+                },
+            }
+            return
+        yield {"type": "token", "content": "done"}
+
+    processor._agent_manager.stream = fake_stream
+    processor._agent_manager.resume_hitl = fake_resume
+
+    task = asyncio.create_task(
+        processor.teams.stream_peer_to_room(
+            ChatRequest(messages="task", thread_id="thr_parent~child", agent_id="child", user="1"),
+            room_thread_id="thr_parent",
+            speaker_id="child",
+        )
+    )
+    pending_id = ""
+    for _ in range(50):
+        pending_id = next(
+            (
+                str(frame.get("pending_id"))
+                for frame in room_frames
+                if frame.get("type") == "hitl_required"
+            ),
+            "",
+        )
+        if pending_id:
+            break
+        assert not task.done()
+        await asyncio.sleep(0.01)
+    assert pending_id
+    assert resumes == [[{"type": "approve"}]]
+    assert processor.teams.deliver_member_hitl(pending_id, [{"type": "respond", "message": "yes"}])
+    result = await task
+    assert resumes[1][0]["type"] == "respond"
+    assert "done" in result["stream_text"]
+    hitl_names: list[object] = []
+    for frame in room_frames:
+        if frame.get("type") != "hitl_required":
+            continue
+        request = frame.get("request")
+        actions = request.get("action_requests") if isinstance(request, dict) else None
+        if isinstance(actions, list) and actions and isinstance(actions[0], dict):
+            hitl_names.append(actions[0].get("name"))
+    assert hitl_names == ["ask_user_question"]
+
+
+@pytest.mark.asyncio
 async def test_member_hitl_timeout_does_not_finish_the_job(
     processor_env: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:

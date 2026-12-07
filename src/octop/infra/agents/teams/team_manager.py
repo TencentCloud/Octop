@@ -16,7 +16,7 @@ import asyncio
 import inspect
 import json
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import fields, replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -503,7 +503,11 @@ class TeamManager:
             if hold_room and self._host_turn_busy(host_id, room_thread_id):
                 room_open = await self._wait_host_dispatch_idle(host_id, room_thread_id)
             await self._prepare_member_request(speaker_id, payload)
-            agen = self._agent_manager.stream(speaker_id, payload)
+            agen = self._member_hitl_stream(
+                self._agent_manager.stream(speaker_id, payload),
+                speaker_id=speaker_id,
+                member_thread_id=member_tid,
+            )
             while True:
                 pause: dict[str, Any] | None = None
                 async for chunk in agen:
@@ -583,7 +587,11 @@ class TeamManager:
                             fut.cancel()
                         self._expire_hitl(pending_id)
                 resume_pending = pending_id
-                agen = self._agent_manager.resume_hitl(speaker_id, member_tid, decisions)
+                agen = self._member_hitl_stream(
+                    self._agent_manager.resume_hitl(speaker_id, member_tid, decisions),
+                    speaker_id=speaker_id,
+                    member_thread_id=member_tid,
+                )
             completed = True
         except Exception:
             if resume_pending:
@@ -1738,6 +1746,37 @@ class TeamManager:
                 room_thread_id,
                 exc_info=True,
             )
+
+    def _member_hitl_stream(
+        self,
+        source: AsyncIterator[Any],
+        *,
+        speaker_id: str,
+        member_thread_id: str,
+    ) -> AsyncIterator[Any]:
+        """Skip tool cards the room already allowed, including inherited member threads.
+
+        The compiled graph's ``when`` predicate is not the only gate: register
+        reapplies the global security policy. This matches the host chat path,
+        which resumes those same cards before the user sees them. Questions and
+        command-guard cards still stop here.
+        """
+        policies = getattr(self._hitl, "session_policies", None)
+        if policies is None or not member_thread_id:
+            return source
+        from octop.infra.gateway.hitl.coordinator import (  # noqa: PLC0415
+            iter_with_session_auto_approve,
+        )
+
+        return iter_with_session_auto_approve(
+            source,
+            thread_id=member_thread_id,
+            policies=policies,
+            resume=lambda decisions: self._agent_manager.resume_hitl(
+                speaker_id, member_thread_id, decisions
+            ),
+            max_rounds=32,
+        )
 
     def deliver_member_hitl(self, pending_id: str, decisions: list[dict[str, Any]]) -> bool:
         """Hand an approval to the member job that is paused on this card.
