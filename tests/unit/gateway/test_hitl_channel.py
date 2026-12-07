@@ -1417,7 +1417,9 @@ async def test_sticky_policy_rolls_back_when_member_job_is_gone() -> None:
     restored = coordinator.session_policies.get("thr1")
     assert restored.mode == "allow_tools"
     assert restored.tools == ("write_file",)
-    assert coordinator.session_policies.get("thr1~member").mode == "ask"
+    member = coordinator.session_policies.get("thr1~member")
+    assert member.mode == "allow_tools"
+    assert member.tools == ("write_file",)
 
 
 @pytest.mark.asyncio

@@ -854,12 +854,29 @@ class HitlChannelCoordinator:
         for stamp in stamps:
             self.session_policies.compare_set(stamp.thread_id, stamp.previous, stamp.revision)
 
-    @staticmethod
-    def _sticky_thread_ids(record: HitlPendingRecord) -> list[str]:
+    def _sticky_thread_ids(self, record: HitlPendingRecord) -> list[str]:
         thread_ids: list[str] = []
-        for thread_id in (record.thread_id, record.resume_thread_id):
-            if isinstance(thread_id, str) and thread_id.strip() and thread_id not in thread_ids:
-                thread_ids.append(thread_id.strip())
+        room_id = record.thread_id.strip() if isinstance(record.thread_id, str) else ""
+        has_saved = getattr(self.session_policies, "has_saved_policy", None)
+        for raw_thread_id in (record.thread_id, record.resume_thread_id):
+            if not isinstance(raw_thread_id, str):
+                continue
+            thread_id = raw_thread_id.strip()
+            if not thread_id or thread_id in thread_ids:
+                continue
+            # A member thread that only inherits the room policy must not get
+            # a copied rollback target. Copying it would restore an explicit
+            # ask after a failed delivery and split it from the room.
+            room, sep, member = thread_id.partition("~")
+            if (
+                sep
+                and member
+                and room == room_id
+                and callable(has_saved)
+                and not has_saved(thread_id)
+            ):
+                continue
+            thread_ids.append(thread_id)
         return thread_ids
 
     def _apply_sticky(

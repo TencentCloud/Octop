@@ -311,6 +311,11 @@ class HitlSessionPolicyStore:
             repo.update_composer(tid, hitl_policy=resolved.to_json())
         return resolved
 
+    def has_saved_policy(self, thread_id: str) -> bool:
+        """Whether this thread carries a choice of its own, not an inherited one."""
+        tid = (thread_id or "").strip()
+        return bool(tid) and self._explicit(tid) is not None
+
     def revision(self, thread_id: str) -> int:
         return self._rev.get((thread_id or "").strip(), 0)
 

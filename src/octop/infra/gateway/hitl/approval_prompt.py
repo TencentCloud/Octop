@@ -1,12 +1,18 @@
 """Build a channel approval prompt from a HITL request.
 
-Returns ``None`` when the installed ``octop-gateway`` predates
-``octop_gateway.approval`` so callers fall back to the plain-text card.
+An older ``octop-gateway`` gets the same value shape locally. Its channels
+have no native-card entry point, so callers still use the plain-text card.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
+
+try:
+    import octop_gateway.approval as _gateway_approval
+except ImportError:  # released gateway without native approval cards
+    _gateway_approval = None  # type: ignore[assignment]
 
 from octop.i18n.domains.slash import tr
 from octop.i18n.domains.tools import tool_display_name
@@ -16,19 +22,37 @@ from octop.infra.utils.locale import Locale, normalize_locale
 _DETAIL_KEYS = ("command", "cmd", "path", "file_path", "url", "query", "summary")
 
 
+@dataclass(frozen=True)
+class _ApprovalChoice:
+    choice_id: str
+    label: str
+    style: Literal["primary", "danger", "default"] = "default"
+    settled: str = ""
+
+
+@dataclass(frozen=True)
+class _ApprovalPrompt:
+    request_id: str
+    kind: Literal["approval", "question"]
+    title: str
+    body: str
+    choices: tuple[_ApprovalChoice, ...] = ()
+    ack: str = ""
+    reject_ack: str = ""
+    number_hint: str = ""
+
+
 def build_approval_prompt(
     action_requests: list[dict[str, Any]],
     pending_id: str,
     locale: str | None = None,
 ) -> Any:
-    """Return an ``ApprovalPrompt`` for *action_requests*, or ``None``.
+    """Return an ``ApprovalPrompt`` for *action_requests*.
 
     Title, body, and buttons follow the same locale as the console card.
     """
-    try:
-        from octop_gateway.approval import ApprovalChoice, ApprovalPrompt
-    except ImportError:
-        return None
+    ApprovalChoice = getattr(_gateway_approval, "ApprovalChoice", _ApprovalChoice)
+    ApprovalPrompt = getattr(_gateway_approval, "ApprovalPrompt", _ApprovalPrompt)
 
     loc = normalize_locale(locale)
     if is_ask_action_requests(action_requests):
