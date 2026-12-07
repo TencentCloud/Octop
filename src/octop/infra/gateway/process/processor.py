@@ -264,6 +264,7 @@ class GlobalProcessor:
         usage_repo: Any | None = None,
         thread_message_repo: Any | None = None,
         care_push_repo: Any | None = None,
+        peer_delivery_repo: Any | None = None,
         gateway: Any | None = None,
         hitl: HitlChannelCoordinator | None = None,
         trajectory_service: Any | None = None,
@@ -287,6 +288,8 @@ class GlobalProcessor:
         self._usage_repo = usage_repo
         self._thread_message_repo = thread_message_repo
         self._care_push_repo = care_push_repo
+        self._peer_delivery_repo = peer_delivery_repo
+        self._delivery_queue: Any | None = None
         self._gateway = gateway
         self._hitl = hitl or HitlChannelCoordinator()
         self._trajectory_service = trajectory_service
@@ -704,6 +707,59 @@ class GlobalProcessor:
 
     async def on_reply(self, event: ReplyEvent) -> None:
         await self.teams.on_reply(event)
+        self._note_delivery_reply(event)
+
+    # -- durable peer delivery queue -----------------------------------------
+
+    def _note_delivery_reply(self, event: ReplyEvent) -> None:
+        """Record the terminal state of a background delivery."""
+        queue = self._delivery_queue
+        if queue is None:
+            return
+        from octop.infra.agents.teams.delivery_queue import note_peer_reply
+
+        try:
+            note_peer_reply(
+                queue,
+                str(getattr(event, "inbox_id", "") or ""),
+                str(getattr(event, "status", "") or ""),
+                getattr(event, "error_text", None),
+            )
+        except Exception:  # ledger failures must not break the reply path
+            logger.exception("could not record the terminal state of peer delivery")
+
+    def install_delivery_queue(self) -> list[str]:
+        """Install the durable peer-delivery queue and re-deliver lost messages.
+
+        Called on start-up. Every message that was accepted but not consumed
+        before the last shutdown is handed to the peer again, so nothing that
+        was accepted is silently dropped.
+        """
+        if self._peer_delivery_repo is None:
+            return []
+        from octop.infra.agents.teams.delivery_queue import (
+            DbDeliveryQueue,
+            install_delivery_queue,
+            peer_call_timeout_seconds,
+            recover_pending_deliveries,
+        )
+
+        queue = DbDeliveryQueue(self._peer_delivery_repo)
+        self._delivery_queue = queue
+        harness_team = self._harness_team()
+        if harness_team is None:
+            logger.warning("peer delivery queue installed without a harness team; no recovery")
+            return []
+        install_delivery_queue(harness_team, queue, timeout=peer_call_timeout_seconds())
+        recovered = recover_pending_deliveries(harness_team, queue)
+        if recovered:
+            logger.info("re-delivered %s peer message(s) after restart", len(recovered))
+        return recovered
+
+    def _harness_team(self) -> Any | None:
+        """The harness team manager, when the agent manager has one."""
+        manager = getattr(self._agent_manager, "_harness_manager", None)
+        return getattr(manager, "team", None) if manager is not None else None
 
     def _slash_ctx(
         self,

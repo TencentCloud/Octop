@@ -288,6 +288,7 @@ class Gateway:
             usage_repo=self._repos.usage_repo,
             thread_message_repo=self._repos.thread_message_repo,
             care_push_repo=self._repos.care_push_repo,
+            peer_delivery_repo=self._repos.peer_delivery_repo,
             gateway=self,
             trajectory_service=self._trajectory_service,
         )
