@@ -26,7 +26,9 @@ export function GraphViewSwitch({
           type="button"
           key={value}
           aria-pressed={view === value}
-          onClick={() => onChange(value)}
+          onClick={() => {
+            if (value !== view) onChange(value);
+          }}
         >
           <Icon size={14} aria-hidden />
           {name}

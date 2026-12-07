@@ -1,10 +1,10 @@
+@import (reference) "./shared/headings.less";
 @import (reference) "./visual-review/palette.less";
 
 .panel {
   .memory-colors();
   min-width: 0;
   color: var(--mem-ink);
-  background: var(--mem-sheet);
   button,
   select {
     font: inherit;
@@ -19,8 +19,8 @@
     margin: 0;
   }
   h4 {
+    .memory-subheading();
     margin: 15px 0 6px;
-    font-size: 13px;
   }
 }
 .panel[data-view="atlas"] {
@@ -31,18 +31,18 @@
 .toolbar {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(9rem, 23rem) auto auto 1fr auto;
-  grid-template-areas: "search filter views . actions";
+  grid-template-columns: minmax(9rem, 24rem) auto 1fr auto auto auto;
+  grid-template-areas: "search views . new manage refresh";
   align-items: center;
-  gap: 6px 8px;
-  padding-bottom: 8px;
+  gap: 8px;
+  padding-bottom: 10px;
 }
 .search {
   grid-area: search;
   min-width: 0;
+  min-height: 34px;
 }
 .typeFilter {
-  grid-area: filter;
   justify-self: start;
   max-width: 100%;
   height: 32px;
@@ -54,19 +54,21 @@
 }
 .views {
   grid-area: views;
-}
-.actions {
-  grid-area: actions;
   display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
 }
-@container memory (max-width: 580px) {
-  .toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "search views" "filter actions";
-  }
+.toolbar > button {
+  height: 34px;
+  box-shadow: none;
+}
+.createAction {
+  grid-area: new;
+}
+.manageAction {
+  grid-area: manage;
+  justify-self: end;
+}
+.refreshAction {
+  grid-area: refresh;
 }
 .pages {
   display: flex;
@@ -90,7 +92,7 @@
   text-align: start;
   cursor: pointer;
   &:hover {
-    background: var(--mem-canvas);
+    background: var(--fn-bg-hover);
   }
   &[aria-expanded="true"] {
     background: var(--mem-wash);
@@ -133,7 +135,7 @@
   cursor: pointer;
   border-radius: 6px;
   &:hover {
-    background: var(--mem-canvas);
+    background: var(--fn-bg-hover);
   }
   small {
     display: block;
@@ -169,19 +171,108 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 9px;
+    justify-content: center;
+    padding: 4px 10px;
+    min-height: 28px;
     border: 1px solid transparent;
     border-radius: 5px;
     background: transparent;
     color: var(--mem-muted);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 17px;
+    white-space: nowrap;
     cursor: pointer;
     &[aria-pressed="true"] {
       color: var(--mem-ink);
       border-color: var(--mem-line);
       background: var(--mem-sheet);
-      box-shadow: 0 1px 2px #0001;
+      box-shadow: var(--fn-shadow-sm);
     }
+  }
+}
+
+.topicScope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  color: var(--mem-ink);
+  background: var(--mem-wash);
+  border: 1px solid var(--mem-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.listLayout {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--mem-ink);
+
+  select {
+    appearance: none;
+    min-height: 32px;
+    padding: 3px 23px 3px 6px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    &:hover {
+      background: var(--fn-bg-hover);
+    }
+    option {
+      background: var(--mem-sheet);
+      color: var(--mem-ink);
+    }
+  }
+  svg {
+    position: absolute;
+    inset-inline-end: 6px;
+    pointer-events: none;
+    color: var(--mem-muted);
+  }
+}
+
+.topicHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+@container memory (max-width: 620px) {
+  .toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "search search new refresh" "views manage manage manage";
+    gap: 6px;
+  }
+  .search {
+    min-height: 40px;
+  }
+  .switcher button,
+  .toolbar > button {
+    min-height: 40px;
+  }
+  .toolbar .createAction,
+  .toolbar .refreshAction {
+    width: 40px;
+    padding: 0;
+  }
+  .createLabel {
+    display: none;
+  }
+}
+@container memory (max-width: 360px) {
+  .switcher button {
+    padding-inline: 7px;
+  }
+  .toolbar .manageAction {
+    padding-inline: 8px;
   }
 }

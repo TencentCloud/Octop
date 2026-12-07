@@ -30,7 +30,6 @@ import {
 import {
   Alert,
   Button,
-  Card,
   Drawer,
   Empty,
   Input,
@@ -206,13 +205,7 @@ export default function CandidatesReview({
   };
 
   return (
-    <Card size="small" className={ui.surface}>
-      <h3 className={ui.pageTitle}>
-        {t("memory.tabs.candidates", "记忆沉淀")}{" "}
-        {!loading && (
-          <small>{t("memory.catalog.total", "{{n}} 条", { n: total })}</small>
-        )}
-      </h3>
+    <div>
       <GuidanceBanner status={status} />
       <div className={styles.candidatesFilters}>
         <div className={styles.candidatesFilterField}>
@@ -245,6 +238,11 @@ export default function CandidatesReview({
             options={KIND_OPTIONS}
           />
         </div>
+        {!loading && (
+          <span className={ui.reviewTotal}>
+            {t("memory.catalog.total", "{{n}} 条", { n: total })}
+          </span>
+        )}
       </div>
 
       {loading && items.length === 0 ? (
@@ -368,7 +366,7 @@ export default function CandidatesReview({
           )}
         />
       </Modal>
-    </Card>
+    </div>
   );
 }
 
@@ -384,6 +382,7 @@ export function CandidateDetailDrawer({
   const isMobile = useIsMobile();
   return (
     <Drawer
+      rootClassName={ui.detailDrawer}
       title={t("memory.candidates.detail", "记忆草稿详情")}
       open={!!selected}
       onClose={onClose}

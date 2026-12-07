@@ -69,7 +69,7 @@ describe("<MemoryTree />", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("第一组记忆")).toBeVisible();
     await user.click(
-      screen.getByRole("button", { name: "在记忆库中查看此主题" }),
+      screen.getByRole("button", { name: "在记忆树中查看此主题" }),
     );
     expect(onOpenLibrary).toHaveBeenCalledWith(topic.id);
   });

@@ -16,6 +16,7 @@ import userEvent from "@testing-library/user-event";
 import {
   makeAtom,
   makeCandidate,
+  makeEntity,
   listAtomsResp,
 } from "../../../test/memoryFixtures";
 
@@ -63,6 +64,51 @@ describe("<AtomsList />", () => {
       offset: 0,
       limit: 20,
     });
+  });
+
+  it("finds a topic by alias beyond the first directory page and scopes the list to its ID", async () => {
+    const topic = makeEntity({
+      id: "project",
+      canonical_name: "工作项目",
+      aliases: ["weekly"],
+    });
+    api.listEntities
+      .mockResolvedValueOnce({
+        items: [makeEntity({ id: "first" })],
+        total: 2,
+        has_more: true,
+      })
+      .mockResolvedValueOnce({ items: [topic], total: 2, has_more: false });
+    api.listAtoms.mockResolvedValue(listAtomsResp([]));
+    const pick = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <AtomsList agentId="main" query="weekly" onPickTopic={pick} />,
+    );
+    await user.click(await screen.findByRole("button", { name: "工作项目" }));
+    const scoped = pick.mock.calls[0][0];
+    expect(scoped.id).toBe("project");
+    expect(api.listEntities).toHaveBeenLastCalledWith(
+      "main",
+      expect.objectContaining({ offset: 1 }),
+    );
+    rerender(<AtomsList agentId="main" query="weekly" topic={scoped} />);
+    await waitFor(() =>
+      expect(api.listAtoms).toHaveBeenLastCalledWith("main", {
+        entity_id: "project",
+        offset: 0,
+        limit: 20,
+      }),
+    );
+    rerender(<AtomsList agentId="main" query="复盘" topic={scoped} />);
+    await waitFor(() =>
+      expect(api.listAtoms).toHaveBeenLastCalledWith("main", {
+        entity_id: "project",
+        query: "复盘",
+        offset: 0,
+        limit: 20,
+      }),
+    );
   });
 
   // Regression: deprecation state comes from deprecated_at because the backend has no status field.

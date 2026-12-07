@@ -8,8 +8,7 @@
   isolation: isolate;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--mem-line);
-  border-radius: 12px;
+  .memory-surface();
   color: var(--mem-ink);
   background: var(--map-ground);
   font-family: inherit;
@@ -97,7 +96,7 @@
 .tools button:hover,
 .zoom button:hover,
 .jump:hover {
-  background: var(--mem-canvas);
+  background: var(--fn-bg-hover);
 }
 .jump {
   display: inline-flex;
@@ -287,7 +286,6 @@
   border: 2px solid var(--mem-sheet);
   border-radius: 13px;
   background: var(--mem-ink);
-  color: var(--mem-sheet) !important;
   text-align: start;
   box-shadow:
     0 0 0 1px var(--map-thread),
@@ -464,24 +462,28 @@
 }
 
 .board {
-  --atlas-violet: #8179db;
-  --atlas-amber: #cf9434;
-  --atlas-coral: #de6774;
-  --atlas-slate: #9293a5;
-  --tone: var(--atlas-violet);
+  --atlas-memory: color-mix(
+    in srgb,
+    var(--fn-color-info) 65%,
+    var(--mem-accent)
+  );
+  --atlas-candidate: var(--fn-color-warning-text);
+  --atlas-conflict: var(--fn-color-danger);
+  --atlas-history: var(--fn-text-tertiary);
+  --tone: var(--atlas-memory);
 }
 [data-tone="candidate"],
 .island[data-proposed="true"] {
-  --tone: var(--atlas-amber);
+  --tone: var(--atlas-candidate);
 }
 [data-tone="conflict"] {
-  --tone: var(--atlas-coral);
+  --tone: var(--atlas-conflict);
 }
 [data-tone="history"] {
-  --tone: var(--atlas-slate);
+  --tone: var(--atlas-history);
 }
 .board [data-tone="memory"] {
-  --tone: var(--atlas-violet);
+  --tone: var(--atlas-memory);
 }
 .bar {
   flex-wrap: wrap;
@@ -515,7 +517,7 @@
 }
 .layers button:hover,
 .layers button[aria-expanded="true"] {
-  background: var(--mem-canvas);
+  background: var(--fn-bg-hover);
 }
 .layers button,
 .layers select {
@@ -545,33 +547,33 @@
 .stage {
   background: radial-gradient(
       ellipse at 15% 18%,
-      color-mix(in srgb, var(--atlas-violet) 12%, transparent),
+      color-mix(in srgb, var(--atlas-memory) 12%, transparent),
       transparent 60%
     ),
     radial-gradient(
       ellipse at 90% 82%,
-      color-mix(in srgb, var(--atlas-amber) 8%, transparent),
+      color-mix(in srgb, var(--atlas-candidate) 8%, transparent),
       transparent 49%
     ),
     var(--map-ground);
 }
 .wires [data-wire="memory"] {
-  stroke: color-mix(in srgb, var(--atlas-violet) 63%, var(--mem-line));
+  stroke: color-mix(in srgb, var(--atlas-memory) 63%, var(--mem-line));
 }
 .wires [data-wire="candidate"],
 .wires [data-wire="conflict"],
 .wires [data-wire="history"] {
-  stroke: var(--atlas-amber);
+  stroke: var(--atlas-candidate);
   stroke-dasharray: 5 4;
 }
 .wires [data-wire="conflict"] {
-  stroke: var(--atlas-coral);
+  stroke: var(--atlas-conflict);
 }
 .wires [data-wire="history"] {
-  stroke: var(--atlas-slate);
+  stroke: var(--atlas-history);
 }
 .wires .lineage {
-  stroke: var(--atlas-violet);
+  stroke: var(--atlas-memory);
   stroke-dasharray: 2 5;
   stroke-width: 2.5;
 }
@@ -691,17 +693,15 @@
 .date {
   margin-top: 3px;
 }
-.hub {
-  background: linear-gradient(128deg, #49416e, #302f4b);
-  color: #fff !important;
-  border-color: #b5b0e0;
+.board .hub {
+  background: color-mix(in srgb, var(--tone) 12%, var(--mem-sheet));
+  color: var(--mem-ink);
+  border-color: var(--tone);
   box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--atlas-violet) 14%, transparent),
-    0 6px 18px color-mix(in srgb, var(--atlas-violet) 26%, transparent);
+    0 0 0 4px color-mix(in srgb, var(--tone) 14%, transparent),
+    0 6px 18px color-mix(in srgb, var(--tone) 26%, transparent);
 }
 .island[data-proposed="true"] .hub {
-  background: linear-gradient(128deg, #624925, #483d35);
-  border-color: #e8c285;
   border-style: dashed;
 }
 .hub small {
@@ -709,7 +709,7 @@
   font-size: 9px;
   line-height: 12px;
   font-weight: 450;
-  color: #f4d8ab;
+  color: var(--mem-muted);
 }
 .shown {
   margin-inline-start: auto;
@@ -835,7 +835,7 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-  stroke: color-mix(in srgb, var(--atlas-violet) 55%, var(--mem-line));
+  stroke: color-mix(in srgb, var(--atlas-memory) 55%, var(--mem-line));
   stroke-width: 1;
 }
 .landmark svg {

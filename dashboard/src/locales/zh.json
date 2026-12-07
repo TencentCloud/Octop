@@ -5377,17 +5377,18 @@
       "dirty": "待刷新",
       "atomFailed": "记忆加载失败。",
       "branchEmpty": "此主题暂无记忆。",
-      "openTopic": "在记忆库中查看此主题"
+      "openTopic": "在记忆树中查看此主题"
     },
     "workspace": {
       "care": "情绪与关心",
       "account": "当前账号",
-      "library": "记忆库",
+      "library": "记忆树",
       "all": "全部记忆",
       "pending": "待确认",
-      "scopeLabel": "设置范围",
+      "categoryLabel": "设置栏目",
       "expert": "当前专家",
       "global": "全局默认",
+      "globalScope": "提取模型与记忆规则",
       "sharing": "共享与接入",
       "saveExpert": "保存专家设置",
       "saveGlobal": "保存全局默认"
@@ -5461,9 +5462,17 @@
       "mcp": "共享记忆"
     },
     "sharing": {
+      "intro": "管理外部客户端访问记忆空间的 Token。",
+      "clientAccess": "连接后查看客户端 Token",
+      "authorizationHint": "当前账号未连接记忆空间，或管理授权已到期。连接原空间后，即可查看已有 Token 或创建新的 Token。",
+      "replaceHint": "输入新空间的一次性授权码，切换此账号的管理授权。",
+      "codeHelp": "如何获取一次性授权码？",
+      "commandHint": "在运行 octop-memory 的机器上查看空间，再用实际空间 ID 替换 SPACE_ID，生成一次性授权码。",
+      "spaceHint": "将返回的 mcode_ 开头的授权码填入上方。已有多空间管理授权时，也可使用对应的授权码。",
+      "statusFailed": "无法读取记忆空间的连接状态，请重试。",
+      "spaceUnavailable": "当前授权的空间已不可用，请检查空间或更换授权。",
+      "spacesFailed": "暂时无法加载可管理的记忆空间。",
       "title": "共享记忆",
-      "connectHint": "在运行 octop-memory 的机器上执行 octop-memory auth code --space <空间>，然后粘贴一次性授权码。管理多个空间时可使用已有的全空间授权。",
-      "connectRequired": "连接记忆服务",
       "codeLabel": "一次性授权码",
       "serviceConnected": "记忆服务已连接",
       "disconnectSession": "断开管理会话",
@@ -5477,7 +5486,6 @@
       "unbind": "解除绑定",
       "unbindConfirm": "解除当前专家的共享空间绑定？",
       "expertCredentialMissing": "专家尚无共享空间凭据。选择该空间并重新绑定以签发专家凭据。",
-      "spacesFailed": "记忆空间加载失败，请刷新后重试。",
       "bindingFailed": "专家空间绑定加载失败。",
       "readWrite": "读写",
       "review": "审核",
@@ -5703,7 +5711,7 @@
       "skipRulesLabel": "应当跳过的信息",
       "skipRulesHint": "例如：临时草稿、一次性问答或无需长期留存的上下文。",
       "skipRulesPlaceholder": "描述应跳过的信息，留空表示不额外指定",
-      "reloadHint": "保存后专家会自动重载，当前对话不会被删除。",
+      "reloadHint": "保存当前专家的记忆开关和提炼配置。保存后专家会自动重载，当前对话会保留。",
       "loadFailed": "记忆设置加载失败",
       "saved": "已保存，专家将自动重载",
       "saveFailed": "保存失败",
@@ -5767,7 +5775,7 @@
       "weeklyNewAtoms": "近 7 天新增",
       "weeklyNewAtomsHint": "观察最近的记忆沉淀速度",
       "indexedEntities": "已建档主题",
-      "indexedEntitiesHint": "可在记忆库中按主题展开查看",
+      "indexedEntitiesHint": "可在记忆树中按主题展开查看",
       "profileEyebrow": "用户画像",
       "heroTitle": "用户画像",
       "profileSubtitle": "AI 当前对你的结构化理解，只展示高价值结论，并非完整记忆库。",
@@ -5776,8 +5784,8 @@
       "atomsDelta7dShort": "条近7天新增",
       "episodesShort": "段对话片段",
       "reviewAction": "整理画像",
-      "rowGoLibrary": "去记忆库 →",
-      "rowHintToLibrary": "如有误，可在记忆库中弃用",
+      "rowGoLibrary": "去记忆树 →",
+      "rowHintToLibrary": "如有误，可在记忆树中弃用",
       "viewAll": "查看全部"
     },
     "terminal": {
@@ -5819,6 +5827,10 @@
       "low": "一般"
     },
     "list": {
+      "filters": "筛选",
+      "matchingTopics": "匹配的主题",
+      "noMatches": "没有符合条件的记忆",
+      "unnamedTopic": "未命名主题",
       "kind": "类型",
       "importanceMin": "重要程度不低于"
     },
@@ -6232,13 +6244,25 @@
       "sample": "分布按接口返回的 10,000 条在用记忆计算。"
     },
     "libraryNav": {
-      "title": "记忆库导航",
+      "title": "记忆树导航",
       "more": "更多视图",
       "profiles": "画像与档案",
       "records": "来源与记录",
       "pending": "{{count}} 条待处理草稿",
       "pending_one": "{{count}} 条待处理草稿",
       "pending_other": "{{count}} 条待处理草稿"
+    },
+    "portrait": {
+      "headline": "Octop 记住的你",
+      "figure": "由记忆纹路组成的人像",
+      "preferences": "你的偏好",
+      "focus": "最近在做",
+      "focusFailed": "暂时无法读取近期任务。",
+      "evidence": "记忆依据",
+      "noQuote": "这条记忆没有附带原话。",
+      "occurred": "发生于 {{date}}",
+      "recorded": "记入于 {{date}}",
+      "details": "查看记忆详情"
     },
     "summary": {
       "title": "用户画像",

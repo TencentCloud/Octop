@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -15,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Button, Dropdown, Spin } from "antd";
 import { useAtlasDetails } from "./useAtlasDetails";
 import { useAtlasSearch } from "./useAtlasSearch";
+import { readMemoryTopics } from "./memoryTopicDirectory";
 import { placeTopicLabels } from "./atlasTopicLabels";
 import {
   ChevronDown,
@@ -382,9 +384,11 @@ type Props = {
   version: number;
   query?: string;
   type?: string;
+  topicFilter?: ReactNode;
   compact?: boolean;
   onOpen: (atom: AtomItem) => void;
   onOpenTopic?: (id: string) => void;
+  onFocusTopic?: (topic: { id: string; name: string } | null) => void;
 };
 export default function MemoryAtlas(props: Props) {
   const { agentId, version } = props;
@@ -417,16 +421,7 @@ export default function MemoryAtlas(props: Props) {
     let running = true;
     const active = () => running;
     Promise.all([
-      readAtlasPages(
-        (offset) =>
-          api.listEntities(agentId, {
-            limit: 200,
-            offset,
-            order_by: "atom_count",
-            order: "desc",
-          }),
-        active,
-      ),
+      readMemoryTopics(agentId, active),
       readAtlasPages(
         (offset) => api.atlasAtoms(agentId, { limit: 200, offset }),
         active,
@@ -498,8 +493,10 @@ function AtlasBoard({
   candidatesLoading,
   query = "",
   type = "",
+  topicFilter,
   onOpen,
   onOpenTopic,
+  onFocusTopic,
   compact,
 }: Props & {
   data: Data;
@@ -676,11 +673,13 @@ function AtlasBoard({
     const initialized = Boolean(previous.current);
     previous.current = signature;
     setSelected("");
+    onFocusTopic?.(null);
     setPeek(undefined);
     fly(fitted, initialized);
-  }, [scope, lens, query, type, size, atlas, fitted, fly]);
+  }, [scope, lens, query, type, size, atlas, fitted, fly, onFocusTopic]);
   function reset() {
     setSelected("");
+    onFocusTopic?.(null);
     fly(fitted);
   }
   const select = useCallback(
@@ -688,6 +687,7 @@ function AtlasBoard({
       const g = atlas.groups.find((g) => g.id === id);
       if (!g) return;
       setSelected(id);
+      onFocusTopic?.(g.proposed ? null : { id, name: g.name });
       const next = frame(groupBounds(g, offsets), size.w, size.h, 1.55);
       if (next.k < 0.78) {
         // At phone widths and for large topics, focus the hub at a readable scale.
@@ -700,7 +700,7 @@ function AtlasBoard({
         });
       } else fly(next);
     },
-    [atlas, offsets, size, fly],
+    [atlas, offsets, size, fly, onFocusTopic],
   );
   function zoom(
     factor: number,
@@ -986,6 +986,7 @@ function AtlasBoard({
               <ChevronDown size={13} aria-hidden />
             </button>
           </Dropdown>
+          {topicFilter}
           <select
             aria-label={label("lens", "筛选线索")}
             value={lens}
@@ -1310,7 +1311,7 @@ function AtlasBoard({
             type="button"
             onClick={() => onOpenTopic(focused.id)}
           >
-            {t("memory.topicBrowser.openTopic", "在记忆库中查看此主题")}
+            {t("memory.topicBrowser.openTopic", "在记忆树中查看此主题")}
           </button>
         )}
         <div className={styles.zoom}>

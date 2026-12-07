@@ -1,3 +1,4 @@
+@import (reference) "./shared/headings.less";
 .title {
   margin-bottom: 4px;
   font-size: 22px;
@@ -68,29 +69,86 @@
   margin-bottom: 16px;
 }
 
-.settingsScope {
+.memoryBar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 12px;
   margin-bottom: 12px;
+  box-shadow: inset 0 -1px var(--fn-border-secondary);
 
-  > span {
+  .memoryNav {
+    flex: 1;
+    margin: 0;
+    box-shadow: none;
+  }
+
+  > button {
+    flex-shrink: 0;
+  }
+}
+
+@container memory (max-width: 540px) {
+  .memoryBar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    box-shadow: none;
+
+    .memoryNav {
+      flex-basis: 100%;
+      box-shadow: inset 0 -1px var(--fn-border-secondary);
+    }
+  }
+}
+
+.settingsContent {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  > * {
+    min-width: 0;
+  }
+  > section:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+.defaultsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 12px;
+  background: var(--fn-bg-elevated);
+  color: var(--fn-text-primary);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+
+  svg {
+    flex: none;
     color: var(--fn-text-secondary);
-    font-size: 13px;
   }
 
-  @container memory (max-width: 480px) {
-    :global(.octop-segmented) {
-      max-width: 100%;
-    }
-
-    :global(.octop-segmented-item-label) {
-      white-space: normal;
-      line-height: 1.4;
-      padding-block: 6px;
-    }
+  small {
+    margin-inline-start: auto;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+    text-align: end;
   }
+
+  &:active {
+    background: var(--fn-bg-selected);
+  }
+}
+
+.defaultsHint {
+  color: var(--fn-text-secondary);
 }
 
 .browseButtons {
@@ -329,9 +387,8 @@
 }
 
 .sectionTitle {
+  .memory-subheading();
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .sectionDesc {
@@ -464,7 +521,7 @@
 .conversationTableCard {
   :global(.ant-card-body),
   :global(.octop-card-body) {
-    padding: 20px 24px 8px;
+    padding: 0;
   }
 
   :global {
@@ -596,12 +653,9 @@
 }
 
 .conversationCardTitle {
+  .memory-subheading();
   flex: 1;
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--fn-text-primary);
-  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;

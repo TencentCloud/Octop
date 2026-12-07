@@ -1,3 +1,5 @@
+import SectionIcon from "./SectionIcon";
+import { type LucideIcon } from "lucide-react";
 import ui from "../LibraryPage.module.less";
 import { useTranslation } from "react-i18next";
 /**
@@ -16,6 +18,9 @@ interface MemoryLayerViewProps<T> {
   /** Optional top toolbar for filters and controls. */
   toolbar?: ReactNode;
   title: string;
+  embedded?: boolean;
+  headerControl?: ReactNode;
+  icon: LucideIcon;
   renderActions?: (item: T) => ReactNode;
   belowToolbar?: ReactNode;
 
@@ -65,6 +70,9 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
   const {
     toolbar,
     title,
+    embedded,
+    headerControl,
+    icon: Icon,
     renderActions,
     belowToolbar,
     items,
@@ -89,14 +97,24 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
   const isMobile = useIsMobile();
   const resolvedDrawerWidth = isMobile ? "100%" : drawerWidth;
 
+  const countLabel = loading
+    ? null
+    : t("memory.catalog.total", "{{n}} 条", { n: total });
   return (
     <section className={ui.page} aria-label={title}>
-      <h3 className={ui.pageTitle}>
-        {title}{" "}
-        {!loading && (
-          <small>{t("memory.catalog.total", "{{n}} 条", { n: total })}</small>
-        )}
-      </h3>
+      {embedded ? (
+        (headerControl || countLabel) && (
+          <div className={ui.recordTotal}>
+            {headerControl}
+            {countLabel}
+          </div>
+        )
+      ) : (
+        <h3 className={ui.pageTitle}>
+          <SectionIcon icon={Icon} />
+          {title} {countLabel && <small>{countLabel}</small>}
+        </h3>
+      )}
       {toolbar && <div className={ui.toolbar}>{toolbar}</div>}
       {belowToolbar}
       {loading && items.length === 0 ? (
@@ -141,6 +159,7 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
 
       {renderDrawer ? (
         <Drawer
+          rootClassName={ui.detailDrawer}
           title={drawerTitle}
           open={!!selected}
           onClose={onCloseDrawer}

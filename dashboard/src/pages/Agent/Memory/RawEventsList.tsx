@@ -1,3 +1,4 @@
+import { Inbox } from "lucide-react";
 import ui from "./LibraryPage.module.less";
 /**
  * RawEventsList.tsx — paginated view of L0 raw events (captured conversation
@@ -78,6 +79,7 @@ const EVENT_TYPE_OPTIONS: {
 
 interface Props {
   agentId: string;
+  embedded?: boolean;
 }
 
 function eventTypeLabel(type: string, t: TFunction): string {
@@ -85,7 +87,7 @@ function eventTypeLabel(type: string, t: TFunction): string {
   return source ? t(source.labelKey, source.fallback) : type;
 }
 
-export default function RawEventsList({ agentId }: Props) {
+export default function RawEventsList({ agentId, embedded }: Props) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
   const [items, setItems] = useState<RawEventItem[]>([]);
@@ -168,6 +170,8 @@ export default function RawEventsList({ agentId }: Props) {
 
   return (
     <MemoryLayerView<RawEventItem>
+      icon={Inbox}
+      embedded={embedded}
       title={t("memory.library.viewRaw", "原始素材")}
       toolbar={toolbar}
       items={items}

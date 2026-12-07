@@ -1,3 +1,5 @@
+import SectionIcon from "./shared/SectionIcon";
+import ui from "./LibraryPage.module.less";
 import { useEffect, useRef, useState, useId } from "react";
 import { Button, Drawer, Skeleton, Space, Tag, Typography } from "antd";
 import {
@@ -37,6 +39,8 @@ interface Props {
   onOpenLibrary?: (entityId?: string) => void;
   recentTopicCount?: number;
   readOnly?: boolean;
+  embedded?: boolean;
+  onChange?: () => void;
 }
 
 type Branch = { status: "loading" | "ready" | "error"; items: AtomItem[] };
@@ -65,6 +69,8 @@ function TopicTree({
   onOpenLibrary,
   recentTopicCount,
   readOnly,
+  embedded,
+  onChange,
   onRefresh,
 }: Props & { onRefresh: () => void }) {
   const { t } = useTranslation();
@@ -169,6 +175,7 @@ function TopicTree({
   function refreshTopic(entityId: string) {
     invalidateBranch(entityId);
     setListRevision((value) => value + 1);
+    onChange?.();
   }
   function editAtom(atom: AtomItem) {
     confirmEditAtom({
@@ -199,14 +206,16 @@ function TopicTree({
     <section
       className={styles.panel}
       data-compact={compact}
-      aria-labelledby={listId}
+      data-embedded={embedded}
+      aria-labelledby={embedded ? undefined : listId}
+      aria-label={embedded ? t("memory.tabs.library", "记忆树") : undefined}
     >
       <header className={styles.header}>
-        <span className={styles.mark}>
-          <FolderTree size={20} aria-hidden />
-        </span>
+        {!embedded && <SectionIcon icon={FolderTree} />}
         <div className={styles.titleBlock}>
-          <h3 id={listId}>{t("memory.tabs.library", "记忆树")}</h3>
+          {!embedded && (
+            <h3 id={listId}>{t("memory.tabs.library", "记忆树")}</h3>
+          )}
           {compact && view === "atlas" && recentTopicCount != null && (
             <p>
               {t("memory.digest.newTopics", "近 7 天新增 {{n}} 个主题", {
@@ -487,7 +496,7 @@ function TopicTree({
                         >
                           {t(
                             "memory.topicBrowser.openTopic",
-                            "在记忆库中查看此主题",
+                            "在记忆树中查看此主题",
                           )}{" "}
                           <ArrowRight size={13} />
                         </button>
@@ -561,6 +570,7 @@ export function AtomDetailDrawer({
   const { t } = useTranslation();
   return (
     <Drawer
+      rootClassName={ui.detailDrawer}
       title={t("memory.atomDetail", "记忆详情")}
       open={open}
       onClose={onClose}

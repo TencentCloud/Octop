@@ -1,3 +1,4 @@
+import SectionIcon from "./shared/SectionIcon";
 import ui from "./LibraryPage.module.less";
 import {
   useCallback,
@@ -23,7 +24,7 @@ import {
 import { message } from "@/utils/antdMessage";
 
 import type { ColumnsType } from "antd/es/table";
-import { Eye, RefreshCw, Trash2 } from "lucide-react";
+import { MessagesSquare, Eye, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import Markdown from "../../../components/Markdown/LazyMarkdown";
@@ -462,6 +463,7 @@ export default function ConversationRecords({
     <div className={styles.conversationHeader}>
       <div>
         <h3 className={ui.pageTitle}>
+          <SectionIcon icon={MessagesSquare} />
           {t("memory.conversationHistory")}{" "}
           {!listLoading && (
             <small>
@@ -532,7 +534,7 @@ export default function ConversationRecords({
 
   return (
     <>
-      <div className={styles.conversationRecords}>
+      <div className={`${styles.conversationRecords} ${ui.page}`}>
         {toolbar}
         {isMobile ? (
           mobileList
