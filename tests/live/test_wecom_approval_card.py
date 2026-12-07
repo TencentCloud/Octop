@@ -43,6 +43,8 @@ async def test_sdk_dispatches_allow_all_click_to_the_original_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(WSClient, "connect", _skip_connect)
+    if not hasattr(WeComChannel, "send_approval_card"):
+        pytest.skip("WeCom native approval cards need a newer octop-gateway")
     channel = WeComChannel(
         processor=_noop_processor,
         config=WeComConfig(bot_id="bot_live", secret="secret_live"),

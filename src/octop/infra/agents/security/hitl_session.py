@@ -12,6 +12,8 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+import octop_harness.security.tool_guard as _tool_guard
+
 if TYPE_CHECKING:
     from octop.infra.db.repos.threads import ThreadRepo
 
@@ -23,12 +25,15 @@ _ASK_USER_TOOL_NAME = "ask_user_question"
 _READONLY_TOOLS = frozenset({"ls", "read_file", "glob", "grep"})
 _SHELL_TOOLS = frozenset({"bash", "execute"})
 
-try:
-    from octop_harness.security.tool_guard import is_readonly_shell_command
-except ImportError:  # older harness wheel: smart falls back to asking for shell
+# The classifier ships in a newer harness. A released wheel still imports;
+# smart mode then keeps asking before shell tools.
+_readonly_shell = getattr(_tool_guard, "is_readonly_shell_command", None)
 
-    def is_readonly_shell_command(command: object) -> bool:
+
+def is_readonly_shell_command(command: object) -> bool:
+    if not callable(_readonly_shell):
         return False
+    return bool(_readonly_shell(command))
 
 
 _MAX_TOOLS = 64
