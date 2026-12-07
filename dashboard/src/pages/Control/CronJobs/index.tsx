@@ -257,6 +257,7 @@ function CronJobsPage() {
         title={t("pageShell.tasks.title")}
         subtitle={t("pageShell.tasks.subtitle")}
         agentScoped
+        showTeams
       >
         <Card>
           <Empty description={t("cronJobs.noAgentSelected")} />
@@ -278,6 +279,7 @@ function CronJobsPage() {
       title={t("pageShell.tasks.title")}
       subtitle={t("pageShell.tasks.subtitle")}
       agentScoped
+      showTeams
     >
       {activeAgent?.bridge ? (
         <Alert
