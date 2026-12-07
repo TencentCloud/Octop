@@ -51,6 +51,7 @@ import contextvars
 import logging
 import os
 import uuid
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from octop.infra.db.repos.peer_deliveries import (
@@ -344,6 +345,29 @@ def _install_call_timeout(harness_team: Any, timeout: int | None) -> None:
         inbox._call_agent = call_agent
 
 
+def install_reply_hook(teams: Any, on_reply: Callable[[Any], None]) -> None:
+    """Route the end of a background job to *on_reply*.
+
+    The harness reports the end of a background job to the **room-side**
+    team manager (``registry.set_team_processor(gateway.processor.teams)``),
+    not to the gateway processor - so the hook has to be installed there.
+    """
+    if teams is None:
+        return
+    original = getattr(teams, "on_reply", None)
+    if original is None or getattr(teams, "_octop_delivery_reply_hook", False):
+        return
+    teams._octop_delivery_reply_hook = True
+
+    async def reply(event: Any) -> None:
+        try:
+            await original(event)
+        finally:
+            on_reply(event)
+
+    teams.on_reply = reply
+
+
 def note_peer_reply(queue: DeliveryQueue, inbox_id: str, status: str, error_text: str | None) -> None:
     """Record the terminal state of an async delivery.
 
@@ -436,6 +460,7 @@ __all__ = [
     "DbDeliveryQueue",
     "DeliveryQueue",
     "install_delivery_queue",
+    "install_reply_hook",
     "note_peer_reply",
     "peer_call_timeout_seconds",
     "recover_pending_deliveries",

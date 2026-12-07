@@ -19,6 +19,7 @@ import pytest
 from octop.infra.agents.teams.delivery_queue import (
     DbDeliveryQueue,
     install_delivery_queue,
+    install_reply_hook,
     note_peer_reply,
     recover_pending_deliveries,
 )
@@ -267,3 +268,35 @@ def test_the_reply_of_a_background_job_ends_the_message(
     row = repo.get(delivery_id)
     assert row is not None and row.status == DONE
     assert repo.pending() == []
+
+
+@pytest.mark.asyncio
+async def test_the_room_manager_reports_the_end_of_a_background_job(
+    ledger: tuple[DbDeliveryQueue, PeerDeliveryRepo],
+) -> None:
+    """The harness hands the reply event to the room-side manager, not the processor."""
+    queue, repo = ledger
+    delivery_id = _seed(repo, status=QUEUED, job_id="job-4")
+
+    class _Rooms:
+        def __init__(self) -> None:
+            self.events: list[Any] = []
+
+        async def on_reply(self, event: Any) -> None:
+            self.events.append(event)
+
+    rooms = _Rooms()
+    install_reply_hook(
+        rooms,
+        lambda event: note_peer_reply(
+            queue,
+            str(getattr(event, "inbox_id", "") or ""),
+            str(getattr(event, "status", "") or ""),
+            getattr(event, "error_text", None),
+        ),
+    )
+
+    await rooms.on_reply(SimpleNamespace(inbox_id="job-4", status="done", error_text=None))
+
+    row = repo.get(delivery_id)
+    assert row is not None and row.status == DONE

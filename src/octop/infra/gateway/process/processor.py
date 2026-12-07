@@ -740,12 +740,16 @@ class GlobalProcessor:
         from octop.infra.agents.teams.delivery_queue import (
             DbDeliveryQueue,
             install_delivery_queue,
+            install_reply_hook,
             peer_call_timeout_seconds,
             recover_pending_deliveries,
         )
 
         queue = DbDeliveryQueue(self._peer_delivery_repo)
         self._delivery_queue = queue
+        # The harness reports the end of a background job to the room-side
+        # team manager, so the ledger hook belongs there.
+        install_reply_hook(self.teams, self._note_delivery_reply)
         harness_team = self._harness_team()
         if harness_team is None:
             logger.warning("peer delivery queue installed without a harness team; no recovery")
