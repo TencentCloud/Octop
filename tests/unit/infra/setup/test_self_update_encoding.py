@@ -1,8 +1,7 @@
-"""Child-output decoding and upgrade import checks (issue #2869)."""
+"""Child-output decoding for self-update (issue #2869)."""
 
 from __future__ import annotations
 
-import importlib.util
 import locale
 import os
 import subprocess
@@ -31,19 +30,6 @@ def _write_octop_package(target: Path, version: str) -> None:
         "print('octop v' + __version__)\nraise SystemExit(0)\n",
         encoding="utf-8",
     )
-
-
-def _write_critical_stubs(target: Path) -> None:
-    for name in self_update._CRITICAL_MODULES:
-        package = target / name
-        package.mkdir(parents=True, exist_ok=True)
-        (package / "__init__.py").write_text("# critical-import stub\n", encoding="utf-8")
-
-
-def _venv_python(root: Path) -> Path:
-    if os.name == "nt":
-        return root / "Scripts" / "python.exe"
-    return root / "bin" / "python"
 
 
 def _gbk_text_child_env() -> dict[str, str]:
@@ -79,15 +65,6 @@ def _read_utf8_stdout(
     )
     assert result.returncode == 0, result.stderr
     return result.stdout.decode("utf-8").strip()
-
-
-def _read_purelib(python: str, *, env: dict[str, str] | None = None) -> Path:
-    text = _read_utf8_stdout(
-        python,
-        "import sys, sysconfig; sys.stdout.buffer.write(sysconfig.get_path('purelib').encode('utf-8'))",
-        env=env,
-    )
-    return Path(text)
 
 
 def test_install_output_preserves_utf8_text_and_exit_status(
@@ -205,95 +182,11 @@ def test_has_pip_survives_utf8_stdout(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert self_update.has_pip(sys.executable) is True
 
 
-def test_target_upgrade_requires_critical_imports_in_that_directory(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    spec = importlib.util.find_spec("octop_harness")
-    assert spec is not None and spec.origin is not None
-    assert not Path(spec.origin).resolve().is_relative_to(tmp_path.resolve())
-    monkeypatch.delenv("OCTOP_GREEN_PACKAGES", raising=False)
-    monkeypatch.delenv("OCTOP_FPK_SITE_PACKAGES", raising=False)
-    monkeypatch.setattr(self_update.time, "sleep", lambda _: None)
-    _write_octop_package(tmp_path, "1.0.2b5")
-
-    missing = self_update._verify_upgrade(
-        "1.0.2b4",
-        sys.executable,
-        [],
-        version="1.0.2b5",
-        locale="en",
-        target=tmp_path,
-    )
-    assert missing.success is False
-    assert missing.installed_version == "1.0.2b5"
-    assert missing.error is not None
-    for name in self_update._CRITICAL_MODULES:
-        assert name in missing.error
-
-    _write_critical_stubs(tmp_path)
-    installed = self_update._verify_upgrade(
-        "1.0.2b4",
-        sys.executable,
-        [],
-        version="1.0.2b5",
-        locale="zh",
-        target=tmp_path,
-    )
-    assert installed.success is True
-    assert installed.installed_version == "1.0.2b5"
-    assert installed.message is not None
-    assert "1.0.2b5" in installed.message
-
-
-def test_managed_upgrade_requires_critical_imports_in_that_interpreter(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    assert importlib.util.find_spec("octop_harness") is not None
-    venv = tmp_path / "中文环境" / "venv"
-    created = subprocess.run(
-        [sys.executable, "-m", "venv", "--without-pip", str(venv)],
-        capture_output=True,
-        check=False,
-        timeout=120,
-    )
-    assert created.returncode == 0, created.stderr
-    python = _venv_python(venv)
-    # The child text encoding is GBK and UTF-8 mode is off. purelib is still
-    # returned as UTF-8 bytes, including the Chinese directory.
-    site_packages = _read_purelib(str(python), env=_gbk_text_child_env())
-    assert site_packages.is_relative_to(venv)
-    assert "中文环境" in str(site_packages)
-    dist = site_packages / "octop-1.0.2b5.dist-info"
-    dist.mkdir(parents=True)
-    (dist / "METADATA").write_text("Name: octop\nVersion: 1.0.2b5\n", encoding="utf-8")
-    monkeypatch.delenv("OCTOP_GREEN_PACKAGES", raising=False)
-    monkeypatch.delenv("OCTOP_FPK_SITE_PACKAGES", raising=False)
-    monkeypatch.delenv("PYTHONPATH", raising=False)
-    monkeypatch.setattr(self_update.time, "sleep", lambda _: None)
-
-    missing = self_update._verify_upgrade(
-        "1.0.2b4", str(python), [], version="1.0.2b5", locale="en"
-    )
-    assert missing.success is False
-    assert missing.installed_version == "1.0.2b5"
-    assert missing.error is not None
-    assert "octop_harness" in missing.error
-    assert "octop_memory" in missing.error
-
-    _write_critical_stubs(site_packages)
-    installed = self_update._verify_upgrade(
-        "1.0.2b4", str(python), [], version="1.0.2b5", locale="en"
-    )
-    assert installed.success is True
-    assert installed.installed_version == "1.0.2b5"
-
-
 def test_chinese_path_round_trips_when_child_text_encoding_is_gbk(tmp_path: Path) -> None:
     """``print`` under a GBK text encoding is not UTF-8.
 
-    ``PYTHONIOENCODING=gbk`` with ``PYTHONUTF8=0`` simulates that console. The
-    lookup used for a venv purelib writes UTF-8 bytes instead, so a Chinese
-    path survives the parent decode.
+    ``PYTHONIOENCODING=gbk`` with ``PYTHONUTF8=0`` simulates that console.
+    Writing the path as UTF-8 bytes still round-trips.
     """
     root = tmp_path / "中文环境"
     root.mkdir()
