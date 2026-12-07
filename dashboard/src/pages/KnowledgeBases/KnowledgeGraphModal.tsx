@@ -849,6 +849,7 @@ export default function KnowledgeGraphModal({
       onCancel={onClose}
       footer={null}
       width={1160}
+      style={{ maxWidth: "calc(100vw - 24px)" }}
       destroyOnHidden
       title={t("knowledgeBases.graphTitle", { name: kbName })}
     >

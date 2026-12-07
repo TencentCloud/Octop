@@ -29,6 +29,7 @@ interface ColumnHandlers {
   onDetail: (job: CronJob) => void;
   onToggleEnabled: (job: CronJob) => void;
   onExecuteNow: (job: CronJob) => void;
+  onOpenRuns: (job: CronJob) => void;
   onEdit: (job: CronJob) => void;
   onDelete: (jobId: string) => void;
   t: TFunction;
@@ -303,11 +304,18 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.action"),
       key: "action",
-      width: 220,
+      width: 248,
       fixed: sticky ? "right" : undefined,
       className: styles.actionCell,
       render: (_: unknown, record: CronJob) => {
         const menuItems: MenuProps["items"] = [
+          {
+            key: "toggle",
+            label: record.enabled
+              ? handlers.t("common.disable")
+              : handlers.t("common.enable"),
+            onClick: () => handlers.onToggleEnabled(record),
+          },
           {
             key: "edit",
             label: handlers.t("common.edit"),
@@ -328,11 +336,9 @@ export const createColumns = (
             <Button
               type="link"
               size="small"
-              onClick={() => handlers.onToggleEnabled(record)}
+              onClick={() => handlers.onOpenRuns(record)}
             >
-              {record.enabled
-                ? handlers.t("common.disable")
-                : handlers.t("common.enable")}
+              {handlers.t("cronJobs.runs.open")}
             </Button>
             <Button
               type="link"

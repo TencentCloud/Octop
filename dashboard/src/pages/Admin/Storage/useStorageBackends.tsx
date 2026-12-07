@@ -3,7 +3,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Cloud, type LucideIcon } from "lucide-react";
 import { getStorageLogo } from "../../../assets/storage";
 import { request } from "../../../api/request";
 
@@ -29,11 +28,6 @@ function storageBrandIcon(kind: string): ReactNode {
       }}
     />
   );
-}
-
-/** Lucide glyph for catalog icon slot (ISC; no hand-drawn asset). */
-function storageLucideIcon(Icon: LucideIcon, color: string): ReactNode {
-  return <Icon size={26} strokeWidth={2} color={color} aria-hidden />;
 }
 
 export interface StorageBackendRow {
@@ -481,8 +475,8 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     kind: "webdav",
     nameKey: "storage.kindWebdav",
     descKey: "storage.descWebdav",
-    color: "#1677ff",
-    icon: storageLucideIcon(Cloud, "#1677ff"),
+    color: "#3681F7",
+    icon: storageBrandIcon("webdav"),
     fields: [
       {
         key: "endpoint",

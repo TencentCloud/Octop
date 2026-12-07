@@ -234,8 +234,14 @@ async def test_allow_all_stamps_managed_mode_without_saving_policy() -> None:
 
 
 def _policy_store() -> tuple[HitlSessionPolicyStore, MagicMock]:
+    saved: dict[str, str | None] = {}
+
+    def _save(tid: str, *, hitl_policy: str) -> None:
+        saved[tid] = hitl_policy
+
     repo = MagicMock()
-    repo.get.return_value = SimpleNamespace(hitl_policy=None)
+    repo.update_composer.side_effect = _save
+    repo.get.side_effect = lambda tid: SimpleNamespace(hitl_policy=saved.get(tid))
     return HitlSessionPolicyStore(repo), repo
 
 
@@ -291,7 +297,7 @@ async def test_native_allow_all_applies_only_during_the_run() -> None:
 
 
 @pytest.mark.asyncio
-async def test_allow_all_off_keeps_the_saved_policy() -> None:
+async def test_allow_all_off_masks_the_saved_policy_for_the_run() -> None:
     store, repo = _policy_store()
     store.set("thr1", HitlSessionPolicy(mode="allow_all"))
     repo.update_composer.reset_mock()
@@ -304,7 +310,7 @@ async def test_allow_all_off_keeps_the_saved_policy() -> None:
 
     service, _gateway = _agent_delivery(_stream, store=store)
     await service.deliver(_command(task_type="agent", prompt="run", allow_all=False))
-    assert seen["during"] is True
+    assert seen["during"] is False
     assert store.allows("thr1", "bash") is True
     repo.update_composer.assert_not_called()
 
