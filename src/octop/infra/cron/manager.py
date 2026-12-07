@@ -142,6 +142,10 @@ class CronManager:
 
     async def reconcile_user_jobs(self) -> None:
         """Match local schedules to enabled rows. Execution itself still claims a lease."""
+        run_repo = getattr(self._repos, "cron_run_repo", None)
+        finish_orphaned = getattr(run_repo, "finish_orphaned", None)
+        if callable(finish_orphaned):
+            finish_orphaned()
         async with self._lock:
             rows = self._repos.cron_repo.list_all(include_disabled=False)
             wanted = {row.cron_id: row for row in rows}

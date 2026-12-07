@@ -258,7 +258,8 @@ def _cron_note(locale: str, timezone_name: str) -> str:
             "不要调用 CronCreate、CronDelete、CronList：那些只存在于当前会话，不会出现在任务列表里。"
             f"日程按 {timezone_name} 解释。"
             "固定提醒用 task_type=text；需要每次查询或执行操作时用 task_type=agent。"
-            "智能体任务要跳过本次审批时 allow_all=true，不会改对话里已保存的放通。"
+            "智能体任务要跳过本次审批时 allow_all=true，不会改对话里已保存的放通，"
+            "对话里已有的放通也不作用于这次定时执行。"
             "重复用 trigger=cron:五段表达式或 interval:秒数；"
             "一次性用 trigger=date:带时区的 ISO 时间。"
         )
@@ -272,7 +273,8 @@ def _cron_note(locale: str, timezone_name: str) -> str:
         f"Interpret schedules in {timezone_name}. "
         "Use task_type=text for a fixed reminder, or task_type=agent when each run must act. "
         "Set allow_all=true on an agent job to skip approval for that run only; "
-        "it does not change the conversation's saved approval setting. "
+        "it does not change the conversation's saved approval setting, and a saved "
+        "conversation bypass does not apply to the run. "
         "trigger=cron:<5 fields> or interval:<seconds> to repeat; "
         "trigger=date:<ISO with offset> to run once."
     )

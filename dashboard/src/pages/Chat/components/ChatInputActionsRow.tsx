@@ -179,6 +179,8 @@ interface ChatInputActionsRowProps {
     mcp_server_name: string;
     label: string;
     kind: string;
+    avatar_icon?: string | null;
+    avatar_url?: string | null;
   }[];
   selectedConnectors?: string[];
   onConnectorsChange?: (names: string[]) => void;

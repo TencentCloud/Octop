@@ -56,6 +56,7 @@ import ChatNavScopeTabs, {
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
 import ExpertSortMenu from "./ExpertSortMenu";
+import SessionRefreshButton from "./SessionRefreshButton";
 import {
   expertVisibleInNavSearch,
   matchesNavQuery,
@@ -141,6 +142,8 @@ interface MinimalAgentSessionNavProps {
   onPinActive: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
   onShare?: (id: string, agentId?: string | null) => void;
+  /** Reload the open expert's session list in the chat page store. */
+  onRefreshSessions?: () => void | Promise<unknown>;
   activeForkDisabled?: boolean;
   activeForkDisabledHint?: string;
 }
@@ -378,6 +381,7 @@ export default function MinimalAgentSessionNav({
   onPinActive,
   onFork,
   onShare,
+  onRefreshSessions,
   activeForkDisabled,
   activeForkDisabledHint,
 }: MinimalAgentSessionNavProps) {
@@ -563,6 +567,21 @@ export default function MinimalAgentSessionNav({
     },
     [applyPreview],
   );
+
+  const [refreshingSessions, setRefreshingSessions] = useState(false);
+  const refreshSessions = useCallback(async () => {
+    const ids = rosterRef.current.split(",").filter(Boolean);
+    setRefreshingSessions(true);
+    try {
+      await Promise.all([
+        ...ids.map((id) => refreshAgentPreview(id)),
+        onRefreshSessions?.(),
+        catalog.reload(),
+      ]);
+    } finally {
+      setRefreshingSessions(false);
+    }
+  }, [catalog.reload, onRefreshSessions, refreshAgentPreview]);
 
   const loadMore = useCallback(
     async (agentId: string) => {
@@ -775,6 +794,10 @@ export default function MinimalAgentSessionNav({
           onCreate={() => navCreate.open(navScope)}
         />
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
+        <SessionRefreshButton
+          busy={refreshingSessions}
+          onClick={() => void refreshSessions()}
+        />
       </div>
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
       {visibleAgents.length === 0 &&
