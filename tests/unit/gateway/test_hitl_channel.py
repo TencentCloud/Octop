@@ -1155,6 +1155,7 @@ async def test_im_phrase_approves_without_slash() -> None:
     assert agent_manager.stream.called is False
     assert coordinator.session_policies.get("thr1").mode == "allow_all"
     assert "自动通过" in _event_text(events)
+    assert "提问仍会询问" not in _event_text(events)
     assert store.resolve_for_session("sk1") is None
 
 
@@ -1452,6 +1453,7 @@ async def test_cli_phrase_approves_without_starting_a_new_turn() -> None:
     assert any(chunk.get("type") == "done" for chunk in chunks)
     text = "".join(str(chunk.get("content") or "") for chunk in chunks)
     assert "自动通过" in text
+    assert "提问仍会询问" not in text
 
 
 @pytest.mark.asyncio

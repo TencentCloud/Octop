@@ -4,8 +4,11 @@ import { useTranslation } from "react-i18next";
 import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
 import type { ChatAttachment } from "../hooks/useChat";
 import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
-import { ConnectorLogo } from "../../Agent/Connectors/connectorDefs";
-import { knowledgeIconForName } from "../../KnowledgeBases/knowledgeIcons";
+import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
+import {
+  ConnectorFace,
+  type ChatConnectorOption,
+} from "./ConnectorPickerPopover";
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";
 import { ChatMediaPlayer } from "./ChatMediaPlayer";
 import ContextChip from "./ContextChip";
@@ -22,12 +25,7 @@ interface ChatInputPreviewBarProps {
   selectedKnowledgeBaseIds: string[];
   selectedModel?: string | null;
   availableModels?: readonly ModelPickerOption[];
-  availableConnectors?: {
-    mcp_server_name: string;
-    label: string;
-    kind: string;
-    default_open?: boolean;
-  }[];
+  availableConnectors?: ChatConnectorOption[];
   availableKnowledgeBases?: KnowledgeBase[];
   onRemoveAttachment: (index: number) => void;
   onConnectorsChange?: (names: string[]) => void;
@@ -232,7 +230,14 @@ export default function ChatInputPreviewBar({
             <ContextChip
               key={name}
               variant="connector"
-              icon={<ConnectorLogo kind={c.kind} size={16} />}
+              icon={
+                <ConnectorFace
+                  kind={c.kind}
+                  avatarIcon={c.avatar_icon}
+                  avatarUrl={c.avatar_url}
+                  size={16}
+                />
+              }
               label={c.label}
               onRemove={() =>
                 onConnectorsChange(selectedConnectors.filter((n) => n !== name))
@@ -251,7 +256,13 @@ export default function ChatInputPreviewBar({
             <ContextChip
               key={id}
               variant="knowledge"
-              icon={knowledgeIconForName(knowledgeBase.icon_name, 12)}
+              icon={
+                <KnowledgeBaseAvatar
+                  iconUrl={knowledgeBase.icon_url}
+                  iconName={knowledgeBase.icon_name}
+                  size={knowledgeBase.icon_url?.trim() ? 18 : 12}
+                />
+              }
               label={knowledgeBase.name}
               onRemove={() =>
                 onKnowledgeBaseIdsChange(

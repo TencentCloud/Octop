@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScanSearch, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { Shield, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { Popover, Tooltip } from "antd";
 import cx from "classnames";
 import { useToolDisplayNames } from "../hooks/toolDisplayNames";
@@ -10,6 +10,27 @@ import {
   type HitlSessionPolicy,
 } from "../utils/hitlSessionPolicy";
 import styles from "../index.module.less";
+
+/** Same Lucide shield as the other approval modes, with AI in the center. */
+function ShieldAi({ size = 16 }: { size?: number }) {
+  return (
+    <Shield size={size} aria-hidden>
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M6.6 14.7 8.9 9.15 11.2 14.7" />
+        <path d="M7.75 12.6h2.3" />
+        <path d="M13.55 9.25h3.2" />
+        <path d="M15.15 9.25v5.45" />
+        <path d="M13.55 14.7h3.2" />
+      </g>
+    </Shield>
+  );
+}
 
 interface HitlPolicyPickerProps {
   policy: HitlSessionPolicy;
@@ -81,7 +102,7 @@ export default function HitlPolicyPicker({
             }}
           >
             <span className={styles.modeMenuTitle}>
-              <ScanSearch size={16} />
+              <ShieldAi />
               {t("chat.hitl.policy.smart")}
             </span>
             <span className={styles.modeMenuHint}>
@@ -151,7 +172,7 @@ export default function HitlPolicyPicker({
           {policy.mode === "ask" ? (
             <ShieldAlert size={16} />
           ) : policy.mode === "smart" ? (
-            <ScanSearch size={16} />
+            <ShieldAi />
           ) : (
             <ShieldCheck size={16} />
           )}

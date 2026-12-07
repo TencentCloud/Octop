@@ -108,7 +108,7 @@
       "expired": "审批请求已过期，请重新发送消息后再试。",
       "approved_ack": "已批准，继续执行…",
       "approved_tool_ack": "已批准。本对话中这个工具不再询问。",
-      "approved_all_ack": "已批准。本对话后续工具审批将自动通过，提问仍会询问。",
+      "approved_all_ack": "已批准。本对话后续工具审批将自动通过。",
       "reset_ack": "已恢复为每次审批。",
       "reset_pending_ack": "已恢复为每次审批。当前这条仍需要你批准或拒绝。",
       "rejected_ack": "已拒绝，继续处理…",
