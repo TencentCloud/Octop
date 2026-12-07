@@ -48,9 +48,7 @@ async def test_upload_requires_auth(env: Any) -> None:
     assert r.status_code == 401, r.text
 
 
-async def test_upload_schedules_workspace_archive(
-    env_with_agent: Any, monkeypatch: Any
-) -> None:
+async def test_upload_schedules_workspace_archive(env_with_agent: Any, monkeypatch: Any) -> None:
     client, srv, auth, aid = env_with_agent
     scheduled: list[str] = []
     monkeypatch.setattr(
