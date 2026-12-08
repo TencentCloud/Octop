@@ -158,11 +158,13 @@
   border-radius: 8px;
   color: var(--fn-text-secondary);
 
+  /* Glyph column: 6px padding + 16px glyph, centre at 14px. The 2px rail
+     spans 13–15px so it sits on that centre. */
   & + &::before {
     position: absolute;
-    top: -9px;
-    left: 14px;
-    width: 1.5px;
+    top: -8px;
+    left: 13px;
+    width: 2px;
     height: 14px;
     border-radius: 1px;
     background: color-mix(
@@ -243,15 +245,16 @@
 
 .ring {
   display: block;
-  width: 13px;
-  height: 13px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
   border: 1.5px solid var(--fn-color-info, #3b82f6);
   border-radius: 50%;
 }
 
 .ringPending {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-color: color-mix(
     in srgb,
     var(--fn-text-secondary, #737373) 45%,

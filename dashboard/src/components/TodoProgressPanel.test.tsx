@@ -21,38 +21,39 @@ describe("TodoListView", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("默认收起：表头显示标题、当前步骤与完成计数", () => {
+  it("默认展开：表头显示标题、当前步骤与完成计数，下方列出全部步骤", () => {
     const { container } = render(
       <TodoListView items={sampleItems} isStreaming />,
     );
 
     const header = screen.getByRole("button");
-    expect(header).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Task progress")).toBeInTheDocument();
-    expect(screen.getByText("编写测试用例")).toBeInTheDocument();
-    expect(screen.getByText("1/4")).toBeInTheDocument();
-    expect(screen.queryByText("收集需求")).not.toBeInTheDocument();
-    expect(container.querySelectorAll("li")).toHaveLength(0);
-    expect(card(container)).toHaveAttribute("data-tone", "active");
-  });
-
-  it("点击表头展开步骤时间线，再次点击收起", () => {
-    const { container } = render(
-      <TodoListView items={sampleItems} isStreaming />,
-    );
-    const header = screen.getByRole("button");
-
-    fireEvent.click(header);
     expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Task progress")).toBeInTheDocument();
+    expect(header).toHaveTextContent("编写测试用例");
+    expect(screen.getByText("1/4")).toBeInTheDocument();
     const steps = container.querySelectorAll("li");
     expect(steps).toHaveLength(4);
     expect(screen.getByText("收集需求")).toBeInTheDocument();
     expect(screen.getByText("废弃步骤")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "completed" })).toBeInTheDocument();
     expect(steps[1]).toHaveAttribute("data-running", "true");
+    expect(card(container)).toHaveAttribute("data-tone", "active");
+  });
+
+  it("点击表头收起步骤，再次点击展开", () => {
+    const { container } = render(
+      <TodoListView items={sampleItems} isStreaming />,
+    );
+    const header = screen.getByRole("button");
 
     fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "false");
     expect(container.querySelectorAll("li")).toHaveLength(0);
+    expect(screen.queryByText("收集需求")).not.toBeInTheDocument();
+
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelectorAll("li")).toHaveLength(4);
   });
 
   it("本轮结束但仍有未完成步骤时显示已停止", () => {
@@ -60,7 +61,7 @@ describe("TodoListView", () => {
 
     expect(screen.getByText("Stopped")).toBeInTheDocument();
     expect(card(container)).toHaveAttribute("data-tone", "alert");
-    fireEvent.click(screen.getByRole("button"));
+    expect(container.querySelectorAll("li")).toHaveLength(4);
     expect(container.querySelector("[data-running]")).toBeNull();
   });
 
@@ -74,6 +75,6 @@ describe("TodoListView", () => {
     expect(card(container)).toHaveAttribute("data-tone", "done");
     expect(screen.getByText("1/2")).toBeInTheDocument();
     expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
-    expect(screen.queryByText("收集需求")).not.toBeInTheDocument();
+    expect(screen.getByRole("button")).not.toHaveTextContent("收集需求");
   });
 });

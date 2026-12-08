@@ -45,8 +45,8 @@ function StepGlyph({
 }
 
 /**
- * Collapsible task card: the header shows a ring meter, the step the agent is
- * on and `done/total`; expanding it reveals the steps on a timeline.
+ * Collapsible task card, open by default: the header shows a ring meter, the
+ * step the agent is on and `done/total`; the body lists the steps on a timeline.
  */
 export function TodoListView({
   items,
@@ -59,7 +59,7 @@ export function TodoListView({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const listId = useId();
   if (items.length === 0) return null;
 
