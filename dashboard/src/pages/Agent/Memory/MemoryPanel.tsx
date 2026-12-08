@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { memoryPaths, type MemoryArea } from "../../../routes/memoryPaths";
 import { userCan } from "../../../utils/permissions";
@@ -25,8 +25,18 @@ export default function MemoryEntry({ agentId, fill, mcpAccess }: Props) {
   const match = (Object.keys(memoryPaths) as MemoryArea[]).find(
     (key) => memoryPaths[key] === path,
   );
+  if (match === "care" && location.hash === "#episodes" && canUseMemory) {
+    return (
+      <Navigate
+        replace
+        to={{ pathname: memoryPaths.episodes, search: location.search }}
+      />
+    );
+  }
   const area = !canUseMemory
-    ? "global"
+    ? match === "global"
+      ? "global"
+      : "settings"
     : mcpAccess?.active
     ? "mcp"
     : match ?? (legacyLibrary ? "library" : "overview");
@@ -39,16 +49,39 @@ export default function MemoryEntry({ agentId, fill, mcpAccess }: Props) {
       area={area}
       canUseMemory={canUseMemory}
       canManageDefaults={canManageDefaults}
-      onNavigate={(next, anchor) =>
+      onNavigate={(next, anchor) => {
+        if (
+          ((area === "global" && next === "settings") ||
+            (area === "episodes" && next === "care")) &&
+          location.state?.fromMemorySettings
+        ) {
+          navigate(-1);
+          return;
+        }
         navigate(
           {
             pathname: memoryPaths[next],
             search: location.search,
-            hash: anchor ?? (location.hash === "#profile" ? "" : location.hash),
+            hash:
+              anchor ??
+              (["#profile", "#episodes", "#schedule", "#list", "#all"].includes(
+                location.hash,
+              )
+                ? ""
+                : location.hash),
           },
-          { replace: next === area && anchor !== undefined },
-        )
-      }
+          {
+            replace:
+              (area === "global" && next === "settings") ||
+              (area === "episodes" && next === "care") ||
+              (next === area && anchor !== undefined),
+            state:
+              next === "global" || next === "episodes"
+                ? { fromMemorySettings: true }
+                : null,
+          },
+        );
+      }}
     />
   );
 }

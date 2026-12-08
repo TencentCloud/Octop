@@ -67,7 +67,13 @@ describe("<Overview />", () => {
   it("renders the pipeline, recent active memories and seven-day activity", async () => {
     stubOverview();
     const onViewAll = vi.fn();
-    render(<Overview agentId="ZYWZTD" onViewAll={onViewAll} />);
+    render(
+      <Overview
+        agentId="ZYWZTD"
+        onViewAll={onViewAll}
+        onBrowseEntities={vi.fn()}
+      />,
+    );
 
     await screen.findByText("记忆概览");
     expect(screen.getByText("记忆运行中")).toBeInTheDocument();
@@ -84,9 +90,23 @@ describe("<Overview />", () => {
     expect(screen.getByText("近 7 天对话轮次")).toBeInTheDocument();
     expect(screen.getByText("近 7 天记忆增长")).toBeInTheDocument();
     expect(screen.queryByText("记忆类型")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "记忆树" })).toBeNull();
 
     expect(api.statsGrowth).toHaveBeenCalledWith("ZYWZTD", 7);
     expect(api.getExtractConfig).toHaveBeenCalledWith("ZYWZTD");
+  });
+
+  it("keeps the two charts on the same selected date", async () => {
+    stubOverview();
+    render(<Overview agentId="ZYWZTD" />);
+    const turns = await screen.findByRole("button", {
+      name: "2026-06-24 · 2 轮",
+    });
+    const memories = screen.getByRole("button", { name: "2026-06-24 · 1 条" });
+    fireEvent.click(memories);
+    expect(memories).toHaveAttribute("aria-pressed", "true");
+    expect(turns).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("2026-06-24")).toBeVisible();
   });
 
   it("shows the disabled memory state", async () => {

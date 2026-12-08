@@ -1,3 +1,4 @@
+import SectionIcon from "./shared/SectionIcon";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -9,7 +10,7 @@ import {
   Switch,
   TimePicker,
 } from "antd";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { Heart, ChevronDown, ChevronUp, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import dayjs, { type Dayjs } from "dayjs";
 import api from "../../../api";
@@ -17,6 +18,7 @@ import type { ProactiveCareConfig } from "../../../api/types";
 import { message } from "@/utils/antdMessage";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import styles from "./ProactiveConfig.module.less";
+import settings from "./MemorySettings.module.less";
 
 type Schedule = {
   active_hours_start: Dayjs;
@@ -37,9 +39,11 @@ function scheduleFields(config: ProactiveCareConfig): Schedule {
 export default function ProactiveConfig({
   agentId,
   showSchedule,
+  onOpenDiary,
 }: {
   agentId: string;
   showSchedule: boolean;
+  onOpenDiary?: () => void;
 }) {
   const { t } = useTranslation();
   const [form] = Form.useForm<Schedule>();
@@ -120,12 +124,30 @@ export default function ProactiveConfig({
   }
 
   return (
-    <Card size="small" className={styles.careCard}>
-      <div className={styles.header}>
-        <div>
-          <h3 className={styles.title}>{t("memory.tabs.proactive")}</h3>
-          <p className={styles.description}>{t("memory.care.when")}</p>
+    <Card className={settings.settingCard}>
+      <div className={styles.careHeader}>
+        <div className={settings.settingIdentity}>
+          <SectionIcon icon={Heart} />
+          <div>
+            <h3 className={settings.settingTitle}>
+              {t("memory.tabs.proactive")}
+            </h3>
+            <div className={settings.settingDescription}>
+              {t("memory.care.when")}
+            </div>
+          </div>
         </div>
+        {onOpenDiary && (
+          <Button
+            size="small"
+            className={styles.diaryButton}
+            icon={<NotebookPen size={14} aria-hidden />}
+            aria-haspopup="dialog"
+            onClick={onOpenDiary}
+          >
+            {t("memory.tabs.episodes", "情绪日记")}
+          </Button>
+        )}
         <div className={styles.switchRow}>
           {config ? (
             <>

@@ -10,7 +10,9 @@ Octop 面板通过独立的 octop-memory 服务管理记忆空间和终端凭据
 
 ## 空间和 Token
 
-在「个性化 → 记忆 → 共享记忆」中使用空间管理码连接，选择空间，按终端创建只读或读写 Token。终端通过 `Authorization: Bearer <TOKEN>` 访问该空间。已有专家也可以绑定到空间。
+在记忆服务所在机器上运行 `octop-memory space list`，确认目标专家的空间 ID，再用 CLI 为外部终端签发凭据。例如，`octop-memory token create --space SPACE_ID --name codex --scope read,write` 中的 `SPACE_ID` 应替换为实际空间 ID。终端通过 `Authorization: Bearer <TOKEN>` 访问该空间。空间使用与专家相同的数据库和命名空间时，刷新 Octop 记忆库即可查看相应记录，无需在记忆设置中输入凭据。
+
+需要在 Web 管理终端凭据或绑定专家时，可直接打开 `/personalization/memory/mcp` 并使用空间管理码授权。
 
 创建或轮换后，面板只展示一次新 Token。安装命令在本机终端隐藏读取 Token，通过 `OCTOP_MEMORY_TOKEN` 交给安装器。复制给 AI 的提示可以直接粘贴，手动配置中的 `<TOKEN>` 在本机替换。
 

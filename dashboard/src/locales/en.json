@@ -5343,6 +5343,82 @@
       "window": "Care hours",
       "intensity": "Intensity {{count}}"
     },
+    "atlas": {
+      "unassigned": "Topic not yet assigned",
+      "moreViews": "More views",
+      "combined": "Memories and drafts",
+      "noFormed": "Your memory tree is empty.",
+      "noCandidates": "No open memory drafts.",
+      "noConflicts": "No drafts with possible conflicts.",
+      "nearbyTopics": "{{n}} nearby topics",
+      "minimap": "Navigate the minimap",
+      "view": "Atlas",
+      "cards": "memory cards",
+      "title": "Memory atlas canvas",
+      "ungrouped": "Unassigned",
+      "memory": "Memory",
+      "focusTopic": "Focus on {{name}}",
+      "expand": "Expand canvas",
+      "exit": "Close expanded canvas",
+      "touchHint": "Pinch to zoom",
+      "hint": "Drag the canvas or cards · Scroll or pinch to zoom",
+      "fit": "Fit all memories",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "pause": "Pause motion",
+      "play": "Resume motion",
+      "noMatches": "No cards match these filters.",
+      "empty": "Your first memory will appear here.",
+      "kinds": {
+        "Fact": "Fact",
+        "Decision": "Decision",
+        "Task": "Task",
+        "Preference": "Preference",
+        "ConflictCandidate": "Potential conflict"
+      },
+      "all": "All",
+      "layers": "Map layers",
+      "layersMap": {
+        "candidate": "Memory drafts",
+        "conflict": "Conflicts"
+      },
+      "lens": "Filter insights",
+      "filters": {
+        "important": "High importance",
+        "uncertain": "Low confidence",
+        "history": "Memories and all drafts (including resolved)"
+      },
+      "states": {
+        "pending": "Pending",
+        "needs_review": "Needs review",
+        "conflict": "Possible conflict",
+        "promoted": "Accepted",
+        "rejected": "Dismissed"
+      },
+      "levels": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "unknown": "Unknown"
+      },
+      "formal": "Memory",
+      "proposed": "Proposed topic",
+      "importance": "Importance",
+      "confidence": "Confidence",
+      "inspect": "Card details",
+      "events": "Source events · {{n}}",
+      "derived": "Memories formed · {{n}}",
+      "hasDraft": "Linked draft",
+      "visible": "{{n}} cards in view",
+      "candidateError": "Could not load memory drafts.",
+      "draftsInMore": "Find your drafts ({{n}}) under More views."
+    },
+    "topicGraph": {
+      "list": "List",
+      "view": "Memory tree view",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "topicBrowser": {
       "open": "View full tree",
       "top": "Top {{n}} of {{total}} topics by memory count",
@@ -5353,17 +5429,18 @@
       "dirty": "Pending refresh",
       "atomFailed": "Could not load memories.",
       "branchEmpty": "No memories in this topic yet.",
-      "openTopic": "Open this topic in the library"
+      "openTopic": "Open this topic in the memory tree"
     },
     "workspace": {
       "care": "Mood and care",
       "account": "Current account",
-      "library": "Memory library",
+      "library": "Memory tree",
       "all": "All memories",
       "pending": "Awaiting review",
-      "scopeLabel": "Settings scope",
+      "categoryLabel": "Settings category",
       "expert": "Current expert",
       "global": "Global defaults",
+      "globalScope": "Extraction model and memory rules",
       "sharing": "Sharing and access",
       "saveExpert": "Save expert settings",
       "saveGlobal": "Save global defaults"
@@ -5437,9 +5514,17 @@
       "mcp": "Shared memory"
     },
     "sharing": {
+      "intro": "Manage tokens for external clients that access your memory space.",
+      "clientAccess": "Connect to view client tokens",
+      "authorizationHint": "This account has no active space connection, or its management authorization has expired. Connect to the original space to view existing tokens or create a new one.",
+      "replaceHint": "Enter a one-time code for the new space to change this account’s management authorization.",
+      "codeHelp": "How do I get a one-time code?",
+      "commandHint": "On the machine running octop-memory, list your spaces, then replace SPACE_ID with the space you want to manage.",
+      "spaceHint": "Enter the returned code starting with mcode_ above. If you manage multiple spaces, you can also use the code for your existing multi-space authorization.",
+      "statusFailed": "Could not check the memory connection. Try again.",
+      "spaceUnavailable": "The authorized space is unavailable. Check the space or change authorization.",
+      "spacesFailed": "Could not load the available memory spaces.",
       "title": "Shared memory",
-      "connectHint": "Run octop-memory auth code --space <space> on the machine hosting octop-memory and paste the one-time code. Use an existing all-spaces authorization to manage multiple spaces.",
-      "connectRequired": "Connect to the memory service",
       "codeLabel": "One-time authorization code",
       "serviceConnected": "Memory service connected",
       "disconnectSession": "Disconnect management session",
@@ -5453,7 +5538,6 @@
       "unbind": "Remove binding",
       "unbindConfirm": "Remove this expert’s shared-space binding?",
       "expertCredentialMissing": "This expert has no shared-space credential. Choose the space and bind it again to issue one.",
-      "spacesFailed": "Could not load memory spaces. Refresh to try again.",
       "bindingFailed": "Could not load this expert’s space binding.",
       "readWrite": "Read and write",
       "review": "Review",
@@ -5765,7 +5849,7 @@
       "skipRulesLabel": "Information to skip",
       "skipRulesHint": "For example: draft notes, one-off questions, or transient context not worth keeping.",
       "skipRulesPlaceholder": "Describe what should be ignored during extraction (leave blank for built-in defaults)",
-      "reloadHint": "Saving reloads the agent automatically. Current conversations are retained.",
+      "reloadHint": "Saves this expert’s memory switch and extraction settings. The expert reloads and your current conversation is kept.",
       "loadFailed": "Failed to load memory settings",
       "saved": "Saved — the agent will reload automatically",
       "saveFailed": "Save failed",
@@ -5821,7 +5905,7 @@
       "weeklyNewAtoms": "Added in 7 days",
       "weeklyNewAtomsHint": "How quickly new memories have been settling",
       "indexedEntities": "Indexed topics",
-      "indexedEntitiesHint": "Expand these topics in the memory library",
+      "indexedEntitiesHint": "Expand these topics in the memory tree",
       "profileEyebrow": "User profile",
       "kindsTitle": "Memory types",
       "kindsEmpty": "No memory type data yet",
@@ -5838,8 +5922,8 @@
       "memories": "memories",
       "profileSubtitle": "A structured summary of what Octop currently understands about you — high-value conclusions only, not the full memory store.",
       "reviewAction": "Tidy up profile",
-      "rowGoLibrary": "Open memory library →",
-      "rowHintToLibrary": "Wrong? Discard it in the memory library",
+      "rowGoLibrary": "Open memory tree →",
+      "rowHintToLibrary": "Wrong? Discard it in the memory tree",
       "viewAll": "View all"
     },
     "entitySummary": "Topic summary",
@@ -5977,6 +6061,13 @@
       "task": "Task"
     },
     "list": {
+      "filters": "Filters",
+      "quoteLabel": "Source",
+      "quoteMatches": "Same as the memory text",
+      "quoteMissing": "No excerpt provided",
+      "matchingTopics": "Matching topics",
+      "noMatches": "No matching memories",
+      "unnamedTopic": "Unnamed topic",
       "importanceMin": "Importance at least",
       "kind": "Type"
     },
@@ -6224,13 +6315,25 @@
       "sample": "This breakdown covers the 10,000 active memories returned by the API."
     },
     "libraryNav": {
-      "title": "Memory library navigation",
+      "title": "Memory tree navigation",
       "more": "More views",
       "profiles": "Profiles and instructions",
       "records": "Sources and history",
       "pending": "Pending drafts ({{count}})",
       "pending_one": "{{count}} pending draft",
       "pending_other": "{{count}} pending drafts"
+    },
+    "portrait": {
+      "headline": "What Octop remembers about you",
+      "figure": "A portrait engraved with memory lines",
+      "preferences": "Your preferences",
+      "focus": "Recent focus",
+      "focusFailed": "Recent tasks could not be loaded.",
+      "evidence": "Memory evidence",
+      "noQuote": "No original quote is attached to this memory.",
+      "occurred": "Occurred on {{date}}",
+      "recorded": "Recorded on {{date}}",
+      "details": "View memory details"
     },
     "summary": {
       "title": "User profile",
