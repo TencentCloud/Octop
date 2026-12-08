@@ -369,3 +369,16 @@ def test_friendly_probe_error_empty_string_passthrough() -> None:
 
     assert _friendly_probe_error("", locale="en") == "unknown error"
     assert _friendly_probe_error(TimeoutError(), locale="zh") == "TimeoutError"
+
+
+def test_probe_model_id_prefers_first_enabled_model() -> None:
+    from octop.infra.agents.providers.probe import _probe_model_id
+
+    row = SimpleNamespace(
+        get_models=lambda: [
+            {"id": "mimo-v2.5", "enabled": False},
+            {"id": "mimo-v2.6-pro", "enabled": True},
+        ]
+    )
+    assert _probe_model_id(row, None) == "mimo-v2.6-pro"
+    assert _probe_model_id(row, "mimo-v2.5") == "mimo-v2.5"

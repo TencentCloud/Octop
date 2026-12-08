@@ -205,3 +205,223 @@ async def test_persisted_observe_waits_off_the_event_loop() -> None:
 
     assert progressed.is_set()
     assert chunks[-1]["type"] == "done"
+
+
+def _im_msg() -> InboundMessage:
+    return InboundMessage(
+        channel_id="feishu-1",
+        channel_type="feishu",
+        tenant_id="agent-1",
+        channel_subject=ChannelSubject(subject_id="ou_123"),
+        content=[TextContent(text="hello from im")],
+        metadata={"chat_id": "oc_1"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_im_call_observes_user_tool_and_finishes_trajectory() -> None:
+    service = _RecordingService()
+    processor = _processor(trajectory_service=service)
+    processor._thread_registry.get_or_create_by_key = AsyncMock(return_value="thread-im-1")
+
+    events = [ev async for ev in processor(_im_msg())]
+
+    assert events
+    assert service.calls[0][0] == "agent-1"
+    assert service.calls[0][1] == "thread-im-1"
+    assert service.calls[0][2]["type"] == "user"
+    assert service.calls[0][2]["source"] == "feishu"
+    assert "hello from im" in str(service.calls[0][2].get("content") or "")
+    tool_calls = [call for call in service.calls if call[2].get("type") == "tool_call_chunk"]
+    assert len(tool_calls) == 1
+    assert tool_calls[0][2]["name"] == "read_file"
+    assert len(service.finished) == 1
+    assert service.finished[0][0] == "thread-im-1"
+
+
+@pytest.mark.asyncio
+async def test_im_call_skips_trajectory_when_disabled() -> None:
+    service = _RecordingService()
+    processor = _processor(trajectory_service=service, enable_trajectory=False)
+    processor._thread_registry.get_or_create_by_key = AsyncMock(return_value="thread-im-2")
+
+    events = [ev async for ev in processor(_im_msg())]
+
+    assert events
+    assert service.calls == []
+    assert service.finished == []
+
+
+@pytest.mark.asyncio
+async def test_cron_deliver_agent_observes_trajectory() -> None:
+    from octop.infra.cron.delivery import CronDeliveryCommand, CronDeliveryService
+
+    service = _RecordingService()
+    processor = _processor(trajectory_service=service)
+
+    async def _cron_stream(*_args: object, **_kwargs: object):
+        yield dict(_TOOL_CHUNK)
+        yield {"type": "token", "content": "cron done"}
+
+    agent_manager = MagicMock()
+    agent_manager.stream = _cron_stream
+    agent_manager.get_agent = MagicMock(return_value=None)
+    agent_manager.get_row = MagicMock(return_value=None)
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
+
+    gateway = MagicMock()
+    gateway.processor = processor
+    gateway.push_session_text = AsyncMock()
+    gateway.notify_dashboard_push = AsyncMock()
+    gateway.thread_registry = MagicMock()
+
+    repos = MagicMock()
+    repos.agent_repo.get = MagicMock(return_value=None)
+    repos.user_repo.get = MagicMock(return_value=None)
+
+    delivery = CronDeliveryService(
+        gateway=gateway,
+        agent_manager=agent_manager,
+        repos=repos,
+    )
+    delivery._project_best_effort = MagicMock()
+    delivery._remember_thread_title = MagicMock()
+
+    session = MagicMock()
+    session.thread_id = "thread-cron-1"
+    session.user_id = 1
+    session.session_key = "cron:sk"
+    session.channel_type = "cron"
+    session.channel_id = "cron"
+
+    command = CronDeliveryCommand(
+        cron_id="cron-1",
+        cron_name="daily-report",
+        agent_id="agent-1",
+        user_id=1,
+        session_key="cron:sk",
+        prompt="run daily report",
+        fresh_thread=False,
+        model=None,
+        mcp_servers=[],
+        task_type="agent",
+    )
+
+    await delivery._deliver_agent(command, session)
+
+    assert service.calls[0][0] == "agent-1"
+    assert service.calls[0][1] == "thread-cron-1"
+    assert service.calls[0][2]["type"] == "user"
+    assert service.calls[0][2]["source"] == "cron"
+    assert service.calls[0][2]["content"] == "run daily report"
+    tool_calls = [call for call in service.calls if call[2].get("type") == "tool_call_chunk"]
+    assert len(tool_calls) == 1
+    assert tool_calls[0][2]["name"] == "read_file"
+    assert len(service.finished) == 1
+    assert service.finished[0][0] == "thread-cron-1"
+
+
+@pytest.mark.asyncio
+async def test_cron_live_run_observes_trajectory() -> None:
+    from octop.infra.cron.delivery import CronDeliveryCommand, CronDeliveryService
+    from octop.infra.cron.live_run import _run_agent
+    from octop.infra.gateway.session_execution import SessionExecutionRegistry
+
+    service = _RecordingService()
+    processor = _processor(trajectory_service=service)
+
+    async def _cron_stream(*_args: object, **_kwargs: object):
+        yield dict(_TOOL_CHUNK)
+        yield {"type": "token", "content": "live cron done"}
+
+    agent_manager = MagicMock()
+    agent_manager.stream = _cron_stream
+    agent_manager.get_agent = MagicMock(return_value=None)
+    agent_manager.get_row = MagicMock(return_value=None)
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
+
+    gateway = MagicMock()
+    gateway.processor = processor
+    gateway.ws_hub = None
+    gateway.push_session_text = AsyncMock()
+    gateway.notify_dashboard_push = AsyncMock()
+    gateway.thread_registry = MagicMock()
+
+    repos = MagicMock()
+    repos.agent_repo.get = MagicMock(return_value=None)
+    repos.user_repo.get = MagicMock(return_value=None)
+
+    delivery = CronDeliveryService(
+        gateway=gateway,
+        agent_manager=agent_manager,
+        repos=repos,
+    )
+    delivery._project_best_effort = MagicMock()
+    delivery._remember_thread_title = MagicMock()
+
+    session = MagicMock()
+    session.thread_id = "thread-live-cron-1"
+    session.user_id = 1
+    session.session_key = "cron:live"
+    session.channel_type = "cron"
+    session.channel_id = "cron"
+
+    command = CronDeliveryCommand(
+        cron_id="cron-2",
+        cron_name="live-report",
+        agent_id="agent-1",
+        user_id=1,
+        session_key="cron:live",
+        prompt="run live report",
+        fresh_thread=False,
+        model=None,
+        mcp_servers=[],
+        task_type="agent",
+    )
+
+    out = await _run_agent(
+        delivery,
+        command,
+        session,
+        SessionExecutionRegistry(),
+        "run-1",
+        None,
+    )
+
+    assert out == "live cron done"
+    assert service.calls[0][0] == "agent-1"
+    assert service.calls[0][1] == "thread-live-cron-1"
+    assert service.calls[0][2]["type"] == "user"
+    assert service.calls[0][2]["source"] == "cron"
+    assert service.calls[0][2]["content"] == "run live report"
+    tool_calls = [call for call in service.calls if call[2].get("type") == "tool_call_chunk"]
+    assert len(tool_calls) == 1
+    assert len(service.finished) == 1
+    assert service.finished[0][0] == "thread-live-cron-1"
+
+
+@pytest.mark.asyncio
+async def test_im_ask_awaiting_more_does_not_finish_trajectory_early() -> None:
+    from octop_gateway.models import MessageEvent
+
+    service = _RecordingService()
+    processor = _processor(trajectory_service=service)
+
+    ask_record = MagicMock()
+    ask_record.thread_id = "thread-ask-1"
+    processor._hitl.resolve_ask_pending = MagicMock(return_value=ask_record)
+
+    async def _awaiting_more(*_args: object, outcome: Any = None, **_kwargs: object):
+        if outcome is not None:
+            outcome.awaiting_more = True
+        yield MessageEvent.text("next question")
+
+    processor._hitl.iter_answer_resolution = _awaiting_more
+
+    events = [ev async for ev in processor(_im_msg())]
+
+    assert any(ev.type.value == "message" for ev in events)
+    assert service.calls == []
+    assert service.finished == []

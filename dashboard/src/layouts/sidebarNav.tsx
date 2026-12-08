@@ -7,7 +7,7 @@ import {
   SlidersHorizontal,
   Waypoints,
   Link2,
-  Database,
+  ChartNetwork,
   Cpu,
   Users as UsersIcon,
   Activity,
@@ -74,8 +74,8 @@ export const SIDEBAR_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
+  "skill-packages",
   "bridge",
   "workbench",
   "remote-desktop",
@@ -128,8 +128,8 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
+  "skill-packages",
   "bridge",
   "workbench",
   "remote-desktop",
@@ -212,20 +212,20 @@ export function buildNavSections(
       labelKey: "nav.connectors",
     });
   }
+  if (navAllowed(user, "knowledge-bases")) {
+    settingsItems.push({
+      key: "knowledge-bases",
+      path: "/knowledge-bases",
+      icon: <ChartNetwork size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.knowledgeBases",
+    });
+  }
   if (navAllowed(user, "skill-packages")) {
     settingsItems.push({
       key: "skill-packages",
       path: "/skill-packages",
       icon: <Package size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.skillPackages",
-    });
-  }
-  if (navAllowed(user, "knowledge-bases")) {
-    settingsItems.push({
-      key: "knowledge-bases",
-      path: "/knowledge-bases",
-      icon: <Database size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.knowledgeBases",
     });
   }
   if (navAllowed(user, "bridge")) {

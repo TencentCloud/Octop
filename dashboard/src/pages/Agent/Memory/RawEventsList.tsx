@@ -80,6 +80,7 @@ const EVENT_TYPE_OPTIONS: {
 interface Props {
   agentId: string;
   embedded?: boolean;
+  externalQuery?: string;
 }
 
 function eventTypeLabel(type: string, t: TFunction): string {
@@ -87,7 +88,11 @@ function eventTypeLabel(type: string, t: TFunction): string {
   return source ? t(source.labelKey, source.fallback) : type;
 }
 
-export default function RawEventsList({ agentId, embedded }: Props) {
+export default function RawEventsList({
+  agentId,
+  embedded,
+  externalQuery,
+}: Props) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
   const [items, setItems] = useState<RawEventItem[]>([]);
@@ -97,8 +102,9 @@ export default function RawEventsList({ agentId, embedded }: Props) {
   const [eventType, setEventType] = useState<string>("");
   const [query, setQuery] = useState<string>("");
   const [selected, setSelected] = useState<RawEventItem | null>(null);
+  const activeQuery = externalQuery !== undefined ? externalQuery : query;
   const listGate = useMemoryRequestGate(
-    JSON.stringify([agentId, page, eventType, query]),
+    JSON.stringify([agentId, page, eventType, activeQuery]),
   );
 
   useLayoutEffect(() => {
@@ -109,6 +115,10 @@ export default function RawEventsList({ agentId, embedded }: Props) {
     setSelected(null);
   }, [agentId]);
 
+  useEffect(() => {
+    if (externalQuery !== undefined) setPage(1);
+  }, [externalQuery]);
+
   const load = useCallback(async () => {
     const isCurrent = listGate.begin();
     if (!isCurrent) return;
@@ -118,7 +128,7 @@ export default function RawEventsList({ agentId, embedded }: Props) {
       limit: PAGE_SIZE,
     };
     if (eventType) body.event_type = eventType;
-    if (query.trim()) body.query = query.trim();
+    if (activeQuery.trim()) body.query = activeQuery.trim();
     try {
       const r = await memoryDashboardApi.listRawEvents(agentId, body);
       if (!isCurrent()) return;
@@ -129,7 +139,7 @@ export default function RawEventsList({ agentId, embedded }: Props) {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [agentId, page, eventType, query, listGate]);
+  }, [agentId, page, eventType, activeQuery, listGate]);
 
   useEffect(() => {
     if (!agentId) return;
@@ -154,19 +164,21 @@ export default function RawEventsList({ agentId, embedded }: Props) {
           }))}
         />
       </label>
-      <Input.Search
-        allowClear
-        aria-label={t("memory.raw.searchPlaceholder", "搜索素材内容")}
-        placeholder={t("memory.raw.searchPlaceholder", "搜索素材内容")}
-        onSearch={(v) => {
-          setQuery(v);
-          setPage(1);
-        }}
-      />
+      {externalQuery === undefined && (
+        <Input.Search
+          allowClear
+          aria-label={t("memory.raw.searchPlaceholder", "搜索素材内容")}
+          placeholder={t("memory.raw.searchPlaceholder", "搜索素材内容")}
+          onSearch={(v) => {
+            setQuery(v);
+            setPage(1);
+          }}
+        />
+      )}
     </>
   );
 
-  const noFilterActive = !eventType && !query.trim();
+  const noFilterActive = !eventType && !activeQuery.trim();
 
   return (
     <MemoryLayerView<RawEventItem>

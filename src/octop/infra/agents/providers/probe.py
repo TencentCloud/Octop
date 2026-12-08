@@ -62,7 +62,7 @@ def build_probe_chat_model(
         probe=True,
     )
     models = row.get_models() if hasattr(row, "get_models") else []
-    mid = model_id or (models[0]["id"] if models else "gpt-4o-mini")
+    mid = _probe_model_id(row, model_id)
     entry = next((m for m in models if m.get("id") == mid), None)
     model_data = dict(entry) if isinstance(entry, dict) else {}
     model_data["id"] = mid
@@ -125,12 +125,15 @@ def make_probe_provider_row(
 
 
 def _probe_model_id(row: Any, model_id: str | None) -> str:
-    models = row.get_models() if hasattr(row, "get_models") else []
+    """Explicit request wins, then the first enabled model, then the first entry."""
     if model_id:
         return model_id
-    if models:
-        return str(models[0].get("id") or "gpt-4o-mini")
-    return "gpt-4o-mini"
+    models = row.get_models() if hasattr(row, "get_models") else []
+    entries = [m for m in models if isinstance(m, dict) and str(m.get("id") or "").strip()]
+    chosen = next((m for m in entries if m.get("enabled", True)), None) or (
+        entries[0] if entries else None
+    )
+    return str(chosen["id"]) if chosen else "gpt-4o-mini"
 
 
 def _onnx_probe_model_id(row: Any, model_id: str | None) -> str:
@@ -285,7 +288,11 @@ async def probe_provider_row(
             exc,
             type(exc).__name__,
         )
-        return {"ok": False, "error": _friendly_probe_error(exc, locale=locale)}
+        return {
+            "ok": False,
+            "error": _friendly_probe_error(exc, locale=locale),
+            "model_id": mid,
+        }
     latency_ms = int((time.perf_counter() - started) * 1000)
     _ = getattr(result, "content", None)
     metadata = getattr(result, "response_metadata", None)

@@ -67,6 +67,7 @@ export function buildDefaultFormValues(timezone: string) {
     session_target: "latest",
     session_key: undefined,
     mcp_servers: [],
+    knowledge_base_ids: [],
   };
 }
 

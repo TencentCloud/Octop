@@ -64,6 +64,7 @@ class CronCreateSpec:
     model: str | None = None
     task_type: str = "agent"
     mcp_servers: list[str] = field(default_factory=list)
+    knowledge_base_ids: list[str] = field(default_factory=list)
     allow_all: bool = False
     script_lang: str | None = None
     script_source: str | None = None
@@ -229,6 +230,9 @@ class CronManager:
                 model=None if task.task_type == "script" else ((spec.model or "").strip() or None),
                 task_type=task.task_type,
                 mcp_servers=list(spec.mcp_servers or []) if task.task_type != "script" else [],
+                knowledge_base_ids=(
+                    list(spec.knowledge_base_ids or []) if task.task_type != "script" else []
+                ),
                 allow_all=task.allow_all,
                 script_lang=task.script_lang,
                 script_source=task.script_source,
@@ -282,6 +286,7 @@ class CronManager:
         task_type: str | None = None,
         model: str | None | object = UNSET,
         mcp_servers: list[str] | None | object = UNSET,
+        knowledge_base_ids: list[str] | None | object = UNSET,
         allow_all: bool | object = UNSET,
         script_lang: str | None | object = UNSET,
         script_source: str | None | object = UNSET,
@@ -356,12 +361,20 @@ class CronManager:
                 if task.task_type == "script":
                     repo_kwargs["model"] = None
                     repo_kwargs["mcp_servers"] = []
+                    repo_kwargs["knowledge_base_ids"] = []
             if (
                 mcp_servers is not UNSET
                 and repo_kwargs.get("task_type", existing.task_type) != "script"
             ):
                 repo_kwargs["mcp_servers"] = (
                     list(mcp_servers) if isinstance(mcp_servers, list) else []
+                )
+            if (
+                knowledge_base_ids is not UNSET
+                and repo_kwargs.get("task_type", existing.task_type) != "script"
+            ):
+                repo_kwargs["knowledge_base_ids"] = (
+                    list(knowledge_base_ids) if isinstance(knowledge_base_ids, list) else []
                 )
             if model is not UNSET and repo_kwargs.get("task_type", existing.task_type) != "script":
                 raw = model if isinstance(model, str) else None

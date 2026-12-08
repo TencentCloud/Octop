@@ -166,10 +166,12 @@ describe("personalization memory", () => {
     ).toHaveAttribute("href", "/personalization/memory/conversations");
     expect(screen.getByText("会话列表")).toBeVisible();
     expect(screen.queryByText("来源片段")).toBeNull();
-    await userEvent.click(screen.getByText("原始素材"));
+    await userEvent.click(screen.getByRole("button", { name: "原始素材" }));
     expect(await screen.findByText("来源片段")).toBeVisible();
-    await userEvent.click(screen.getByText("原始素材"));
-    expect(screen.getByText("来源片段")).not.toBeVisible();
+    expect(screen.queryByText("会话列表")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "对话记录" }));
+    expect(await screen.findByText("会话列表")).toBeVisible();
+    expect(screen.queryByText("来源片段")).toBeNull();
   });
   it.each(["settings", "care", "global"] as const)(
     "shows expert and care settings without mounting client token management on %s",
