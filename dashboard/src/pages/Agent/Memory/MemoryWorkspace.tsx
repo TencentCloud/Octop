@@ -1,11 +1,18 @@
 import ui from "./LibraryPage.module.less";
 import { useEffect, useRef, useState } from "react";
-import { Button, Drawer, Empty } from "antd";
-import { ChevronRight, SlidersHorizontal } from "lucide-react";
+import { Button, Drawer, Empty, Input } from "antd";
+import {
+  ChevronRight,
+  Inbox,
+  MessagesSquare,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import cx from "classnames";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import tabStyles from "../../../components/TabLabel/index.module.less";
+import focusStyles from "./MemoryFocus.module.less";
 import memoryDashboardApi, {
   type GlobalMemoryDefaults,
 } from "../../../api/modules/memoryDashboard";
@@ -57,6 +64,8 @@ export default function MemoryPanel({
   const settingsStart = useRef<HTMLDivElement>(null);
   const previousArea = useRef(area);
   const care = useRef<HTMLElement>(null);
+  const [careModelRevision, setCareModelRevision] = useState(0);
+  const refreshCareModel = () => setCareModelRevision((n) => n + 1);
   const [savedDefaults, setSavedDefaults] = useState<GlobalMemoryDefaults>();
   const { search, hash } = useLocation();
   const navHash = [
@@ -72,10 +81,24 @@ export default function MemoryPanel({
   const drafts = useRef(new Map<string, string>());
   const [pending, setPending] = useState<number>();
   const [revision, setRevision] = useState(0);
+  const [conversationsView, setConversationsView] = useState<"records" | "raw">(
+    "records",
+  );
+  const [conversationSearchText, setConversationSearchText] = useState("");
+  const [conversationSearchTerm, setConversationSearchTerm] = useState("");
   const libraryActive = canUseMemory && area === "library";
   const fitWorkspace = fill || (libraryActive && !!agentId);
   const refresh = () => setRevision((n) => n + 1);
   useEffect(() => setPanel(null), [area]);
+
+  useEffect(() => {
+    const trimmed = conversationSearchText.trim();
+    if (trimmed === conversationSearchTerm) return;
+    const timer = window.setTimeout(() => {
+      setConversationSearchTerm(trimmed);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [conversationSearchText, conversationSearchTerm]);
 
   useEffect(() => {
     if (!libraryActive || !agentId) return;
@@ -142,6 +165,7 @@ export default function MemoryPanel({
           <MemorySettings
             agentId={agentId}
             savedDefaults={savedDefaults}
+            onSaved={refreshCareModel}
             globalDefaultsEntry={mobileDefaultsEntry}
           >
             <section
@@ -152,6 +176,7 @@ export default function MemoryPanel({
             >
               <ProactiveConfig
                 agentId={agentId}
+                modelRevision={careModelRevision}
                 onOpenDiary={() => onNavigate("episodes")}
                 showSchedule={area === "care" && hash === "#schedule"}
               />
@@ -167,7 +192,10 @@ export default function MemoryPanel({
         <GlobalDefaultsDrawer
           open={area === "global"}
           onClose={() => onNavigate("settings")}
-          onSaved={setSavedDefaults}
+          onSaved={(defaults) => {
+            setSavedDefaults(defaults);
+            refreshCareModel();
+          }}
         />
       )}
     </div>
@@ -213,15 +241,64 @@ export default function MemoryPanel({
           onViewConversations={() => onNavigate("conversations")}
         />
       );
-    if (area === "conversations")
+    if (area === "conversations") {
+      const searchPlaceholder =
+        conversationsView === "records"
+          ? t("memory.conversationSearchPlaceholder", "搜索对话标题或会话 ID")
+          : t("memory.raw.searchPlaceholder", "搜索素材内容");
       return (
-        <>
-          <ConversationRecords agentId={agentId} />
-          <RelatedRecords label={t("memory.library.viewRaw", "原始素材")}>
-            <RawEventsList agentId={agentId} embedded />
-          </RelatedRecords>
-        </>
+        <section className={focusStyles.panel}>
+          <header className={focusStyles.toolbar}>
+            <Input
+              className={focusStyles.search}
+              type="search"
+              prefix={<Search size={15} />}
+              allowClear
+              aria-label={searchPlaceholder}
+              placeholder={searchPlaceholder}
+              value={conversationSearchText}
+              onChange={(e) => setConversationSearchText(e.target.value)}
+            />
+            <div className={focusStyles.views}>
+              <div
+                className={focusStyles.switcher}
+                role="group"
+                aria-label={t("memory.conversationHistory", "对话记录")}
+              >
+                <button
+                  type="button"
+                  aria-pressed={conversationsView === "records"}
+                  onClick={() => setConversationsView("records")}
+                >
+                  <MessagesSquare size={14} aria-hidden />
+                  {t("memory.conversationHistory", "对话记录")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={conversationsView === "raw"}
+                  onClick={() => setConversationsView("raw")}
+                >
+                  <Inbox size={14} aria-hidden />
+                  {t("memory.library.viewRaw", "原始素材")}
+                </button>
+              </div>
+            </div>
+          </header>
+          {conversationsView === "records" ? (
+            <ConversationRecords
+              agentId={agentId}
+              searchQuery={conversationSearchTerm}
+            />
+          ) : (
+            <RawEventsList
+              agentId={agentId}
+              embedded
+              externalQuery={conversationSearchTerm}
+            />
+          )}
+        </section>
       );
+    }
     return (
       <div className={ui.workspace}>
         <MemoryFocus

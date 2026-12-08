@@ -186,6 +186,12 @@ def _ensure_cron_jobs_schema(db: DatabasePool) -> None:
         "mcp_servers",
         "TEXT NOT NULL DEFAULT '[]'",
     )
+    _ensure_column(
+        db,
+        "cron_jobs",
+        "knowledge_base_ids",
+        "TEXT NOT NULL DEFAULT '[]'",
+    )
     _ensure_column(db, "cron_jobs", "allow_all", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(db, "cron_jobs", "script_lang", "TEXT")
     _ensure_column(db, "cron_jobs", "script_source", "TEXT")
@@ -276,6 +282,7 @@ def _rebuild_sqlite_cron_jobs(db: DatabasePool) -> None:
               task_type       TEXT NOT NULL DEFAULT 'agent'
                               CHECK (task_type IN ('text', 'agent', 'script')),
               mcp_servers     TEXT NOT NULL DEFAULT '[]',
+              knowledge_base_ids TEXT NOT NULL DEFAULT '[]',
               allow_all       INTEGER NOT NULL DEFAULT 0,
               script_lang     TEXT,
               script_source   TEXT,
@@ -310,6 +317,7 @@ _CRON_JOBS_COLUMNS = (
     "fresh_thread",
     "task_type",
     "mcp_servers",
+    "knowledge_base_ids",
     "allow_all",
     "script_lang",
     "script_source",
@@ -2048,6 +2056,16 @@ def _ensure_thread_contributed_schema(db: DatabasePool) -> None:
     _ensure_column(db, "threads", "contributed", "INTEGER NOT NULL DEFAULT 0")
 
 
+def _ensure_care_generation_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "proactive_care_config"):
+        return
+    _ensure_column(db, "proactive_care_config", "model_ref", "TEXT")
+    _ensure_column(db, "proactive_care_config", "reasoning_effort", "TEXT NOT NULL DEFAULT 'auto'")
+    _ensure_column(
+        db, "proactive_care_config", "generation_timeout_seconds", "INTEGER NOT NULL DEFAULT 30"
+    )
+
+
 def _ensure_care_push_reply_schema(db: DatabasePool) -> None:
     """Proactive care thread/message/reply tracking on ``care_push_records``. Idempotent."""
     if not _table_exists(db, "care_push_records"):
@@ -3023,6 +3041,7 @@ def run_migrations(db: DatabasePool) -> None:
         # Replaying from an older watermark re-runs this file. SQLite ALTER
         # COLUMN is not idempotent, so use the same helper as the final repair.
         if version == 28:
+            _ensure_care_generation_schema(db)
             _ensure_connector_credential_lease_schema(db)
             _ensure_cron_runs_schema(db)
             _ensure_hitl_pending_schema(db)
@@ -3084,6 +3103,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_control_blobs_schema(db)
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)
+    _ensure_care_generation_schema(db)
     _ensure_invite_redemptions_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
     _grant_default_nav_permissions(db)

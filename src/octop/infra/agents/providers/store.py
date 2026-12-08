@@ -72,6 +72,28 @@ def resolve_provider_stream_usage(
     return bool(name) and name in _preset_provider_keys()
 
 
+def chatgpt_oauth_config_kwargs(*, enabled: bool) -> dict[str, Any]:
+    """Map a ChatGPT plan provider row onto the installed harness config.
+
+    Harness takes ``stateless_responses`` and ``unsupported_params``. Builds that
+    still lack those fields get an empty mapping; the probe then sets the
+    request shape on the chat model.
+    """
+    if not enabled:
+        return {}
+    fields = ProviderConfig.__dataclass_fields__
+    if "stateless_responses" not in fields and "unsupported_params" not in fields:
+        return {}
+    from octop.infra.agents.providers.codex_apply import CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+
+    kwargs: dict[str, Any] = {}
+    if "stateless_responses" in fields:
+        kwargs["stateless_responses"] = True
+    if "unsupported_params" in fields:
+        kwargs["unsupported_params"] = CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+    return kwargs
+
+
 def merge_stream_usage_extra(
     extra_json: str | None,
     stream_usage: bool | None,
@@ -402,8 +424,11 @@ class ProviderStore:
     def __init__(
         self,
         provider_repo: ProviderRepo | SealedProviderRepo,
+        *,
+        paths: Any | None = None,
     ) -> None:
         self._provider_repo = provider_repo
+        self._paths = paths
 
     def iter_usable_rows(self) -> Iterator[Any]:
         """Yield enabled DB providers that have credentials and at least one enabled model."""
@@ -451,22 +476,38 @@ class ProviderStore:
                 extra=extra,
                 probe=False,
             )
-            out.append(
-                ProviderConfig(
-                    id=row.name,
-                    base_url=row.base_url,
-                    api_key=row.api_key,
-                    protocol=protocol,  # type: ignore[arg-type]
-                    name=row.name,
-                    models=models,
-                    headers=headers,
-                    session_header=session_header_for_provider(row.name, row.base_url, extra=extra),
-                    stream_usage=resolve_provider_stream_usage(
-                        provider_name=row.name,
-                        extra=extra,
-                    ),
-                )
+            from octop.infra.agents.providers.codex_apply import is_chatgpt_plan_row
+            from octop.infra.agents.providers.codex_oauth import make_access_token_provider
+
+            chatgpt_oauth = is_chatgpt_plan_row(
+                name=row.name,
+                base_url=row.base_url,
+                extra=extra,
             )
+            config_kwargs: dict[str, Any] = {
+                "id": row.name,
+                "base_url": row.base_url,
+                "api_key": row.api_key,
+                "protocol": protocol,
+                "name": row.name,
+                "models": models,
+                "headers": headers,
+                "session_header": session_header_for_provider(row.name, row.base_url, extra=extra),
+                "stream_usage": resolve_provider_stream_usage(
+                    provider_name=row.name,
+                    extra=extra,
+                ),
+            }
+            config_kwargs.update(chatgpt_oauth_config_kwargs(enabled=chatgpt_oauth))
+            if (
+                chatgpt_oauth
+                and self._paths is not None
+                and "api_key_provider" in ProviderConfig.__dataclass_fields__
+            ):
+                config_kwargs["api_key_provider"] = make_access_token_provider(
+                    self._paths, row.api_key
+                )
+            out.append(ProviderConfig(**config_kwargs))
         return out
 
     @staticmethod

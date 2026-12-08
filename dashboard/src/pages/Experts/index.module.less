@@ -25,18 +25,11 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(304px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 16px;
   padding: 20px 0 40px;
   width: 100%;
   min-width: 0;
-
-  /* Large desktop displays (>= 1880px): settle cleanly at 5 columns so
-     1920px+ screens get 5-up density without collapsing into 6–7 narrow
-     tracks on 2K/4K monitors. */
-  @media (min-width: 1880px) {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
 
   /* Match useIsMobile. Plain `1fr` keeps minmax(auto,1fr) and lets chip /
      action rows force a wider track that PageShell then clips. */

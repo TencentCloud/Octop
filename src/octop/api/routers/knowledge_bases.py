@@ -461,8 +461,17 @@ def _map_knowledge_error(
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_INVALID, locale)
     if "invalid knowledge document path" in text or "invalid knowledge folder path" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_PATH_INVALID, locale)
-    if "prerequisite" in text or "embedding model" in text or "embedding_model" in text:
-        return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
+    if (
+        "prerequisite" in text
+        or "embedding model" in text
+        or "embedding_model" in text
+        or "embedding provider" in text
+    ):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED,
+            locale,
+            details={"cause": str(exc)},
+        )
     logger.exception("unhandled error in knowledge base router: %s", exc)
     return OctopError.localized(
         ErrorCode.INTERNAL_ERROR,
@@ -719,11 +728,16 @@ async def put_feature(
             raise _map_knowledge_error(
                 exc, locale=resolve_request_locale(request), server=server
             ) from exc
+    staged_writes: list[tuple[str, str]] = []
+
+    def _stage_setting(key: str, value: str) -> None:
+        staged_writes.append((key, value))
+
     try:
-        # First, so an unusable rerank choice is refused before anything is saved.
+        # Stage all setting writes first so validation failure never leaves a partial update.
         if body.rerank_enabled is not None:
             set_rerank_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.rerank_enabled,
                 provider_id=body.rerank_provider_id,
                 model=body.rerank_model,
@@ -731,7 +745,7 @@ async def put_feature(
             )
         if body.graph_enabled is not None:
             set_graph_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.graph_enabled,
                 provider_id=body.graph_provider_id,
                 model=body.graph_model,
@@ -739,7 +753,7 @@ async def put_feature(
             )
         set_feature_enabled(
             server.services.settings_repo.get,
-            server.services.settings_repo.set,
+            _stage_setting,
             enabled=body.enabled,
             backend=body.backend,
             model=body.model,
@@ -748,7 +762,7 @@ async def put_feature(
         )
         if body.ocr_enabled is not None:
             set_ocr_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.ocr_enabled,
                 backend=body.ocr_backend,
                 model=body.ocr_model,
@@ -759,6 +773,8 @@ async def put_feature(
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
         ) from exc
+    for key, value in staged_writes:
+        server.services.settings_repo.set(key, value)
     capability = _capability_payload(server)
     if body.enabled and selected_backend == "onnx":
         selected_model = str(capability.get("selected_model") or "").strip()

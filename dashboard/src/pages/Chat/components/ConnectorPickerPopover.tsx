@@ -103,7 +103,7 @@ export default function ConnectorPickerPopover({
                 kind={connector.kind}
                 avatarIcon={connector.avatar_icon}
                 avatarUrl={connector.avatar_url}
-                size={32}
+                size={24}
                 className={styles.connectorPickerFace}
               />
             </span>
