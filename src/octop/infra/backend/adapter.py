@@ -33,6 +33,20 @@ def storage_backend_kind_agent_resolvable(kind: str) -> bool:
     return (kind or "").lower() in _AGENT_RESOLVABLE_KINDS
 
 
+def _cube_scope(cfg: dict[str, Any]) -> str | None:
+    """Cube only accepts agent or user. ``fixed`` is a Docker scope."""
+    for key in ("sandbox_scope", "octop_scope"):
+        scope = str(cfg.get(key) or "").strip().lower()
+        if scope in {"agent", "user"}:
+            return scope
+    return None
+
+
+def cube_spec_scope(spec: dict[str, Any]) -> str:
+    """Effective CubeSandbox scope of a spec: ``agent`` unless ``user`` is set."""
+    return _cube_scope(spec) or "agent"
+
+
 def _parse_config_json(row: BackendRow) -> dict[str, Any]:
     if not row.config_json:
         return {}
@@ -157,10 +171,21 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
         return spec
 
     if kind == "cubesandbox":
-        template = str(row.bucket or "").strip()
+        template = str(cfg.get("template") or row.bucket or "").strip()
         if not template:
             return None
-        return {"type": "cubesandbox", "template": template}
+        cube_spec: dict[str, Any] = {
+            "type": "cubesandbox",
+            "template": template,
+        }
+        for key in ("timeout", "command_timeout"):
+            raw = cfg.get(key)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+                cube_spec[key] = raw
+        scope = _cube_scope(cfg)
+        if scope:
+            cube_spec["octop_scope"] = scope
+        return cube_spec
 
     if kind == "opensandbox":
         image = cfg.get("image") or row.bucket or _DEFAULT_OPENSANDBOX_IMAGE
