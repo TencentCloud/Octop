@@ -8,6 +8,7 @@ import pytest
 
 from octop.infra.backend.adapter import row_to_backend_spec, storage_backend_kind_agent_resolvable
 from octop.infra.backend.resolver import (
+    backend_spec_can_execute_script,
     backend_spec_supports_execution,
     collect_named_storage_backend_refs,
     find_agents_using_storage_backend,
@@ -79,6 +80,20 @@ def test_backend_spec_supports_execution() -> None:
             "type": "composite",
             "default": {"type": "filesystem", "virtual_mode": True},
             "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert not backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "filesystem", "virtual_mode": True},
+            "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "docker", "image": "python:3.12-slim"},
+            "routes": {"/archive": {"type": "s3"}},
         }
     )
 

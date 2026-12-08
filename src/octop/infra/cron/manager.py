@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from octop.infra.db.services import RepoBundle
     from octop.infra.gateway.gateway import Gateway
 
+from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.task_type import normalize_cron_task, require_cron_name
 from octop.infra.db.repos._base import UNSET
 
@@ -141,6 +142,10 @@ class CronManager:
 
     async def reconcile_user_jobs(self) -> None:
         """Match local schedules to enabled rows. Execution itself still claims a lease."""
+        run_repo = getattr(self._repos, "cron_run_repo", None)
+        finish_orphaned = getattr(run_repo, "finish_orphaned", None)
+        if callable(finish_orphaned):
+            finish_orphaned()
         async with self._lock:
             rows = self._repos.cron_repo.list_all(include_disabled=False)
             wanted = {row.cron_id: row for row in rows}
@@ -194,6 +199,12 @@ class CronManager:
             script_source=spec.script_source,
             script_path=spec.script_path,
         )
+        if task.task_type == "script":
+            assert_cron_script_allowed(
+                self._repos,
+                agent_id=spec.agent_id,
+                user_id=spec.user_id,
+            )
         async with self._lock:
             self._repos.cron_repo.create(
                 cron_id=spec.cron_id,
@@ -343,7 +354,22 @@ class CronManager:
             if model is not UNSET and repo_kwargs.get("task_type", existing.task_type) != "script":
                 raw = model if isinstance(model, str) else None
                 repo_kwargs["model"] = (raw or "").strip() or None
+            effective_task_type = repo_kwargs.get("task_type", existing.task_type)
+            disabling_only = enabled_bool is False and not task_touched
+            if effective_task_type == "script" and not disabling_only:
+                assert_cron_script_allowed(
+                    self._repos,
+                    agent_id=existing.agent_id,
+                    user_id=existing.user_id,
+                )
             self._repos.cron_repo.update(cron_id, **repo_kwargs)
+            if effective_task_type == "script" and task_touched:
+                self._repos.audit_repo.write(
+                    actor=str(existing.user_id),
+                    action="cron.update",
+                    target=cron_id,
+                    payload=str(repo_kwargs.get("prompt") or existing.prompt)[:80],
+                )
             row = self._repos.cron_repo.get(cron_id)
             if row is None:
                 raise OctopError(ErrorCode.NOT_FOUND, f"cron job {cron_id!r} not found")

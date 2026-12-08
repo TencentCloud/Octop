@@ -1,0 +1,126 @@
+.page {
+  gap: 20px;
+  & > section {
+    min-width: 0;
+  }
+}
+.title,
+.journalTitle {
+  color: var(--mem-ink);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.journalTitle {
+  padding: 4px 0;
+  margin-bottom: 8px;
+}
+.schedule {
+  border-color: var(--mem-line);
+}
+.careCard > :global(.octop-card-body) {
+  padding: 16px clamp(14px, 2vw, 22px);
+}
+.header {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.description {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--mem-muted);
+}
+.switchRow {
+  gap: 8px;
+  min-height: 24px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--mem-muted);
+}
+.scheduleSummary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border-top: 1px solid var(--mem-line);
+  margin-top: 12px;
+  padding-top: 7px;
+  color: var(--mem-muted);
+  font-size: 13px;
+  bdi {
+    margin-inline-start: 6px;
+    color: var(--mem-ink);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.scheduleSummary .scheduleButton {
+  margin-inline-start: auto;
+  color: var(--mem-accent);
+}
+.schedule {
+  border-top: 0;
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.diaryDay {
+  padding: 5px 0;
+  color: var(--mem-muted);
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--mem-line);
+}
+.diaryDay small {
+  margin-inline-start: 8px;
+  font: inherit;
+  font-weight: 400;
+}
+.entries {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.entry {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--mem-line);
+  padding: 10px 4px;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  cursor: pointer;
+  &:hover {
+    background: var(--mem-canvas);
+  }
+}
+.entryText {
+  font-size: 14px;
+  color: var(--mem-ink);
+  overflow-wrap: anywhere;
+}
+.entryMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: var(--mem-muted);
+  font-size: 12px;
+}
+.entryMeta time {
+  font-variant-numeric: tabular-nums;
+}
+.intensity {
+  width: 26px;
+  height: 4px;
+  background: var(--mem-line);
+  border-radius: 3px;
+  overflow: hidden;
+  i {
+    display: block;
+    height: 100%;
+    background: var(--mem-brand);
+  }
+}

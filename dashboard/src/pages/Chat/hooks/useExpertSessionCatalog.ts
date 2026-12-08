@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import type { OctopAgent } from "../../../context/AgentContext";
 import { isAgentChatReady } from "../../../utils/agentError";
@@ -18,6 +18,7 @@ export function useExpertSessionCatalog(
 ) {
   const [byAgent, setByAgent] = useState<Record<string, Session[]>>({});
   const [loading, setLoading] = useState(false);
+  const requestRef = useRef(0);
   const agentKey = useMemo(
     () =>
       agents
@@ -31,15 +32,15 @@ export function useExpertSessionCatalog(
     [agents, skipAgentId],
   );
 
-  useEffect(() => {
+  const reload = useCallback(async () => {
     if (!enabled || !agentKey) {
       setLoading(false);
       return;
     }
-    let cancelled = false;
+    const request = ++requestRef.current;
     setLoading(true);
     const ids = agentKey.split(",").filter(Boolean);
-    void Promise.all(
+    const entries = await Promise.all(
       ids.map(async (id) => {
         try {
           const rows = await octopThreadsApi.list(id, SEARCH_THREAD_LIMIT);
@@ -48,15 +49,18 @@ export function useExpertSessionCatalog(
           return [id, [] as Session[]] as const;
         }
       }),
-    ).then((entries) => {
-      if (cancelled) return;
-      setByAgent(Object.fromEntries(entries));
-      setLoading(false);
-    });
+    );
+    if (requestRef.current !== request) return;
+    setByAgent(Object.fromEntries(entries));
+    setLoading(false);
+  }, [agentKey, enabled]);
+
+  useEffect(() => {
+    void reload();
     return () => {
-      cancelled = true;
+      requestRef.current += 1;
     };
-  }, [enabled, agentKey]);
+  }, [reload]);
 
   const patch = useCallback(
     (agentId: string, updater: (prev: Session[]) => Session[]) => {
@@ -68,5 +72,5 @@ export function useExpertSessionCatalog(
     [],
   );
 
-  return { byAgent, loading, patch };
+  return { byAgent, loading, patch, reload };
 }

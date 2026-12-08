@@ -83,7 +83,7 @@ describe("<AdminMemoryPage />", () => {
       "跳过一次性问答与寒暄",
     );
 
-    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    await user.click(screen.getByRole("button", { name: "保存全局默认" }));
     await waitFor(() =>
       expect(api.putGlobalMemoryDefaults).toHaveBeenCalledWith({
         aux_model: "hai/mini",
@@ -119,7 +119,7 @@ it("keeps saving unavailable after a failed load and retries the read", async ()
   render(<AdminMemoryPage />);
   await screen.findByText("全局记忆默认设置加载失败");
   expect(
-    screen.queryByRole("button", { name: "保存设置" }),
+    screen.queryByRole("button", { name: "保存全局默认" }),
   ).not.toBeInTheDocument();
   expect(api.putGlobalMemoryDefaults).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: /重\s*试/ }));
@@ -144,7 +144,7 @@ it("saves only the changed rule when the configured model is unavailable", async
   const user = userEvent.setup();
   render(<AdminMemoryPage />);
   await user.type(await screen.findByLabelText("应当跳过的信息"), "Skip");
-  await user.click(screen.getByRole("button", { name: "保存设置" }));
+  await user.click(screen.getByRole("button", { name: "保存全局默认" }));
   expect(api.putGlobalMemoryDefaults).toHaveBeenCalledWith({
     extract_skip_rules: "Skip",
   });

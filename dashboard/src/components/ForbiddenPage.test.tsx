@@ -12,7 +12,10 @@ describe("ForbiddenPage", () => {
       <MemoryRouter initialEntries={["/admin/users"]}>
         <Routes>
           <Route path="/admin/users" element={<ForbiddenPage />} />
-          <Route path="/chat" element={<div data-testid="chat-page">Chat</div>} />
+          <Route
+            path="/chat"
+            element={<div data-testid="chat-page">Chat</div>}
+          />
         </Routes>
       </MemoryRouter>,
     );

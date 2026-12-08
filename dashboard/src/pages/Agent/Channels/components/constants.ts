@@ -156,7 +156,7 @@ export const CHANNEL_COLORS: Record<ChannelKey, string> = {
   discord: "#5865F2",
   slack: "#4A154B",
   whatsapp: "#25D366",
-  dashboard: "#6366F1",
+  dashboard: "#FF0307",
   agentchat: "#64748B",
   octopbot: "#10B981",
 };
