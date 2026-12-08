@@ -1,3 +1,4 @@
+@import (reference) "./shared/headings.less";
 .title {
   margin-bottom: 4px;
   font-size: 22px;
@@ -68,29 +69,86 @@
   margin-bottom: 16px;
 }
 
-.settingsScope {
+.memoryBar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 12px;
   margin-bottom: 12px;
+  box-shadow: inset 0 -1px var(--fn-border-secondary);
 
-  > span {
+  .memoryNav {
+    flex: 1;
+    margin: 0;
+    box-shadow: none;
+  }
+
+  > button {
+    flex-shrink: 0;
+  }
+}
+
+@container memory (max-width: 540px) {
+  .memoryBar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    box-shadow: none;
+
+    .memoryNav {
+      flex-basis: 100%;
+      box-shadow: inset 0 -1px var(--fn-border-secondary);
+    }
+  }
+}
+
+.settingsContent {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  > * {
+    min-width: 0;
+  }
+  > section:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+.defaultsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 12px;
+  background: var(--fn-bg-elevated);
+  color: var(--fn-text-primary);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+
+  svg {
+    flex: none;
     color: var(--fn-text-secondary);
-    font-size: 13px;
   }
 
-  @container memory (max-width: 480px) {
-    :global(.octop-segmented) {
-      max-width: 100%;
-    }
-
-    :global(.octop-segmented-item-label) {
-      white-space: normal;
-      line-height: 1.4;
-      padding-block: 6px;
-    }
+  small {
+    margin-inline-start: auto;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+    text-align: end;
   }
+
+  &:active {
+    background: var(--fn-bg-selected);
+  }
+}
+
+.defaultsHint {
+  color: var(--fn-text-secondary);
 }
 
 .browseButtons {
@@ -329,9 +387,8 @@
 }
 
 .sectionTitle {
+  .memory-subheading();
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .sectionDesc {
@@ -438,14 +495,18 @@
 .conversationRecords {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .conversationHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+
+  h3 {
+    margin: 0;
+  }
 }
 
 .conversationTitle {
@@ -455,16 +516,10 @@
   letter-spacing: -0.01em;
 }
 
-.conversationDesc {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--fn-text-tertiary);
-}
-
 .conversationTableCard {
   :global(.ant-card-body),
   :global(.octop-card-body) {
-    padding: 20px 24px 8px;
+    padding: 0;
   }
 
   :global {
@@ -490,7 +545,8 @@
 
 .conversationThreadId {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -589,24 +645,33 @@
 
 .conversationCardHeader {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
 .conversationCardTitle {
-  flex: 1;
+  .memory-subheading();
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--fn-text-primary);
-  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.conversationTable :is(th, td).conversationChannelColumn {
+  text-align: center;
+  padding-inline: 4px;
+}
+
+.conversationTable :is(th, td).conversationTitleColumn {
+  padding-inline-start: 4px;
+}
+
+.conversationTable:has(th.conversationIdColumn) .conversationInlineId {
+  display: none;
 }
 
 .conversationCardThreadId {
@@ -659,10 +724,25 @@
   }
 }
 
-.channelTag {
-  margin: 0;
-  font-size: 11px;
-  line-height: 18px;
+.conversationChannel {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fn-radius-sm);
+  color: var(--fn-text-secondary);
+  background: transparent;
+  vertical-align: middle;
+  cursor: help;
+  img {
+    object-fit: contain;
+  }
+  &:is(:hover, :focus-visible) {
+    background: var(--fn-bg-secondary);
+  }
 }
 
 .conversationDrawer {

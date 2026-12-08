@@ -1,9 +1,5 @@
-.page {
-  display: grid;
-  gap: 20px;
-}
-
-.header,
+@import (reference) "./visual-review/palette.less";
+@import (reference) "./shared/headings.less";
 .switchRow,
 .actions {
   display: flex;
@@ -11,22 +7,32 @@
   gap: 12px;
 }
 
-.header {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+.careHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  .switchRow {
+    grid-column: 3;
+  }
+}
+@media (max-width: 575px) {
+  .careHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+    > :first-child {
+      grid-row: span 2;
+    }
+    .diaryButton,
+    .switchRow {
+      grid-column: 2;
+      justify-self: end;
+    }
+  }
 }
 
-.title,
-.journalTitle {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--fn-text-primary);
-}
-
-.journalTitle {
-  margin-bottom: 8px;
+.modelSummary {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .scheduleButton {
@@ -47,6 +53,13 @@
 
 .timeRangeItem {
   margin-bottom: 12px;
+}
+
+.generationHint {
+  margin: -12px 0 16px;
+  color: var(--mem-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 @import "./visual-review/care.less";

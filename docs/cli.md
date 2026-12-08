@@ -64,8 +64,9 @@ Octop commands pick one of these transports:
 | Layer | When | Login? | Examples |
 |-------|------|--------|----------|
 | **Offline** (local DB only) | Need to read/write `~/.octop` without a running server | No | `init`, `backup`, `plugin`, `agent list`, `chats list/get/create/update/delete`, `cron list`, `user *`, `admin overview/audit`, `models presets/list/active`, `bridge list/get` |
-| **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `channel test/probe`, `models ollama-*`, `skills enable/disable`, `provider test` |
-| **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
+| **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `models ollama-*`, `skills enable/disable`, `provider test` |
+| **Live channel status** | Query the running gateway | `OCTOP_ACCESS_TOKEN` | `channel status` |
+| **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `channel test/probe`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
 | **Embedded (bridge)** | In-process `BridgeManager` (no full server); CLI cannot keep the WS after exit | No | `bridge probe/create/patch/delete/connect/disconnect/agents` |
 
 The dashboards and HTTP callers manage their own JWTs and do **not**
@@ -281,26 +282,64 @@ is omitted. `create` always needs the remote password: pass
 
 ## `octop channel`
 
-Local DB channel CRUD plus platform-specific bot creators. The
-`wecom` / `weixin` / `feishu-setup` subcommands drive the QR-code
-bot-creator flows; `config` is the offline config editor.
+Use `octop channel kinds` to discover available types, including installed channel
+plugins. `list` shows the saved channels of one agent. The CLI and dashboard
+share the built-in form fields and defaults in
+`src/octop/infra/gateway/channels/catalog.json`.
 
+```bash
+octop --json channel kinds
+octop channel describe telegram
+octop --agent AGENT_ID channel config --kind telegram
+octop --agent AGENT_ID channel list
+octop --agent AGENT_ID channel get CHANNEL_ID
+octop --agent AGENT_ID channel config --channel-id CHANNEL_ID
 ```
-Usage: octop channel [OPTIONS] COMMAND [ARGS]...
 
-  Channel management commands.
+| Built-in kind | Manual credentials | QR binding |
+|---|---|---|
+| `weixin` | `bot_uin`, `token` or an `accounts` array | `bind weixin` |
+| `qq` | `app_id`, `secret` | `bind qq` |
+| `wecom` | `bot_id`, `secret` | `bind wecom` |
+| `feishu` | `app_id`, `app_secret` | `bind feishu` or `feishu-setup --platform lark` |
+| `yuanbao` | `app_key`, `app_secret` | `bind yuanbao` |
+| `dingtalk` | `client_id`, `client_secret` | `bind dingtalk` |
+| `telegram`, `discord`, `slack` | `bot_token` and platform-specific options | — |
+| `whatsapp` | Cloud uses `access_token` and `phone_number_id`. WAHA and Evolution use `bridge_url` and optional `bridge_api_key` and `session_name`. | `bind whatsapp` for bridges |
+| `xiaoyi` | `ak`, `sk`, `agent_id` | — |
+| `mqtt` | `host` | — |
 
-Commands:
-  list          List channels for an agent.
-  get           Show one channel row.
-  create        Create a channel.
-  patch         Update a channel.
-  delete        Delete a channel.
-  test          Test a channel (instantiate → start → stop).
-  config        Edit channel config offline.
-  feishu-setup  Drive the Feishu bot-creator flow.
-  bind          Bind-group helper for WeCom / Weixin (QR login, etc.).
+Run `octop --agent AGENT_ID channel bind dingtalk` to start a scan. Pass
+`--channel-id CHANNEL_ID` to rebind an existing channel of the same kind.
+DingTalk checks the connection before saving. The interactive `config` wizard
+also offers manual entry, display settings, QQ group permissions, and an
+optional probe. Cancelling the wizard does not save a partial channel.
+
+Use `--config -` to read a JSON object from standard input and keep credentials
+out of shell history. The following examples assume a private local JSON file.
+
+```bash
+octop --agent AGENT_ID channel probe --kind mqtt --config - < mqtt.json
+octop --agent AGENT_ID channel create --kind mqtt --disabled --config - < mqtt.json
+octop --agent AGENT_ID channel patch CHANNEL_ID --config '{"port":8883}' --enabled
+octop --agent AGENT_ID channel test CHANNEL_ID
+octop --agent AGENT_ID channel status CHANNEL_ID
+octop --agent AGENT_ID channel delete CHANNEL_ID
 ```
+
+`patch` merges nested objects and replaces supplied arrays. Omitted credentials
+and masked values keep the stored secret. To clear an optional secret, set it to
+`null` or an empty string in JSON. In the interactive editor, leave password
+prompts blank to keep the saved value. `get` returns `secrets_set` paths and
+omits secret values. JSON list output omits configuration.
+
+`probe` uses an embedded gateway without saving. Add `--channel-id` to test a
+partial draft against stored credentials. `test` checks the saved configuration.
+Both can briefly open a platform connection. `status [CHANNEL_ID]` reads the
+running server's live status with `OCTOP_ACCESS_TOKEN` (channels permission).
+Use `OCTOP_SERVER_URL` or `--server-url` to override `http://127.0.0.1:8088`.
+A missing runtime record indicates unknown connectivity. Other channel commands
+use the local Octop installation.
 
 ## `octop cron`
 

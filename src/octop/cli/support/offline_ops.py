@@ -14,6 +14,10 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
+from octop.infra.agents.providers.store import (
+    merge_provider_display_name_extra,
+    provider_display_name_from_row,
+)
 from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import normalize_cron_task
@@ -41,6 +45,7 @@ def _provider_row_to_dict(row: Any) -> dict[str, Any]:
     return {
         "id": row.id,
         "name": row.name,
+        "display_name": provider_display_name_from_row(row),
         "kind": row.kind,
         "base_url": row.base_url,
         "api_key": row.api_key,
@@ -434,10 +439,14 @@ def create_provider_offline(
     kind: str,
     base_url: str | None = None,
     api_key: str | None = None,
+    display_name: str | None = None,
     models: list[dict[str, Any]] | None = None,
     home: Path | None = None,
 ) -> dict[str, Any]:
     models_json = json.dumps(models) if models is not None else None
+    extra_json = (
+        merge_provider_display_name_extra(None, display_name) if display_name is not None else None
+    )
     with open_cli_services(home) as svc:
         if svc.provider_repo.get_by_name(name) is not None:
             raise OctopError(ErrorCode.PROVIDER_NAME_TAKEN, f"provider {name!r} already exists")
@@ -446,6 +455,7 @@ def create_provider_offline(
             kind=kind,
             base_url=base_url,
             api_key=api_key,
+            extra_json=extra_json,
             models_json=models_json,
         )
         row = svc.provider_repo.get(pid)
@@ -528,12 +538,15 @@ def create_channel_offline(
     kind: str,
     name: str,
     config: dict[str, Any],
+    enabled: bool = True,
     home: Path | None = None,
 ) -> dict[str, Any]:
     channel_id = new_ulid()
     with open_cli_services(home) as svc:
         if svc.agent_repo.get(agent_id) is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        if svc.channel_repo.get_by_agent_and_name(agent_id, name):
+            raise OctopError(ErrorCode.CHANNEL_NAME_TAKEN, f"channel name {name!r} already in use")
         svc.channel_repo.create(
             channel_id=channel_id,
             agent_id=agent_id,
@@ -541,6 +554,7 @@ def create_channel_offline(
             kind=kind,
             name=name,
             config_json=json.dumps(config),
+            enabled=enabled,
         )
         row = svc.channel_repo.get(channel_id)
         assert row is not None
@@ -565,6 +579,8 @@ def patch_channel_offline(
         row = svc.channel_repo.get(channel_id)
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.NOT_FOUND, f"channel {channel_id!r} not found")
+        if name and name != row.name and svc.channel_repo.get_by_agent_and_name(agent_id, name):
+            raise OctopError(ErrorCode.CHANNEL_NAME_TAKEN, f"channel name {name!r} already in use")
         svc.channel_repo.update(
             channel_id,
             name=name,

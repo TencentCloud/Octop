@@ -467,9 +467,14 @@ def test_install_service_launchd_force_reload(
         calls.append(cmd)
 
         class _Proc:
-            returncode = 0
-            stdout = ""
-            stderr = ""
+            def __init__(self) -> None:
+                if cmd[:2] == ["launchctl", "print"]:
+                    self.returncode = 113
+                    self.stderr = "Could not find service"
+                else:
+                    self.returncode = 0
+                    self.stderr = ""
+                self.stdout = ""
 
         return _Proc()
 
@@ -500,9 +505,12 @@ def test_install_service_launchd_force_reload_tolerates_unloaded(
 
         class _Proc:
             def __init__(self) -> None:
-                # bootout pretends nothing is loaded; bootstrap succeeds.
+                # bootout pretends nothing is loaded; print reports unloaded; bootstrap succeeds.
                 if cmd[:2] == ["launchctl", "bootout"]:
                     self.returncode = 1
+                    self.stderr = "Could not find specified service"
+                elif cmd[:2] == ["launchctl", "print"]:
+                    self.returncode = 113
                     self.stderr = "Could not find specified service"
                 else:
                     self.returncode = 0
@@ -743,6 +751,197 @@ def test_restart_service_waits_for_startup(monkeypatch: pytest.MonkeyPatch, tmp_
     restart_service(runtime)
     # launchd restart: bootout → _wait_for_stop polls → bootstrap → _wait_for_startup
     assert service_mod._STARTUP_GRACE_SECONDS in sleeps  # noqa: SLF001
+
+
+def test_start_service_launchd_bootstraps_when_not_loaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression for #1007 / #838: start after stop (bootout) must bootstrap."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    calls: list[list[str]] = []
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        calls.append(list(args))
+        if args[0] == "kickstart":
+            return type(
+                "_P",
+                (),
+                {"returncode": 113, "stdout": "", "stderr": 'Could not find service "octop"'},
+            )()
+        return type("_P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+    monkeypatch.setattr(service_mod, "is_service_installed", lambda *_a, **_k: True)
+    monkeypatch.setattr(service_mod, "_wait_for_startup", lambda: None)
+
+    service_mod.start_service(runtime)
+    assert [c[0] for c in calls] == ["kickstart", "bootstrap"]
+
+
+def test_restart_service_launchd_waits_for_unload_and_retries_eio(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression for #1043: wait until launchctl print is non-zero and retry EIO(5)."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    events: list[str] = []
+    print_calls = 0
+    bootstrap_calls = 0
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        nonlocal print_calls, bootstrap_calls
+        verb = args[0]
+        events.append(verb)
+        if verb == "bootout":
+            return type("_P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        if verb == "print":
+            print_calls += 1
+            # First call from _wait_for_stop (stopped, not running); next two from
+            # _wait_for_launchd_unload still return 0 (label unloading); fourth returns 113.
+            if print_calls <= 3:
+                return type(
+                    "_P", (), {"returncode": 0, "stdout": "state = not running", "stderr": ""}
+                )()
+            return type(
+                "_P", (), {"returncode": 113, "stdout": "", "stderr": "Could not find service"}
+            )()
+        if verb == "bootstrap":
+            bootstrap_calls += 1
+            if bootstrap_calls == 1:
+                return type(
+                    "_P",
+                    (),
+                    {
+                        "returncode": 5,
+                        "stdout": "",
+                        "stderr": "Bootstrap failed: 5: Input/output error",
+                    },
+                )()
+            return type("_P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        return type("_P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(service_mod, "is_service_installed", lambda *_a, **_k: True)
+    monkeypatch.setattr(service_mod, "install_service", lambda rt, force=False: False)
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+    monkeypatch.setattr(service_mod.time, "sleep", lambda _s: None)
+
+    restart_service(runtime)
+    assert print_calls == 4
+    assert bootstrap_calls == 2
+    assert events.index("bootstrap") > len(events) - 1 - events[::-1].index("print")
+
+
+def test_stop_and_restart_launchd_tolerate_already_unloaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        if args[0] in ("bootout", "print"):
+            return type(
+                "_P",
+                (),
+                {"returncode": 113, "stdout": "", "stderr": "Could not find specified service"},
+            )()
+        return type("_P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(service_mod, "is_service_installed", lambda *_a, **_k: True)
+    monkeypatch.setattr(service_mod, "install_service", lambda rt, force=False: False)
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+    monkeypatch.setattr(service_mod.time, "sleep", lambda _s: None)
+
+    service_mod.stop_service(runtime)
+    restart_service(runtime)
+
+
+def test_restart_service_self_launchd_uses_kickstart_not_bootout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression for #3300: in-process launchd restart must not bootout itself."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    calls: list[list[str]] = []
+    sleeps: list[float] = []
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        calls.append(list(args))
+        return type("_P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(service_mod, "is_service_installed", lambda *_a, **_k: True)
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+    monkeypatch.setattr(service_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    service_mod.restart_service_self(runtime)
+    assert sleeps == [service_mod._SELF_RESTART_DELAY_SECONDS]  # noqa: SLF001
+    assert len(calls) == 1
+    assert calls[0][:2] == ["kickstart", "-k"]
+    assert all(c[0] != "bootout" for c in calls)
+
+
+def test_restart_service_self_launchd_does_not_bootstrap_when_not_loaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Manual OCTOP_SERVICE_MODE=launchd process must not bootstrap a competing daemon."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    calls: list[list[str]] = []
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        calls.append(list(args))
+        return type(
+            "_P",
+            (),
+            {"returncode": 113, "stdout": "", "stderr": 'Could not find service "octop"'},
+        )()
+
+    monkeypatch.setattr(service_mod, "is_service_installed", lambda *_a, **_k: True)
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+    monkeypatch.setattr(service_mod.time, "sleep", lambda _s: None)
+
+    with pytest.raises(RuntimeError, match="Could not find service"):
+        service_mod.restart_service_self(runtime)
+    assert [c[0] for c in calls] == ["kickstart"]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "stderr", "expected"),
+    [
+        ("", "Service not loaded", "Service not loaded"),
+        ("Service unloaded", "", "Service unloaded"),
+        (
+            "Service not loaded",
+            "Bootstrap failed: 3: No such process",
+            "Bootstrap failed: 3: No such process",
+        ),
+    ],
+)
+def test_launchd_bootstrap_does_not_treat_not_loaded_or_unloaded_as_success(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stdout: str, stderr: str, expected: str
+) -> None:
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        return type("_P", (), {"returncode": 3, "stdout": stdout, "stderr": stderr})()
+
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+
+    with pytest.raises(RuntimeError, match=expected):
+        service_mod._launchd_bootstrap(runtime)
+
+
+def test_launchd_bootstrap_checks_both_stdout_and_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """When stderr is non-empty, stdout must still be inspected for known tokens."""
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+
+    def _fake_launchctl(_scope: str, *args: str) -> object:
+        return type(
+            "_P",
+            (),
+            {"returncode": 1, "stdout": "Service already loaded", "stderr": "warning: extra"},
+        )()
+
+    monkeypatch.setattr(service_mod, "_launchctl_run", _fake_launchctl)
+
+    service_mod._launchd_bootstrap(runtime)  # must succeed via stdout token
 
 
 def test_resolve_run_as_user_root_session(monkeypatch: pytest.MonkeyPatch) -> None:

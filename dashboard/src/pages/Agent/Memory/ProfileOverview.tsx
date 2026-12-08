@@ -386,7 +386,7 @@ function ProfileGroup({
                 onViewAll
                   ? t(
                       "memory.overview.rowHintToLibrary",
-                      "如有误，可在记忆库中弃用",
+                      "如有误，可在记忆树中弃用",
                     )
                   : undefined
               }
@@ -410,7 +410,7 @@ function ProfileGroup({
                         hoveredId === it.id && styles.rowGoLibraryLabelVisible,
                       )}
                     >
-                      {t("memory.overview.rowGoLibrary", "去记忆库 →")}
+                      {t("memory.overview.rowGoLibrary", "去记忆树 →")}
                     </span>
                   </span>
                 </button>

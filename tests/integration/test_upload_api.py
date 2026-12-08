@@ -46,3 +46,17 @@ async def test_upload_requires_auth(env: Any) -> None:
     files = {"file": ("note.txt", b"x", "text/plain")}
     r = await client.post("/api/agents/NOPE/upload", files=files)
     assert r.status_code == 401, r.text
+
+
+async def test_upload_schedules_workspace_archive(env_with_agent: Any, monkeypatch: Any) -> None:
+    client, srv, auth, aid = env_with_agent
+    scheduled: list[str] = []
+    monkeypatch.setattr(
+        srv.app_runtime.agent_registry,
+        "schedule_workspace_archive",
+        lambda agent_id: scheduled.append(agent_id),
+    )
+    files = {"file": ("note.txt", b"hello", "text/plain")}
+    r = await client.post(f"/api/agents/{aid}/upload", files=files, headers=auth)
+    assert r.status_code == 200, r.text
+    assert scheduled == [aid]

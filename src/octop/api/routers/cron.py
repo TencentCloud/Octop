@@ -10,7 +10,11 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import assert_agent_access, require_agent_row, user_owns_agent
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.experts.catalog import resolve_agent_display_task_examples
-from octop.infra.cron.task_type import normalize_cron_task, require_cron_name
+from octop.infra.cron.task_type import (
+    DEFAULT_CRON_TASK_TYPE,
+    normalize_cron_task,
+    require_cron_name,
+)
 from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.ulid import new_cron_id
@@ -28,8 +32,9 @@ class CronCreateBody(BaseModel):
     fresh_thread: bool = False
     enabled: bool = True
     model: str | None = None
-    task_type: str = "text"
+    task_type: str = DEFAULT_CRON_TASK_TYPE
     mcp_servers: list[str] = Field(default_factory=list)
+    knowledge_base_ids: list[str] = Field(default_factory=list)
     allow_all: bool = False
     script_lang: str | None = None
     script_source: str | None = None
@@ -49,6 +54,7 @@ class CronPatchBody(BaseModel):
     model: str | None = None
     task_type: str | None = None
     mcp_servers: list[str] | None = None
+    knowledge_base_ids: list[str] | None = None
     allow_all: bool | None = None
     script_lang: str | None = None
     script_source: str | None = None
@@ -126,6 +132,44 @@ async def list_cron(
     ]
 
 
+def _validate_cron_model_access(
+    server: Any,
+    *,
+    user_id: int,
+    model_ref: str | None,
+    task_type: str,
+) -> str | None:
+    cleaned = (model_ref or "").strip() or None
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    if registry is None:
+        return cleaned
+    if cleaned:
+        assert_allowed = getattr(registry, "_assert_model_ref", None)
+        if callable(assert_allowed):
+            assert_allowed(user_id, cleaned)
+        providers = getattr(registry, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(cleaned) is False:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"model {cleaned!r} is disabled or unavailable",
+            )
+        return cleaned
+    if task_type == "agent":
+        providers = getattr(registry, "providers", None)
+        list_candidates = getattr(providers, "list_auto_route_candidates", None)
+        catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+        if isinstance(catalog, list) and catalog:
+            fallback = registry.resolve_fallback_model_ref(user_id=user_id)
+            if fallback is None:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "no authorized and available model for this user",
+                )
+    return None
+
+
 @router.post("/agents/{agent_id}/cron", status_code=201, summary="Create cron job")
 async def create_cron(
     agent_id: str,
@@ -151,6 +195,19 @@ async def create_cron(
     mcp_servers = (
         await validate_chat_mcp_servers(server, user_id=user.id, names=body.mcp_servers) or []
     )
+    knowledge_base_ids = (
+        server.app_runtime.agent_registry.validate_knowledge_base_ids(
+            user.id, body.knowledge_base_ids
+        )
+        if body.knowledge_base_ids
+        else []
+    )
+    validated_model = _validate_cron_model_access(
+        server,
+        user_id=user.id,
+        model_ref=body.model,
+        task_type=task.task_type,
+    )
     spec = CronCreateSpec(
         cron_id=cron_id,
         agent_id=agent_id,
@@ -161,9 +218,10 @@ async def create_cron(
         session_key=body.session_key,
         fresh_thread=body.fresh_thread,
         enabled=body.enabled,
-        model=(body.model or "").strip() or None,
+        model=validated_model,
         task_type=task.task_type,
         mcp_servers=mcp_servers,
+        knowledge_base_ids=knowledge_base_ids,
         allow_all=task.allow_all,
         script_lang=task.script_lang,
         script_source=task.script_source,
@@ -248,6 +306,24 @@ async def patch_cron(
         mcp_arg = await validate_chat_mcp_servers(
             server, user_id=user.id, names=body.mcp_servers or []
         )
+    kb_arg: object = UNSET
+    if "knowledge_base_ids" in patch_fields:
+        kb_arg = (
+            server.app_runtime.agent_registry.validate_knowledge_base_ids(
+                user.id, body.knowledge_base_ids or []
+            )
+            if body.knowledge_base_ids
+            else []
+        )
+    model_update: dict[str, Any] = {}
+    if "model" in patch_fields:
+        target_task_type = str(task_kwargs.get("task_type") or existing.task_type)
+        model_update["model"] = _validate_cron_model_access(
+            server,
+            user_id=user.id,
+            model_ref=body.model,
+            task_type=target_task_type,
+        )
     row = await mgr.update(
         cron_id,
         trigger=body.trigger,
@@ -260,8 +336,9 @@ async def patch_cron(
         fresh_thread=body.fresh_thread,
         enabled=int(body.enabled) if body.enabled is not None else None,
         **task_kwargs,
-        **({"model": (body.model or "").strip() or None} if "model" in patch_fields else {}),
+        **model_update,
         mcp_servers=mcp_arg,
+        knowledge_base_ids=kb_arg,
     )
     return cast(dict[str, Any], row.to_public_dict(include_agent=True))
 

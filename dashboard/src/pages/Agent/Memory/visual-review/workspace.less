@@ -1,24 +1,16 @@
+@import (reference) "../shared/headings.less";
 @import (reference) "./palette.less";
 
 .memoryWorkspace {
+  .memory-detail-headings();
   .memory-colors();
   container: memory / inline-size;
-  font-family:
-    Inter,
-    -apple-system,
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif;
   :focus-visible {
     .memory-focus();
   }
   :global(.octop-card-bordered),
   :global(.octop-collapse) {
-    border-color: var(--mem-line);
-    border-radius: 12px;
-  }
-  :global(.octop-card) {
-    background: var(--mem-sheet);
+    .memory-surface();
   }
   :global(
       .octop-radio-checked:not(.octop-radio-disabled) .octop-radio-inner
@@ -55,8 +47,7 @@
   }
 }
 .conversationTitle {
-  color: var(--mem-ink);
-  font-size: 19px;
+  .memory-section-title();
 }
 @container memory (max-width: 560px) {
   .libraryViews {

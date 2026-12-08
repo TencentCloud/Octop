@@ -99,12 +99,46 @@ async def test_cronjob_create_and_list(tmp_path: Path) -> None:
         assert data["prompt"] == "say hi"
         assert data["name"] == "say hi"
         assert data["trigger"] == "interval:120"
-        assert data["task_type"] == "text"
+        assert data["task_type"] == "agent"
         cron_id = data["id"]
 
         listed = json.loads(await list_tool.ainvoke({"include_disabled": True}))
         assert len(listed) == 1
         assert listed[0]["id"] == cron_id
+
+
+@pytest.mark.asyncio
+async def test_cronjob_create_resolves_connector_kind_from_chat(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    agent_id = new_ulid()
+    user_id = services.repos.user_repo.create(username="connector", password_hash="x", role="user")
+    services.repos.agent_repo.create(agent_id=agent_id, user_id=user_id, name="a1")
+    services.repos.connector_repo.create(
+        instance_id="github-instance",
+        user_id=user_id,
+        kind="github",
+        display_name="GitHub",
+        mcp_server_name="github__github-instance",
+    )
+    services.repos.connector_repo.upsert_credentials(
+        instance_id="github-instance",
+        blob=b"credentials",
+    )
+    mgr = _make_manager(services)
+    create = _tool_by_name(build_cronjob_tools(mgr), "cronjob_create")
+
+    with _configurable(agent_id=agent_id, user=str(user_id)):
+        out = await create.ainvoke(
+            {
+                "trigger": "interval:3600",
+                "prompt": "同步查询 GitHub",
+                "name": "每小时同步 GitHub",
+                "mcp_servers": ["github"],
+            }
+        )
+
+    data = json.loads(out)
+    assert data["mcp_servers"] == ["github__github-instance"]
 
 
 @pytest.mark.asyncio

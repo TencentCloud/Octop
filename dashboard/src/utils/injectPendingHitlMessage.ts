@@ -38,7 +38,9 @@ export function injectPendingHitlMessage(
   ) {
     return messages;
   }
-  const reconstructedIdx = messages.findIndex(
+  // The pending pause is always the newest ask. An older orphan (an ask whose
+  // answer never reached history) must not take its pending id.
+  const reconstructedIdx = messages.findLastIndex(
     (m) => m.hitlData?.status === "pending" && !m.hitlData.pending_id,
   );
   if (reconstructedIdx >= 0) {

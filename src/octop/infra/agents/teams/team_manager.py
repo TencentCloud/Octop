@@ -37,6 +37,7 @@ from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.teams.service import _user_may_use_member, is_team_agent
 from octop.infra.agents.threads.artifact import artifact_path_allowed, extract_artifact_paths
 from octop.infra.db.repos.agents import AgentRow
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
     history_attachments_from_chunk,
@@ -189,6 +190,16 @@ class TeamManager:
 
     # -- ask_agent session (member page) -------------------------------------
 
+    def _saved_peer_source_key(self, call: PeerCall) -> str | None:
+        """Recover routing only from the caller's own thread, never a newer session binding."""
+        uid = _octop_user_id(call.user_id)
+        if not call.source_thread_id or uid is None:
+            return None
+        room = self._thread_registry.get_thread(call.source_thread_id)
+        if room is None or room.agent_id != call.from_agent_id or room.user_id != uid:
+            return None
+        return room.session_key
+
     async def prepare_peer_session(self, call: PeerCall) -> PeerSession | None:
         """Open the member thread and stash the host's rewritten assignment."""
         thread_id = (
@@ -214,18 +225,17 @@ class TeamManager:
                 )
         # Expert-to-expert sync ask_agent also uses peer:{room} so it does not
         # reuse the callee's 1:1 DM. Existing DM peer history will not follow.
-        if call.source_session_key:
+        source_key = (call.source_session_key or "").strip() or self._saved_peer_source_key(call)
+        if source_key:
             if call.source_thread_id:
                 session_key = self._thread_registry.peer_room_session_key(
-                    call.source_session_key,
+                    source_key,
                     call.to_agent_id,
                     room_thread_id=call.source_thread_id,
                     group=group,
                 )
             else:
-                session_key = self._thread_registry.peer_session_key(
-                    call.source_session_key, call.to_agent_id
-                )
+                session_key = self._thread_registry.peer_session_key(source_key, call.to_agent_id)
         self._track_job(call, begin=True)
         if group and call.source_thread_id:
             await self._notify_channel_dispatched(
@@ -287,8 +297,9 @@ class TeamManager:
                 ]
             if not visible:
                 return
-            self._ensure_projection(thread_id)
+            # The member page can fail independently of the room history.
             try:
+                self._ensure_projection(thread_id)
                 self._thread_message_repo.append_if_ready(
                     thread_id,
                     message_inputs(
@@ -302,6 +313,9 @@ class TeamManager:
                     thread_id,
                     exc_info=True,
                 )
+                # A missing peer may also mean the job supplied an invalid room.
+                if not self._saved_peer_source_key(call):
+                    return
             host_changes = result.get("team_host_file_changes")
             await self.fan_in_peer_turn(
                 call,
@@ -1212,11 +1226,31 @@ class TeamManager:
             )
 
     def _stamp_member_model(self, payload: dict[str, Any], speaker_id: str, user_id: int) -> None:
-        if isinstance(payload.get("model"), str) and str(payload.get("model")).strip():
-            return
+        explicit = payload.get("model")
+        if isinstance(explicit, str) and explicit.strip():
+            allowed = getattr(self._agent_manager, "model_ref_allowed_for_user", None)
+            if callable(allowed) and allowed(user_id, explicit.strip()) is False:
+                payload.pop("model", None)
+            else:
+                return
         ref = self._member_model_ref(speaker_id, user_id)
         if ref:
             payload["model"] = ref
+            return
+        resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
+        if callable(resolve_fallback):
+            try:
+                fallback = resolve_fallback(user_id=user_id)
+            except TypeError:
+                fallback = resolve_fallback()
+            if isinstance(fallback, str) and fallback.strip():
+                payload["model"] = fallback.strip()
+                return
+            if fallback is None:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    f"no authorized and available model for team member {speaker_id}",
+                )
 
     def _member_model_ref(self, agent_id: str, user_id: int) -> str | None:
         """Expert pin only. An unpinned expert stays on harness auto-route."""
@@ -1428,8 +1462,8 @@ class TeamManager:
         text = (prompt or "").strip()
         if not thread_id or not text or self._thread_message_repo is None:
             return
-        self._ensure_projection(thread_id)
         try:
+            self._ensure_projection(thread_id)
             self._thread_message_repo.append_if_ready(
                 thread_id,
                 message_inputs(
@@ -2828,11 +2862,14 @@ def _patch_inbox_wrapup(
         if compose is None:
             return await _fallback(msg, result_text, error_text)
         prompt = compose(msg, result_text=result_text, error_text=error_text)
+        # The host can dispatch another member during this follow-up.
+        session_key = (getattr(msg, "metadata", None) or {}).get("session_key")
         req = build_one_shot_request(
             user_id=msg.user_id,
             agent_id=host_id,
             text=prompt,
             source="inbox",
+            session_key=session_key.strip() if isinstance(session_key, str) else None,
             configurable={
                 **({"octop_memory_capture_exclude": True} if error_text else {}),
                 "octop_decision_followup": True,

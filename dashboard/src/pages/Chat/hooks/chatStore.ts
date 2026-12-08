@@ -4203,7 +4203,10 @@ function applySteerProtocolFrame(
       );
       state.pendingSteers = [];
     }
-    if (!state.isStreaming && sessionId) {
+    if (!state.isStreaming && sessionId && data.phase !== "hitl_paused") {
+      // A turn parked at an approval is not generating: the card comes from
+      // history ``hitl_pending``. A stale park (resume aborted by a reload)
+      // would otherwise spin forever.
       beginStream(state, sessionId);
     }
     return true;

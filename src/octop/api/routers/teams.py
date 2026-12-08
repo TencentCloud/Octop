@@ -129,9 +129,15 @@ async def create_team(
     _validate_team_audience(server, body)
     member_ids = teams.validate_member_ids(user, body.member_ids)
     assert server.app_runtime is not None
+    from octop.api.common.validators import assert_user_backend_root_dirs  # noqa: PLC0415
     from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir  # noqa: PLC0415
 
     config = dict(body.config)
+    assert_user_backend_root_dirs(
+        user,
+        config.get("backend"),
+        policy_repo=server.services.repos.user_policy_repo,
+    )
     raw_workspace = config.pop("workspace_dir", None)
     apply_explicit_workspace_dir(
         config,

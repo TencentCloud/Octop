@@ -1,3 +1,4 @@
+import SectionIcon from "./shared/SectionIcon";
 import ui from "./LibraryPage.module.less";
 import { useTranslation } from "react-i18next";
 /**
@@ -16,7 +17,7 @@ import {
   useState,
 } from "react";
 import { Card, Empty, Pagination, Select, Skeleton, Space, Tag } from "antd";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { History, ChevronDown, ChevronRight } from "lucide-react";
 
 import {
   memoryDashboardApi,
@@ -62,9 +63,10 @@ const GROUP_GAP_MS = 60_000;
 
 interface Props {
   agentId: string;
+  embedded?: boolean;
 }
 
-export default function JournalList({ agentId }: Props) {
+export default function JournalList({ agentId, embedded }: Props) {
   const timeZone = useServerTimezone();
   const { t } = useTranslation();
   const [items, setItems] = useState<JournalItem[]>([]);
@@ -113,14 +115,20 @@ export default function JournalList({ agentId }: Props) {
 
   const days = useMemo(() => buildDays(items, timeZone), [items, timeZone]);
 
+  const countLabel = loading
+    ? null
+    : t("memory.catalog.total", "{{n}} 条", { n: total });
   return (
     <Card size="small" className={ui.surface}>
-      <h3 className={ui.pageTitle}>
-        {t("memory.tabs.journal", "整理记录")}{" "}
-        {!loading && (
-          <small>{t("memory.catalog.total", "{{n}} 条", { n: total })}</small>
-        )}
-      </h3>
+      {embedded ? (
+        countLabel && <p className={ui.recordTotal}>{countLabel}</p>
+      ) : (
+        <h3 className={ui.pageTitle}>
+          <SectionIcon icon={History} />
+          {t("memory.tabs.journal", "整理记录")}{" "}
+          {countLabel && <small>{countLabel}</small>}
+        </h3>
+      )}
       <div className={ui.toolbar}>
         <label>
           <span>{t("memory.catalog.action", "操作类型")}</span>
