@@ -2849,9 +2849,12 @@ def test_resolve_harness_model_uses_agent_default_and_upgrades_vision() -> None:
         needs_multimodal=True,
     )
     assert resolved == "p/vision"
+    from unittest.mock import ANY
+
     processor._agent_manager.providers.resolve_model_for_multimodal_turn.assert_called_once_with(
         "p/text-only",
         needs_multimodal=True,
+        allowed=ANY,
     )
 
 

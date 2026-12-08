@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 
 from octop.infra.db.pool import DatabasePool
@@ -421,6 +421,52 @@ class ThreadRepo:
                     thread_id,
                 ),
             )
+
+    def clear_model_ref(self, thread_id: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE threads SET model_ref = NULL WHERE thread_id = ?",
+                (thread_id,),
+            )
+
+    def clear_stale_model_refs(
+        self,
+        *,
+        is_valid: Callable[[int, str], bool],
+        provider_name: str | None = None,
+        user_ids: Collection[int] | None = None,
+    ) -> int:
+        """Clear persisted ``threads.model_ref`` entries failing ``is_valid(user_id, ref)``."""
+        prefix = f"{provider_name}/" if provider_name else None
+        user_filter = {int(uid) for uid in user_ids} if user_ids is not None else None
+        stale_ids: list[str] = []
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT thread_id, user_id, model_ref FROM threads "
+                "WHERE model_ref IS NOT NULL AND TRIM(model_ref) != ''"
+            ).fetchall()
+        for row in rows:
+            tid = str(row["thread_id"] or "")
+            raw_ref = str(row["model_ref"] or "").strip()
+            uid = int(row["user_id"] or 0)
+            if not tid or not raw_ref:
+                continue
+            if user_filter is not None and uid not in user_filter:
+                continue
+            if prefix is not None and not raw_ref.lower().startswith(prefix.lower()):
+                continue
+            if not is_valid(uid, raw_ref):
+                stale_ids.append(tid)
+        if not stale_ids:
+            return 0
+        with self._db.transaction() as conn:
+            for offset in range(0, len(stale_ids), 400):
+                chunk = stale_ids[offset : offset + 400]
+                conn.execute(
+                    f"UPDATE threads SET model_ref = NULL WHERE thread_id IN ({sql_in_placeholders(len(chunk))})",
+                    list(chunk),
+                )
+        return len(stale_ids)
 
     def delete(self, thread_id: str) -> None:
         with self._db.transaction() as conn:

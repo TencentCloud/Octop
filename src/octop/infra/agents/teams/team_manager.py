@@ -37,6 +37,7 @@ from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.teams.service import _user_may_use_member, is_team_agent
 from octop.infra.agents.threads.artifact import artifact_path_allowed, extract_artifact_paths
 from octop.infra.db.repos.agents import AgentRow
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
     history_attachments_from_chunk,
@@ -1212,11 +1213,31 @@ class TeamManager:
             )
 
     def _stamp_member_model(self, payload: dict[str, Any], speaker_id: str, user_id: int) -> None:
-        if isinstance(payload.get("model"), str) and str(payload.get("model")).strip():
-            return
+        explicit = payload.get("model")
+        if isinstance(explicit, str) and explicit.strip():
+            allowed = getattr(self._agent_manager, "model_ref_allowed_for_user", None)
+            if callable(allowed) and allowed(user_id, explicit.strip()) is False:
+                payload.pop("model", None)
+            else:
+                return
         ref = self._member_model_ref(speaker_id, user_id)
         if ref:
             payload["model"] = ref
+            return
+        resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
+        if callable(resolve_fallback):
+            try:
+                fallback = resolve_fallback(user_id=user_id)
+            except TypeError:
+                fallback = resolve_fallback()
+            if isinstance(fallback, str) and fallback.strip():
+                payload["model"] = fallback.strip()
+                return
+            if fallback is None:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    f"no authorized and available model for team member {speaker_id}",
+                )
 
     def _member_model_ref(self, agent_id: str, user_id: int) -> str | None:
         """Expert pin only. An unpinned expert stays on harness auto-route."""

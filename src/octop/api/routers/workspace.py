@@ -317,6 +317,38 @@ async def read_file(
     return {"path": path, "content": coerce_read_content(content)}
 
 
+def _validate_subagent_markdown_if_applicable(
+    *,
+    server: Any,
+    agent_id: str,
+    user: Any,
+    as_user: int | None,
+    io_path: str,
+    text_content: str,
+) -> None:
+    norm = io_path.replace("\\", "/").lstrip("/")
+    if not norm.endswith(".md"):
+        return
+    if not (norm.startswith("agents/") or norm.startswith(".octop/agents/") or "/agents/" in norm):
+        return
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    if registry is None:
+        return
+    from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+        validate_subagent_frontmatter_model,
+    )
+
+    acting_user_id = user.id
+    if as_user is not None and getattr(user, "is_admin", False):
+        acting_user_id = as_user
+    validate_subagent_frontmatter_model(
+        content=text_content,
+        agent_manager=registry,
+        user_id=acting_user_id,
+    )
+
+
 @router.put("/agents/{agent_id}/workspace/file")
 async def write_file(
     agent_id: str,
@@ -348,6 +380,14 @@ async def write_file(
                 f"cannot build document for {path!r}: {exc}",
             ) from exc
     else:
+        _validate_subagent_markdown_if_applicable(
+            server=server,
+            agent_id=agent_id,
+            user=user,
+            as_user=as_user,
+            io_path=io_path,
+            text_content=body.content,
+        )
         data = body.content.encode("utf-8")
     try:
         await ws.aupload_bytes(io_path, data)
@@ -474,6 +514,14 @@ async def upload_file(
     io_path = _assert_workspace_mutable(target)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
     data = await file.read()
+    _validate_subagent_markdown_if_applicable(
+        server=server,
+        agent_id=agent_id,
+        user=user,
+        as_user=as_user,
+        io_path=io_path,
+        text_content=data.decode("utf-8", errors="ignore"),
+    )
     try:
         await ws.aupload_bytes(io_path, data)
     except Exception as exc:

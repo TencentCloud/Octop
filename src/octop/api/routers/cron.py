@@ -126,6 +126,44 @@ async def list_cron(
     ]
 
 
+def _validate_cron_model_access(
+    server: Any,
+    *,
+    user_id: int,
+    model_ref: str | None,
+    task_type: str,
+) -> str | None:
+    cleaned = (model_ref or "").strip() or None
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    if registry is None:
+        return cleaned
+    if cleaned:
+        assert_allowed = getattr(registry, "_assert_model_ref", None)
+        if callable(assert_allowed):
+            assert_allowed(user_id, cleaned)
+        providers = getattr(registry, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(cleaned) is False:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"model {cleaned!r} is disabled or unavailable",
+            )
+        return cleaned
+    if task_type == "agent":
+        providers = getattr(registry, "providers", None)
+        list_candidates = getattr(providers, "list_auto_route_candidates", None)
+        catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+        if isinstance(catalog, list) and catalog:
+            fallback = registry.resolve_fallback_model_ref(user_id=user_id)
+            if fallback is None:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "no authorized and available model for this user",
+                )
+    return None
+
+
 @router.post("/agents/{agent_id}/cron", status_code=201, summary="Create cron job")
 async def create_cron(
     agent_id: str,
@@ -151,6 +189,12 @@ async def create_cron(
     mcp_servers = (
         await validate_chat_mcp_servers(server, user_id=user.id, names=body.mcp_servers) or []
     )
+    validated_model = _validate_cron_model_access(
+        server,
+        user_id=user.id,
+        model_ref=body.model,
+        task_type=task.task_type,
+    )
     spec = CronCreateSpec(
         cron_id=cron_id,
         agent_id=agent_id,
@@ -161,7 +205,7 @@ async def create_cron(
         session_key=body.session_key,
         fresh_thread=body.fresh_thread,
         enabled=body.enabled,
-        model=(body.model or "").strip() or None,
+        model=validated_model,
         task_type=task.task_type,
         mcp_servers=mcp_servers,
         allow_all=task.allow_all,
@@ -248,6 +292,15 @@ async def patch_cron(
         mcp_arg = await validate_chat_mcp_servers(
             server, user_id=user.id, names=body.mcp_servers or []
         )
+    model_update: dict[str, Any] = {}
+    if "model" in patch_fields:
+        target_task_type = str(task_kwargs.get("task_type") or existing.task_type)
+        model_update["model"] = _validate_cron_model_access(
+            server,
+            user_id=user.id,
+            model_ref=body.model,
+            task_type=target_task_type,
+        )
     row = await mgr.update(
         cron_id,
         trigger=body.trigger,
@@ -260,7 +313,7 @@ async def patch_cron(
         fresh_thread=body.fresh_thread,
         enabled=int(body.enabled) if body.enabled is not None else None,
         **task_kwargs,
-        **({"model": (body.model or "").strip() or None} if "model" in patch_fields else {}),
+        **model_update,
         mcp_servers=mcp_arg,
     )
     return cast(dict[str, Any], row.to_public_dict(include_agent=True))

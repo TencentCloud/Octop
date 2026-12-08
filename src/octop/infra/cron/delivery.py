@@ -22,6 +22,7 @@ from octop.infra.gateway.process.message_keys import COMPOSER_CTX_KEY, build_com
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import TurnHistoryTracker, message_inputs
+from octop.infra.users.preferences import get_preferred_model_from_json
 from octop.infra.utils.llm_text import strip_thinking
 from octop.infra.utils.locale import resolve_user_locale
 from octop.infra.utils.turn_failure import log_failed_tool_results
@@ -379,11 +380,12 @@ class CronDeliveryService:
 
         row = self._agent_manager.get_row(command.agent_id)
         default_model = (row.default_model if row is not None else None) or None
+        resolved_model = self._resolve_agent_model(command, session, row)
         composer = build_composer_context(
             mcp_servers=shown_servers or None,
             skills=None,
             target_agent_ids=None,
-            model_ref=command.model,
+            model_ref=resolved_model,
             default_model=default_model,
         )
         message_kwargs = {COMPOSER_CTX_KEY: composer} if composer else None
@@ -394,13 +396,114 @@ class CronDeliveryService:
             session_key=command.session_key,
             source=session.channel_type,
             text=command.prompt,
-            model=command.model,
+            model=resolved_model,
             message_kwargs=message_kwargs,
         )
         if servers:
             request["mcp_servers"] = servers
         self._attach_turn_knowledge_config(request, command, session)
         return request
+
+    def _resolve_agent_model(
+        self,
+        command: CronDeliveryCommand,
+        session: SessionRow,
+        row: Any,
+    ) -> str | None:
+        """Validate ``command.model`` against catalog & user-group policy; fall back if stale."""
+        providers = getattr(self._agent_manager, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if providers is None or not callable(is_usable):
+            return command.model
+
+        check_allowed = getattr(self._agent_manager, "model_ref_allowed_for_user", None)
+        auto_avail = getattr(self._agent_manager, "is_auto_route_model_available", None)
+
+        def _usable(ref: str) -> bool | None:
+            res = is_usable(ref)
+            return res if isinstance(res, bool) else None
+
+        def _allowed(ref: str) -> bool:
+            if not callable(check_allowed):
+                return True
+            res = check_allowed(session.user_id, ref)
+            return res if isinstance(res, bool) else True
+
+        def _usable_for_auto(ref: str) -> bool:
+            if callable(auto_avail):
+                res = auto_avail(ref)
+                if isinstance(res, bool):
+                    return res
+            res = _usable(ref)
+            return bool(res) if res is not None else True
+
+        requested = (command.model or "").strip() or None
+        if requested:
+            usable_res = _usable(requested)
+            if usable_res is None:
+                return command.model
+            if usable_res and _allowed(requested):
+                return requested
+            logger.warning(
+                "CronJob %s model %r is unavailable or not allowed for user %s; falling back",
+                command.cron_id,
+                requested,
+                session.user_id,
+            )
+
+        if row is not None:
+            resolve_default = getattr(providers, "resolve_explicit_default_model", None)
+            if callable(resolve_default):
+                get_cfg = getattr(self._agent_manager, "get_config", None)
+                cfg = get_cfg(command.agent_id) if callable(get_cfg) else None
+                expert_default = resolve_default(row, cfg)
+                if (
+                    isinstance(expert_default, str)
+                    and expert_default
+                    and _usable(expert_default) is True
+                    and _allowed(expert_default)
+                ):
+                    return expert_default
+
+        user_row = self._repos.user_repo.get(session.user_id)
+        preferred = get_preferred_model_from_json(
+            user_row.preferences_json if user_row is not None else None
+        )
+        if (
+            isinstance(preferred, str)
+            and preferred
+            and _usable_for_auto(preferred)
+            and _allowed(preferred)
+        ):
+            return preferred
+
+        resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
+        explicit_empty_fallback = False
+        if callable(resolve_fallback):
+            try:
+                fallback = resolve_fallback(user_id=session.user_id)
+            except TypeError:
+                fallback = resolve_fallback()
+            if isinstance(fallback, str) and fallback and _allowed(fallback):
+                return fallback
+            if fallback is None:
+                explicit_empty_fallback = True
+
+        list_candidates = getattr(providers, "list_auto_route_candidates", None)
+        candidates = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+        if isinstance(candidates, (list, tuple)):
+            for candidate in candidates:
+                ref = str(getattr(candidate, "ref", "") or "").strip()
+                if ref and _usable_for_auto(ref) and _allowed(ref):
+                    return ref
+
+        if not isinstance(candidates, (list, tuple)) and not explicit_empty_fallback:
+            return command.model
+
+        raise RuntimeError(
+            f"cron job {command.cron_id}: no authorized and available model "
+            f"for user {session.user_id}"
+        )
 
     def _attach_turn_knowledge_config(
         self,
