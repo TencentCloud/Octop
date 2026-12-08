@@ -95,11 +95,8 @@ if ((${#STAGED_FILES[@]} > 0)); then
 fi
 
 if [[ "$HAS_FRONTEND" == "1" ]]; then
-  echo "[pre-commit] dashboard npm run build"
-  (
-    cd "$ROOT/dashboard"
-    npm run build
-  )
+  echo "[pre-commit] dashboard pnpm run build"
+  pnpm --filter octop-dashboard build
 fi
 
 echo "[pre-commit] all checks passed"

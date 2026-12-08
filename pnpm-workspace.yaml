@@ -1,0 +1,48 @@
+packages:
+  - "packages/*"
+
+# Shared dependency catalog — single source of truth for versions across the
+# workspace root and all packages.
+catalog:
+  # UI & styling
+  "@base-ui/react": "^1.9.0"
+  class-variance-authority: "^0.7.1"
+  clsx: "^2.1.1"
+  lucide-react: "^0.562.0"
+  tailwind-merge: "^3.3.1"
+  tailwindcss: "^4.1.11"
+  "@tailwindcss/vite": "^4.1.11"
+
+  # Data, state, forms, table, utilities
+  axios: "^1.21.1"
+  "@tanstack/react-query": "^5.108.4"
+  "@tanstack/react-table": "^9.3.1"
+  zustand: "^5.1.0"
+  zod: "^4.6.7"
+  react-hook-form: "^7.92.0"
+  "@hookform/resolvers": "^7.0.9"
+  ahooks: "^3.9.6"
+  dayjs: "^1.11.23"
+
+  # Tooling (lint, format, types)
+  eslint: "^9.25.0"
+  "@eslint/js": "^9.25.0"
+  eslint-plugin-react-hooks: "^5.2.0"
+  eslint-plugin-react-refresh: "^0.4.19"
+  globals: "^16.0.0"
+  typescript-eslint: "^8.30.1"
+  prettier: "3.0.0"
+  typescript: "~5.8.3"
+
+# pnpm 11+ reads non-auth settings ONLY from pnpm-workspace.yaml
+# (package.json "pnpm" / "overrides" fields are no longer read).
+overrides:
+  serialize-javascript: "^7.0.3"
+  "@rollup/plugin-terser": "^1.0.0"
+
+allowBuilds:
+  esbuild: true
+  "@tailwindcss/oxide": true
+
+minimumReleaseAgeExclude:
+  - "@hookform/resolvers@7.0.9"
