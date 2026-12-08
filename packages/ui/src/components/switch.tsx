@@ -1,0 +1,25 @@
+import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
+
+import { cn } from "../lib/utils";
+
+export type SwitchProps = SwitchPrimitive.Root.Props;
+
+function Switch({ className, ...props }: SwitchProps) {
+  return (
+    <SwitchPrimitive.Root
+      data-slot="switch"
+      className={cn(
+        "peer inline-flex h-[1.15rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-[#e2e2e2] shadow-xs transition-colors duration-200 ease-[var(--octop-ease)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[checked]:bg-[#171717] dark:bg-[#3a3a3f] dark:data-[checked]:bg-[#6d8bff]",
+        className,
+      )}
+      {...props}
+    >
+      <SwitchPrimitive.Thumb
+        data-slot="switch-thumb"
+        className="pointer-events-none block size-4 rounded-full bg-white shadow-xs ring-0 transition-transform duration-200 ease-[var(--octop-ease-spring)] data-[checked]:translate-x-[calc(100%-2px)] data-[unchecked]:translate-x-0"
+      />
+    </SwitchPrimitive.Root>
+  );
+}
+
+export { Switch };

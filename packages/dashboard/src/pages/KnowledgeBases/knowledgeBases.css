@@ -1,0 +1,52 @@
+@layer components {
+  .kb-doc-tree-scroll .octop-tree {
+    background: transparent;
+    font-size: 13px;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-switcher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    color: var(--muted-foreground);
+  }
+
+  .kb-doc-tree-scroll .octop-tree-treenode {
+    align-items: center;
+    padding-bottom: 2px;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-indent-unit {
+    width: 14px;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-node-content-wrapper {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 28px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    line-height: 28px;
+    transition: background 0.15s ease;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-node-content-wrapper:hover {
+    background: var(--accent);
+  }
+
+  .kb-doc-tree-scroll
+    .octop-tree-node-content-wrapper.octop-tree-node-selected,
+  .kb-doc-tree-scroll
+    .octop-tree-node-content-wrapper.octop-tree-node-selected:hover {
+    background: var(--accent) !important;
+    color: var(--foreground) !important;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-title {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
