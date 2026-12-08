@@ -896,6 +896,30 @@
       ]
     },
     {
+      "kind": "floo",
+      "name": { "en": "Floo", "zh": "Floo" },
+      "description": {
+        "en": "Official MCP: build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs, and storage",
+        "zh": "官方 MCP：与你的 Agent 一起构建并运行生产级 Web 应用：托管、Postgres、鉴权、定时任务与存储"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://getfloo.com/docs/guides/mcp",
+      "icon": "floo",
+      "color": "#16130f",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "professional",
+      "guide_url": "https://getfloo.com/docs/guides/mcp",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Floo (saved automatically), or paste a Floo API key as a bearer token",
+        "zh": "点击「一键授权」完成 Floo 登录（成功后自动保存），或粘贴 Floo API Key 作为 Bearer 令牌"
+      },
+      "oauth_issuer": "https://api.getfloo.com",
+      "mcp_url": "https://api.getfloo.com/mcp",
+      "oauth_resource": "https://api.getfloo.com/mcp",
+      "remote_transport": "streamable_http"
+    },
+    {
       "kind": "kdocs",
       "name": { "en": "KDocs (WPS Cloud Docs)", "zh": "金山文档" },
       "description": {

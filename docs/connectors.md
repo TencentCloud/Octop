@@ -66,6 +66,7 @@ are updating `catalog.json` in the same change.
 | `dify` | Dify | Dify | self_hosted | custom_fields | remote |
 | `github` | GitHub | GitHub | professional | personal_token | remote |
 | `gitea` | Gitea | Gitea | professional | custom_fields | gateway |
+| `floo` | Floo | Floo | professional | oauth2 | remote |
 | `kdocs` | KDocs (WPS Cloud Docs) | 金山文档 | office | personal_token | remote |
 | `eastmoney-mxds` | Eastmoney Miaoxiang | 东方财富妙想 | professional | api_key | gateway |
 | `cnb` | CNB | CNB 代码托管 | professional | custom_fields | gateway |

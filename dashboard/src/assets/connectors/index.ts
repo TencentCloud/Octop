@@ -10,6 +10,7 @@ import eastmoneyMxds from "./eastmoney-mxds.svg";
 import agentlyCli from "./agently-cli.png";
 import feishuCli from "./feishu-cli.png";
 import fliggy from "./fliggy.png";
+import floo from "./floo.svg";
 import github from "./github.svg";
 import gitea from "./gitea.svg";
 import kdocs from "./kdocs.svg";
@@ -44,6 +45,7 @@ export const CONNECTOR_LOGOS: Record<string, string> = {
   fliggy,
   "ctrip-wendao": ctripWendao,
   didi,
+  floo,
   github,
   gitea,
   cnb,
