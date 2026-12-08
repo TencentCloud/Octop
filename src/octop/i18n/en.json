@@ -1313,6 +1313,9 @@
     "invalid_slug": "A valid {field} is required.",
     "invalid_index": "A valid issue number is required.",
     "invalid_path": "A valid repository file path is required.",
+    "invalid_ref": "A valid {field} ref or commit SHA is required.",
+    "invalid_number": "A valid integer is required for {field}.",
+    "invalid_boolean": "A valid boolean value is required for {field}.",
     "query_required": "A search query is required.",
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
