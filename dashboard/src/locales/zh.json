@@ -5838,6 +5838,9 @@
     },
     "list": {
       "filters": "筛选",
+      "quoteLabel": "原文",
+      "quoteMatches": "同正文",
+      "quoteMissing": "未提供",
       "matchingTopics": "匹配的主题",
       "noMatches": "没有符合条件的记忆",
       "unnamedTopic": "未命名主题",

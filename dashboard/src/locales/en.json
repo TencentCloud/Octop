@@ -6020,6 +6020,9 @@
     },
     "list": {
       "filters": "Filters",
+      "quoteLabel": "Source",
+      "quoteMatches": "Same as the memory text",
+      "quoteMissing": "No excerpt provided",
       "matchingTopics": "Matching topics",
       "noMatches": "No matching memories",
       "unnamedTopic": "Unnamed topic",

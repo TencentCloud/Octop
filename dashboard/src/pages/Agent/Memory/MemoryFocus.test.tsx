@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { makeEntity } from "../../../test/memoryFixtures";
 import MemoryFocus from "./MemoryFocus";
 
 vi.mock("./MemoryAtlas", () => ({ default: () => null }));
@@ -14,6 +15,46 @@ vi.mock("./AtomsList", () => ({
 }));
 
 afterEach(() => vi.mocked(memoryDashboardApi.listEntities).mockRestore());
+
+it.each([1, 4, 5])(
+  "keeps the topic directory available with %i topics",
+  async (size) => {
+    const topics = Array.from({ length: size }, (_, i) =>
+      makeEntity({
+        id: String(i),
+        canonical_name: `主题 ${i + 1}`,
+      }),
+    );
+    vi.spyOn(memoryDashboardApi, "listEntities").mockResolvedValue({
+      items: topics,
+      total: size,
+      has_more: false,
+    });
+    render(
+      <MemoryFocus
+        agentId="a"
+        view="list"
+        onManage={vi.fn()}
+        onViewChange={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("主题 1|")).toBeVisible();
+    const directory = screen.getByRole("navigation", { name: "记忆主题" });
+    expect(within(directory).getAllByRole("button")).toHaveLength(size);
+    expect(
+      within(directory).getByRole("combobox", { name: "选择主题" }),
+    ).toBeInTheDocument();
+    if (size === 1) return;
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /主题 2/ }));
+    expect(screen.getByText("主题 2|")).toBeVisible();
+    await user.type(screen.getByRole("searchbox"), "主题 1");
+    expect(await screen.findByText("主题 1|主题 1")).toBeVisible();
+    expect(
+      within(directory).getByRole("combobox", { name: "选择主题" }),
+    ).toBeInTheDocument();
+  },
+);
 
 describe("memory tree toolbar", () => {
   it.each(["atlas", "list"] as const)(

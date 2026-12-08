@@ -32,6 +32,7 @@ interface MemoryLayerViewProps<T> {
   page: number;
   /** Items per page. */
   pageSize: number;
+  hideSinglePage?: boolean;
   /** Page-change callback. */
   onPageChange: (p: number) => void;
 
@@ -79,6 +80,7 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
     total,
     page,
     pageSize,
+    hideSinglePage = false,
     onPageChange,
     loading,
     renderItem,
@@ -152,6 +154,7 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
           current={page}
           pageSize={pageSize}
           total={total}
+          hideOnSinglePage={hideSinglePage}
           showSizeChanger={false}
           onChange={onPageChange}
         />

@@ -23,10 +23,14 @@
     margin: 15px 0 6px;
   }
 }
-.panel[data-view="atlas"] {
+.panel[data-view="atlas"],
+.panel[data-view="list"] {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.panel[data-view="list"] {
+  height: 100%;
 }
 .toolbar {
   flex: none;
@@ -119,29 +123,35 @@
   }
 }
 
-// Topic directory and selected memories share a single reading surface.
 .browser {
-  .memory-surface();
+  --memory-reading-font: Georgia, "Songti SC", "Noto Serif CJK SC",
+    "Source Han Serif SC", SimSun, serif;
   display: grid;
-  grid-template-columns: clamp(208px, 24%, 300px) minmax(0, 1fr);
-  overflow: clip;
+  grid-template-columns: clamp(192px, 21%, 264px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: clamp(10px, 1.2vw, 20px);
 }
 .directory {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  box-sizing: border-box;
+  max-height: 100%;
   min-width: 0;
-  padding: 14px 10px;
+  padding: 10px 8px 8px;
   background: var(--mem-canvas);
-  border-inline-end: 1px solid var(--mem-line);
-}
-.directoryContent {
-  position: sticky;
-  inset-block-start: 8px;
+  border: 1px solid var(--mem-line);
+  border-radius: 10px;
 }
 .directoryHead {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 6px 12px;
+  padding: 0 6px 8px;
   .typeFilter {
     height: 28px;
     font-size: 12px;
@@ -149,9 +159,13 @@
 }
 .directoryTitle {
   .memory-subheading();
+  font-weight: 400;
   display: flex;
   align-items: baseline;
   gap: 6px;
+  span {
+    font: 400 16px/1.4 var(--memory-reading-font);
+  }
   small {
     font-size: 12px;
     font-weight: 400;
@@ -162,9 +176,9 @@
   display: none;
 }
 .topicScroll {
+  min-height: 0;
   padding-top: 6px;
   border-top: 1px solid var(--mem-line);
-  max-height: clamp(230px, 54vh, 640px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -193,10 +207,8 @@
   &[aria-pressed="true"] {
     color: var(--mem-ink);
     background: var(--mem-sheet);
-    box-shadow:
-      inset 2px 0 var(--mem-accent),
-      var(--fn-shadow-sm);
-    font-weight: 600;
+    box-shadow: inset 2px 0 var(--mem-accent);
+    font-weight: 400;
   }
   &&:focus-visible {
     outline-offset: -2px;
@@ -205,6 +217,7 @@
 .topicRow {
   justify-content: space-between;
   span {
+    font: 400 15px/1.35 var(--memory-reading-font);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -217,12 +230,21 @@
 }
 .detail {
   min-width: 0;
-  padding: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 .detail > section[aria-label] {
+  padding: 12px clamp(12px, 1.2vw, 18px) 8px;
   border: 0;
   border-radius: 0;
+  background: transparent;
   align-content: start;
+  &:has(> ul) {
+    padding-block-end: 0;
+  }
   > div:first-child {
     flex-wrap: wrap;
   }
@@ -232,6 +254,9 @@
 }
 .detailTitle {
   .memory-section-title();
+  font-family: var(--memory-reading-font);
+  font-size: 18px;
+  font-weight: 400;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -239,11 +264,11 @@
 @container memory (max-width: 650px) {
   .browser {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
   }
   .directory {
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--mem-line);
-    padding: 8px 12px;
+    padding: 6px 8px;
   }
   .topicScroll,
   .directoryTitle {
@@ -252,19 +277,20 @@
   .directoryHead {
     padding: 0;
     .typeFilter {
-      min-height: 36px;
+      min-height: 44px;
     }
   }
-  .mobilePicker {
+  .directoryHead .mobilePicker {
     display: block;
     flex: 1;
     min-width: 0;
-    height: 36px;
+    height: 44px;
     border: 1px solid var(--mem-line);
     border-radius: 6px;
     padding-inline: 8px;
     background: var(--mem-sheet);
     color: var(--mem-ink);
+    font: 400 16px/1.4 var(--memory-reading-font);
   }
 }
 
@@ -296,5 +322,17 @@
   }
   .toolbar .manageAction {
     padding-inline: 8px;
+  }
+}
+
+// Let the personalization header scroll out of view when it would otherwise
+// consume the list's entire scrollport on short landscape screens.
+@media (max-height: 500px) and (orientation: landscape) {
+  :global(.page-content) > div:has([aria-hidden="false"] .browser) {
+    overflow-y: auto !important;
+
+    > :global(.octop-desktop-no-drag) {
+      flex: 0 0 max(320px, 80dvh) !important;
+    }
   }
 }

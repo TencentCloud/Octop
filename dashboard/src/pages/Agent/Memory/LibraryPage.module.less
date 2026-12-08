@@ -276,6 +276,10 @@
   height: 100%;
 }
 
+.workspace:has(> section[data-view="list"]) {
+  height: 100%;
+}
+
 .reviewTotal {
   margin-inline-start: auto;
   align-self: center;
@@ -354,6 +358,46 @@
   min-width: 110px;
 }
 
+.atomEntry {
+  display: grid;
+  grid-template:
+    "body body date" auto
+    "context quote ." auto / fit-content(12rem) minmax(0, 1fr)
+    auto;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.atomText {
+  grid-area: body;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--mem-ink);
+  font: 400 16px/1.55 var(--memory-reading-font, serif);
+}
+.atomContext,
+.atomDate {
+  color: var(--mem-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.atomContext {
+  grid-area: context;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  overflow-wrap: anywhere;
+}
+.atomDate {
+  grid-area: date;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .page:has(> .toolbar .atomTools) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -376,9 +420,61 @@
     padding: 0;
   }
   > .rows {
-    margin-top: 8px;
+    margin-top: 10px;
+    border-top: 1px solid var(--mem-line);
+  }
+  .row {
+    padding: 0;
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+  .record {
+    padding: 9px 4px;
+    min-height: 44px;
+    border-radius: 4px;
+    &:hover,
+    &:focus-visible {
+      background: var(--fn-bg-hover);
+    }
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  > .pagination {
+    &:empty {
+      display: none;
+    }
+    margin-block: 6px 8px;
   }
   .atomTools {
     justify-content: flex-end;
   }
+}
+
+@container memory (max-width: 840px) {
+  .atomEntry {
+    grid-template:
+      "body body" auto
+      "quote quote" auto
+      "context date" auto / minmax(0, 1fr) auto;
+  }
+}
+
+.atomQuote {
+  grid-area: quote;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  padding-inline-start: 6px;
+  border-inline-start: 2px solid var(--mem-line);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--mem-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.quoteLabel {
+  margin-inline-end: 3px;
 }

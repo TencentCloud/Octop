@@ -296,14 +296,16 @@ export default function MemoryFocus({
             onSelect={pickTopic}
             filter={typeFilter}
           />
-          <div className={styles.detail}>
+          <div
+            className={styles.detail}
+            key={JSON.stringify([agentId, selected?.id])}
+          >
             {!selected && group ? (
               <p className={styles.note}>
                 {tr("没有符合条件的主题", "No matching topics")}
               </p>
             ) : (
               <AtomsList
-                key={JSON.stringify([agentId, selected?.id])}
                 agentId={agentId}
                 version={version}
                 topic={topic}

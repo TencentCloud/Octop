@@ -288,6 +288,14 @@ export default function AtomsList({
   // keep the plain empty so it doesn't read as "distillation pending".
   const noFilterActive = !kind && !importance && !entityId && !query;
 
+  function sourceText(atom: AtomItem) {
+    const quote = atom.verbatim_quote?.trim();
+    if (!quote) return t("memory.list.quoteMissing", "未提供");
+    if (quote === atom.assertion.trim())
+      return t("memory.list.quoteMatches", "同正文");
+    return quote;
+  }
+
   return (
     <>
       <MemoryLayerView<AtomItem>
@@ -360,6 +368,7 @@ export default function AtomsList({
         total={total}
         page={page}
         pageSize={PAGE_SIZE}
+        hideSinglePage
         onPageChange={setPage}
         loading={loading}
         emptyText={t("memory.list.noMatches", "没有符合条件的记忆")}
@@ -377,9 +386,9 @@ export default function AtomsList({
         drawerTitle={t("memory.atomDetail", "记忆详情")}
         drawerWidth={560}
         renderItem={(a) => (
-          <>
-            <span className={ui.statement}>{a.assertion}</span>
-            <span className={ui.metadata}>
+          <span className={ui.atomEntry}>
+            <span className={ui.atomText}>{a.assertion}</span>
+            <span className={ui.atomContext}>
               {isAtomDeprecated(a) && (
                 <span>{t("memory.catalog.forgotten", "已忘记")}</span>
               )}
@@ -390,11 +399,17 @@ export default function AtomsList({
                     topic?.name ??
                     t("memory.list.unnamedTopic", "未命名主题")}
               </span>
-              <time dateTime={a.created_at}>
-                {formatServerDate(a.created_at, timeZone, i18n.language)}
-              </time>
             </span>
-          </>
+            <span className={ui.atomQuote}>
+              <span className={ui.quoteLabel}>
+                {t("memory.list.quoteLabel", "原文")}
+              </span>{" "}
+              {sourceText(a)}
+            </span>
+            <time className={ui.atomDate} dateTime={a.created_at}>
+              {formatServerDate(a.created_at, timeZone, i18n.language)}
+            </time>
+          </span>
         )}
         renderDrawer={(atom) => (
           <div>
@@ -411,9 +426,11 @@ export default function AtomsList({
             <Typography.Title level={5}>记忆内容</Typography.Title>
             <Typography.Paragraph>{atom.assertion}</Typography.Paragraph>
 
-            <Typography.Title level={5}>原话依据</Typography.Title>
+            <Typography.Title level={5}>
+              {t("memory.list.quoteLabel", "原文")}
+            </Typography.Title>
             <Typography.Paragraph type="secondary">
-              {atom.verbatim_quote}
+              {sourceText(atom)}
             </Typography.Paragraph>
 
             <Typography.Title level={5}>可信度</Typography.Title>

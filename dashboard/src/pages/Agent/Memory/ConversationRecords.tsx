@@ -17,14 +17,13 @@ import {
   Space,
   Spin,
   Table,
-  Tag,
   Tooltip,
   Typography,
 } from "antd";
 import { message } from "@/utils/antdMessage";
 
 import type { ColumnsType } from "antd/es/table";
-import { MessagesSquare, Eye, RefreshCw, Trash2 } from "lucide-react";
+import { Clock3, Eye, MessagesSquare, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import Markdown from "../../../components/Markdown/LazyMarkdown";
@@ -39,6 +38,12 @@ import {
 } from "../../../utils/messageParser";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import {
+  CHANNEL_ICONS,
+  CHANNEL_LABEL_KEYS,
+  CHANNEL_LABELS,
+  type ChannelKey,
+} from "../Channels/components/constants";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import {
   confirmDeleteConversation,
@@ -71,17 +76,42 @@ function formatThreadTime(epochSec: number, timeZone: string): string {
   return formatServerDateTime(epochSec, timeZone);
 }
 
-function channelLabel(channel: string, t: (key: string) => string): string {
-  const key = `memory.conversationChannel.${channel}`;
-  const translated = t(key);
-  return translated === key ? channel : translated;
+function ConversationChannel({ channel }: { channel: string }) {
+  const { t } = useTranslation();
+  const key = channel === "ui" || channel === "web" ? "dashboard" : channel;
+  const kind = Object.prototype.hasOwnProperty.call(CHANNEL_LABELS, key)
+    ? (key as ChannelKey)
+    : undefined;
+  const icon = kind && CHANNEL_ICONS[kind];
+  const label = t(
+    (kind && CHANNEL_LABEL_KEYS[kind]) || `memory.conversationChannel.${key}`,
+    {
+      defaultValue: (kind && CHANNEL_LABELS[kind]) || channel || "—",
+    },
+  );
+  const Glyph = channel === "cron" ? Clock3 : MessagesSquare;
+
+  return (
+    <Tooltip title={label} trigger={["hover", "focus", "click"]}>
+      <button
+        type="button"
+        className={styles.conversationChannel}
+        aria-label={`${t("memory.conversationColumns.channel")} · ${label}`}
+      >
+        {icon ? (
+          <img src={icon} alt="" width={18} height={18} />
+        ) : (
+          <Glyph size={18} aria-hidden />
+        )}
+      </button>
+    </Tooltip>
+  );
 }
 
 interface ConversationThreadCardProps {
   thread: OctopThread;
   selected: boolean;
   deleting: boolean;
-  channelLabel: string;
   timeZone: string;
   onView: (thread: OctopThread) => void;
   onDelete: (thread: OctopThread) => void;
@@ -91,7 +121,6 @@ function ConversationThreadCard({
   thread,
   selected,
   deleting,
-  channelLabel,
   timeZone,
   onView,
   onDelete,
@@ -107,8 +136,10 @@ function ConversationThreadCard({
       )}
     >
       <div className={styles.conversationCardHeader}>
-        <span className={styles.conversationCardTitle}>{title}</span>
-        <Tag className={styles.channelTag}>{channelLabel}</Tag>
+        <ConversationChannel channel={thread.channel_type} />
+        <span className={styles.conversationCardTitle} title={title}>
+          {title}
+        </span>
       </div>
       <Text code className={styles.conversationCardThreadId}>
         {thread.thread_id}
@@ -377,32 +408,52 @@ export default function ConversationRecords({
   const columns: ColumnsType<OctopThread> = useMemo(
     () => [
       {
+        title: t("memory.conversationColumns.channel"),
+        dataIndex: "channel_type",
+        width: 56,
+        className: styles.conversationChannelColumn,
+        render: (channel: string) => <ConversationChannel channel={channel} />,
+      },
+      {
         title: t("memory.conversationColumns.title"),
         dataIndex: "title",
+        className: styles.conversationTitleColumn,
         ellipsis: { showTitle: false },
-        render: (title: string | null, thread) => (
+        render: (_, thread) => (
           <button
             type="button"
             className={ui.threadLink}
             onClick={() => void openThread(thread)}
           >
-            <span>{title?.trim() || t("memory.untitledThread")}</span>
-            <small title={thread.thread_id}>{thread.thread_id}</small>
+            <span title={thread.title?.trim() || undefined}>
+              {thread.title?.trim() || t("memory.untitledThread")}
+            </span>
+            <small
+              className={styles.conversationInlineId}
+              title={thread.thread_id}
+            >
+              {thread.thread_id}
+            </small>
           </button>
         ),
       },
       {
-        title: t("memory.conversationColumns.channel"),
-        dataIndex: "channel_type",
-        width: 110,
-        render: (channel: string) => (
-          <Tag className={styles.channelTag}>{channelLabel(channel, t)}</Tag>
+        title: t("memory.conversationColumns.threadId"),
+        dataIndex: "thread_id",
+        responsive: ["xl"],
+        width: "30%",
+        className: styles.conversationIdColumn,
+        ellipsis: true,
+        render: (id: string) => (
+          <span className={styles.conversationThreadId} title={id}>
+            {id}
+          </span>
         ),
       },
       {
         title: t("memory.conversationColumns.lastActive"),
         dataIndex: "last_active",
-        width: 168,
+        width: "max(150px, 17%)",
         render: (ts: number) => (
           <span className={styles.conversationTimeCell}>
             {formatThreadTime(ts, serverTimezone)}
@@ -414,7 +465,7 @@ export default function ConversationRecords({
       {
         title: t("memory.conversationColumns.createdAt"),
         dataIndex: "created_at",
-        width: 168,
+        width: "max(150px, 17%)",
         render: (ts: number) => (
           <span className={styles.conversationTimeCell}>
             {formatThreadTime(ts, serverTimezone)}
@@ -425,7 +476,7 @@ export default function ConversationRecords({
       {
         title: t("memory.conversationColumns.actions"),
         key: "actions",
-        width: 112,
+        width: 80,
         fixed: "right",
         render: (_, row) => (
           <Space size={4} onClick={(e) => e.stopPropagation()}>
@@ -461,20 +512,15 @@ export default function ConversationRecords({
 
   const toolbar = (
     <div className={styles.conversationHeader}>
-      <div>
-        <h3 className={ui.pageTitle}>
-          <SectionIcon icon={MessagesSquare} />
-          {t("memory.conversationHistory")}{" "}
-          {!listLoading && (
-            <small>
-              {t("memory.catalog.total", "{{n}} 条", { n: threads.length })}
-            </small>
-          )}
-        </h3>
-        <p className={styles.conversationDesc}>
-          {t("memory.conversationHistoryDesc")}
-        </p>
-      </div>
+      <h3 className={ui.pageTitle}>
+        <SectionIcon icon={MessagesSquare} />
+        {t("memory.conversationHistory")}{" "}
+        {!listLoading && (
+          <small>
+            {t("memory.catalog.total", "{{n}} 条", { n: threads.length })}
+          </small>
+        )}
+      </h3>
       <Tooltip title={t("common.refresh")}>
         <Button
           type="text"
@@ -504,7 +550,6 @@ export default function ConversationRecords({
             thread={thread}
             selected={selectedThread?.thread_id === thread.thread_id}
             deleting={deletingId === thread.thread_id}
-            channelLabel={channelLabel(thread.channel_type, t)}
             timeZone={serverTimezone}
             onView={openThread}
             onDelete={confirmDelete}
@@ -547,7 +592,8 @@ export default function ConversationRecords({
               dataSource={threads}
               columns={columns}
               tableLayout="fixed"
-              scroll={{ x: 780 }}
+              size="small"
+              scroll={{ x: 726 }}
               locale={{ emptyText: t("memory.noConversations") }}
               pagination={{
                 current: cardPage,
