@@ -4442,6 +4442,8 @@
     "pleaseEnterName": "请输入名称",
     "nameLabel": "名称",
     "namePlaceholder": "例如:my-openai",
+    "displayNameLabel": "展示名称",
+    "displayNameHint": "可选的界面展示名称，留空则显示供应商标识（{{name}}）；修改不会影响已有模型引用。",
     "baseUrlExtra": "OpenAI 兼容 endpoint 的 base URL,留空则使用官方默认。",
     "defaultModelLabel": "默认模型",
     "defaultModelPlaceholder": "例如:gpt-4o-mini",

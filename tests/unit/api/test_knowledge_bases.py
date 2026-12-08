@@ -439,6 +439,7 @@ async def test_ocr_options_only_lists_image_capable_models() -> None:
         {
             "provider_id": "2",
             "provider_name": "OpenAI",
+            "provider_display_name": None,
             "models": [{"id": "vision-1", "name": "Vision"}],
         }
     ]
@@ -483,6 +484,7 @@ async def test_knowledge_options_reuse_enabled_models_from_mixed_providers() -> 
         {
             "provider_id": "4",
             "provider_name": "siliconflow",
+            "provider_display_name": None,
             "models": [
                 {"id": "BAAI/bge-m3", "name": "BGE M3"},
                 {"id": "BAAI/bge-large-zh-v1.5", "name": "BAAI/bge-large-zh-v1.5"},
@@ -496,6 +498,7 @@ async def test_knowledge_options_reuse_enabled_models_from_mixed_providers() -> 
             {
                 "provider_id": "4",
                 "provider_name": "siliconflow",
+                "provider_display_name": None,
                 "models": [{"id": "BAAI/bge-reranker-v2-m3", "name": "BGE Reranker"}],
             }
         ]
@@ -1186,6 +1189,7 @@ async def test_graph_options_lists_chat_models_per_provider() -> None:
             {
                 "provider_id": "3",
                 "provider_name": "Acme",
+                "provider_display_name": None,
                 "models": [{"id": "chat-1", "name": "Chat One"}],
             }
         ]

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.codex_apply import (
@@ -40,11 +40,15 @@ from octop.infra.agents.providers.resolved import list_resolved_models as _list_
 from octop.infra.agents.providers.store import (
     clear_stale_pins_for_provider,
     merge_default_model_extra,
+    merge_provider_display_name_extra,
     merge_provider_purpose_extra,
     merge_stream_usage_extra,
+    resolve_provider_display_name,
     resolve_provider_purpose,
     resolve_provider_stream_usage,
+    sanitize_provider_extra_json_display_name,
     stamp_embedding_models,
+    validate_provider_display_name,
 )
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_MODEL, GroupAccess, model_resource_key
@@ -59,6 +63,7 @@ router = APIRouter()
 
 class ProviderCreateBody(BaseModel):
     name: str
+    display_name: str | None = None
     kind: str
     base_url: str | None = None
     api_key: Annotated[str | None, Secret()] = None
@@ -68,8 +73,20 @@ class ProviderCreateBody(BaseModel):
     models: list[dict[str, Any]] | None = None
     note: str | None = None
 
+    @field_validator("display_name")
+    @classmethod
+    def _validate_display_name(cls, value: str | None) -> str | None:
+        return validate_provider_display_name(value)
+
+    @field_validator("extra_json")
+    @classmethod
+    def _validate_extra_json(cls, value: str | None) -> str | None:
+        sanitize_provider_extra_json_display_name(value)
+        return value
+
 
 class ProviderPatchBody(BaseModel):
+    display_name: str | None = None
     kind: str | None = None
     base_url: str | None = None
     api_key: Annotated[str | None, Secret()] = None
@@ -81,6 +98,17 @@ class ProviderPatchBody(BaseModel):
     enabled: bool | None = None
     # Model id used by "test connection". Null clears a previously saved choice.
     model: str | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def _validate_display_name(cls, value: str | None) -> str | None:
+        return validate_provider_display_name(value)
+
+    @field_validator("extra_json")
+    @classmethod
+    def _validate_extra_json(cls, value: str | None) -> str | None:
+        sanitize_provider_extra_json_display_name(value)
+        return value
 
 
 # Fields that affect harness factory / agent runtime when patched.
@@ -216,14 +244,27 @@ def _provider_patch_updates(
         or "stream_usage" in fields
         or "purpose" in fields
         or "model" in fields
+        or "display_name" in fields
     ):
-        base = body.extra_json if "extra_json" in fields else current_extra_json
+        extra_has_display_name = False
+        if "extra_json" in fields:
+            base, extra_has_display_name = sanitize_provider_extra_json_display_name(
+                body.extra_json
+            )
+        else:
+            base = current_extra_json
         if "stream_usage" in fields:
             base = merge_stream_usage_extra(base, body.stream_usage)
         if "purpose" in fields:
             base = merge_provider_purpose_extra(base, body.purpose)
         if "model" in fields:
             base = merge_default_model_extra(base, body.model)
+        if "display_name" in fields:
+            base = merge_provider_display_name_extra(base, body.display_name)
+        elif "extra_json" in fields and not extra_has_display_name:
+            existing_display_name = resolve_provider_display_name(_extra_dict(current_extra_json))
+            if existing_display_name is not None:
+                base = merge_provider_display_name_extra(base, existing_display_name)
         updates["extra_json"] = base
     if "models" in fields:
         models = body.models
@@ -350,6 +391,7 @@ def _row_to_dict(r: Any) -> dict[str, Any]:
     payload = {
         "id": r.id,
         "name": r.name,
+        "display_name": resolve_provider_display_name(extra),
         "kind": r.kind,
         "base_url": r.base_url,
         "api_key": r.api_key,
@@ -516,8 +558,11 @@ async def admin_create_provider(
     if body.purpose == "embedding":
         models = stamp_embedding_models(models)
     models_json = _json.dumps(models) if models is not None else None
-    extra_json = merge_stream_usage_extra(body.extra_json, body.stream_usage)
+    extra_json, _ = sanitize_provider_extra_json_display_name(body.extra_json)
+    extra_json = merge_stream_usage_extra(extra_json, body.stream_usage)
     extra_json = merge_provider_purpose_extra(extra_json, body.purpose)
+    if "display_name" in body.model_fields_set:
+        extra_json = merge_provider_display_name_extra(extra_json, body.display_name)
     pid = server.services.provider_repo.create(
         name=body.name,
         kind=body.kind,
