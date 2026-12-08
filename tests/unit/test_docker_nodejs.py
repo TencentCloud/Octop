@@ -26,3 +26,12 @@ def test_images_ship_nodejs_runtime() -> None:
         assert "node --version" in text
         assert "npm --version" in text
         assert "npx --version" in text
+
+
+def test_docker_builds_copy_patches_before_npm_ci() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    for rel in ("deploy/docker/Dockerfile", "fnos/docker/Dockerfile"):
+        text = (repo / rel).read_text(encoding="utf-8")
+        assert text.index("COPY dashboard/patches ./patches") < text.index(
+            "npm ci", text.index("COPY dashboard/package.json")
+        )

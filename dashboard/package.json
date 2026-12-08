@@ -57,8 +57,7 @@
     "@fortune-sheet/react": "1.0.4",
     "exceljs": "4.4.0",
     "fast-xml-parser": "5.9.3",
-    "fflate": "0.8.2",
-    "patch-package": "8.0.1"
+    "fflate": "0.8.2"
   },
   "overrides": {
     "serialize-javascript": "^7.0.3",
@@ -92,6 +91,7 @@
     "vite": "^6.3.5",
     "vite-plugin-pwa": "^0.21.2",
     "vite-plugin-svgr": "^5.2.0",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "patch-package": "8.0.1"
   }
 }

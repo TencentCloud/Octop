@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           # Same Node as deploy/docker/Dockerfile and release.yml.
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
 

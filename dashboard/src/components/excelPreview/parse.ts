@@ -87,7 +87,7 @@ export function parseExcel(
     };
     signal.addEventListener("abort", abort, { once: true });
     try {
-      const copy = bytes;
+      const copy = bytes.slice();
       worker.postMessage({ bytes: copy, format, limits }, [copy.buffer]);
     } catch (error) {
       finish();

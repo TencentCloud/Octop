@@ -1,11 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Workbook } from "@fortune-sheet/react";
 import { useTranslation } from "react-i18next";
-import fortuneCss from "@fortune-sheet/react/dist/index.css?inline";
+import "./fortune.less";
 import type { ExcelPreview as Preview } from "./model";
 import styles from "./ExcelPreview.module.less";
-
-const scopedStyles = `@scope ([data-octop-excel-preview]) { ${fortuneCss} }`;
 
 export default function ExcelPreview({ preview }: { preview: Preview }) {
   const { t, i18n } = useTranslation();
@@ -21,7 +19,6 @@ export default function ExcelPreview({ preview }: { preview: Preview }) {
 
   return (
     <section className={styles.preview} data-octop-excel-preview>
-      <style>{scopedStyles}</style>
       {preview.unsupportedFeatures.length > 0 && (
         <div className={styles.notice} role="note">
           {t("workspace.excelUnsupportedPreview")}

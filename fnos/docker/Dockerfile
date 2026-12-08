@@ -35,6 +35,7 @@ ARG NPM_REGISTRY=
 WORKDIR /build/dashboard
 
 COPY dashboard/package.json dashboard/package-lock.json ./
+COPY dashboard/patches ./patches
 RUN --mount=type=cache,target=/root/.npm \
     if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
     && npm ci --prefer-offline --no-audit
