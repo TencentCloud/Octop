@@ -42,6 +42,11 @@ def _cube_scope(cfg: dict[str, Any]) -> str | None:
     return None
 
 
+def cube_spec_scope(spec: dict[str, Any]) -> str:
+    """Effective CubeSandbox scope of a spec: ``agent`` unless ``user`` is set."""
+    return _cube_scope(spec) or "agent"
+
+
 def _parse_config_json(row: BackendRow) -> dict[str, Any]:
     if not row.config_json:
         return {}

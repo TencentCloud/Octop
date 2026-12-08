@@ -3469,3 +3469,50 @@ def test_workspace_archiver_unwraps_composite_default() -> None:
     archiver = mgr._workspace_archiver("cube-agent")
     assert archiver is not None
     assert archiver() == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scope", "destroyed"), [("agent", True), ("user", False), ("fixed", True)]
+)
+async def test_delete_destroys_named_cube_sandbox_only_for_agent_scope(
+    manager: AgentManager, monkeypatch: Any, scope: str, destroyed: bool
+) -> None:
+    """A ``named`` ref is expanded first; shared (user) sandboxes outlive the expert."""
+    user_id = manager._repos.user_repo.create(username="alice", password_hash="x", role="admin")
+    manager._repos.storage_backend_repo.create(
+        name="cube-main",
+        kind="cubesandbox",
+        bucket="tpl",
+        config_json=json.dumps({"sandbox_scope": scope}),
+    )
+    agent_id = "AGT_CUBE_DEL"
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=user_id,
+        name="cube-del",
+        config_json=json.dumps({"backend": {"type": "named", "name": "cube-main"}}),
+    )
+    created: list[dict[str, Any]] = []
+
+    class _FakeSandbox:
+        def __init__(self, **kwargs: Any) -> None:
+            created.append(kwargs)
+
+        def destroy(self) -> None:
+            created[-1]["destroyed"] = True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("octop_harness.backends.cube_sandbox.CubeSandbox", _FakeSandbox)
+    harness_manager = MagicMock()
+    harness_manager.aremove_agent = AsyncMock()
+    manager._harness_manager = harness_manager
+
+    await manager.delete(agent_id)
+
+    assert bool(created and created[0].get("destroyed")) is destroyed
+    if destroyed:
+        assert created[0]["octop_agent"] == agent_id
+        assert created[0]["octop_scope"] == "agent"
