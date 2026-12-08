@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from octop_harness.mcp import McpLoadFailure, McpLoadResult
 
 from octop.infra.agents.manager import AgentManager
 
@@ -58,10 +57,10 @@ async def test_builtin_mcp_failure_cooldown_and_auth_blocked(
 ) -> None:
     mgr, _agent = _make_manager(tmp_path)
     load_mock = AsyncMock(
-        return_value=McpLoadResult(
+        return_value=SimpleNamespace(
             tools=[],
             failures={
-                "github": McpLoadFailure(
+                "github": SimpleNamespace(
                     server="github",
                     status_code=401,
                     message="McpError: Session terminated",
