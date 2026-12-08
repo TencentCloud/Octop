@@ -69,7 +69,9 @@ async def test_builtin_mcp_failure_cooldown_and_auth_blocked(
             },
         )
     )
-    monkeypatch.setattr("octop_harness.mcp.aload_mcp_tools_with_diagnostics", load_mock)
+    monkeypatch.setattr(
+        "octop_harness.mcp.aload_mcp_tools_with_diagnostics", load_mock, raising=False
+    )
     monkeypatch.setattr(
         "octop.infra.agents.manager.gateway_mcp_server_names",
         lambda **_kwargs: set(),

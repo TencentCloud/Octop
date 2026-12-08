@@ -3412,7 +3412,7 @@ class AgentManager:
                         if n not in still_builtin:
                             builtin_failures.pop((uid, n), None)
                 if still_builtin:
-                    from octop_harness.mcp import aload_mcp_tools_with_diagnostics
+                    import octop_harness.mcp as harness_mcp
 
                     from octop.infra.utils.env_file import (
                         env_file_path,
@@ -3433,10 +3433,15 @@ class AgentManager:
                             sorted(subset),
                         )
                         global_env = load_env_file(env_file_path(self._paths.root))
-                        load_result = await aload_mcp_tools_with_diagnostics(
-                            overlay_stdio_mcp_configs(subset, global_env)
-                        )
-                        extra = load_result.tools
+                        overlaid = overlay_stdio_mcp_configs(subset, global_env)
+                        aload_diag = getattr(harness_mcp, "aload_mcp_tools_with_diagnostics", None)
+                        if callable(aload_diag):
+                            load_result = await aload_diag(overlaid)
+                            extra = load_result.tools
+                            failures = load_result.failures
+                        else:
+                            extra = await harness_mcp.aload_mcp_tools(overlaid)
+                            failures = {}
                         if extra:
                             from octop.infra.agents.plugins.plugin_tool_names import (  # noqa: PLC0415
                                 sanitize_plugin_tool_names,
@@ -3446,14 +3451,14 @@ class AgentManager:
                             agent.append_mcp_tools(extra)
                         if uid is not None:
                             cooldown_until = time.monotonic() + _BUILTIN_MCP_FAILURE_COOLDOWN_S
-                            for failed_name, failure in load_result.failures.items():
+                            for failed_name, failure in failures.items():
                                 builtin_failures[(uid, failed_name)] = (
                                     cooldown_until,
                                     failure.status_code,
                                     failure.message,
                                 )
                             for loaded_name in subset:
-                                if loaded_name not in load_result.failures:
+                                if loaded_name not in failures:
                                     builtin_failures.pop((uid, loaded_name), None)
 
             # Full reload drops previously appended custom tools — re-inject from cache.
