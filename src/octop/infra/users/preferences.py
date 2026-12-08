@@ -46,9 +46,16 @@ SIDEBAR_NAV_KEYS = frozenset(
 )
 _BUILTIN_SIDEBAR_GROUP_IDS = frozenset({"settings", "control", "admin"})
 _CUSTOM_SIDEBAR_GROUP_ID = re.compile(r"^c_[a-z0-9]{8,32}$")
+_EXTENSION_SIDEBAR_NAV_KEY = re.compile(r"^ext:[a-z0-9][a-z0-9_-]{0,47}$")
 _MAX_SIDEBAR_GROUPS = 24
 _MAX_SIDEBAR_GROUP_NAME = 40
 MAX_BOOKMARK_TITLE_LEN = 80
+
+
+def is_valid_sidebar_nav_key(key: str) -> bool:
+    """True for a built-in nav key or a valid extension nav key (``ext:<slug>``)."""
+    return key in SIDEBAR_NAV_KEYS or _EXTENSION_SIDEBAR_NAV_KEY.fullmatch(key) is not None
+
 
 REASONING_MODES = frozenset({"auto", "enabled", "disabled"})
 
@@ -254,7 +261,7 @@ def validate_sidebar_nav(value: Any) -> tuple[list[SidebarNavGroup], list[Sideba
         if not isinstance(raw, dict):
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "invalid sidebar nav item")
         key = str(raw.get("key") or "").strip()
-        if key not in SIDEBAR_NAV_KEYS:
+        if not is_valid_sidebar_nav_key(key):
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "unknown sidebar nav item")
         if key in seen_keys:
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "duplicate sidebar nav item")

@@ -156,4 +156,21 @@ describe("sidebarNavLayout", () => {
     const applied = sectionsFromLayout(catalog(), layoutFromEditor(editor));
     expect(applied.some((section) => section.id === "c_aabbccdd")).toBe(false);
   });
+
+  it("shows newly installed extension items under a saved layout unless explicitly hidden", () => {
+    const sectionsWithExt = buildNavSections(adminUser, {
+      mobileEnabled: true,
+      extensionNavItems: [
+        { key: "ext:board", path: "/board", label: "Board", group: "top" },
+        { key: "ext:hidden-ext", path: "/h", label: "Hidden", group: "top" },
+      ],
+    });
+    const saved = {
+      groups: [{ id: "settings" }],
+      items: [{ key: "chat" }, { key: "ext:hidden-ext", hidden: true }],
+    };
+    const editor = editorFromCatalog(sectionsWithExt, saved);
+    expect(editor.ungrouped).toEqual(["chat", "ext:board"]);
+    expect(editor.hidden).toContain("ext:hidden-ext");
+  });
 });

@@ -4,6 +4,7 @@ import {
   SIDEBAR_NAV_KEYS,
   buildNavSections,
   isGroupedNavKey,
+  navItemLabel,
 } from "./sidebarNav";
 import type { OctopUser } from "../api/modules/auth";
 
@@ -71,5 +72,41 @@ describe("sidebarNav", () => {
       ["chat", "/chat"],
       ["personalization", "/personalization/memory"],
     ]);
+  });
+
+  it("appends extension nav items with locale label resolution", () => {
+    const sections = buildNavSections(adminUser, {
+      mobileEnabled: false,
+      locale: "zh-CN",
+      extensionNavItems: [
+        {
+          key: "ext:board",
+          path: "/board",
+          label: "Board",
+          labels: { zh: "看板", en: "Board" },
+          icon: "kanban",
+          group: "top",
+          full_page: false,
+        },
+        {
+          key: "ext:ops",
+          path: "/ops",
+          label: "Ops",
+          group: "control",
+          full_page: true,
+        },
+      ],
+    });
+    const topItem = sections[0]?.items.find((i) => i.key === "ext:board");
+    expect(topItem).toBeDefined();
+    expect(topItem?.path).toBe("/ext/board");
+    expect(topItem?.fullPage).toBe(false);
+    expect(navItemLabel(topItem!, (k) => k)).toBe("看板");
+
+    const controlSection = sections.find((s) => s.id === "control");
+    const opsItem = controlSection?.items.find((i) => i.key === "ext:ops");
+    expect(opsItem?.path).toBe("/ops");
+    expect(opsItem?.fullPage).toBe(true);
+    expect(navItemLabel(opsItem!, (k) => k)).toBe("Ops");
   });
 });
