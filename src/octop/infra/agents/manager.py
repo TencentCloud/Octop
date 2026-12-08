@@ -683,6 +683,7 @@ class AgentManager:
         self._tool_guard_rules = ToolGuardRulesStore(paths=paths, settings=repos.settings_repo)
         self._providers = ProviderStore(
             provider_repo=repos.provider_repo,
+            paths=paths,
         )
         self._host_models = HostModelFactory()
         self._model_health = ModelHealthRegistry()
@@ -731,7 +732,10 @@ class AgentManager:
         self._tool_guard_rules = ToolGuardRulesStore(
             paths=self._paths, settings=repos.settings_repo
         )
-        self._providers = ProviderStore(provider_repo=repos.provider_repo)
+        self._providers = ProviderStore(
+            provider_repo=repos.provider_repo,
+            paths=self._paths,
+        )
         self._connector_svc = ConnectorService(
             repo=repos.connector_repo,
             secret_repo=repos.secret_repo,
