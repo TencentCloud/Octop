@@ -108,7 +108,7 @@
       "expired": "This approval request has expired. Send a new message to retry.",
       "approved_ack": "Approved. Continuing…",
       "approved_tool_ack": "Approved. This tool will not ask again in this chat.",
-      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically. Questions still ask.",
+      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically.",
       "reset_ack": "Approval is required again for every tool.",
       "reset_pending_ack": "Approval is required again for every tool. This one still needs approve or reject.",
       "rejected_ack": "Rejected. Continuing…",
@@ -117,7 +117,17 @@
       "pending_title": "Pending tool approvals",
       "pending_empty": "No pending tool approvals in this session.",
       "pending_line": "`{pending_id}` — {count} tool(s)",
-      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels."
+      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels.",
+      "native_title": "Confirm this action",
+      "native_approve": "Approve",
+      "native_allow_session": "Allow tool",
+      "native_allow_all": "Allow all",
+      "native_reject": "Reject",
+        "native_number_hint": "Reply with 1, 2, 3, or 4 directly.",
+      "native_settled_approve": "Approved",
+      "native_settled_allow_session": "This tool",
+      "native_settled_allow_all": "Allow all",
+      "native_settled_reject": "Rejected"
     },
     "ask": {
       "card_title": "❓ I need you to decide",
@@ -133,7 +143,10 @@
       "answer_ack": "Got it. Continuing…",
       "answer_recorded": "✅ Recorded. Here is the next question.",
       "not_owner": "Only the user who was asked can answer.",
-      "answered_prefix": "User answered: "
+      "answered_prefix": "User answered: ",
+      "native_title": "A few questions first",
+      "native_number_hint": "Reply with the number.",
+      "native_settled": "Chose: {answer}"
     },
     "title": {
       "usage": "Usage: /title <text>",
@@ -497,6 +510,11 @@
     "CONNECTOR_OAUTH_HTTPS_REQUIRED": "Octop is currently being accessed over public HTTP, but MCP OAuth callbacks require HTTPS. Use HTTPS, or access Octop locally through localhost or 127.0.0.1.",
     "CONNECTOR_MCP_URL_INVALID": "Invalid MCP server URL: {reason}",
     "CONNECTOR_MCP_HTTPS_REQUIRED": "\"{host}\" is treated as a public address and must use HTTPS. HTTP is only allowed for loopback, private IPs, and hostnames such as localhost, .local, .internal, or *.docker.internal.",
+    "CONNECTOR_MCP_MASKED_SECRET": "Server \"{server}\" field \"{field}\" looks like a masked placeholder. Provide the real value.",
+    "CONNECTOR_MCP_SECRET_REAUTH_REQUIRED": "Server \"{server}\" changed its transport, endpoint, or command; field \"{field}\" cannot reuse a masked secret. Provide the real value.",
+    "CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH": "Server \"{server}\": patching \"{field}\" is only supported for {transport} servers.",
+    "CONNECTOR_MCP_PATCH_KEY_EMPTY": "Server \"{server}\": \"{field}\" key cannot be empty.",
+    "CONNECTOR_MCP_PATCH_EMPTY": "Provide at least one field to update: enabled, default_open, shared, visibility, env, or headers.",
     "CONNECTOR_KIND_UNSUPPORTED": "Unsupported connector type.",
     "CONNECTOR_NOT_BOUND": "Connector is not bound to this agent.",
     "CONNECTOR_ALREADY_BOUND": "Connector is already bound.",
@@ -570,6 +588,7 @@
     "KNOWLEDGE_NAME_TAKEN": "You already have a knowledge base with this name.",
     "KNOWLEDGE_GRAPH_NOT_READY": "Choose an available chat model for the knowledge graph in knowledge-base settings first.",
     "KNOWLEDGE_NAME_INVALID": "Invalid name.",
+    "KNOWLEDGE_PATH_INVALID": "Invalid path.",
     "KNOWLEDGE_MOVE_INVALID": "A folder cannot be moved into itself or one of its subfolders.",
     "KNOWLEDGE_MOVE_NAME_TAKEN": "The target folder already has an item with this name.",
     "KNOWLEDGE_RERANK_NOT_READY": "The selected rerank model is not available. Choose an enabled provider that offers a rerank model.",
@@ -776,6 +795,7 @@
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
+    "install_welcome_prompt": "Introduce yourself in a few sentences. Say what you can help with, and give a few example questions I can copy and ask you.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -836,6 +856,12 @@
   },
   "cron": {
     "missing_target_session": "The conversation for this scheduled task is no longer available. Choose a delivery target in the task settings.",
+    "session": {
+      "busy": "This conversation is running a scheduled task. You can approve, answer, or stop it, but not send a new message yet.",
+      "cancelled": "The scheduled task in this conversation was stopped.",
+      "queue_timeout": "The conversation stayed busy, so this scheduled run was skipped.",
+      "approval_timeout": "Nobody answered in time, so this scheduled run was cancelled."
+    },
     "history": {
       "executed": "Task {cron_id}: {name} executed.",
       "script_done": "Script {name} finished with no output."

@@ -240,6 +240,12 @@ def test_knowledge_bytes_and_pgvector_search(
     assert hits[0].metadata == {"source": "a"}
     assert hits[0].score > 0.9
 
+    index.replace_doc_chunks("doc2", ["stale honey"], [[1.0, 0.0, 0.0]])
+    filtered = index.search([1.0, 0.0, 0.0], k=1, doc_ids={"doc1"})
+    assert [hit.text for hit in filtered] == ["honey bees"]
+    assert index.search([1.0, 0.0, 0.0], k=1, doc_ids=set()) == []
+    index.delete_doc("doc2")
+
     index.delete_doc("doc1")
     assert index.search([1.0, 0.0, 0.0], k=3) == []
     reloaded.delete("kb1", "doc1", "notes.md")

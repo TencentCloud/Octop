@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from octop import __version__
 from octop.infra.agents.providers.onnx_service import (
     embedding_prerequisites_ok_for_model,
     is_model_downloaded,
@@ -15,6 +16,7 @@ from octop.infra.agents.providers.onnx_service import (
 )
 from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.utils.host_dirs import running_in_container
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +84,17 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
     }
 
 
+def docker_full_image_hint() -> str:
+    """Startup-warning suffix naming the full image when running in a container."""
+    if not running_in_container():
+        return ""
+    return (
+        f" In Docker, use ghcr.io/tencentcloud/octop:{__version__}-full (or :full); "
+        f"the default :{__version__} and :latest tags are the lite image without "
+        "local embedding and OCR packages."
+    )
+
+
 def warn_if_local_embedding_deps_missing(
     settings_get: SettingsGet,
     provider_repo: Any = None,
@@ -101,7 +114,8 @@ def warn_if_local_embedding_deps_missing(
         "Knowledge base is enabled with local ONNX embeddings, but fastembed is not "
         "importable. Settings, indexes, and downloaded models on the data volume are "
         "unchanged. Use an image built with the local-embedding extra; packages "
-        "installed into the container writable layer are discarded on recreate."
+        "installed into the container writable layer are discarded on recreate.%s",
+        docker_full_image_hint(),
     )
 
 

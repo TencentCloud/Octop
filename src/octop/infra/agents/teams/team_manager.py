@@ -16,8 +16,8 @@ import asyncio
 import inspect
 import json
 import logging
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import fields
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import fields, replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +37,7 @@ from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.teams.service import _user_may_use_member, is_team_agent
 from octop.infra.agents.threads.artifact import artifact_path_allowed, extract_artifact_paths
 from octop.infra.db.repos.agents import AgentRow
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
     history_attachments_from_chunk,
@@ -503,7 +504,11 @@ class TeamManager:
             if hold_room and self._host_turn_busy(host_id, room_thread_id):
                 room_open = await self._wait_host_dispatch_idle(host_id, room_thread_id)
             await self._prepare_member_request(speaker_id, payload)
-            agen = self._agent_manager.stream(speaker_id, payload)
+            agen = self._member_hitl_stream(
+                self._agent_manager.stream(speaker_id, payload),
+                speaker_id=speaker_id,
+                member_thread_id=member_tid,
+            )
             while True:
                 pause: dict[str, Any] | None = None
                 async for chunk in agen:
@@ -583,7 +588,11 @@ class TeamManager:
                             fut.cancel()
                         self._expire_hitl(pending_id)
                 resume_pending = pending_id
-                agen = self._agent_manager.resume_hitl(speaker_id, member_tid, decisions)
+                agen = self._member_hitl_stream(
+                    self._agent_manager.resume_hitl(speaker_id, member_tid, decisions),
+                    speaker_id=speaker_id,
+                    member_thread_id=member_tid,
+                )
             completed = True
         except Exception:
             if resume_pending:
@@ -937,8 +946,10 @@ class TeamManager:
         self._stamp_member_craft(payload)
         await self._bind_team_file_target(payload, speaker_id, room_thread_id)
         cfg = payload.get("configurable")
-        if isinstance(cfg, dict):
-            cfg[_PEER_RESOURCES_KEY] = True
+        if not isinstance(cfg, dict):
+            cfg = {}
+            payload["configurable"] = cfg
+        cfg[_PEER_RESOURCES_KEY] = True
         from octop.infra.agents.acp.turn import attach_managed_turn
 
         await attach_managed_turn(self._agent_manager, speaker_id, payload)
@@ -1202,11 +1213,31 @@ class TeamManager:
             )
 
     def _stamp_member_model(self, payload: dict[str, Any], speaker_id: str, user_id: int) -> None:
-        if isinstance(payload.get("model"), str) and str(payload.get("model")).strip():
-            return
+        explicit = payload.get("model")
+        if isinstance(explicit, str) and explicit.strip():
+            allowed = getattr(self._agent_manager, "model_ref_allowed_for_user", None)
+            if callable(allowed) and allowed(user_id, explicit.strip()) is False:
+                payload.pop("model", None)
+            else:
+                return
         ref = self._member_model_ref(speaker_id, user_id)
         if ref:
             payload["model"] = ref
+            return
+        resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
+        if callable(resolve_fallback):
+            try:
+                fallback = resolve_fallback(user_id=user_id)
+            except TypeError:
+                fallback = resolve_fallback()
+            if isinstance(fallback, str) and fallback.strip():
+                payload["model"] = fallback.strip()
+                return
+            if fallback is None:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    f"no authorized and available model for team member {speaker_id}",
+                )
 
     def _member_model_ref(self, agent_id: str, user_id: int) -> str | None:
         """Expert pin only. An unpinned expert stays on harness auto-route."""
@@ -1737,6 +1768,37 @@ class TeamManager:
                 exc_info=True,
             )
 
+    def _member_hitl_stream(
+        self,
+        source: AsyncIterator[Any],
+        *,
+        speaker_id: str,
+        member_thread_id: str,
+    ) -> AsyncIterator[Any]:
+        """Skip tool cards the room already allowed, including inherited member threads.
+
+        The compiled graph's ``when`` predicate is not the only gate: register
+        reapplies the global security policy. This matches the host chat path,
+        which resumes those same cards before the user sees them. Questions and
+        command-guard cards still stop here.
+        """
+        policies = getattr(self._hitl, "session_policies", None)
+        if policies is None or not member_thread_id:
+            return source
+        from octop.infra.gateway.hitl.coordinator import (  # noqa: PLC0415
+            iter_with_session_auto_approve,
+        )
+
+        return iter_with_session_auto_approve(
+            source,
+            thread_id=member_thread_id,
+            policies=policies,
+            resume=lambda decisions: self._agent_manager.resume_hitl(
+                speaker_id, member_thread_id, decisions
+            ),
+            max_rounds=32,
+        )
+
     def deliver_member_hitl(self, pending_id: str, decisions: list[dict[str, Any]]) -> bool:
         """Hand an approval to the member job that is paused on this card.
 
@@ -1755,14 +1817,10 @@ class TeamManager:
         if not room:
             return
         store = getattr(self._hitl, "store", None)
-        records = getattr(store, "_records", None)
-        if not isinstance(records, dict):
+        bound = getattr(store, "bound_to_thread", None)
+        if not callable(bound):
             return
-        for record in list(records.values()):
-            bound = str(getattr(record, "thread_id", "") or "")
-            resume_thread = str(getattr(record, "resume_thread_id", "") or "")
-            if bound != room and resume_thread != room:
-                continue
+        for record in bound(room):
             pending_id = str(getattr(record, "pending_id", "") or "")
             fut = self._hitl_waiters.get(pending_id)
             if fut is None or fut.done():
@@ -1822,12 +1880,11 @@ class TeamManager:
                 channel_type=channel,
             ),
             resume_agent_id=speaker_id,
+            resume_thread_id=member_thread_id,
         )
         if not record.action_requests:
             self._expire_hitl(record.pending_id)
             raise RuntimeError("team member paused without an approval request")
-        record.resume_agent_id = speaker_id
-        record.resume_thread_id = member_thread_id
         loop = asyncio.get_running_loop()
         self._hitl_waiters[record.pending_id] = loop.create_future()
         request = dict(request)
@@ -1862,18 +1919,49 @@ class TeamManager:
         if not isinstance(request, dict):
             return
         pending_id = str(chunk.get("pending_id") or request.get("pending_id") or "")
-        actions = request.get("action_requests")
-        if not pending_id or not isinstance(actions, list) or not actions:
+        raw_actions = request.get("action_requests")
+        if not pending_id or not isinstance(raw_actions, list) or not raw_actions:
             return
+        actions = [item for item in raw_actions if isinstance(item, dict)]
+        if not actions:
+            return
+        from octop.infra.gateway.hitl.approval_prompt import build_approval_prompt  # noqa: PLC0415
         from octop.infra.gateway.hitl.format import format_hitl_card  # noqa: PLC0415
 
-        _host_id, user_id, _session_key, _channel = self._room_hitl_view(room_thread_id, {})
-        card = format_hitl_card(
-            actions,
-            pending_id=pending_id,
-            locale=self._locale_for(user_id or None),
-        )
-        await self._push_room_to_channels(room_thread_id, speaker_id, card)
+        sessions = self._thread_registry.im_sessions_for_thread(room_thread_id)
+        if not sessions:
+            return
+        name = self._display_name(speaker_id)
+        request_card = getattr(self._gateway, "request_session_approval", None)
+        for session in sessions:
+            locale = self._locale_for(int(session.user_id))
+            prompt = build_approval_prompt(actions, pending_id, locale)
+            if prompt is not None and name:
+                prompt = replace(prompt, body=self._channel_line(locale, name, prompt.body))
+            delivered = False
+            if prompt is not None and callable(request_card):
+                try:
+                    delivered = bool(await request_card(session, prompt))
+                except Exception:
+                    logger.warning(
+                        "team approval card failed thread=%s speaker=%s",
+                        room_thread_id,
+                        speaker_id,
+                        exc_info=True,
+                    )
+            if delivered:
+                continue
+            card = format_hitl_card(actions, pending_id=pending_id, locale=locale)
+            outbound = self._channel_line(locale, name, card) if name else card
+            try:
+                await self._push_session_channel(session, outbound)
+            except Exception:
+                logger.warning(
+                    "failed to push team approval thread=%s speaker=%s",
+                    room_thread_id,
+                    speaker_id,
+                    exc_info=True,
+                )
 
     async def _peer_result_messages(
         self,
@@ -3020,7 +3108,9 @@ def wire_host_dispatch(
 
     stream_followup = stream_host or stream_peer
     original_call_agent = getattr(harness_team, "_call_agent", None)
-    if original_call_agent is not None and stream_followup is not None:
+    if original_call_agent is not None and (
+        stream_followup is not None or prepare_member is not None
+    ):
 
         async def call_agent(agent_id: str, request: Any) -> Any:
             source = getattr(request, "source", None)
@@ -3030,12 +3120,21 @@ def wire_host_dispatch(
             if isinstance(request, dict):
                 thread_id = request.get("thread_id")
             room = str(thread_id or "").strip()
-            if source == "inbox" and room and is_team(agent_id):
+            if stream_followup is not None and source == "inbox" and room and is_team(agent_id):
                 return await stream_followup(
                     request,
                     room_thread_id=room,
                     speaker_id=agent_id,
                 )
+            # Prepare member resources (including on-demand MCP reload) BEFORE
+            # harness _call_agent fetches entry = self._registry.get(agent_id)
+            # so a reloaded agent entry is used immediately on sync ask_agent.
+            if (
+                prepare_member is not None
+                and not isinstance(request, str)
+                and not is_team(agent_id)
+            ):
+                await prepare_member(agent_id, request)
             return await original_call_agent(agent_id, request)
 
         harness_team._call_agent = call_agent
@@ -3107,14 +3206,18 @@ def wire_host_dispatch(
 
         harness_team._invoke_peer = invoke_peer
 
-    if take_prompt is None:
+    if take_prompt is None and prepare_member is None:
         return
     original_enrich = getattr(harness_team, "_enrich_request", None)
 
     async def enrich(agent_id: str, req: Any) -> Any:
         if original_enrich is not None:
             req = await original_enrich(agent_id, req)
-        pair = take_prompt(agent_id, getattr(req, "thread_id", None))
+        pair = (
+            take_prompt(agent_id, getattr(req, "thread_id", None))
+            if take_prompt is not None
+            else None
+        )
         if pair:
             from langchain_core.messages import HumanMessage
 

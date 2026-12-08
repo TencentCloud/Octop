@@ -1,12 +1,14 @@
 import {
+  cloneElement,
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type PointerEvent,
-  type WheelEvent,
+  type ReactElement,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -17,11 +19,20 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Skeleton,
   Spin,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
-import { RefreshCw, Search, Trash2, Waypoints } from "lucide-react";
+import {
+  LocateFixed,
+  RefreshCw,
+  Search,
+  Trash2,
+  Waypoints,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 
@@ -31,34 +42,41 @@ import {
   type KnowledgeGraphEntityDetail,
 } from "../../api/modules/knowledgeBases";
 import { apiErrorMessage } from "../../utils/apiError";
-import { layoutGraph, neighborIds } from "./knowledgeGraphLayout";
+import KnowledgeGraphCanvas, {
+  type GraphLocateRequest,
+} from "./KnowledgeGraphCanvas";
+import { layoutGraph } from "./knowledgeGraphLayout";
+import { ENTITY_TYPES, entityType } from "./knowledgeGraphView";
 import styles from "./KnowledgeGraphModal.module.less";
 
 const CANVAS_WIDTH = 760;
 const CANVAS_HEIGHT = 520;
 const NODE_LIMIT = 80;
 const POLL_MS = 3000;
-/** Above this many nodes only the well-connected ones keep a permanent label. */
-const LABEL_ALL_LIMIT = 40;
-
-const ENTITY_TYPES = [
-  "person",
-  "organization",
-  "location",
-  "product",
-  "technology",
-  "event",
-  "document",
-  "concept",
-  "time",
-  "other",
-] as const;
+/** Typing pauses this long before the search reaches the server. */
+const SEARCH_DEBOUNCE_MS = 300;
 
 function typeClass(type: string): string {
-  const known = (ENTITY_TYPES as readonly string[]).includes(type)
-    ? type
-    : "other";
-  return styles[`type_${known}`];
+  return styles[`type_${entityType(type)}`];
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** *text* with every occurrence of *term* wrapped in a highlight. */
+function highlight(text: string, term: string, className: string): ReactNode {
+  if (!term.trim()) return text;
+  const parts = text.split(new RegExp(`(${escapeRegExp(term)})`, "gi"));
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <mark key={index} className={className}>
+        {part}
+      </mark>
+    ) : (
+      <Fragment key={index}>{part}</Fragment>
+    ),
+  );
 }
 
 interface Props {
@@ -94,11 +112,13 @@ export default function KnowledgeGraphModal({
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [peekId, setPeekId] = useState<string | null>(null);
+  const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [locate, setLocate] = useState<GraphLocateRequest | null>(null);
   const [detail, setDetail] = useState<KnowledgeGraphEntityDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
-  const drag = useRef<{ x: number; y: number } | null>(null);
   const requestSeq = useRef(0);
 
   const load = useCallback(
@@ -136,9 +156,17 @@ export default function KnowledgeGraphModal({
     setSearchDraft("");
     setSearch("");
     setSelectedId(null);
+    setPeekId(null);
+    setHiddenTypes(new Set());
     setDetail(null);
-    setView({ x: 0, y: 0, scale: 1 });
   }, [open]);
+
+  useEffect(() => {
+    const next = searchDraft.trim();
+    if (next === search) return;
+    const timer = window.setTimeout(() => setSearch(next), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchDraft, search]);
 
   const pending = graph?.stats.documents_pending ?? 0;
   useEffect(() => {
@@ -149,6 +177,7 @@ export default function KnowledgeGraphModal({
   }, [open, pending, canBuild, load]);
 
   useEffect(() => {
+    setPeekId(null);
     if (!open || !kbId || !selectedId) {
       setDetail(null);
       return;
@@ -232,7 +261,6 @@ export default function KnowledgeGraphModal({
     height: CANVAS_HEIGHT,
   });
   useEffect(() => {
-    if (!embedded) return;
     const node = frameRef.current;
     if (!node) return;
     const measure = () => {
@@ -247,56 +275,70 @@ export default function KnowledgeGraphModal({
       );
     };
     measure();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, [embedded, open, loading]);
-  const canvasWidth = embedded ? frameSize.width : CANVAS_WIDTH;
-  const canvasHeight = embedded ? frameSize.height : CANVAS_HEIGHT;
+  const canvasWidth = frameSize.width;
+  const canvasHeight = frameSize.height;
   const positions = useMemo(
     () =>
       layoutGraph(nodes, edges, {
         width: canvasWidth,
         height: canvasHeight,
         margin: 56,
-        maxStretch: embedded ? 6 : undefined,
+        // A handful of search hits should stay together, not fly to the corners.
+        maxStretch: embedded
+          ? Math.min(6, Math.max(1, nodes.length / 8))
+          : undefined,
+        minGap: embedded ? 42 : undefined,
       }),
     // layoutKey already captures the node and edge identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [layoutKey, canvasWidth, canvasHeight],
   );
-  const maxMentions = useMemo(
-    () => Math.max(1, ...nodes.map((node) => node.mentions)),
-    [nodes],
-  );
-  // A selected entity that the current search filtered out must not dim what is shown.
-  const focusId =
-    hoveredId ?? (selectedId && positions.has(selectedId) ? selectedId : null);
-  const focusNeighbors = useMemo(
-    () => (focusId ? neighborIds(focusId, edges) : new Set<string>()),
-    [focusId, edges],
-  );
-  const labelDegree = useMemo(() => {
-    if (nodes.length <= LABEL_ALL_LIMIT) return 0;
-    const degrees = nodes.map((node) => node.degree).sort((a, b) => b - a);
-    return Math.max(degrees[LABEL_ALL_LIMIT - 1] ?? 0, 1);
+  const typeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const node of nodes) {
+      const type = entityType(node.type);
+      counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+    return ENTITY_TYPES.filter((type) => counts.has(type)).map((type) => ({
+      type,
+      count: counts.get(type) ?? 0,
+    }));
   }, [nodes]);
-  const typesPresent = useMemo(
-    () =>
-      ENTITY_TYPES.filter((type) =>
-        nodes.some((node) => (node.type || "other") === type),
-      ),
-    [nodes],
+  const typeLabel = useCallback(
+    (type: string) =>
+      t(`knowledgeBases.graphType.${type || "other"}`, { defaultValue: type }),
+    [t],
   );
+  const toggleType = (type: string) =>
+    setHiddenTypes((current) => {
+      const next = new Set(current);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  const select = useCallback((id: string | null) => setSelectedId(id), []);
+  const goTo = (id: string) => {
+    setSelectedId(id);
+    setLocate((current) => ({ id, seq: (current?.seq ?? 0) + 1 }));
+  };
 
   const build = async () => {
     if (!kbId) return;
     setBuilding(true);
     try {
       const result = await knowledgeBasesApi.buildGraph(kbId);
-      message.success(
-        t("knowledgeBases.graphBuildQueued", { count: result.enqueued }),
-      );
+      if (result.enqueued > 0) {
+        message.success(
+          t("knowledgeBases.graphBuildQueued", { count: result.enqueued }),
+        );
+      } else {
+        message.info(t("knowledgeBases.graphUpToDate"));
+      }
       await load(true);
     } catch (error) {
       message.error(
@@ -321,51 +363,33 @@ export default function KnowledgeGraphModal({
     }
   };
 
-  const onWheel = (event: WheelEvent<SVGSVGElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const pointX = ((event.clientX - box.left) / box.width) * canvasWidth;
-    const pointY = ((event.clientY - box.top) / box.height) * canvasHeight;
-    setView((current) => {
-      const scale = Math.min(
-        Math.max(current.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15), 0.5),
-        4,
-      );
-      const ratio = scale / current.scale;
-      // Keep the point under the cursor where it is while zooming.
-      return {
-        scale,
-        x: pointX - (pointX - current.x) * ratio,
-        y: pointY - (pointY - current.y) * ratio,
-      };
-    });
-  };
-
-  const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if ((event.target as Element).closest("[data-node]")) return;
-    drag.current = { x: event.clientX, y: event.clientY };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    const start = drag.current;
-    if (!start) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const moveX = ((event.clientX - start.x) / box.width) * canvasWidth;
-    const moveY = ((event.clientY - start.y) / box.height) * canvasHeight;
-    drag.current = { x: event.clientX, y: event.clientY };
-    setView((current) => ({
-      ...current,
-      x: current.x + moveX,
-      y: current.y + moveY,
-    }));
-  };
-
-  const onPointerUp = () => {
-    drag.current = null;
-  };
-
   const stats = graph?.stats;
   const built = Boolean(stats?.built);
+  const passagesTotal = stats?.passages_total ?? 0;
+  // Passages a build would still send to the model, one paid call each.
+  const passagesLeft = Math.max(
+    passagesTotal - (stats?.passages_extracted ?? 0),
+    0,
+  );
+  const passagesDone = passagesTotal - passagesLeft;
+  // Only while a build is actually running; a waiting build has no model to run it.
+  const extracting = built && pending > 0 && canBuild && passagesTotal > 0;
+  const progressPercent =
+    passagesTotal > 0 ? Math.round((passagesDone / passagesTotal) * 100) : 0;
+  const confirmBuild = (button: ReactElement<{ onClick?: () => void }>) =>
+    passagesLeft > 0 ? (
+      <Popconfirm
+        title={t("knowledgeBases.graphBuildConfirm", { count: passagesLeft })}
+        okText={t("common.confirm")}
+        cancelText={t("common.cancel")}
+        disabled={!canBuild || building}
+        onConfirm={() => void build()}
+      >
+        {button}
+      </Popconfirm>
+    ) : (
+      cloneElement(button, { onClick: () => void build() })
+    );
   const showBuildingNotice =
     built &&
     pending > 0 &&
@@ -378,7 +402,11 @@ export default function KnowledgeGraphModal({
       return (
         <div className={styles.placeholder}>
           <Empty
-            image={<Waypoints size={40} strokeWidth={1.5} />}
+            image={
+              <span className={styles.placeholderIcon}>
+                <Waypoints size={40} strokeWidth={1.5} />
+              </span>
+            }
             description={
               <>
                 <div className={styles.placeholderTitle}>
@@ -396,17 +424,38 @@ export default function KnowledgeGraphModal({
               </>
             }
           >
-            {canWrite && canBuild ? (
-              <Button
-                type="primary"
-                loading={building}
-                disabled={stats.documents_total === 0}
-                onClick={() => void build()}
-              >
-                {t("knowledgeBases.graphBuild")}
-              </Button>
-            ) : null}
+            {canWrite && canBuild
+              ? confirmBuild(
+                  <Button
+                    type="primary"
+                    loading={building}
+                    disabled={stats.documents_total === 0}
+                  >
+                    {t("knowledgeBases.graphBuild")}
+                  </Button>,
+                )
+              : null}
           </Empty>
+        </div>
+      );
+    }
+    if (nodes.length === 0 && !search && extracting) {
+      return (
+        <div className={styles.placeholder}>
+          <div className={styles.extracting} role="status">
+            <span className={styles.extractingIcon}>
+              <Waypoints size={36} strokeWidth={1.5} />
+            </span>
+            <div className={styles.placeholderTitle}>
+              {t("knowledgeBases.graphBuilding")}
+            </div>
+            <div className={styles.placeholderHint}>
+              {t("knowledgeBases.graphPassagesExtracted", {
+                done: passagesDone,
+                total: passagesTotal,
+              })}
+            </div>
+          </div>
         </div>
       );
     }
@@ -426,161 +475,85 @@ export default function KnowledgeGraphModal({
       );
     }
     return (
-      <svg
-        className={styles.canvas}
-        viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
-        role="img"
-        aria-label={t("knowledgeBases.graphTitle", { name: kbName })}
-        onWheel={onWheel}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
-      >
-        <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-          {edges.map((edge) => {
-            const from = positions.get(edge.source);
-            const to = positions.get(edge.target);
-            if (!from || !to) return null;
-            const active =
-              focusId !== null &&
-              (edge.source === focusId || edge.target === focusId);
-            return (
-              <g key={`${edge.source}>${edge.target}`}>
-                <line
-                  className={cx(
-                    styles.edge,
-                    active && styles.edgeActive,
-                    focusId && !active && styles.dimmed,
-                  )}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  strokeWidth={Math.min(1 + edge.weight / 12, 4) / view.scale}
-                />
-              </g>
-            );
-          })}
-          {nodes.map((node) => {
-            const point = positions.get(node.id);
-            if (!point) return null;
-            const radius =
-              (6 + 10 * Math.sqrt(node.mentions / maxMentions)) / view.scale;
-            const focused = node.id === focusId;
-            const related = focusNeighbors.has(node.id);
-            const labelled =
-              focused ||
-              related ||
-              node.id === selectedId ||
-              (focusId === null && node.degree >= labelDegree);
-            return (
-              <g
-                key={node.id}
-                data-node
-                className={cx(
-                  styles.node,
-                  focusId && !focused && !related && styles.dimmed,
-                )}
-                tabIndex={0}
-                role="button"
-                aria-label={node.name}
-                aria-pressed={node.id === selectedId}
-                onClick={() => setSelectedId(node.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setSelectedId(node.id);
-                  }
-                }}
-                onPointerEnter={() => setHoveredId(node.id)}
-                onPointerLeave={() => setHoveredId(null)}
-              >
-                <circle
-                  className={cx(
-                    styles.nodeDot,
-                    typeClass(node.type),
-                    node.id === selectedId && styles.nodeSelected,
-                  )}
-                  cx={point.x}
-                  cy={point.y}
-                  r={radius}
-                  strokeWidth={(node.id === selectedId ? 3 : 1.5) / view.scale}
-                />
-                {labelled ? (
-                  <text
-                    className={styles.nodeLabel}
-                    x={point.x}
-                    y={point.y + radius + 12 / view.scale}
-                    fontSize={12 / view.scale}
-                    textAnchor="middle"
-                  >
-                    {node.name.length > 18
-                      ? `${node.name.slice(0, 17)}…`
-                      : node.name}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-          {/* Drawn last so relation names stay readable over node labels. */}
-          {focusId
-            ? edges.map((edge) => {
-                const from = positions.get(edge.source);
-                const to = positions.get(edge.target);
-                if (
-                  !from ||
-                  !to ||
-                  (edge.source !== focusId && edge.target !== focusId)
-                ) {
-                  return null;
-                }
-                return (
-                  <text
-                    key={`${edge.source}>${edge.target}`}
-                    className={styles.edgeLabel}
-                    x={(from.x + to.x) / 2}
-                    y={(from.y + to.y) / 2 - 4 / view.scale}
-                    fontSize={11 / view.scale}
-                    textAnchor="middle"
-                  >
-                    {edge.labels.join(" / ")}
-                  </text>
-                );
-              })
-            : null}
-        </g>
-      </svg>
+      <KnowledgeGraphCanvas
+        nodes={nodes}
+        edges={edges}
+        layout={positions}
+        layoutKey={layoutKey}
+        width={canvasWidth}
+        height={canvasHeight}
+        label={t("knowledgeBases.graphTitle", { name: kbName })}
+        selectedId={selectedId}
+        peekId={peekId}
+        hiddenTypes={hiddenTypes}
+        locate={locate}
+        typeClass={typeClass}
+        typeLabel={typeLabel}
+        onSelect={select}
+      />
     );
   };
 
   const renderDetail = () => {
     if (!selectedId) {
       return (
-        <Typography.Text type="secondary" className={styles.detailHint}>
-          {t("knowledgeBases.graphSelectHint")}
-        </Typography.Text>
+        <div className={styles.detailEmpty}>
+          <Waypoints size={28} strokeWidth={1.5} aria-hidden />
+          <Typography.Text type="secondary" className={styles.detailHint}>
+            {t("knowledgeBases.graphSelectHint")}
+          </Typography.Text>
+        </div>
       );
     }
-    if (detailLoading && !detail) return <Spin />;
+    if (detailLoading && !detail) {
+      return <Skeleton active title paragraph={{ rows: 6 }} />;
+    }
     if (!detail) return null;
+    const entity = detail.entity;
+    const onGraph =
+      positions.has(entity.id) && !hiddenTypes.has(entityType(entity.type));
     return (
-      <Spin spinning={detailLoading}>
+      <div
+        key={entity.id}
+        className={cx(styles.detailBody, detailLoading && styles.detailStale)}
+        aria-busy={detailLoading}
+      >
         <div className={styles.detailHeader}>
-          <span className={styles.detailName}>{detail.entity.name}</span>
-          <Tag className={styles.detailType}>
-            <span
-              className={cx(styles.legendDot, typeClass(detail.entity.type))}
-            />
-            {t(`knowledgeBases.graphType.${detail.entity.type || "other"}`, {
-              defaultValue: detail.entity.type,
-            })}
-          </Tag>
+          <span className={styles.detailName}>{entity.name}</span>
+          <div className={styles.detailTools}>
+            {onGraph ? (
+              <Tooltip title={t("knowledgeBases.graphLocate")}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<LocateFixed size={15} />}
+                  aria-label={t("knowledgeBases.graphLocate")}
+                  onClick={() => goTo(entity.id)}
+                />
+              </Tooltip>
+            ) : null}
+            <Tooltip title={t("knowledgeBases.graphCloseDetail")}>
+              <Button
+                type="text"
+                size="small"
+                icon={<X size={15} />}
+                aria-label={t("knowledgeBases.graphCloseDetail")}
+                onClick={() => setSelectedId(null)}
+              />
+            </Tooltip>
+          </div>
         </div>
-        {detail.entity.description ? (
-          <p className={styles.detailDescription}>
-            {detail.entity.description}
-          </p>
+        <div className={styles.detailMeta}>
+          <Tag className={styles.detailType}>
+            <span className={cx(styles.legendDot, typeClass(entity.type))} />
+            {typeLabel(entity.type)}
+          </Tag>
+          <span>
+            {t("knowledgeBases.graphMentions", { count: entity.mentions })}
+          </span>
+        </div>
+        {entity.description ? (
+          <p className={styles.detailDescription}>{entity.description}</p>
         ) : null}
         <div className={styles.detailSection}>
           {t("knowledgeBases.graphRelations", {
@@ -594,12 +567,14 @@ export default function KnowledgeGraphModal({
         ) : (
           <ul className={styles.relationList}>
             {detail.relations.map((relation) => {
-              const outgoing = relation.source.id === detail.entity.id;
+              const outgoing = relation.source.id === entity.id;
               const other = outgoing ? relation.target : relation.source;
               return (
                 <li
                   key={`${relation.source.id}>${relation.target.id}>${relation.label}`}
                   className={styles.relationItem}
+                  onPointerEnter={() => setPeekId(other.id)}
+                  onPointerLeave={() => setPeekId(null)}
                 >
                   <div className={styles.relationLine}>
                     <span className={styles.relationArrow} aria-hidden>
@@ -611,7 +586,9 @@ export default function KnowledgeGraphModal({
                     <button
                       type="button"
                       className={styles.relationOther}
-                      onClick={() => setSelectedId(other.id)}
+                      onClick={() => goTo(other.id)}
+                      onFocus={() => setPeekId(other.id)}
+                      onBlur={() => setPeekId(null)}
                     >
                       {other.name}
                     </button>
@@ -641,11 +618,13 @@ export default function KnowledgeGraphModal({
                 {passage.filename} ·{" "}
                 {t("knowledgeBases.chunkLabel", { n: passage.ordinal + 1 })}
               </div>
-              <div className={styles.passageText}>{passage.text}</div>
+              <div className={styles.passageText}>
+                {highlight(passage.text, entity.name, styles.passageMark)}
+              </div>
             </li>
           ))}
         </ul>
-      </Spin>
+      </div>
     );
   };
 
@@ -663,17 +642,22 @@ export default function KnowledgeGraphModal({
         }}
         onPressEnter={() => setSearch(searchDraft.trim())}
       />
-      {canWrite ? (
-        <Button
-          icon={<RefreshCw size={14} />}
-          loading={building}
-          disabled={!canBuild}
-          title={canBuild ? undefined : t("knowledgeBases.graphNeedsModel")}
-          onClick={() => void build()}
-        >
-          {t("knowledgeBases.graphRebuild")}
-        </Button>
-      ) : null}
+      {canWrite
+        ? confirmBuild(
+            <Button
+              icon={<RefreshCw size={14} />}
+              loading={building}
+              disabled={!canBuild}
+              title={t(
+                canBuild
+                  ? "knowledgeBases.graphRebuildHint"
+                  : "knowledgeBases.graphNeedsModel",
+              )}
+            >
+              {t("knowledgeBases.graphRebuild")}
+            </Button>,
+          )
+        : null}
       {canWrite ? (
         <Popconfirm
           title={t("knowledgeBases.graphDeleteConfirm")}
@@ -712,6 +696,15 @@ export default function KnowledgeGraphModal({
                   total: stats.documents_total,
                 })}
               </Tag>
+              {passagesTotal > 0 ? (
+                <Tag color={pending > 0 ? "processing" : undefined}>
+                  {t("knowledgeBases.graphPassagesExtracted", {
+                    done: passagesDone,
+                    total: passagesTotal,
+                  })}
+                  {extracting ? ` · ${progressPercent}%` : null}
+                </Tag>
+              ) : null}
               {stats.documents_failed > 0 ? (
                 <Tag color="error">
                   {t("knowledgeBases.graphDocumentsFailed", {
@@ -749,29 +742,74 @@ export default function KnowledgeGraphModal({
           })}
         />
       ) : null}
-      <Spin spinning={loading}>
+      <Spin spinning={loading} delay={200}>
         <div
           ref={bodyRef}
           className={cx(styles.body, embedded && styles.bodyFill)}
+          onKeyDown={(event) => {
+            // Escape first lets go of the entity; only the next one closes the dialog.
+            if (event.key !== "Escape" || !selectedId) return;
+            event.stopPropagation();
+            setSelectedId(null);
+          }}
         >
           <div
             className={cx(styles.canvasPane, embedded && styles.canvasPaneFill)}
           >
-            {embedded ? (
-              <div ref={frameRef} className={styles.canvasFrame}>
-                {renderCanvas()}
+            {extracting ? (
+              <div
+                className={styles.progress}
+                role="progressbar"
+                aria-label={t("knowledgeBases.graphPassagesExtracted", {
+                  done: passagesDone,
+                  total: passagesTotal,
+                })}
+                aria-valuemin={0}
+                aria-valuemax={passagesTotal}
+                aria-valuenow={passagesDone}
+              >
+                <div
+                  className={styles.progressFill}
+                  style={{ width: `${progressPercent}%` }}
+                />
               </div>
-            ) : (
-              renderCanvas()
-            )}
+            ) : null}
+            <div
+              ref={frameRef}
+              className={cx(
+                styles.canvasFrame,
+                !embedded && styles.canvasFrameFixed,
+              )}
+            >
+              {renderCanvas()}
+            </div>
             {built && nodes.length > 0 ? (
               <div className={styles.legend}>
-                {typesPresent.map((type) => (
-                  <span key={type} className={styles.legendItem}>
-                    <span className={cx(styles.legendDot, typeClass(type))} />
-                    {t(`knowledgeBases.graphType.${type}`)}
-                  </span>
-                ))}
+                {typeCounts.map(({ type, count }) => {
+                  const hidden = hiddenTypes.has(type);
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      className={cx(
+                        styles.legendItem,
+                        hidden && styles.legendItemOff,
+                      )}
+                      aria-pressed={!hidden}
+                      title={t(
+                        hidden
+                          ? "knowledgeBases.graphLegendShow"
+                          : "knowledgeBases.graphLegendHide",
+                        { type: typeLabel(type) },
+                      )}
+                      onClick={() => toggleType(type)}
+                    >
+                      <span className={cx(styles.legendDot, typeClass(type))} />
+                      {typeLabel(type)}
+                      <span className={styles.legendCount}>{count}</span>
+                    </button>
+                  );
+                })}
                 {stats && stats.entities > nodes.length && !search ? (
                   <span className={styles.legendNote}>
                     {t("knowledgeBases.graphTopNote", {
@@ -809,6 +847,7 @@ export default function KnowledgeGraphModal({
       onCancel={onClose}
       footer={null}
       width={1160}
+      style={{ maxWidth: "calc(100vw - 24px)" }}
       destroyOnHidden
       title={t("knowledgeBases.graphTitle", { name: kbName })}
     >

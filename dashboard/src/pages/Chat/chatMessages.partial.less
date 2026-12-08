@@ -8,6 +8,52 @@
   flex-direction: column;
 }
 
+/* Same gutters and column as `.chatInput` / `.inputWrapper`, so the notice
+   shares the composer's left and right edges. */
+.scheduledRunBanner {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 8px;
+  padding-inline: var(--chat-column-pad-x, 32px);
+
+  @media (max-width: 767px) {
+    padding-inline: 12px;
+  }
+}
+
+.scheduledRunBannerTrack {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--chat-column-max, 1000px);
+  min-width: 280px;
+  margin: 0 auto;
+}
+
+.chatMainWithTurnRail .scheduledRunBanner {
+  padding-inline-start: var(--chat-turn-rail-gutter);
+}
+
+@container chat-main (max-width: 560px) {
+  .scheduledRunBanner {
+    padding-inline: 12px;
+  }
+
+  .scheduledRunBannerTrack {
+    min-width: 0;
+  }
+}
+
+.scheduledRunPartial {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  color: var(--ant-color-text-secondary, #666);
+  font-size: 13px;
+}
+
+.scheduledRunApproval {
+  margin-top: 8px;
+}
+
 /* Left gutter so the in-thread turn timeline ticks do not cover bubbles.
    Prefer parent `.chatMainWithTurnRail` (title + composer + list). This local
    class remains as a fallback when MessageList is mounted alone. */

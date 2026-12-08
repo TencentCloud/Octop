@@ -97,6 +97,7 @@ export interface DoneChunk {
   team_wrapup?: boolean;
   /** Member approval was accepted; the answer continues on the room socket. */
   team_member_continuing?: boolean;
+  cron_continuing?: boolean;
   /** Resume stopped on another approval. Do not flush the local queue. */
   hitl_paused?: boolean;
   conversation_mode?: "ask" | "plan" | "craft";
@@ -261,6 +262,9 @@ export function parseHarnessChunk(line: string): HarnessChunk | null {
         team_wrapup: obj.team_wrapup === true,
         ...(obj.team_member_continuing === true
           ? { team_member_continuing: true as const }
+          : {}),
+        ...(obj.cron_continuing === true
+          ? { cron_continuing: true as const }
           : {}),
         ...(obj.hitl_paused === true ? { hitl_paused: true as const } : {}),
         conversation_mode:

@@ -8,6 +8,7 @@
 
 ### 新增
 - 连接器新增 Floo（官方远程 MCP，OAuth 一键授权）。
+- ACP 协作新增内置 Antigravity Runner（`agy acp`），含主机探测、安装脚本与托管专家会话模式
 
 ## [1.0.3b9] - 2026-12-03
 
@@ -54,6 +55,9 @@
 ### 变更
 - 升级 `octop-harness` 至 1.0.13，升级 `octop-memory` 至 1.0.7。
 - 支持通过 `octop.extensions` 为 Octop 安装扩展包。
+
+### 修复
+- 中文 Windows（GBK）上，自我更新不再因子进程输出解码失败而中断。仓库内的迁移 SQL 测试按 UTF-8 读取
 
 ## [1.0.3b7] - 2026-11-17
 

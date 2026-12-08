@@ -24,6 +24,7 @@ export function SkillsetFromHubDrawer({
       open={open}
       onClose={onClose}
       width={720}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
       destroyOnHidden
     >
       {open ? (

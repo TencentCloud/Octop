@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,14 @@ def test_format_cli_error_strips_cli_hints() -> None:
     assert "lark-cli" not in err
 
 
+def test_scrubbed_environ_drops_one_cli_namespace(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DWS_FUTURE_TOKEN", "leak")
+    monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+    env = cli_dirs.scrubbed_environ("DWS_")
+    assert "DWS_FUTURE_TOKEN" not in env
+    assert "PATH" in env
+
+
 def test_cleanup_removes_instance_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     from octop.infra.utils.paths import PathLayout
@@ -37,11 +46,14 @@ def test_cleanup_removes_instance_dir(tmp_path: Path, monkeypatch: pytest.Monkey
     layout = PathLayout.from_env()
     target = layout.ensure_connector_cli_instance_dir("feishu-cli", "inst1")
     (target / "config.json").write_text("{}", encoding="utf-8")
+    keychain = cli_dirs.ensure_instance_keychain_dir(target)
+    assert keychain.is_absolute() and keychain == (target / "keychain").resolve()
     assert target.is_dir()
     # PathLayout must nest under OCTOP_HOME without assuming POSIX separators.
     assert target == tmp_path / "connector-cli" / "feishu-cli" / "inst1"
     cli_dirs.remove_connector_cli_dirs("feishu-cli", "inst1", "unused")
     assert not target.exists()
+    assert not keychain.exists()
 
 
 def test_cleanup_keys_from_feishu_creds() -> None:
