@@ -57,7 +57,7 @@ export function buildDefaultFormValues(timezone: string) {
     _scheduleMode: "preset" as const,
     _preset: "daily_9am" as const,
     prompt: "",
-    task_type: "text" as const,
+    task_type: "agent" as const,
     allow_all: false,
     script_lang: "python" as const,
     script_source: "inline" as const,

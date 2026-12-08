@@ -24,6 +24,7 @@ from octop.config import OctopConfig
 from octop.infra.agents.file_checkpoints import (
     delete_agent_checkpoints,
     delete_thread_checkpoints,
+    legacy_checkpoint_root,
 )
 from octop.infra.agents.memory.backend import open_memory_kwargs
 from octop.infra.agents.workspace.dir import (
@@ -155,7 +156,11 @@ def delete_thread_from_agent_stores(
             workspace_dir=workspace_dir,
             reclaim=reclaim,
         )
-    delete_thread_checkpoints(_octop_home(paths), agent_id, thread_id)
+    delete_thread_checkpoints(
+        workspace_dir,
+        thread_id,
+        legacy_root=legacy_checkpoint_root(_octop_home(paths), agent_id),
+    )
 
 
 def _octop_home(paths: Any | None) -> Path:
@@ -212,7 +217,10 @@ def delete_agent_memory_and_checkpoints(
             workspace_dir=workspace_dir,
             namespace=namespace,
         )
-    delete_agent_checkpoints(_octop_home(paths), agent_id)
+    delete_agent_checkpoints(
+        workspace_dir,
+        legacy_root=legacy_checkpoint_root(_octop_home(paths), agent_id),
+    )
 
 
 def delete_stored_thread(

@@ -1,22 +1,38 @@
-import { App, Switch, Tooltip, Typography } from "antd";
+import { App, Switch, Tooltip } from "antd";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
 } from "../../../components/SharedResourceBadge";
-
 import { Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-
 import {
   connectorsApi,
   type ConnectorCatalogEntry,
   type ConnectorInstance,
 } from "../../../api/modules/connectors";
+import { connectorCardId } from "./connectorCardId";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import {
   CONNECTOR_AVATAR_PRESETS,
   ResourceAvatar,
 } from "../../../components/AvatarPicker";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+  OctopCardDesc,
+} from "../../../components/OctopCard";
 import { ConnectorLogo, connectorAccent } from "./connectorDefs";
 import styles from "./index.module.less";
 
@@ -43,6 +59,7 @@ export function ConnectorInstanceCard({
   const editable =
     instance.can_manage &&
     (catalogEntry != null || (instance.kind === "custom-mcp" && isOwner));
+  const active = instance.status === "active";
 
   const handleDelete = () => {
     modal.confirm({
@@ -75,105 +92,118 @@ export function ConnectorInstanceCard({
     }
   };
 
+  const desc =
+    instance.description ||
+    catalogEntry?.description ||
+    catalogEntry?.name ||
+    instance.kind;
+
   return (
-    <div
-      className={styles.typeCard}
+    <OctopCard
+      clickable={editable}
       style={{ "--connector-accent": accent } as React.CSSProperties}
       onClick={() => editable && onEdit(instance)}
       role={editable ? "button" : undefined}
       tabIndex={editable ? 0 : -1}
       onKeyDown={(e) => e.key === "Enter" && editable && onEdit(instance)}
     >
-      <div className={styles.typeCardBody}>
-        <div className={styles.typeCardHeader}>
-          <SharedAvatarMark
-            shared={instance.shared}
-            owned={isOwner}
-            ownerName={ownerLabel}
-          >
-            <div className={styles.typeCardIconLarge}>
-              {instance.kind === "custom-mcp" &&
-              (instance.avatar_url || instance.avatar_icon) ? (
-                <ResourceAvatar
-                  url={instance.avatar_url}
-                  icon={instance.avatar_icon}
-                  presets={CONNECTOR_AVATAR_PRESETS}
-                  className={styles.customMcpAvatarMark}
-                />
-              ) : (
-                <ConnectorLogo
-                  kind={instance.kind}
-                  icon={catalogEntry?.icon}
-                  size={40}
-                />
-              )}
-            </div>
-          </SharedAvatarMark>
-          <div className={styles.typeCardTitleCol}>
-            <div className={styles.typeCardTitleRow}>
-              <Typography.Text
-                className={styles.typeCardTitle}
-                ellipsis={{ tooltip: instance.display_name }}
-              >
-                {instance.display_name}
-              </Typography.Text>
-              <SharedResourceBadge
-                shared={instance.shared && isOwner}
-                owned
-                ownerName={ownerLabel}
+      <OctopCardHeader>
+        <SharedAvatarMark
+          shared={instance.shared}
+          owned={isOwner}
+          ownerName={ownerLabel}
+        >
+          <OctopCardIcon style={{ color: accent, background: "transparent" }}>
+            {instance.kind === "custom-mcp" &&
+            (instance.avatar_url || instance.avatar_icon) ? (
+              <ResourceAvatar
+                url={instance.avatar_url}
+                icon={instance.avatar_icon}
+                presets={CONNECTOR_AVATAR_PRESETS}
+                className={styles.customMcpAvatarMark}
               />
-            </div>
-          </div>
-          <div
-            className={styles.instanceCardHeaderActions}
+            ) : (
+              <ConnectorLogo
+                kind={instance.kind}
+                icon={catalogEntry?.icon}
+                size={44}
+              />
+            )}
+          </OctopCardIcon>
+        </SharedAvatarMark>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName title={instance.display_name}>
+              {instance.display_name}
+            </OctopCardName>
+            <OctopCardState
+              style={
+                active
+                  ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+                  : undefined
+              }
+            >
+              {active ? t("common.enabled") : t("common.disabled")}
+            </OctopCardState>
+            <SharedResourceBadge
+              shared={instance.shared && isOwner}
+              owned
+              ownerName={ownerLabel}
+            />
+          </OctopCardNameRow>
+          <OctopCardId
+            value={instance.instance_id}
+            display={connectorCardId(instance.instance_id)}
+            label={t("skills.idLabel")}
+            copyTitle={
+              connectorCardId(instance.instance_id) === instance.instance_id
+                ? t("skills.copyId")
+                : instance.instance_id
+            }
+          />
+        </OctopCardTitleBlock>
+        {instance.can_manage ? (
+          <OctopCardHeaderActions
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
-            {instance.can_manage ? (
-              <Switch
-                size="small"
-                checked={instance.status === "active"}
-                onChange={(enabled) => void handleToggle(enabled)}
-              />
-            ) : null}
-          </div>
-        </div>
+            <Switch
+              size="small"
+              checked={active}
+              onChange={(enabled) => void handleToggle(enabled)}
+            />
+          </OctopCardHeaderActions>
+        ) : null}
+      </OctopCardHeader>
 
-        <div className={styles.typeCardDesc}>
-          {instance.description ||
-            catalogEntry?.description ||
-            catalogEntry?.name ||
-            instance.kind}
-        </div>
-      </div>
+      <OctopCardDesc title={desc}>{desc || "\u00a0"}</OctopCardDesc>
 
-      <div className={styles.typeCardFooter}>
-        <div className={styles.typeCardHint}>
-          {!instance.has_credentials
-            ? t("connectors.noCredentials", "缺少凭证")
-            : editable
-            ? t("connectors.clickToManage", "点击管理连接")
-            : t("connectors.sharedReadonly", "共享连接器，仅所有者可管理")}
-        </div>
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          <OctopCardHint>
+            {!instance.has_credentials
+              ? t("connectors.noCredentials", "缺少凭证")
+              : editable
+              ? t("connectors.clickToManage", "点击管理此连接")
+              : t("connectors.sharedReadonly", "共享连接器，仅所有者可管理")}
+          </OctopCardHint>
+        </OctopCardFooterStart>
         {instance.can_manage ? (
-          <div
-            className={styles.instanceCardActions}
+          <OctopCardFooterRight
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
             <Tooltip title={t("common.delete")} mouseEnterDelay={0.5}>
-              <button
-                type="button"
-                className={styles.instanceCardDelBtn}
+              <OctopCardIconBtn
                 onClick={handleDelete}
                 aria-label={t("common.delete")}
               >
                 <Trash2 size={13} />
-              </button>
+              </OctopCardIconBtn>
             </Tooltip>
-          </div>
+          </OctopCardFooterRight>
         ) : null}
-      </div>
-    </div>
+      </OctopCardFooter>
+    </OctopCard>
   );
 }

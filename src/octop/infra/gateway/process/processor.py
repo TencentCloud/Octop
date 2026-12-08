@@ -33,7 +33,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
-from octop.infra.errors import OctopError
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
     HitlAnswerOutcome,
@@ -65,6 +65,8 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    chat_type_from_message,
+    conversation_api_user_id,
     resolve_user_id_for_message,
     session_key_from_message,
     session_metadata_from_message,
@@ -147,6 +149,65 @@ def _overwrite_last_user_text(request: dict[str, Any], text: str) -> None:
     )
 
 
+def call_capture_api(fn: Any, thread_id: str) -> Any:
+    """Call a harness capture hook, honoring its arity.
+
+    The hook lives in the external harness package; inspect its signature
+    instead of catching TypeError around the call, which would also trap
+    unrelated TypeErrors and double-drain the buffer.
+    """
+    params: Mapping[str, inspect.Parameter] | None
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        params = None
+    call_mode = "scopeless"
+    if params is not None:
+        for param in params.values():
+            if param.kind is inspect.Parameter.VAR_POSITIONAL:
+                call_mode = "positional"
+                break
+            if param.name == "thread_id" and param.kind is not inspect.Parameter.VAR_KEYWORD:
+                call_mode = (
+                    "keyword" if param.kind is inspect.Parameter.KEYWORD_ONLY else "positional"
+                )
+                break
+    if call_mode == "positional":
+        return fn(thread_id)
+    if call_mode == "keyword":
+        return fn(thread_id=thread_id)
+    logger.debug(
+        "harness capture hook has no thread_id parameter; calling scopeless for thread=%s",
+        thread_id,
+    )
+    return fn()
+
+
+def discard_agent_file_changes(agent_manager: Any, agent_id: str, thread_id: str) -> None:
+    """Drop undrained file-change captures for a failed or aborted turn."""
+    if agent_manager is None or not agent_id or not thread_id:
+        return
+    try:
+        agent = agent_manager.get_agent(agent_id)
+        discard = getattr(agent, "discard_file_changes", None)
+        if callable(discard):
+            call_capture_api(discard, thread_id)
+        else:
+            logger.warning(
+                "harness has no discard_file_changes; a failed turn's "
+                "captures may merge into the next turn (agent=%s thread=%s)",
+                agent_id,
+                thread_id,
+            )
+    except Exception:  # noqa: BLE001 - best-effort, never mask the error
+        logger.warning(
+            "failed to discard file checkpoints for agent=%s thread=%s",
+            agent_id,
+            thread_id,
+            exc_info=True,
+        )
+
+
 class _MessageEventSink(SlashSink):
     def __init__(self) -> None:
         self.events: list[MessageEvent] = []
@@ -165,6 +226,21 @@ class _ResolvedTurnMcp(NamedTuple):
 
     harness: list[str]
     shown: list[str]
+
+
+# Kinds that persist a trajectory row. Token and reasoning chunks only append
+# in-memory text; hopping to a thread for each one would delay the stream.
+_OFFLOOP_TRAJECTORY_TYPES = frozenset(
+    {
+        "tool_call_chunk",
+        "tool_result",
+        "user",
+        "context",
+        "system",
+        "compacted",
+        "error",
+    }
+)
 
 
 class GlobalProcessor:
@@ -219,6 +295,7 @@ class GlobalProcessor:
             thread_registry=thread_registry,
             user_repo=user_repo,
             thread_message_repo=thread_message_repo,
+            usage_repo=usage_repo,
             gateway=gateway,
             hitl_coordinator=self._hitl,
         )
@@ -336,6 +413,66 @@ class GlobalProcessor:
                 record_failure(thread_id)
             logger.exception("trajectory finish_turn failed thread=%s", thread_id)
 
+    async def _offloop(self, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+        """Run a sync control-plane call without stalling this event loop.
+
+        The dashboard document is served by the same loop. A SQLite write that
+        waits on the busy timeout otherwise leaves page loads unserved.
+        """
+        service = getattr(self, "_trajectory_service", None)
+        bind = getattr(getattr(service, "_bus", None), "bind_loop", None)
+        if callable(bind):
+            bind()
+        return await asyncio.to_thread(fn, *args, **kwargs)
+
+    async def _aobserve_trajectory(
+        self,
+        *,
+        agent_id: str,
+        thread_id: str,
+        chunk: dict[str, Any],
+        enabled: bool | None = None,
+    ) -> None:
+        kind = chunk.get("type")
+        # The first chunk of a turn may also persist the captured system prompt.
+        pending_prompt = thread_id in getattr(self, "_pending_system_prompt", ())
+        offloop = pending_prompt or (isinstance(kind, str) and kind in _OFFLOOP_TRAJECTORY_TYPES)
+        if not offloop:
+            self._observe_trajectory(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                chunk=chunk,
+                enabled=enabled,
+            )
+            return
+        await self._offloop(
+            self._observe_trajectory,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            chunk=chunk,
+            enabled=enabled,
+        )
+
+    async def _afinish_trajectory(
+        self,
+        *,
+        thread_id: str,
+        usage: dict[str, Any] | None = None,
+        enabled: bool | None = None,
+    ) -> None:
+        await self._offloop(
+            self._finish_trajectory,
+            thread_id=thread_id,
+            usage=usage,
+            enabled=enabled,
+        )
+
+    async def _atouch_thread_after_turn(self, thread_id: str, title_source: str | None) -> None:
+        await self._offloop(self._touch_thread_after_turn, thread_id, title_source)
+
+    async def _arecord_turn_usage(self, **kwargs: Any) -> None:
+        await self._offloop(self._record_turn_usage, **kwargs)
+
     async def _observe_turn_start_context(
         self,
         *,
@@ -360,7 +497,9 @@ class GlobalProcessor:
                 filter_turn_skill_names,
             )
 
-            include_system = phase == "system" and not bool(service.has_kind(thread_id, "system"))
+            include_system = phase == "system" and not bool(
+                await self._offloop(service.has_kind, thread_id, "system")
+            )
             system_prompt = self._trajectory_system_prompt(agent_id) if phase == "system" else None
             skills: list[str] | None = None
             skills_filter_present = False
@@ -395,7 +534,7 @@ class GlobalProcessor:
                 mcp_servers=mcp_names,
                 skills_filter_present=skills_filter_present,
             ):
-                self._observe_trajectory(
+                await self._aobserve_trajectory(
                     agent_id=agent_id,
                     thread_id=thread_id,
                     chunk=chunk,
@@ -662,9 +801,9 @@ class GlobalProcessor:
                 channel_metadata=session_metadata_from_message(msg),
             )
         if thread_id:
-            self._touch_thread_after_turn(thread_id, msg.text)
+            await self._atouch_thread_after_turn(thread_id, msg.text)
             if usage_tracker.usage:
-                self._record_turn_usage(
+                await self._arecord_turn_usage(
                     agent_id=agent_id,
                     user_id=user_id,
                     thread_id=thread_id,
@@ -791,7 +930,7 @@ class GlobalProcessor:
           falls through to a usable expert default or harness AUTO.
         - When a model is passed and the turn needs vision, upgrade to a vision ref.
         """
-        return resolve_conversation_route(
+        route = resolve_conversation_route(
             self._agent_manager,
             self._thread_registry,
             self._agent_repo,
@@ -800,8 +939,59 @@ class GlobalProcessor:
             thread_id,
             meta,
             user_id=user_id,
-            needs_multimodal=needs_multimodal,
         )
+        providers = self._agent_manager.providers
+        model_ref = route.model_ref
+        automatic = route.automatic
+        if not model_ref:
+            list_candidates = getattr(providers, "list_auto_route_candidates", None)
+            catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+            if isinstance(catalog, list) and catalog:
+                has_allowed = any(
+                    self._agent_manager.model_ref_allowed_for_user(
+                        user_id, str(getattr(item, "ref", ""))
+                    )
+                    for item in catalog
+                )
+                if not has_allowed:
+                    raise OctopError(
+                        ErrorCode.FORBIDDEN,
+                        "no models are accessible to this user",
+                    )
+                # Authorized models exist in catalog, but fallback/health yielded none
+                # (e.g. all granted models are circuit-broken): fail closed instead of
+                # passing model=None to unfiltered HarnessAgentConfig.default_model.
+                raise OctopError(
+                    ErrorCode.AGENT_FAILED,
+                    "no healthy authorized model is currently available",
+                )
+            return ResolvedModelRoute(None, automatic=True)
+        if needs_multimodal:
+            try:
+                resolved = providers.resolve_model_for_multimodal_turn(
+                    model_ref,
+                    needs_multimodal=needs_multimodal,
+                    allowed=lambda ref: self._agent_manager.model_ref_allowed_for_user(
+                        user_id, ref
+                    ),
+                )
+            except TypeError:
+                resolved = providers.resolve_model_for_multimodal_turn(
+                    model_ref,
+                    needs_multimodal=needs_multimodal,
+                )
+                if resolved and not self._agent_manager.model_ref_allowed_for_user(
+                    user_id, resolved
+                ):
+                    resolved = model_ref
+        else:
+            resolved = providers.resolve_model_for_multimodal_turn(
+                model_ref,
+                needs_multimodal=needs_multimodal,
+            )
+        if resolved != model_ref:
+            automatic = True
+        return ResolvedModelRoute(resolved, automatic=automatic)
 
     def _resolve_reasoning_overrides(
         self,
@@ -873,6 +1063,15 @@ class GlobalProcessor:
             channel_type=channel_type,
             metadata=msg.metadata,
         )
+        if cmd is None:
+            numbered = self._hitl.numeric_approval_command(
+                msg.text,
+                session_key,
+                agent_id=agent_id,
+                user_id=user_id,
+            )
+            if numbered is not None:
+                cmd = parse_slash(numbered)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
             async for ev in self._relay_im_approval(
                 msg,
@@ -916,9 +1115,9 @@ class GlobalProcessor:
                 finally:
                     await close_event_stream(answer_stream)
                 if answer_outcome.completed_turn:
-                    self._touch_thread_after_turn(ask_record.thread_id, msg.text)
+                    await self._atouch_thread_after_turn(ask_record.thread_id, msg.text)
                     if usage_tracker.usage:
-                        self._record_turn_usage(
+                        await self._arecord_turn_usage(
                             agent_id=agent_id,
                             user_id=user_id,
                             thread_id=ask_record.thread_id,
@@ -948,6 +1147,11 @@ class GlobalProcessor:
                 yield MessageEvent.completed()
                 return
 
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            bound = self._thread_registry.get_bound_thread_id(session_key)
+            if isinstance(bound, str) and bound:
+                self._cancel_scheduled_run(bound, agent_id)
+
         if cmd is not None:
             sink = _MessageEventSink()
             handled = await self._dispatcher.handle(
@@ -967,6 +1171,20 @@ class GlobalProcessor:
                 yield MessageEvent.completed()
                 return
 
+        if cmd is None and msg.text.strip() and self._gateway is not None:
+            from octop.infra.gateway.install_welcome import (  # noqa: PLC0415
+                welcome_reply_for_inbound,
+            )
+            from octop.infra.gateway.threads import ThreadRegistry as _Threads  # noqa: PLC0415
+
+            if (
+                not _Threads.is_virtual_channel(channel_type)
+                and chat_type_from_message(msg) != _Threads.CHAT_TYPE_GROUP
+            ):
+                welcome_text = await welcome_reply_for_inbound(self._gateway, msg)
+                if welcome_text:
+                    yield MessageEvent.text(welcome_text)
+
         thread_id = await self._thread_registry.get_or_create_by_key(
             session_key=session_key,
             agent_id=agent_id,
@@ -976,6 +1194,18 @@ class GlobalProcessor:
             channel_metadata=im_meta,
         )
         self._schedule_auto_thread_title(thread_id, msg.text, user_id=user_id)
+        executions = self._session_executions()
+        if executions is not None and executions.blocks_input(thread_id):
+            from octop.i18n import tr  # noqa: PLC0415
+
+            if cmd is not None and cmd.name in ("stop", "cancel"):
+                self._cancel_scheduled_run(thread_id, agent_id)
+                yield MessageEvent.text(tr("cron.session.cancelled", locale))
+                yield MessageEvent.completed()
+                return
+            yield MessageEvent.text(tr("cron.session.busy", locale))
+            yield MessageEvent.completed()
+            return
 
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
         content = await build_content_from_message(
@@ -983,99 +1213,102 @@ class GlobalProcessor:
             media_backend=media_backend,
             locale=locale,
         )
-        model_route = self._resolve_harness_model_route(
-            agent_id,
-            thread_id,
-            None,
-            user_id=user_id,
-            needs_multimodal=content_blocks_need_vision(content),
-        )
-        model_ref = model_route.model_ref
-        reasoning_overrides = self._resolve_reasoning_overrides(
-            user_id=user_id,
-            thread_id=thread_id,
-            model_ref=model_ref,
-            meta=None,
-        )
-        resolved_mcp = await self._resolve_turn_mcp_servers(
-            agent_id=agent_id,
-            user_id=user_id,
-            explicit=None,
-            apply_defaults=True,
-            raise_on_failure=False,
-        )
-        mcp_servers = resolved_mcp.harness if resolved_mcp is not None else None
-        shown_mcp = resolved_mcp.shown if resolved_mcp is not None else None
-        message_kwargs: dict[str, Any] = {}
-        attachments = inbound_attachments_from_parts(msg.content)
-        if attachments:
-            message_kwargs[INBOUND_ATTACHMENTS_KEY] = attachments
-        if mcp_servers:
-            from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
-                COMPOSER_CTX_KEY,
-                build_composer_context,
-            )
-
-            row = self._agent_repo.get(agent_id)
-            default_model = (row.default_model if row is not None else None) or None
-            composer = build_composer_context(
-                mcp_servers=shown_mcp,
-                skills=None,
-                target_agent_ids=None,
-                model_ref=model_ref,
-                default_model=default_model,
-            )
-            if composer:
-                message_kwargs[COMPOSER_CTX_KEY] = composer
-        request = build_harness_request(
-            thread_id=thread_id,
-            user_id=user_id,
-            agent_id=agent_id,
-            session_key=session_key,
-            source=f"{msg.channel_type}/{msg.channel_id}",
-            allowed_tools=getattr(msg, "allowed_tools", None),
-            content=content,
-            model=model_ref,
-            auto_route=model_route.automatic,
-            message_kwargs=message_kwargs or None,
-            reasoning_overrides=reasoning_overrides,
-        )
-        self.teams.stamp_host_runtime(request, agent_id)
-        knowledge_ids = self._attach_turn_knowledge_config(
-            request,
-            user_id=user_id,
-            is_admin=False,
-            explicit_ids=None,
-            locale=locale,
-            agent_id=agent_id,
-        )
-        from octop.infra.gateway.process.message_keys import stamp_composer_fields  # noqa: PLC0415
-
-        stamp_composer_fields(request, knowledge_base_ids=knowledge_ids)
-        request = self._stamp_turn_conversation_mode(
-            request,
-            agent_id=agent_id,
-            thread_id=thread_id,
-            meta=None,
-            user_text=msg.text,
-            mcp_servers=mcp_servers,
-            locale=locale,
-        )
-
         yield MessageEvent.typing()
         turn_started = time.perf_counter()
         stream_ok = False
         hitl_paused = False
         failure_saved = False
         usage_tracker = UsageTracker()
-        history_tracker = TurnHistoryTracker.from_request(request)
-        self._mark_care_replied(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            history_tracker=history_tracker,
-        )
+        history_tracker = TurnHistoryTracker.from_request({})
         projection_state = StreamProjectionState()
         try:
+            model_route = self._resolve_harness_model_route(
+                agent_id,
+                thread_id,
+                None,
+                user_id=user_id,
+                needs_multimodal=content_blocks_need_vision(content),
+            )
+            model_ref = model_route.model_ref
+            reasoning_overrides = self._resolve_reasoning_overrides(
+                user_id=user_id,
+                thread_id=thread_id,
+                model_ref=model_ref,
+                meta=None,
+            )
+            resolved_mcp = await self._resolve_turn_mcp_servers(
+                agent_id=agent_id,
+                user_id=user_id,
+                explicit=None,
+                apply_defaults=True,
+                raise_on_failure=False,
+            )
+            mcp_servers = resolved_mcp.harness if resolved_mcp is not None else None
+            shown_mcp = resolved_mcp.shown if resolved_mcp is not None else None
+            message_kwargs: dict[str, Any] = {}
+            attachments = inbound_attachments_from_parts(msg.content)
+            if attachments:
+                message_kwargs[INBOUND_ATTACHMENTS_KEY] = attachments
+            if mcp_servers:
+                from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
+                    COMPOSER_CTX_KEY,
+                    build_composer_context,
+                )
+
+                row = self._agent_repo.get(agent_id)
+                default_model = (row.default_model if row is not None else None) or None
+                composer = build_composer_context(
+                    mcp_servers=shown_mcp,
+                    skills=None,
+                    target_agent_ids=None,
+                    model_ref=model_ref,
+                    default_model=default_model,
+                )
+                if composer:
+                    message_kwargs[COMPOSER_CTX_KEY] = composer
+            request = build_harness_request(
+                thread_id=thread_id,
+                user_id=user_id,
+                agent_id=agent_id,
+                session_key=session_key,
+                source=f"{msg.channel_type}/{msg.channel_id}",
+                allowed_tools=getattr(msg, "allowed_tools", None),
+                content=content,
+                model=model_ref,
+                auto_route=model_route.automatic,
+                message_kwargs=message_kwargs or None,
+                reasoning_overrides=reasoning_overrides,
+                api_user_id=conversation_api_user_id(msg),
+            )
+            self.teams.stamp_host_runtime(request, agent_id)
+            knowledge_ids = self._attach_turn_knowledge_config(
+                request,
+                user_id=user_id,
+                is_admin=False,
+                explicit_ids=None,
+                locale=locale,
+                agent_id=agent_id,
+            )
+            from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
+                stamp_composer_fields,
+            )
+
+            stamp_composer_fields(request, knowledge_base_ids=knowledge_ids)
+            request = self._stamp_turn_conversation_mode(
+                request,
+                agent_id=agent_id,
+                thread_id=thread_id,
+                meta=None,
+                user_text=msg.text,
+                mcp_servers=mcp_servers,
+                locale=locale,
+            )
+            history_tracker = TurnHistoryTracker.from_request(request)
+            self._mark_care_replied(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                history_tracker=history_tracker,
+            )
             turn_stream = project_stream(
                 self._agent_manager,
                 agent_id,
@@ -1121,8 +1354,8 @@ class GlobalProcessor:
         else:
             if stream_ok and not hitl_paused:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
-                self._touch_thread_after_turn(thread_id, msg.text)
-                self._record_turn_usage(
+                await self._atouch_thread_after_turn(thread_id, msg.text)
+                await self._arecord_turn_usage(
                     agent_id=agent_id,
                     user_id=user_id,
                     thread_id=thread_id,
@@ -1137,10 +1370,33 @@ class GlobalProcessor:
                     )
         finally:
             if not failure_saved and (not stream_ok and not hitl_paused):
+                discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
                 await self._persist_incomplete_turn(
                     thread_id, history_tracker, title_source=msg.text
                 )
         yield MessageEvent.completed()
+
+    def _session_executions(self) -> Any:
+        from octop.infra.gateway.session_execution import SessionExecutionRegistry  # noqa: PLC0415
+
+        candidate = getattr(self._gateway, "session_executions", None)
+        if isinstance(candidate, SessionExecutionRegistry):
+            return candidate
+        return None
+
+    def _cancel_scheduled_run(self, thread_id: str, agent_id: str) -> None:
+        executions = self._session_executions()
+        if executions is not None:
+            executions.cancel(thread_id)
+        self._agent_manager.cancel_stream(agent_id, thread_id)
+
+    def _scheduled_occupancy_notice(self, thread_id: str, locale: str) -> str | None:
+        executions = self._session_executions()
+        if executions is None or not executions.blocks_input(thread_id):
+            return None
+        from octop.i18n import tr  # noqa: PLC0415
+
+        return tr("cron.session.busy", locale)
 
     def cancel_agent_stream(self, agent_id: str, thread_id: str) -> None:
         """Signal the harness to stop the active stream (mid-turn steer preemption).
@@ -1228,9 +1484,9 @@ class GlobalProcessor:
                     channel_metadata=im_meta,
                 )
             if slash_outcome.completed_turn and thread_id:
-                self._touch_thread_after_turn(thread_id, msg.text)
+                await self._atouch_thread_after_turn(thread_id, msg.text)
                 if usage_tracker.usage:
-                    self._record_turn_usage(
+                    await self._arecord_turn_usage(
                         agent_id=agent_id,
                         user_id=user_id,
                         thread_id=thread_id,
@@ -1267,9 +1523,9 @@ class GlobalProcessor:
                     for frame in message_event_to_cli_chunks(ev):
                         yield _maybe_stamp_team_host(frame, agent_id, team_host)
                 if answer_outcome.completed_turn:
-                    self._touch_thread_after_turn(ask_record.thread_id, msg.text)
+                    await self._atouch_thread_after_turn(ask_record.thread_id, msg.text)
                     if usage_tracker.usage:
-                        self._record_turn_usage(
+                        await self._arecord_turn_usage(
                             agent_id=agent_id,
                             user_id=user_id,
                             thread_id=ask_record.thread_id,
@@ -1310,6 +1566,11 @@ class GlobalProcessor:
                 yield _maybe_stamp_team_host(done, agent_id, team_host)
                 return
 
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            bound = self._thread_registry.get_bound_thread_id(session_key)
+            if isinstance(bound, str) and bound:
+                self._cancel_scheduled_run(bound, agent_id)
+
         handled, slash_lines, slash_actions = await try_handle_slash(
             msg.text,
             dispatcher=self._dispatcher,
@@ -1341,7 +1602,7 @@ class GlobalProcessor:
             )
             self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
             self.teams.cancel_member_hitl(thread_id)
-            self._touch_thread_after_turn(thread_id, msg.text)
+            await self._atouch_thread_after_turn(thread_id, msg.text)
             for line in slash_lines:
                 yield _maybe_stamp_team_host(
                     {"type": "token", "content": f"{line}\n"},
@@ -1369,42 +1630,21 @@ class GlobalProcessor:
             )
 
         self._schedule_auto_thread_title(thread_id, msg.text, user_id=user_id)
+        occupancy = self._scheduled_occupancy_notice(thread_id, locale)
+        if occupancy is not None:
+            yield _maybe_stamp_team_host(
+                {"type": "token", "content": occupancy}, agent_id, team_host
+            )
+            yield _maybe_stamp_team_host({"type": "done"}, agent_id, team_host)
+            return
         turn_started = time.perf_counter()
         self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
         self.teams.cancel_member_hitl(thread_id)
-        request = await self._build_dashboard_request(
-            msg,
-            agent_id=agent_id,
-            user_id=user_id,
-            session_key=session_key,
-            thread_id=thread_id,
-            meta=meta,
-        )
-        history_tracker = TurnHistoryTracker.from_request(request)
-        self._mark_care_replied(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            history_tracker=history_tracker,
-        )
-        self._observe_trajectory(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            chunk={"type": "user", "content": msg.text or "", "source": channel_type},
-            enabled=traj_on,
-        )
-        await self._observe_turn_start_context(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            request=request,
-            meta=meta,
-            phase="context",
-            trajectory_enabled=traj_on,
-        )
-
         stream_ok = False
         failure_saved = False
         harness_workspace = harness_workspace_for_agent(self._agent_manager, agent_id)
         usage_tracker = UsageTracker()
+        history_tracker = TurnHistoryTracker.from_request({})
         # Align with IM stream_project: only push tool_call ids opened this
         # turn, then dedupe intra-turn replays and identical path/URL frames.
         saw_tool_call = False
@@ -1414,6 +1654,34 @@ class GlobalProcessor:
         emitted_tool_error_ids: set[str] = set()
 
         try:
+            request = await self._build_dashboard_request(
+                msg,
+                agent_id=agent_id,
+                user_id=user_id,
+                session_key=session_key,
+                thread_id=thread_id,
+                meta=meta,
+            )
+            history_tracker = TurnHistoryTracker.from_request(request)
+            self._mark_care_replied(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                history_tracker=history_tracker,
+            )
+            await self._aobserve_trajectory(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                chunk={"type": "user", "content": msg.text or "", "source": channel_type},
+                enabled=traj_on,
+            )
+            await self._observe_turn_start_context(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                request=request,
+                meta=meta,
+                phase="context",
+                trajectory_enabled=traj_on,
+            )
             async for chunk in iter_with_session_auto_approve(
                 self._agent_manager.stream(agent_id, request),
                 thread_id=thread_id,
@@ -1424,7 +1692,7 @@ class GlobalProcessor:
             ):
                 usage_tracker.observe(chunk)
                 history_tracker.observe(chunk)
-                self._observe_trajectory(
+                await self._aobserve_trajectory(
                     agent_id=agent_id,
                     thread_id=thread_id,
                     chunk=chunk,
@@ -1508,16 +1776,19 @@ class GlobalProcessor:
             failure_saved = True
             yield _maybe_stamp_team_host(payload, agent_id, team_host)
         finally:
-            self._finish_trajectory(thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on)
+            await self._afinish_trajectory(
+                thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on
+            )
             if stream_ok:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
             if not failure_saved and not stream_ok:
+                discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
                 await self._persist_incomplete_turn(
                     thread_id, history_tracker, title_source=msg.text
                 )
         if stream_ok:
-            self._touch_thread_after_turn(thread_id, msg.text)
-            self._record_turn_usage(
+            await self._atouch_thread_after_turn(thread_id, msg.text)
+            await self._arecord_turn_usage(
                 agent_id=agent_id,
                 user_id=user_id,
                 thread_id=thread_id,
@@ -1551,39 +1822,42 @@ class GlobalProcessor:
         team_host = is_team_agent(self._agent_manager.get_row(agent_id))
         saw_tool_call = False
         emitted_tool_error_ids: set[str] = set()
+        from octop.infra.agents.octop_api import octop_api_turn_scope  # noqa: PLC0415
+
         try:
-            async for chunk in iter_with_session_auto_approve(
-                self._agent_manager.resume_hitl(
-                    agent_id,
-                    thread_id,
-                    decisions,
-                ),
-                thread_id=thread_id,
-                policies=self._hitl.session_policies,
-                resume=lambda next_decisions: self._agent_manager.resume_hitl(
-                    agent_id, thread_id, next_decisions
-                ),
-            ):
-                usage_tracker.observe(chunk)
-                history_tracker.observe(chunk)
-                self._observe_trajectory(
-                    agent_id=agent_id,
+            with octop_api_turn_scope(user_id=user_id, agent_id=agent_id):
+                async for chunk in iter_with_session_auto_approve(
+                    self._agent_manager.resume_hitl(
+                        agent_id,
+                        thread_id,
+                        decisions,
+                    ),
                     thread_id=thread_id,
-                    chunk=chunk,
-                    enabled=traj_on,
-                )
-                if chunk.get("type") == "tool_call_chunk":
-                    saw_tool_call = True
-                if chunk.get("type") == "tool_result":
-                    log_failed_tool_results(
-                        chunk,
+                    policies=self._hitl.session_policies,
+                    resume=lambda next_decisions: self._agent_manager.resume_hitl(
+                        agent_id, thread_id, next_decisions
+                    ),
+                ):
+                    usage_tracker.observe(chunk)
+                    history_tracker.observe(chunk)
+                    await self._aobserve_trajectory(
                         agent_id=agent_id,
                         thread_id=thread_id,
-                        seen=emitted_tool_error_ids,
-                        live=saw_tool_call,
+                        chunk=chunk,
+                        enabled=traj_on,
                     )
-                yield _maybe_stamp_team_host(chunk, agent_id, team_host)
-            completed = True
+                    if chunk.get("type") == "tool_call_chunk":
+                        saw_tool_call = True
+                    if chunk.get("type") == "tool_result":
+                        log_failed_tool_results(
+                            chunk,
+                            agent_id=agent_id,
+                            thread_id=thread_id,
+                            seen=emitted_tool_error_ids,
+                            live=saw_tool_call,
+                        )
+                    yield _maybe_stamp_team_host(chunk, agent_id, team_host)
+                completed = True
         except Exception as exc:
             await self._record_stream_error(
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc
@@ -1605,14 +1879,17 @@ class GlobalProcessor:
             failure_saved = True
             yield _maybe_stamp_team_host(payload, agent_id, team_host)
         finally:
-            self._finish_trajectory(thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on)
+            await self._afinish_trajectory(
+                thread_id=thread_id, usage=usage_tracker.usage, enabled=traj_on
+            )
             if completed:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
             if not failure_saved and not completed:
+                discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
                 await self._persist_incomplete_turn(thread_id, history_tracker, title_source=None)
             if completed:
-                self._touch_thread_after_turn(thread_id, None)
-                self._record_turn_usage(
+                await self._atouch_thread_after_turn(thread_id, None)
+                await self._arecord_turn_usage(
                     agent_id=agent_id,
                     user_id=user_id,
                     thread_id=thread_id,
@@ -1725,6 +2002,7 @@ class GlobalProcessor:
             message_kwargs=message_kwargs or None,
             reasoning_overrides=reasoning_overrides,
             message_id=client_message_id if isinstance(client_message_id, str) else None,
+            api_user_id=conversation_api_user_id(msg),
         )
         self.teams.stamp_host_runtime(request, agent_id)
         knowledge_ids = self._attach_turn_knowledge_config(
@@ -2019,26 +2297,7 @@ class GlobalProcessor:
         # A failed turn has no assistant message to key checkpoints by; drop
         # its undrained captures so they never merge into the next turn's
         # window (the files stay changed on disk, visible in the git panel).
-        if agent_id and thread_id:
-            try:
-                agent = self._agent_manager.get_agent(agent_id)
-                discard = getattr(agent, "discard_file_changes", None)
-                if callable(discard):
-                    self._call_capture_api(discard, thread_id)
-                else:
-                    logger.warning(
-                        "harness has no discard_file_changes; a failed turn's "
-                        "captures may merge into the next turn (agent=%s thread=%s)",
-                        agent_id,
-                        thread_id,
-                    )
-            except Exception:  # noqa: BLE001 - best-effort, never mask the error
-                logger.warning(
-                    "failed to discard file checkpoints for agent=%s thread=%s",
-                    agent_id,
-                    thread_id,
-                    exc_info=True,
-                )
+        discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
         log_turn_failure(
             "stream",
             detail=str(exc),
@@ -2117,7 +2376,10 @@ class GlobalProcessor:
             clean_generated_title,
             clip_title_source,
         )
-        from octop.infra.text_assist import run_text_assist  # noqa: PLC0415
+        from octop.infra.text_assist import (  # noqa: PLC0415
+            resolve_assist_model_for_user,
+            run_text_assist,
+        )
         from octop.infra.utils.locale import resolve_user_locale  # noqa: PLC0415
 
         fallback = clip_thread_title(source)
@@ -2127,11 +2389,17 @@ class GlobalProcessor:
         title = source
         try:
             locale = resolve_user_locale(user_repo=self._user_repo, user_id=user_id)
+            title_model = resolve_assist_model_for_user(
+                self._agent_manager,
+                user_id=user_id,
+                requested_model=None,
+            )
             generated = await run_text_assist(
                 models=self._agent_manager.host_models,
                 kind="chat.thread_title",
                 text=clip_title_source(source),
                 locale=locale,
+                default_model=title_model,
             )
             cleaned = clean_generated_title(generated)
             if cleaned:
@@ -2183,15 +2451,31 @@ class GlobalProcessor:
         user_id: int,
         thread_id: str,
         usage: dict[str, Any] | None,
+        model_ref: str | None = None,
     ) -> None:
         if self._usage_repo is None or not usage:
             return
+        resolved_ref = model_ref
+        if not resolved_ref:
+            try:
+                resolved_ref = self._agent_manager.get_thread_model(agent_id, thread_id)
+            except Exception:
+                resolved_ref = None
+        if not resolved_ref:
+            agent = self._agent_manager.get_agent(agent_id)
+            cfg = getattr(agent, "config", None) if agent is not None else None
+            resolved_ref = getattr(cfg, "default_model", None) if cfg is not None else None
+        agent_row = self._agent_repo.get(agent_id) if self._agent_repo is not None else None
+        user_row = self._user_repo.get(user_id) if self._user_repo is not None else None
         record_turn_usage(
             self._usage_repo,
             agent_id=agent_id,
             user_id=user_id,
             thread_id=thread_id,
             usage=usage,
+            model_ref=str(resolved_ref) if resolved_ref else None,
+            agent_name=str(getattr(agent_row, "name", "") or ""),
+            username=str(getattr(user_row, "username", "") or ""),
         )
 
     async def _persist_incomplete_turn(
@@ -2202,7 +2486,7 @@ class GlobalProcessor:
         title_source: str | None,
     ) -> None:
         """Keep partial tokens (and any error) when a turn is stopped or fails."""
-        self._touch_thread_after_turn(thread_id, title_source)
+        await self._atouch_thread_after_turn(thread_id, title_source)
         await self._record_turn_history(thread_id, tracker)
 
     async def _record_turn_history(
@@ -2212,14 +2496,15 @@ class GlobalProcessor:
         agent_id: str | None = None,
     ) -> None:
         if agent_id is None:
-            row = self._thread_registry.get_thread(thread_id)
+            row = await self._offloop(self._thread_registry.get_thread, thread_id)
             agent_id = getattr(row, "agent_id", None)
         if agent_id:
             await self._record_file_checkpoints(agent_id, thread_id, tracker)
         if self._thread_message_repo is None:
             return
         try:
-            self._thread_message_repo.append_if_ready(thread_id, tracker.inputs)
+            inputs = tracker.inputs
+            await self._offloop(self._thread_message_repo.append_if_ready, thread_id, inputs)
         except Exception:
             # History projection is a read optimization and must never turn a
             # successful model response into a failed chat turn.
@@ -2230,37 +2515,7 @@ class GlobalProcessor:
             )
 
     def _call_capture_api(self, fn: Any, thread_id: str) -> Any:
-        """Call a harness capture hook, honoring its arity.
-
-        The hook lives in the external harness package; inspect its signature
-        instead of catching TypeError around the call, which would also trap
-        unrelated TypeErrors and double-drain the buffer.
-        """
-        params: Mapping[str, inspect.Parameter] | None
-        try:
-            params = inspect.signature(fn).parameters
-        except (TypeError, ValueError):
-            params = None
-        call_mode = "scopeless"
-        if params is not None:
-            for param in params.values():
-                if param.kind is inspect.Parameter.VAR_POSITIONAL:
-                    call_mode = "positional"
-                    break
-                if param.name == "thread_id" and param.kind is not inspect.Parameter.VAR_KEYWORD:
-                    call_mode = (
-                        "keyword" if param.kind is inspect.Parameter.KEYWORD_ONLY else "positional"
-                    )
-                    break
-        if call_mode == "positional":
-            return fn(thread_id)
-        if call_mode == "keyword":
-            return fn(thread_id=thread_id)
-        logger.debug(
-            "harness capture hook has no thread_id parameter; calling scopeless for thread=%s",
-            thread_id,
-        )
-        return fn()
+        return call_capture_api(fn, thread_id)
 
     async def _record_file_checkpoints(
         self, agent_id: str, thread_id: str, tracker: TurnHistoryTracker
@@ -2291,9 +2546,15 @@ class GlobalProcessor:
             if not message_id:
                 return
             from octop.infra.agents.file_checkpoints import save_checkpoints
-            from octop.infra.utils.paths import PathLayout
 
-            save_checkpoints(PathLayout.from_env().root, agent_id, thread_id, message_id, changes)
+            workspace = self._agent_manager.resolve_workspace_dir(agent_id)
+            await self._offloop(
+                save_checkpoints,
+                workspace,
+                thread_id,
+                message_id,
+                changes,
+            )
         except Exception:
             logger.warning(
                 "failed to persist file checkpoints for agent=%s thread=%s",
@@ -2344,7 +2605,8 @@ class GlobalProcessor:
         if self._thread_message_repo is None:
             return
         try:
-            self._thread_message_repo.append_if_ready(
+            await self._offloop(
+                self._thread_message_repo.append_if_ready,
                 thread_id,
                 message_inputs(appended, dedupe_missing_ids=True),
             )

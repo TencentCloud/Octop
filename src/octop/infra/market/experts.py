@@ -28,9 +28,17 @@ _SCENE_ORDER = (
 def list_market_experts(
     query: str = "",
     scene: str = "",
+    *,
+    only_slugs: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Return expert cards and the scene tabs present in the full catalog."""
+    """Return expert cards and the scene tabs present in the catalog.
+
+    ``only_slugs`` drops every other card before search and scene tabs are
+    built. ``None`` keeps the full portal catalog.
+    """
     items = cached("experts")
+    if only_slugs is not None:
+        items = [item for item in items if str(item.get("slug") or "") in only_slugs]
     scenes = order_slugs((str(item.get("scene") or "") for item in items), _SCENE_ORDER)
     scene_key = scene.strip().lower()
     needle = query.strip().lower()

@@ -1,10 +1,13 @@
-"""Per-turn file write checkpoints persisted outside the agent workspace.
+"""Per-turn file write checkpoints stored in the agent workspace.
 
 The harness captures before/after snapshots at the write point and the
 gateway drains them at turn end (``HarnessAgent.pop_file_changes``). They are
-stored here, keyed by (agent, thread, assistant message), so the dashboard can
-render a per-turn diff and rewind the turn. Storing under ``OCTOP_HOME`` (not
-the workspace) keeps checkpoints out of ``git status``.
+stored under ``{workspace}/.octop/file_checkpoints/{thread}/{message}.json`` so
+a shared workspace (custom directory or shared mount) is visible to every
+node. The application does not modify the workspace's Git configuration.
+
+Reads still fall back to the previous ``OCTOP_HOME/file_checkpoints`` layout
+so turns recorded before the move can be rewound.
 """
 
 from __future__ import annotations
@@ -20,22 +23,48 @@ import weakref
 from pathlib import Path
 from typing import Any
 
+from octop.infra.agents.workspace.dir import DEFAULT_SYSTEM_FILES_PATH
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.read_content import coerce_read_content
 
 # Line-level LCS cell budget; beyond it the stat falls back to a conservative
 # "everything changed" estimate so a huge file cannot stall the response.
 _MAX_LCS_CELLS = 400_000
+_CHECKPOINT_DIRNAME = "file_checkpoints"
 
 
-def _store_path(home: Path, agent_id: str, thread_id: str, message_id: str) -> Path:
-    return home / "file_checkpoints" / agent_id / thread_id / f"{message_id}.json"
+def _checkpoint_root(workspace: Path) -> Path:
+    return workspace / DEFAULT_SYSTEM_FILES_PATH / _CHECKPOINT_DIRNAME
+
+
+def _store_path(workspace: Path, thread_id: str, message_id: str) -> Path:
+    return _checkpoint_root(workspace) / thread_id / f"{message_id}.json"
+
+
+def _legacy_store_path(legacy_root: Path, thread_id: str, message_id: str) -> Path:
+    return legacy_root / thread_id / f"{message_id}.json"
+
+
+def legacy_checkpoint_root(home: Path, agent_id: str) -> Path:
+    """Previous per-agent directory under ``OCTOP_HOME/file_checkpoints``."""
+    return home / _CHECKPOINT_DIRNAME / agent_id
+
+
+def _candidate_paths(
+    workspace: Path,
+    thread_id: str,
+    message_id: str,
+    legacy_root: Path | None,
+) -> list[Path]:
+    paths = [_store_path(workspace, thread_id, message_id)]
+    if legacy_root is not None:
+        paths.append(_legacy_store_path(legacy_root, thread_id, message_id))
+    return paths
 
 
 def _write_atomic(path: Path, payload: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Unique per call: save_checkpoints runs on the event loop while
-    # mark_turn_reverted may run in a worker thread on the same path.
+    # Unique per call: turn-end saves and rewind can both run on worker threads.
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(payload, encoding="utf-8")
@@ -46,8 +75,8 @@ def _write_atomic(path: Path, payload: str) -> None:
                 tmp.unlink()
 
 
-# Checkpoint files are read-modify-written from both the event loop (turn
-# end) and worker threads (rewind); serialize per store path.
+# Checkpoint files are read-modify-written from worker threads (turn end and
+# rewind); serialize per store path.
 _STORE_LOCKS_GUARD = threading.Lock()
 # Weak values: a lock lives only while a writer holds it, so the map does
 # not retain one entry per checkpoint file the process has ever served.
@@ -64,62 +93,74 @@ def _store_lock(path: Path) -> threading.Lock:
 
 
 def save_checkpoints(
-    home: Path,
-    agent_id: str,
+    workspace: Path,
     thread_id: str,
     message_id: str,
     changes: list[dict[str, Any]],
 ) -> None:
     if not changes:
         return
-    path = _store_path(home, agent_id, thread_id, message_id)
+    path = _store_path(workspace, thread_id, message_id)
     with _store_lock(path):
         _write_atomic(path, json.dumps({"reverted": False, "changes": changes}, ensure_ascii=False))
 
 
-def delete_thread_checkpoints(home: Path, agent_id: str, thread_id: str) -> None:
+def _remove_dir(path: Path) -> None:
+    with contextlib.suppress(OSError):
+        shutil.rmtree(path)
+    with contextlib.suppress(OSError):
+        path.parent.rmdir()
+
+
+def delete_thread_checkpoints(
+    workspace: Path,
+    thread_id: str,
+    *,
+    legacy_root: Path | None = None,
+) -> None:
     """Remove a deleted thread's snapshots (best effort)."""
-    thread_dir = home / "file_checkpoints" / agent_id / thread_id
-    with contextlib.suppress(OSError):
-        shutil.rmtree(thread_dir)
-    with contextlib.suppress(OSError):
-        thread_dir.parent.rmdir()
+    _remove_dir(_checkpoint_root(workspace) / thread_id)
+    if legacy_root is not None:
+        _remove_dir(legacy_root / thread_id)
 
 
-def delete_agent_checkpoints(home: Path, agent_id: str) -> None:
+def delete_agent_checkpoints(workspace: Path, *, legacy_root: Path | None = None) -> None:
     """Remove every snapshot belonging to a deleted agent (best effort)."""
-    agent_dir = home / "file_checkpoints" / agent_id
-    with contextlib.suppress(OSError):
-        shutil.rmtree(agent_dir)
-    with contextlib.suppress(OSError):
-        agent_dir.parent.rmdir()
+    _remove_dir(_checkpoint_root(workspace))
+    if legacy_root is not None:
+        _remove_dir(legacy_root)
 
 
-def latest_message_id(home: Path, agent_id: str, thread_id: str) -> str | None:
+def _json_files(directory: Path) -> list[Path]:
+    try:
+        return [p for p in directory.glob("*.json") if p.is_file()]
+    except OSError:
+        return []
+
+
+def latest_message_id(
+    workspace: Path,
+    thread_id: str,
+    *,
+    legacy_root: Path | None = None,
+) -> str | None:
     """Newest checkpointed assistant message id for a thread, or None.
 
     Live dashboard turns get a client-side message id; the newest checkpoint is
     the just-finished turn, so the UI can resolve the harness id before reload.
     """
-    thread_dir = home / "file_checkpoints" / agent_id / thread_id
-    try:
-        files = [p for p in thread_dir.glob("*.json") if p.is_file()]
-    except OSError:
-        return None
+    files = _json_files(_checkpoint_root(workspace) / thread_id)
+    if legacy_root is not None:
+        files.extend(_json_files(legacy_root / thread_id))
     if not files:
         return None
     newest = max(files, key=lambda p: p.stat().st_mtime_ns)
     return newest.stem
 
 
-def load_turn_state(home: Path, agent_id: str, thread_id: str, message_id: str) -> dict[str, Any]:
-    """Return ``{"reverted": bool, "changes": [...]}`` for one turn.
-
-    Accepts the historical bare-list format as ``reverted=False``.
-    """
-    path = _store_path(home, agent_id, thread_id, message_id)
-    if not path.exists():
-        return {"reverted": False, "changes": []}
+def _parse_state(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -134,17 +175,67 @@ def load_turn_state(home: Path, agent_id: str, thread_id: str, message_id: str) 
     return {"reverted": False, "changes": []}
 
 
+def _state_path(
+    workspace: Path,
+    thread_id: str,
+    message_id: str,
+    legacy_root: Path | None,
+) -> Path | None:
+    """File that holds this turn, preferring the workspace copy."""
+    found: Path | None = None
+    for path in _candidate_paths(workspace, thread_id, message_id, legacy_root):
+        state = _parse_state(path)
+        if state is None:
+            continue
+        if state["changes"]:
+            return path
+        found = found or path
+    return found
+
+
+def load_turn_state(
+    workspace: Path,
+    thread_id: str,
+    message_id: str,
+    *,
+    legacy_root: Path | None = None,
+) -> dict[str, Any]:
+    """Return ``{"reverted": bool, "changes": [...]}`` for one turn.
+
+    Accepts the historical bare-list format as ``reverted=False``. A missing
+    workspace file is read from ``legacy_root`` (the old ``OCTOP_HOME`` store).
+    """
+    path = _state_path(workspace, thread_id, message_id, legacy_root)
+    if path is None:
+        return {"reverted": False, "changes": []}
+    return _parse_state(path) or {"reverted": False, "changes": []}
+
+
 def load_checkpoints(
-    home: Path, agent_id: str, thread_id: str, message_id: str
+    workspace: Path,
+    thread_id: str,
+    message_id: str,
+    *,
+    legacy_root: Path | None = None,
 ) -> list[dict[str, Any]]:
-    changes: Any = load_turn_state(home, agent_id, thread_id, message_id)["changes"]
+    changes: Any = load_turn_state(workspace, thread_id, message_id, legacy_root=legacy_root)[
+        "changes"
+    ]
     return changes if isinstance(changes, list) else []
 
 
-def mark_turn_reverted(home: Path, agent_id: str, thread_id: str, message_id: str) -> None:
-    path = _store_path(home, agent_id, thread_id, message_id)
+def mark_turn_reverted(
+    workspace: Path,
+    thread_id: str,
+    message_id: str,
+    *,
+    legacy_root: Path | None = None,
+) -> None:
+    path = _state_path(workspace, thread_id, message_id, legacy_root)
+    if path is None:
+        return
     with _store_lock(path):
-        state = load_turn_state(home, agent_id, thread_id, message_id)
+        state = _parse_state(path) or {"reverted": False, "changes": []}
         if not state["changes"]:
             return
         state["reverted"] = True

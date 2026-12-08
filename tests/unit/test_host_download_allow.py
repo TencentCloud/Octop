@@ -18,9 +18,12 @@ from octop.infra.gateway.media.backend_files import (
     [
         ("/Users/me/Desktop/a.pptx", True),
         ("/outbound/a.pptx", True),
+        ("~/.octop/octop.db", True),
+        ("~", True),
         ("outbound/a.pptx", False),
         ("file:///tmp/x", True),
         (r"C:\Users\me\a.pptx", True),
+        (r"\\server\share\a.pptx", True),
         ("", False),
     ],
 )
@@ -46,6 +49,24 @@ def test_allowed_host_download_desktop_style(tmp_path: Path) -> None:
 
 def test_denied_host_download_etc(tmp_path: Path) -> None:
     assert is_allowed_host_download_abs_path("/etc/passwd", workspace=tmp_path) is False
+
+
+@pytest.mark.parametrize(
+    "host_path",
+    [
+        "/root/.ssh/id_rsa",
+        "/var/log/system.log",
+        "/Users/otheruser/secret.txt",
+        "/home/otheruser/secret.txt",
+        "~/.octop/octop.db",
+        "~/.ssh/id_rsa",
+        "~nonexistent_octop_user_xyz/secret.txt",
+    ],
+)
+def test_denied_host_download_outside_allowlist(tmp_path: Path, host_path: str) -> None:
+    ws = tmp_path / "workspace"
+    ws.mkdir()
+    assert is_allowed_host_download_abs_path(host_path, workspace=ws) is False
 
 
 def test_denied_control_plane_home_outside_workspace(

@@ -1,3 +1,11 @@
+.subtitle {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+}
+
 .agentBar {
   flex-shrink: 0;
   min-width: 0;
@@ -63,6 +71,11 @@
   :global(.ant-tabs-nav) {
     margin-bottom: 12px;
     flex-shrink: 0;
+  }
+
+  :global(.octop-tabs-nav .octop-tabs-tab),
+  :global(.ant-tabs-nav .ant-tabs-tab) {
+    padding-top: 6px;
   }
 
   :global(.octop-tabs-content-holder),

@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 from octop.api.common.public_base import resolve_public_base
 from octop.api.deps import current_user, get_server, require_permission
@@ -70,6 +70,11 @@ from octop.infra.connectors.probe import (
     probe_custom_mcp_server,
 )
 from octop.infra.connectors.service import ConnectorNameTakenError, ConnectorService
+from octop.infra.connectors.wps_auth import (
+    WPS_BROWSER_LOGIN_KINDS,
+    poll_wps_browser_login,
+    start_wps_browser_login,
+)
 from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import (
@@ -83,6 +88,10 @@ from octop.infra.utils.ulid import new_ulid
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+_LOCALIZED_PROBE_KINDS = frozenset(
+    {"agently-cli", "cnb", "eastmoney-mxds", "gitea", "ragflow", "wps-knowledgebase"}
+)
 
 
 class CreateInstanceBody(BaseModel):
@@ -183,17 +192,8 @@ class CustomMcpServerPatchBody(BaseModel):
     shared: bool | None = None
     visibility: Literal["owner", "all", "groups"] | None = None
     group_ids: list[str] | None = None
-
-    @model_validator(mode="after")
-    def _require_one_field(self) -> CustomMcpServerPatchBody:
-        if (
-            self.enabled is None
-            and self.default_open is None
-            and self.shared is None
-            and self.visibility is None
-        ):
-            raise ValueError("provide enabled, default_open, shared and/or visibility")
-        return self
+    env: dict[str, str | None] | None = None
+    headers: dict[str, str | None] | None = None
 
 
 class CustomMcpTestBody(BaseModel):
@@ -201,6 +201,15 @@ class CustomMcpTestBody(BaseModel):
 
     name: str | None = None
     server: dict[str, Any] | None = None
+
+
+class BrowserLoginStartBody(BaseModel):
+    base_url: str | None = None
+
+
+class BrowserLoginPollBody(BaseModel):
+    code: str = Field(..., min_length=8, max_length=512)
+    base_url: str | None = None
 
 
 def _oauth_callback_html(
@@ -535,6 +544,12 @@ def _merge_credentials(
         if isinstance(value, str) and not value.strip():
             continue
         merged[key] = value
+    if kind == "cnb" and str(new.get("token") or new.get("api_key") or "").strip():
+        if not str(new.get("refresh_token") or "").strip():
+            for oauth_key in ("refresh_token", "expires_at", "oauth_client_id"):
+                merged.pop(oauth_key, None)
+        elif new.get("expires_in") is not None and new.get("expires_at") is None:
+            merged.pop("expires_at", None)
     return merged
 
 
@@ -774,7 +789,13 @@ async def put_custom_mcp(
     """Replace the user's custom MCP servers document and reload agents."""
     svc = _connector_service(server)
     parent_id = _custom_parent_id(server, user.id)
-    before = set(svc.get_custom_servers(user.id))
+    before_servers = svc.get_custom_servers(user.id)
+    before = set(before_servers)
+    before_any_shared = any(
+        isinstance(spec, dict)
+        and (spec.get("shared") is True or spec.get("visibility") in ("all", "groups"))
+        for spec in before_servers.values()
+    )
     _validate_custom_server_map(server, body.servers)
     try:
         servers = svc.put_custom_servers(user.id, body.servers)
@@ -793,8 +814,11 @@ async def put_custom_mcp(
     _schedule_connector_reload(
         server,
         user.id,
-        all_users=any(
-            isinstance(spec, dict) and spec.get("shared") is True for spec in servers.values()
+        all_users=before_any_shared
+        or any(
+            isinstance(spec, dict)
+            and (spec.get("shared") is True or spec.get("visibility") in ("all", "groups"))
+            for spec in servers.values()
         ),
     )
     return {"servers": redact_servers_for_api(servers)}
@@ -811,7 +835,25 @@ async def patch_custom_mcp_server(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Update ``enabled``, ``default_open``, or who may use one custom MCP server."""
+    if (
+        body.enabled is None
+        and body.default_open is None
+        and body.shared is None
+        and body.visibility is None
+        and body.env is None
+        and body.headers is None
+    ):
+        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+
+        raise OctopError(
+            ErrorCode.CONNECTOR_MCP_PATCH_EMPTY,
+            error_message(ErrorCode.CONNECTOR_MCP_PATCH_EMPTY.value, "en"),
+        )
     svc = _connector_service(server)
+    before_spec = svc.get_custom_servers(user.id).get(server_name)
+    was_shared = isinstance(before_spec, dict) and (
+        before_spec.get("shared") is True or before_spec.get("visibility") in ("all", "groups")
+    )
     if body.visibility is not None:
         _validate_connector_visibility(server, visibility=body.visibility, group_ids=body.group_ids)
     try:
@@ -823,6 +865,8 @@ async def patch_custom_mcp_server(
             shared=body.shared,
             visibility=body.visibility,
             group_ids=body.group_ids,
+            env=body.env,
+            headers=body.headers,
         )
     except KeyError as exc:
         raise OctopError(
@@ -830,7 +874,20 @@ async def patch_custom_mcp_server(
         ) from exc
     except ValueError as exc:
         raise OctopError(ErrorCode.CONNECTOR_INVALID_CREDENTIALS, str(exc)) from exc
-    _schedule_connector_reload(server, user.id, all_users=body.shared is not None)
+    patched_spec = servers.get(server_name)
+    reload_all_users = (
+        was_shared
+        or body.shared is not None
+        or body.visibility is not None
+        or (
+            isinstance(patched_spec, dict)
+            and (
+                patched_spec.get("shared") is True
+                or patched_spec.get("visibility") in ("all", "groups")
+            )
+        )
+    )
+    _schedule_connector_reload(server, user.id, all_users=reload_all_users)
     return {"servers": redact_servers_for_api(servers)}
 
 
@@ -1329,7 +1386,7 @@ async def test_instance(
     creds = await svc.ensure_fresh_credentials(instance_id, inst.kind)
     if not creds:
         raise OctopError(ErrorCode.CONNECTOR_INVALID_CREDENTIALS, "missing credentials")
-    if inst.kind in {"agently-cli", "gitea", "ragflow"}:
+    if inst.kind in _LOCALIZED_PROBE_KINDS:
         creds["_locale"] = resolve_request_locale(request)
 
     try:
@@ -1373,7 +1430,7 @@ async def test_credentials(
             str(exc),
             details={"reason": str(exc)},
         ) from exc
-    if body.kind in {"agently-cli", "gitea", "ragflow"}:
+    if body.kind in _LOCALIZED_PROBE_KINDS:
         cred_payload["_locale"] = resolve_request_locale(request)
     try:
         return await probe_connector(
@@ -1707,6 +1764,52 @@ async def auth_exchange_code(
     except ValueError as exc:
         raise OctopError(ErrorCode.CONNECTOR_INVALID_CREDENTIALS, str(exc)) from exc
     return {"credentials": tokens}
+
+
+@router.post("/connectors/auth/{kind}/browser-login/start", summary="Start connector browser login")
+async def auth_browser_login_start(
+    kind: str,
+    body: BrowserLoginStartBody,
+    user: Any = Depends(current_user),
+) -> dict[str, Any]:
+    """Start a browser or device-code login session for supported connectors."""
+    del user
+    if kind not in WPS_BROWSER_LOGIN_KINDS:
+        raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{kind} does not use browser login")
+    try:
+        return await start_wps_browser_login(kind, base_url=body.base_url or "")
+    except ValueError as exc:
+        raise OctopError(
+            ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
+            str(exc),
+            details={"reason": str(exc)},
+        ) from exc
+
+
+@router.post("/connectors/auth/{kind}/browser-login/poll", summary="Poll connector browser login")
+async def auth_browser_login_poll(
+    kind: str,
+    body: BrowserLoginPollBody,
+    request: Request,
+    user: Any = Depends(current_user),
+) -> dict[str, Any]:
+    """Poll whether a started browser or device-code login session has completed."""
+    del user
+    if kind not in WPS_BROWSER_LOGIN_KINDS:
+        raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{kind} does not use browser login")
+    try:
+        return await poll_wps_browser_login(
+            kind,
+            body.code,
+            base_url=body.base_url or "",
+            locale=resolve_request_locale(request),
+        )
+    except ValueError as exc:
+        raise OctopError(
+            ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
+            str(exc),
+            details={"reason": str(exc)},
+        ) from exc
 
 
 @router.post("/connectors/oauth/start", summary="Start OAuth flow (unified)")

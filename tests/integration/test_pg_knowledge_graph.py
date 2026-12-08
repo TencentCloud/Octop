@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -30,6 +31,7 @@ _TABLES = (
     "public.knowledge_graph_entities",
     "public.knowledge_graph_relations",
     "public.knowledge_graph_documents",
+    "public.knowledge_graph_chunks",
 )
 
 
@@ -120,3 +122,21 @@ def test_graph_round_trip_and_isolation_between_knowledge_bases(
     store.clear()
     assert store.exists() is False
     assert other.counts() == (2, 1)
+
+
+def test_stored_passages_outlive_a_reset_and_go_with_their_document(
+    database: DatabaseConfig,
+) -> None:
+    store = PgKnowledgeGraphStore("kb-1", database)
+    passage = replace(_chunk(0, [("Apollo", "Alice", "is led by", "", 9)]), digest="d1")
+
+    store.save_chunk("doc-1", passage)
+    store.save_chunk("doc-1", passage)
+    store.mark_document("doc-1", STATUS_PENDING)
+
+    assert store.cached_counts() == {"doc-1": 1}
+    assert store.cached_chunks(["d1", "other"])["d1"].relations == passage.relations
+    store.replace_document("doc-1", [passage, replace(passage, ordinal=1, digest="d2")])
+    assert store.cached_counts() == {"doc-1": 2}
+    store.delete_document("doc-1")
+    assert store.cached_chunks(["d1", "d2"]) == {}

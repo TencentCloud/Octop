@@ -45,8 +45,8 @@ def resolve_conversation_route(
     meta: dict[str, Any] | None,
     *,
     user_id: int,
-    needs_multimodal: bool,
 ) -> ResolvedModelRoute:
+    """Select a permitted conversation model before any chat-only vision upgrade."""
     providers = manager.providers
     thread_model = manager.get_thread_model(agent_id, thread_id)
     thread_row = threads.get_thread(thread_id)
@@ -56,9 +56,13 @@ def resolve_conversation_route(
         thread_row.model_ref if thread_row is not None else None,
     )
     automatic = False
-    if model_ref and not providers.is_model_ref_usable(model_ref):
-        model_ref = None
-    if model_ref and not manager.model_ref_allowed_for_user(user_id, model_ref):
+    if model_ref and (
+        not providers.is_model_ref_usable(model_ref)
+        or not manager.model_ref_allowed_for_user(user_id, model_ref)
+    ):
+        explicit = (meta or {}).get("model")
+        if not isinstance(explicit, str) or not explicit.strip():
+            manager.clear_thread_model(agent_id, thread_id)
         model_ref = None
     if not model_ref:
         row = agent_repo.get(agent_id) if agent_repo else None
@@ -85,17 +89,14 @@ def resolve_conversation_route(
             model_ref = preferred
             automatic = True
     if not model_ref:
-        fallback = manager.resolve_fallback_model_ref()
+        try:
+            fallback = manager.resolve_fallback_model_ref(user_id=user_id)
+        except TypeError:
+            fallback = manager.resolve_fallback_model_ref()
         candidate = fallback.strip() if isinstance(fallback, str) and fallback.strip() else None
         if candidate and manager.model_ref_allowed_for_user(user_id, candidate):
             model_ref = candidate
             automatic = True
     if not model_ref:
         return ResolvedModelRoute(None, automatic=True)
-    resolved = providers.resolve_model_for_multimodal_turn(
-        model_ref,
-        needs_multimodal=needs_multimodal,
-    )
-    if resolved != model_ref:
-        automatic = True
-    return ResolvedModelRoute(resolved, automatic=automatic)
+    return ResolvedModelRoute(model_ref, automatic=automatic)

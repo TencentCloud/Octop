@@ -1,17 +1,17 @@
 /**
- * Admin Storage Management page — /admin/storage
+ * Admin storage and sandbox page — /admin/storage
  *
  * Tab A, my storage: configured storage backends in a card grid.
  * Tab B, supported types: preset backend type cards; click to configure.
  *
  * Mirrors the Experts page two-tab pattern.
  */
-import { useMemo, useState } from "react";
-import { Spin, Tabs } from "antd";
-import { HardDrive, LayoutGrid } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Spin, Tabs, Tooltip } from "antd";
+import { HardDrive, LayoutGrid, RefreshCw } from "lucide-react";
+
 import { useTranslation } from "react-i18next";
 import PageShell from "../../../layouts/PageShell";
-import TabLabel from "../../../components/TabLabel";
 import { OctopEmptyMascot } from "../../../components/EmptyState";
 import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
 import {
@@ -32,15 +32,25 @@ export default function AdminStoragePage() {
 
   const [activeTab, setActiveTab] = useState<TabKey>("my");
   const [newBackendName, setNewBackendName] = useState<string | null>(null);
+  const [typeRefreshing, setTypeRefreshing] = useState(false);
 
   // Create modal state
   const [addOpen, setAddOpen] = useState(false);
   const [presetKind, setPresetKind] = useState<string | undefined>(undefined);
 
-  const handleTypeCardClick = (typeDef: StorageTypeDef) => {
+  const handleTypeCardClick = useCallback((typeDef: StorageTypeDef) => {
     setPresetKind(typeDef.kind);
     setAddOpen(true);
-  };
+  }, []);
+
+  const refreshTypes = useCallback(async () => {
+    setTypeRefreshing(true);
+    try {
+      await fetchAll({ silent: true });
+    } finally {
+      setTypeRefreshing(false);
+    }
+  }, [fetchAll]);
 
   const handleCreated = async (name?: string) => {
     await fetchAll();
@@ -85,9 +95,8 @@ export default function AdminStoragePage() {
       return (
         <StreamSetupGuide
           wide
-          icon={
-            <OctopEmptyMascot size={120} className={styles.emptyGuideMascot} />
-          }
+          plain
+          icon={<OctopEmptyMascot />}
           title={t("storage.emptyGuideTitle")}
           description={t("storage.emptyGuideDesc")}
           steps={[
@@ -143,18 +152,41 @@ export default function AdminStoragePage() {
 
   const typesContent = useMemo(
     () => (
-      <div className={styles.cardGrid}>
-        {STORAGE_TYPE_DEFS.map((typeDef) => (
-          <StorageTypeCard
-            key={typeDef.kind}
-            typeDef={typeDef}
-            isConfigured={configuredKinds.has(typeDef.kind)}
-            onClick={handleTypeCardClick}
-          />
-        ))}
-      </div>
+      <>
+        <div className={styles.gridToolbar}>
+          <span className={styles.gridCount}>
+            {t("storage.supportedTypeCount", {
+              count: STORAGE_TYPE_DEFS.length,
+            })}
+          </span>
+          <Tooltip title={t("common.refresh")}>
+            <button
+              type="button"
+              className={styles.toolbarIconBtn}
+              aria-label={t("common.refresh")}
+              disabled={typeRefreshing}
+              onClick={() => void refreshTypes()}
+            >
+              <RefreshCw
+                size={14}
+                className={typeRefreshing ? styles.spinning : undefined}
+              />
+            </button>
+          </Tooltip>
+        </div>
+        <div className={styles.typeCardGrid}>
+          {STORAGE_TYPE_DEFS.map((typeDef) => (
+            <StorageTypeCard
+              key={typeDef.kind}
+              typeDef={typeDef}
+              isConfigured={configuredKinds.has(typeDef.kind)}
+              onClick={handleTypeCardClick}
+            />
+          ))}
+        </div>
+      </>
     ),
-    [configuredKinds],
+    [configuredKinds, handleTypeCardClick, refreshTypes, t, typeRefreshing],
   );
 
   return (
@@ -168,18 +200,12 @@ export default function AdminStoragePage() {
         items={[
           {
             key: "my",
-            label: (
-              <TabLabel icon={HardDrive}>{t("storage.myStorage")}</TabLabel>
-            ),
+            label: t("storage.myStorage"),
             children: myStorageContent,
           },
           {
             key: "types",
-            label: (
-              <TabLabel icon={LayoutGrid}>
-                {t("storage.supportedTypes")}
-              </TabLabel>
-            ),
+            label: t("storage.supportedTypes"),
             children: typesContent,
           },
         ]}

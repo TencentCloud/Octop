@@ -44,6 +44,51 @@ describe("layoutGraph", () => {
     }
   });
 
+  it("pushes the leaves of a busy hub apart so their labels have room", () => {
+    const nodes = Array.from({ length: 30 }, (_, index) => ({
+      id: `n${index}`,
+    }));
+    const edges = nodes
+      .slice(1)
+      .map((node) => ({ source: nodes[0].id, target: node.id }));
+
+    const points = [
+      ...layoutGraph(nodes, edges, { ...box, minGap: 34 }).values(),
+    ];
+
+    for (let a = 0; a < points.length; a += 1) {
+      for (let b = a + 1; b < points.length; b += 1) {
+        const gap = Math.hypot(
+          points[a].x - points[b].x,
+          points[a].y - points[b].y,
+        );
+        // Separation is iterative; allow a little slack after the last pass.
+        expect(gap).toBeGreaterThan(30);
+      }
+    }
+  });
+
+  it("keeps a few connected nodes close together on a large canvas", () => {
+    const nodes = ["a", "b", "c", "d", "e"].map((id) => ({ id }));
+    const edges = [
+      { source: "a", target: "b" },
+      { source: "c", target: "d" },
+    ];
+    const points = [
+      ...layoutGraph(nodes, edges, {
+        width: 1200,
+        height: 900,
+        margin: 56,
+        maxStretch: 1,
+      }).values(),
+    ];
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(800);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(600);
+  });
+
   it("draws connected nodes closer together than unconnected ones", () => {
     const nodes = ["a", "b", "c", "d"].map((id) => ({ id }));
     const points = layoutGraph(nodes, [{ source: "a", target: "b" }], box);

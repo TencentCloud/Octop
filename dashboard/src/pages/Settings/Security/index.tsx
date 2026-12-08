@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Modal, Select, Switch, Typography } from "antd";
+import { Button, Form, Input, Select, Switch, Typography } from "antd";
 import { message } from "@/utils/antdMessage";
+import { showConfirmModal } from "@/utils/confirmModal";
 import {
   EyeOff,
   FileSearch,
@@ -34,7 +35,6 @@ import {
 } from "../../../utils/permissions";
 
 const { Text } = Typography;
-const { confirm } = Modal;
 const { TextArea } = Input;
 
 type SecurityTabKey =
@@ -46,12 +46,12 @@ type SecurityTabKey =
   | "audit";
 
 const TABS: TabBarItem<SecurityTabKey>[] = [
-  { key: "hitl", labelKey: "security.tabHitl", icon: UserCheck },
-  { key: "filesystem", labelKey: "security.tabFilesystem", icon: FolderLock },
-  { key: "pii", labelKey: "security.tabPii", icon: EyeOff },
-  { key: "tool_guard", labelKey: "security.tabToolGuard", icon: ShieldAlert },
-  { key: "skill_scan", labelKey: "security.tabSkillScan", icon: FileSearch },
-  { key: "audit", labelKey: "security.tabAudit", icon: ScrollText },
+  { key: "hitl", labelKey: "security.tabHitl" },
+  { key: "filesystem", labelKey: "security.tabFilesystem" },
+  { key: "pii", labelKey: "security.tabPii" },
+  { key: "tool_guard", labelKey: "security.tabToolGuard" },
+  { key: "skill_scan", labelKey: "security.tabSkillScan" },
+  { key: "audit", labelKey: "security.tabAudit" },
 ];
 
 function parseTab(raw: string | null): SecurityTabKey {
@@ -245,7 +245,7 @@ export default function SecuritySettingsPage() {
                 <Switch
                   onChange={(checked) => {
                     if (checked) {
-                      confirm({
+                      showConfirmModal({
                         title: t("security.hitlEnable"),
                         content: t("security.hitlEnableWarning"),
                         okText: t("common.confirm"),
@@ -417,7 +417,12 @@ export default function SecuritySettingsPage() {
       title={t("pageShell.security.title")}
       subtitle={t("pageShell.security.subtitle")}
       tabBar={
-        <TabBar tabs={allowedTabs} activeKey={activeTab} onChange={selectTab} />
+        <TabBar
+          plain
+          tabs={allowedTabs}
+          activeKey={activeTab}
+          onChange={selectTab}
+        />
       }
     >
       {activeTab === "audit" ? (

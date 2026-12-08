@@ -26,13 +26,45 @@ describe("auth image cache", () => {
       },
     });
 
-    const first = await acquireAuthImageSrc("/api/avatar/keep");
-    releaseAuthImageSrc("/api/avatar/keep");
-    const second = await acquireAuthImageSrc("/api/avatar/keep");
-    releaseAuthImageSrc("/api/avatar/keep");
+    const first = await acquireAuthImageSrc("/api/media/keep");
+    releaseAuthImageSrc("/api/media/keep");
+    const second = await acquireAuthImageSrc("/api/media/keep");
+    releaseAuthImageSrc("/api/media/keep");
 
     expect(second).toBe(first);
     expect(requestBlob).toHaveBeenCalledTimes(1);
+    expect(requestBlob).toHaveBeenCalledWith(
+      "/media/keep",
+      expect.objectContaining({ cache: "no-store" }),
+    );
     expect(revoked).not.toContain(first);
+  });
+
+  it("uses the browser cache for avatars instead of a frontend Blob cache", async () => {
+    const created: string[] = [];
+    vi.stubGlobal("URL", {
+      createObjectURL: () => {
+        const url = `blob:avatar-${created.length}`;
+        created.push(url);
+        return url;
+      },
+      revokeObjectURL: vi.fn(),
+    });
+
+    const avatar = "/api/agents/agt/avatar";
+    const first = await acquireAuthImageSrc(avatar);
+    releaseAuthImageSrc(avatar);
+    const second = await acquireAuthImageSrc(avatar);
+    releaseAuthImageSrc(avatar);
+
+    expect(second).not.toBe(first);
+    expect(requestBlob).toHaveBeenCalledWith(
+      "/agents/agt/avatar",
+      expect.objectContaining({ cache: "default" }),
+    );
+    const avatarFetches = vi
+      .mocked(requestBlob)
+      .mock.calls.filter((call) => String(call[0]).includes("/avatar"));
+    expect(avatarFetches).toHaveLength(2);
   });
 });

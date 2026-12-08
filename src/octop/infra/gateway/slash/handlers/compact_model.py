@@ -33,7 +33,6 @@ def compact_route(ctx: SlashCtx, tid: str) -> CompactRoute:
         tid,
         {"model": ctx.model_ref},
         user_id=ctx.user_id,
-        needs_multimodal=False,
     ).model_ref
     candidates: list[str] = []
     skipped = None

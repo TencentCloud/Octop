@@ -33,12 +33,30 @@ import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { ResizableTable } from "@/components/ResizableTable";
 import { TextAssistBar } from "@/components/TextAssistBar";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardTitleBlock,
+} from "@/components/OctopCard";
 import { message } from "@/utils/antdMessage";
 import {
   userRolesApi,
   userRoleDescription,
   userRoleLabel,
   type UserRole,
+  type UserRoleWriteBody,
 } from "../../../api/modules/userRoles";
 import { request } from "../../../api/request";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -72,6 +90,69 @@ interface RoleAccount {
 }
 
 const ROLE_ID_MAX = 64;
+
+function normalizePermissionSet(permissions: string[] | undefined): string[] {
+  return Array.from(new Set(permissions ?? [])).sort();
+}
+
+function normalizePolicyEntries(
+  policies: { name: string; value: string }[],
+): string[] {
+  return policies
+    .map((item) => {
+      const value =
+        item.name === "allowed_backend_types"
+          ? item.value
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .sort()
+              .join(",")
+          : item.value.trim();
+      return `${item.name}=${value}`;
+    })
+    .sort();
+}
+
+function sameStringList(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((item, index) => item === right[index])
+  );
+}
+
+export function buildRolePatchPayload(
+  values: RoleFormValues,
+  initialValues: RoleFormValues,
+  options: { workspaceRootAllowed: boolean },
+): Partial<UserRoleWriteBody> {
+  const descriptionRaw = values.description?.trim() || "";
+  const description = descriptionRaw ? descriptionRaw.slice(0, 500) : null;
+  const patch: Partial<UserRoleWriteBody> = {
+    user_role_name: values.name.trim(),
+    description,
+  };
+  const nextPermissions = values.permissions ?? [];
+  if (
+    !sameStringList(
+      normalizePermissionSet(initialValues.permissions),
+      normalizePermissionSet(nextPermissions),
+    )
+  ) {
+    patch.permissions = nextPermissions;
+  }
+  const initialPolicies = rolePoliciesFromForm(initialValues, options);
+  const nextPolicies = rolePoliciesFromForm(values, options);
+  if (
+    !sameStringList(
+      normalizePolicyEntries(initialPolicies),
+      normalizePolicyEntries(nextPolicies),
+    )
+  ) {
+    patch.policies = nextPolicies;
+  }
+  return patch;
+}
 
 function isValidRoleId(value: string): boolean {
   return (
@@ -287,12 +368,12 @@ export default function RolesPanel() {
         });
         message.success(t("adminUsers.roleUpdateSuccess"));
       } else if (editing) {
-        await userRolesApi.update(editing.user_role_id, {
-          user_role_name: values.name.trim(),
-          description,
-          permissions: values.permissions ?? [],
-          policies: rolePoliciesFromForm(values, { workspaceRootAllowed }),
-        });
+        await userRolesApi.update(
+          editing.user_role_id,
+          buildRolePatchPayload(values, formInitialValues, {
+            workspaceRootAllowed,
+          }),
+        );
         message.success(t("adminUsers.roleUpdateSuccess"));
       } else {
         const created = await userRolesApi.create({
@@ -399,93 +480,102 @@ export default function RolesPanel() {
         ) : rows.length === 0 ? (
           <Empty description={t("adminUsers.roleEmpty")} />
         ) : (
-          <div className={styles.roleCardGrid}>
+          <OctopCardGrid className={styles.roleCardGrid}>
             {rows.map((row) => {
               const limited =
                 Boolean(row.workspace_root_dir) ||
                 row.token_quota != null ||
                 row.max_agents != null ||
                 (row.allowed_backend_types?.length ?? 0) > 0;
+              const memberCount =
+                membersByRole.get(row.user_role_id)?.length ?? 0;
+              const footNote = [
+                t("adminUsers.roleMemberCount", { count: memberCount }),
+                row.system_role === "admin"
+                  ? t("adminUsers.permAll")
+                  : t("adminUsers.permCount", {
+                      count: row.permissions.length,
+                    }),
+                limited
+                  ? t("adminUsers.rolePolicyLimited")
+                  : t("adminUsers.rolePolicyUnlimited"),
+              ].join(" · ");
               return (
-                <article key={row.user_role_id} className={styles.roleCard}>
-                  <div className={styles.roleCardBody}>
-                    <div className={styles.roleCardTop}>
+                <OctopCard key={row.user_role_id}>
+                  <OctopCardHeader>
+                    <OctopCardIcon>
                       <ProfileAvatar
                         url={row.avatar_url}
                         icon={row.avatar_icon}
                         kind="role"
                         className={styles.roleCardAvatar}
                       />
-                      <div className={styles.roleCardTitle}>
-                        <span
-                          className={styles.roleIdMeta}
-                          title={row.user_role_id}
-                        >
-                          {row.user_role_id}
-                        </span>
-                        <h3>
-                          {userRoleLabel(row, t)}
-                          {!row.deletable ? (
-                            <span className={styles.roleCardBuiltin}>
-                              {t("adminUsers.roleBuiltin")}
-                            </span>
-                          ) : null}
-                        </h3>
-                      </div>
-                    </div>
-                    <p className={styles.roleCardDescription}>
-                      {userRoleDescription(row, t)}
-                    </p>
-                    <RoleMemberFaces
-                      ids={membersByRole.get(row.user_role_id) ?? []}
-                      usersById={usersById}
-                    />
-                  </div>
-                  <div className={styles.roleCardFooter}>
-                    <span className={styles.roleCardFootNote}>
-                      {t("adminUsers.roleMemberCount", {
-                        count: membersByRole.get(row.user_role_id)?.length ?? 0,
-                      })}
-                      <span className={styles.userCardMetaSep}>·</span>
-                      {row.system_role === "admin"
-                        ? t("adminUsers.permAll")
-                        : t("adminUsers.permCount", {
-                            count: row.permissions.length,
-                          })}
-                      <span className={styles.userCardMetaSep}>·</span>
-                      {limited
-                        ? t("adminUsers.rolePolicyLimited")
-                        : t("adminUsers.rolePolicyUnlimited")}
-                    </span>
-                    <span className={styles.userCardFooterSpacer} />
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<Pencil size={14} />}
-                      onClick={() => openEdit(row)}
-                      aria-label={t("common.edit")}
-                    />
-                    <Popconfirm
-                      title={t("adminUsers.roleDeleteConfirm", {
-                        name: userRoleLabel(row, t),
-                      })}
-                      onConfirm={() => void onDelete(row)}
-                      disabled={!row.deletable}
-                    >
-                      <Button
-                        type="text"
-                        size="small"
-                        danger
-                        disabled={!row.deletable}
-                        icon={<Trash2 size={14} />}
-                        aria-label={t("common.delete")}
+                    </OctopCardIcon>
+                    <OctopCardTitleBlock>
+                      <OctopCardNameRow>
+                        <OctopCardName>{userRoleLabel(row, t)}</OctopCardName>
+                        {!row.deletable ? (
+                          <OctopCardFlag>
+                            {t("adminUsers.roleBuiltin")}
+                          </OctopCardFlag>
+                        ) : null}
+                      </OctopCardNameRow>
+                      <OctopCardId
+                        value={row.user_role_id}
+                        label={t("skills.idLabel")}
+                        copyTitle={t("skills.copyId")}
                       />
-                    </Popconfirm>
+                    </OctopCardTitleBlock>
+                  </OctopCardHeader>
+                  <OctopCardDesc compact title={userRoleDescription(row, t)}>
+                    {userRoleDescription(row, t)}
+                  </OctopCardDesc>
+                  <div className={styles.cardBodySection}>
+                    <div className={styles.cardBodyRow}>
+                      <RoleMemberFaces
+                        ids={membersByRole.get(row.user_role_id) ?? []}
+                        usersById={usersById}
+                      />
+                    </div>
                   </div>
-                </article>
+                  <OctopCardFooter>
+                    <OctopCardFooterStart>
+                      <OctopCardHint title={footNote}>{footNote}</OctopCardHint>
+                    </OctopCardFooterStart>
+                    <OctopCardFooterRight>
+                      <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
+                        <OctopCardIconBtn
+                          onClick={() => openEdit(row)}
+                          aria-label={t("common.edit")}
+                        >
+                          <Pencil size={14} />
+                        </OctopCardIconBtn>
+                      </Tooltip>
+                      <Popconfirm
+                        title={t("adminUsers.roleDeleteConfirm", {
+                          name: userRoleLabel(row, t),
+                        })}
+                        onConfirm={() => void onDelete(row)}
+                        disabled={!row.deletable}
+                      >
+                        <Tooltip
+                          title={t("common.delete")}
+                          mouseEnterDelay={0.5}
+                        >
+                          <OctopCardIconBtn
+                            disabled={!row.deletable}
+                            aria-label={t("common.delete")}
+                          >
+                            <Trash2 size={14} />
+                          </OctopCardIconBtn>
+                        </Tooltip>
+                      </Popconfirm>
+                    </OctopCardFooterRight>
+                  </OctopCardFooter>
+                </OctopCard>
               );
             })}
-          </div>
+          </OctopCardGrid>
         )
       ) : (
         <ResizableTable
