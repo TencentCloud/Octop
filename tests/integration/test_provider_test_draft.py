@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -126,9 +127,22 @@ async def test_admin_codex_oauth_start_and_manual_callback(env: Any) -> None:
         refresh_token="rt-live",
         scopes=[PLAN_USAGE_SCOPE],
     )
-    with patch(
-        "octop.api.routers.providers.complete_authorization",
-        return_value=fake_cred,
+    with (
+        patch(
+            "octop.api.routers.providers.complete_authorization",
+            return_value=fake_cred,
+        ),
+        patch(
+            "octop.infra.agents.providers.model_discovery._get_json",
+            new=AsyncMock(
+                return_value={
+                    "models": [
+                        {"slug": "new", "display_name": "New"},
+                        {"slug": "hidden", "visibility": "hide"},
+                    ]
+                }
+            ),
+        ) as discover,
     ):
         cb = await client.post(
             "/api/admin/providers/codex-oauth/callback",
@@ -143,6 +157,10 @@ async def test_admin_codex_oauth_start_and_manual_callback(env: Any) -> None:
     assert cb_body["status"] == "ok"
     assert cb_body["provider_name"] == "openai-codex"
     assert cb_body["email"] == "alice@example.com"
+    assert cb_body["catalog"]["added"] == ["new"]
+    discover.assert_awaited_once()
+    pool = await client.get("/api/providers/resolved", headers=auth)
+    assert [m["model"] for m in pool.json() if m["provider_name"] == "openai-codex"] == ["new"]
 
     status = await client.get("/api/admin/providers/codex-oauth/status", headers=auth)
     assert status.status_code == 200, status.text
@@ -172,3 +190,86 @@ async def test_admin_codex_oauth_start_reports_bind_failure(env: Any) -> None:
     error = response.json()["error"]
     assert error["code"] == "CODEX_OAUTH_START_FAILED"
     assert error["details"] == {"reason": "loopback_bind_failed"}
+
+
+async def test_codex_catalog_sync_replaces_stale_models_and_refreshes_resolved(env: Any) -> None:
+    from octop.infra.agents.providers.codex_apply import apply_codex_credentials
+
+    client, server, auth = env
+    services = server.services
+    repo = services.provider_repo
+    cred = ChatGPTCredentials(
+        access_token="test-access",
+        client_id="test-client",
+        scopes=[PLAN_USAGE_SCOPE],
+        expires_at=4102444800000,
+    )
+    pid = repo.create(
+        name="openai-codex",
+        kind="openai",
+        api_key="old",
+        models_json=json.dumps(
+            [
+                {"id": "old", "enabled": True},
+                {"id": "kept", "enabled": False, "context_window": 64000},
+            ]
+        ),
+        extra_json=json.dumps(
+            {"default_model": "old", "display_name": "My ChatGPT", "headers": {"old": "remove"}}
+        ),
+    )
+    assert apply_codex_credentials(services, services.paths, cred) == pid
+    services.settings_repo.set_active_model("openai-codex", "old")
+    path = "/api/admin/providers/codex-oauth/sync-models"
+    with patch(
+        "octop.infra.agents.providers.model_discovery._get_json",
+        new=AsyncMock(
+            return_value={
+                "models": [
+                    {"slug": "new"},
+                    {"slug": "kept", "display_name": "Kept"},
+                    {"slug": "new"},
+                    {"slug": "old", "visibility": "hide"},
+                ]
+            }
+        ),
+    ):
+        response = await client.post(path, headers=auth)
+        assert response.json() == {
+            "ok": True,
+            "total": 2,
+            "enabled": 1,
+            "added": ["new"],
+            "removed": ["old"],
+            "changed": True,
+        }
+        assert (await client.post(path, headers=auth)).json()["changed"] is False
+    saved = repo.get(pid)
+    assert saved.get_models()[1]["enabled"] is False
+    assert saved.get_models()[1]["context_window"] == 64000
+    assert saved.get_models()[0]["api_mode"] == "responses"
+    extra = json.loads(saved.extra_json)
+    assert extra["display_name"] == "My ChatGPT"
+    assert "headers" not in extra and "default_model" not in extra
+    assert services.settings_repo.get_active_model() != ("openai-codex", "old")
+    pool = await client.get("/api/providers/resolved", headers=auth)
+    assert [m["model"] for m in pool.json() if m["provider_name"] == "openai-codex"] == ["new"]
+    for payload in ({"models": []}, {"data": []}, TimeoutError()):
+        fetch = (
+            AsyncMock(side_effect=payload)
+            if isinstance(payload, Exception)
+            else AsyncMock(return_value=payload)
+        )
+        with patch("octop.infra.agents.providers.model_discovery._get_json", new=fetch):
+            assert (await client.post(path, headers=auth)).json()["ok"] is False
+        assert repo.get(pid).models_json == saved.models_json
+
+    async def logout_during_fetch(*args: Any) -> dict[str, Any]:
+        repo.update(pid, api_key=None)
+        return {"models": [{"slug": "late"}]}
+
+    with patch("octop.infra.agents.providers.model_discovery._get_json", new=logout_during_fetch):
+        assert (await client.post(path, headers=auth)).json()["reason"] == "changed"
+    assert repo.get(pid).api_key is None
+    assert repo.get(pid).models_json == saved.models_json
+    assert (await client.post(path, headers=auth)).json()["reason"] == "authorization"

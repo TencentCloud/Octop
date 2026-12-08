@@ -12,7 +12,11 @@ import cx from "classnames";
 import { request } from "../../../../../api/request";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
-import { isOllamaProviderRow, isOnnxProviderRow } from "../../presetUtils";
+import {
+  CODEX_PROVIDER_NAME,
+  isOllamaProviderRow,
+  isOnnxProviderRow,
+} from "../../presetUtils";
 import type { ProviderRow } from "../../useProviders";
 import { providerDisplayName, providerHasCredential } from "../../useProviders";
 import { ProviderConfigModal } from "../modals/ProviderConfigModal";
@@ -70,7 +74,14 @@ export function ProviderCard({
   const isOnnx = isOnnxProviderRow(provider);
   const isLocalRuntime = isOllama || isOnnx;
 
-  const hasApiKey = providerHasCredential(provider);
+  const isCodexOAuth = provider.name === CODEX_PROVIDER_NAME;
+  // Legacy device-flow credentials require sign-in before they can be used.
+  const hasApiKey =
+    providerHasCredential(provider) &&
+    !(
+      isCodexOAuth &&
+      provider.base_url?.includes("chatgpt.com/backend-api/codex")
+    );
   /** green = ready, blue = configured but off, gray = missing credentials */
   const statusTone: "active" | "configured" | "inactive" = !hasApiKey
     ? "inactive"
@@ -83,6 +94,8 @@ export function ProviderCard({
       ? t("models.statusReady")
       : statusTone === "configured"
       ? t("models.statusConfigured")
+      : isCodexOAuth
+      ? t("models.unauthorized")
       : t("models.statusNeedsKey");
 
   const handleTestConnection = async (e: React.MouseEvent) => {
@@ -178,7 +191,7 @@ export function ProviderCard({
   // Provider names like "DeepSeek" → "deepseek", "Tencent Cloud Coding Plan" → try both.
   const nameSlug = provider.name.toLowerCase().replace(/\s+/g, "-");
   const logo =
-    getProviderLogo(provider.name) ??
+    getProviderLogo(isCodexOAuth ? "openai" : provider.name) ??
     getProviderLogo(provider.name.toLowerCase()) ??
     getProviderLogo(nameSlug) ??
     customProviderLogo;
@@ -244,24 +257,33 @@ export function ProviderCard({
 
   const facts = (
     <div className={catalog ? styles.catalogFacts : styles.cardInfo}>
-      <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>Base URL:</span>
-        {provider.base_url ? (
-          <span className={styles.infoValue} title={provider.base_url}>
-            {provider.base_url}
-          </span>
-        ) : (
-          <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-        )}
-      </div>
-      <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>API Key:</span>
-        {maskedKey ? (
-          <span className={styles.infoValue}>{maskedKey}</span>
-        ) : (
-          <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-        )}
-      </div>
+      {isCodexOAuth ? (
+        <div className={styles.infoRow}>
+          <span className={styles.infoLabel}>{t("models.kindLabel")}</span>
+          <span className={styles.infoValue}>ChatGPT OAuth</span>
+        </div>
+      ) : (
+        <>
+          <div className={styles.infoRow}>
+            <span className={styles.infoLabel}>Base URL:</span>
+            {provider.base_url ? (
+              <span className={styles.infoValue} title={provider.base_url}>
+                {provider.base_url}
+              </span>
+            ) : (
+              <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+            )}
+          </div>
+          <div className={styles.infoRow}>
+            <span className={styles.infoLabel}>API Key:</span>
+            {maskedKey ? (
+              <span className={styles.infoValue}>{maskedKey}</span>
+            ) : (
+              <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+            )}
+          </div>
+        </>
+      )}
       <div className={styles.infoRowModels}>
         <span className={styles.infoLabel}>{t("models.model")}:</span>
         {models.length > 0 ? (

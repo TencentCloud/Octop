@@ -99,7 +99,7 @@ export function PresetProviderModal({
   );
 
   useEffect(() => {
-    if (open) {
+    if (open && !isCodexOAuth) {
       const baseModels: ProviderModel[] = preset.models.map((m) => {
         const meta = enrichWizardModel(m, t);
         const ctx =
@@ -134,7 +134,7 @@ export function PresetProviderModal({
           : {}),
       });
     }
-  }, [open, preset, form, t, embeddingLane, isMagpie]);
+  }, [open, preset, form, t, embeddingLane, isMagpie, isCodexOAuth]);
 
   useEffect(() => {
     if (!open || !isMagpie) return;

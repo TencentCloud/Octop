@@ -57,20 +57,27 @@ def apply_codex_credentials(
     paths: PathLayout,
     cred: ChatGPTCredentials,
 ) -> int:
-    """Create or update the ``openai-codex`` provider row. Returns provider id.
-
-    Binding writes no models: the catalog is account-specific and goes stale, so
-    new rows start empty, existing models are untouched, and users fetch on demand.
-    """
+    """Bind credentials before discovery, retaining the last catalog on failure."""
     save_credentials(paths, cred)
+    row = services.provider_repo.get_by_name(CODEX_PROVIDER_NAME)
+    # Reauthorization replaces account-specific headers, not user settings.
+    try:
+        previous = json.loads(row.extra_json or "{}") if row else {}
+    except json.JSONDecodeError:
+        previous = {}
+    settings = {
+        key: previous[key]
+        for key in ("display_name", "default_model", "stream_usage")
+        if isinstance(previous, dict) and key in previous
+    }
     extra_json = json.dumps(
         {
+            **settings,
             "auth_mode": CHATGPT_PLAN_AUTH_MODE,
             "chatgpt_email": cred.get("email", ""),
             "chatgpt_client_id": cred.get("client_id", ""),
         }
     )
-    row = services.provider_repo.get_by_name(CODEX_PROVIDER_NAME)
     if row is None:
         pid = services.provider_repo.create(
             name=CODEX_PROVIDER_NAME,
