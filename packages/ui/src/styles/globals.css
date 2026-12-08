@@ -1,0 +1,537 @@
+/* Tailwind v4 theme + utilities only (no preflight reset) so UI kit
+   components coexist cleanly with the dashboard's own styles.
+   Base neutral tokens provide soft-charcoal light ink, translucent hairline
+   borders/fills, and lifted dark canvas surfaces, while non-default brand
+   palettes (`html[data-palette]`) override `--primary` via `--fn-color-brand`. */
+/* Explicit cascade-layer order: the kit's own reset (below) must lose to
+   utility classes, so `base` is declared before `utilities`. */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../";
+
+@custom-variant dark (&:is(html[data-theme="dark"] *));
+
+/* ---------- LIGHT ---------- */
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --background: #fafafa;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: var(--fn-color-brand, #262626);
+  --primary-foreground: var(--fn-on-brand, #fafafa);
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f4f4f4;
+  --muted-foreground: #737373;
+  --accent: rgba(0, 0, 0, 0.038);
+  --accent-foreground: #171717;
+  --destructive: #c2331f;
+  --destructive-foreground: #c2331f;
+  --destructive-surface: #fdecea;
+  --info: #4469fc;
+  --info-foreground: #2f54e8;
+  --info-surface: #eef3ff;
+  --success: #1a7f45;
+  --success-foreground: #1a7f45;
+  --success-surface: #e6f6ec;
+  --warning: #b85c00;
+  --warning-foreground: #b85c00;
+  --warning-surface: #fff3e0;
+  --border: #ebebeb;
+  --border-strong: #dedede;
+  --input: #e5e5e5;
+  --ring: #4469fc;
+  --focus-accent: #4469fc;
+  --tray: #f4f4f4;
+  --chip: #f5f5f5;
+  --chip-hover: #eeeeee;
+  --faint: #a3a3a3;
+  --chart-1: var(--color-orange-600);
+  --chart-2: var(--color-teal-600);
+  --chart-3: var(--color-cyan-900);
+  --chart-4: var(--color-amber-400);
+  --chart-5: var(--color-amber-500);
+  --code: #ffffff;
+  --code-foreground: var(--foreground);
+  --code-highlight: rgba(0, 0, 0, 0.04);
+  --sidebar: #f2f2f3;
+  --sidebar-foreground: #404040;
+  --sidebar-primary: #171717;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: rgba(0, 0, 0, 0.055);
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #e6e6e8;
+  --sidebar-ring: #4469fc;
+  --radius: 0.75rem;
+  --radius-panel: 12px;
+  --radius-tray: 20px;
+  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-float: 0 0 0 1px var(--border), 0 12px 32px -8px rgba(0, 0, 0, 0.16);
+  --octop-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --octop-ease-micro: cubic-bezier(0.25, 1, 0.5, 1);
+  --octop-ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+/* ---------- DARK ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #141416;
+  --foreground: #f4f4f5;
+  --card: #1b1b1e;
+  --card-foreground: #f4f4f5;
+  --popover: #1b1b1e;
+  --popover-foreground: #f4f4f5;
+  --primary: var(--fn-color-brand, #f4f4f5);
+  --primary-foreground: var(--fn-on-brand, #121213);
+  --secondary: #232326;
+  --secondary-foreground: #f4f4f5;
+  --muted: #1d1d20;
+  --muted-foreground: #a1a1aa;
+  --accent: rgba(255, 255, 255, 0.05);
+  --accent-foreground: #f4f4f5;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #ff7b7b;
+  --destructive-surface: rgba(255, 64, 64, 0.16);
+  --info: #6d8bff;
+  --info-foreground: #8ea6ff;
+  --info-surface: rgba(109, 139, 255, 0.14);
+  --success: #4ade80;
+  --success-foreground: #4ade80;
+  --success-surface: rgba(34, 197, 94, 0.14);
+  --warning: #fbbf24;
+  --warning-foreground: #fbbf24;
+  --warning-surface: rgba(245, 158, 11, 0.14);
+  --border: #29292d;
+  --border-strong: #3a3a3f;
+  --input: rgba(255, 255, 255, 0.11);
+  --ring: #6d8bff;
+  --focus-accent: #6d8bff;
+  --tray: #1d1d20;
+  --chip: #232326;
+  --chip-hover: #2c2c30;
+  --faint: #71717a;
+  --chart-1: var(--color-blue-700);
+  --chart-2: var(--color-emerald-500);
+  --chart-3: var(--color-amber-500);
+  --chart-4: var(--color-purple-500);
+  --chart-5: var(--color-rose-500);
+  --code: #1b1b1e;
+  --code-foreground: var(--foreground);
+  --code-highlight: rgba(255, 255, 255, 0.05);
+  --sidebar: #0e0e10;
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-primary: #f4f4f5;
+  --sidebar-primary-foreground: #121213;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #f4f4f5;
+  --sidebar-border: #222225;
+  --sidebar-ring: #6d8bff;
+  --radius: 0.75rem;
+  --radius-panel: 12px;
+  --radius-tray: 20px;
+  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 0 0 1px var(--border), 0 16px 36px -8px rgba(0, 0, 0, 0.52);
+  --octop-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --octop-ease-micro: cubic-bezier(0.25, 1, 0.5, 1);
+  --octop-ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* ---------- form-control reset ----------
+   Preflight is intentionally omitted (the dashboard ships its own legacy
+   stylesheets). Without it, native <button> keeps the UA background, padding
+   and border, which collapses icon-only buttons sized with `size-*` to zero
+   content width and paints a grey box behind transparent buttons. Reset only
+   the controls the kit renders itself. */
+@layer base {
+  /* The one preflight rule the kit cannot live without: every utility here
+     assumes border-box (w-full + px-* + border), and content-box makes such
+     elements overflow their container by their padding + border. */
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  input,
+  select,
+  textarea {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    margin: 0;
+    padding: 0;
+  }
+
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+
+@keyframes octop-animate-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ai-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes octop-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-blur-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes octop-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-listen-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.1);
+  }
+}
+
+@keyframes octop-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-btn-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes octop-btn-label-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(25%);
+  }
+}
+
+@keyframes octop-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@layer components {
+  .octop-btn-primary {
+    border-color: transparent;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.18),
+      inset 0 -1px 0.5px rgba(19, 20, 27, 0.12),
+      0 1px 2px rgba(0, 0, 0, 0.1);
+  }
+
+  .octop-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+
+  :root:not([data-palette]) .octop-btn-primary,
+  html[data-palette="rose"] .octop-btn-primary {
+    background:
+      linear-gradient(#323137, #201e25) padding-box,
+      linear-gradient(#4b4951, #31303a, #18171b) border-box;
+    color: #fafafa;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  :root:not([data-palette]) .octop-btn-primary:hover:not(:disabled),
+  html[data-palette="rose"] .octop-btn-primary:hover:not(:disabled) {
+    filter: none;
+    background:
+      linear-gradient(#3c3b42, #29272f) padding-box,
+      linear-gradient(#56545d, #3a3944, #201f24) border-box;
+  }
+
+  html[data-theme="dark"]:not([data-palette]) .octop-btn-primary,
+  html[data-theme="dark"][data-palette="rose"] .octop-btn-primary {
+    background:
+      linear-gradient(#f4f4f5, #e4e4e7) padding-box,
+      linear-gradient(#ffffff, #ececef, #d4d4d8) border-box;
+    color: #121213;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 1px 2px rgba(0, 0, 0, 0.36);
+  }
+
+  html[data-theme="dark"]:not([data-palette]) .octop-btn-primary:hover:not(:disabled),
+  html[data-theme="dark"][data-palette="rose"] .octop-btn-primary:hover:not(:disabled) {
+    filter: none;
+    background:
+      linear-gradient(#ffffff, #ececef) padding-box,
+      linear-gradient(#ffffff, #f4f4f5, #dedee3) border-box;
+  }
+
+  .octop-btn-shimmer {
+    position: relative;
+  }
+
+  [data-loading="true"] .octop-btn-shimmer {
+    color: color-mix(in srgb, currentColor 55%, transparent);
+  }
+
+  [data-loading="true"] .octop-btn-shimmer::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    white-space: nowrap;
+    color: transparent;
+    background: linear-gradient(
+        90deg,
+        transparent 38%,
+        rgba(255, 255, 255, 0.9) 50%,
+        transparent 62%
+      )
+      100% 0 / 300% 100% no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: octop-btn-sweep 1040ms linear infinite;
+    pointer-events: none;
+  }
+
+  html[data-theme="dark"] [data-loading="true"] .octop-btn-shimmer::after {
+    background-image: linear-gradient(
+      90deg,
+      transparent 38%,
+      rgba(18, 18, 19, 0.85) 50%,
+      transparent 62%
+    );
+  }
+
+  .octop-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .octop-tray {
+    border-radius: var(--radius-tray, 20px);
+    background: var(--tray);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+    padding: 6px;
+  }
+
+  .octop-tray-card {
+    border-radius: calc(var(--radius-tray, 20px) - 5px);
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: var(--shadow-surface);
+  }
+}
+
+.animate-ai-shimmer {
+  animation: ai-shimmer 1.7s linear infinite;
+}
+
+.animate-in {
+  animation: octop-animate-in 180ms var(--octop-ease);
+}
+
+.octop-msg-in {
+  animation: octop-msg-in 340ms var(--octop-ease) both;
+}
+
+.octop-blur-in {
+  animation: octop-blur-in 340ms var(--octop-ease) both;
+}
+
+.octop-chip-in {
+  animation: octop-chip-in 300ms var(--octop-ease) both;
+}
+
+.octop-pop-in {
+  animation: octop-pop-in 240ms var(--octop-ease-spring) both;
+}
+
+.octop-page-in {
+  animation: octop-page-in 240ms var(--octop-ease) both;
+}
+
+.octop-rise {
+  animation: octop-rise 400ms var(--octop-ease) both calc(var(--i, 0) * 35ms);
+}
+
+.octop-tab-in {
+  animation: octop-tab-in 220ms var(--octop-ease) both;
+}
+
+.octop-listen-pulse {
+  animation: octop-listen-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-ai-shimmer,
+  .octop-msg-in,
+  .octop-blur-in,
+  .octop-chip-in,
+  .octop-pop-in,
+  .octop-page-in,
+  .octop-rise,
+  .octop-tab-in,
+  .octop-listen-pulse {
+    animation: none !important;
+  }
+
+  [data-loading="true"] .octop-btn-shimmer::after {
+    animation: none !important;
+    display: none;
+  }
+}

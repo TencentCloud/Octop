@@ -85,7 +85,7 @@ test("壳启动横版标与仪表盘是同一对图", () => {
   for (const name of ["logo_horizontal_dark.png", "logo_horizontal_white.png"]) {
     const shell = readFileSync(new URL(`./assets/${name}`, import.meta.url));
     const dashboard = readFileSync(
-      new URL(`../../../../dashboard/public/${name}`, import.meta.url),
+      new URL(`../../../../packages/dashboard/public/${name}`, import.meta.url),
     );
     assert.deepEqual(shell, dashboard);
   }
