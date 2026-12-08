@@ -288,6 +288,7 @@
     "WEBAUTHN_CONFIG_INVALID": "Passkeys are not available on this address yet. An administrator needs to enter this site’s domain and full URL under App settings → Passkeys. If that is already saved, open the exact URL that was registered. localhost does not need this setup.",
     "WEBAUTHN_INVALID_DOMAIN": "Passkeys need a hostname. Open Octop via http://localhost (not an IP address such as 127.0.0.1).",
     "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys.",
+    "WEBAUTHN_LIB_UNAVAILABLE": "Passkeys are unavailable because this server's py_webauthn dependency is missing or broken. An administrator can reinstall Octop, or use an authenticator app instead.",
     "GIT_NO_CHANGES": "There are no changes to commit.",
     "GIT_COMMIT_MESSAGE_INVALID": "The model did not return a usable commit message; please write one.",
     "GIT_PUSH_DETACHED": "Cannot push while HEAD is detached."
@@ -8999,6 +9000,7 @@
     "MFA_REAUTH_REQUIRED": "Re-enter your password to continue.",
     "MFA_LAST_FACTOR": "Cannot remove the last MFA factor.",
     "WEBAUTHN_CONFIG_INVALID": "Passkeys are not available on this address yet. An administrator needs to enter this site’s domain and full URL under App settings → Passkeys. If that is already saved, open the exact URL that was registered. localhost does not need this setup.",
+    "WEBAUTHN_LIB_UNAVAILABLE": "Passkeys are unavailable because this server's py_webauthn dependency is missing or broken. An administrator can reinstall Octop, or use an authenticator app instead.",
     "details": "Technical details"
   },
   "adminProviders": {
