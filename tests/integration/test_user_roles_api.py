@@ -68,10 +68,10 @@ async def test_builtin_roles_invite_reads_role_at_redeem(env):
         },
     )
     assert renamed.status_code == 200, renamed.text
-    kept = await c.get(f"/api/users/{uid}", headers=auth)
-    assert kept.json()["role_name"] == "分析师"
-    assert kept.json()["permissions"] == ["browser"]
-    assert kept.json()["token_quota"] == 1000
+    synced = await c.get(f"/api/users/{uid}", headers=auth)
+    assert synced.json()["role_name"] == "分析"
+    assert synced.json()["permissions"] == ["desktop"]
+    assert synced.json()["token_quota"] == 5
 
     # Still assigned — delete must be refused.
     blocked = await c.delete(f"/api/users/roles/{role['user_role_id']}", headers=auth)
