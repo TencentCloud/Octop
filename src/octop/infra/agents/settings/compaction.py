@@ -1,4 +1,4 @@
-"""Per-expert automatic context compaction.
+"""Per-expert manual summary model and automatic context compaction.
 
 Stored on the agent under ``config_json["compaction"]``. Empty means the
 harness defaults: compact at 85% of the context window, keep 10%, and send at
@@ -59,7 +59,7 @@ def normalize_compaction(value: Any) -> dict[str, Any] | None:
         return None
     cleaned: dict[str, Any] = {}
     model = value.get("model")
-    if isinstance(model, str) and (model == "session" or "/" in model):
+    if isinstance(model, str) and "/" in model:
         cleaned["model"] = model.strip()
     enabled = value.get("enabled")
     if isinstance(enabled, bool) and enabled is False:

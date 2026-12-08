@@ -81,7 +81,7 @@ async def cmd_compact(
         return
     if ctx.agent_manager is None:
         await sink.text(tr("compact.unavailable", lang))
-        await sink.text(settings_hint(ctx, "expert"))
+        await sink.text(settings_hint(ctx))
         return
 
     try:
@@ -89,13 +89,13 @@ async def cmd_compact(
     except Exception:
         logger.exception("compact: get_agent failed agent_id=%s", ctx.agent_id)
         await sink.text(tr("compact.unavailable", lang))
-        await sink.text(settings_hint(ctx, "expert"))
+        await sink.text(settings_hint(ctx))
         return
 
     compact = getattr(harness, "acompact_conversation", None)
     if compact is None:
         await sink.text(tr("compact.unavailable", lang))
-        await sink.text(settings_hint(ctx, "expert"))
+        await sink.text(settings_hint(ctx))
         return
 
     route = compact_route(ctx, tid)
@@ -103,14 +103,14 @@ async def cmd_compact(
         if route.skipped:
             await sink.text(route.skipped)
         await sink.text(tr("compact.no_model", lang))
-        await sink.text(settings_hint(ctx, route.scope))
+        await sink.text(settings_hint(ctx))
         return
     try:
         result = await compact(tid, model=route.primary, fallback_model=route.alternate)
     except Exception:
         logger.exception("compact failed thread=%s", tid)
         await sink.text(tr("compact.failed", lang))
-        await sink.text(settings_hint(ctx, route.scope))
+        await sink.text(settings_hint(ctx))
         return
 
     for failure in result.model_failures:
@@ -130,7 +130,7 @@ async def cmd_compact(
     for line in diagnostics:
         await sink.text(line)
     if diagnostics or not result.ok:
-        await sink.text(settings_hint(ctx, route.scope))
+        await sink.text(settings_hint(ctx))
     if not result.ok:
         return
 

@@ -168,6 +168,11 @@ model retry, tool retry). They are stored on the agent and returned as
 top-level fields, not inside `config`. Omit a field to keep its default;
 send `null` to clear a stored override.
 
+Set `compaction.model` on an expert to a `provider/model` reference for manual
+`/compact`. By default it follows the current conversation. Send `null` to
+restore that behavior. This setting works with automatic compaction disabled.
+If summarization fails, Octop can retry once with another authorized model.
+
 Tool calls in one user turn default to 40 (`tool_call_run_limit`). Reaching
 the cap ends that turn. `tool_call_limit_enabled: false` removes the cap.
 Model retry defaults to on, 2 extra attempts, 1s–60s, and fails the turn when
@@ -433,7 +438,6 @@ Bundled experts live in `src/octop/infra/agents/experts/library/`
 | `PUT`    | `/agents/{aid}/heartbeat-config` | owner | write heartbeat YAML |
 | `GET`    | `/agents/{aid}/memory/daily` | owner | list daily memory files |
 | `GET`/`PUT` | `/agents/{aid}/memory/extract-config` | owner/admin | Read/update memory runtime and extraction options. `aux_model_mode` and `extract_rules_mode` independently accept `inherit` or `custom`. Omitted fields keep their values. A legacy `aux_model: null` leaves the selection unchanged. Explicit `custom` with a null model follows the expert’s chat model. For a selected extraction model such as HY4, `extract_thinking: "auto"` or `"off"` uses the provider’s request-body switch when available. Explicit `extract_extra_body` values take priority. |
-| `GET`/`PUT` | `/providers/compaction-model` | signed-in read / `providers` write | Global manual `/compact` summary model. Set `model` to a `provider/model` reference or null to follow the conversation. Per-expert `compaction.model` accepts a model reference, `session` to always follow the conversation, or null to inherit. Manual compression may use one authorized alternate on summary failure. |
 | `GET`/`PUT` | `/settings/memory-defaults` | `memory_defaults` | Read or patch the global `aux_model`, `extract_keep_rules` and `extract_skip_rules`. The caller must have access to a newly selected model. On save, `affected_agent_count` counts enabled experts inheriting a changed setting, including stopped experts that will pick it up when started. |
 | `GET`/`PUT` | `/agents/{aid}/memory/strong` | owner | read/edit user-maintained MEMORY.md, including for stopped agents; new sessions snapshot full content once, existing sessions keep their snapshot |
 | `GET`/`PUT` | `/agents/{aid}/memory/user` | owner | read/edit user-maintained USER.md with the same session snapshot policy; distinct from the derived profile |

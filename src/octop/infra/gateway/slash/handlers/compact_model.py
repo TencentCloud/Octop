@@ -10,15 +10,12 @@ from octop.i18n.domains.slash import tr
 from octop.infra.agents.settings.compaction import compaction_for_api
 from octop.infra.gateway.process.model_route import resolve_conversation_route
 from octop.infra.gateway.slash.ctx import SlashCtx, lang_of
-from octop.infra.users.identity import User
-from octop.infra.users.permissions import user_has_permission
 
 
 @dataclass(frozen=True)
 class CompactRoute:
     primary: str | None
     alternate: str | None
-    scope: str
     skipped: str | None
 
 
@@ -26,9 +23,7 @@ def compact_route(ctx: SlashCtx, tid: str) -> CompactRoute:
     manager = ctx.agent_manager
     assert manager is not None
     expert = compaction_for_api(manager.get_config(ctx.agent_id)) or {}
-    configured = expert.get("model")
-    scope = "expert" if configured else "global"
-    selected = configured if configured else manager.get_global_compaction_model()
+    selected = expert.get("model")
     session = resolve_conversation_route(
         manager,
         ctx.thread_registry,
@@ -42,7 +37,7 @@ def compact_route(ctx: SlashCtx, tid: str) -> CompactRoute:
     ).model_ref
     candidates: list[str] = []
     skipped = None
-    if selected and selected != "session":
+    if selected:
         if not manager.model_ref_allowed_for_user(ctx.user_id, selected):
             skipped = tr("compact.restricted", lang_of(ctx))
         elif not manager.providers.is_model_ref_usable(selected):
@@ -65,29 +60,16 @@ def compact_route(ctx: SlashCtx, tid: str) -> CompactRoute:
     return CompactRoute(
         candidates[0] if candidates else None,
         candidates[1] if len(candidates) > 1 else None,
-        scope,
         skipped,
     )
 
 
-def settings_hint(ctx: SlashCtx, scope: str) -> str:
+def settings_hint(ctx: SlashCtx) -> str:
     lang = lang_of(ctx)
     user = ctx.user_repo.get(ctx.user_id) if ctx.user_repo else None
     agent = ctx.agent_repo.get(ctx.agent_id) if ctx.agent_repo else None
     is_admin = bool(user and user.role == "admin")
-    can_global = user and user_has_permission(
-        User(
-            id=user.id,
-            username=user.username,
-            role=user.role,
-            display_name=user.display_name,
-            permissions=user.permissions,
-        ),
-        "providers",
-    )
-    if scope == "global" and can_global:
-        label, target = "global_settings", "/admin/models?tab=chat#compact-model"
-    elif agent and (agent.user_id == ctx.user_id or is_admin):
+    if agent and (agent.user_id == ctx.user_id or is_admin):
         label, target = "expert_settings", "/experts?compactModel=" + quote(ctx.agent_id, safe="")
     else:
         label, target = "session_settings", "#compact-session-model"

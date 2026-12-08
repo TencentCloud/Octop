@@ -19,11 +19,11 @@ from octop.infra.agents.settings.runtime_limits import (
 
 
 class AgentCompactionSettings(BaseModel):
-    """Automatic context compaction for one expert. Omitted fields keep the harness default."""
+    """Context compaction for one expert. Omitted fields keep the harness default."""
 
     model: str | None = Field(
         default=None,
-        description="Manual /compact model: provider/model, session, or null to inherit.",
+        description="Set provider/model for manual /compact or null to follow the current conversation.",
     )
     enabled: bool | None = Field(
         default=None,

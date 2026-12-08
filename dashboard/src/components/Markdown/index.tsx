@@ -428,10 +428,7 @@ const Markdown = memo(function Markdown({
                 </a>
               );
             }
-            if (
-              href === "/admin/models?tab=chat#compact-model" ||
-              href?.startsWith("/experts?compactModel=")
-            ) {
+            if (href?.startsWith("/experts?compactModel=")) {
               return <a href={publicUrl(href)}>{children}</a>;
             }
             if (isAuthDownloadHref(href)) {

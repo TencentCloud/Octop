@@ -180,7 +180,6 @@
       "failed": "手动压缩未完成。",
       "restricted": "已跳过当前用户无权使用的摘要模型。",
       "disabled": "已跳过 {model}，模型已停用或移除。",
-      "global_settings": "管理 → 模型配置 → 对话模型 → 默认 /compact 摘要模型",
       "expert_settings": "编辑专家 → 运行参数 → 上下文压缩 → /compact 摘要模型",
       "session_settings": "聊天输入框 → 选择会话模型",
       "model_failed": "{model} 失败，原因：{detail}。",

@@ -339,7 +339,9 @@ async def test_compact_reports_actual_backup_and_reason(ctx, dispatcher):
     manager = ctx.agent_manager
     primary = "DeepSeek/deepseek-chat"
     backup = "Tencent Cloud HAI/MiniMax-M2.7"
-    manager.set_global_compaction_model(ctx.user_id, primary)
+    ctx.agent_repo.update_config(
+        ctx.agent_id, config_json=json.dumps({"compaction": {"model": primary}})
+    )
     ctx.thread_registry.update_composer(tid, model_ref=backup)
     harness = manager.get_agent(ctx.agent_id)
     harness.acompact_conversation = AsyncMock(
@@ -363,7 +365,7 @@ async def test_compact_reports_actual_backup_and_reason(ctx, dispatcher):
 
 
 @pytest.mark.asyncio
-async def test_expert_overrides_global_and_rechecks_access(ctx, monkeypatch):
+async def test_expert_compaction_follows_conversation_or_rechecks_override_access(ctx, monkeypatch):
     tid = await ctx.thread_registry.get_or_create_by_key(
         session_key=ctx.session_key, agent_id=ctx.agent_id, user_id=ctx.user_id, channel_type="ui"
     )
@@ -371,8 +373,7 @@ async def test_expert_overrides_global_and_rechecks_access(ctx, monkeypatch):
     configured = "DeepSeek/deepseek-chat"
     conversation = "Tencent Cloud HAI/MiniMax-M2.7"
     ctx.model_ref = conversation
-    manager.set_global_compaction_model(ctx.user_id, configured)
-    assert compact_route(ctx, tid).primary == configured
+    assert compact_route(ctx, tid).primary == conversation
 
     def set_expert(value):
         ctx.agent_repo.update_config(
@@ -381,10 +382,9 @@ async def test_expert_overrides_global_and_rechecks_access(ctx, monkeypatch):
 
     set_expert("session")
     assert compact_route(ctx, tid).primary == conversation
-    manager.set_global_compaction_model(ctx.user_id, conversation)
     set_expert(configured)
     route = compact_route(ctx, tid)
-    assert (route.primary, route.alternate, route.scope) == (configured, conversation, "expert")
+    assert (route.primary, route.alternate) == (configured, conversation)
 
     monkeypatch.setattr(
         manager, "model_ref_allowed_for_user", lambda _user, ref: ref == conversation

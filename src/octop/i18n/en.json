@@ -180,7 +180,6 @@
       "failed": "Could not complete manual compression.",
       "restricted": "Skipped the configured summary model because it is unavailable to this user.",
       "disabled": "Skipped {model} because it is disabled or missing.",
-      "global_settings": "Admin → Model configuration → Chat models → Default /compact summary model",
       "expert_settings": "Edit expert → Runtime settings → Context compaction → /compact summary model",
       "session_settings": "Chat composer → Choose a conversation model",
       "model_failed": "{model} failed — {detail}.",

@@ -1464,7 +1464,6 @@ function EditAgentDrawerBody({
                   <AgentAdvancedConfigFields
                     grouped
                     models={models}
-                    agentId={agent.agent_id}
                     focusCompact={focusCompact}
                   />
                 </ExpertSettingsDrawer>
