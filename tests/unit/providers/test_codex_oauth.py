@@ -392,6 +392,19 @@ def test_apply_codex_credentials_writes_official_openai_base_url(tmp_path: Path)
     assert extra["auth_mode"] == CHATGPT_OAUTH_AUTH_MODE
     assert "headers" not in extra
     assert is_chatgpt_plan_row(name="custom", base_url=CHATGPT_PLAN_BASE_URL, extra=extra) is True
+    assert (
+        is_chatgpt_plan_row(
+            name="custom", base_url=CHATGPT_PLAN_BASE_URL, extra={"chatgpt_plan": True}
+        )
+        is True
+    )
+    assert (
+        is_chatgpt_plan_row(
+            name="custom", base_url="https://chatgpt.com/backend-api/codex", extra={}
+        )
+        is True
+    )
+    assert is_chatgpt_plan_row(name="custom", base_url=CHATGPT_PLAN_BASE_URL, extra={}) is False
     # Binding must not write a (soon stale) model list or pick an active model.
     assert json.loads(str(created["models_json"])) == []
     assert active == []

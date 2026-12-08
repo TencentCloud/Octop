@@ -123,8 +123,8 @@ def _is_chatgpt_plan(context: ModelDiscoveryContext) -> bool:
     # Both conditions: a same-named custom row must never receive the OAuth token.
     return (
         context.extra.get("auth_mode") in CHATGPT_OAUTH_AUTH_MODES
-        and context.root == CHATGPT_PLAN_BASE_URL
-    )
+        or bool(context.extra.get("chatgpt_plan"))
+    ) and context.root == CHATGPT_PLAN_BASE_URL
 
 
 async def _fetch_chatgpt_plan(context: ModelDiscoveryContext) -> list[dict[str, Any]]:

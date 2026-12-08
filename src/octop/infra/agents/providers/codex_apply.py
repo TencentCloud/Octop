@@ -45,7 +45,9 @@ def is_chatgpt_plan_row(
     extra: dict[str, Any] | None = None,
 ) -> bool:
     """Return True when a provider row authenticates via Sign in with ChatGPT."""
-    if isinstance(extra, dict) and extra.get("auth_mode") in CHATGPT_OAUTH_AUTH_MODES:
+    if isinstance(extra, dict) and (
+        extra.get("auth_mode") in CHATGPT_OAUTH_AUTH_MODES or bool(extra.get("chatgpt_plan"))
+    ):
         return True
     if name == CODEX_PROVIDER_NAME:
         return True

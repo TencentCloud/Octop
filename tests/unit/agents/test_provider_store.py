@@ -286,6 +286,21 @@ def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
         models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
     )
     store._provider_repo.create(
+        name="legacy-flag",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="oauth-token",
+        extra_json=json.dumps({"chatgpt_plan": True}),
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="legacy-url",
+        kind="openai",
+        base_url="https://chatgpt.com/backend-api/codex",
+        api_key="oauth-token",
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
         name="openai",
         kind="openai",
         base_url="https://api.openai.com/v1",
@@ -294,15 +309,18 @@ def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
     )
 
     configs = {item.id: item for item in store.build_harness_configs()}
-    codex = configs["openai-codex"]
-    fields = type(codex).__dataclass_fields__
+    fields = type(configs["openai-codex"]).__dataclass_fields__
+    for key in ("openai-codex", "legacy-flag", "legacy-url"):
+        cfg = configs[key]
+        if "stateless_responses" in fields:
+            assert cfg.stateless_responses is True
+            assert "temperature" in cfg.unsupported_params
+        elif "auth_mode" in fields:
+            assert cfg.auth_mode == "chatgpt_oauth"
     if "stateless_responses" in fields:
-        assert codex.stateless_responses is True
-        assert "temperature" in codex.unsupported_params
         assert configs["openai"].stateless_responses is False
         assert configs["openai"].unsupported_params == ()
     elif "auth_mode" in fields:
-        assert codex.auth_mode == "chatgpt_oauth"
         assert configs["openai"].auth_mode == "api_key"
 
 
