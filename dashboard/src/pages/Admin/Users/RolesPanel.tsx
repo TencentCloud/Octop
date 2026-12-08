@@ -56,6 +56,7 @@ import {
   userRoleDescription,
   userRoleLabel,
   type UserRole,
+  type UserRoleWriteBody,
 } from "../../../api/modules/userRoles";
 import { request } from "../../../api/request";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -89,6 +90,69 @@ interface RoleAccount {
 }
 
 const ROLE_ID_MAX = 64;
+
+function normalizePermissionSet(permissions: string[] | undefined): string[] {
+  return Array.from(new Set(permissions ?? [])).sort();
+}
+
+function normalizePolicyEntries(
+  policies: { name: string; value: string }[],
+): string[] {
+  return policies
+    .map((item) => {
+      const value =
+        item.name === "allowed_backend_types"
+          ? item.value
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .sort()
+              .join(",")
+          : item.value.trim();
+      return `${item.name}=${value}`;
+    })
+    .sort();
+}
+
+function sameStringList(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((item, index) => item === right[index])
+  );
+}
+
+export function buildRolePatchPayload(
+  values: RoleFormValues,
+  initialValues: RoleFormValues,
+  options: { workspaceRootAllowed: boolean },
+): Partial<UserRoleWriteBody> {
+  const descriptionRaw = values.description?.trim() || "";
+  const description = descriptionRaw ? descriptionRaw.slice(0, 500) : null;
+  const patch: Partial<UserRoleWriteBody> = {
+    user_role_name: values.name.trim(),
+    description,
+  };
+  const nextPermissions = values.permissions ?? [];
+  if (
+    !sameStringList(
+      normalizePermissionSet(initialValues.permissions),
+      normalizePermissionSet(nextPermissions),
+    )
+  ) {
+    patch.permissions = nextPermissions;
+  }
+  const initialPolicies = rolePoliciesFromForm(initialValues, options);
+  const nextPolicies = rolePoliciesFromForm(values, options);
+  if (
+    !sameStringList(
+      normalizePolicyEntries(initialPolicies),
+      normalizePolicyEntries(nextPolicies),
+    )
+  ) {
+    patch.policies = nextPolicies;
+  }
+  return patch;
+}
 
 function isValidRoleId(value: string): boolean {
   return (
@@ -304,12 +368,12 @@ export default function RolesPanel() {
         });
         message.success(t("adminUsers.roleUpdateSuccess"));
       } else if (editing) {
-        await userRolesApi.update(editing.user_role_id, {
-          user_role_name: values.name.trim(),
-          description,
-          permissions: values.permissions ?? [],
-          policies: rolePoliciesFromForm(values, { workspaceRootAllowed }),
-        });
+        await userRolesApi.update(
+          editing.user_role_id,
+          buildRolePatchPayload(values, formInitialValues, {
+            workspaceRootAllowed,
+          }),
+        );
         message.success(t("adminUsers.roleUpdateSuccess"));
       } else {
         const created = await userRolesApi.create({

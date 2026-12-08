@@ -905,6 +905,7 @@
     "context_length": "This conversation is too long for the model's context window. Start a new chat, or shorten the history and try again.",
     "recursion_limit": "The agent hit its max iteration / recursion limit before finishing. Open Configuration and raise Max Iterations, then try again.",
     "tool_call_repeat": "\"{tool}\" was called {count} times in a row with the same arguments and reached the limit of {limit}, so this turn stopped. Try a different approach, or open Configuration, raise Repeated calls in a row, and reload the expert.",
+    "tool_call_run_limit": "This turn exceeded its tool-call limit ({count}/{limit}). Open Configuration, raise Repeated calls in a row under Tool call limit (or turn the limit off), save, and reload the expert.",
     "timeout_network": "Connecting to the model timed out or the network failed. Check your network and retry. If you use a proxy or self-hosted endpoint, confirm it is reachable.",
     "provider_unavailable": "The model provider is temporarily unavailable. Retry later, or switch to another model.",
     "invalid_request": "The model rejected this request as invalid. Strict OpenAI-compatible endpoints (for example Huawei MindIE) often reject extra fields such as stream_options. Custom providers now omit streamed usage by default; if it still fails, check whether the model supports tool calling. The full error is in the server log.",
@@ -1313,6 +1314,9 @@
     "invalid_slug": "A valid {field} is required.",
     "invalid_index": "A valid issue number is required.",
     "invalid_path": "A valid repository file path is required.",
+    "invalid_ref": "A valid {field} ref or commit SHA is required.",
+    "invalid_number": "A valid integer is required for {field}.",
+    "invalid_boolean": "A valid boolean value is required for {field}.",
     "query_required": "A search query is required.",
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"

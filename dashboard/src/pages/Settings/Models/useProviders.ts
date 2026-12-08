@@ -95,6 +95,8 @@ export interface ProviderPreset {
 export interface ProviderRow {
   id: number;
   name: string;
+  /** Optional UI display label stored in extra_json; falls back to name. */
+  display_name?: string | null;
   kind: string;
   base_url: string | null;
   api_key: string | null;
@@ -111,6 +113,14 @@ export interface ProviderRow {
   purpose?: "chat" | "embedding";
   /** Set when the provider was saved as a named integration such as Magpie. */
   integration?: string;
+}
+
+/** User-facing provider label: editable display_name when set, else immutable name. */
+export function providerDisplayName(
+  provider: Pick<ProviderRow, "name" | "display_name">,
+): string {
+  const custom = (provider.display_name ?? "").trim();
+  return custom || provider.name;
 }
 
 /** True when the provider has a stored credential or a local placeholder key. */

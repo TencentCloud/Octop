@@ -139,6 +139,13 @@
   margin-bottom: 16px;
 }
 
+.gridToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .gridToolbarRight {
   display: flex;
   align-items: center;
@@ -300,6 +307,28 @@
 
 .scheduleHelpTip {
   white-space: pre-line;
+}
+
+.lastRunHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.lastRunIcon {
+  flex-shrink: 0;
+}
+
+.lastRunText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterEmpty {
+  padding: 48px 0;
 }
 
 /* ── CronJob card (AgentCard-style) ──────────────────────────── */

@@ -1,30 +1,6 @@
-.page {
-  gap: 20px;
-  & > section {
-    min-width: 0;
-  }
-}
-.title,
-.journalTitle {
-  color: var(--mem-ink);
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-}
-.journalTitle {
-  padding: 4px 0;
-  margin-bottom: 8px;
-}
+@import (reference) "../shared/headings.less";
 .schedule {
   border-color: var(--mem-line);
-}
-.careCard > :global(.octop-card-body) {
-  padding: 16px clamp(14px, 2vw, 22px);
-}
-.header {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 12px;
 }
 .description {
   margin: 4px 0 0;
@@ -93,7 +69,7 @@
   background: transparent;
   cursor: pointer;
   &:hover {
-    background: var(--mem-canvas);
+    background: var(--fn-bg-hover);
   }
 }
 .entryText {

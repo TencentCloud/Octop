@@ -10,12 +10,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
   makeAtom,
   makeCandidate,
+  makeEntity,
   listAtomsResp,
 } from "../../../test/memoryFixtures";
 
@@ -59,10 +60,96 @@ describe("<AtomsList />", () => {
       expect(screen.getByText("用户来自上海。")).toBeInTheDocument();
     });
 
+    expect(screen.queryByTitle("1")).not.toBeInTheDocument();
     expect(api.listAtoms).toHaveBeenCalledWith("ZYWZTD", {
       offset: 0,
       limit: 20,
     });
+  });
+
+  it("keeps source excerpts and their empty or duplicate states across topic sizes and searches", async () => {
+    const atoms = [
+      makeAtom({
+        id: "a",
+        assertion: "周末徒步",
+        verbatim_quote: "天气好就去走山路。",
+      }),
+      makeAtom({
+        id: "b",
+        assertion: "带纸质地图",
+        verbatim_quote: " 带纸质地图 ",
+      }),
+      makeAtom({ id: "c", assertion: "留出返程时间", verbatim_quote: "   " }),
+    ];
+    api.listAtoms.mockResolvedValueOnce(listAtomsResp(atoms));
+    const props = {
+      agentId: "main",
+      topic: { id: "trip", name: "旅行" },
+      listLayout: <h3>旅行</h3>,
+    };
+    const { rerender } = render(<AtomsList {...props} />);
+    expect(await screen.findByText(/天气好就去走山路/)).toBeVisible();
+    expect(screen.getAllByText("带纸质地图")).toHaveLength(1);
+    expect(screen.getByText("同正文")).toBeVisible();
+    expect(screen.getByText("未提供")).toBeVisible();
+
+    api.listAtoms.mockResolvedValueOnce(
+      listAtomsResp([...atoms, makeAtom({ id: "d", assertion: "提前买票" })]),
+    );
+    rerender(<AtomsList {...props} version={1} />);
+    expect(await screen.findByText("提前买票")).toBeVisible();
+    expect(screen.getByText(/天气好就去走山路/)).toBeVisible();
+    expect(screen.getAllByText("原文")).toHaveLength(4);
+
+    api.listAtoms.mockResolvedValueOnce(listAtomsResp([atoms[0]]));
+    rerender(<AtomsList agentId="main" query="周末" />);
+    await waitFor(() => expect(screen.getAllByText("原文")).toHaveLength(1));
+    expect(screen.getByText(/天气好就去走山路/)).toBeVisible();
+  });
+
+  it("finds a topic by alias beyond the first directory page and scopes the list to its ID", async () => {
+    const topic = makeEntity({
+      id: "project",
+      canonical_name: "工作项目",
+      aliases: ["weekly"],
+    });
+    api.listEntities
+      .mockResolvedValueOnce({
+        items: [makeEntity({ id: "first" })],
+        total: 2,
+        has_more: true,
+      })
+      .mockResolvedValueOnce({ items: [topic], total: 2, has_more: false });
+    api.listAtoms.mockResolvedValue(listAtomsResp([]));
+    const pick = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <AtomsList agentId="main" query="weekly" onPickTopic={pick} />,
+    );
+    await user.click(await screen.findByRole("button", { name: "工作项目" }));
+    const scoped = pick.mock.calls[0][0];
+    expect(scoped.id).toBe("project");
+    expect(api.listEntities).toHaveBeenLastCalledWith(
+      "main",
+      expect.objectContaining({ offset: 1 }),
+    );
+    rerender(<AtomsList agentId="main" query="weekly" topic={scoped} />);
+    await waitFor(() =>
+      expect(api.listAtoms).toHaveBeenLastCalledWith("main", {
+        entity_id: "project",
+        offset: 0,
+        limit: 20,
+      }),
+    );
+    rerender(<AtomsList agentId="main" query="复盘" topic={scoped} />);
+    await waitFor(() =>
+      expect(api.listAtoms).toHaveBeenLastCalledWith("main", {
+        entity_id: "project",
+        query: "复盘",
+        offset: 0,
+        limit: 20,
+      }),
+    );
   });
 
   // Regression: deprecation state comes from deprecated_at because the backend has no status field.
@@ -131,13 +218,8 @@ describe("<AtomsList />", () => {
     });
     await user.click(screen.getByText("用户喜欢喝美式咖啡。"));
 
-    await waitFor(() => {
-      // Drawer renders verbatim_quote in a Paragraph. LineageStrip may also render
-      // the same verbatim as a fallback source-conversation quote, so >1 match is possible.
-      expect(
-        screen.getAllByText(/每天早上都喝美式咖啡/).length,
-      ).toBeGreaterThanOrEqual(1);
-    });
+    const drawer = within(await screen.findByRole("dialog"));
+    expect(drawer.getAllByText(/每天早上都喝美式咖啡/)[0]).toBeVisible();
   });
 
   it("shows repeat evidence only when it belongs to this version", async () => {
