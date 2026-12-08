@@ -107,7 +107,7 @@ def build_probe_chat_model(
     chat = build_chat_model(provider, model)
     if chatgpt_oauth and not oauth_kwargs:
         # Graceful fallback when running against an octop-harness version that
-        # predates stateless_responses and auth_mode.
+        # predates stateless_responses.
         for attr, val in (
             ("store", False),
             ("streaming", True),

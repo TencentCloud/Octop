@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from octop.infra.agents.providers.codex_apply import (
-    CHATGPT_OAUTH_AUTH_MODE,
+    CHATGPT_PLAN_AUTH_MODE,
     CODEX_PROVIDER_NAME,
     apply_codex_credentials,
     is_chatgpt_plan_row,
@@ -389,7 +389,7 @@ def test_apply_codex_credentials_writes_official_openai_base_url(tmp_path: Path)
     assert created["base_url"] == CHATGPT_PLAN_BASE_URL
     assert created["api_key"] == "at-live"
     extra = json.loads(str(created["extra_json"]))
-    assert extra["auth_mode"] == CHATGPT_OAUTH_AUTH_MODE
+    assert extra["auth_mode"] == CHATGPT_PLAN_AUTH_MODE
     assert "headers" not in extra
     assert is_chatgpt_plan_row(name="custom", base_url=CHATGPT_PLAN_BASE_URL, extra=extra) is True
     assert (

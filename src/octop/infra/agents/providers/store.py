@@ -73,26 +73,25 @@ def resolve_provider_stream_usage(
 
 
 def chatgpt_oauth_config_kwargs(*, enabled: bool) -> dict[str, Any]:
-    """Map a ChatGPT OAuth provider row onto the installed harness config.
+    """Map a ChatGPT plan provider row onto the installed harness config.
 
-    Current harness receives ``stateless_responses`` and ``unsupported_params``.
-    An older build that still has ``auth_mode`` receives ``chatgpt_oauth``.
+    Harness takes ``stateless_responses`` and ``unsupported_params``. Builds that
+    still lack those fields get an empty mapping; the probe then sets the
+    request shape on the chat model.
     """
     if not enabled:
         return {}
     fields = ProviderConfig.__dataclass_fields__
-    if "stateless_responses" in fields or "unsupported_params" in fields:
-        from octop.infra.agents.providers.codex_apply import CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+    if "stateless_responses" not in fields and "unsupported_params" not in fields:
+        return {}
+    from octop.infra.agents.providers.codex_apply import CHATGPT_OAUTH_UNSUPPORTED_PARAMS
 
-        kwargs: dict[str, Any] = {}
-        if "stateless_responses" in fields:
-            kwargs["stateless_responses"] = True
-        if "unsupported_params" in fields:
-            kwargs["unsupported_params"] = CHATGPT_OAUTH_UNSUPPORTED_PARAMS
-        return kwargs
-    if "auth_mode" in fields:
-        return {"auth_mode": "chatgpt_oauth"}
-    return {}
+    kwargs: dict[str, Any] = {}
+    if "stateless_responses" in fields:
+        kwargs["stateless_responses"] = True
+    if "unsupported_params" in fields:
+        kwargs["unsupported_params"] = CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+    return kwargs
 
 
 def merge_stream_usage_extra(

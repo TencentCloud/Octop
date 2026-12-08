@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from octop.infra.agents.providers.codex_apply import CHATGPT_OAUTH_AUTH_MODES
+from octop.infra.agents.providers.codex_apply import CHATGPT_PLAN_AUTH_MODE
 from octop.infra.agents.providers.codex_oauth import (
     CHATGPT_PLAN_BASE_URL,
     MODELS_URL,
@@ -122,7 +122,7 @@ async def _fetch_static(context: ModelDiscoveryContext) -> list[dict[str, Any]]:
 def _is_chatgpt_plan(context: ModelDiscoveryContext) -> bool:
     # Both conditions: a same-named custom row must never receive the OAuth token.
     return (
-        context.extra.get("auth_mode") in CHATGPT_OAUTH_AUTH_MODES
+        context.extra.get("auth_mode") == CHATGPT_PLAN_AUTH_MODE
         or bool(context.extra.get("chatgpt_plan"))
     ) and context.root == CHATGPT_PLAN_BASE_URL
 

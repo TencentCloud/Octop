@@ -315,13 +315,11 @@ def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
         if "stateless_responses" in fields:
             assert cfg.stateless_responses is True
             assert "temperature" in cfg.unsupported_params
-        elif "auth_mode" in fields:
-            assert cfg.auth_mode == "chatgpt_oauth"
+        else:
+            assert not hasattr(cfg, "auth_mode")
     if "stateless_responses" in fields:
         assert configs["openai"].stateless_responses is False
         assert configs["openai"].unsupported_params == ()
-    elif "auth_mode" in fields:
-        assert configs["openai"].auth_mode == "api_key"
 
 
 def test_build_harness_configs_skips_disabled(store: ProviderStore) -> None:
