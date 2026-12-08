@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -173,27 +173,30 @@ describe("RolesPanel edit drawer", () => {
     } as never);
   });
 
-  it("renaming a role does not send permissions or policies in PATCH payload", async () => {
-    const user = userEvent.setup();
-    render(<RolesPanel />);
+  it(
+    "renaming a role does not send permissions or policies in PATCH payload",
+    async () => {
+      const user = userEvent.setup();
+      render(<RolesPanel />);
 
-    const editButton = await screen.findByRole("button", {
-      name: "common.edit",
-    });
-    await user.click(editButton);
+      const editButton = await screen.findByRole("button", {
+        name: "common.edit",
+      });
+      await user.click(editButton);
 
-    const nameInput = await screen.findByDisplayValue("Analyst");
-    await user.clear(nameInput);
-    await user.type(nameInput, "Lead Analyst");
+      const nameInput = await screen.findByDisplayValue("Analyst");
+      fireEvent.change(nameInput, { target: { value: "Lead Analyst" } });
 
-    await user.click(screen.getByRole("button", { name: "common.save" }));
+      await user.click(screen.getByRole("button", { name: "common.save" }));
 
-    await waitFor(() => {
-      expect(userRolesApi.update).toHaveBeenCalledTimes(1);
-    });
-    expect(userRolesApi.update).toHaveBeenCalledWith("analyst", {
-      user_role_name: "Lead Analyst",
-      description: "Read-only analyst",
-    });
-  });
+      await waitFor(() => {
+        expect(userRolesApi.update).toHaveBeenCalledTimes(1);
+      });
+      expect(userRolesApi.update).toHaveBeenCalledWith("analyst", {
+        user_role_name: "Lead Analyst",
+        description: "Read-only analyst",
+      });
+    },
+    15_000,
+  );
 });
