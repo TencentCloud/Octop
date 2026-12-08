@@ -102,6 +102,7 @@ describe("pathPermissionKeys", () => {
     ]);
     expect(pathPermissionKeys("/personalization/memory")).toEqual([
       ...PERM.memory,
+      ...PERM.memoryDefaults,
     ]);
     expect(pathPermissionKeys("/memory")).toEqual([...PERM.memory]);
     expect(NAV_PERMISSIONS.personalization).toEqual(PERM.personalization);
@@ -115,6 +116,25 @@ describe("pathPermissionKeys", () => {
     for (const path of ["/personalization/memory/mcp", "/tokens"]) {
       expect(pathPermissionKeys(path)).toEqual([...PERM.memory]);
       expect(resolveSelectedKey(path)).toBe("personalization");
+    }
+  });
+
+  it("isolates global defaults from expert and account memory", () => {
+    const defaultsOnly = { role: "user", permissions: ["memory_defaults"] };
+    const memoryOnly = { role: "user", permissions: ["memory"] };
+    const globalPath = "/personalization/memory/settings/global";
+    expect(canAccessPath(defaultsOnly, globalPath)).toBe(true);
+    expect(canAccessPath(memoryOnly, globalPath)).toBe(false);
+    for (const path of [
+      "/personalization/memory/care",
+      "/personalization/memory/proactive",
+      "/personalization/memory/episodes",
+      "/personalization/memory/settings",
+      "/personalization/memory/mcp",
+      "/tokens",
+    ]) {
+      expect(canAccessPath(defaultsOnly, path)).toBe(false);
+      expect(canAccessPath(memoryOnly, path)).toBe(true);
     }
   });
 

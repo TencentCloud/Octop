@@ -126,13 +126,11 @@ export function findPendingAsk(messages: ChatMessage[]): PendingAsk | null {
       continue;
     }
     const questions = extractAskQuestions(hitl.action_requests);
-    if (questions.length > 0) {
-      return {
-        messageId: message.id,
-        actions: hitl.action_requests,
-        questions,
-      };
-    }
+    return {
+      messageId: message.id,
+      actions: hitl.action_requests,
+      questions,
+    };
   }
   return null;
 }

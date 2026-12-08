@@ -216,6 +216,19 @@ _CATALOG: dict[str, _RunnerSpec] = {
             ),
         },
     ),
+    "antigravity": _RunnerSpec(
+        command="agy",
+        args=("acp",),
+        requires=(),
+        docs_url="https://antigravity.google/docs/install?tab=cli",
+        label_zh="Antigravity",
+        label_en="Antigravity",
+        scripts={
+            "linux": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "darwin": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "win32": _win("irm https://antigravity.google/cli/install.ps1 | iex"),
+        },
+    ),
 }
 
 
@@ -245,6 +258,7 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
         home / ".cursor" / "bin",
         home / "AppData" / "Local" / "codebuddy" / "bin",
         home / "AppData" / "Local" / "cursor-agent",
+        home / "AppData" / "Local" / "agy" / "bin",
     )
     existing = [str(path) for path in candidates if path.is_dir()]
     if existing:

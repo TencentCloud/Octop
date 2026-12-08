@@ -2,21 +2,12 @@ import type { AvatarPreset } from "../types";
 import { expertPresetSrc } from "./expert";
 
 /**
- * Team cartoon portraits in the same style as ``team-host``
- * (rounded square, soft gradient, multi-person compositions).
+ * Team cartoon portraits for create/edit drawers.
+ * First tile is the default team avatar (``team-1``).
  */
-const TEAM_PORTRAIT_IDS = [
-  "team-host",
-  "team-lead",
-  "team-standup",
-  "team-pair",
-  "team-circle",
-  "team-brainstorm",
-  "team-remote",
-  "team-crew",
-] as const;
+const TEAM_PORTRAIT_IDS = ["team-1", "team-2"] as const;
 
-/** Prefabricated team portraits; first tile is the default team-host cartoon. */
+/** Prefabricated team portraits; first tile is the default cartoon. */
 export const TEAM_AVATAR_PRESETS: AvatarPreset[] = TEAM_PORTRAIT_IDS.map(
   (id, index): AvatarPreset => ({
     id,

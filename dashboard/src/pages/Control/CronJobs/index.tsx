@@ -21,6 +21,7 @@ import {
   ExecuteNowModal,
   JobDrawer,
   JobDetailDrawer,
+  RunHistoryDrawer,
   useCronJobs,
 } from "./components";
 import type { CronJobFormValues } from "./useCronJobs";
@@ -92,7 +93,7 @@ function CronJobsEmptyState({
 function CronJobsPage() {
   const { t } = useTranslation();
   const { isMobile, viewMode, setViewMode, showCardView } =
-    useCardTableView("table");
+    useCardTableView("card");
   const navigate = useNavigate();
   const { activeAgentId, activeAgent } = useAgent();
   const canManageJobs = activeAgent?.is_owner === true;
@@ -119,6 +120,7 @@ function CronJobsPage() {
   // Detail drawer state
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
   const [detailJob, setDetailJob] = useState<CronJob | null>(null);
+  const [runsJob, setRunsJob] = useState<CronJob | null>(null);
 
   // Execute-now confirmation
   const [executingJob, setExecutingJob] = useState<CronJob | null>(null);
@@ -131,6 +133,7 @@ function CronJobsPage() {
     setEditingJob(null);
     setDetailDrawerOpen(false);
     setDetailJob(null);
+    setRunsJob(null);
     setExecutingJob(null);
   }, [activeAgentId]);
 
@@ -238,6 +241,7 @@ function CronJobsPage() {
     onDetail: handleDetail,
     onToggleEnabled: handleToggleEnabled,
     onExecuteNow: handleExecuteNow,
+    onOpenRuns: setRunsJob,
     onEdit: handleEdit,
     onDelete: handleDelete,
     t,
@@ -363,6 +367,7 @@ function CronJobsPage() {
                   timeZone={cronTimezone}
                   onToggleEnabled={handleToggleEnabled}
                   onExecuteNow={handleExecuteNow}
+                  onOpenRuns={setRunsJob}
                   onEdit={handleEdit}
                   onDelete={handleDelete}
                 />
@@ -394,6 +399,10 @@ function CronJobsPage() {
         open={drawerOpen}
         editingJob={editingJob}
         activeAgentId={activeAgentId}
+        scriptSupported={
+          activeAgent?.script_cron_supported ??
+          (activeAgent?.kind !== "managed" && activeAgent?.kind !== "team")
+        }
         cronTimezone={cronTimezone}
         form={form}
         onClose={handleDrawerClose}
@@ -405,6 +414,15 @@ function CronJobsPage() {
         job={detailJob}
         timeZone={cronTimezone}
         onClose={handleDetailClose}
+        onOpenRuns={setRunsJob}
+      />
+
+      <RunHistoryDrawer
+        open={runsJob !== null}
+        job={runsJob}
+        agentId={activeAgentId}
+        timeZone={cronTimezone}
+        onClose={() => setRunsJob(null)}
       />
 
       <ExecuteNowModal

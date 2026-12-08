@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -169,3 +170,38 @@ async def test_iter_turn_chunks_skips_observe_when_trajectory_disabled() -> None
     assert chunks[-1]["type"] == "done"
     assert service.calls == []
     assert service.finished == []
+
+
+@pytest.mark.asyncio
+async def test_persisted_observe_waits_off_the_event_loop() -> None:
+    """A slow trajectory write must not freeze other tasks on the loop."""
+    loop = asyncio.get_running_loop()
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    progressed = asyncio.Event()
+
+    class _BlockingService:
+        def observe_chunk(self, *_args: object, **_kwargs: object) -> None:
+            loop.call_soon_threadsafe(entered.set)
+            deadline = time.monotonic() + 2
+            while not release.is_set():
+                if time.monotonic() > deadline:
+                    raise TimeoutError("event loop did not progress during trajectory write")
+                time.sleep(0.01)
+
+        def finish_turn(self, *_args: object, **_kwargs: object) -> None:
+            return None
+
+    processor = _processor(trajectory_service=_BlockingService())
+
+    async def _other_work() -> None:
+        await entered.wait()
+        progressed.set()
+        release.set()
+
+    other = asyncio.create_task(_other_work())
+    chunks = [c async for c in processor.iter_turn_chunks(_dashboard_msg())]
+    await other
+
+    assert progressed.is_set()
+    assert chunks[-1]["type"] == "done"

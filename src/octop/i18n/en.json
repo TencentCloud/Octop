@@ -108,7 +108,7 @@
       "expired": "This approval request has expired. Send a new message to retry.",
       "approved_ack": "Approved. Continuing…",
       "approved_tool_ack": "Approved. This tool will not ask again in this chat.",
-      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically. Questions still ask.",
+      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically.",
       "reset_ack": "Approval is required again for every tool.",
       "reset_pending_ack": "Approval is required again for every tool. This one still needs approve or reject.",
       "rejected_ack": "Rejected. Continuing…",
@@ -117,7 +117,17 @@
       "pending_title": "Pending tool approvals",
       "pending_empty": "No pending tool approvals in this session.",
       "pending_line": "`{pending_id}` — {count} tool(s)",
-      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels."
+      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels.",
+      "native_title": "Confirm this action",
+      "native_approve": "Approve",
+      "native_allow_session": "Allow tool",
+      "native_allow_all": "Allow all",
+      "native_reject": "Reject",
+        "native_number_hint": "Reply with 1, 2, 3, or 4 directly.",
+      "native_settled_approve": "Approved",
+      "native_settled_allow_session": "This tool",
+      "native_settled_allow_all": "Allow all",
+      "native_settled_reject": "Rejected"
     },
     "ask": {
       "card_title": "❓ I need you to decide",
@@ -133,7 +143,10 @@
       "answer_ack": "Got it. Continuing…",
       "answer_recorded": "✅ Recorded. Here is the next question.",
       "not_owner": "Only the user who was asked can answer.",
-      "answered_prefix": "User answered: "
+      "answered_prefix": "User answered: ",
+      "native_title": "A few questions first",
+      "native_number_hint": "Reply with the number.",
+      "native_settled": "Chose: {answer}"
     },
     "title": {
       "usage": "Usage: /title <text>",
@@ -497,6 +510,11 @@
     "CONNECTOR_OAUTH_HTTPS_REQUIRED": "Octop is currently being accessed over public HTTP, but MCP OAuth callbacks require HTTPS. Use HTTPS, or access Octop locally through localhost or 127.0.0.1.",
     "CONNECTOR_MCP_URL_INVALID": "Invalid MCP server URL: {reason}",
     "CONNECTOR_MCP_HTTPS_REQUIRED": "\"{host}\" is treated as a public address and must use HTTPS. HTTP is only allowed for loopback, private IPs, and hostnames such as localhost, .local, .internal, or *.docker.internal.",
+    "CONNECTOR_MCP_MASKED_SECRET": "Server \"{server}\" field \"{field}\" looks like a masked placeholder. Provide the real value.",
+    "CONNECTOR_MCP_SECRET_REAUTH_REQUIRED": "Server \"{server}\" changed its transport, endpoint, or command; field \"{field}\" cannot reuse a masked secret. Provide the real value.",
+    "CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH": "Server \"{server}\": patching \"{field}\" is only supported for {transport} servers.",
+    "CONNECTOR_MCP_PATCH_KEY_EMPTY": "Server \"{server}\": \"{field}\" key cannot be empty.",
+    "CONNECTOR_MCP_PATCH_EMPTY": "Provide at least one field to update: enabled, default_open, shared, visibility, env, or headers.",
     "CONNECTOR_KIND_UNSUPPORTED": "Unsupported connector type.",
     "CONNECTOR_NOT_BOUND": "Connector is not bound to this agent.",
     "CONNECTOR_ALREADY_BOUND": "Connector is already bound.",
@@ -570,6 +588,7 @@
     "KNOWLEDGE_NAME_TAKEN": "You already have a knowledge base with this name.",
     "KNOWLEDGE_GRAPH_NOT_READY": "Choose an available chat model for the knowledge graph in knowledge-base settings first.",
     "KNOWLEDGE_NAME_INVALID": "Invalid name.",
+    "KNOWLEDGE_PATH_INVALID": "Invalid path.",
     "KNOWLEDGE_MOVE_INVALID": "A folder cannot be moved into itself or one of its subfolders.",
     "KNOWLEDGE_MOVE_NAME_TAKEN": "The target folder already has an item with this name.",
     "KNOWLEDGE_RERANK_NOT_READY": "The selected rerank model is not available. Choose an enabled provider that offers a rerank model.",
@@ -594,6 +613,7 @@
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
+    "CRON_SCRIPT_BACKEND_UNSUPPORTED": "This expert's storage backend cannot run script scheduled tasks. Switch to a local shell or sandbox backend that supports command execution.",
     "CAPTCHA_REQUIRED": "This server requires a captcha token to sign in.",
     "CAPTCHA_FAILED": "Captcha verification failed. Try again.",
     "CONFIG_FILE_CORRUPT": "Cannot update {path}: the file is not valid JSON ({detail}). Fix the syntax and retry — no settings were changed.",
@@ -718,6 +738,7 @@
     "cronjob_delete": "Delete cron job",
     "cronjob_run_now": "Run cron job now",
     "search_knowledge": "Search knowledge base",
+    "octop_api": "Call Octop API",
     "agent_list": "List experts",
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
@@ -774,6 +795,7 @@
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
+    "install_welcome_prompt": "Introduce yourself in a few sentences. Say what you can help with, and give a few example questions I can copy and ask you.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -834,11 +856,18 @@
   },
   "cron": {
     "missing_target_session": "The conversation for this scheduled task is no longer available. Choose a delivery target in the task settings.",
+    "session": {
+      "busy": "This conversation is running a scheduled task. You can approve, answer, or stop it, but not send a new message yet.",
+      "cancelled": "The scheduled task in this conversation was stopped.",
+      "queue_timeout": "The conversation stayed busy, so this scheduled run was skipped.",
+      "approval_timeout": "Nobody answered in time, so this scheduled run was cancelled."
+    },
     "history": {
       "executed": "Task {cron_id}: {name} executed.",
       "script_done": "Script {name} finished with no output."
     },
     "script": {
+      "backend_unsupported": "This expert's backend cannot execute scripts, or its remote sandbox is not running.",
       "interpreter_missing": "No {runtime} interpreter is available, so the script did not run.",
       "timeout": "The script ran longer than {seconds} seconds.",
       "failed": "Script failed (exit {code}): {detail}",
@@ -893,7 +922,8 @@
     "extracted_header": "[Attachment text: {filename}]",
     "empty_message": "[empty message]",
     "empty_image": "User sent an image.",
-    "image_unavailable": "[Attachment] Image could not be loaded for the model."
+    "image_unavailable": "[Attachment] Image could not be loaded for the model.",
+    "image_rejected": "[Image could not be processed and was omitted]"
   },
   "knowledge": {
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
@@ -974,7 +1004,8 @@
     "col_key": "Key",
     "row_total": "Total",
     "axis_tokens": "Tokens",
-    "filename_prefix": "token-usage"
+    "filename_prefix": "token-usage",
+    "truncated_notice": "Note: exported only the latest {exported} detail rows out of {total} matching rows."
   },
   "voice": {
     "probe": {
@@ -1082,6 +1113,8 @@
     "member_file_mounts": "These directories are read-only and stay on your own skill and subagent directories. Read them at these exact paths:\n{paths}"
   },
   "bridge": {
+    "inbound_display_name": "{name}'s Octop",
+    "inbound_default_notes": "Opened by the peer. You can only change the display name, icon, and description. Chat history stays on the expert’s side.",
     "local_directory_relative": "The local directory must be an absolute path on this Octop machine.",
     "local_directory_missing": "The local directory does not exist, or is not a folder.",
     "local_file_target": "Read and write files in the local directory the user selected: {directory}. That directory is on the Octop that started this chat, not in your private workspace. If an earlier instruction names a different working directory, use this one for this turn. ls, read_file, write_file, edit_file, glob, grep, delete, and send_file_to_user all apply there, and relative paths resolve from that directory. Your skills, memory, and connectors stay your own.",
@@ -1284,6 +1317,47 @@
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
   },
+  "cnb": {
+    "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid CNB Personal Access Token is required.",
+    "http_error": "CNB request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach CNB. Check the API URL and network connection.",
+    "invalid_response": "CNB returned an invalid API response.",
+    "invalid_repo": "A valid CNB repository path (e.g. org/repo or org/group/repo) is required.",
+    "invalid_number": "A valid issue or pull request number is required.",
+    "invalid_path": "A valid repository file path is required.",
+    "body_required": "Comment text must not be empty.",
+    "unknown_tool": "Unknown CNB tool: {name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS Knowledge Base URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid WPS Knowledge Base access token (X-Kwiki-Auth) is required.",
+    "invalid_kuids": "Knowledge base KUIDs must be a comma-separated string or list containing only letters, digits, underscores, and hyphens.",
+    "http_error": "WPS Knowledge Base request failed: HTTP {status}. {reason}",
+    "api_error": "WPS Knowledge Base request failed (code {code}): {reason}",
+    "network_error": "Unable to reach WPS Knowledge Base. Check the service URL and network connection.",
+    "invalid_response": "WPS Knowledge Base returned an invalid API response.",
+    "empty_ask_response": "WPS Knowledge Base returned an empty answer stream.",
+    "invalid_id": "A valid {field} is required.",
+    "field_required": "{field} is required.",
+    "kuid_or_name_required": "Provide at least one of kuid or name.",
+    "invalid_filename": "A valid file name without path separators is required.",
+    "upload_content_required": "Provide either content (UTF-8 text) or content_base64 (not both).",
+    "upload_too_large": "Uploaded file exceeds the 5 MiB size limit.",
+    "invalid_base64": "content_base64 is not valid base64 data.",
+    "unknown_tool": "Unknown WPS Knowledge Base tool: {name}"
+  },
+  "eastmoney_mxds": {
+    "api_key_required": "A valid Eastmoney Miaoxiang API Key (MX_APIKEY) is required.",
+    "auth_error": "Eastmoney Miaoxiang API Key is invalid or expired: {reason}",
+    "quota_exceeded": "Eastmoney Miaoxiang daily request quota exceeded: {reason}",
+    "http_error": "Eastmoney Miaoxiang request failed: HTTP {status}. {reason}",
+    "api_error": "Eastmoney Miaoxiang API error (code {code}): {reason}",
+    "network_error": "Unable to reach Eastmoney Miaoxiang service. Check your network connection.",
+    "invalid_response": "Eastmoney Miaoxiang returned an invalid API response.",
+    "field_required": "{field} is required.",
+    "unknown_tool": "Unknown Eastmoney Miaoxiang tool: {name}"
+  },
   "migrate": {
     "not_found": "No {source} installation was found. Pass its directory with --from.",
     "nothing": "Nothing to migrate was found in {home}.",
@@ -1334,5 +1408,8 @@
     "summary_dry_run": "{migrated} to migrate, {skipped} skipped, {failed} failed.",
     "dry_run_hint": "Dry run: nothing was written. Run again without --dry-run to apply.",
     "restart_hint": "If `octop run` is running, restart it to load the migrated providers and channels."
+  },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
   }
 }

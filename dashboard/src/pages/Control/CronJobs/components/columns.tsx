@@ -9,9 +9,9 @@ import {
   CHANNEL_LABEL_KEYS,
 } from "../../../Agent/Channels/components/constants";
 import {
-  channelFromSessionKey,
   extractPromptFromJob,
   formatCronTimestamp,
+  jobDisplayChannel,
   pinnedThreadId,
   truncatePromptPreview,
 } from "../cronDisplay";
@@ -29,6 +29,7 @@ interface ColumnHandlers {
   onDetail: (job: CronJob) => void;
   onToggleEnabled: (job: CronJob) => void;
   onExecuteNow: (job: CronJob) => void;
+  onOpenRuns: (job: CronJob) => void;
   onEdit: (job: CronJob) => void;
   onDelete: (jobId: string) => void;
   t: TFunction;
@@ -62,17 +63,12 @@ export const createColumns = (
             ? meta.octop_session_key
             : "";
         const pinned = pinnedThreadId(sessionKey);
-        const channel = pinned
-          ? ""
-          : sessionKey
-          ? channelFromSessionKey(sessionKey)
-          : Array.isArray(record.dispatch?.channel)
-          ? record.dispatch.channel[0]
-          : record.dispatch?.channel || "dashboard";
+        const channel = jobDisplayChannel(record);
         const icon = CHANNEL_ICONS[channel as keyof typeof CHANNEL_ICONS];
-        const label = pinned
-          ? handlers.t("cronJobs.form.sessionKeyHistory")
-          : channelLabel(channel, handlers.t);
+        const named = channelLabel(channel, handlers.t);
+        const label =
+          named ||
+          (pinned ? handlers.t("cronJobs.form.sessionKeyHistory") : named);
         return (
           <Tooltip title={id}>
             <div
@@ -308,11 +304,18 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.action"),
       key: "action",
-      width: 220,
+      width: 248,
       fixed: sticky ? "right" : undefined,
       className: styles.actionCell,
       render: (_: unknown, record: CronJob) => {
         const menuItems: MenuProps["items"] = [
+          {
+            key: "toggle",
+            label: record.enabled
+              ? handlers.t("common.disable")
+              : handlers.t("common.enable"),
+            onClick: () => handlers.onToggleEnabled(record),
+          },
           {
             key: "edit",
             label: handlers.t("common.edit"),
@@ -333,11 +336,9 @@ export const createColumns = (
             <Button
               type="link"
               size="small"
-              onClick={() => handlers.onToggleEnabled(record)}
+              onClick={() => handlers.onOpenRuns(record)}
             >
-              {record.enabled
-                ? handlers.t("common.disable")
-                : handlers.t("common.enable")}
+              {handlers.t("cronJobs.runs.open")}
             </Button>
             <Button
               type="link"

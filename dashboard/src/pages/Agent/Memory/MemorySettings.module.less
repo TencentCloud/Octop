@@ -125,7 +125,7 @@
 }
 
 .statusOn {
-  color: #389e0d;
+  color: var(--mem-accent);
 }
 
 .statusOff {
@@ -308,7 +308,7 @@
   display: grid;
   gap: 6px;
   padding: 12px;
-  border: 1px solid var(--ant-color-border-secondary, #d9d9d9);
+  border: 1px solid var(--fn-border-primary);
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
@@ -322,7 +322,7 @@
   gap: 2px;
   padding-top: 8px;
   margin-top: 4px;
-  border-top: 1px solid var(--ant-color-border-secondary, #d9d9d9);
+  border-top: 1px solid var(--fn-border-primary);
 }
 
 .overrideHeader {
@@ -399,3 +399,5 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+
+@import "./visual-review/settings.less";

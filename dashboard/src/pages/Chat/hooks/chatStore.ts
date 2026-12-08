@@ -184,6 +184,23 @@ function sealInFlightAssistantMessages(state: SessionStreamState): void {
   clearAllLiveSpeakers(state);
 }
 
+/** A scheduled run finished. Seal a leftover stream and clear the sidebar badge. */
+export function settleIdleCronTurn(sessionId: string): void {
+  if (!sessionId || sessionId === "__empty__") return;
+  const state = sessionStates.get(sessionId);
+  if (state && (state.isStreaming || hasStreamingMessages(state))) {
+    clearStreamingFlags(state);
+    sealInFlightAssistantMessages(state);
+    clearStreamActivity(sessionId);
+    state.streamMsg = "";
+    state.streamId = "";
+    state.streamBlockType = "";
+    notify(state);
+    emitStreamEvent({ kind: "streamEnd", sessionId });
+  }
+  emitSessionEvent({ kind: "turnSettled", sessionId });
+}
+
 // ── Pending prefill text ──────────────────────────────────────────────────
 // Set by external pages (e.g. cron-jobs suggestions) before navigating to
 // /chat so the Chat input can be pre-populated reliably without relying on
@@ -400,7 +417,8 @@ function emitSlashAction(event: SlashActionEvent) {
 export type SessionEventKind =
   | "sessionDeleted"
   | "sessionsChanged"
-  | "sessionRenamed";
+  | "sessionRenamed"
+  | "turnSettled";
 export interface SessionEvent {
   kind: SessionEventKind;
   sessionId: string;
@@ -1128,6 +1146,15 @@ export function cancelStream(
     live?.agentId || target?.agentId || "",
     live?.threadId || target?.threadId || sessionId,
   );
+  const settled = new Set<string>();
+  if (sessionId) settled.add(sessionId);
+  if (live?.threadId) settled.add(live.threadId);
+  if (target?.threadId) settled.add(target.threadId);
+  for (const id of settled) {
+    if (!id || id === "__empty__") continue;
+    emitStreamEvent({ kind: "streamEnd", sessionId: id });
+    emitSessionEvent({ kind: "turnSettled", sessionId: id });
+  }
   if (!state) return;
   const hadAbort = Boolean(state.abortController);
   const hadStreaming = state.isStreaming;
@@ -3680,8 +3707,10 @@ async function consumeSseResponse(
         controller.abort();
         const teamContinuing =
           chunk.type === "done" && chunk.team_member_continuing === true;
+        const cronContinuing =
+          chunk.type === "done" && chunk.cron_continuing === true;
         const hitlPaused = chunk.type === "done" && chunk.hitl_paused === true;
-        finish(teamContinuing || hitlPaused, hitlPaused);
+        finish(teamContinuing || cronContinuing || hitlPaused, hitlPaused);
         return;
       }
     }
@@ -3768,6 +3797,7 @@ export async function resumeHitl(
       state.streamBlockType = "";
       sealInFlightAssistantMessages(state);
       notify(state);
+      emitStreamEvent({ kind: "streamEnd", sessionId });
       return;
     }
     clearStreamingFlags(state);

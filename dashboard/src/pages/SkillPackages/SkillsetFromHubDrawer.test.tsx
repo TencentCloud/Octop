@@ -78,7 +78,7 @@ describe("<SkillsetFromHubDrawer />", () => {
       <SkillsetFromHubDrawer open onClose={vi.fn()} onCreated={onCreated} />,
     );
 
-    expect(marketApi.list).toHaveBeenCalledWith("");
+    expect(marketApi.list).toHaveBeenCalledWith("", "", { skillset: true });
     await screen.findByText("写作");
 
     const importButton = screen.getByRole("button", {

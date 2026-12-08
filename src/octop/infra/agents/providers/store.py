@@ -403,7 +403,11 @@ class ProviderStore:
                 return _model_dict_supports_image(model)
         return False
 
-    def resolve_multimodal_model_ref(self) -> str | None:
+    def resolve_multimodal_model_ref(
+        self,
+        *,
+        allowed: Callable[[str], bool] | None = None,
+    ) -> str | None:
         """First enabled image-capable model across usable providers."""
         for row in self.iter_usable_rows():
             for model in row.get_models():
@@ -412,7 +416,9 @@ class ProviderStore:
                 ):
                     continue
                 if _model_dict_supports_image(model):
-                    return f"{row.name}/{model['id']}"
+                    candidate = f"{row.name}/{model['id']}"
+                    if allowed is None or allowed(candidate):
+                        return candidate
         return None
 
     def resolve_model_for_multimodal_turn(
@@ -420,6 +426,7 @@ class ProviderStore:
         model_ref: str | None,
         *,
         needs_multimodal: bool,
+        allowed: Callable[[str], bool] | None = None,
     ) -> str | None:
         """Keep explicit ref when it supports vision; else upgrade to a vision model."""
         if not needs_multimodal:
@@ -427,7 +434,7 @@ class ProviderStore:
         ref = (model_ref or "").strip() or None
         if ref and self.is_model_ref_multimodal(ref):
             return ref
-        upgraded = self.resolve_multimodal_model_ref()
+        upgraded = self.resolve_multimodal_model_ref(allowed=allowed)
         return upgraded or ref
 
     def resolve_first_model_ref(self) -> str | None:

@@ -587,6 +587,20 @@ export function useSessions(agentId: string | null) {
         });
         return;
       }
+      if (event.kind === "turnSettled") {
+        setModuleSessions((prev) => {
+          let changed = false;
+          const next = prev.map((session) => {
+            if (session.id !== event.sessionId || !session.turnActive) {
+              return session;
+            }
+            changed = true;
+            return { ...session, turnActive: false };
+          });
+          return changed ? next : prev;
+        });
+        return;
+      }
       if (event.kind !== "sessionDeleted") return;
       const { sessionId } = event;
       setModuleSessions((prev) => prev.filter((s) => s.id !== sessionId));

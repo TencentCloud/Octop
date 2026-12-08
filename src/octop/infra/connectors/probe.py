@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -98,6 +99,71 @@ def static_probe_tools(kind: str) -> list[dict[str, str]]:
         if entry and entry.allowed_tools:
             return [{"name": name, "description": ""} for name in entry.allowed_tools]
     return []
+
+
+def _filter_allowed_tools(
+    result: dict[str, Any], allowed_tools: tuple[str, ...] | None
+) -> dict[str, Any]:
+    if not result.get("ok") or allowed_tools is None:
+        return result
+    allowed = set(allowed_tools)
+    tools = [item for item in (result.get("tools") or []) if item.get("name") in allowed]
+    return {**result, "tool_count": len(tools), "tools": tools}
+
+
+def _extract_tool_texts(call_result: Any) -> list[str]:
+    texts: list[str] = []
+    for item in getattr(call_result, "content", None) or []:
+        text = item.get("text") if isinstance(item, dict) else getattr(item, "text", None)
+        if isinstance(text, str) and text.strip():
+            texts.append(text.strip())
+    return texts
+
+
+def _parse_kdocs_tool_error(call_result: Any) -> dict[str, Any] | None:
+    texts = _extract_tool_texts(call_result)
+    first_text = texts[0] if texts else ""
+    for text in texts:
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            continue
+        if not isinstance(payload, dict) or payload.get("code") is None:
+            continue
+        code = str(payload["code"]).strip()
+        message = str(payload.get("message") or payload.get("msg") or "").strip()
+        if code == "400006":
+            return {
+                "ok": False,
+                "error_type": "auth",
+                "error": message or "Token 无效或已过期，请在金山文档个人版重新获取",
+            }
+        if code == "403001":
+            return {
+                "ok": False,
+                "error_type": "auth",
+                "error": "金山文档 MCP 仅支持 WPS 个人账号，企业账号请改用 WPS 365 CLI",
+            }
+        if code in {"429001", "429002"}:
+            return {
+                "ok": False,
+                "error_type": "connection",
+                "error": message or "金山文档触发限频或熔断，请稍后重试",
+            }
+    if getattr(call_result, "isError", False):
+        return {
+            "ok": False,
+            "error_type": "auth",
+            "error": first_text[:300] if first_text else "金山文档凭证校验失败",
+        }
+    return None
+
+
+async def _verify_streamable_http_session_auth(session: Any, *, kind: str) -> dict[str, Any] | None:
+    if kind != "kdocs":
+        return None
+    call_result = await session.call_tool("list_latest_items", {"page_size": 1})
+    return _parse_kdocs_tool_error(call_result)
 
 
 async def prepare_probe_credentials(
@@ -373,6 +439,9 @@ async def probe_streamable_http_mcp(
             ):
                 await session.initialize()
                 listed = await session.list_tools()
+                auth_error = await _verify_streamable_http_session_auth(session, kind=kind)
+                if auth_error is not None:
+                    return auth_error
                 tools = normalize_tools(
                     [{"name": t.name, "description": t.description or ""} for t in listed.tools]
                 )
@@ -474,7 +543,8 @@ async def probe_connector(
     url = str(spec["url"])
 
     if is_mcp_oauth_remote(entry) or entry.remote_transport == "streamable_http":
-        return await probe_streamable_http_mcp(url, headers, kind=entry.kind)
+        result = await probe_streamable_http_mcp(url, headers, kind=entry.kind)
+        return _filter_allowed_tools(result, entry.allowed_tools)
 
     try:
         r = await safe_request(
@@ -537,12 +607,15 @@ async def probe_connector(
     if not probed_tools:
         probed_tools = static_probe_tools(entry.kind)
 
-    return {
-        "ok": True,
-        "status_code": r.status_code,
-        "tool_count": len(probed_tools),
-        "tools": probed_tools,
-    }
+    return _filter_allowed_tools(
+        {
+            "ok": True,
+            "status_code": r.status_code,
+            "tool_count": len(probed_tools),
+            "tools": probed_tools,
+        },
+        entry.allowed_tools,
+    )
 
 
 def format_probe_exception(exc: BaseException) -> str:
