@@ -43,7 +43,7 @@ def start_feishu_creator(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        env={**os.environ, "PYTHONUNBUFFERED": "1", "OCTOP_CREATOR_NO_STATE": "1"},
         shell=False,
     )
 
