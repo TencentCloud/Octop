@@ -293,3 +293,42 @@ async def test_cancel_last_waiter_stops_convert() -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     await asyncio.wait_for(cancelled.wait(), timeout=2)
+
+
+def test_pdf_cache_obeys_total_byte_budget() -> None:
+    from octop.infra.office_preview.service import ConvertedPdf
+
+    service = OfficePreviewService(cache_max_bytes=8)
+    for index in range(4):
+        service._cache_put(
+            str(index), ConvertedPdf(pdf=b"1234", digest=str(index), missing_fonts=())
+        )
+        assert sum(len(entry.value.pdf) for entry in service._cache.values()) <= 8
+    assert service._cache_get("0") is None
+    assert service._cache_get("2") is not None
+    service._cache_put("oversized", ConvertedPdf(pdf=b"x" * 9, digest="big", missing_fonts=()))
+    assert service._cache_get("oversized") is None
+    assert service._cache_get("3") is not None
+
+
+async def test_source_snapshot_is_written_outside_event_loop(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import threading
+
+    main_thread = threading.get_ident()
+    original = Path.write_bytes
+    writes = []
+
+    def write(path, data):  # type: ignore[no-untyped-def]
+        assert threading.get_ident() != main_thread
+        writes.append(path)
+        return original(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", write)
+
+    async def converted(*args, **kwargs):  # type: ignore[no-untyped-def]
+        return HelperConvertResult(pdf=PDF, missing_fonts=())
+
+    service = OfficePreviewService(convert_fn=converted)
+    result = await service._run_helper("file.docx", b"document", cancel_event=asyncio.Event())
+    assert result.pdf.startswith(b"%PDF")
+    assert writes and not writes[0].exists()

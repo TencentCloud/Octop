@@ -75,3 +75,36 @@ def test_install_copies_lockfile_and_uses_ci(monkeypatch, tmp_path: Path) -> Non
     monkeypatch.setattr(runtime.subprocess, "run", run)
     runtime.install_runtime(paths=PathLayout(tmp_path), npm_bin="test-npm")
     assert calls == [["test-npm", "ci", "--omit=dev", "--no-audit", "--no-fund"]]
+
+
+def test_node_env_preserves_platform_and_install_configuration(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from octop.infra.office_preview.runtime import node_environment
+
+    required = {
+        "SystemRoot": "windows",
+        "COMSPEC": "cmd",
+        "APPDATA": "app",
+        "LOCALAPPDATA": "local",
+        "USERPROFILE": "profile",
+        "TEMP": "temp",
+        "TMP": "tmp",
+    }
+    install = {
+        "HTTP_PROXY": "proxy",
+        "https_proxy": "proxy",
+        "NO_PROXY": "localhost",
+        "NPM_CONFIG_REGISTRY": "registry",
+        "npm_config_cafile": "ca",
+    }
+    for key, value in {**required, **install, "OCTOP_SECRET_TEST": "private"}.items():
+        monkeypatch.setenv(key, value)
+    conversion = {key.upper(): value for key, value in node_environment().items()}
+    installer = {key.upper(): value for key, value in node_environment(installation=True).items()}
+    for key, value in required.items():
+        assert conversion[key.upper()] == value
+        assert installer[key.upper()] == value
+    for key, value in install.items():
+        assert installer[key.upper()] == value
+        assert key.upper() not in conversion
+    assert "OCTOP_SECRET_TEST" not in conversion
+    assert "OCTOP_SECRET_TEST" not in installer

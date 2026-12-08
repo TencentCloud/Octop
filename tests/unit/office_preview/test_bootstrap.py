@@ -11,6 +11,11 @@ from octop.infra.office_preview.runtime import RuntimeProbe
 from octop.infra.utils.paths import PathLayout
 
 
+@pytest.fixture(autouse=True)
+def isolated_install_log(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("OCTOP_OFFICE_PREVIEW_RUNTIME", str(tmp_path / "runtime"))
+
+
 @pytest.mark.parametrize("reason", ["ok", "node_missing", "node_too_old"])
 async def test_bootstrap_skips_ready_or_unsupported_runtime(
     monkeypatch, tmp_path: Path, reason: str
@@ -113,6 +118,7 @@ async def test_server_owns_and_cancels_background_install(monkeypatch, tmp_path:
         started.set()
         await asyncio.Event().wait()
 
+    monkeypatch.setenv("OCTOP_OFFICE_PREVIEW_AUTO_INSTALL", "1")
     monkeypatch.setattr("octop.infra.server.ensure_office_preview_runtime", install)
     server = OctopServer(home=tmp_path)
     server._started = True
@@ -125,10 +131,37 @@ async def test_server_owns_and_cancels_background_install(monkeypatch, tmp_path:
     assert server._office_preview_install_task is None
 
 
-async def test_embedded_server_does_not_start_install(tmp_path: Path):
+async def test_embedded_server_does_not_start_install(monkeypatch, tmp_path: Path):  # type: ignore[no-untyped-def]
     from octop.infra.server import OctopServer
 
     server = OctopServer(home=tmp_path)
+    monkeypatch.setenv("OCTOP_OFFICE_PREVIEW_AUTO_INSTALL", "1")
     server._serve_background = False
     server._start_office_preview_install()
     assert server._office_preview_install_task is None
+
+
+async def test_server_auto_install_disabled_by_default(monkeypatch, tmp_path: Path):  # type: ignore[no-untyped-def]
+    from octop.infra.server import OctopServer
+
+    monkeypatch.delenv("OCTOP_OFFICE_PREVIEW_AUTO_INSTALL", raising=False)
+    server = OctopServer(home=tmp_path)
+    server._start_office_preview_install()
+    assert server._office_preview_install_task is None
+
+
+async def test_failed_installer_keeps_diagnostics(monkeypatch, tmp_path: Path, caplog):  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(
+        bootstrap, "probe_runtime", lambda _p: RuntimeProbe(False, None, None, None, "kit_missing")
+    )
+
+    async def spawn(*args, **kwargs):  # type: ignore[no-untyped-def]
+        kwargs["stdout"].write(b"npm ERR! ECONNREFUSED registry unreachable\n")
+        assert kwargs["stderr"] == asyncio.subprocess.STDOUT
+        return Mock(returncode=1, wait=AsyncMock(return_value=1))
+
+    monkeypatch.setattr(bootstrap.asyncio, "create_subprocess_exec", spawn)
+    await bootstrap.ensure_office_preview_runtime(PathLayout(tmp_path))
+    log_path = tmp_path / "runtime" / "install.log"
+    assert "ECONNREFUSED" in log_path.read_text()
+    assert str(log_path) in caplog.text

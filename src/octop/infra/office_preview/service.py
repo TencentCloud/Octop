@@ -24,6 +24,7 @@ from octop.infra.office_preview.formats import (
     trusted_input_name,
 )
 from octop.infra.office_preview.limits import (
+    CACHE_MAX_BYTES,
     CACHE_MAX_ITEMS,
     CACHE_TTL_SECONDS,
     ENGINE_ID,
@@ -73,12 +74,14 @@ class OfficePreviewService:
         max_waiting: int = MAX_WAITING,
         cache_ttl: float = CACHE_TTL_SECONDS,
         cache_max_items: int = CACHE_MAX_ITEMS,
+        cache_max_bytes: int = CACHE_MAX_BYTES,
     ) -> None:
         self._convert_fn = convert_fn or convert_with_helper
         self._probe_available = probe_available or (lambda: probe_runtime().available)
         self._max_admitted = max_concurrency + max_waiting
         self._cache_ttl = cache_ttl
         self._cache_max_items = cache_max_items
+        self._cache_max_bytes = cache_max_bytes
         self._convert_slots = asyncio.Semaphore(max_concurrency)
         self._lock = asyncio.Lock()
         self._admitted = 0
@@ -276,7 +279,14 @@ class OfficePreviewService:
         stale = [k for k, item in self._cache.items() if item.expires_at <= now]
         for stale_key in stale:
             self._cache.pop(stale_key, None)
-        while len(self._cache) >= self._cache_max_items and self._cache:
+        self._cache.pop(key, None)
+        if self._cache_max_items <= 0 or len(value.pdf) > self._cache_max_bytes:
+            return
+        while self._cache and (
+            len(self._cache) >= self._cache_max_items
+            or sum(len(item.value.pdf) for item in self._cache.values()) + len(value.pdf)
+            > self._cache_max_bytes
+        ):
             oldest = next(iter(self._cache))
             self._cache.pop(oldest, None)
         self._cache[key] = _CacheEntry(value=value, expires_at=now + self._cache_ttl)
@@ -308,18 +318,25 @@ class OfficePreviewService:
         *,
         cancel_event: asyncio.Event,
     ) -> HelperConvertResult:
-        tmp = Path(tempfile.mkdtemp(prefix="octop-office-preview-"))
+        from functools import partial
+
+        loop = asyncio.get_running_loop()
+        tmp = Path(
+            await loop.run_in_executor(
+                None, partial(tempfile.mkdtemp, prefix="octop-office-preview-")
+            )
+        )
         try:
             input_path = tmp / trusted_input_name(filename)
             output_path = tmp / "output.pdf"
-            input_path.write_bytes(data)
+            await loop.run_in_executor(None, input_path.write_bytes, data)
             return await self._convert_fn(
                 input_path,
                 output_path,
                 cancel_event=cancel_event,
             )
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            await loop.run_in_executor(None, partial(shutil.rmtree, tmp, ignore_errors=True))
 
 
 async def _watch_disconnect(is_disconnected: DisconnectedFn, cancel_event: asyncio.Event) -> None:

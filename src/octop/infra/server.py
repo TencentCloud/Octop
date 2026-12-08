@@ -451,16 +451,17 @@ class OctopServer:
                     "Cannot migrate history v2 without its original control-plane database"
                 )
             self._started = True
-            self._start_office_preview_install()
             self._emit_wizard_password(user_count=0)
             logger.info("control-plane database deferred until setup wizard chooses a backend")
             return
 
         await self._open_control_plane(config)
         self._started = True
-        self._start_office_preview_install()
         assert self.user_manager is not None
-        self._emit_wizard_password(user_count=self.user_manager.count())
+        user_count = self.user_manager.count()
+        if user_count > 0:
+            self._start_office_preview_install()
+        self._emit_wizard_password(user_count=user_count)
 
     async def bind_control_plane(self) -> None:
         """Open the configured control-plane DB and boot runtime (first-run wizard).
@@ -816,7 +817,9 @@ class OctopServer:
             )
 
     def _start_office_preview_install(self) -> None:
-        if self._serve_background:
+        if self._serve_background and os.environ.get(
+            "OCTOP_OFFICE_PREVIEW_AUTO_INSTALL", ""
+        ).lower() in {"1", "true", "yes"}:
             self._office_preview_install_task = asyncio.create_task(
                 ensure_office_preview_runtime(self.paths), name="office-preview-install"
             )

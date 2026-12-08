@@ -128,6 +128,43 @@ def _copy_helper(dest: Path) -> None:
         shutil.copy2(src / name, dest / name)
 
 
+def node_environment(*, installation: bool = False) -> dict[str, str]:
+    """Forward OS essentials; only the installer receives npm/proxy configuration."""
+    essential = {
+        "PATH",
+        "HOME",
+        "SYSTEMROOT",
+        "WINDIR",
+        "COMSPEC",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "TEMP",
+        "TMP",
+        "PATHEXT",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "SYSTEMDRIVE",
+    }
+    install_keys = {
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "NPM_TOKEN",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    }
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() in essential
+        or installation
+        and (key.upper() in install_keys or key.upper().startswith("NPM_CONFIG_"))
+    }
+
+
 def install_runtime(
     *,
     paths: PathLayout | None = None,
@@ -153,21 +190,19 @@ def install_runtime(
             f"office preview needs Node >= {MIN_NODE[0]}.{MIN_NODE[1]}.{MIN_NODE[2]}, "
             f"got {version or 'unknown'}"
         )
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": os.environ.get("HOME", ""),
-    }
+    env = node_environment(installation=True)
     proc = subprocess.run(
         [npm, "ci", "--omit=dev", "--no-audit", "--no-fund"],
         cwd=dest,
         check=False,
-        capture_output=True,
         text=True,
         timeout=600,
         env=env,
     )
     if proc.returncode != 0:
-        raise RuntimeError("npm install of libreoffice-kit failed")
+        raise RuntimeError(
+            f"npm ci of libreoffice-kit failed (exit {proc.returncode}); see npm output"
+        )
     (dest / ".kit-version").write_text(runtime_fingerprint(), encoding="ascii")
     probe = probe_runtime(paths)
     if not probe.available:

@@ -26,15 +26,28 @@ async def ensure_office_preview_runtime(paths: PathLayout) -> None:
             return
         logger.info("Installing Office preview runtime in the background")
         env = dict(os.environ, OCTOP_HOME=str(paths.root))
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "octop.infra.office_preview.bootstrap",
-            env=env,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-            start_new_session=os.name == "posix",
+        log_path = runtime_dir(paths) / "install.log"
+        await asyncio.get_running_loop().run_in_executor(
+            None, lambda: log_path.parent.mkdir(parents=True, exist_ok=True)
         )
+        log_file = await asyncio.get_running_loop().run_in_executor(
+            None,
+            lambda: os.fdopen(
+                os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb"
+            ),
+        )
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "octop.infra.office_preview.bootstrap",
+                env=env,
+                stdout=log_file,
+                stderr=asyncio.subprocess.STDOUT,
+                start_new_session=os.name == "posix",
+            )
+        finally:
+            log_file.close()
         try:
             async with asyncio.timeout(630):
                 returncode = await proc.wait()
@@ -61,13 +74,16 @@ async def ensure_office_preview_runtime(paths: PathLayout) -> None:
                 await proc.wait()
         if returncode != 0:
             logger.warning(
-                "Office preview auto-install failed; retry with octop office-preview install"
+                "Office preview auto-install failed; see %s; retry with octop office-preview install",
+                runtime_dir(paths) / "install.log",
             )
             return
         logger.info("Office preview runtime is ready")
     except (OSError, RuntimeError, TimeoutError):
         logger.warning(
-            "Office preview auto-install failed; retry with octop office-preview install"
+            "Office preview auto-install failed; see %s; retry with octop office-preview install",
+            runtime_dir(paths) / "install.log",
+            exc_info=True,
         )
 
 

@@ -15,7 +15,7 @@ from typing import Any
 
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.office_preview.limits import CONVERT_TIMEOUT_SECONDS, MAX_OUTPUT_BYTES
-from octop.infra.office_preview.runtime import RuntimeProbe, probe_runtime
+from octop.infra.office_preview.runtime import RuntimeProbe, node_environment, probe_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ async def convert_with_helper(
         )
     script = runtime.helper_dir / "convert.mjs"
     env = {
-        "PATH": os.environ.get("PATH", ""),
+        **node_environment(),
         "HOME": str(runtime.helper_dir),
         "NODE_PATH": str(runtime.helper_dir / "node_modules"),
     }
@@ -152,18 +152,18 @@ async def convert_with_helper(
             ErrorCode.OFFICE_PREVIEW_CORRUPT,
             "office document could not be converted",
         )
-    if not output_path.is_file():
+    loop = asyncio.get_running_loop()
+    if not await loop.run_in_executor(None, output_path.is_file):
         raise OctopError(
-            ErrorCode.OFFICE_PREVIEW_FAILED,
-            "office preview conversion produced no output",
+            ErrorCode.OFFICE_PREVIEW_FAILED, "office preview conversion produced no output"
         )
-    size = output_path.stat().st_size
-    if size > MAX_OUTPUT_BYTES:
-        raise OctopError(
-            ErrorCode.OFFICE_PREVIEW_TOO_LARGE,
-            "office preview PDF exceeds the size limit",
-        )
-    pdf = output_path.read_bytes()
+
+    def read_output() -> bytes:
+        from octop.infra.office_preview.read import read_path_capped
+
+        return read_path_capped(output_path, MAX_OUTPUT_BYTES)
+
+    pdf = await loop.run_in_executor(None, read_output)
     if not pdf.startswith(_PDF_MAGIC):
         raise OctopError(
             ErrorCode.OFFICE_PREVIEW_FAILED,
