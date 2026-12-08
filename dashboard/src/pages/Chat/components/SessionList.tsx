@@ -937,11 +937,11 @@ export default function SessionList({
           scope={navScope}
           onCreate={() => navCreate.open(navScope)}
         />
-        <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
         <SessionRefreshButton
           busy={refreshingSessions}
           onClick={() => void refreshSessions()}
         />
+        <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
       </div>
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 

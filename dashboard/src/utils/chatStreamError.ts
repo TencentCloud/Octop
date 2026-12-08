@@ -10,6 +10,7 @@ const _STREAM_ERROR_KEYS = [
   "stream_errors.context_length",
   "stream_errors.recursion_limit",
   "stream_errors.tool_call_repeat",
+  "stream_errors.tool_call_run_limit",
   "stream_errors.timeout_network",
   "stream_errors.provider_unavailable",
   "stream_errors.invalid_request",
@@ -30,6 +31,9 @@ const MODEL_RETRY_FAILURE_MARK = "[model_call_failed]";
 const TOOL_CALL_REPEAT_MARK = "[tool_call_repeat]";
 const TOOL_CALL_REPEAT_RE =
   /\[tool_call_repeat\]\s*tool:\s*(.+)\ncount:\s*(\d+)\nlimit:\s*(\d+)/i;
+const TOOL_CALL_RUN_LIMIT_RE = /run limit exceeded \((\d+)\/(\d+) calls\)/i;
+const TOOL_CALL_THREAD_LIMIT_RE =
+  /thread limit exceeded \((\d+)\/(\d+) calls\)/i;
 const RETRY_WRAPPER_RE = /^model call failed after \d+ attempts?\s+with\s+/i;
 const TECHNICAL_DETAIL_RE = /technical detail:\s*([\s\S]+)$/i;
 const COMPLETION_USAGE_RE = /\s*-?\s*CompletionUsage\([\s\S]*\)\s*$/;
@@ -58,6 +62,10 @@ const STREAM_ERROR_ACTIONS: Partial<Record<StreamErrorKey, StreamErrorAction>> =
       labelKey: "chat.goToAgentConfig",
     },
     "stream_errors.tool_call_repeat": {
+      path: "/agent-config",
+      labelKey: "chat.goToAgentConfig",
+    },
+    "stream_errors.tool_call_run_limit": {
       path: "/agent-config",
       labelKey: "chat.goToAgentConfig",
     },
@@ -114,6 +122,16 @@ function toolCallRepeatVars(
   };
 }
 
+function toolCallRunLimitVars(
+  message: string,
+): { count: string; limit: string } | null {
+  const match =
+    message.match(TOOL_CALL_RUN_LIMIT_RE) ??
+    message.match(TOOL_CALL_THREAD_LIMIT_RE);
+  if (!match?.[1] || !match[2]) return null;
+  return { count: match[1], limit: match[2] };
+}
+
 /** Unambiguous balance / billing failures, whatever HTTP status carried them. */
 function isBalanceError(lower: string, compact: string, msg: string): boolean {
   return (
@@ -167,6 +185,7 @@ export function classifyChatStreamError(
 ): StreamErrorKey | null {
   if (!message) return null;
   if (toolCallRepeatVars(message)) return "stream_errors.tool_call_repeat";
+  if (toolCallRunLimitVars(message)) return "stream_errors.tool_call_run_limit";
   const raw = normalizeMessage(message);
   const msg = unwrapModelRetryMessage(message);
   if (!msg && !raw) return null;
@@ -308,6 +327,7 @@ function isModelRetryEnvelope(message: string | null | undefined): boolean {
 export function isChatStreamError(message: string | null | undefined): boolean {
   if (!message) return false;
   if (message.includes(TOOL_CALL_REPEAT_MARK)) return true;
+  if (toolCallRunLimitVars(message)) return true;
   return isModelRetryEnvelope(message);
 }
 
@@ -321,6 +341,10 @@ export function formatChatStreamError(
   const detail = unwrapModelRetryMessage(message);
   if (key === "stream_errors.tool_call_repeat") {
     const fields = toolCallRepeatVars(message) ?? {};
+    return t(key, { ...fields, defaultValue: message });
+  }
+  if (key === "stream_errors.tool_call_run_limit") {
+    const fields = toolCallRunLimitVars(message) ?? {};
     return t(key, { ...fields, defaultValue: message });
   }
   if (key && key !== "stream_errors.model_call_failed") {

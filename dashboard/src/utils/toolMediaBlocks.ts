@@ -38,6 +38,7 @@ export function needsAuthBlobFetch(url: string): boolean {
   if (/^\/api\/skill-packages\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/knowledge-bases\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/bridge\/connections\/[^/]+\/avatar$/.test(path)) return true;
+  if (/^\/api\/connectors\/custom-mcp\/avatars\/[^/]+$/.test(path)) return true;
   if (/^\/api\/experts\/published\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/agents\/[^/]+\/media\/preview$/.test(path)) return true;
   if (/^\/api\/agents\/[^/]+\/workspace\/download$/.test(path)) return true;

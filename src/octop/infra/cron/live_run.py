@@ -313,88 +313,100 @@ async def _run_agent(
     source: Any = _auto_approve_stream(
         service, service._agent_manager.stream(command.agent_id, request), session, command
     )
-    try:
-        while True:
-            policy = cron_hitl_scope(service._agent_manager, session.thread_id, command)
-            hitl_chunk: dict[str, Any] | None = None
-            with write_scope(allowed=False), policy:
-                try:
-                    async for chunk in source:
-                        if not isinstance(chunk, dict):
-                            continue
-                        tracker.observe(chunk)
-                        usage.observe(chunk)
-                        kind = chunk.get("type")
-                        if kind == "tool_call_chunk":
-                            saw_tool_call = True
-                        elif kind == "tool_result":
-                            log_failed_tool_results(
-                                chunk,
-                                agent_id=command.agent_id,
-                                thread_id=session.thread_id,
-                                seen=emitted_tool_error_ids,
-                                live=saw_tool_call,
-                            )
-                        if kind in ("token", "delta"):
-                            text = str(chunk.get("content") or chunk.get("text") or "")
-                            if text:
-                                parts.append(text)
-                                registry.append_partial(session.thread_id, text)
-                                await _publish_chunk(
-                                    service, session.thread_id, {"type": "token", "content": text}
+    async with service._trajectory_turn(
+        command=command,
+        session=session,
+        request=request,
+        usage=usage,
+    ) as traj:
+        try:
+            while True:
+                policy = cron_hitl_scope(service._agent_manager, session.thread_id, command)
+                hitl_chunk: dict[str, Any] | None = None
+                with write_scope(allowed=False), policy:
+                    try:
+                        async for chunk in source:
+                            if not isinstance(chunk, dict):
+                                continue
+                            tracker.observe(chunk)
+                            usage.observe(chunk)
+                            if traj is not None:
+                                await traj.observe(chunk)
+                            kind = chunk.get("type")
+                            if kind == "tool_call_chunk":
+                                saw_tool_call = True
+                            elif kind == "tool_result":
+                                log_failed_tool_results(
+                                    chunk,
+                                    agent_id=command.agent_id,
+                                    thread_id=session.thread_id,
+                                    seen=emitted_tool_error_ids,
+                                    live=saw_tool_call,
                                 )
-                        elif kind in ("tool_call_chunk", "tool_result"):
-                            await _publish_chunk(service, session.thread_id, chunk)
-                        elif kind == "hitl_required":
-                            hitl_chunk = chunk
-                            break
-                        execution = registry.current(session.thread_id)
-                        if execution is not None and execution.cancel_event.is_set():
-                            raise CronRunCancelled()
-                finally:
-                    await close_event_stream(source)
-            if hitl_chunk is None:
-                break
-            raw_request = hitl_chunk.get("request")
-            if not isinstance(raw_request, dict):
-                raw_request = {}
-            processor = service._gateway.processor
-            record = processor.hitl_coordinator.register_from_request(
-                raw_request,
-                ctx=_hitl_context(session, command),
-            )
-            actions = record.action_requests if isinstance(record.action_requests, list) else []
-            registry.set_pending(
-                session.thread_id, pending_id=record.pending_id, action_requests=actions
-            )
-            if repo is not None:
-                repo.attach(run_id, status="waiting_approval", pending_id=record.pending_id)
-            await _push_approval(service, session, raw_request, record.pending_id)
-            try:
-                decisions = await registry.wait(
-                    record.pending_id,
-                    thread_id=session.thread_id,
-                    timeout=APPROVAL_WAIT_SECONDS,
+                            if kind in ("token", "delta"):
+                                text = str(chunk.get("content") or chunk.get("text") or "")
+                                if text:
+                                    parts.append(text)
+                                    registry.append_partial(session.thread_id, text)
+                                    await _publish_chunk(
+                                        service,
+                                        session.thread_id,
+                                        {"type": "token", "content": text},
+                                    )
+                            elif kind in ("tool_call_chunk", "tool_result"):
+                                await _publish_chunk(service, session.thread_id, chunk)
+                            elif kind == "hitl_required":
+                                hitl_chunk = chunk
+                                break
+                            execution = registry.current(session.thread_id)
+                            if execution is not None and execution.cancel_event.is_set():
+                                raise CronRunCancelled()
+                    finally:
+                        await close_event_stream(source)
+                if hitl_chunk is None:
+                    break
+                raw_request = hitl_chunk.get("request")
+                if not isinstance(raw_request, dict):
+                    raw_request = {}
+                processor = service._gateway.processor
+                record = processor.hitl_coordinator.register_from_request(
+                    raw_request,
+                    ctx=_hitl_context(session, command),
                 )
-            except (ApprovalTimeout, CronRunCancelled):
-                processor.hitl_coordinator.store.mark_resolved(record.pending_id, "expired")
-                raise
-            processor.hitl_coordinator.store.mark_resolved(record.pending_id, "approved")
-            registry.clear_pending(session.thread_id)
-            if repo is not None:
-                repo.attach(run_id, status="running", pending_id="")
-            source = _auto_approve_stream(
-                service,
-                service._agent_manager.resume_hitl(command.agent_id, session.thread_id, decisions),
-                session,
-                command,
-            )
-        outbound = strip_thinking("".join(parts)).strip()
-        if not outbound:
-            raise RuntimeError("cron agent run produced no visible response")
-    finally:
-        service._project_best_effort(session.thread_id, tracker.inputs)
-        service._remember_thread_title(session, command)
+                actions = record.action_requests if isinstance(record.action_requests, list) else []
+                registry.set_pending(
+                    session.thread_id, pending_id=record.pending_id, action_requests=actions
+                )
+                if repo is not None:
+                    repo.attach(run_id, status="waiting_approval", pending_id=record.pending_id)
+                await _push_approval(service, session, raw_request, record.pending_id)
+                try:
+                    decisions = await registry.wait(
+                        record.pending_id,
+                        thread_id=session.thread_id,
+                        timeout=APPROVAL_WAIT_SECONDS,
+                    )
+                except (ApprovalTimeout, CronRunCancelled):
+                    processor.hitl_coordinator.store.mark_resolved(record.pending_id, "expired")
+                    raise
+                processor.hitl_coordinator.store.mark_resolved(record.pending_id, "approved")
+                registry.clear_pending(session.thread_id)
+                if repo is not None:
+                    repo.attach(run_id, status="running", pending_id="")
+                source = _auto_approve_stream(
+                    service,
+                    service._agent_manager.resume_hitl(
+                        command.agent_id, session.thread_id, decisions
+                    ),
+                    session,
+                    command,
+                )
+            outbound = strip_thinking("".join(parts)).strip()
+            if not outbound:
+                raise RuntimeError("cron agent run produced no visible response")
+        finally:
+            service._project_best_effort(session.thread_id, tracker.inputs)
+            service._remember_thread_title(session, command)
     if usage.usage is not None:
         agent_row = service._repos.agent_repo.get(command.agent_id)
         user_row = service._repos.user_repo.get(session.user_id)

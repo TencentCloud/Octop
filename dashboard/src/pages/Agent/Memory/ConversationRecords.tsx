@@ -23,7 +23,14 @@ import {
 import { message } from "@/utils/antdMessage";
 
 import type { ColumnsType } from "antd/es/table";
-import { Clock3, Eye, MessagesSquare, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Clock3,
+  Eye,
+  MessageSquare,
+  MessagesSquare,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import Markdown from "../../../components/Markdown/LazyMarkdown";
@@ -63,6 +70,7 @@ const THREAD_LIST_PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
 interface ConversationRecordsProps {
   agentId: string;
+  searchQuery?: string;
 }
 
 interface HistoryMessage {
@@ -82,14 +90,19 @@ function ConversationChannel({ channel }: { channel: string }) {
   const kind = Object.prototype.hasOwnProperty.call(CHANNEL_LABELS, key)
     ? (key as ChannelKey)
     : undefined;
-  const icon = kind && CHANNEL_ICONS[kind];
+  const icon = kind && key !== "dashboard" ? CHANNEL_ICONS[kind] : undefined;
   const label = t(
     (kind && CHANNEL_LABEL_KEYS[kind]) || `memory.conversationChannel.${key}`,
     {
       defaultValue: (kind && CHANNEL_LABELS[kind]) || channel || "—",
     },
   );
-  const Glyph = channel === "cron" ? Clock3 : MessagesSquare;
+  const Glyph =
+    key === "dashboard"
+      ? MessageSquare
+      : channel === "cron"
+      ? Clock3
+      : MessagesSquare;
 
   return (
     <Tooltip title={label} trigger={["hover", "focus", "click"]}>
@@ -101,7 +114,7 @@ function ConversationChannel({ channel }: { channel: string }) {
         {icon ? (
           <img src={icon} alt="" width={18} height={18} />
         ) : (
-          <Glyph size={18} aria-hidden />
+          <Glyph size={15} aria-hidden />
         )}
       </button>
     </Tooltip>
@@ -188,6 +201,7 @@ function ConversationThreadCard({
 
 export default function ConversationRecords({
   agentId,
+  searchQuery = "",
 }: ConversationRecordsProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
@@ -398,17 +412,36 @@ export default function ConversationRecords({
     [messages],
   );
 
+  useEffect(() => {
+    setCardPage(1);
+  }, [searchQuery]);
+
+  const filteredThreads = useMemo(() => {
+    const needle = searchQuery.trim().toLocaleLowerCase();
+    if (!needle) return threads;
+    return threads.filter((thread) => {
+      const title = (thread.title || "").toLocaleLowerCase();
+      return (
+        title.includes(needle) ||
+        thread.thread_id.toLocaleLowerCase().includes(needle)
+      );
+    });
+  }, [threads, searchQuery]);
+
   const paginatedThreads = useMemo(() => {
-    const maxPage = Math.max(1, Math.ceil(threads.length / cardPageSize));
+    const maxPage = Math.max(
+      1,
+      Math.ceil(filteredThreads.length / cardPageSize),
+    );
     const page = Math.min(cardPage, maxPage);
     const start = (page - 1) * cardPageSize;
-    return threads.slice(start, start + cardPageSize);
-  }, [threads, cardPage, cardPageSize]);
+    return filteredThreads.slice(start, start + cardPageSize);
+  }, [filteredThreads, cardPage, cardPageSize]);
 
   const columns: ColumnsType<OctopThread> = useMemo(
     () => [
       {
-        title: t("memory.conversationColumns.channel"),
+        title: "",
         dataIndex: "channel_type",
         width: 56,
         className: styles.conversationChannelColumn,
@@ -517,7 +550,9 @@ export default function ConversationRecords({
         {t("memory.conversationHistory")}{" "}
         {!listLoading && (
           <small>
-            {t("memory.catalog.total", "{{n}} 条", { n: threads.length })}
+            {t("memory.catalog.total", "{{n}} 条", {
+              n: filteredThreads.length,
+            })}
           </small>
         )}
       </h3>
@@ -539,7 +574,7 @@ export default function ConversationRecords({
     <div className={styles.conversationCardLoading}>
       <Spin />
     </div>
-  ) : threads.length === 0 ? (
+  ) : filteredThreads.length === 0 ? (
     <Empty description={t("memory.noConversations")} />
   ) : (
     <>
@@ -561,7 +596,7 @@ export default function ConversationRecords({
           size="small"
           current={cardPage}
           pageSize={cardPageSize}
-          total={threads.length}
+          total={filteredThreads.length}
           showSizeChanger
           pageSizeOptions={[...THREAD_LIST_PAGE_SIZE_OPTIONS]}
           showTotal={threadPaginationTotal}
@@ -589,7 +624,7 @@ export default function ConversationRecords({
               className={styles.conversationTable}
               rowKey="thread_id"
               loading={listLoading}
-              dataSource={threads}
+              dataSource={filteredThreads}
               columns={columns}
               tableLayout="fixed"
               size="small"

@@ -4,6 +4,7 @@
 ALTER TABLE connectors ADD COLUMN cred_lease_owner TEXT;
 ALTER TABLE connectors ADD COLUMN cred_lease_token TEXT;
 ALTER TABLE connectors ADD COLUMN cred_lease_until INTEGER;
+ALTER TABLE cron_jobs ADD COLUMN knowledge_base_ids TEXT NOT NULL DEFAULT '[]';
 
 CREATE TABLE IF NOT EXISTS cron_runs (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,

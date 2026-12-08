@@ -179,6 +179,39 @@ export default function Overview({
 
   return (
     <div className={styles.overview}>
+      <ProfileSummary
+        items={summary.prefs}
+        task={summary.task}
+        loading={summary.loading}
+        counts={state.counts}
+        onOpen={setSelected}
+        onNavigate={onProfilePage}
+        onRetry={loadSummary}
+        expanded={expanded}
+        onToggle={onProfileToggle ?? setLocalExpanded}
+        recent={
+          <RecentMemories
+            items={recent}
+            covered={Boolean(state.recent?.length)}
+            onOpen={setSelected}
+            loading={state.firstLoading || summary.loading}
+            onViewAll={onViewAll}
+            onRetry={loadAll}
+          />
+        }
+      >
+        {expanded && (
+          <ProfileOverview
+            key={profileRevision + revision}
+            agentId={agentId}
+            summaryIds={summaryIds}
+            overviewCounts={state.counts}
+            onReview={onReviewProfile}
+            onViewAll={onBrowseEntities}
+          />
+        )}
+      </ProfileSummary>
+
       <Card className={styles.pipelineCard}>
         <header className={styles.overviewHero}>
           <div className={styles.overviewTitleRow}>
@@ -285,39 +318,6 @@ export default function Overview({
           </div>
         )}
       </Card>
-
-      <ProfileSummary
-        items={summary.prefs}
-        task={summary.task}
-        loading={summary.loading}
-        counts={state.counts}
-        onOpen={setSelected}
-        onNavigate={onProfilePage}
-        onRetry={loadSummary}
-        expanded={expanded}
-        onToggle={onProfileToggle ?? setLocalExpanded}
-        recent={
-          <RecentMemories
-            items={recent}
-            covered={Boolean(state.recent?.length)}
-            onOpen={setSelected}
-            loading={state.firstLoading || summary.loading}
-            onViewAll={onViewAll}
-            onRetry={loadAll}
-          />
-        }
-      >
-        {expanded && (
-          <ProfileOverview
-            key={profileRevision + revision}
-            agentId={agentId}
-            summaryIds={summaryIds}
-            overviewCounts={state.counts}
-            onReview={onReviewProfile}
-            onViewAll={onBrowseEntities}
-          />
-        )}
-      </ProfileSummary>
       <WeeklyActivity
         series={state.growth?.series ?? []}
         loading={state.firstLoading}

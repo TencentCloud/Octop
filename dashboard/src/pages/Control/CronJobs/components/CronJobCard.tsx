@@ -285,9 +285,9 @@ export function CronJobCard({
       <OctopCardFooter>
         <OctopCardFooterStart>
           {lastRunHint ? (
-            <OctopCardHint title={lastRunHint}>
-              <Clock size={11} style={{ marginRight: 4 }} />
-              {lastRunHint}
+            <OctopCardHint title={lastRunHint} className={styles.lastRunHint}>
+              <Clock size={11} className={styles.lastRunIcon} />
+              <span className={styles.lastRunText}>{lastRunHint}</span>
             </OctopCardHint>
           ) : null}
           {lastStatus === "error" && lastError ? (

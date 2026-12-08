@@ -186,6 +186,12 @@ def _ensure_cron_jobs_schema(db: DatabasePool) -> None:
         "mcp_servers",
         "TEXT NOT NULL DEFAULT '[]'",
     )
+    _ensure_column(
+        db,
+        "cron_jobs",
+        "knowledge_base_ids",
+        "TEXT NOT NULL DEFAULT '[]'",
+    )
     _ensure_column(db, "cron_jobs", "allow_all", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(db, "cron_jobs", "script_lang", "TEXT")
     _ensure_column(db, "cron_jobs", "script_source", "TEXT")
@@ -276,6 +282,7 @@ def _rebuild_sqlite_cron_jobs(db: DatabasePool) -> None:
               task_type       TEXT NOT NULL DEFAULT 'agent'
                               CHECK (task_type IN ('text', 'agent', 'script')),
               mcp_servers     TEXT NOT NULL DEFAULT '[]',
+              knowledge_base_ids TEXT NOT NULL DEFAULT '[]',
               allow_all       INTEGER NOT NULL DEFAULT 0,
               script_lang     TEXT,
               script_source   TEXT,
@@ -310,6 +317,7 @@ _CRON_JOBS_COLUMNS = (
     "fresh_thread",
     "task_type",
     "mcp_servers",
+    "knowledge_base_ids",
     "allow_all",
     "script_lang",
     "script_source",

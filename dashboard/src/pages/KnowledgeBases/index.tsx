@@ -121,6 +121,12 @@ import { useIsMobile } from "../../hooks/useIsMobile";
 import { useListPanelCollapsed } from "../../hooks/useListPanelCollapsed";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import PageShell from "../../layouts/PageShell";
+import AgentSelector from "../../components/AgentSelector";
+import { useAgent } from "../../context/AgentContext";
+import { ownedExperts } from "../../utils/sharedExpert";
+import type { AtomItem } from "../../api/modules/memoryDashboard";
+import MemoryAtlas from "../Agent/Memory/MemoryAtlas";
+import { AtomDetailDrawer } from "../Agent/Memory/MemoryTree";
 import { apiErrorMessage, isNotFoundApiError } from "../../utils/apiError";
 import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
 import { createDetailRequestGate } from "../../utils/detailRequestGate";
@@ -316,7 +322,62 @@ function ReadinessRow({
   );
 }
 
+function KnowledgeMemoryTab() {
+  const { t } = useTranslation();
+  const { activeAgentId, agents } = useAgent();
+  const ownedAgents = useMemo(() => ownedExperts(agents), [agents]);
+  const activeAgent = ownedAgents.find((a) => a.agent_id === activeAgentId);
+  const agentId = activeAgent?.agent_id ?? null;
+  const [selectedAtom, setSelectedAtom] = useState<AtomItem | null>(null);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        height: "100%",
+        minHeight: 0,
+      }}
+    >
+      <div>
+        <AgentSelector showTeams={false} />
+      </div>
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {agentId ? (
+          <MemoryAtlas
+            agentId={agentId}
+            version={0}
+            onOpen={setSelectedAtom}
+            query=""
+            type=""
+          />
+        ) : (
+          <Empty description={t("memory.noAgentSelected")} />
+        )}
+      </div>
+      {agentId && selectedAtom && (
+        <AtomDetailDrawer
+          open
+          atom={selectedAtom}
+          agentId={agentId}
+          onClose={() => setSelectedAtom(null)}
+          readOnly
+        />
+      )}
+    </div>
+  );
+}
+
 export default function KnowledgeBasesPage() {
+  const [pageTab, setPageTab] = useState<"mine" | "memory">("mine");
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
   const navigate = useNavigate();
@@ -2452,7 +2513,8 @@ export default function KnowledgeBasesPage() {
       ) : (
         <Tabs
           className={styles.pageTabs}
-          activeKey="mine"
+          activeKey={pageTab}
+          onChange={(key) => setPageTab(key as "mine" | "memory")}
           items={[
             {
               key: "mine",
@@ -3532,6 +3594,11 @@ export default function KnowledgeBasesPage() {
                   )}
                 </div>
               ),
+            },
+            {
+              key: "memory",
+              label: <TabLabel>{t("knowledgeBases.myMemory")}</TabLabel>,
+              children: <KnowledgeMemoryTab />,
             },
           ]}
         />
