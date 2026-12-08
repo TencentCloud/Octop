@@ -216,10 +216,12 @@ test("event subscriptions deliver payloads and remove listeners on unsubscribe",
   const readyEvents: Array<{ ok: boolean }> = [];
   const maximizedEvents: boolean[] = [];
   const fullscreenEvents: boolean[] = [];
+  const progressEvents: Array<{ phase: string; percent: number | null }> = [];
 
   const offReady = desktop.onBackendReady((payload) => readyEvents.push(payload));
   const offMax = desktop.windowControls.onMaximizedChange((v) => maximizedEvents.push(v));
   const offFull = desktop.onWindowFullscreenChange((v) => fullscreenEvents.push(v));
+  const offProgress = desktop.onUpdateProgress((payload) => progressEvents.push(payload));
 
   for (const fn of state.listeners.get(IPC_CHANNELS.onBackendReady) ?? []) {
     fn({}, { ok: true });
@@ -230,18 +232,24 @@ test("event subscriptions deliver payloads and remove listeners on unsubscribe",
   for (const fn of state.listeners.get(IPC_CHANNELS.windowChromeFullscreen) ?? []) {
     fn({}, true);
   }
+  for (const fn of state.listeners.get(IPC_CHANNELS.updateProgress) ?? []) {
+    fn({}, { phase: "downloading", percent: 40 });
+  }
 
   assert.deepEqual(readyEvents, [{ ok: true }]);
   assert.deepEqual(maximizedEvents, [true]);
   assert.deepEqual(fullscreenEvents, [true]);
+  assert.deepEqual(progressEvents, [{ phase: "downloading", percent: 40 }]);
 
   offReady();
   offMax();
   offFull();
+  offProgress();
 
   assert.equal(state.listeners.get(IPC_CHANNELS.onBackendReady)?.size ?? 0, 0);
   assert.equal(state.listeners.get(IPC_CHANNELS.windowMaximized)?.size ?? 0, 0);
   assert.equal(state.listeners.get(IPC_CHANNELS.windowChromeFullscreen)?.size ?? 0, 0);
+  assert.equal(state.listeners.get(IPC_CHANNELS.updateProgress)?.size ?? 0, 0);
 });
 
 test("wsEndpoint queries ipcRenderer.sendSync once and memoises the result", () => {
