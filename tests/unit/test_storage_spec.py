@@ -252,6 +252,55 @@ def test_row_to_backend_spec_docker() -> None:
     }
 
 
+def test_row_to_backend_spec_cubesandbox_scope() -> None:
+    row = BackendRow(
+        id=1,
+        name="cube",
+        kind="cubesandbox",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="base",
+        region=None,
+        config_json=(
+            '{"sandbox_scope": "user", "timeout": 120, "command_timeout": 30,'
+            ' "api_key": "nope", "lock_dsn": "nope"}'
+        ),
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    assert row_to_backend_spec(row) == {
+        "type": "cubesandbox",
+        "template": "base",
+        "timeout": 120,
+        "command_timeout": 30,
+        "octop_scope": "user",
+    }
+
+
+def test_row_to_backend_spec_cubesandbox_drops_fixed_scope() -> None:
+    row = BackendRow(
+        id=1,
+        name="cube",
+        kind="cubesandbox",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="base",
+        region=None,
+        config_json='{"sandbox_scope": "fixed"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec == {"type": "cubesandbox", "template": "base"}
+    assert "octop_scope" not in spec
+
+
 def test_enrich_docker_backend_spec_defaults() -> None:
     from octop.infra.backend.docker_spec import (
         docker_spec_previewable,
