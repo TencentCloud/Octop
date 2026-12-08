@@ -7,20 +7,25 @@ import logging
 import time
 from typing import Any
 
-from webauthn import (
-    generate_authentication_options,
-    generate_registration_options,
-    options_to_json,
-    verify_authentication_response,
-    verify_registration_response,
-)
-from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
-from webauthn.helpers.structs import (
-    AuthenticatorSelectionCriteria,
-    PublicKeyCredentialDescriptor,
-    ResidentKeyRequirement,
-    UserVerificationRequirement,
-)
+try:  # Optional passkey stack: a broken install must not stop the server from booting.
+    from webauthn import (
+        generate_authentication_options,
+        generate_registration_options,
+        options_to_json,
+        verify_authentication_response,
+        verify_registration_response,
+    )
+    from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
+    from webauthn.helpers.structs import (
+        AuthenticatorSelectionCriteria,
+        PublicKeyCredentialDescriptor,
+        ResidentKeyRequirement,
+        UserVerificationRequirement,
+    )
+except ImportError as exc:
+    _PASSKEY_STACK_ERROR: ImportError | None = exc
+else:
+    _PASSKEY_STACK_ERROR = None
 
 from octop.infra.auth.mfa.settings import assert_origin_allowed
 from octop.infra.db.repos.auth_challenges import (
@@ -35,9 +40,22 @@ from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
 
+if _PASSKEY_STACK_ERROR is not None:
+    logger.warning("passkey support disabled, py_webauthn unavailable: %s", _PASSKEY_STACK_ERROR)
+
 CHALLENGE_TTL_SECONDS = 300
 RP_NAME = "Octop"
 _USER_HANDLE_NAMESPACE = b"octop.webauthn.user_handle.v1:"
+
+
+def _require_passkey_stack() -> None:
+    """Fail passkey endpoints with a clear error when py_webauthn is missing or broken."""
+    if _PASSKEY_STACK_ERROR is None:
+        return
+    raise OctopError(
+        ErrorCode.WEBAUTHN_LIB_UNAVAILABLE,
+        f"passkey support is unavailable: {_PASSKEY_STACK_ERROR}",
+    ) from _PASSKEY_STACK_ERROR
 
 
 def _b64url(data: bytes) -> str:
@@ -72,6 +90,7 @@ def registration_options(
     display_name: str | None,
     origin: str,
 ) -> dict[str, Any]:
+    _require_passkey_stack()
     rp_id, _origins = assert_origin_allowed(settings_repo, origin)
     user_handle = _ensure_user_handle(webauthn_repo, user_id)
     exclude = [
@@ -111,6 +130,7 @@ def verify_registration(
     origin: str,
     name: str | None = None,
 ) -> Any:
+    _require_passkey_stack()
     rp_id, origins = assert_origin_allowed(settings_repo, origin)
     # Pull challenge from the credential response when possible; otherwise
     # require the pending row for this user.
@@ -169,6 +189,7 @@ def assertion_options_for_user(
     origin: str,
     kind: str = KIND_WEBAUTHN_ASSERT,
 ) -> dict[str, Any]:
+    _require_passkey_stack()
     rp_id, _origins = assert_origin_allowed(settings_repo, origin)
     allow = [
         PublicKeyCredentialDescriptor(id=base64url_to_bytes(row.credential_id))
@@ -197,6 +218,7 @@ def passwordless_options(
     origin: str,
 ) -> dict[str, Any]:
     """Discoverable-credential options (no allowCredentials). Enumeration-safe."""
+    _require_passkey_stack()
     rp_id, _origins = assert_origin_allowed(settings_repo, origin)
     options = generate_authentication_options(
         rp_id=rp_id,
@@ -225,6 +247,7 @@ def verify_assertion(
     expected_kinds: tuple[str, ...] = (KIND_WEBAUTHN_ASSERT, KIND_WEBAUTHN_LOGIN),
 ) -> tuple[int, Any]:
     """Verify an assertion. Returns ``(user_id, credential_row)``."""
+    _require_passkey_stack()
     rp_id, origins = assert_origin_allowed(settings_repo, origin)
     challenge_b64 = _extract_client_challenge(credential)
     if not challenge_b64:
