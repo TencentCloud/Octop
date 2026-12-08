@@ -50,6 +50,7 @@ interface Props {
   savedDefaults?: GlobalMemoryDefaults;
   globalDefaultsEntry?: ReactNode;
   children?: ReactNode;
+  onSaved?: () => void;
 }
 
 const MIN_IDLE_MINUTES = 1;
@@ -108,6 +109,7 @@ export default function MemorySettings({
   agentId,
   savedDefaults,
   globalDefaultsEntry,
+  onSaved,
   children,
 }: Props) {
   const { t } = useTranslation();
@@ -266,6 +268,7 @@ export default function MemorySettings({
         extract_extra_body: parsedExtraBody,
       });
       applyConfig(cfg, draft);
+      onSaved?.();
       message.success(t("memory.settings.saved", "已保存，agent 将自动重载"));
     } catch {
       message.error(t("memory.settings.saveFailed", "保存失败"));

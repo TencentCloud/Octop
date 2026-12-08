@@ -2056,6 +2056,16 @@ def _ensure_thread_contributed_schema(db: DatabasePool) -> None:
     _ensure_column(db, "threads", "contributed", "INTEGER NOT NULL DEFAULT 0")
 
 
+def _ensure_care_generation_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "proactive_care_config"):
+        return
+    _ensure_column(db, "proactive_care_config", "model_ref", "TEXT")
+    _ensure_column(db, "proactive_care_config", "reasoning_effort", "TEXT NOT NULL DEFAULT 'auto'")
+    _ensure_column(
+        db, "proactive_care_config", "generation_timeout_seconds", "INTEGER NOT NULL DEFAULT 30"
+    )
+
+
 def _ensure_care_push_reply_schema(db: DatabasePool) -> None:
     """Proactive care thread/message/reply tracking on ``care_push_records``. Idempotent."""
     if not _table_exists(db, "care_push_records"):
@@ -3031,6 +3041,7 @@ def run_migrations(db: DatabasePool) -> None:
         # Replaying from an older watermark re-runs this file. SQLite ALTER
         # COLUMN is not idempotent, so use the same helper as the final repair.
         if version == 28:
+            _ensure_care_generation_schema(db)
             _ensure_connector_credential_lease_schema(db)
             _ensure_cron_runs_schema(db)
             _ensure_hitl_pending_schema(db)
@@ -3092,6 +3103,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_control_blobs_schema(db)
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)
+    _ensure_care_generation_schema(db)
     _ensure_invite_redemptions_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
     _grant_default_nav_permissions(db)

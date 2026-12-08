@@ -64,6 +64,8 @@ export default function MemoryPanel({
   const settingsStart = useRef<HTMLDivElement>(null);
   const previousArea = useRef(area);
   const care = useRef<HTMLElement>(null);
+  const [careModelRevision, setCareModelRevision] = useState(0);
+  const refreshCareModel = () => setCareModelRevision((n) => n + 1);
   const [savedDefaults, setSavedDefaults] = useState<GlobalMemoryDefaults>();
   const { search, hash } = useLocation();
   const navHash = [
@@ -163,6 +165,7 @@ export default function MemoryPanel({
           <MemorySettings
             agentId={agentId}
             savedDefaults={savedDefaults}
+            onSaved={refreshCareModel}
             globalDefaultsEntry={mobileDefaultsEntry}
           >
             <section
@@ -173,6 +176,7 @@ export default function MemoryPanel({
             >
               <ProactiveConfig
                 agentId={agentId}
+                modelRevision={careModelRevision}
                 onOpenDiary={() => onNavigate("episodes")}
                 showSchedule={area === "care" && hash === "#schedule"}
               />
@@ -188,7 +192,10 @@ export default function MemoryPanel({
         <GlobalDefaultsDrawer
           open={area === "global"}
           onClose={() => onNavigate("settings")}
-          onSaved={setSavedDefaults}
+          onSaved={(defaults) => {
+            setSavedDefaults(defaults);
+            refreshCareModel();
+          }}
         />
       )}
     </div>
