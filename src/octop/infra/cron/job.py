@@ -121,6 +121,26 @@ class CronJob:
                 )
             )
         except Exception as exc:
+            from octop.infra.gateway.session_execution import CronRunCancelled
+
+            if isinstance(exc, CronRunCancelled):
+                recorded = self._record(
+                    ts,
+                    "cancelled",
+                    str(exc) or "cancelled",
+                    lease_token=lease_token,
+                    disable_after=disable_after,
+                )
+                if not recorded:
+                    self._lost(raise_on_error=raise_on_error)
+                    return False
+                self._audit_repo.write(
+                    actor=ACTOR_SYSTEM,
+                    action="cron.run_cancelled",
+                    target=self._cron_id,
+                    payload=str(exc),
+                )
+                return True
             METRICS.inc("cron_errors_total")
             logger.exception("cron job %s failed", self._cron_id)
             err = str(exc)

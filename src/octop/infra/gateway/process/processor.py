@@ -34,7 +34,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
-from octop.infra.errors import OctopError
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
     HitlAnswerOutcome,
@@ -66,6 +66,7 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    chat_type_from_message,
     conversation_api_user_id,
     resolve_user_id_for_message,
     session_key_from_message,
@@ -955,8 +956,12 @@ class GlobalProcessor:
         )
         automatic = False
         if model_ref and not providers.is_model_ref_usable(model_ref):
+            if not (meta and isinstance(meta.get("model"), str) and meta.get("model", "").strip()):
+                self._agent_manager.clear_thread_model(agent_id, thread_id)
             model_ref = None
         if model_ref and not self._agent_manager.model_ref_allowed_for_user(user_id, model_ref):
+            if not (meta and isinstance(meta.get("model"), str) and meta.get("model", "").strip()):
+                self._agent_manager.clear_thread_model(agent_id, thread_id)
             model_ref = None
         if not model_ref:
             row = self._agent_repo.get(agent_id)
@@ -983,17 +988,60 @@ class GlobalProcessor:
                 model_ref = preferred
                 automatic = True
         if not model_ref:
-            fallback = self._agent_manager.resolve_fallback_model_ref()
+            try:
+                fallback = self._agent_manager.resolve_fallback_model_ref(user_id=user_id)
+            except TypeError:
+                fallback = self._agent_manager.resolve_fallback_model_ref()
             candidate = fallback.strip() if isinstance(fallback, str) and fallback.strip() else None
             if candidate and self._agent_manager.model_ref_allowed_for_user(user_id, candidate):
                 model_ref = candidate
                 automatic = True
         if not model_ref:
+            list_candidates = getattr(providers, "list_auto_route_candidates", None)
+            catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+            if isinstance(catalog, list) and catalog:
+                has_allowed = any(
+                    self._agent_manager.model_ref_allowed_for_user(
+                        user_id, str(getattr(item, "ref", ""))
+                    )
+                    for item in catalog
+                )
+                if not has_allowed:
+                    raise OctopError(
+                        ErrorCode.FORBIDDEN,
+                        "no models are accessible to this user",
+                    )
+                # Authorized models exist in catalog, but fallback/health yielded none
+                # (e.g. all granted models are circuit-broken): fail closed instead of
+                # passing model=None to unfiltered HarnessAgentConfig.default_model.
+                raise OctopError(
+                    ErrorCode.AGENT_FAILED,
+                    "no healthy authorized model is currently available",
+                )
             return _ResolvedModelRoute(None, automatic=True)
-        resolved = providers.resolve_model_for_multimodal_turn(
-            model_ref,
-            needs_multimodal=needs_multimodal,
-        )
+        if needs_multimodal:
+            try:
+                resolved = providers.resolve_model_for_multimodal_turn(
+                    model_ref,
+                    needs_multimodal=needs_multimodal,
+                    allowed=lambda ref: self._agent_manager.model_ref_allowed_for_user(
+                        user_id, ref
+                    ),
+                )
+            except TypeError:
+                resolved = providers.resolve_model_for_multimodal_turn(
+                    model_ref,
+                    needs_multimodal=needs_multimodal,
+                )
+                if resolved and not self._agent_manager.model_ref_allowed_for_user(
+                    user_id, resolved
+                ):
+                    resolved = model_ref
+        else:
+            resolved = providers.resolve_model_for_multimodal_turn(
+                model_ref,
+                needs_multimodal=needs_multimodal,
+            )
         if resolved != model_ref:
             automatic = True
         return _ResolvedModelRoute(resolved, automatic=automatic)
@@ -1068,6 +1116,15 @@ class GlobalProcessor:
             channel_type=channel_type,
             metadata=msg.metadata,
         )
+        if cmd is None:
+            numbered = self._hitl.numeric_approval_command(
+                msg.text,
+                session_key,
+                agent_id=agent_id,
+                user_id=user_id,
+            )
+            if numbered is not None:
+                cmd = parse_slash(numbered)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
             async for ev in self._relay_im_approval(
                 msg,
@@ -1143,6 +1200,11 @@ class GlobalProcessor:
                 yield MessageEvent.completed()
                 return
 
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            bound = self._thread_registry.get_bound_thread_id(session_key)
+            if isinstance(bound, str) and bound:
+                self._cancel_scheduled_run(bound, agent_id)
+
         if cmd is not None:
             sink = _MessageEventSink()
             handled = await self._dispatcher.handle(
@@ -1162,6 +1224,20 @@ class GlobalProcessor:
                 yield MessageEvent.completed()
                 return
 
+        if cmd is None and msg.text.strip() and self._gateway is not None:
+            from octop.infra.gateway.install_welcome import (  # noqa: PLC0415
+                welcome_reply_for_inbound,
+            )
+            from octop.infra.gateway.threads import ThreadRegistry as _Threads  # noqa: PLC0415
+
+            if (
+                not _Threads.is_virtual_channel(channel_type)
+                and chat_type_from_message(msg) != _Threads.CHAT_TYPE_GROUP
+            ):
+                welcome_text = await welcome_reply_for_inbound(self._gateway, msg)
+                if welcome_text:
+                    yield MessageEvent.text(welcome_text)
+
         thread_id = await self._thread_registry.get_or_create_by_key(
             session_key=session_key,
             agent_id=agent_id,
@@ -1171,6 +1247,18 @@ class GlobalProcessor:
             channel_metadata=im_meta,
         )
         self._schedule_auto_thread_title(thread_id, msg.text, user_id=user_id)
+        executions = self._session_executions()
+        if executions is not None and executions.blocks_input(thread_id):
+            from octop.i18n import tr  # noqa: PLC0415
+
+            if cmd is not None and cmd.name in ("stop", "cancel"):
+                self._cancel_scheduled_run(thread_id, agent_id)
+                yield MessageEvent.text(tr("cron.session.cancelled", locale))
+                yield MessageEvent.completed()
+                return
+            yield MessageEvent.text(tr("cron.session.busy", locale))
+            yield MessageEvent.completed()
+            return
 
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
         content = await build_content_from_message(
@@ -1178,100 +1266,102 @@ class GlobalProcessor:
             media_backend=media_backend,
             locale=locale,
         )
-        model_route = self._resolve_harness_model_route(
-            agent_id,
-            thread_id,
-            None,
-            user_id=user_id,
-            needs_multimodal=content_blocks_need_vision(content),
-        )
-        model_ref = model_route.model_ref
-        reasoning_overrides = self._resolve_reasoning_overrides(
-            user_id=user_id,
-            thread_id=thread_id,
-            model_ref=model_ref,
-            meta=None,
-        )
-        resolved_mcp = await self._resolve_turn_mcp_servers(
-            agent_id=agent_id,
-            user_id=user_id,
-            explicit=None,
-            apply_defaults=True,
-            raise_on_failure=False,
-        )
-        mcp_servers = resolved_mcp.harness if resolved_mcp is not None else None
-        shown_mcp = resolved_mcp.shown if resolved_mcp is not None else None
-        message_kwargs: dict[str, Any] = {}
-        attachments = inbound_attachments_from_parts(msg.content)
-        if attachments:
-            message_kwargs[INBOUND_ATTACHMENTS_KEY] = attachments
-        if mcp_servers:
-            from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
-                COMPOSER_CTX_KEY,
-                build_composer_context,
-            )
-
-            row = self._agent_repo.get(agent_id)
-            default_model = (row.default_model if row is not None else None) or None
-            composer = build_composer_context(
-                mcp_servers=shown_mcp,
-                skills=None,
-                target_agent_ids=None,
-                model_ref=model_ref,
-                default_model=default_model,
-            )
-            if composer:
-                message_kwargs[COMPOSER_CTX_KEY] = composer
-        request = build_harness_request(
-            thread_id=thread_id,
-            user_id=user_id,
-            agent_id=agent_id,
-            session_key=session_key,
-            source=f"{msg.channel_type}/{msg.channel_id}",
-            allowed_tools=getattr(msg, "allowed_tools", None),
-            content=content,
-            model=model_ref,
-            auto_route=model_route.automatic,
-            message_kwargs=message_kwargs or None,
-            reasoning_overrides=reasoning_overrides,
-            api_user_id=conversation_api_user_id(msg),
-        )
-        self.teams.stamp_host_runtime(request, agent_id)
-        knowledge_ids = self._attach_turn_knowledge_config(
-            request,
-            user_id=user_id,
-            is_admin=False,
-            explicit_ids=None,
-            locale=locale,
-            agent_id=agent_id,
-        )
-        from octop.infra.gateway.process.message_keys import stamp_composer_fields  # noqa: PLC0415
-
-        stamp_composer_fields(request, knowledge_base_ids=knowledge_ids)
-        request = self._stamp_turn_conversation_mode(
-            request,
-            agent_id=agent_id,
-            thread_id=thread_id,
-            meta=None,
-            user_text=msg.text,
-            mcp_servers=mcp_servers,
-            locale=locale,
-        )
-
         yield MessageEvent.typing()
         turn_started = time.perf_counter()
         stream_ok = False
         hitl_paused = False
         failure_saved = False
         usage_tracker = UsageTracker()
-        history_tracker = TurnHistoryTracker.from_request(request)
-        self._mark_care_replied(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            history_tracker=history_tracker,
-        )
+        history_tracker = TurnHistoryTracker.from_request({})
         projection_state = StreamProjectionState()
         try:
+            model_route = self._resolve_harness_model_route(
+                agent_id,
+                thread_id,
+                None,
+                user_id=user_id,
+                needs_multimodal=content_blocks_need_vision(content),
+            )
+            model_ref = model_route.model_ref
+            reasoning_overrides = self._resolve_reasoning_overrides(
+                user_id=user_id,
+                thread_id=thread_id,
+                model_ref=model_ref,
+                meta=None,
+            )
+            resolved_mcp = await self._resolve_turn_mcp_servers(
+                agent_id=agent_id,
+                user_id=user_id,
+                explicit=None,
+                apply_defaults=True,
+                raise_on_failure=False,
+            )
+            mcp_servers = resolved_mcp.harness if resolved_mcp is not None else None
+            shown_mcp = resolved_mcp.shown if resolved_mcp is not None else None
+            message_kwargs: dict[str, Any] = {}
+            attachments = inbound_attachments_from_parts(msg.content)
+            if attachments:
+                message_kwargs[INBOUND_ATTACHMENTS_KEY] = attachments
+            if mcp_servers:
+                from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
+                    COMPOSER_CTX_KEY,
+                    build_composer_context,
+                )
+
+                row = self._agent_repo.get(agent_id)
+                default_model = (row.default_model if row is not None else None) or None
+                composer = build_composer_context(
+                    mcp_servers=shown_mcp,
+                    skills=None,
+                    target_agent_ids=None,
+                    model_ref=model_ref,
+                    default_model=default_model,
+                )
+                if composer:
+                    message_kwargs[COMPOSER_CTX_KEY] = composer
+            request = build_harness_request(
+                thread_id=thread_id,
+                user_id=user_id,
+                agent_id=agent_id,
+                session_key=session_key,
+                source=f"{msg.channel_type}/{msg.channel_id}",
+                allowed_tools=getattr(msg, "allowed_tools", None),
+                content=content,
+                model=model_ref,
+                auto_route=model_route.automatic,
+                message_kwargs=message_kwargs or None,
+                reasoning_overrides=reasoning_overrides,
+                api_user_id=conversation_api_user_id(msg),
+            )
+            self.teams.stamp_host_runtime(request, agent_id)
+            knowledge_ids = self._attach_turn_knowledge_config(
+                request,
+                user_id=user_id,
+                is_admin=False,
+                explicit_ids=None,
+                locale=locale,
+                agent_id=agent_id,
+            )
+            from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
+                stamp_composer_fields,
+            )
+
+            stamp_composer_fields(request, knowledge_base_ids=knowledge_ids)
+            request = self._stamp_turn_conversation_mode(
+                request,
+                agent_id=agent_id,
+                thread_id=thread_id,
+                meta=None,
+                user_text=msg.text,
+                mcp_servers=mcp_servers,
+                locale=locale,
+            )
+            history_tracker = TurnHistoryTracker.from_request(request)
+            self._mark_care_replied(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                history_tracker=history_tracker,
+            )
             turn_stream = project_stream(
                 self._agent_manager,
                 agent_id,
@@ -1338,6 +1428,28 @@ class GlobalProcessor:
                     thread_id, history_tracker, title_source=msg.text
                 )
         yield MessageEvent.completed()
+
+    def _session_executions(self) -> Any:
+        from octop.infra.gateway.session_execution import SessionExecutionRegistry  # noqa: PLC0415
+
+        candidate = getattr(self._gateway, "session_executions", None)
+        if isinstance(candidate, SessionExecutionRegistry):
+            return candidate
+        return None
+
+    def _cancel_scheduled_run(self, thread_id: str, agent_id: str) -> None:
+        executions = self._session_executions()
+        if executions is not None:
+            executions.cancel(thread_id)
+        self._agent_manager.cancel_stream(agent_id, thread_id)
+
+    def _scheduled_occupancy_notice(self, thread_id: str, locale: str) -> str | None:
+        executions = self._session_executions()
+        if executions is None or not executions.blocks_input(thread_id):
+            return None
+        from octop.i18n import tr  # noqa: PLC0415
+
+        return tr("cron.session.busy", locale)
 
     def cancel_agent_stream(self, agent_id: str, thread_id: str) -> None:
         """Signal the harness to stop the active stream (mid-turn steer preemption).
@@ -1507,6 +1619,11 @@ class GlobalProcessor:
                 yield _maybe_stamp_team_host(done, agent_id, team_host)
                 return
 
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            bound = self._thread_registry.get_bound_thread_id(session_key)
+            if isinstance(bound, str) and bound:
+                self._cancel_scheduled_run(bound, agent_id)
+
         handled, slash_lines, slash_actions = await try_handle_slash(
             msg.text,
             dispatcher=self._dispatcher,
@@ -1566,42 +1683,21 @@ class GlobalProcessor:
             )
 
         self._schedule_auto_thread_title(thread_id, msg.text, user_id=user_id)
+        occupancy = self._scheduled_occupancy_notice(thread_id, locale)
+        if occupancy is not None:
+            yield _maybe_stamp_team_host(
+                {"type": "token", "content": occupancy}, agent_id, team_host
+            )
+            yield _maybe_stamp_team_host({"type": "done"}, agent_id, team_host)
+            return
         turn_started = time.perf_counter()
         self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
         self.teams.cancel_member_hitl(thread_id)
-        request = await self._build_dashboard_request(
-            msg,
-            agent_id=agent_id,
-            user_id=user_id,
-            session_key=session_key,
-            thread_id=thread_id,
-            meta=meta,
-        )
-        history_tracker = TurnHistoryTracker.from_request(request)
-        self._mark_care_replied(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            history_tracker=history_tracker,
-        )
-        await self._aobserve_trajectory(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            chunk={"type": "user", "content": msg.text or "", "source": channel_type},
-            enabled=traj_on,
-        )
-        await self._observe_turn_start_context(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            request=request,
-            meta=meta,
-            phase="context",
-            trajectory_enabled=traj_on,
-        )
-
         stream_ok = False
         failure_saved = False
         harness_workspace = harness_workspace_for_agent(self._agent_manager, agent_id)
         usage_tracker = UsageTracker()
+        history_tracker = TurnHistoryTracker.from_request({})
         # Align with IM stream_project: only push tool_call ids opened this
         # turn, then dedupe intra-turn replays and identical path/URL frames.
         saw_tool_call = False
@@ -1611,6 +1707,34 @@ class GlobalProcessor:
         emitted_tool_error_ids: set[str] = set()
 
         try:
+            request = await self._build_dashboard_request(
+                msg,
+                agent_id=agent_id,
+                user_id=user_id,
+                session_key=session_key,
+                thread_id=thread_id,
+                meta=meta,
+            )
+            history_tracker = TurnHistoryTracker.from_request(request)
+            self._mark_care_replied(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                history_tracker=history_tracker,
+            )
+            await self._aobserve_trajectory(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                chunk={"type": "user", "content": msg.text or "", "source": channel_type},
+                enabled=traj_on,
+            )
+            await self._observe_turn_start_context(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                request=request,
+                meta=meta,
+                phase="context",
+                trajectory_enabled=traj_on,
+            )
             async for chunk in iter_with_session_auto_approve(
                 self._agent_manager.stream(agent_id, request),
                 thread_id=thread_id,
@@ -2305,7 +2429,10 @@ class GlobalProcessor:
             clean_generated_title,
             clip_title_source,
         )
-        from octop.infra.text_assist import run_text_assist  # noqa: PLC0415
+        from octop.infra.text_assist import (  # noqa: PLC0415
+            resolve_assist_model_for_user,
+            run_text_assist,
+        )
         from octop.infra.utils.locale import resolve_user_locale  # noqa: PLC0415
 
         fallback = clip_thread_title(source)
@@ -2315,11 +2442,17 @@ class GlobalProcessor:
         title = source
         try:
             locale = resolve_user_locale(user_repo=self._user_repo, user_id=user_id)
+            title_model = resolve_assist_model_for_user(
+                self._agent_manager,
+                user_id=user_id,
+                requested_model=None,
+            )
             generated = await run_text_assist(
                 models=self._agent_manager.host_models,
                 kind="chat.thread_title",
                 text=clip_title_source(source),
                 locale=locale,
+                default_model=title_model,
             )
             cleaned = clean_generated_title(generated)
             if cleaned:

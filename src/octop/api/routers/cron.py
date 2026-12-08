@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_access, require_agent_row, user_owns_agent
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.experts.catalog import resolve_agent_display_task_examples
-from octop.infra.cron.task_type import normalize_cron_task, require_cron_name
+from octop.infra.cron.task_type import (
+    DEFAULT_CRON_TASK_TYPE,
+    normalize_cron_task,
+    require_cron_name,
+)
 from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.ulid import new_cron_id
@@ -28,7 +32,7 @@ class CronCreateBody(BaseModel):
     fresh_thread: bool = False
     enabled: bool = True
     model: str | None = None
-    task_type: str = "text"
+    task_type: str = DEFAULT_CRON_TASK_TYPE
     mcp_servers: list[str] = Field(default_factory=list)
     allow_all: bool = False
     script_lang: str | None = None
@@ -126,6 +130,44 @@ async def list_cron(
     ]
 
 
+def _validate_cron_model_access(
+    server: Any,
+    *,
+    user_id: int,
+    model_ref: str | None,
+    task_type: str,
+) -> str | None:
+    cleaned = (model_ref or "").strip() or None
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    if registry is None:
+        return cleaned
+    if cleaned:
+        assert_allowed = getattr(registry, "_assert_model_ref", None)
+        if callable(assert_allowed):
+            assert_allowed(user_id, cleaned)
+        providers = getattr(registry, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(cleaned) is False:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"model {cleaned!r} is disabled or unavailable",
+            )
+        return cleaned
+    if task_type == "agent":
+        providers = getattr(registry, "providers", None)
+        list_candidates = getattr(providers, "list_auto_route_candidates", None)
+        catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+        if isinstance(catalog, list) and catalog:
+            fallback = registry.resolve_fallback_model_ref(user_id=user_id)
+            if fallback is None:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "no authorized and available model for this user",
+                )
+    return None
+
+
 @router.post("/agents/{agent_id}/cron", status_code=201, summary="Create cron job")
 async def create_cron(
     agent_id: str,
@@ -151,6 +193,12 @@ async def create_cron(
     mcp_servers = (
         await validate_chat_mcp_servers(server, user_id=user.id, names=body.mcp_servers) or []
     )
+    validated_model = _validate_cron_model_access(
+        server,
+        user_id=user.id,
+        model_ref=body.model,
+        task_type=task.task_type,
+    )
     spec = CronCreateSpec(
         cron_id=cron_id,
         agent_id=agent_id,
@@ -161,7 +209,7 @@ async def create_cron(
         session_key=body.session_key,
         fresh_thread=body.fresh_thread,
         enabled=body.enabled,
-        model=(body.model or "").strip() or None,
+        model=validated_model,
         task_type=task.task_type,
         mcp_servers=mcp_servers,
         allow_all=task.allow_all,
@@ -248,6 +296,15 @@ async def patch_cron(
         mcp_arg = await validate_chat_mcp_servers(
             server, user_id=user.id, names=body.mcp_servers or []
         )
+    model_update: dict[str, Any] = {}
+    if "model" in patch_fields:
+        target_task_type = str(task_kwargs.get("task_type") or existing.task_type)
+        model_update["model"] = _validate_cron_model_access(
+            server,
+            user_id=user.id,
+            model_ref=body.model,
+            task_type=target_task_type,
+        )
     row = await mgr.update(
         cron_id,
         trigger=body.trigger,
@@ -260,7 +317,7 @@ async def patch_cron(
         fresh_thread=body.fresh_thread,
         enabled=int(body.enabled) if body.enabled is not None else None,
         **task_kwargs,
-        **({"model": (body.model or "").strip() or None} if "model" in patch_fields else {}),
+        **model_update,
         mcp_servers=mcp_arg,
     )
     return cast(dict[str, Any], row.to_public_dict(include_agent=True))
@@ -281,6 +338,63 @@ async def delete_cron(
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
     _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=existing)
     await mgr.delete(cron_id)
+
+
+def _live_run_status(server: Any, row: dict[str, Any]) -> dict[str, Any]:
+    """Overlay the conversation's live phase onto a history row."""
+    thread_id = str(row.get("thread_id") or "")
+    gateway = getattr(getattr(server, "app_runtime", None), "gateway", None)
+    snapshot = getattr(getattr(gateway, "session_executions", None), "snapshot", None)
+    if not thread_id or not callable(snapshot):
+        return row
+    live = snapshot(thread_id)
+    if live.get("run_id") != row.get("run_id"):
+        return row
+    phase = str(live.get("phase") or "")
+    if phase in ("queued", "running", "waiting_approval"):
+        return {**row, "status": phase, "live": True}
+    return row
+
+
+class CronRunPage(BaseModel):
+    items: list[dict[str, Any]]
+    total: int
+    page: int
+    page_size: int
+
+
+@router.get(
+    "/agents/{agent_id}/cron/{cron_id}/runs",
+    response_model=CronRunPage,
+    summary="List cron execution history",
+)
+async def list_cron_runs(
+    agent_id: str,
+    cron_id: str,
+    page: int = Query(default=1, ge=1, description="1-based page of execution history."),
+    page_size: int = Query(default=20, ge=1, le=100, description="How many runs to return."),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> CronRunPage:
+    """List one page of runs for a job, including a run that is still in progress.
+
+    The row is an index into the conversation. ``status`` for an in-progress
+    run is the conversation's live phase, not a separate task state machine.
+    """
+    agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
+    row = _get_cron_manager(server).get(cron_id)
+    if row is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
+    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=row)
+    repo = server.services.cron_run_repo
+    total = repo.count_for_cron(cron_id)
+    items = repo.list_for_cron(cron_id, limit=page_size, offset=(page - 1) * page_size)
+    return CronRunPage(
+        items=[_live_run_status(server, item.to_public_dict()) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.post("/agents/{agent_id}/cron/{cron_id}/run-now", status_code=204, summary="Run cron now")

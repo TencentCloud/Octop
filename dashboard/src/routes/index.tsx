@@ -175,12 +175,20 @@ export const routeConfigs: RouteConfig[] = [
     element: <RedirectPreserveSearch to="/acp" />,
   },
   {
+    path: legacyCarePaths.care,
+    element: <RedirectPreserveSearch to={memoryPaths.care} />,
+  },
+  {
     path: legacyCarePaths.proactive,
     element: <RedirectPreserveSearch to={memoryPaths.care} hash="#schedule" />,
   },
   {
+    path: legacyCarePaths.libraryEpisodes,
+    element: <RedirectPreserveSearch to={memoryPaths.episodes} />,
+  },
+  {
     path: legacyCarePaths.episodes,
-    element: <RedirectPreserveSearch to={memoryPaths.care} hash="#episodes" />,
+    element: <RedirectPreserveSearch to={memoryPaths.episodes} />,
   },
   { path: "/personalization/*", element: <PersonalizationPage /> },
   {

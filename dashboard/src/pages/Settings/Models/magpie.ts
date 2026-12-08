@@ -117,6 +117,7 @@ export function magpieRefreshConnectionChanged(
 export function magpieRefreshLeavesDirty(
   body: MagpieRefreshBody,
   saved: {
+    display_name?: string | null;
     base_url?: string | null;
     note?: string | null;
     model?: string | null;
@@ -124,6 +125,7 @@ export function magpieRefreshLeavesDirty(
     stream_usage?: boolean | null;
   },
   current: {
+    display_name?: string | null;
     base_url?: string | null;
     api_key?: string | null;
     note?: string | null;
@@ -133,6 +135,8 @@ export function magpieRefreshLeavesDirty(
   },
 ): boolean {
   const persistedBase = body.base_url ?? (saved.base_url ?? "").trim();
+  if ((current.display_name ?? "").trim() !== (saved.display_name ?? "").trim())
+    return true;
   if ((current.base_url ?? "").trim() !== persistedBase) return true;
   const currentKey = (current.api_key ?? "").trim();
   if (currentKey && currentKey !== (body.api_key ?? "")) return true;

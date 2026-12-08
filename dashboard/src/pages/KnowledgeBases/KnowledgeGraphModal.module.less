@@ -53,7 +53,7 @@
   min-height: 0;
   overflow: hidden;
 
-  .canvas,
+  .canvasStage,
   .placeholder {
     position: absolute;
     inset: 0;
@@ -61,6 +61,23 @@
     height: 100%;
     min-height: 0;
   }
+}
+
+// The dialog has no page height to fill; give the canvas a fixed stage.
+.canvasFrameFixed {
+  flex: none;
+  height: 520px;
+}
+
+.canvasStage {
+  overflow: hidden;
+  // Faint dot grid: gives pan and zoom something to move against.
+  background-image: radial-gradient(
+    circle,
+    var(--fn-border-secondary) 1px,
+    transparent 1.2px
+  );
+  background-size: 22px 22px;
 }
 
 .detailPaneFill {
@@ -122,19 +139,124 @@
 
 .canvas {
   display: block;
-  flex: 1;
   width: 100%;
-  min-height: 520px;
+  height: 100%;
   cursor: grab;
+  outline: none;
   touch-action: none;
   user-select: none;
+  animation: graphFadeIn 0.3s ease-out;
 
-  &:active {
-    cursor: grabbing;
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--fn-color-brand);
+  }
+}
+
+.canvasGrabbing .canvas,
+.canvasGrabbing .node {
+  cursor: grabbing;
+}
+
+.controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--fn-border-secondary);
+  border-radius: var(--fn-radius-md);
+  background: var(--fn-bg-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.controlEnter {
+  animation: graphPopIn 0.2s ease-out;
+}
+
+.zoomLevel {
+  min-width: 34px;
+  padding-top: 2px;
+  border-top: 1px solid var(--fn-border-secondary);
+  color: var(--fn-text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.hoverCard {
+  position: absolute;
+  z-index: 2;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--fn-border-secondary);
+  border-radius: var(--fn-radius-md);
+  background: var(--fn-bg-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+  animation: graphCardIn 0.16s ease-out;
+}
+
+.hoverCardBelow {
+  transform: translate(-50%, 8px);
+}
+
+.hoverName {
+  color: var(--fn-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.hoverMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.hoverSep {
+  color: var(--fn-text-tertiary);
+}
+
+.progress {
+  position: relative;
+  flex: none;
+  height: 3px;
+  overflow: hidden;
+  background: var(--fn-bg-secondary);
+}
+
+.progressFill {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--fn-color-brand);
+  transition: width 0.6s ease-out;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.55),
+      transparent
+    );
+    animation: graphShimmer 1.4s ease-in-out infinite;
+    content: "";
   }
 }
 
 .placeholder {
+  animation: graphFadeIn 0.3s ease-out;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -142,6 +264,38 @@
   min-height: 520px;
   padding: 24px;
   color: var(--fn-text-tertiary);
+}
+
+.placeholderIcon {
+  display: inline-flex;
+  color: var(--fn-text-tertiary);
+  animation: graphFloat 3.2s ease-in-out infinite;
+}
+
+.extracting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.extractingIcon {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: 8px;
+  padding: 14px;
+  border-radius: 50%;
+  color: var(--fn-color-brand);
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--fn-color-brand);
+    border-radius: 50%;
+    animation: graphHalo 1.8s ease-out infinite;
+    content: "";
+  }
 }
 
 .placeholderTitle {
@@ -159,11 +313,15 @@
 
 .edge {
   stroke: var(--fn-border-primary);
-  transition: opacity 0.15s;
+  transition:
+    opacity 0.2s,
+    stroke 0.2s;
 }
 
+// Marching dashes show which edges belong to the focused entity.
 .edgeActive {
   stroke: var(--fn-color-brand);
+  animation: graphEdgeFlow 1.2s linear infinite;
 }
 
 .edgeLabel {
@@ -177,7 +335,12 @@
 .node {
   cursor: pointer;
   outline: none;
-  transition: opacity 0.15s;
+  transition: opacity 0.2s;
+
+  &:hover .nodeDot,
+  &:focus-visible .nodeDot {
+    transform: scale(1.18);
+  }
 
   &:focus-visible .nodeDot {
     stroke: var(--fn-color-brand);
@@ -186,6 +349,18 @@
 
 .nodeDot {
   stroke: var(--fn-bg-primary);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.nodeHalo {
+  fill: none;
+  stroke: var(--fn-color-brand);
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: graphHalo 1.8s ease-out infinite;
 }
 
 .nodeSelected {
@@ -198,6 +373,11 @@
   stroke: var(--fn-bg-primary);
   stroke-width: 3px;
   pointer-events: none;
+  animation: graphFadeIn 0.2s ease-out;
+}
+
+.nodeLabelStrong {
+  font-weight: 600;
 }
 
 .dimmed {
@@ -269,6 +449,40 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 1px 6px;
+  margin: -1px -6px;
+  border: none;
+  border-radius: var(--fn-radius-sm, 4px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    opacity 0.15s;
+
+  &:hover {
+    background: var(--fn-bg-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 1px;
+  }
+}
+
+.legendItemOff {
+  opacity: 0.45;
+  text-decoration: line-through;
+
+  .legendDot {
+    background: var(--fn-text-tertiary);
+  }
+}
+
+.legendCount {
+  color: var(--fn-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .legendDot {
@@ -332,11 +546,47 @@
   line-height: 1.6;
 }
 
+.detailEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 8px;
+  color: var(--fn-text-tertiary);
+  text-align: center;
+}
+
+.detailBody {
+  animation: graphSlideIn 0.22s ease-out;
+  transition: opacity 0.15s;
+}
+
+.detailStale {
+  opacity: 0.55;
+}
+
 .detailHeader {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.detailTools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: -2px -6px 0 0;
+}
+
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--fn-text-tertiary);
+  font-size: 12px;
 }
 
 .detailName {
@@ -375,8 +625,15 @@
 }
 
 .relationItem {
-  padding: 6px 0;
+  padding: 6px 8px;
+  margin: 0 -8px;
   border-bottom: 1px solid var(--fn-border-secondary);
+  border-radius: var(--fn-radius-sm, 4px);
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--fn-bg-secondary);
+  }
 
   &:last-child {
     border-bottom: none;
@@ -434,6 +691,13 @@
   font-size: 12px;
 }
 
+.passageMark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fn-color-brand) 18%, transparent);
+  color: var(--fn-text-primary);
+}
+
 .passageText {
   color: var(--fn-text-secondary);
   font-size: 12px;
@@ -450,5 +714,91 @@
   .detailPane {
     width: auto;
     max-height: none;
+  }
+}
+
+@keyframes graphFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes graphPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes graphCardIn {
+  from {
+    opacity: 0;
+    margin-top: 4px;
+  }
+}
+
+@keyframes graphSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes graphHalo {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.85);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes graphFloat {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes graphEdgeFlow {
+  to {
+    stroke-dashoffset: calc(var(--graph-dash, 10px) * -1);
+  }
+}
+
+@keyframes graphShimmer {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas,
+  .placeholder,
+  .placeholderIcon,
+  .extractingIcon::before,
+  .controlEnter,
+  .hoverCard,
+  .nodeLabel,
+  .detailBody,
+  .edgeActive,
+  .progressFill::after {
+    animation: none;
+  }
+
+  .nodeHalo {
+    opacity: 0.6;
+    animation: none;
+  }
+
+  .nodeDot,
+  .progressFill {
+    transition: none;
   }
 }

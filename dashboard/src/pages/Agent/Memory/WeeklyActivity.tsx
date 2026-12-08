@@ -1,3 +1,5 @@
+import SectionIcon from "./shared/SectionIcon";
+import { ChartNoAxesColumn, TrendingUp } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { Empty, Skeleton } from "antd";
 import { useTranslation } from "react-i18next";
@@ -61,7 +63,14 @@ export default function WeeklyActivity({
     return (
       <figure key={metric} data-metric={metric} className={styles.lane}>
         <figcaption>
-          <h3>{title}</h3>
+          <h3>
+            {turns ? (
+              <SectionIcon icon={ChartNoAxesColumn} />
+            ) : (
+              <SectionIcon icon={TrendingUp} />
+            )}
+            {title}
+          </h3>
           {known.length > 0 && (
             <span>
               {zh ? "合计" : "Total"}{" "}
@@ -141,6 +150,28 @@ export default function WeeklyActivity({
             </div>
           </div>
         )}
+        {day && !loading && (
+          <div
+            className={styles.dates}
+            style={{ "--days": series.length } as CSSProperties}
+            role="group"
+            aria-label={title}
+          >
+            {series.map((d, i) => (
+              <button
+                key={d.date}
+                type="button"
+                aria-pressed={selected === i}
+                aria-label={
+                  d.date + " · " + valueText(d[metric]) + " " + unit(metric)
+                }
+                onClick={() => setSelection(d.date)}
+              >
+                <span>{d.date.slice(5).replace("-", "/")}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </figure>
     );
   }
@@ -149,51 +180,23 @@ export default function WeeklyActivity({
       className={styles.activity}
       aria-label={zh ? "近七天活动趋势" : "Seven-day activity"}
     >
-      {chart("turns")}
-      {chart("atoms")}
+      <div className={styles.charts}>
+        {chart("turns")}
+        {chart("atoms")}
+      </div>
       {day && !loading && (
-        <>
-          <div
-            className={styles.dates}
-            style={{ "--days": series.length } as CSSProperties}
-            role="group"
-            aria-label={zh ? "选择日期" : "Select a date"}
-          >
-            {series.map((d, i) => (
-              <button
-                key={d.date}
-                type="button"
-                aria-pressed={selected === i}
-                aria-label={
-                  d.date +
-                  " · " +
-                  valueText(d.turns) +
-                  " " +
-                  unit("turns") +
-                  " · " +
-                  valueText(d.atoms) +
-                  " " +
-                  unit("atoms")
-                }
-                onClick={() => setSelection(d.date)}
-              >
-                <span>{d.date.slice(5).replace("-", "/")}</span>
-              </button>
-            ))}
-          </div>
-          <p className={styles.readout} aria-live="polite">
-            <time dateTime={day.date}>{day.date}</time>
-            <span>
-              {zh ? "对话" : "Turns"} <b>{valueText(day.turns)}</b>
-              {zh ? " 轮" : ""}
-            </span>
-            <span>
-              {zh ? "新增记忆" : "New memories"} <b>{valueText(day.atoms)}</b>
-              {zh ? " 条" : ""}
-            </span>
-            <small>UTC</small>
-          </p>
-        </>
+        <p className={styles.readout} aria-live="polite">
+          <time dateTime={day.date}>{day.date}</time>
+          <span>
+            {zh ? "对话" : "Turns"} <b>{valueText(day.turns)}</b>
+            {zh ? " 轮" : ""}
+          </span>
+          <span>
+            {zh ? "新增记忆" : "New memories"} <b>{valueText(day.atoms)}</b>
+            {zh ? " 条" : ""}
+          </span>
+          <small>UTC</small>
+        </p>
       )}
     </section>
   );
