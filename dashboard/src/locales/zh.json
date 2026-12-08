@@ -2298,6 +2298,7 @@
     "mediaOutput": "媒体输出",
     "todoListTitle": "任务进度",
     "todoListSummary": "已完成 {{completed}}/{{total}}",
+    "todoStopped": "已停止",
     "todoStatus": {
       "pending": "待处理",
       "in_progress": "进行中",

@@ -2298,6 +2298,7 @@
     "mediaOutput": "Media output",
     "todoListTitle": "Task progress",
     "todoListSummary": "{{completed}}/{{total}} done",
+    "todoStopped": "Stopped",
     "todoStatus": {
       "pending": "Pending",
       "in_progress": "In progress",
