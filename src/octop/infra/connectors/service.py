@@ -36,7 +36,9 @@ from octop.infra.connectors.custom_mcp import (
     extract_servers,
     harness_spec_for_server,
     is_custom_mcp_kind,
+    is_masked_secret_placeholder,
     mark_oauth_reauth_required,
+    merge_preserved_env_and_headers,
     merge_preserved_oauth,
     oauth_configured,
     oauth_tokens_from_spec,
@@ -401,7 +403,10 @@ class ConnectorService:
 
     def put_custom_servers(self, user_id: int, servers: dict[str, Any]) -> dict[str, Any]:
         existing = self.get_custom_servers(user_id)
-        merged = merge_preserved_oauth(servers, existing)
+        merged = merge_preserved_env_and_headers(
+            merge_preserved_oauth(servers, existing),
+            existing,
+        )
         return self._save_custom_servers(user_id, merged)
 
     def _save_custom_servers(self, user_id: int, servers: dict[str, Any]) -> dict[str, Any]:
@@ -540,11 +545,118 @@ class ConnectorService:
         shared: bool | None = None,
         visibility: str | None = None,
         group_ids: list[str] | None = None,
+        env: dict[str, str | None] | None = None,
+        headers: dict[str, str | None] | None = None,
     ) -> dict[str, Any]:
         servers = dict(self.get_custom_servers(user_id))
         if server_name not in servers:
             raise KeyError(server_name)
         spec = dict(servers[server_name])
+        transport = str(spec.get("transport") or "").strip()
+        if env is not None:
+            if transport != "stdio":
+                from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                details = {"server": server_name, "field": "env", "transport": "stdio"}
+                raise OctopError(
+                    ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH,
+                    error_message(
+                        ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH.value, "en", **details
+                    ),
+                    details=details,
+                )
+            current_env = dict(spec.get("env") or {}) if isinstance(spec.get("env"), dict) else {}
+            for raw_key, raw_val in env.items():
+                key = str(raw_key).strip()
+                if not key:
+                    from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                    details = {"server": server_name, "field": "env"}
+                    raise OctopError(
+                        ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY,
+                        error_message(
+                            ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY.value, "en", **details
+                        ),
+                        details=details,
+                    )
+                if raw_val is None:
+                    current_env.pop(key, None)
+                elif is_masked_secret_placeholder(raw_val):
+                    if key not in current_env or not current_env[key]:
+                        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                        from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                        details = {"server": server_name, "field": f"env.{key}"}
+                        raise OctopError(
+                            ErrorCode.CONNECTOR_MCP_MASKED_SECRET,
+                            error_message(
+                                ErrorCode.CONNECTOR_MCP_MASKED_SECRET.value, "en", **details
+                            ),
+                            details=details,
+                        )
+                else:
+                    current_env[key] = str(raw_val)
+            if current_env:
+                spec["env"] = current_env
+            else:
+                spec.pop("env", None)
+        if headers is not None:
+            if transport not in ("streamable_http", "http"):
+                from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                details = {
+                    "server": server_name,
+                    "field": "headers",
+                    "transport": "streamable_http",
+                }
+                raise OctopError(
+                    ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH,
+                    error_message(
+                        ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH.value, "en", **details
+                    ),
+                    details=details,
+                )
+            current_headers = (
+                dict(spec.get("headers") or {}) if isinstance(spec.get("headers"), dict) else {}
+            )
+            for raw_key, raw_val in headers.items():
+                key = str(raw_key).strip()
+                if not key:
+                    from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                    details = {"server": server_name, "field": "headers"}
+                    raise OctopError(
+                        ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY,
+                        error_message(
+                            ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY.value, "en", **details
+                        ),
+                        details=details,
+                    )
+                if raw_val is None:
+                    current_headers.pop(key, None)
+                elif is_masked_secret_placeholder(raw_val):
+                    if key not in current_headers or not current_headers[key]:
+                        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                        from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                        details = {"server": server_name, "field": f"headers.{key}"}
+                        raise OctopError(
+                            ErrorCode.CONNECTOR_MCP_MASKED_SECRET,
+                            error_message(
+                                ErrorCode.CONNECTOR_MCP_MASKED_SECRET.value, "en", **details
+                            ),
+                            details=details,
+                        )
+                else:
+                    current_headers[key] = str(raw_val)
+            if current_headers:
+                spec["headers"] = current_headers
+            else:
+                spec.pop("headers", None)
         if enabled is not None:
             spec["enabled"] = enabled
             if not enabled:
