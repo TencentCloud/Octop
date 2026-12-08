@@ -606,6 +606,7 @@ class OctopServer:
             install_auto_backup_job(cron_mgr, server=self)
 
         registry.set_cron_manager(cron_mgr)
+        registry.set_on_agent_started(gateway.retry_install_welcomes)
         registry.set_team_processor(gateway.processor.teams)
         hitl_session_store = gateway.processor.hitl_coordinator.session_policies
         hitl_session_store.replace_repo(self.services.repos.thread_repo)
@@ -616,6 +617,7 @@ class OctopServer:
             care_push_repo=self.services.repos.care_push_repo,
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
+            usage_repo=self.services.repos.usage_repo,
             timezone=config.default_timezone,
         )
         proactive_scheduler = ProactiveCareScheduler(

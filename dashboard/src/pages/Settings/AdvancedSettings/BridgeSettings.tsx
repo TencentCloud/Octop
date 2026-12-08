@@ -88,9 +88,9 @@ import {
   OctopCardDesc,
   OctopCardFooter,
   OctopCardFooterRight,
-  OctopCardFooterStart,
   OctopCardGrid,
   OctopCardHeader,
+  OctopCardHeaderActions,
   OctopCardIcon,
   OctopCardId,
   OctopCardName,
@@ -787,6 +787,16 @@ function BridgeConnectionCard({
             copyTitle={t("skills.copyId")}
           />
         </OctopCardTitleBlock>
+        {isOwnedConnection(row) && !isInboundConnection(row) ? (
+          <OctopCardHeaderActions className={styles.cardHeaderActions}>
+            <AutoReconnectControl
+              row={row}
+              labeled
+              busy={actions.busyId === row.connection_id}
+              onToggle={actions.onToggleAutoReconnect}
+            />
+          </OctopCardHeaderActions>
+        ) : null}
       </OctopCardHeader>
 
       <OctopCardDesc
@@ -810,16 +820,6 @@ function BridgeConnectionCard({
       </div>
 
       <OctopCardFooter className={styles.cardFooter}>
-        <OctopCardFooterStart>
-          {isOwnedConnection(row) && !isInboundConnection(row) ? (
-            <AutoReconnectControl
-              row={row}
-              labeled
-              busy={actions.busyId === row.connection_id}
-              onToggle={actions.onToggleAutoReconnect}
-            />
-          ) : null}
-        </OctopCardFooterStart>
         <OctopCardFooterRight className={styles.cardFooterActions}>
           {isOwnedConnection(row) ? (
             <>

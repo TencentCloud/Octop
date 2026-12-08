@@ -1,10 +1,9 @@
 import ui from "./LibraryPage.module.less";
-import { useEffect, useRef, useState } from "react";
-import { ConfigProvider, Empty, Segmented } from "antd";
-import { useTheme } from "../../../context/ThemeContext";
-import { BookOpen, Heart, LayoutDashboard, Settings } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Empty, Segmented } from "antd";
+import cx from "classnames";
 import { useTranslation } from "react-i18next";
-import TabLabel from "../../../components/TabLabel";
+import tabStyles from "../../../components/TabLabel/index.module.less";
 import memoryDashboardApi from "../../../api/modules/memoryDashboard";
 import GlobalMemorySettings from "../../Admin/Memory";
 import AtomsList from "./AtomsList";
@@ -44,9 +43,7 @@ export default function MemoryPanel({
   onNavigate,
 }: Props) {
   const { t } = useTranslation();
-  const { isDark } = useTheme();
-  const action = isDark ? "#ffb5ca" : "#a33359";
-  const hover = isDark ? "#ffc9d8" : "#922a4f";
+  const scopeLabelId = useId();
   const { search, hash } = useLocation();
   const navHash = ["#episodes", "#schedule", "#profile"].includes(hash)
     ? ""
@@ -160,11 +157,18 @@ export default function MemoryPanel({
       value: "mcp",
       label: t("memory.workspace.sharing", "共享与接入"),
     });
+  const inSettings = area === "settings" || area === "global" || area === "mcp";
   const settings = (
     <>
       {scopeOptions.length > 1 && (
-        <div className={styles.librarySwitchRow}>
+        <div className={styles.settingsScope}>
+          <span id={scopeLabelId}>
+            {t("memory.workspace.scopeLabel", "设置范围")}
+          </span>
           <Segmented<MemoryArea>
+            aria-labelledby={scopeLabelId}
+            name={scopeLabelId}
+            size="small"
             options={scopeOptions}
             value={area}
             onChange={onNavigate}
@@ -186,25 +190,23 @@ export default function MemoryPanel({
     canManageDefaults && (!canUseMemory || !agentId || area === "global")
       ? "global"
       : "settings";
+  const activeTab = area === "settings" || area === "mcp" ? settingsArea : area;
   const links = [
     {
       to: "overview",
       label: t("memory.overview.dashboardTitle", "记忆概览"),
-      icon: LayoutDashboard,
     },
     {
       to: "library",
       label: t("memory.workspace.library", "记忆库"),
-      icon: BookOpen,
     },
-    { to: "care", label: t("memory.tabs.proactive", "主动关心"), icon: Heart },
+    { to: "care", label: t("memory.tabs.proactive", "主动关心") },
     {
       to: settingsArea,
       label: t("memory.settings.advancedTitle", "高级设置").replace(
         "记忆高级设置",
         "高级设置",
       ),
-      icon: Settings,
     },
   ] as const;
   function openLibrary(destination: LibraryView) {
@@ -213,8 +215,7 @@ export default function MemoryPanel({
   }
 
   function activeContent() {
-    if (area === "global" || area === "settings" || area === "mcp")
-      return settings;
+    if (inSettings) return settings;
     if (!canUseMemory) return null;
     if (!agentId) return noAgent;
     if (area === "overview")
@@ -250,47 +251,30 @@ export default function MemoryPanel({
       style={fill ? undefined : { height: "auto" }}
     >
       <nav
-        className={styles.memoryNav}
+        className={cx(tabStyles.tabBarPlain, styles.memoryNav)}
         aria-label={t("personalization.tabs.memory")}
       >
         {links
           .filter(({ to }) => canUseMemory || to === "global")
-          .map(({ to, icon, label }) => (
+          .map(({ to, label }) => (
             <Link
               key={to}
               to={{ pathname: memoryPaths[to], search, hash: navHash }}
-              aria-current={
-                area === to ||
-                (to === settingsArea && (area === "settings" || area === "mcp"))
-                  ? "page"
-                  : undefined
-              }
+              className={cx(
+                tabStyles.tabPlain,
+                to === activeTab && tabStyles.active,
+              )}
+              aria-current={to === activeTab ? "page" : undefined}
             >
-              <TabLabel icon={icon}>{label}</TabLabel>
+              {label}
             </Link>
           ))}
       </nav>
-      <div key={area} className={fill ? styles.memoryScroll : undefined}>
-        <ConfigProvider
-          theme={{
-            components: {
-              Button: {
-                colorPrimary: action,
-                colorPrimaryHover: hover,
-                colorPrimaryActive: hover,
-                primaryColor: isDark ? "#36252b" : "#ffffff",
-                primaryShadow: "none",
-              },
-              Radio: {
-                colorPrimary: isDark ? "#f18fac" : "#ce5178",
-                colorPrimaryHover: action,
-                colorTextLightSolid: isDark ? "#36252b" : "#ffffff",
-              },
-            },
-          }}
-        >
-          {activeContent()}
-        </ConfigProvider>
+      <div
+        key={inSettings ? "settings" : area}
+        className={fill ? styles.memoryScroll : undefined}
+      >
+        {activeContent()}
       </div>
     </div>
   );

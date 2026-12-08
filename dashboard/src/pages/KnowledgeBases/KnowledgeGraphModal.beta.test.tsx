@@ -24,8 +24,8 @@ vi.mock("../../api/modules/knowledgeBases", () => ({
   },
 }));
 
-describe("KnowledgeGraphModal beta badge", () => {
-  it("marks the dialog title with the shared beta badge", async () => {
+describe("KnowledgeGraphModal", () => {
+  it("opens the graph dialog without a beta badge", async () => {
     render(
       <App>
         <KnowledgeGraphModal
@@ -42,7 +42,7 @@ describe("KnowledgeGraphModal beta badge", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("knowledgeBases.graphTitle");
     expect(
-      screen.getByLabelText("knowledgeBases.graphBetaTooltip"),
-    ).toHaveTextContent("header.betaBadge");
+      screen.queryByLabelText("knowledgeBases.graphBetaTooltip"),
+    ).not.toBeInTheDocument();
   });
 });

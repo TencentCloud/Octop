@@ -14,6 +14,7 @@ from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import (
     CRON_NAME_MAX_LEN,
     CRON_SCRIPT_MAX_LEN,
+    DEFAULT_CRON_TASK_TYPE,
     normalize_cron_task,
     require_cron_name,
 )
@@ -55,7 +56,8 @@ _TASK_TYPE_HELP = (
     "(e.g. drink water, stand-up, daily greeting). "
     "Use 'agent' only when each run must query, analyze, or summarize fresh data. "
     "Set allow_all=true on an agent job to skip tool approval for that run only; "
-    "it does not change the conversation's saved approval setting. "
+    "it does not change the conversation's saved approval setting, and a saved "
+    "conversation bypass does not apply to the run. "
     "Native experts then allow every tool except questions. "
     "Managed experts use that runner's unattended mode, or YOLO when it has none. "
     "Use 'script' to run code instead of asking the model. "
@@ -249,7 +251,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
         task_type: Annotated[
             str,
             Field(description=_TASK_TYPE_HELP),
-        ] = "text",
+        ] = DEFAULT_CRON_TASK_TYPE,
         allow_all: Annotated[
             bool,
             Field(

@@ -8,6 +8,7 @@
 .skillsPage {
   padding: 24px;
   height: calc(100vh - 96px);
+  height: calc(100dvh - 96px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -528,8 +529,35 @@
   }
 }
 
+/* Same track as Channels. Doubled class on the card beats OctopCard's 320px floor. */
+#channels-card-grid() {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
 .skillsGrid {
   #skills-grid-layout();
+}
+
+.channelWidthGrid {
+  #channels-card-grid();
+}
+
+.shrinkCard {
+  && {
+    min-width: 0;
+  }
 }
 
 // Shared card chrome aligned with components/OctopCard (Experts language).
@@ -849,7 +877,7 @@
 }
 
 .hubGrid {
-  #skills-grid-layout();
+  #channels-card-grid();
 }
 
 .hubCard {
@@ -863,7 +891,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 }
 
@@ -883,7 +911,7 @@
   font-size: 13px;
   color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
   line-height: 22px;
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   display: -webkit-box;
   -webkit-line-clamp: 2;

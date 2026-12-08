@@ -56,7 +56,7 @@ export const CatalogTypeCard = memo(function CatalogTypeCard({
       onKeyDown={(e) => e.key === "Enter" && !disabled && onClick()}
     >
       {configuredBadge}
-      <OctopCardHeader centered={!tag}>
+      <OctopCardHeader centered>
         <OctopCardIcon
           style={
             plainIcon ? undefined : { color: accent, background: "transparent" }

@@ -632,7 +632,7 @@ export default function SkillPackagesPage() {
         }
       />
     ) : showCardView ? (
-      <div className={skillStyles.skillsGrid}>
+      <div className={skillStyles.channelWidthGrid}>
         {skills.map((skill) => (
           <PackageSkillCard
             key={skill.slug}
@@ -1381,6 +1381,7 @@ export default function SkillPackagesPage() {
         open={hubOpen}
         onClose={() => setHubOpen(false)}
         width={860}
+        styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
       >
         {selected ? (

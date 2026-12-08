@@ -149,7 +149,7 @@
   font-size: 11px;
 }
 .memoryStatusOn i {
-  background: var(--mem-pink);
+  background: var(--mem-brand);
 }
 .memoryStatusOff i {
   box-sizing: border-box;
@@ -259,13 +259,13 @@
 .reminders {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
-  gap: 7px 12px;
-  margin-top: 9px;
+  gap: 8px 12px;
+  margin-top: 10px;
   > div {
     min-width: 0;
-    padding: 7px 10px;
+    padding: 9px 12px;
     background: var(--mem-canvas);
-    border-radius: 7px;
+    border-radius: 8px;
   }
   > div:has(:global(.octop-alert-warning)) {
     background: var(--mem-warn-bg);
@@ -273,7 +273,8 @@
   [data-source-label] {
     color: var(--mem-muted);
     font-size: 11px;
-    margin-left: 22px;
+    line-height: 1.4;
+    margin: 0 0 4px 22px;
   }
   :global(.octop-alert) {
     background: none;
@@ -314,21 +315,37 @@
     cursor: pointer;
   }
 }
-.reminders > div:has(:global(.octop-alert-success)):not(:has(p)) {
+.reminders
+  > div:has(:global(.octop-alert-success), :global(.octop-alert-info)):not(
+    :has(p)
+  ) {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
+  align-items: center;
+  gap: 4px 10px;
   [data-source-label] {
     margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  :global(.octop-alert) {
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  :global(.octop-alert-icon) {
+    margin: 0 6px 0 0;
   }
   :global(.octop-alert-content) {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 2px 9px;
+    gap: 2px 10px;
   }
   :global(.octop-alert-message) {
+    margin: 0;
+  }
+  :global(.octop-alert-description) {
     margin: 0;
   }
 }
@@ -364,7 +381,7 @@
   padding: 22px var(--digest-pad) 17px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--mem-pink) 7%, var(--mem-sheet)),
+    color-mix(in srgb, var(--mem-brand) 7%, var(--mem-sheet)),
     var(--mem-sheet) min(70%, 24rem)
   );
   border-radius: 14px 14px 0 0;
@@ -414,8 +431,8 @@
     flex: none;
   }
   &[data-section="profile"] h3 svg {
-    color: var(--mem-pink-ink);
-    background: var(--mem-blush);
+    color: var(--mem-accent);
+    background: var(--mem-wash);
   }
   p {
     margin: 5px 0;

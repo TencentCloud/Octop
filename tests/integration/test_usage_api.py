@@ -779,3 +779,56 @@ def test_extract_usage_returns_none_when_absent() -> None:
     assert _extract_usage_from_chunk({"type": "token", "content": "hi"}) is None
     assert _extract_usage_from_chunk({"type": "state_snapshot", "data": {}}) is None
     assert _extract_usage_from_chunk(None) is None  # type: ignore[arg-type]
+
+
+async def test_usage_analytics_endpoints(env: Any) -> None:
+    c, srv, admin_auth, alice_auth, ctx = env
+    alice_id = ctx["alice_id"]
+    _seed_usage_agents(srv, ["agt-keep", "agt-peer"], user_id=alice_id)
+
+    repo = srv.services.usage_repo
+    repo.record(
+        agent_id="agt-keep",
+        user_id=alice_id,
+        thread_id="t-analytics-1",
+        model="anthropic/claude-sonnet-4-6",
+        input_tokens=4000,
+        output_tokens=600,
+        cache_read_tokens=2000,
+        source="chat",
+        ts=1_760_000_000,
+    )
+    repo.record(
+        agent_id="agt-peer",
+        user_id=alice_id,
+        thread_id="t-analytics-2",
+        model="openai/gpt-4o",
+        input_tokens=1000,
+        output_tokens=200,
+        source="team",
+        ts=1_760_000_100,
+    )
+
+    for path in (
+        "/api/usage/overview?window=all&split_by=agent",
+        "/api/usage/ledger?window=all",
+        "/api/usage/sessions?window=all",
+        "/api/usage/context?window=all",
+    ):
+        r = await c.get(path, headers=alice_auth)
+        assert r.status_code == 200, (path, r.text)
+
+    ov = (await c.get("/api/usage/overview?window=all&split_by=agent", headers=alice_auth)).json()
+    assert ov["totals"]["total_tokens"] >= 5800
+
+    # Admin analytics endpoints require admin permission
+    r_forbid = await c.get("/api/admin/usage/overview?window=all", headers=alice_auth)
+    assert r_forbid.status_code == 403
+    for path in (
+        "/api/admin/usage/overview?window=all",
+        "/api/admin/usage/ledger?window=all",
+        "/api/admin/usage/sessions?window=all",
+        "/api/admin/usage/context?window=all",
+    ):
+        r_admin = await c.get(path, headers=admin_auth)
+        assert r_admin.status_code == 200, (path, r_admin.text)

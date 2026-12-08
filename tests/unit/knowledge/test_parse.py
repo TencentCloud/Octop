@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -199,6 +201,60 @@ def test_parse_csv_xlsx_and_xls(tmp_path: Path) -> None:
     assert parse_document(xlsx) == expected_xlsx
     assert parse_document(xlsm) == expected_xlsx
     assert parse_document(xls) == "# Q1\nitem\tqty\napple\t2"
+
+
+def _rewrite_xlsx_member(path: Path, member: str, rewrite: Callable[[bytes], bytes]) -> None:
+    with zipfile.ZipFile(path) as source:
+        items = [(info, source.read(info)) for info in source.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as target:
+        for info, data in items:
+            target.writestr(info, rewrite(data) if info.filename == member else data)
+
+
+def _single_cell_xlsx(path: Path) -> None:
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Q1"
+    sheet.append([12.25])
+    workbook.save(path)
+
+
+def test_parse_xlsx_ignores_invalid_created_property(tmp_path: Path) -> None:
+    xlsx = tmp_path / "ledger.xlsx"
+    _single_cell_xlsx(xlsx)
+    _rewrite_xlsx_member(
+        xlsx,
+        "docProps/core.xml",
+        lambda data: re.sub(rb"(<dcterms:created[^>]*>)[^<]*", rb"\1ASUS", data),
+    )
+    with zipfile.ZipFile(xlsx) as archive:
+        assert b">ASUS</dcterms:created>" in archive.read("docProps/core.xml")
+    original = xlsx.read_bytes()
+
+    assert parse_document(xlsx) == "# Q1\n12.25"
+    assert xlsx.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        lambda data: data[: len(data) // 2],
+        lambda data: data.replace(b"<v>12.25</v>", b"<v>not-a-number</v>"),
+    ],
+    ids=["truncated-sheet-xml", "invalid-cell-value"],
+)
+def test_parse_xlsx_still_rejects_invalid_sheet(
+    tmp_path: Path, rewrite: Callable[[bytes], bytes]
+) -> None:
+    xlsx = tmp_path / "broken.xlsx"
+    _single_cell_xlsx(xlsx)
+    _rewrite_xlsx_member(xlsx, "xl/worksheets/sheet1.xml", rewrite)
+
+    with pytest.raises((SyntaxError, ValueError)):
+        parse_document(xlsx)
 
 
 def test_parse_html_json_and_plain_variants(tmp_path: Path) -> None:

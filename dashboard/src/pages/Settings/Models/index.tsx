@@ -263,7 +263,7 @@ export default function ModelsPage() {
   const hasContent = presets.length > 0 || providers.length > 0;
 
   return (
-    <PageShell
+    <PageShell.Tabbed
       title={t("pageShell.models.title")}
       subtitle={t("pageShell.models.subtitle")}
       actions={
@@ -278,61 +278,64 @@ export default function ModelsPage() {
           </Space>
         ) : null
       }
+      tabBar={
+        <Tabs
+          className={styles.modelTabNav}
+          activeKey={modelCategory}
+          onChange={setModelCategory}
+          items={[
+            ...(canChat
+              ? [
+                  {
+                    key: "chat",
+                    label: t("models.chatModelsTab"),
+                  },
+                ]
+              : []),
+            ...(canEmbedding
+              ? [
+                  {
+                    key: "embedding",
+                    label: t("models.embeddingModelsTab"),
+                  },
+                ]
+              : []),
+            ...(canGeneration
+              ? [
+                  {
+                    key: "generation",
+                    label: t("models.generationModelsTab"),
+                  },
+                ]
+              : []),
+            ...(canVoice
+              ? [
+                  {
+                    key: "voice",
+                    label: t("models.voiceModelsTab"),
+                  },
+                ]
+              : []),
+            ...(canDecision
+              ? [
+                  {
+                    key: "decision",
+                    label: t("models.decisionModelsTab"),
+                  },
+                ]
+              : []),
+            ...(canSearch
+              ? [
+                  {
+                    key: "search",
+                    label: t("models.searchModelsTab"),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      }
     >
-      <Tabs
-        activeKey={modelCategory}
-        onChange={setModelCategory}
-        items={[
-          ...(canChat
-            ? [
-                {
-                  key: "chat",
-                  label: t("models.chatModelsTab"),
-                },
-              ]
-            : []),
-          ...(canEmbedding
-            ? [
-                {
-                  key: "embedding",
-                  label: t("models.embeddingModelsTab"),
-                },
-              ]
-            : []),
-          ...(canGeneration
-            ? [
-                {
-                  key: "generation",
-                  label: t("models.generationModelsTab"),
-                },
-              ]
-            : []),
-          ...(canVoice
-            ? [
-                {
-                  key: "voice",
-                  label: t("models.voiceModelsTab"),
-                },
-              ]
-            : []),
-          ...(canDecision
-            ? [
-                {
-                  key: "decision",
-                  label: t("models.decisionModelsTab"),
-                },
-              ]
-            : []),
-          ...(canSearch
-            ? [
-                {
-                  key: "search",
-                  label: t("models.searchModelsTab"),
-                },
-              ]
-            : []),
-        ]}
-      />
       {modelCategory === "generation" ? (
         <MediaGenerationSettingsPanel />
       ) : modelCategory === "voice" ? (
@@ -469,6 +472,6 @@ export default function ModelsPage() {
           apiPrefix="/admin/providers"
         />
       )}
-    </PageShell>
+    </PageShell.Tabbed>
   );
 }

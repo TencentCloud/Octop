@@ -289,12 +289,10 @@ class YuanbaoBotCreator:
                     self.app_secret = data.get("app_secret")
 
                     if not self.app_key or not self.app_secret:
-                        _log_error("poll", f"Bind succeeded but missing credentials: {data}")
+                        _log_error("poll", "Bind succeeded but credentials were missing")
                         return False
 
                     _log_success("poll", "User confirmed, got bot credentials")
-                    _log_info("poll", f"  app_key:    {self.app_key}")
-                    _log_info("poll", f"  app_secret: {self.app_secret}")
                     return True
                 elif status == 3:
                     _log_error("poll", "User cancelled binding")

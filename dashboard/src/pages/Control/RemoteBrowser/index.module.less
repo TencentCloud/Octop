@@ -143,6 +143,11 @@
   display: block;
   max-width: 100%;
   outline: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand, #4b74fa);
+    outline-offset: -2px;
+  }
 }
 
 .canvasMobile {

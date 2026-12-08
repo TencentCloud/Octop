@@ -60,15 +60,26 @@
   color: color-mix(in srgb, #065f46 78%, var(--fn-text-secondary));
 }
 
+.catalogLogo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  row-gap: 14px;
+  row-gap: 16px;
   column-gap: 12px;
   margin-bottom: 16px;
 
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }

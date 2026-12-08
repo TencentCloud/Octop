@@ -28,6 +28,7 @@
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  box-shadow: none;
 }
 
 .agentCardInfo {
@@ -322,15 +323,8 @@
 }
 
 .sessionRowActive:hover {
-  /* Figma: white card lifts with a dual soft shadow on hover. */
   background: var(--fn-bg-primary);
-  box-shadow:
-    var(--shadow-sm-offsetx-1, 0) var(--shadow-sm-offsety-1, 2px)
-      var(--shadow-sm-blur-1, 4px) var(--shadow-sm-spread-1, 2px)
-      var(--shadow-sm-color-1, rgba(0, 0, 0, 0.05)),
-    var(--shadow-sm-offsetx-2, 0) var(--shadow-sm-offsety-2, 2px)
-      var(--shadow-sm-blur-2, 8px) var(--shadow-sm-spread-2, -1px)
-      var(--shadow-sm-color-2, rgba(0, 0, 0, 0.05));
+  box-shadow: none;
 }
 
 .sessionRowTitleGroup {
@@ -513,6 +507,7 @@
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  box-shadow: none;
 }
 
 .agentRowInfo {

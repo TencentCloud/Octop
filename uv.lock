@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -2607,7 +2607,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "1.0.3b8"
+version = "1.0.3b9"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2729,8 +2729,8 @@ requires-dist = [
     { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
-    { name = "octop-gateway", specifier = ">=1.0.5" },
-    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.13" },
+    { name = "octop-gateway", specifier = ">=1.0.6" },
+    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.14" },
     { name = "octop-memory", specifier = ">=1.0.8" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2802,7 +2802,7 @@ wheels = [
 
 [[package]]
 name = "octop-gateway"
-version = "1.0.5"
+version = "1.0.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2820,14 +2820,14 @@ dependencies = [
     { name = "websockets" },
     { name = "wecom-aibot-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/28/dacc7dc7d66f98fe4316add491fb43485733b87d86ad673051dceb78311e/octop_gateway-1.0.5.tar.gz", hash = "sha256:9261bfda0e962132998adb95ae0ac445c8cb6e16fd223d02d8c760690e527ccf", size = 730903, upload-time = "2026-11-26T04:14:09.58Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ae/db/8459914996c201cc2c3929110e1bc23a8d0218273d28290ec0c609ff75f1/octop_gateway-1.0.6.tar.gz", hash = "sha256:0cd98d61e81f707184ec3c904df2db03c89f997a17587059298a4e5cce32bd53", size = 734995, upload-time = "2026-12-03T03:24:24.967Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a1/4b/ce94aa5dd0248adc92d2bd577cd41efe19e3937e1edd4091f136aeef1552/octop_gateway-1.0.5-py3-none-any.whl", hash = "sha256:79a14e55f86b1d1e33ae012b673e0672243e0bf46d5a3e9dad3b7186e453d03f", size = 225988, upload-time = "2026-11-26T04:14:08.238Z" },
+    { url = "https://files.pythonhosted.org/packages/49/a1/355ae7c4c195c97d5aab3aeaef24c2fd51b219cbf11879e7640dca4b2454/octop_gateway-1.0.6-py3-none-any.whl", hash = "sha256:33769e5ec51ef53441be5578b1c2e03f70cdf23d3225c78578d85b93ab20f9b3", size = 227323, upload-time = "2026-12-03T03:24:24.01Z" },
 ]
 
 [[package]]
 name = "octop-harness"
-version = "1.0.13"
+version = "1.0.14"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepagents" },
@@ -2845,9 +2845,9 @@ dependencies = [
     { name = "octop-memory" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/12/99/4ac00a27fbefd6d5b82814e7570733423ff27e73d3bd1430844b69a09689/octop_harness-1.0.13.tar.gz", hash = "sha256:5b9262c0054d94b458b3e03c833cd870bb85d16521a19ee63b33f9d513cdafd8", size = 1064107, upload-time = "2026-11-26T13:04:05.734Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/12/af/6a067414cf9cc8308f375f6af99c948904563c5b287c6ed48bacf4e8aeb5/octop_harness-1.0.14.tar.gz", hash = "sha256:90ea7368372a0f596061883a44b60b11352bad4fdac0baabad2da3cb1e354b16", size = 1083474, upload-time = "2026-12-02T13:33:29.396Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/93/dcff063388524d7e374a16c9b38ff546b24229fdff26d96c783f8669e9c5/octop_harness-1.0.13-py3-none-any.whl", hash = "sha256:96d55c25e77e6ff25755d611021ff600c2a53f50a8e5ebe9c9eb3453c36501f9", size = 1265887, upload-time = "2026-11-26T13:04:04.263Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/1c/d18a822d09af30f9cf3b5910dcb423cf8505a79525d7640d34ef22b51c97/octop_harness-1.0.14-py3-none-any.whl", hash = "sha256:4c092d0d6f53d8d7970c22da7b52afe0327e8dbc6d1e130a2c8ebd59d3ca2745", size = 1287078, upload-time = "2026-12-02T13:33:27.975Z" },
 ]
 
 [package.optional-dependencies]

@@ -9,7 +9,12 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_access
 from octop.api.deps import current_user, get_server
-from octop.infra.text_assist import AssistKind, require_host_models, run_text_assist
+from octop.infra.text_assist import (
+    AssistKind,
+    require_host_models,
+    resolve_assist_model_for_user,
+    run_text_assist,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
@@ -65,12 +70,19 @@ async def text_assist(
         assert_agent_access(server, agent_id, user)
 
     locale = (body.locale or "").strip() or resolve_request_locale(request)
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    default_model = resolve_assist_model_for_user(
+        registry,
+        user_id=user.id,
+        requested_model=body.default_model,
+    )
     text = await run_text_assist(
         models=require_host_models(server),
         kind=body.kind,
         text=body.text,
         context=body.context,
         locale=locale,
-        default_model=body.default_model,
+        default_model=default_model,
     )
     return TextAssistResponse(text=text)

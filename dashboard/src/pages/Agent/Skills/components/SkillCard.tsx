@@ -224,6 +224,7 @@ export function SkillCard({
 
   return (
     <OctopCard
+      className={styles.shrinkCard}
       clickable
       onClick={onClick}
       onMouseEnter={onMouseEnter}

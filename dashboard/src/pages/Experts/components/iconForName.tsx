@@ -246,7 +246,7 @@ function ExpertIconImage({
       }
       aria-hidden
     >
-      <span className={styles.pending} />
+      {reveal ? null : <span className={styles.pending} />}
       {reveal ? (
         <img
           src={src}

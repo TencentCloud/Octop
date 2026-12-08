@@ -446,6 +446,7 @@ export default function SkillHubTab({
             return (
               <OctopCard
                 key={skill.slug}
+                className={styles.shrinkCard}
                 clickable
                 onClick={() => handleCardClick(skill)}
               >
