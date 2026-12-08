@@ -4415,10 +4415,14 @@ class AgentManager:
         if row.user_id is None:
             raise ValueError("CubeSandbox requires an agent with an owner")
         spec = backend if isinstance(backend, dict) else {}
-        allowed = {"template", "timeout", "command_timeout", "octop_scope"}
+        allowed = {"template", "timeout", "command_timeout"}
+        scope = str(spec.get("sandbox_scope") or spec.get("octop_scope") or "agent").strip().lower()
+        if scope not in {"agent", "user"}:
+            scope = "agent"
         prepared = {
             "type": "cubesandbox",
             **{key: value for key, value in spec.items() if key in allowed},
+            "octop_scope": scope,
             "octop_user": str(row.user_id),
             "octop_agent": row.agent_id,
         }

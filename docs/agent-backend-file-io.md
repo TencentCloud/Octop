@@ -324,3 +324,10 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 - storage backend 浏览 API 支持 docker kind（`previewable` 时）；探测走 test id 沙箱
 - Admin「支持类型」页的 Docker 卡片可配置沙箱镜像；打开配置抽屉后可探测本机 Docker，并提供一键安装 / 复制脚本 / 安装提示词
 
+### CubeSandbox（`kind=cubesandbox`）
+
+- `bucket`：模板 ID
+- `config_json.sandbox_scope`：`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用，身份是用户 ID）。保存时同步写入 `octop_scope`。`fixed` 只属于 Docker，Cube 会退回 `agent`
+- 启动专家时 Octop 覆盖 `octop_user` / `octop_agent`，并丢掉配置里的 `api_url`、`api_key`、`lock_dsn`
+- 连接只来自 Octop 进程环境：`CUBE_API_URL`（或 `E2B_API_URL`）、`CUBE_API_KEY`、托管锁 `OCTOP_CUBESANDBOX_LOCK_DSN`。可选工作区备份 `OCTOP_CUBE_WORKSPACE_BACKUP`。Cube 是远程服务，抽屉不检测本机环境
+

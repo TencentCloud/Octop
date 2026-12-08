@@ -1765,9 +1765,14 @@ def test_cube_spec_uses_persisted_owner_and_host_connection_settings(manager: Ag
     assert manager._prepare_cube_backend(spec, row) == {
         "type": "cubesandbox",
         "template": "workspace",
+        "octop_scope": "agent",
         "octop_user": "1",
         "octop_agent": "cube-agent",
     }
+    user_scoped = {**spec, "sandbox_scope": "user", "octop_scope": "agent"}
+    assert manager._prepare_cube_backend(user_scoped, row)["octop_scope"] == "user"
+    fixed = {**spec, "octop_scope": "fixed"}
+    assert manager._prepare_cube_backend(fixed, row)["octop_scope"] == "agent"
 
 
 def test_backend_spec_for_row_neutralizes_host_root_on_windows(
