@@ -8,6 +8,7 @@ registry is what blocks ordinary input for the duration.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 from octop.i18n import tr
@@ -166,6 +167,7 @@ async def _prepare_session(service: Any, command: CronDeliveryCommand) -> Any:
             raise ValueError(
                 f"session {command.session_key!r} does not belong to user {command.user_id!r}"
             )
+        isolated_thread_id: str | None = None
         if command.fresh_thread:
             recovered = (
                 registry.get_thread(session.thread_id)
@@ -177,8 +179,11 @@ async def _prepare_session(service: Any, command: CronDeliveryCommand) -> Any:
         elif pinned:
             await service._bind_pinned_thread(session_key, pinned)
         else:
-            await service._bind_latest_thread(session_key)
-        holder["session"] = service._gateway.require_session(command.agent_id, session_key)
+            isolated_thread_id = await service._bind_latest_thread(session_key)
+        bound_session = service._gateway.require_session(command.agent_id, session_key)
+        if isolated_thread_id is not None:
+            bound_session = replace(bound_session, thread_id=isolated_thread_id)
+        holder["session"] = bound_session
 
     await service._gateway.run_in_session(command.agent_id, session_key, _bind)
     return holder["session"]

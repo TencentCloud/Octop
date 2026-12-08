@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import pytest
@@ -212,6 +213,73 @@ async def test_bind_latest_thread_isolates_without_moving_session_pointer() -> N
     assert await svc._bind_latest_thread("agent_1:dashboard:7") is None
     registry.create_thread.assert_not_called()
     registry.rebind.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_live_run_prepare_session_uses_isolated_thread_when_active() -> None:
+    """Tracked cron delivery must honor the isolated thread returned by ``_bind_latest_thread``."""
+    from dataclasses import dataclass
+
+    from octop.infra.cron.live_run import _prepare_session
+
+    @dataclass(frozen=True)
+    class _FakeSession:
+        agent_id: str
+        user_id: int
+        channel_type: str
+        session_key: str
+        thread_id: str
+
+    base_session = _FakeSession(
+        agent_id="agent_1",
+        user_id=7,
+        channel_type="dashboard",
+        session_key="agent_1:dashboard:7",
+        thread_id="thr_live",
+    )
+    registry = MagicMock()
+    registry.get_session.return_value = base_session
+    registry.latest_active_thread.return_value = _thread("thr_live")
+    registry.get_bound_thread_id.return_value = "thr_live"
+    registry.create_thread.return_value = "thr_cron_isolated"
+    registry.rebind = AsyncMock()
+    registry.reset_by_session_key = AsyncMock()
+
+    ws_hub = MagicMock()
+    ws_hub.is_turn_active.side_effect = lambda tid: tid == "thr_live"
+
+    async def _run_in_session(_agent_id: str, _session_key: str, fn: Any) -> Any:
+        return await fn()
+
+    gateway = SimpleNamespace(
+        thread_registry=registry,
+        ws_hub=ws_hub,
+        require_session=lambda _agent_id, _session_key: base_session,
+        run_in_session=_run_in_session,
+    )
+    svc = CronDeliveryService(
+        gateway=gateway,  # type: ignore[arg-type]
+        agent_manager=MagicMock(),
+        repos=MagicMock(),
+    )
+    cmd = CronDeliveryCommand(
+        cron_id="cron_1",
+        cron_name="daily",
+        agent_id="agent_1",
+        user_id=7,
+        session_key="agent_1:dashboard:7",
+        prompt="hi",
+        fresh_thread=False,
+        task_type="agent",
+        model=None,
+        mcp_servers=(),
+    )
+
+    prepared = await _prepare_session(svc, cmd)
+    assert prepared.thread_id == "thr_cron_isolated"
+    assert base_session.thread_id == "thr_live"
+    registry.reset_by_session_key.assert_not_awaited()
+    registry.rebind.assert_not_awaited()
 
 
 @pytest.mark.asyncio
