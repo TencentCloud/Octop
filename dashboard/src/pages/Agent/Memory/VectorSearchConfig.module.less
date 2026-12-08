@@ -246,23 +246,23 @@
   }
 
   &.downloading {
-    background: rgba(59, 130, 246, 0.1);
-    color: #3b82f6;
+    background: var(--mem-wash);
+    color: var(--mem-accent);
   }
 
   &.loading {
-    background: rgba(245, 158, 11, 0.12);
-    color: #d97706;
+    background: var(--mem-warn-bg);
+    color: var(--mem-warn);
   }
 
   &.done {
-    background: rgba(34, 197, 94, 0.1);
-    color: #22c55e;
+    background: var(--mem-canvas);
+    color: var(--mem-muted);
   }
 
   &.failed {
-    background: rgba(239, 68, 68, 0.1);
-    color: #ef4444;
+    background: var(--fn-bg-danger-light);
+    color: var(--mem-danger);
   }
 }
 
@@ -286,7 +286,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #22c55e;
+  color: var(--mem-muted);
   font-size: 13px;
 }
 
@@ -294,7 +294,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #ef4444;
+  color: var(--mem-danger);
   font-size: 13px;
 }
 

@@ -5,20 +5,27 @@
  * enabled toggle, edit and delete actions.
  */
 import { useState, type CSSProperties } from "react";
-import { App, Button, Switch, Tooltip } from "antd";
-
-import {
-  Pencil,
-  Trash2,
-  CheckCircle,
-  AlertCircle,
-  Activity,
-  FolderOpen,
-} from "lucide-react";
+import { App, Switch, Tooltip } from "antd";
+import { Activity, FolderOpen, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
 import { request } from "../../../api/request";
 import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import {
   STORAGE_TYPE_DEFS,
   storageKindGroup,
@@ -47,7 +54,6 @@ export function StorageBackendCard({
   const [toggling, setToggling] = useState(false);
   const [testing, setTesting] = useState(false);
 
-  // Find matching type def for icon + color
   const typeDef = STORAGE_TYPE_DEFS.find((d) => d.kind === backend.kind);
   const accent = typeDef?.color ?? "#8c8c8c";
   const icon = typeDef?.icon ?? null;
@@ -61,7 +67,6 @@ export function StorageBackendCard({
         body: JSON.stringify({ enabled: next }),
       });
       await onSaved();
-      // Enabling a Docker sandbox should kick off image pull immediately.
       if (
         next &&
         (backend.kind === "docker" || backend.kind === "opensandbox")
@@ -151,6 +156,21 @@ export function StorageBackendCard({
   const isConfigured =
     !!backend.access_key || !!backend.bucket || !!backend.endpoint;
   const primaryInfo = backend.bucket ?? backend.endpoint ?? "—";
+  const kindLine = [
+    typeDef ? t(typeDef.nameKey) : backend.kind,
+    group ? t(group.titleKey) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const descParts = [
+    kindLine,
+    `${t(bucketField?.labelKey ?? "storage.bucketLabel")}: ${
+      primaryInfo !== "—" ? primaryInfo : "—"
+    }`,
+    backend.region ? `${t("storage.regionLabel")}: ${backend.region}` : null,
+    backend.note || null,
+  ].filter(Boolean);
+  const desc = descParts.join(" · ");
 
   const handleTest = async () => {
     setTesting(true);
@@ -176,8 +196,8 @@ export function StorageBackendCard({
 
   return (
     <>
-      <div
-        className={cx(styles.backendCard, isNew && styles.backendCardNew)}
+      <OctopCard
+        className={isNew ? styles.backendCardNew : undefined}
         style={
           {
             opacity: backend.enabled ? 1 : 0.65,
@@ -185,88 +205,52 @@ export function StorageBackendCard({
           } as CSSProperties
         }
       >
-        {/* Header */}
-        <div className={styles.backendCardHeader}>
-          <div className={styles.backendCardIcon}>{icon}</div>
-          <div className={styles.backendCardTitle}>
-            <div className={styles.backendCardName}>{backend.name}</div>
-            <div className={styles.backendCardKind}>
-              <span>{typeDef ? t(typeDef.nameKey) : backend.kind}</span>
-              {group ? (
-                <span
-                  className={styles.groupChip}
-                  style={{ color: accent, background: `${accent}18` }}
-                >
-                  {t(group.titleKey)}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div
-            className={
-              isConfigured ? styles.statusBadgeOk : styles.statusBadgeNo
-            }
-          >
-            {isConfigured ? (
-              <CheckCircle size={11} />
-            ) : (
-              <AlertCircle size={11} />
-            )}
-            <span className={styles.statusBadge}>
-              {isConfigured
-                ? t("storage.configured")
-                : t("storage.notConfigured")}
-            </span>
-          </div>
-        </div>
-
-        {/* Info rows */}
-        <div className={styles.backendCardInfo}>
-          <div className={styles.infoRow}>
-            <span className={styles.infoLabel}>
-              {t(bucketField?.labelKey ?? "storage.bucketLabel")}:
-            </span>
-            <span className={styles.infoValue}>
-              {primaryInfo !== "—" ? (
-                primaryInfo
-              ) : (
-                <span className={styles.infoEmpty}>—</span>
-              )}
-            </span>
-          </div>
-          {backend.region && (
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>
-                {t("storage.regionLabel")}:
-              </span>
-              <span className={styles.infoValue}>{backend.region}</span>
-            </div>
-          )}
-          {backend.access_key && (
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>Access Key:</span>
-              <span className={styles.infoValue}>{backend.access_key}</span>
-            </div>
-          )}
-          {backend.note && (
-            <div className={styles.backendCardNote}>{backend.note}</div>
-          )}
-        </div>
-
-        {/* Actions */}
-        <div className={styles.backendCardActions}>
-          <div className={styles.backendActionsLeft}>
+        <OctopCardHeader>
+          <OctopCardIcon style={{ color: accent, background: "transparent" }}>
+            {icon}
+          </OctopCardIcon>
+          <OctopCardTitleBlock>
+            <OctopCardNameRow>
+              <OctopCardName>{backend.name}</OctopCardName>
+              <OctopCardState
+                style={
+                  isConfigured
+                    ? {
+                        color: "#52c41a",
+                        background: "rgba(82, 196, 26, 0.12)",
+                      }
+                    : {
+                        color: "#fa8c16",
+                        background: "rgba(250, 140, 22, 0.12)",
+                      }
+                }
+              >
+                {isConfigured
+                  ? t("storage.configured")
+                  : t("storage.notConfigured")}
+              </OctopCardState>
+            </OctopCardNameRow>
+            <OctopCardId
+              value={String(backend.id)}
+              label={t("skills.idLabel")}
+              copyTitle={t("skills.copyId")}
+            />
+          </OctopCardTitleBlock>
+          <OctopCardHeaderActions>
             <Switch
               size="small"
               checked={backend.enabled}
               loading={toggling}
               onChange={(c) => void handleToggle(c)}
             />
-            <span style={{ fontSize: 12, color: "var(--fn-text-tertiary)" }}>
-              {backend.enabled ? t("common.enabled") : t("common.disabled")}
-            </span>
-          </div>
-          <div className={styles.backendActionsRight}>
+          </OctopCardHeaderActions>
+        </OctopCardHeader>
+
+        <OctopCardDesc title={desc}>{desc || "\u00a0"}</OctopCardDesc>
+
+        <OctopCardFooter>
+          <OctopCardFooterStart />
+          <OctopCardFooterRight>
             <Tooltip
               title={
                 backend.previewable === false
@@ -274,47 +258,42 @@ export function StorageBackendCard({
                   : t("storage.browse")
               }
             >
-              <Button
-                type="text"
-                size="small"
-                icon={<FolderOpen size={14} />}
+              <OctopCardIconBtn
                 aria-label={t("storage.browse")}
                 disabled={backend.previewable === false}
                 onClick={() => setBrowseOpen(true)}
-              />
+              >
+                <FolderOpen size={14} />
+              </OctopCardIconBtn>
             </Tooltip>
             <Tooltip title={t("storage.testAvailability")}>
-              <Button
-                type="text"
-                size="small"
-                icon={<Activity size={14} />}
-                loading={testing}
+              <OctopCardIconBtn
                 aria-label={t("storage.testAvailability")}
+                disabled={testing}
                 onClick={() => void handleTest()}
-              />
+              >
+                <Activity size={14} />
+              </OctopCardIconBtn>
             </Tooltip>
             <Tooltip title={t("common.edit")}>
-              <Button
-                type="text"
-                size="small"
-                icon={<Pencil size={14} />}
+              <OctopCardIconBtn
                 aria-label={t("common.edit")}
                 onClick={() => setEditOpen(true)}
-              />
+              >
+                <Pencil size={14} />
+              </OctopCardIconBtn>
             </Tooltip>
             <Tooltip title={t("common.delete")}>
-              <Button
-                type="text"
-                size="small"
-                danger
-                icon={<Trash2 size={14} />}
+              <OctopCardIconBtn
                 aria-label={t("common.delete")}
                 onClick={handleDelete}
-              />
+              >
+                <Trash2 size={14} />
+              </OctopCardIconBtn>
             </Tooltip>
-          </div>
-        </div>
-      </div>
+          </OctopCardFooterRight>
+        </OctopCardFooter>
+      </OctopCard>
 
       <StorageBackendDrawer
         open={editOpen}

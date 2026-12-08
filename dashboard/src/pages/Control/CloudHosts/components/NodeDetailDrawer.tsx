@@ -1,5 +1,8 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerClock } from "@/utils/formatMessageTime";
 
 import { ALERT_MIN, WARN_MIN, levelTone } from "../theme";
 import styles from "./NodeDetailDrawer.module.less";
@@ -23,36 +26,29 @@ export type DrawerNode = {
   reason: string;
 };
 
-const STATUS_LABEL: Record<DrawerNode["status"], string> = {
-  healthy: "健康",
-  warning: "关注",
-  critical: "异常",
-  offline: "离线",
+const STATUS_LABEL_KEY: Record<DrawerNode["status"], string> = {
+  healthy: "cloud.nodeDrawer.statusHealthy",
+  warning: "cloud.nodeDrawer.statusWarning",
+  critical: "cloud.nodeDrawer.statusCritical",
+  offline: "cloud.nodeDrawer.statusOffline",
 };
 
-const METRIC_ROWS: Array<{ key: "cpu" | "mem" | "disk"; label: string }> = [
-  { key: "cpu", label: "CPU" },
-  { key: "mem", label: "内存" },
-  { key: "disk", label: "磁盘" },
+const METRIC_ROWS: Array<{
+  key: "cpu" | "mem" | "disk";
+  labelKey: string;
+}> = [
+  { key: "cpu", labelKey: "cloud.nodeDrawer.metricCpu" },
+  { key: "mem", labelKey: "cloud.nodeDrawer.metricMem" },
+  { key: "disk", labelKey: "cloud.nodeDrawer.metricDisk" },
 ];
 
-function noteBody(node: DrawerNode): string {
-  if (node.status === "offline") {
-    return "该节点已停止，不把缺失采样当作 0 计入平均值。";
-  }
-  if ((node.disk ?? 0) >= ALERT_MIN) {
-    return "磁盘占用已达到 80%，建议尽快清理空间或扩容。";
-  }
-  if ((node.disk ?? 0) >= WARN_MIN) {
-    return "磁盘占用处于 60%–80%，建议关注剩余空间。";
-  }
-  if (node.status === "critical") {
-    return "该节点 CPU 或内存处于高负载区间，建议立即排查占用进程。";
-  }
-  if (node.status === "warning") {
-    return "该节点有指标接近阈值，可切换矩阵视图观察资源趋势。";
-  }
-  return "该节点各项资源处于正常区间。";
+function noteBodyKey(node: DrawerNode): string {
+  if (node.status === "offline") return "cloud.nodeDrawer.noteOffline";
+  if ((node.disk ?? 0) >= ALERT_MIN) return "cloud.nodeDrawer.noteDiskAlert";
+  if ((node.disk ?? 0) >= WARN_MIN) return "cloud.nodeDrawer.noteDiskWarn";
+  if (node.status === "critical") return "cloud.nodeDrawer.noteCritical";
+  if (node.status === "warning") return "cloud.nodeDrawer.noteWarning";
+  return "cloud.nodeDrawer.noteHealthy";
 }
 
 export default function NodeDetailDrawer({
@@ -64,6 +60,9 @@ export default function NodeDetailDrawer({
   onClose: () => void;
   onOpenFull?: () => void;
 }) {
+  const { t } = useTranslation();
+  const timeZone = useServerTimezone();
+
   useEffect(() => {
     if (!node) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -76,14 +75,22 @@ export default function NodeDetailDrawer({
   if (!node) return null;
 
   const meta: Array<[string, string]> = [
-    ["私网地址", node.ip],
-    ["地域标识", node.regionId],
-    ["规格", `${node.cores} vCPU / ${node.memoryGib} GiB`],
-    ["节点编号", `${String(node.index).padStart(2, "0")} / ${node.total}`],
-    ["系统", node.osName || "—"],
+    [t("cloud.nodeDrawer.metaPrivateIp"), node.ip],
+    [t("cloud.nodeDrawer.metaRegionId"), node.regionId],
     [
-      "采样状态",
-      node.status === "offline" ? "离线 · 无采样" : "1 分钟粒度 · 实时",
+      t("cloud.nodeDrawer.metaSpec"),
+      `${node.cores} vCPU / ${node.memoryGib} GiB`,
+    ],
+    [
+      t("cloud.nodeDrawer.metaIndex"),
+      `${String(node.index).padStart(2, "0")} / ${node.total}`,
+    ],
+    [t("cloud.nodeDrawer.metaOs"), node.osName || "—"],
+    [
+      t("cloud.nodeDrawer.metaSampleState"),
+      node.status === "offline"
+        ? t("cloud.nodeDrawer.sampleOffline")
+        : t("cloud.nodeDrawer.sampleLive"),
     ],
   ];
 
@@ -93,19 +100,21 @@ export default function NodeDetailDrawer({
         className={styles.drawer}
         role="dialog"
         aria-modal="true"
-        aria-label={`${node.name} 节点详情`}
+        aria-label={t("cloud.nodeDrawer.ariaTitle", { name: node.name })}
         onClick={(event) => event.stopPropagation()}
       >
         <div className={styles.titlebar}>
           <div>
-            <div className={styles.eyebrow}>NODE INSPECTOR / 节点详情</div>
+            <div className={styles.eyebrow}>
+              {t("cloud.nodeDrawer.eyebrow")}
+            </div>
             <h2 className={styles.title}>{node.name}</h2>
           </div>
           <button
             type="button"
             className={styles.closeBtn}
             onClick={onClose}
-            aria-label="关闭节点详情"
+            aria-label={t("cloud.nodeDrawer.closeAria")}
           >
             <X size={16} />
           </button>
@@ -113,13 +122,13 @@ export default function NodeDetailDrawer({
 
         <span className={styles.badge}>
           <i className={styles.badgeDot} />
-          实时采样 · 只读
+          {t("cloud.nodeDrawer.liveReadOnly")}
         </span>
 
         <div className={styles.statusRow}>
           <span className={styles.statusBadge} data-status={node.status}>
             <i className={styles.statusDot} />
-            {STATUS_LABEL[node.status]}
+            {t(STATUS_LABEL_KEY[node.status])}
           </span>
           <span className={styles.statusRegion}>{node.regionName}</span>
         </div>
@@ -134,14 +143,16 @@ export default function NodeDetailDrawer({
         </dl>
 
         <div className={styles.resource}>
-          <h3 className={styles.resourceTitle}>当前资源使用</h3>
+          <h3 className={styles.resourceTitle}>
+            {t("cloud.nodeDrawer.resourceTitle")}
+          </h3>
           {METRIC_ROWS.map((row) => {
             const value = node[row.key];
             const tone = levelTone(value);
             return (
               <div key={row.key} className={styles.metric}>
                 <div className={styles.metricLabel}>
-                  <span>{row.label}</span>
+                  <span>{t(row.labelKey)}</span>
                   <strong style={{ color: tone.ink }}>
                     {value === null ? "—" : `${value.toFixed(1)}%`}
                   </strong>
@@ -162,7 +173,7 @@ export default function NodeDetailDrawer({
           })}
 
           <div className={styles.networkRow}>
-            <span>网络 · 入站 / 出站</span>
+            <span>{t("cloud.nodeDrawer.networkLabel")}</span>
             <strong>
               {node.netIn === null || node.netOut === null
                 ? "—"
@@ -173,28 +184,23 @@ export default function NodeDetailDrawer({
 
         <div className={styles.note} data-status={node.status}>
           <strong>{node.reason}</strong>
-          {noteBody(node)}
+          {t(noteBodyKey(node))}
         </div>
 
-        <p className={styles.help}>
-          此视图展示该实例的实时采样指标。不会对服务器执行任何命令，也不发起重启、
-          扩缩容或授权请求。
-        </p>
+        <p className={styles.help}>{t("cloud.nodeDrawer.helpText")}</p>
 
         <div className={styles.footer}>
-          <span>ESC 关闭 · 点击遮罩关闭</span>
+          <span>{t("cloud.nodeDrawer.dismissHint")}</span>
           {onOpenFull ? (
             <button
               type="button"
               className={styles.fullBtn}
               onClick={onOpenFull}
             >
-              查看完整监控
+              {t("cloud.nodeDrawer.openFullMonitor")}
             </button>
           ) : (
-            <span>
-              {new Date().toLocaleTimeString("zh-CN", { hour12: false })}
-            </span>
+            <span>{formatServerClock(new Date(), timeZone, true)}</span>
           )}
         </div>
       </section>

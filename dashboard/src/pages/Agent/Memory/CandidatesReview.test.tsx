@@ -144,7 +144,7 @@ describe("<CandidatesReview />", () => {
     expect(screen.getByText("暂无记忆内容")).toBeInTheDocument();
   });
 
-  it("disables promote/reject buttons for already-decided candidates", async () => {
+  it("shows the outcome and omits redundant actions for decided candidates", async () => {
     api.listCandidates.mockResolvedValue(
       listCandidatesResp([
         makeCandidate({
@@ -162,9 +162,8 @@ describe("<CandidatesReview />", () => {
       expect(screen.getByText("已升级的候选")).toBeInTheDocument(),
     );
 
-    const promoteBtn = screen.getByRole("button", { name: /采\s*纳/ });
-    const rejectBtn = screen.getByRole("button", { name: /忽\s*略/ });
-    expect(promoteBtn).toBeDisabled();
-    expect(rejectBtn).toBeDisabled();
+    expect(screen.getByText("已采纳")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^采\s*纳$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^忽\s*略$/ })).toBeNull();
   });
 });

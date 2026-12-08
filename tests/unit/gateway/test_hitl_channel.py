@@ -96,6 +96,49 @@ def test_format_hitl_card_contains_commands() -> None:
 
 
 @pytest.mark.asyncio
+async def test_project_stream_native_card_suppresses_text_card() -> None:
+    async def _stream(*_args: object, **_kwargs: object):
+        yield {
+            "type": "hitl_required",
+            "request": {
+                "action_requests": [{"name": "write_file", "args": {"path": "/tmp/x"}}],
+            },
+        }
+
+    agent_manager = MagicMock()
+    agent_manager.stream = _stream
+    coordinator = HitlChannelCoordinator()
+    sent: list[str] = []
+
+    async def _sender(record: object) -> bool:
+        sent.append(str(getattr(record, "pending_id", "")))
+        return True
+
+    coordinator.set_native_approval_sender(_sender)
+    state = StreamProjectionState()
+    events: list[MessageEvent] = []
+    async for ev in project_stream(
+        agent_manager,
+        "agent1",
+        {"thread_id": "thr1", "messages": []},
+        projection_state=state,
+        hitl_coordinator=coordinator,
+        hitl_ctx=HitlStreamContext(
+            thread_id="thr1",
+            agent_id="agent1",
+            user_id=1,
+            session_key="sk1",
+            channel_type="feishu",
+        ),
+    ):
+        events.append(ev)
+
+    assert state.hitl_paused is True
+    assert sent and sent[0] == state.hitl_pending_id
+    assert events == []
+
+
+@pytest.mark.asyncio
 async def test_project_stream_emits_hitl_card() -> None:
     async def _stream(*_args: object, **_kwargs: object):
         yield {
@@ -182,6 +225,45 @@ async def test_coordinator_slash_approve_resumes() -> None:
         for c in e.content
     )
     assert store.resolve_for_session("sk1") is None
+
+
+@pytest.mark.asyncio
+async def test_coordinator_slash_approve_all_remembers_bypass() -> None:
+    store = HitlPendingStore()
+    coordinator = HitlChannelCoordinator(store=store)
+    record = store.register(
+        thread_id="thr1",
+        agent_id="agent1",
+        user_id=1,
+        session_key="sk1",
+        channel_type="wecom",
+        action_requests=[{"name": "execute", "args": {}}],
+        review_configs=None,
+    )
+
+    async def _resume(*_args: object, **_kwargs: object):
+        yield {"type": "token", "content": "done", "node": "agent"}
+
+    agent_manager = MagicMock()
+    agent_manager.resume_hitl = _resume
+    ctx = MagicMock()
+    ctx.session_key = "sk1"
+    ctx.agent_id = "agent1"
+    ctx.user_id = 1
+    ctx.channel_type = "wecom"
+    ctx.thread_registry = MagicMock()
+
+    from octop_harness.slash import SlashCommand
+
+    async for _ in coordinator.iter_slash_resolution(
+        SlashCommand(name="approve", args=f"{record.pending_id} all"),
+        ctx,
+        agent_manager=agent_manager,
+        locale="zh",
+    ):
+        pass
+
+    assert coordinator.session_policies.get("thr1").mode == "allow_all"
 
 
 @pytest.mark.asyncio
@@ -975,6 +1057,48 @@ def test_owned_tool_approval_ignores_other_user_and_questions() -> None:
     assert coordinator.owned_tool_approval("sk1", agent_id="agent1", user_id=7) is None
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1", "/approve pend1"),
+        ("2.", "/approve pend1 tool"),
+        ("3、", "/approve pend1 all"),
+        ("4)", "/reject"),
+    ],
+)
+def test_numbered_approval_choice_maps_to_command(text: str, expected: str) -> None:
+    store = HitlPendingStore()
+    coordinator = HitlChannelCoordinator(store=store)
+    record = store.register(
+        thread_id="thr1",
+        agent_id="agent1",
+        user_id=7,
+        session_key="sk1",
+        channel_type="feishu",
+        action_requests=[{"name": "execute", "args": {}}],
+        review_configs=None,
+    )
+    assert coordinator.numeric_approval_command(
+        text,
+        "sk1",
+        agent_id="agent1",
+        user_id=7,
+    ) == expected.replace("pend1", record.pending_id)
+
+
+def test_numbered_approval_choice_requires_owned_pending_approval() -> None:
+    coordinator = HitlChannelCoordinator(store=HitlPendingStore())
+    assert (
+        coordinator.numeric_approval_command(
+            "1",
+            "sk1",
+            agent_id="agent1",
+            user_id=7,
+        )
+        is None
+    )
+
+
 @pytest.mark.asyncio
 async def test_im_phrase_approves_without_slash() -> None:
     from types import SimpleNamespace
@@ -1031,6 +1155,7 @@ async def test_im_phrase_approves_without_slash() -> None:
     assert agent_manager.stream.called is False
     assert coordinator.session_policies.get("thr1").mode == "allow_all"
     assert "自动通过" in _event_text(events)
+    assert "提问仍会询问" not in _event_text(events)
     assert store.resolve_for_session("sk1") is None
 
 
@@ -1293,7 +1418,9 @@ async def test_sticky_policy_rolls_back_when_member_job_is_gone() -> None:
     restored = coordinator.session_policies.get("thr1")
     assert restored.mode == "allow_tools"
     assert restored.tools == ("write_file",)
-    assert coordinator.session_policies.get("thr1~member").mode == "ask"
+    member = coordinator.session_policies.get("thr1~member")
+    assert member.mode == "allow_tools"
+    assert member.tools == ("write_file",)
 
 
 @pytest.mark.asyncio
@@ -1326,6 +1453,7 @@ async def test_cli_phrase_approves_without_starting_a_new_turn() -> None:
     assert any(chunk.get("type") == "done" for chunk in chunks)
     text = "".join(str(chunk.get("content") or "") for chunk in chunks)
     assert "自动通过" in text
+    assert "提问仍会询问" not in text
 
 
 @pytest.mark.asyncio

@@ -39,6 +39,7 @@ import { formatAgentError } from "../../../utils/agentError";
 import type { OctopAgent } from "../../../context/AgentContext";
 import PageShell from "../../../layouts/PageShell";
 import AgentProfileDrawer from "../../../components/AgentProfileDrawer";
+import { OctopCardGrid } from "../../../components/OctopCard";
 import { AdminAgentCard } from "./AdminAgentCard";
 import styles from "./agents.module.less";
 
@@ -361,7 +362,7 @@ export default function OctopAgentsPage() {
         <Empty description={t("adminAgents.empty")} />
       ) : showCardView ? (
         <Spin spinning={loading}>
-          <div className={styles.cardGrid}>
+          <OctopCardGrid className={styles.cardGrid}>
             {agents.map((agent) => (
               <AdminAgentCard
                 key={agent.agent_id}
@@ -370,7 +371,7 @@ export default function OctopAgentsPage() {
                 onOpenDetail={setDetailAgent}
               />
             ))}
-          </div>
+          </OctopCardGrid>
         </Spin>
       ) : (
         <Card className={styles.tableCard} bordered={false}>

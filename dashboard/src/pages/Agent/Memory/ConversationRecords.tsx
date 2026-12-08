@@ -1,3 +1,4 @@
+import ui from "./LibraryPage.module.less";
 import {
   useCallback,
   useEffect,
@@ -272,8 +273,9 @@ export default function ConversationRecords({
       return;
     }
 
-    const drawerBody =
-      messagesContainerRef.current?.closest(".ant-drawer-body");
+    const drawerBody = messagesContainerRef.current?.closest(
+      ".octop-drawer-body, .ant-drawer-body",
+    );
     if (drawerBody instanceof HTMLElement) {
       scrollHeightBeforePrependRef.current = drawerBody.scrollHeight;
     }
@@ -305,8 +307,9 @@ export default function ConversationRecords({
 
   useLayoutEffect(() => {
     if (scrollHeightBeforePrependRef.current === null) return;
-    const drawerBody =
-      messagesContainerRef.current?.closest(".ant-drawer-body");
+    const drawerBody = messagesContainerRef.current?.closest(
+      ".octop-drawer-body, .ant-drawer-body",
+    );
     if (drawerBody instanceof HTMLElement) {
       const delta =
         drawerBody.scrollHeight - scrollHeightBeforePrependRef.current;
@@ -373,27 +376,18 @@ export default function ConversationRecords({
   const columns: ColumnsType<OctopThread> = useMemo(
     () => [
       {
-        title: t("memory.conversationColumns.threadId"),
-        dataIndex: "thread_id",
-        width: "28%",
-        ellipsis: { showTitle: true },
-        render: (id: string) => (
-          <Tooltip title={id}>
-            <Text code className={styles.conversationThreadId}>
-              {id}
-            </Text>
-          </Tooltip>
-        ),
-      },
-      {
         title: t("memory.conversationColumns.title"),
         dataIndex: "title",
-        width: "26%",
-        ellipsis: { showTitle: true },
-        render: (title: string | null) => (
-          <span className={styles.conversationTitleCell}>
-            {title?.trim() || t("memory.untitledThread")}
-          </span>
+        ellipsis: { showTitle: false },
+        render: (title: string | null, thread) => (
+          <button
+            type="button"
+            className={ui.threadLink}
+            onClick={() => void openThread(thread)}
+          >
+            <span>{title?.trim() || t("memory.untitledThread")}</span>
+            <small title={thread.thread_id}>{thread.thread_id}</small>
+          </button>
         ),
       },
       {
@@ -467,8 +461,13 @@ export default function ConversationRecords({
   const toolbar = (
     <div className={styles.conversationHeader}>
       <div>
-        <h3 className={styles.conversationTitle}>
-          {t("memory.conversationHistory")}
+        <h3 className={ui.pageTitle}>
+          {t("memory.conversationHistory")}{" "}
+          {!listLoading && (
+            <small>
+              {t("memory.catalog.total", "{{n}} 条", { n: threads.length })}
+            </small>
+          )}
         </h3>
         <p className={styles.conversationDesc}>
           {t("memory.conversationHistoryDesc")}
@@ -546,7 +545,7 @@ export default function ConversationRecords({
               dataSource={threads}
               columns={columns}
               tableLayout="fixed"
-              scroll={{ x: 980 }}
+              scroll={{ x: 780 }}
               locale={{ emptyText: t("memory.noConversations") }}
               pagination={{
                 current: cardPage,

@@ -1,69 +1,136 @@
 import { memo } from "react";
-import { Typography } from "antd";
+import { Button } from "antd";
+import { CheckCircle2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
-
-import type { ConnectorCatalogEntry } from "../../../api/modules/connectors";
+import type {
+  ConnectorCatalogEntry,
+  ConnectorInstance,
+} from "../../../api/modules/connectors";
+import { connectorCardId } from "./connectorCardId";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import { ConnectorLogo, connectorAccent } from "./connectorDefs";
-import styles from "./index.module.less";
 
 interface ConnectorCardProps {
   entry: ConnectorCatalogEntry;
-  onConfigure: (entry: ConnectorCatalogEntry, instance: null) => void;
+  connectedCount?: number;
+  connectedInstance?: ConnectorInstance | null;
+  onConfigure: (
+    entry: ConnectorCatalogEntry,
+    instance: ConnectorInstance | null,
+  ) => void;
 }
 
 export const ConnectorCard = memo(function ConnectorCard({
   entry,
+  connectedCount = 0,
+  connectedInstance = null,
   onConfigure,
 }: ConnectorCardProps) {
   const { t } = useTranslation();
   const accent = connectorAccent(entry);
   const disabled = entry.phase !== "available";
+  const isConnected = connectedCount > 0;
+  const openTarget = () => {
+    if (disabled) return;
+    onConfigure(entry, isConnected ? connectedInstance : null);
+  };
 
   return (
-    <div
-      className={cx(styles.typeCard, disabled && styles.typeCardDisabled)}
-      style={{ "--connector-accent": accent } as React.CSSProperties}
-      onClick={() => !disabled && onConfigure(entry, null)}
+    <OctopCard
+      clickable={!disabled}
+      style={
+        {
+          opacity: disabled ? 0.62 : 1,
+          cursor: disabled ? "not-allowed" : undefined,
+          "--connector-accent": accent,
+        } as React.CSSProperties
+      }
+      onClick={openTarget}
       role="button"
       tabIndex={disabled ? -1 : 0}
-      onKeyDown={(e) =>
-        e.key === "Enter" && !disabled && onConfigure(entry, null)
-      }
+      onKeyDown={(e) => e.key === "Enter" && openTarget()}
     >
-      <div className={styles.typeCardBody}>
-        <div className={styles.typeCardHeader}>
-          <div className={styles.typeCardIconLarge}>
-            <ConnectorLogo kind={entry.kind} icon={entry.icon} size={40} />
-          </div>
-          <div className={styles.typeCardTitleCol}>
-            <Typography.Text
-              className={styles.typeCardTitle}
-              ellipsis={{ tooltip: entry.name }}
-            >
-              {entry.name}
-            </Typography.Text>
-            <span
-              className={styles.categoryChip}
-              style={{ color: accent, background: `${accent}18` }}
-            >
+      <OctopCardHeader>
+        <OctopCardIcon style={{ color: accent, background: "transparent" }}>
+          <ConnectorLogo kind={entry.kind} icon={entry.icon} size={44} />
+        </OctopCardIcon>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName title={entry.name}>{entry.name}</OctopCardName>
+            <OctopCardFlag style={{ color: accent, background: `${accent}18` }}>
               {t(`connectors.category.${entry.category}`, entry.category)}
-            </span>
-          </div>
-        </div>
+            </OctopCardFlag>
+            {isConnected ? (
+              <OctopCardState>
+                <CheckCircle2 size={12} aria-hidden />
+                {t("connectors.configuredBadge", "已连接")}
+                {connectedCount > 1 ? ` (${connectedCount})` : ""}
+              </OctopCardState>
+            ) : null}
+            {disabled ? (
+              <OctopCardState>{t("common.comingSoon")}</OctopCardState>
+            ) : null}
+          </OctopCardNameRow>
+          <OctopCardId
+            value={entry.kind}
+            display={connectorCardId(entry.kind)}
+            label={t("skills.idLabel")}
+            copyTitle={
+              connectorCardId(entry.kind) === entry.kind
+                ? t("skills.copyId")
+                : entry.kind
+            }
+          />
+        </OctopCardTitleBlock>
+      </OctopCardHeader>
 
-        <div className={styles.typeCardDesc}>{entry.description}</div>
-      </div>
+      <OctopCardDesc title={entry.description}>
+        {entry.description || "\u00a0"}
+      </OctopCardDesc>
 
-      {!disabled ? (
-        <div className={styles.typeCardFooter}>
-          <div className={styles.typeCardHint}>
-            {t("connectors.clickToConnect", "点击连接")}
-          </div>
-        </div>
-      ) : (
-        <div className={styles.typeCardFooterSpacer} aria-hidden />
-      )}
-    </div>
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          {!disabled ? (
+            <OctopCardHint>
+              {isConnected && connectedInstance
+                ? t("common.edit", "编辑")
+                : t("connectors.clickToConnect", "点击连接")}
+            </OctopCardHint>
+          ) : null}
+        </OctopCardFooterStart>
+        {isConnected && connectedInstance ? (
+          <OctopCardFooterRight>
+            <Button
+              type="link"
+              size="small"
+              icon={<Plus size={12} aria-hidden />}
+              style={{ padding: 0, height: "auto" }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onConfigure(entry, null);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              {t("common.add", "添加")}
+            </Button>
+          </OctopCardFooterRight>
+        ) : null}
+      </OctopCardFooter>
+    </OctopCard>
   );
 });

@@ -18,6 +18,8 @@ interface ErrorFallbackProps {
   detailsLabel: string;
   /** Buttons, in reading order. */
   actions: ErrorFallbackAction[];
+  /** Fill parent content pane instead of 100dvh when rendered inside MainLayout. */
+  compact?: boolean;
 }
 
 /**
@@ -42,9 +44,13 @@ export default function ErrorFallback({
   detail,
   detailsLabel,
   actions,
+  compact = false,
 }: ErrorFallbackProps) {
   return (
-    <div className={styles.wrap} role="alert">
+    <div
+      className={compact ? `${styles.wrap} ${styles.wrapCompact}` : styles.wrap}
+      role="alert"
+    >
       <div className={styles.inner}>
         <OctopEmptyMascot size={132} className={styles.mascot} />
         <h1 className={styles.title}>{title}</h1>

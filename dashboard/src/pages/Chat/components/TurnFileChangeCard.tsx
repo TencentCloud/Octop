@@ -7,6 +7,7 @@ import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { isWriteToolName } from "../constants";
 import type { ChatMessage } from "../hooks/useChat";
 import {
+  checkpointMatchesGroup,
   fileChangeChipLabel,
   summarizeTurnFileChanges,
   type TurnFileChange,
@@ -137,20 +138,57 @@ export default function TurnFileChangeCard({
     setResolvedMessageId(null);
   }, [messageId]);
   useEffect(() => {
-    if (!isLatestTurn || !agentId || !threadId || streaming) return;
+    if (!isLatestTurn || !agentId || !threadId || !messageId || streaming)
+      return;
     let cancelled = false;
-    void fileCheckpointsApi
-      .latestMessage(agentId, threadId)
-      .then((res) => {
-        if (!cancelled && res.message_id) {
-          setResolvedMessageId(res.message_id);
+    void (async () => {
+      try {
+        const own = await fileCheckpointsApi.turnSummary(
+          agentId,
+          threadId,
+          messageId,
+        );
+        if (cancelled || own.files.length > 0) {
+          if (!cancelled && own.files.length > 0) {
+            cacheSummary(summaryCacheKey(agentId, threadId, messageId), own);
+          }
+          return;
         }
-      })
-      .catch(() => {});
+        const latest = await fileCheckpointsApi.latestMessage(
+          agentId,
+          threadId,
+        );
+        if (
+          cancelled ||
+          !latest.message_id ||
+          latest.message_id === messageId
+        ) {
+          return;
+        }
+        const summary = await fileCheckpointsApi.turnSummary(
+          agentId,
+          threadId,
+          latest.message_id,
+        );
+        if (
+          cancelled ||
+          !checkpointMatchesGroup(summary.files, messages, agentId)
+        ) {
+          return;
+        }
+        cacheSummary(
+          summaryCacheKey(agentId, threadId, latest.message_id),
+          summary,
+        );
+        setResolvedMessageId(latest.message_id);
+      } catch {
+        // A missing checkpoint leaves the card on its own message id.
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [isLatestTurn, agentId, threadId, streaming]);
+  }, [isLatestTurn, agentId, threadId, messageId, streaming, messages]);
 
   const effectiveMessageId = resolvedMessageId ?? messageId;
   const canCheckpoint = Boolean(agentId && threadId && effectiveMessageId);
@@ -246,6 +284,11 @@ export default function TurnFileChangeCard({
 
   const serverFiles = serverSummary?.files ?? [];
   const useServer = !streaming && serverFiles.length > 0;
+  // Client-side file estimates are enough to show the changed-file card, but
+  // Review and Undo require an authoritative server checkpoint. Without it,
+  // the checkpoint endpoints correctly return "not found".
+  const canReviewTurn = !canCheckpoint || useServer;
+  const canRewindTurn = canCheckpoint && useServer;
   // Server stats are authoritative per checkpointed file, but rows the
   // client estimate detected without a checkpoint (sub-agent writes,
   // editedFiles entries) stay listed instead of silently disappearing.
@@ -320,6 +363,10 @@ export default function TurnFileChangeCard({
     const path = row.checkpointPath ?? row.displayPath;
     if (!canCheckpoint) {
       filePreview?.openGitChange(path, agentId);
+      return;
+    }
+    if (!canReviewTurn) {
+      filePreview?.openFilePreview(row.openPath, row.agentId);
       return;
     }
     filePreview?.openTurnDiff(
@@ -478,7 +525,7 @@ export default function TurnFileChangeCard({
             {t("git.reverted", { defaultValue: "已撤销" })}
           </span>
         )}
-        {canCheckpoint && !streaming && !reverted && (
+        {canRewindTurn && !streaming && !reverted && (
           <button
             type="button"
             className={styles.turnChangeUndo}
@@ -489,7 +536,7 @@ export default function TurnFileChangeCard({
             }}
           >
             <Undo2 size={13} aria-hidden="true" />
-            {t("git.undo", "Undo")}
+            {t("git.rewindAction", "撤销本轮修改")}
           </button>
         )}
       </div>
@@ -542,13 +589,15 @@ export default function TurnFileChangeCard({
                     ) : null}
                   </button>
                   <span className={styles.turnChangeRowActions}>
-                    <button
-                      type="button"
-                      className={styles.turnChangeAction}
-                      onClick={() => void openTurnDiff(file)}
-                    >
-                      {t("git.review", "Review")}
-                    </button>
+                    {canReviewTurn ? (
+                      <button
+                        type="button"
+                        className={styles.turnChangeAction}
+                        onClick={() => void openTurnDiff(file)}
+                      >
+                        {t("git.turnReview", "查看本轮改动")}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className={styles.turnChangeAction}
@@ -646,7 +695,10 @@ export default function TurnFileChangeCard({
               preview.unsafe.length === 0 &&
               preview.ignored.length === 0 && (
                 <div className={styles.turnChangeEmpty}>
-                  {t("git.noChanges")}
+                  {t(
+                    "git.rewindNoChanges",
+                    "本轮没有可回滚的文件更改。此操作只会恢复本轮 AI 修改、且之后未被再次修改的文件。",
+                  )}
                 </div>
               )}
             {!canApplyPreview && preview.unsafe.length > 0 && (

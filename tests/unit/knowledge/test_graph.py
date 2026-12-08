@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -110,6 +111,99 @@ def test_build_fails_the_document_when_no_passage_could_be_extracted(
     assert "every passage" in state.error
 
 
+def _recording_extractor(calls: list[str]) -> graph.ChunkExtractor:
+    def extractor(*, filename: str, ordinal: int, text: str) -> ChunkGraph:
+        calls.append(text)
+        if text.startswith("bad"):
+            raise RuntimeError("insufficient balance")
+        return _graph(ordinal, [("Alice", text, "mentions", "", 5)])
+
+    return extractor
+
+
+def test_an_interrupted_build_resumes_after_the_last_stored_passage(
+    env: SimpleNamespace,
+) -> None:
+    doc_id = _document(env, "plan.md", ["one", "two", "three"])
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    # The process stopped after the model answered for passage 0.
+    store.mark_document(doc_id, "processing")
+    store.save_chunk(
+        doc_id,
+        replace(
+            _graph(0, [("Alice", "one", "mentions", "", 5)]),
+            digest=graph.passage_digest("one"),
+        ),
+    )
+    calls: list[str] = []
+
+    graph.build_document_graph(
+        env.services, env.kb_id, doc_id, extractor=_recording_extractor(calls)
+    )
+
+    assert sorted(calls) == ["three", "two"]
+    assert store.document_states()[doc_id].status == STATUS_READY
+    assert store.counts() == (4, 3)
+
+
+def test_building_again_only_retries_the_passages_that_failed(env: SimpleNamespace) -> None:
+    doc_id = _document(env, "plan.md", ["one", "bad two"])
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    calls: list[str] = []
+    graph.build_document_graph(
+        env.services, env.kb_id, doc_id, extractor=_recording_extractor(calls)
+    )
+    assert store.document_states()[doc_id].error == "1 of 2 passages could not be extracted"
+
+    calls.clear()
+    graph.build_document_graph(
+        env.services, env.kb_id, doc_id, extractor=_recording_extractor(calls)
+    )
+
+    assert calls == ["bad two"]
+    assert store.cached_counts() == {doc_id: 1}
+
+
+def test_reindexing_unchanged_text_needs_no_model_call(env: SimpleNamespace) -> None:
+    doc_id = _document(env, "plan.md", ["one", "two"])
+    copy_id = _document(env, "copy.md", ["two"])
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    calls: list[str] = []
+    graph.build_document_graph(
+        env.services, env.kb_id, doc_id, extractor=_recording_extractor(calls)
+    )
+
+    assert graph.mark_document_reindexed(env.services, env.kb_id, doc_id) is False
+    assert store.counts() == (0, 0)
+    calls.clear()
+    graph.build_document_graph(
+        env.services, env.kb_id, doc_id, extractor=_recording_extractor(calls)
+    )
+    # A passage with the same text in another document is not sent again either.
+    graph.build_document_graph(
+        env.services, env.kb_id, copy_id, extractor=_recording_extractor(calls)
+    )
+
+    assert calls == []
+    assert store.document_states()[copy_id].status == STATUS_READY
+    assert store.entity_chunks("two") == sorted([(doc_id, 1), (copy_id, 0)])
+
+
+def test_deleting_a_document_or_the_graph_drops_stored_passages(env: SimpleNamespace) -> None:
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    for doc_id in ("a", "b"):
+        store.replace_document(
+            doc_id, [replace(_graph(0, [("Alice", "Apollo", "leads", "", 8)]), digest=doc_id)]
+        )
+
+    store.delete_document("a")
+    assert store.cached_counts() == {"b": 1}
+    assert store.cached_chunks(["a"]) == {}
+
+    store.clear()
+    assert store.cached_counts() == {}
+
+
 def test_build_without_an_extraction_model_fails_the_document(env: SimpleNamespace) -> None:
     doc_id = _document(env, "plan.md", ["one"])
 
@@ -183,6 +277,39 @@ def test_enqueue_base_graph_queues_documents_and_forgets_deleted_ones(
     assert built == [kept]
     assert set(store.document_states()) == {kept}
     assert store.document_states()[kept].status == STATUS_PENDING
+
+
+def test_building_again_skips_documents_already_in_the_graph(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph.reset_graph_semaphore_for_tests()
+    done = _document(env, "done.md", ["one"])
+    partial = _document(env, "partial.md", ["two"])
+    failed = _document(env, "failed.md", ["three"])
+    new = _document(env, "new.md", ["four"])
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    store.replace_document(done, [_graph(0, [("Alice", "Apollo", "leads", "", 8)])])
+    store.replace_document(partial, [], error="1 of 1 passages could not be extracted")
+    store.mark_document(failed, STATUS_FAILED, error="boom")
+    built: list[str] = []
+    monkeypatch.setattr(
+        graph, "build_document_graph", lambda _services, _kb, doc_id: built.append(doc_id)
+    )
+
+    async def run() -> tuple[int, int]:
+        first = graph.enqueue_base_graph(env.services, env.kb_id, [done, partial, failed, new])
+        # A second click while the first is still queued does not queue anything twice.
+        second = graph.enqueue_base_graph(env.services, env.kb_id, [done, partial, failed, new])
+        await asyncio.sleep(0)
+        await asyncio.gather(
+            *(task for task in asyncio.all_tasks() if task is not asyncio.current_task())
+        )
+        return first, second
+
+    assert asyncio.run(run()) == (3, 3)
+    assert sorted(built) == sorted([partial, failed, new])
+    assert store.document_states()[done].status == STATUS_READY
+    assert store.counts() == (2, 1)
 
 
 def test_a_failed_background_build_does_not_raise(
@@ -333,22 +460,27 @@ def test_graph_view_merges_relations_between_a_pair_into_one_edge(env: SimpleNam
 
 def test_graph_stats_count_document_states(env: SimpleNamespace) -> None:
     store = SqliteKnowledgeGraphStore(env.kb_id)
-    assert graph.graph_stats(store, ["a", "b"])["built"] is False
+    assert graph.graph_stats(store, {"a": 1, "b": 2})["built"] is False
     store.replace_document("a", [_graph(0, [("Alice", "Apollo", "leads", "", 8)])])
-    store.replace_document("b", [], error="1 of 2 passages could not be extracted")
+    cached = replace(_graph(1, [("Bob", "Apollo", "joins", "", 5)]), digest="b1")
+    store.replace_document("b", [cached], error="1 of 2 passages could not be extracted")
     store.mark_document("c", STATUS_PENDING)
+    store.save_chunk("c", replace(cached, ordinal=0))
     store.mark_document("d", STATUS_FAILED, error="boom")
     store.mark_document("deleted", STATUS_READY)
 
-    assert graph.graph_stats(store, ["a", "b", "c", "d", "new"]) == {
+    assert graph.graph_stats(store, {"a": 1, "b": 2, "c": 3, "d": 4, "new": 5}) == {
         "built": True,
-        "entities": 2,
-        "relations": 1,
+        "entities": 3,
+        "relations": 2,
         "documents_total": 5,
         "documents_ready": 2,
         "documents_partial": 1,
         "documents_pending": 1,
         "documents_failed": 1,
+        "passages_total": 15,
+        # a is complete (1), b and c have one stored passage each, d and new none.
+        "passages_extracted": 3,
     }
 
 

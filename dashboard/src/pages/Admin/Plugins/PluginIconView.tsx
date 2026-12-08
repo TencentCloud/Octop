@@ -91,7 +91,8 @@ export function PluginIconView({
   fadeIn = false,
 }: PluginIconViewProps) {
   const trimmed = (icon || "").trim();
-  const radius = Math.max(10, Math.round(size * 0.28));
+  // Catalog cards use a 44px transparent slot — avoid a nested grey chip.
+  const radius = size >= 40 ? 6 : Math.max(10, Math.round(size * 0.28));
   const shell: CSSProperties = {
     width: size,
     height: size,
@@ -101,7 +102,7 @@ export function PluginIconView({
     justifyContent: "center",
     flexShrink: 0,
     overflow: "hidden",
-    background: "var(--fn-bg-secondary, #f2f4f7)",
+    background: "transparent",
     color: "var(--fn-text-secondary)",
   };
 

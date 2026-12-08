@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../../api/modules/memoryMcp", () => ({
@@ -227,7 +233,7 @@ describe("<McpAccess />", () => {
     const prompt = screen.getByRole<HTMLTextAreaElement>("textbox", {
       name: "Codex 接入提示词",
     });
-    expect(prompt.value).toContain("v1.0.7");
+    expect(prompt.value).toContain("v1.0.8");
     expect(prompt.value).toContain("/api/memory-mcp/codex-review");
     expect(api.rotate).not.toHaveBeenCalled();
   });
@@ -391,14 +397,18 @@ describe("<McpAccess />", () => {
     await screen.findByText("codex@macbook");
 
     await user.click(screen.getByRole("button", { name: /创建 Token/ }));
-    const nameInput = await screen.findByRole("textbox", { name: "名称" });
-    await user.type(nameInput, "claude@laptop");
+    const form = within(
+      await screen.findByRole("dialog", { name: "创建 MCP Token" }),
+    );
+    fireEvent.change(form.getByRole("textbox", { name: "名称" }), {
+      target: { value: "claude@laptop" },
+    });
     // The expert picker defaults to the expert currently in view and stays
     // single-select; re-pick another one to prove the value is sent.
-    expect(await screen.findByText("专家乙 · agent_b")).toBeInTheDocument();
-    await user.click(screen.getByRole("combobox", { name: "上报专家" }));
+    expect(await form.findByText("专家乙 · agent_b")).toBeInTheDocument();
+    await user.click(form.getByRole("combobox", { name: "上报专家" }));
     await user.click(await screen.findByTitle("专家甲 · agent_a"));
-    await user.click(screen.getByRole("button", { name: /^创\s*建$/ }));
+    await user.click(form.getByRole("button", { name: /^创\s*建$/ }));
 
     await waitFor(() =>
       expect(api.create).toHaveBeenCalledWith({
@@ -407,23 +417,25 @@ describe("<McpAccess />", () => {
         scopes: ["read", "write"],
       }),
     );
+    const result = within(
+      await screen.findByRole("dialog", { name: "Token 已创建" }),
+    );
     expect(
-      await screen.findByDisplayValue("omcp_live_plaintext_value"),
+      result.getByDisplayValue("omcp_live_plaintext_value"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/只显示这一次/)).toBeInTheDocument();
+    expect(result.getByText(/只显示这一次/)).toBeInTheDocument();
     for (const [name, marker] of [
       ["macOS / Linux", "read -rs"],
       ["Windows", "Read-Host"],
       ["交给 AI", "Token"],
       ["手动配置", "<TOKEN>"],
     ]) {
-      await user.click(screen.getByRole("tab", { name }));
-      const panel = screen.getByRole("tabpanel", { name });
-      const command =
-        within(panel).getByRole<HTMLTextAreaElement>("textbox").value;
+      fireEvent.click(result.getByRole("tab", { name }));
+      const panel = within(result.getByRole("tabpanel", { name }));
+      const command = panel.getByRole<HTMLTextAreaElement>("textbox").value;
       expect(command).toContain(marker);
       expect(command).not.toContain("omcp_live_plaintext_value");
-      await user.click(within(panel).getByRole("button", { name: "复制命令" }));
+      fireEvent.click(panel.getByRole("button", { name: "复制命令" }));
       expect(copyMock).toHaveBeenLastCalledWith(command);
     }
     // The list is refreshed after a successful create.
