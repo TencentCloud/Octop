@@ -853,8 +853,8 @@
       "kind": "gitea",
       "name": { "en": "Gitea", "zh": "Gitea" },
       "description": {
-        "en": "Self-hosted Git: browse repositories, issues, comments, pull requests, and read files",
-        "zh": "自托管 Git 平台：浏览仓库、Issue、评论、PR 与读取文件"
+        "en": "Self-hosted Git: browse repositories, branches, commits, issues, pull requests, and files",
+        "zh": "自托管 Git 平台：浏览仓库、分支、提交历史、Issue、PR 与文件"
       },
       "auth_kind": "custom_fields",
       "doc_url": "https://docs.gitea.com/category/api",

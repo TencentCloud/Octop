@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -95,6 +95,7 @@ async def _project_chunks(
     projection_state: StreamProjectionState | None,
     hitl_coordinator: HitlChannelCoordinator | None,
     hitl_ctx: HitlStreamContext | None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
     tool_state = _ToolProjectionState()
@@ -124,6 +125,8 @@ async def _project_chunks(
             usage_tracker.observe(chunk)
         if history_tracker is not None:
             history_tracker.observe(chunk)
+        if chunk_observer is not None:
+            await chunk_observer(chunk)
         ctype: str = chunk.get("type", "")
         node: str | None = chunk.get("node")
 
@@ -204,15 +207,19 @@ async def _project_chunks(
             if hitl_coordinator is not None and hitl_ctx is not None:
                 record = hitl_coordinator.register_from_request(request, ctx=hitl_ctx)
                 request["pending_id"] = record.pending_id
-                card = format_hitl_card(
-                    record.action_requests,
-                    pending_id=record.pending_id,
-                    locale=loc,
-                )
                 if projection_state is not None:
                     projection_state.hitl_paused = True
                     projection_state.hitl_pending_id = record.pending_id
-                yield MessageEvent.text(card, metadata={"octop_hitl_pending_id": record.pending_id})
+                native = await hitl_coordinator.send_native_approval(record)
+                if not native:
+                    card = format_hitl_card(
+                        record.action_requests,
+                        pending_id=record.pending_id,
+                        locale=loc,
+                    )
+                    yield MessageEvent.text(
+                        card, metadata={"octop_hitl_pending_id": record.pending_id}
+                    )
             return
 
         elif ctype == "state_update":
@@ -254,6 +261,7 @@ async def project_stream(
     projection_state: StreamProjectionState | None = None,
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     del media_backend  # IM tool media uses agent.backend directly
     thread_id = hitl_ctx.thread_id if hitl_ctx is not None else ""
@@ -275,6 +283,7 @@ async def project_stream(
         projection_state=projection_state,
         hitl_coordinator=hitl_coordinator,
         hitl_ctx=hitl_ctx,
+        chunk_observer=chunk_observer,
     )
     try:
         async for ev in chunk_stream:
@@ -298,6 +307,7 @@ async def project_resume_stream(
     projection_state: StreamProjectionState | None = None,
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     source = agent_manager.resume_hitl(agent_id, thread_id, decisions)
     chunks = _with_session_auto_approve(
@@ -317,6 +327,7 @@ async def project_resume_stream(
         projection_state=projection_state,
         hitl_coordinator=hitl_coordinator,
         hitl_ctx=hitl_ctx,
+        chunk_observer=chunk_observer,
     )
     try:
         async for ev in chunk_stream:

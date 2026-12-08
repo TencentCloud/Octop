@@ -1,3 +1,4 @@
+@import (reference) "./shared/headings.less";
 /* Overview.tsx-specific styles.
 
    Design notes:
@@ -129,11 +130,8 @@
 }
 
 .dossierTitle {
+  .memory-section-title();
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--fn-text-primary);
 }
 
 .dossierSubtitle {
@@ -245,9 +243,7 @@
 }
 
 .groupTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fn-text-primary);
+  .memory-subheading();
 }
 
 .groupSubtitle {

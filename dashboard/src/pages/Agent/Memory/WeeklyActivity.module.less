@@ -1,50 +1,38 @@
+@import (reference) "./shared/headings.less";
 @import (reference) "./visual-review/palette.less";
 .activity {
   .memory-colors();
   --turns-fill: color-mix(in srgb, var(--mem-brand) 52%, var(--mem-sheet));
   --turns-selected: color-mix(in srgb, var(--mem-brand) 85%, var(--mem-sheet));
   --axis: 38px;
-  padding: clamp(14px, 2vw, 22px);
-  background: var(--mem-sheet);
-  border: 1px solid var(--mem-line);
-  border-radius: 14px;
+  padding: @memory-panel-inset;
+  .memory-surface();
   min-width: 0;
   color: var(--mem-ink);
   font-variant-numeric: tabular-nums;
 }
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 20px 28px;
+}
 .lane {
   margin: 0;
   min-width: 0;
-  + .lane {
-    margin-top: 18px;
-  }
   figcaption {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 12px;
   }
   h3 {
+    .memory-subheading();
     margin: 0;
-    font-size: 15px;
-    line-height: 1.4;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--mem-ink);
-    &::before {
-      content: "";
-      width: 4px;
-      height: 13px;
-      border-radius: 2px;
-      background: var(--turns-fill);
-    }
+    .memory-title-row();
   }
-  &[data-metric="atoms"] h3::before {
-    background: var(--mem-brand);
-  }
-  figcaption span {
+  figcaption > span {
+    white-space: nowrap;
     font-size: 12px;
     color: var(--mem-muted);
   }

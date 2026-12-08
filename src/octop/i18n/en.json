@@ -1,4 +1,22 @@
 {
+  "channel_cli": {
+    "invalid": "Invalid channel field {field}.",
+    "unknown": "Unknown channel kind {kind}. Run octop channel kinds.",
+    "keep": "(blank to keep)",
+    "raw": "Channel config (JSON)",
+    "bind_failed": "Could not bind {kind}. No changes saved.",
+    "timeout": "The {kind} scan timed out.",
+    "mismatch": "The selected channel is not of kind {kind}.",
+    "token": "Set OCTOP_ACCESS_TOKEN to read live channel status.",
+    "server": "Unable to read live channel status. Check the server URL and access token.",
+    "empty_patch": "Supply --name, --enabled/--disabled or --config.",
+    "failed": "Channel probe failed.",
+    "kind": "Channel kind",
+    "name": "Channel name",
+    "scan": "Scan to bind {kind}?",
+    "enable": "Enable channel?",
+    "probe": "Test the connection before saving?"
+  },
   "cls_cli": {
     "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
     "saved_incomplete": "Complete the saved CLS settings with octop cls configure before testing.",
@@ -108,7 +126,7 @@
       "expired": "This approval request has expired. Send a new message to retry.",
       "approved_ack": "Approved. Continuing…",
       "approved_tool_ack": "Approved. This tool will not ask again in this chat.",
-      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically. Questions still ask.",
+      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically.",
       "reset_ack": "Approval is required again for every tool.",
       "reset_pending_ack": "Approval is required again for every tool. This one still needs approve or reject.",
       "rejected_ack": "Rejected. Continuing…",
@@ -117,7 +135,17 @@
       "pending_title": "Pending tool approvals",
       "pending_empty": "No pending tool approvals in this session.",
       "pending_line": "`{pending_id}` — {count} tool(s)",
-      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels."
+      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels.",
+      "native_title": "Confirm this action",
+      "native_approve": "Approve",
+      "native_allow_session": "Allow tool",
+      "native_allow_all": "Allow all",
+      "native_reject": "Reject",
+        "native_number_hint": "Reply with 1, 2, 3, or 4 directly.",
+      "native_settled_approve": "Approved",
+      "native_settled_allow_session": "This tool",
+      "native_settled_allow_all": "Allow all",
+      "native_settled_reject": "Rejected"
     },
     "ask": {
       "card_title": "❓ I need you to decide",
@@ -133,7 +161,10 @@
       "answer_ack": "Got it. Continuing…",
       "answer_recorded": "✅ Recorded. Here is the next question.",
       "not_owner": "Only the user who was asked can answer.",
-      "answered_prefix": "User answered: "
+      "answered_prefix": "User answered: ",
+      "native_title": "A few questions first",
+      "native_number_hint": "Reply with the number.",
+      "native_settled": "Chose: {answer}"
     },
     "title": {
       "usage": "Usage: /title <text>",
@@ -497,6 +528,11 @@
     "CONNECTOR_OAUTH_HTTPS_REQUIRED": "Octop is currently being accessed over public HTTP, but MCP OAuth callbacks require HTTPS. Use HTTPS, or access Octop locally through localhost or 127.0.0.1.",
     "CONNECTOR_MCP_URL_INVALID": "Invalid MCP server URL: {reason}",
     "CONNECTOR_MCP_HTTPS_REQUIRED": "\"{host}\" is treated as a public address and must use HTTPS. HTTP is only allowed for loopback, private IPs, and hostnames such as localhost, .local, .internal, or *.docker.internal.",
+    "CONNECTOR_MCP_MASKED_SECRET": "Server \"{server}\" field \"{field}\" looks like a masked placeholder. Provide the real value.",
+    "CONNECTOR_MCP_SECRET_REAUTH_REQUIRED": "Server \"{server}\" changed its transport, endpoint, or command; field \"{field}\" cannot reuse a masked secret. Provide the real value.",
+    "CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH": "Server \"{server}\": patching \"{field}\" is only supported for {transport} servers.",
+    "CONNECTOR_MCP_PATCH_KEY_EMPTY": "Server \"{server}\": \"{field}\" key cannot be empty.",
+    "CONNECTOR_MCP_PATCH_EMPTY": "Provide at least one field to update: enabled, default_open, shared, visibility, env, or headers.",
     "CONNECTOR_KIND_UNSUPPORTED": "Unsupported connector type.",
     "CONNECTOR_NOT_BOUND": "Connector is not bound to this agent.",
     "CONNECTOR_ALREADY_BOUND": "Connector is already bound.",
@@ -777,6 +813,7 @@
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
+    "install_welcome_prompt": "Introduce yourself in a few sentences. Say what you can help with, and give a few example questions I can copy and ask you.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -837,6 +874,12 @@
   },
   "cron": {
     "missing_target_session": "The conversation for this scheduled task is no longer available. Choose a delivery target in the task settings.",
+    "session": {
+      "busy": "This conversation is running a scheduled task. You can approve, answer, or stop it, but not send a new message yet.",
+      "cancelled": "The scheduled task in this conversation was stopped.",
+      "queue_timeout": "The conversation stayed busy, so this scheduled run was skipped.",
+      "approval_timeout": "Nobody answered in time, so this scheduled run was cancelled."
+    },
     "history": {
       "executed": "Task {cron_id}: {name} executed.",
       "script_done": "Script {name} finished with no output."
@@ -880,6 +923,7 @@
     "context_length": "This conversation is too long for the model's context window. Start a new chat, or shorten the history and try again.",
     "recursion_limit": "The agent hit its max iteration / recursion limit before finishing. Open Configuration and raise Max Iterations, then try again.",
     "tool_call_repeat": "\"{tool}\" was called {count} times in a row with the same arguments and reached the limit of {limit}, so this turn stopped. Try a different approach, or open Configuration, raise Repeated calls in a row, and reload the expert.",
+    "tool_call_run_limit": "This turn exceeded its tool-call limit ({count}/{limit}). Open Configuration, raise Repeated calls in a row under Tool call limit (or turn the limit off), save, and reload the expert.",
     "timeout_network": "Connecting to the model timed out or the network failed. Check your network and retry. If you use a proxy or self-hosted endpoint, confirm it is reachable.",
     "provider_unavailable": "The model provider is temporarily unavailable. Retry later, or switch to another model.",
     "invalid_request": "The model rejected this request as invalid. Strict OpenAI-compatible endpoints (for example Huawei MindIE) often reject extra fields such as stream_options. Custom providers now omit streamed usage by default; if it still fails, check whether the model supports tool calling. The full error is in the server log.",
@@ -1288,6 +1332,9 @@
     "invalid_slug": "A valid {field} is required.",
     "invalid_index": "A valid issue number is required.",
     "invalid_path": "A valid repository file path is required.",
+    "invalid_ref": "A valid {field} ref or commit SHA is required.",
+    "invalid_number": "A valid integer is required for {field}.",
+    "invalid_boolean": "A valid boolean value is required for {field}.",
     "query_required": "A search query is required.",
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"

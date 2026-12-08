@@ -184,6 +184,23 @@ function sealInFlightAssistantMessages(state: SessionStreamState): void {
   clearAllLiveSpeakers(state);
 }
 
+/** A scheduled run finished. Seal a leftover stream and clear the sidebar badge. */
+export function settleIdleCronTurn(sessionId: string): void {
+  if (!sessionId || sessionId === "__empty__") return;
+  const state = sessionStates.get(sessionId);
+  if (state && (state.isStreaming || hasStreamingMessages(state))) {
+    clearStreamingFlags(state);
+    sealInFlightAssistantMessages(state);
+    clearStreamActivity(sessionId);
+    state.streamMsg = "";
+    state.streamId = "";
+    state.streamBlockType = "";
+    notify(state);
+    emitStreamEvent({ kind: "streamEnd", sessionId });
+  }
+  emitSessionEvent({ kind: "turnSettled", sessionId });
+}
+
 // ── Pending prefill text ──────────────────────────────────────────────────
 // Set by external pages (e.g. cron-jobs suggestions) before navigating to
 // /chat so the Chat input can be pre-populated reliably without relying on
@@ -3690,8 +3707,10 @@ async function consumeSseResponse(
         controller.abort();
         const teamContinuing =
           chunk.type === "done" && chunk.team_member_continuing === true;
+        const cronContinuing =
+          chunk.type === "done" && chunk.cron_continuing === true;
         const hitlPaused = chunk.type === "done" && chunk.hitl_paused === true;
-        finish(teamContinuing || hitlPaused, hitlPaused);
+        finish(teamContinuing || cronContinuing || hitlPaused, hitlPaused);
         return;
       }
     }
@@ -4184,7 +4203,10 @@ function applySteerProtocolFrame(
       );
       state.pendingSteers = [];
     }
-    if (!state.isStreaming && sessionId) {
+    if (!state.isStreaming && sessionId && data.phase !== "hitl_paused") {
+      // A turn parked at an approval is not generating: the card comes from
+      // history ``hitl_pending``. A stale park (resume aborted by a reload)
+      // would otherwise spin forever.
       beginStream(state, sessionId);
     }
     return true;

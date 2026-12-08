@@ -25,7 +25,11 @@ import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
 import { ApiResponseError } from "../../../../../api/responseError";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
-import { isEmbeddingModel, providerHasCredential } from "../../useProviders";
+import {
+  isEmbeddingModel,
+  providerDisplayName,
+  providerHasCredential,
+} from "../../useProviders";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { inferInputModalities } from "../../wizardModelMeta";
 import { getProviderDocs } from "../../../../../assets/providers";
@@ -69,6 +73,7 @@ interface OllamaDownloadTaskResponse {
 }
 
 interface ProviderConfigForm {
+  display_name?: string;
   base_url?: string;
   api_key?: string;
   model?: string;
@@ -676,6 +681,7 @@ export function ProviderConfigModal({
     // background refreshes / local model toggles do not reset the form.
     const savedModel = (provider.model ?? "").trim();
     form.setFieldsValue({
+      display_name: provider.display_name ?? "",
       kind: provider.kind,
       base_url: provider.base_url ?? "",
       api_key: undefined,
@@ -706,6 +712,9 @@ export function ProviderConfigModal({
       setSaving(true);
 
       const payload: Record<string, unknown> = {};
+      const trimmedDisplayName = (values.display_name ?? "").trim();
+      if (trimmedDisplayName !== (provider.display_name ?? "").trim())
+        payload.display_name = trimmedDisplayName || null;
       if (values.kind !== provider.kind) payload.kind = values.kind;
       if ((values.base_url ?? "") !== (provider.base_url ?? ""))
         payload.base_url = values.base_url?.trim() || null;
@@ -756,7 +765,11 @@ export function ProviderConfigModal({
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      message.success(t("models.providerConfigSaved", { name: provider.name }));
+      message.success(
+        t("models.providerConfigSaved", {
+          name: trimmedDisplayName || provider.name,
+        }),
+      );
       await onSaved();
       setFormDirty(false);
       onClose();
@@ -771,9 +784,10 @@ export function ProviderConfigModal({
   };
 
   const handleRevoke = () => {
+    const displayLabel = provider.display_name?.trim() || provider.name;
     modal.confirm({
       title: t("models.revokeConfirmTitle"),
-      content: t("models.revokeConfirmContentSimple", { name: provider.name }),
+      content: t("models.revokeConfirmContentSimple", { name: displayLabel }),
       okText: t("models.revoke"),
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
@@ -786,7 +800,7 @@ export function ProviderConfigModal({
           await onSaved();
           onClose();
           message.success(
-            t("models.authorizationRevokedSimpleAlt", { name: provider.name }),
+            t("models.authorizationRevokedSimpleAlt", { name: displayLabel }),
           );
         } catch (err) {
           message.error(
@@ -894,9 +908,15 @@ export function ProviderConfigModal({
             result.latency_ms != null
               ? t("models.testConnectionLatency", { time: result.latency_ms })
               : "";
+          const displayLabel =
+            (
+              form.getFieldValue("display_name") as string | undefined
+            )?.trim() ||
+            provider.display_name?.trim() ||
+            provider.name;
           message.success(
             t("models.testConnectionSuccess", {
-              name: provider.name,
+              name: displayLabel,
               latency,
             }),
           );
@@ -1029,6 +1049,7 @@ export function ProviderConfigModal({
               magpieRefreshLeavesDirty(
                 body,
                 {
+                  display_name: provider.display_name,
                   base_url: provider.base_url,
                   note: provider.note,
                   model: provider.model,
@@ -1036,6 +1057,7 @@ export function ProviderConfigModal({
                   stream_usage: provider.stream_usage,
                 },
                 {
+                  display_name: current.display_name as string | undefined,
                   base_url: current.base_url as string | undefined,
                   api_key: current.api_key as string | undefined,
                   note: current.note as string | undefined,
@@ -1114,7 +1136,9 @@ export function ProviderConfigModal({
 
   return (
     <Drawer
-      title={t("models.configureProviderTitle", { name: provider.name })}
+      title={t("models.configureProviderTitle", {
+        name: providerDisplayName(provider),
+      })}
       open={open}
       onClose={onClose}
       width={640}
@@ -1151,6 +1175,14 @@ export function ProviderConfigModal({
         layout="vertical"
         onValuesChange={() => setFormDirty(true)}
       >
+        <Form.Item
+          name="display_name"
+          label={t("models.displayNameLabel")}
+          extra={t("models.displayNameHint", { name: provider.name })}
+        >
+          <Input placeholder={provider.name} maxLength={100} allowClear />
+        </Form.Item>
+
         <Form.Item
           name="kind"
           label={t("models.kindLabel")}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -38,6 +38,21 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 ApprovalSticky = Literal["once", "tool", "all"]
+
+
+def split_approve_command(arg: str) -> tuple[str, ApprovalSticky]:
+    """Split ``/approve <id> tool|all`` into the pending id and the bypass."""
+    parts = arg.split()
+    if len(parts) >= 2:
+        pending = " ".join(parts[:-1])
+        suffix = parts[-1]
+        if suffix == "tool":
+            return pending, "tool"
+        if suffix == "all":
+            return pending, "all"
+        if suffix == "once":
+            return pending, "once"
+    return arg.strip(), "once"
 
 
 @dataclass(frozen=True)
@@ -122,8 +137,9 @@ def approve_decisions_if_allowed(
     """
     if chunk.get("type") != "hitl_required":
         return None
+    allows_action = getattr(policies, "allows_action", None)
     allows = getattr(policies, "allows", None)
-    if not callable(allows):
+    if not callable(allows_action) and not callable(allows):
         return None
     request = chunk.get("request")
     if not isinstance(request, dict):
@@ -139,7 +155,13 @@ def approve_decisions_if_allowed(
         if not isinstance(action, dict):
             return None
         name = action.get("name")
-        if not isinstance(name, str) or not allows(thread_id, name):
+        if not isinstance(name, str):
+            return None
+        if callable(allows_action):
+            allowed = allows_action(thread_id, action)
+        else:
+            allowed = allows(thread_id, name)  # type: ignore[misc]
+        if not allowed:
             return None
         if not _action_allows_approve(request, name):
             return None
@@ -266,6 +288,43 @@ class HitlChannelCoordinator:
     ) -> None:
         self._store = store or HitlPendingStore()
         self.session_policies = session_policies or HitlSessionPolicyStore()
+        self._resume_handoff: Callable[[str, list[dict[str, Any]]], bool] | None = None
+        self._native_approval_sender: Callable[[HitlPendingRecord], Awaitable[bool]] | None = None
+
+    def set_resume_handoff(
+        self,
+        handoff: Callable[[str, list[dict[str, Any]]], bool] | None,
+    ) -> None:
+        """Let a scheduled run resume itself instead of the inbound handler."""
+        self._resume_handoff = handoff
+
+    def set_native_approval_sender(
+        self,
+        sender: Callable[[HitlPendingRecord], Awaitable[bool]] | None,
+    ) -> None:
+        """Route a pause to the channel's native approval card when it has one."""
+        self._native_approval_sender = sender
+
+    async def send_native_approval(self, record: HitlPendingRecord) -> bool:
+        """True when a native card was sent and the text card can be skipped."""
+        sender = self._native_approval_sender
+        if sender is None:
+            return False
+        try:
+            return bool(await sender(record))
+        except Exception:
+            _log.exception("native approval card failed pending=%s", record.pending_id)
+            return False
+
+    def try_handoff(self, pending_id: str, decisions: list[dict[str, Any]]) -> bool:
+        handoff = self._resume_handoff
+        if handoff is None:
+            return False
+        try:
+            return bool(handoff(pending_id, decisions))
+        except Exception:
+            _log.exception("scheduled-run approval handoff failed pending=%s", pending_id)
+            return False
 
     @property
     def store(self) -> HitlPendingStore:
@@ -286,12 +345,36 @@ class HitlChannelCoordinator:
             return None
         return record
 
+    def numeric_approval_command(
+        self,
+        text: str | None,
+        session_key: str,
+        *,
+        agent_id: str,
+        user_id: int,
+    ) -> str | None:
+        """Turn a numbered text fallback choice into a normal HITL command."""
+        token = (text or "").strip().rstrip(".)。、")
+        if token not in {"1", "2", "3", "4"}:
+            return None
+        record = self.owned_tool_approval(session_key, agent_id=agent_id, user_id=user_id)
+        if record is None:
+            return None
+        if token == "1":
+            return f"/approve {record.pending_id}"
+        if token == "2":
+            return f"/approve {record.pending_id} tool"
+        if token == "3":
+            return f"/approve {record.pending_id} all"
+        return "/reject"
+
     def register_from_request(
         self,
         raw_request: dict[str, Any],
         *,
         ctx: HitlStreamContext,
         resume_agent_id: str | None = None,
+        resume_thread_id: str | None = None,
     ) -> HitlPendingRecord:
         return self._store.register(
             thread_id=ctx.thread_id,
@@ -302,6 +385,7 @@ class HitlChannelCoordinator:
             action_requests=parse_action_requests(raw_request),
             review_configs=parse_review_configs(raw_request),
             resume_agent_id=resume_agent_id,
+            resume_thread_id=resume_thread_id,
         )
 
     @staticmethod
@@ -479,6 +563,7 @@ class HitlChannelCoordinator:
         projection_state: Any | None = None,
         outcome: HitlAnswerOutcome | None = None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None = None,
+        chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         """Collect one IM answer and resume only after the final question."""
         from octop.infra.gateway.process.stream_project import (
@@ -525,6 +610,9 @@ class HitlChannelCoordinator:
         # Resolve before streaming: a follow-up question registered mid-stream
         # must not be clobbered by a late mark_resolved on the old record.
         self._store.mark_resolved(record.pending_id, "approved")
+        if self.try_handoff(record.pending_id, decisions):
+            yield MessageEvent.text(tr("hitl.approved_ack", lang))
+            return
         resume_stream = project_resume_stream(
             agent_manager,
             record.agent_id,
@@ -536,6 +624,7 @@ class HitlChannelCoordinator:
             projection_state=state,
             hitl_coordinator=self,
             hitl_ctx=hitl_ctx,
+            chunk_observer=chunk_observer,
         )
         try:
             async for ev in resume_stream:
@@ -562,6 +651,7 @@ class HitlChannelCoordinator:
         outcome: HitlSlashOutcome | None = None,
         history_finalize: Any | None = None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None = None,
+        chunk_observer: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         lang = normalize_locale(locale)
         if cmd.name == "pending":
@@ -570,17 +660,22 @@ class HitlChannelCoordinator:
             return
 
         yield MessageEvent.typing()
+        approve = cmd.name == "approve"
+        pending_arg, sticky = (
+            split_approve_command(cmd.args) if approve else (cmd.args.strip(), "once")
+        )
         async for ev in self._iter_approval_decision(
             ctx,
             agent_manager=agent_manager,
             lang=lang,
-            approve=cmd.name == "approve",
-            arg=cmd.args.strip(),
-            sticky="once",
+            approve=approve,
+            arg=pending_arg,
+            sticky=sticky,
             usage_tracker=usage_tracker,
             outcome=outcome,
             history_finalize=history_finalize,
             member_hitl=member_hitl,
+            chunk_observer=chunk_observer,
         ):
             yield ev
 
@@ -595,6 +690,7 @@ class HitlChannelCoordinator:
         outcome: HitlSlashOutcome | None = None,
         history_finalize: Any | None = None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None = None,
+        chunk_observer: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         """Decide the latest pending tool approval from a whole-message phrase."""
         lang = normalize_locale(locale)
@@ -617,6 +713,7 @@ class HitlChannelCoordinator:
             outcome=outcome,
             history_finalize=history_finalize,
             member_hitl=member_hitl,
+            chunk_observer=chunk_observer,
         ):
             yield ev
 
@@ -633,6 +730,7 @@ class HitlChannelCoordinator:
         outcome: HitlSlashOutcome | None,
         history_finalize: Any | None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None,
+        chunk_observer: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         record = self._resolve_slash_record(ctx, approve=approve, arg=arg, lang=lang)
         if isinstance(record, MessageEvent):
@@ -651,6 +749,10 @@ class HitlChannelCoordinator:
         stamps: list[_StickyStamp] = []
         if record is not None and approve and sticky != "once":
             effective, stamps = self._apply_sticky(record, sticky)
+        if record is not None and self.try_handoff(record.pending_id, decisions):
+            self._store.mark_resolved(record.pending_id, "approved" if approve else "rejected")
+            yield MessageEvent.text(self._decision_ack(lang, approve=approve, sticky=effective))
+            return
         if record is not None:
             handed = self.hand_member_pause(
                 record,
@@ -702,6 +804,11 @@ class HitlChannelCoordinator:
                 projection_state=projection_state,
                 hitl_coordinator=self,
                 hitl_ctx=hitl_ctx,
+                chunk_observer=(
+                    (lambda chunk: chunk_observer(thread_id, chunk))
+                    if chunk_observer is not None
+                    else None
+                ),
             )
             try:
                 async for ev in resume_stream:
@@ -759,12 +866,29 @@ class HitlChannelCoordinator:
         for stamp in stamps:
             self.session_policies.compare_set(stamp.thread_id, stamp.previous, stamp.revision)
 
-    @staticmethod
-    def _sticky_thread_ids(record: HitlPendingRecord) -> list[str]:
+    def _sticky_thread_ids(self, record: HitlPendingRecord) -> list[str]:
         thread_ids: list[str] = []
-        for thread_id in (record.thread_id, record.resume_thread_id):
-            if isinstance(thread_id, str) and thread_id.strip() and thread_id not in thread_ids:
-                thread_ids.append(thread_id.strip())
+        room_id = record.thread_id.strip() if isinstance(record.thread_id, str) else ""
+        has_saved = getattr(self.session_policies, "has_saved_policy", None)
+        for raw_thread_id in (record.thread_id, record.resume_thread_id):
+            if not isinstance(raw_thread_id, str):
+                continue
+            thread_id = raw_thread_id.strip()
+            if not thread_id or thread_id in thread_ids:
+                continue
+            # A member thread that only inherits the room policy must not get
+            # a copied rollback target. Copying it would restore an explicit
+            # ask after a failed delivery and split it from the room.
+            room, sep, member = thread_id.partition("~")
+            if (
+                sep
+                and member
+                and room == room_id
+                and callable(has_saved)
+                and not has_saved(thread_id)
+            ):
+                continue
+            thread_ids.append(thread_id)
         return thread_ids
 
     def _apply_sticky(

@@ -63,6 +63,7 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     test -x node_modules/.bin/vite
 
 COPY dashboard/ ./
+COPY src/octop/infra/gateway/channels/catalog.json /build/src/octop/infra/gateway/channels/catalog.json
 
 RUN mkdir -p ../src/octop/dashboard
 

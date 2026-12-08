@@ -1,3 +1,4 @@
+import SectionIcon from "./shared/SectionIcon";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Popover, Skeleton, Tooltip } from "antd";
 import { Loader2, RefreshCw, Settings2, Workflow, Info } from "lucide-react";
@@ -18,7 +19,7 @@ import RecentMemories from "./RecentMemories";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import styles from "./Overview.module.less";
 
-import MemoryTree, { AtomDetailDrawer } from "./MemoryTree";
+import { AtomDetailDrawer } from "./MemoryTree";
 import ProfileSummary, {
   readUserPreferences,
   type Judgment,
@@ -28,6 +29,7 @@ import ProfileOverview from "./ProfileOverview";
 import WeeklyActivity from "./WeeklyActivity";
 
 interface Props {
+  revision?: number;
   onProfilePage?: (view: ProfilePage) => void;
   readOnly?: boolean;
   profileExpanded?: boolean;
@@ -35,7 +37,7 @@ interface Props {
   onReviewProfile?: () => void;
   onJudgment?: (status: Judgment) => void;
   onViewAll?: () => void;
-  onOpenTree?: (id?: string, manage?: boolean) => void;
+  onBrowseEntities?: (id?: string) => void;
   agentId: string;
   onViewConversations?: () => void;
   onReviewCandidates?: () => void;
@@ -65,25 +67,26 @@ export default function Overview({
   onViewConversations,
   onReviewCandidates,
   onOpenSettings,
-  onOpenTree,
+  onBrowseEntities,
   onViewAll,
   onProfilePage,
   profileExpanded,
   onProfileToggle,
   onReviewProfile,
   readOnly = false,
+  revision = 0,
   onJudgment,
 }: Props) {
   const { t } = useTranslation();
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = profileExpanded ?? localExpanded;
-  const [treeRevision, setTreeRevision] = useState(0);
+  const [profileRevision, setProfileRevision] = useState(0);
   const gate = useMemoryRequestGate(agentId);
   const summaryGate = useMemoryRequestGate(agentId);
   const [selected, setSelected] = useState<AtomItem | null>(null);
   const [summary, setSummary] = useState<{
     prefs: AtomItem[] | null;
-    task?: AtomItem;
+    task?: AtomItem | null;
     needsReview: number;
     conflicts: number;
     loading: boolean;
@@ -93,7 +96,7 @@ export default function Overview({
     if (!current || !agentId) return;
     const [prefs, focus, reviews, conflicts] = await Promise.allSettled([
       readUserPreferences(agentId),
-      memoryDashboardApi.terminalCurrentFocus(agentId, 1),
+      memoryDashboardApi.terminalCurrentFocus(agentId, 5),
       memoryDashboardApi.listCandidates(agentId, {
         status: "needs_review",
         limit: 1,
@@ -106,7 +109,16 @@ export default function Overview({
     if (current())
       setSummary({
         prefs: prefs.status === "fulfilled" ? prefs.value : null,
-        task: focus.status === "fulfilled" ? focus.value?.items[0] : undefined,
+        task:
+          focus.status === "fulfilled"
+            ? focus.value?.items.find(
+                (item) =>
+                  item.kind === "Task" &&
+                  !item.deprecated_at &&
+                  item.confidence !== "low" &&
+                  item.assertion.trim(),
+              )
+            : null,
         needsReview:
           reviews.status === "fulfilled" ? reviews.value?.total ?? 0 : 0,
         conflicts:
@@ -150,10 +162,10 @@ export default function Overview({
   useEffect(() => {
     void loadAll();
     void loadSummary();
-  }, [loadAll, loadSummary]);
+  }, [loadAll, loadSummary, revision]);
 
   function refresh() {
-    setTreeRevision((value) => value + 1);
+    setProfileRevision((value) => value + 1);
     void loadAll();
     void loadSummary();
   }
@@ -167,6 +179,39 @@ export default function Overview({
 
   return (
     <div className={styles.overview}>
+      <ProfileSummary
+        items={summary.prefs}
+        task={summary.task}
+        loading={summary.loading}
+        counts={state.counts}
+        onOpen={setSelected}
+        onNavigate={onProfilePage}
+        onRetry={loadSummary}
+        expanded={expanded}
+        onToggle={onProfileToggle ?? setLocalExpanded}
+        recent={
+          <RecentMemories
+            items={recent}
+            covered={Boolean(state.recent?.length)}
+            onOpen={setSelected}
+            loading={state.firstLoading || summary.loading}
+            onViewAll={onViewAll}
+            onRetry={loadAll}
+          />
+        }
+      >
+        {expanded && (
+          <ProfileOverview
+            key={profileRevision + revision}
+            agentId={agentId}
+            summaryIds={summaryIds}
+            overviewCounts={state.counts}
+            onReview={onReviewProfile}
+            onViewAll={onBrowseEntities}
+          />
+        )}
+      </ProfileSummary>
+
       <Card className={styles.pipelineCard}>
         <header className={styles.overviewHero}>
           <div className={styles.overviewTitleRow}>
@@ -174,7 +219,7 @@ export default function Overview({
               {t("memory.overview.dashboardTitle", "记忆概览")}
             </span>
             <h2>
-              <Workflow size={19} aria-hidden />{" "}
+              <SectionIcon icon={Workflow} />{" "}
               {t("memory.pipeline.title", "记忆处理进度")}
             </h2>
             {Boolean(state.counts?.raw_events && state.counts.atoms) && (
@@ -273,39 +318,6 @@ export default function Overview({
           </div>
         )}
       </Card>
-
-      <ProfileSummary
-        items={summary.prefs}
-        task={summary.task}
-        loading={summary.loading}
-        counts={state.counts}
-        onOpen={setSelected}
-        onNavigate={onProfilePage}
-        onRetry={loadSummary}
-        expanded={expanded}
-        onToggle={onProfileToggle ?? setLocalExpanded}
-        recent={
-          <RecentMemories
-            items={recent}
-            covered={Boolean(state.recent?.length)}
-            onOpen={setSelected}
-            loading={state.firstLoading || summary.loading}
-            onViewAll={onViewAll}
-            onRetry={loadAll}
-          />
-        }
-      >
-        {expanded && (
-          <ProfileOverview
-            key={treeRevision}
-            agentId={agentId}
-            summaryIds={summaryIds}
-            overviewCounts={state.counts}
-            onReview={onReviewProfile}
-            onViewAll={onOpenTree && ((id) => onOpenTree(id, true))}
-          />
-        )}
-      </ProfileSummary>
       <WeeklyActivity
         series={state.growth?.series ?? []}
         loading={state.firstLoading}
@@ -326,14 +338,6 @@ export default function Overview({
             setSelected(next);
             refresh();
           }}
-        />
-      )}
-      {onOpenTree && (
-        <MemoryTree
-          key={treeRevision}
-          agentId={agentId}
-          onOpenLibrary={onOpenTree}
-          recentTopicCount={state.counts?.entities_delta_7d}
         />
       )}
     </div>
