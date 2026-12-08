@@ -1,0 +1,660 @@
+/* Shared non-atomic component styles and animations for packages/dashboard.
+   Wrapped in @layer components so Tailwind utility classes (@layer utilities)
+   passed via className props can always override them cleanly. */
+
+@layer components {
+  .octop-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .octop-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* PageShell.FillTabs: pin tabs nav and scroll only the active pane on desktop. */
+  .octop-fill-tabs {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .octop-fill-tabs [data-slot="tabs"] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .octop-fill-tabs [data-slot="tabs-header"] {
+    flex-shrink: 0;
+  }
+
+  .octop-fill-tabs [data-slot="tabs-content"] {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding-right: 6px;
+  }
+
+  @media (max-width: 767px) {
+    .octop-fill-tabs {
+      flex: none;
+      overflow-x: hidden;
+      overflow-y: visible;
+    }
+
+    .octop-fill-tabs [data-slot="tabs"],
+    .octop-fill-tabs [data-slot="tabs-content"] {
+      flex: none;
+      overflow: visible;
+      padding-right: 0;
+    }
+  }
+
+  /* Custom color wheel swatch shared by PaletteSwitcher & ExpertColorPicker. */
+  .octop-custom-swatch {
+    --custom-wheel: conic-gradient(
+      #f59e0b,
+      #ef4444,
+      #ec4899,
+      #8b5cf6,
+      #3b82f6,
+      #06b6d4,
+      #10b981,
+      #f59e0b
+    );
+    position: relative;
+    background-image: var(--custom-wheel);
+  }
+
+  [data-active="true"] > .octop-custom-swatch,
+  [data-active="true"] .octop-custom-swatch {
+    background-image: none;
+  }
+
+  [data-active="true"] > .octop-custom-swatch::after,
+  [data-active="true"] .octop-custom-swatch::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--custom-wheel);
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 4px),
+      #000 calc(100% - 3px)
+    );
+    mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 4px),
+      #000 calc(100% - 3px)
+    );
+    pointer-events: none;
+  }
+
+  .octop-spinner-ring {
+    background: conic-gradient(
+      from 0deg,
+      transparent 0%,
+      transparent 55%,
+      color-mix(in srgb, var(--primary) 40%, transparent) 80%,
+      var(--primary) 100%
+    );
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--octop-spinner-ring-width, 2.5px)),
+      #000 calc(100% - var(--octop-spinner-ring-width, 2.5px) + 0.5px)
+    );
+    mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--octop-spinner-ring-width, 2.5px)),
+      #000 calc(100% - var(--octop-spinner-ring-width, 2.5px) + 0.5px)
+    );
+    animation: octop-spinner-spin 0.9s linear infinite;
+  }
+
+  /* ChatDockPanelShell toolbar: hairline + compact Select/Segmented overrides. */
+  .octop-dock-toolbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+  }
+
+  .octop-dock-toolbar-title svg {
+    color: inherit;
+    stroke: currentColor;
+    flex-shrink: 0;
+  }
+
+  /* Sidebar entry under the OnboardingGuide tour spotlight. */
+  [data-onboarding-active] {
+    border-radius: 8px;
+    animation: octop-nav-pulse 1.6s ease-out infinite;
+  }
+
+  /* ---- Markdown prose & streaming caret ---- */
+  .octop-markdown {
+    line-height: 1.7;
+    min-width: 0;
+    max-width: 100%;
+    word-break: break-word;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    font-size: 15px;
+    color: var(--foreground);
+  }
+
+  @media (max-width: 767px) {
+    .octop-markdown {
+      font-size: 16px;
+    }
+  }
+
+  .octop-markdown > :first-child {
+    margin-top: 0;
+  }
+
+  .octop-markdown > :last-child {
+    margin-bottom: 0;
+  }
+
+  .octop-markdown h1,
+  .octop-markdown h2,
+  .octop-markdown h3,
+  .octop-markdown h4,
+  .octop-markdown h5,
+  .octop-markdown h6 {
+    margin-top: 1em;
+    margin-bottom: 0.5em;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .octop-markdown h1 {
+    font-size: 1.5em;
+  }
+
+  .octop-markdown h2 {
+    font-size: 1.3em;
+  }
+
+  .octop-markdown h3 {
+    font-size: 1.17em;
+  }
+
+  .octop-markdown p {
+    margin: 0.5em 0;
+  }
+
+  .octop-markdown ul,
+  .octop-markdown ol {
+    padding-left: 1.5em;
+    margin: 0.5em 0;
+  }
+
+  .octop-markdown li {
+    margin: 0.25em 0;
+  }
+
+  .octop-markdown li input[type="checkbox"] {
+    margin-right: 6px;
+  }
+
+  .octop-markdown blockquote {
+    margin: 0.5em 0;
+    padding: 4px 12px;
+    border-left: 3px solid var(--border);
+    color: var(--muted-foreground);
+    background: var(--muted);
+    border-radius: 0 4px 4px 0;
+  }
+
+  .octop-markdown hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 1em 0;
+  }
+
+  .octop-markdown img {
+    max-width: 100%;
+    border-radius: 6px;
+  }
+
+  .octop-markdown a {
+    color: var(--primary);
+    text-decoration: none;
+  }
+
+  .octop-markdown a:hover {
+    text-decoration: underline;
+  }
+
+  .octop-markdown-codeblock {
+    margin: 0.75em 0;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: var(--muted);
+    border: 1px solid var(--border);
+    overflow-x: auto;
+    font-size: 13px;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  .octop-markdown-codeblock code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .octop-markdown-mermaid {
+    margin: 0.75em 0;
+    padding: 16px;
+    background: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    text-align: center;
+  }
+
+  .octop-markdown-mermaid svg {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .octop-markdown-table-wrap {
+    margin: 0.75em 0;
+    overflow-x: auto;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .octop-markdown-table-wrap table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .octop-markdown-table-wrap th,
+  .octop-markdown-table-wrap td {
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .octop-markdown-table-wrap th {
+    background: color-mix(in srgb, var(--muted) 70%, transparent);
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .octop-markdown-table-wrap tr:last-child td {
+    border-bottom: none;
+  }
+
+  .octop-markdown-table-wrap tr:hover td {
+    background: var(--muted);
+  }
+
+  /* Keep streaming caret inline with the last text block to avoid line-jump jitter. */
+  .octop-markdown-streaming > :last-child::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 1em;
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    background: var(--primary);
+    border-radius: 1px;
+    animation: octop-markdown-caret-blink 0.8s steps(2) infinite;
+  }
+
+  .octop-markdown-streaming > pre:last-child::after,
+  .octop-markdown-streaming > .octop-markdown-codeblock-wrapper:last-child::after {
+    display: none;
+  }
+
+  /* ---- Document preview third-party DOM overrides ---- */
+  .octop-docx-wrap {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: auto;
+    padding: 12px 16px 20px;
+    background: var(--card);
+    overscroll-behavior: contain;
+  }
+
+  /*
+   * docx-preview centres pages with `align-items: center` on its flex wrapper.
+   * A page wider than the preview (phones, chat side panel) overflows both sides.
+   * Start-align and centre with auto margins instead so overflow scrolls right.
+   */
+  .octop-docx-wrap .docx-doc-wrapper {
+    align-items: flex-start;
+  }
+
+  .octop-docx-wrap .docx-doc-wrapper > section.docx-doc {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .octop-xlsx-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--foreground);
+  }
+
+  .octop-xlsx-table th,
+  .octop-xlsx-table td {
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    text-align: left;
+  }
+
+  .octop-xlsx-table th:last-child,
+  .octop-xlsx-table td:last-child {
+    border-right: none;
+  }
+
+  .octop-xlsx-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-weight: 600;
+    background: var(--muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- PDF preview layout & react-pdf overrides ---- */
+  /* Start-align + auto margins keep zoomed-in left edges scrollable (#1262). */
+  .octop-pdf-document {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .octop-pdf-page-slot {
+    position: relative;
+    flex: 0 0 auto;
+    margin-left: auto;
+    margin-right: auto;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    background: #fff;
+  }
+
+  .octop-pdf-page {
+    background: #fff;
+  }
+
+  .octop-pdf-page .react-pdf__Page__canvas {
+    display: block;
+    max-width: 100%;
+    height: auto !important;
+  }
+
+  .octop-pdf-skel-paper {
+    background: #edf0f4;
+  }
+
+  html[data-theme="dark"] .octop-pdf-skel-paper {
+    background: #1e2024;
+  }
+
+  .octop-pdf-loading-bar-indeterminate {
+    position: absolute;
+    left: 0;
+    width: 40%;
+    height: 100%;
+    background: var(--primary);
+    animation: octop-pdf-bar-slide 1.1s ease-in-out infinite;
+  }
+}
+
+/* Shared tokens for chrome-style session tabs (browser + terminal). */
+:root {
+  --browser-chrome-tab-font-size: 12px;
+  --browser-chrome-tab-line-height: 16px;
+  --browser-chrome-tab-pad: 4px 10px;
+  --browser-chrome-tab-radius: 4px 4px 0 0;
+  --browser-chrome-tab-gap: 2px;
+  --browser-chrome-tab-bar-pad: 4px 4px 0;
+  --browser-chrome-tab-accent: var(--primary, #635bff);
+}
+
+@keyframes octop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes octop-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes octop-banner-slide-up {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes octop-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes octop-brand-loading-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-page-loading-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes octop-spinner-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes octop-auth-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes octop-user-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(250, 173, 20, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(250, 173, 20, 0);
+  }
+}
+
+@keyframes octop-hint-fade-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 0.8;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes octop-takeover-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 8px rgba(250, 173, 20, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(250, 173, 20, 0.7);
+  }
+}
+
+@keyframes octop-auth-banner-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes octop-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes octop-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes octop-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes octop-spark {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(0) scale(0.4);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-46px) scale(1);
+  }
+}
+
+@keyframes octop-nav-pulse {
+  0% {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 5px
+      color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+}
+
+@keyframes octop-pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(62, 207, 142, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(62, 207, 142, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(62, 207, 142, 0);
+  }
+}
+
+@keyframes octop-markdown-caret-blink {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes octop-pdf-bar-slide {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .octop-spinner-ring,
+  [data-onboarding-active],
+  .octop-markdown-streaming > :last-child::after,
+  .octop-pdf-loading-bar-indeterminate {
+    animation: none;
+  }
+}

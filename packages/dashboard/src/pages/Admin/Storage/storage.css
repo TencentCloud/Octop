@@ -1,0 +1,14 @@
+@keyframes cardFlash {
+  0% {
+    box-shadow: 0 0 0 3px var(--primary);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+@layer components {
+  .storage-card-new {
+    animation: cardFlash 0.8s ease-out forwards;
+  }
+}

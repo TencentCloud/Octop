@@ -1,0 +1,121 @@
+@media (max-width: 767px) {
+  :root {
+    --octop-expert-drawer-width: 100vw;
+  }
+}
+
+@keyframes expertCardFlash {
+  0% {
+    box-shadow: 0 0 0 3px var(--primary);
+  }
+  100% {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+}
+
+@layer components {
+  .octop-expert-drawer {
+    --ed-fs-body: 14px;
+    --ed-fs-aux: 12px;
+    --ed-space-field: 20px;
+    --ed-space-section: 32px;
+    --ed-space-title: 12px;
+  }
+
+  .octop-expert-drawer .octop-drawer-body {
+    padding: 0;
+  }
+
+  @media (max-width: 767px) {
+    .octop-expert-drawer {
+      --ed-fs-body: 15px;
+      --ed-fs-aux: 13px;
+    }
+  }
+
+  .octop-agent-card-new {
+    animation: expertCardFlash 0.8s ease-out forwards;
+  }
+
+  .octop-expert-workflow-markdown {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--foreground);
+    word-break: break-word;
+  }
+
+  .octop-expert-workflow-markdown h1,
+  .octop-expert-workflow-markdown h2,
+  .octop-expert-workflow-markdown h3,
+  .octop-expert-workflow-markdown h4 {
+    margin: 0.85em 0 0.4em;
+    color: var(--foreground);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .octop-expert-workflow-markdown h1 {
+    font-size: 16px;
+  }
+
+  .octop-expert-workflow-markdown h2 {
+    font-size: 14px;
+  }
+
+  .octop-expert-workflow-markdown h3,
+  .octop-expert-workflow-markdown h4 {
+    font-size: 13px;
+  }
+
+  .octop-expert-workflow-markdown h1:first-child,
+  .octop-expert-workflow-markdown h2:first-child,
+  .octop-expert-workflow-markdown h3:first-child,
+  .octop-expert-workflow-markdown p:first-child {
+    margin-top: 0;
+  }
+
+  .octop-expert-workflow-markdown p {
+    margin: 0.45em 0;
+    color: var(--muted-foreground);
+  }
+
+  .octop-expert-workflow-markdown ul,
+  .octop-expert-workflow-markdown ol {
+    margin: 0.4em 0 0.6em;
+    padding-left: 1.35em;
+    color: var(--muted-foreground);
+  }
+
+  .octop-expert-workflow-markdown li {
+    margin: 0.2em 0;
+  }
+
+  .octop-expert-workflow-markdown li::marker {
+    color: var(--muted-foreground);
+  }
+
+  .octop-expert-workflow-markdown strong {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+
+  .octop-expert-workflow-markdown code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    font-size: 12px;
+  }
+
+  .octop-expert-workflow-markdown hr {
+    margin: 12px 0;
+    border: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .octop-expert-workflow-markdown blockquote {
+    margin: 0.6em 0;
+    padding: 0.2em 0 0.2em 0.85em;
+    border-left: 3px solid var(--border);
+    color: var(--muted-foreground);
+  }
+}

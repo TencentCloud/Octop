@@ -6,7 +6,7 @@
 #   make publish      - Build + upload to PyPI
 #
 # Prerequisites:
-#   - Node.js + npm   (frontend)
+#   - Node.js + pnpm  (frontend workspace: dashboard + packages/*)
 #   - Python 3.12+    (backend)
 #   - uv              (recommended) or pip
 #   - twine           (publish: pip install twine / make install-tools)
@@ -15,7 +15,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 REPO_ROOT     := $(shell pwd)
-DASHBOARD_DIR := $(REPO_ROOT)/dashboard
+DASHBOARD_DIR := $(REPO_ROOT)/packages/dashboard
 DASHBOARD_DEST := $(REPO_ROOT)/src/octop/dashboard
 DIST_DIR      := $(REPO_ROOT)/dist
 
@@ -94,11 +94,11 @@ build: build-frontend build-wheel
 
 .PHONY: build-frontend
 build-frontend:
-	@echo "[build-frontend] Installing npm dependencies..."
-	cd $(DASHBOARD_DIR) && npm ci
+	@echo "[build-frontend] Installing pnpm workspace dependencies..."
+	pnpm install --frozen-lockfile
 	@echo "[build-frontend] Building dashboard (output: $(DASHBOARD_DEST))..."
 	# Render peaks above 2GB (Full GC, then OOM at 2048 on GitHub runners).
-	cd $(DASHBOARD_DIR) && NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" npm run build
+	NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build
 	@echo "[build-frontend] Done."
 
 .PHONY: build-wheel
@@ -162,13 +162,13 @@ DEV_BACKEND := $(RUN) watchfiles --filter python "octop run" src/octop
 dev:
 	@echo "[dev] Starting frontend and backend dev servers (Ctrl-C to stop both)..."
 	@trap 'kill 0' SIGINT; \
-	(cd $(DASHBOARD_DIR) && npm run dev) & \
+	(pnpm --filter octop-dashboard dev) & \
 	($(DEV_BACKEND)) & \
 	wait
 
 .PHONY: dev-frontend
 dev-frontend:
-	cd $(DASHBOARD_DIR) && npm run dev
+	pnpm --filter octop-dashboard dev
 
 .PHONY: dev-backend
 dev-backend:
@@ -264,19 +264,19 @@ test-affected:
 .PHONY: lint-frontend
 lint-frontend:
 	@echo "[lint-frontend] ESLint..."
-	cd $(DASHBOARD_DIR) && npm run lint
+	pnpm run lint
 	@echo "[lint-frontend] Prettier check..."
-	cd $(DASHBOARD_DIR) && npm run format:check
+	pnpm run format:check
 
 .PHONY: format-frontend
 format-frontend:
 	@echo "[format-frontend] Prettier..."
-	cd $(DASHBOARD_DIR) && npm run format
+	pnpm run format
 
 .PHONY: typecheck-frontend
 typecheck-frontend:
 	@echo "[typecheck-frontend] tsc..."
-	cd $(DASHBOARD_DIR) && npx tsc -b
+	pnpm run typecheck
 
 # ─── Quality (full stack) ────────────────────────────────────────────────────
 

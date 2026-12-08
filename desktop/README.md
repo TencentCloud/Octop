@@ -123,8 +123,9 @@ process dies (`GPU process exited unexpectedly`): containers, CI, headless
 hosts, locked-down sandboxes. It is a dev-host switch and must never reach a
 packaged build.
 
-`dashboard/` is still npm-managed (`dashboard/package-lock.json`); the two
-package managers never share a `node_modules` tree.
+The dashboard is the repo-root pnpm workspace (`pnpm-lock.yaml`,
+`packages/dashboard`). This shell keeps its own lockfile under `desktop/src/`
+and does not share that `node_modules` tree.
 
 ## Accounts (no sign-in wall)
 
