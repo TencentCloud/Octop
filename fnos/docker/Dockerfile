@@ -32,18 +32,23 @@ FROM node:20-slim AS frontend-builder
 # 与 docker/Dockerfile 相同：2048 在 Vite chunk 渲染时会触顶 abort（退出码 134）。
 ARG NODE_MAX_OLD_SPACE_SIZE=4096
 ARG NPM_REGISTRY=
-WORKDIR /build/dashboard
+WORKDIR /build
 
-COPY dashboard/package.json dashboard/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
-    && npm ci --prefer-offline --no-audit
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 
-COPY dashboard/ ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
+COPY packages/dashboard/package.json ./packages/dashboard/
+COPY packages/ui/package.json ./packages/ui/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi \
+    && pnpm install --frozen-lockfile
+
+COPY packages/dashboard/ ./packages/dashboard/
+COPY packages/ui/ ./packages/ui/
 COPY src/octop/infra/gateway/channels/catalog.json /build/src/octop/infra/gateway/channels/catalog.json
 
-RUN mkdir -p ../src/octop/dashboard
-RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npx vite build
+RUN mkdir -p src/octop/dashboard
+RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" pnpm --filter octop-dashboard run build:docker
 
 # ---------------------------------------------------------------------------
 # 阶段 2 — Python 运行时 + 预构建前端 + 全部附加组件

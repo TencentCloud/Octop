@@ -1,0 +1,406 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Popover, Spin } from "@/ui";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+import {
+  octopThreadsApi,
+  type ContextUsageBreakdown,
+  type ContextUsageSegmentKey,
+} from "../../../api/modules/octopThreads";
+import { isPendingThread } from "../hooks/useSessions";
+import { contextUsedPercent } from "../hooks/useChatContextWindow";
+
+const LEGEND_ITEM_CLASS =
+  "grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12px] text-muted-foreground";
+const RING_BTN_CLASS =
+  "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent p-0 hover:bg-accent";
+
+const DEFAULT_MAX = 128_000;
+const BREAKDOWN_CACHE_TTL_MS = 30_000;
+
+const SEGMENT_COLORS: Record<ContextUsageSegmentKey, string> = {
+  system_prompt: "#9ca3af",
+  tool_definitions: "#c4b5fd",
+  rules: "#86efac",
+  skills: "#fbbf24",
+  mcp: "#e879f9",
+  subagent_definitions: "#3b82f6",
+  conversation: "#22d3ee",
+};
+
+const DECISION_SAVED_COLOR = "#fb923c";
+
+function formatTokenK(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return String(n);
+}
+
+interface ContextWindowRingProps {
+  usedTokens: number | null;
+  /** No provider usage_metadata — ring/breakdown are local estimates. */
+  usageEstimated?: boolean;
+  maxTokens: number;
+  agentId?: string | null;
+  threadId?: string | null;
+  selectedConnectors?: string[];
+  isMobile?: boolean;
+  /** Session total omitted by the decision filter. Same figure as 本会话累计. */
+  decisionSaved?: number;
+}
+
+export default function ContextWindowRing({
+  usedTokens,
+  usageEstimated = false,
+  maxTokens,
+  agentId,
+  threadId,
+  selectedConnectors = [],
+  isMobile = false,
+  decisionSaved = 0,
+}: ContextWindowRingProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [breakdown, setBreakdown] = useState<ContextUsageBreakdown | null>(
+    null,
+  );
+  const cacheRef = useRef<{
+    key: string;
+    at: number;
+    data: ContextUsageBreakdown;
+  } | null>(null);
+  // Stream hint — kept in a ref so prefetch does not re-fire on every token tick.
+  const hintUsedRef = useRef(usedTokens ?? 0);
+  hintUsedRef.current = usedTokens ?? 0;
+
+  const max = maxTokens > 0 ? maxTokens : DEFAULT_MAX;
+  const hintUsed = usedTokens ?? 0;
+
+  const cacheKey = useMemo(
+    () =>
+      [
+        agentId ?? "",
+        threadId ?? "",
+        String(max),
+        selectedConnectors.join(","),
+      ].join("|"),
+    [agentId, threadId, max, selectedConnectors],
+  );
+
+  const loadBreakdown = useCallback(
+    async (opts?: { silent?: boolean; force?: boolean }) => {
+      if (!agentId || !threadId || isPendingThread(threadId)) return;
+      const cached = cacheRef.current;
+      const hint = hintUsedRef.current;
+      // A new model call moves the live total. The 30s cache would otherwise
+      // keep the previous request's decision savings on screen.
+      const hintMoved =
+        hint > 0 &&
+        (cached?.data.used_tokens ?? 0) > 0 &&
+        Math.abs(hint - (cached?.data.used_tokens ?? 0)) >= 64;
+      if (
+        !opts?.force &&
+        !hintMoved &&
+        cached &&
+        cached.key === cacheKey &&
+        Date.now() - cached.at < BREAKDOWN_CACHE_TTL_MS
+      ) {
+        setBreakdown(cached.data);
+        return;
+      }
+      if (!opts?.silent) setLoading(true);
+      try {
+        // Prefer a pure harness snapshot. Pass stream hint only as a fallback
+        // when we do not already have a segmented breakdown cached.
+        const haveSegments =
+          cached?.key === cacheKey &&
+          (cached.data.segments?.length ?? 0) > 0 &&
+          cached.data.used_tokens > 0;
+        const data = await octopThreadsApi.contextUsage(agentId, threadId, {
+          maxTokens: max,
+          inputTokens: !haveSegments && hint > 0 ? hint : undefined,
+          mcpServers: selectedConnectors,
+        });
+        if (data.used_tokens > 0) {
+          cacheRef.current = { key: cacheKey, at: Date.now(), data };
+          setBreakdown(data);
+        } else {
+          // Empty harness snapshot (old threads) must not pin the ring at 0%.
+          cacheRef.current = null;
+          setBreakdown(null);
+        }
+      } catch {
+        if (!opts?.silent) setBreakdown(null);
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [agentId, threadId, max, selectedConnectors, cacheKey],
+  );
+
+  // Reset detail cache on thread/filter changes. The ring itself keeps growing
+  // from the live/persisted token hint and never needs a checkpoint read.
+  useEffect(() => {
+    setBreakdown(null);
+    cacheRef.current = null;
+  }, [cacheKey]);
+
+  const ringUsed = useMemo(() => {
+    if (hintUsed > 0) return Math.min(hintUsed, max);
+    if (breakdown && breakdown.used_tokens > 0) {
+      const breakdownMax =
+        breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
+      return Math.min(breakdown.used_tokens, breakdownMax);
+    }
+    // Until prefetch returns, show last-call hint (capped so a stale
+    // turn-sum cannot flash a full ring).
+    return 0;
+  }, [breakdown, hintUsed, max]);
+
+  const ringMax =
+    breakdown && breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
+
+  const { usedPct, strokeColor, dashOffset, circumference } = useMemo(() => {
+    const usedRatio = ringMax > 0 ? Math.min(ringUsed / ringMax, 1) : 0;
+    const usedPercent = contextUsedPercent(ringUsed, ringMax);
+    const r = 13;
+    const circ = 2 * Math.PI * r;
+    let color = "var(--success)";
+    if (usedRatio >= 0.8) {
+      color = "var(--destructive)";
+    } else if (usedRatio >= 0.5) {
+      color = "var(--warning)";
+    }
+    return {
+      usedPct: usedPercent,
+      strokeColor: color,
+      dashOffset: circ * (1 - usedRatio),
+      circumference: circ,
+    };
+  }, [ringUsed, ringMax]);
+
+  const tooltip = t("chat.contextWindow.tooltip", {
+    used: formatTokenK(ringUsed),
+    max: formatTokenK(ringMax),
+    percent: usedPct,
+  });
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      void loadBreakdown();
+    }
+  };
+
+  const display = breakdown ?? {
+    max_tokens: ringMax,
+    used_tokens: ringUsed,
+    segments: [] as ContextUsageBreakdown["segments"],
+  };
+  const displayUsed = display.used_tokens > 0 ? display.used_tokens : ringUsed;
+  const displayMax = display.max_tokens > 0 ? display.max_tokens : ringMax;
+  const displayPct = contextUsedPercent(displayUsed, displayMax);
+  const segments =
+    display.segments.length > 0
+      ? display.segments
+      : displayUsed > 0
+      ? ([
+          { key: "conversation", tokens: displayUsed },
+        ] as ContextUsageBreakdown["segments"])
+      : display.segments;
+  const segmentTotal = segments.reduce((sum, item) => sum + item.tokens, 0);
+  // The legend row matches 本会话累计. The snapshot field is only the latest
+  // model call, which is much smaller once a turn has called the model again.
+  const savedTokens =
+    decisionSaved > 0 ? decisionSaved : breakdown?.decision_saved ?? 0;
+
+  const popoverContent = (
+    <div className="w-[280px] px-4 py-3.5 max-md:w-full max-md:p-0">
+      <div className="mb-0.5 text-[13px] font-semibold text-muted-foreground">
+        {t("chat.contextWindow.breakdownTitle")}
+      </div>
+      <div className="mb-1 text-[12px] text-muted-foreground">
+        {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}
+      </div>
+      <div className="mb-3 text-[11px] leading-[1.4] text-muted-foreground opacity-90">
+        {usageEstimated
+          ? t("chat.contextWindow.estimateHint")
+          : t("chat.contextWindow.breakdownHint")}
+      </div>
+      {loading ? (
+        <div className="flex justify-center px-0 py-4">
+          <Spin size="small" />
+        </div>
+      ) : (
+        <>
+          <div
+            className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-[var(--border)]"
+            role="img"
+            aria-label={t("chat.contextWindow.breakdownTitle")}
+          >
+            {segmentTotal > 0 ? (
+              segments.map((segment) => (
+                <span
+                  key={segment.key}
+                  className="h-full min-w-[2px]"
+                  style={{
+                    // Provider input usage owns the total bar width. Segment
+                    // estimates contribute only their relative composition.
+                    flexGrow: (displayUsed * segment.tokens) / segmentTotal,
+                    background: SEGMENT_COLORS[segment.key],
+                  }}
+                />
+              ))
+            ) : (
+              <span
+                className="h-full min-w-[2px]"
+                style={{
+                  flexGrow: displayUsed,
+                  background: strokeColor,
+                }}
+              />
+            )}
+            <span
+              className="h-full bg-transparent"
+              style={{ flexGrow: Math.max(displayMax - displayUsed, 0) }}
+            />
+          </div>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {segments.map((segment) => (
+              <li key={segment.key} className={LEGEND_ITEM_CLASS}>
+                <span
+                  className="size-2.5 shrink-0 rounded-[2px]"
+                  style={{ background: SEGMENT_COLORS[segment.key] }}
+                />
+                <span className="min-w-0 only:col-span-full">
+                  {t(`chat.contextWindow.segments.${segment.key}`)}
+                </span>
+                <span className="tabular-nums text-muted-foreground">
+                  ~{formatTokenK(segment.tokens)}
+                </span>
+              </li>
+            ))}
+            {segments.length === 0 && (
+              <li className={LEGEND_ITEM_CLASS}>
+                <span className="min-w-0 only:col-span-full">{tooltip}</span>
+              </li>
+            )}
+            {savedTokens > 0 ? (
+              <li className={LEGEND_ITEM_CLASS}>
+                <span
+                  className="size-2.5 shrink-0 rounded-[2px]"
+                  style={{ background: DECISION_SAVED_COLOR }}
+                />
+                <span className="min-w-0 only:col-span-full">
+                  {t("chat.contextWindow.decisionSaved")}
+                </span>
+                <span className="tabular-nums text-muted-foreground">
+                  ~{formatTokenK(savedTokens)}
+                </span>
+              </li>
+            ) : null}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+
+  const ringInner = (
+    <>
+      <svg className="block size-6" viewBox="0 0 32 32" aria-hidden>
+        <circle
+          className="stroke-[color-mix(in_srgb,var(--foreground)_14%,transparent)]"
+          cx="16"
+          cy="16"
+          r="13"
+          fill="none"
+          strokeWidth="3"
+        />
+        <circle
+          className="transition-[stroke-dashoffset,stroke] duration-250 ease-[ease]"
+          cx="16"
+          cy="16"
+          r="13"
+          fill="none"
+          strokeWidth="3"
+          stroke={strokeColor}
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          strokeLinecap="round"
+          transform="rotate(-90 16 16)"
+        />
+      </svg>
+      <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[9px] leading-none font-semibold tabular-nums text-muted-foreground">
+        {usedPct}
+      </span>
+    </>
+  );
+
+  const ring = (
+    <div
+      className={RING_BTN_CLASS}
+      role="progressbar"
+      aria-valuenow={usedPct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={tooltip}
+    >
+      {ringInner}
+    </div>
+  );
+
+  if (!agentId || !threadId) {
+    return ring;
+  }
+
+  if (isMobile) {
+    return (
+      <>
+        <button
+          type="button"
+          className={RING_BTN_CLASS}
+          onClick={() => handleOpenChange(true)}
+          aria-label={tooltip}
+        >
+          {ringInner}
+        </button>
+        <Sheet
+          open={open}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) handleOpenChange(false);
+          }}
+        >
+          <SheetContent
+            side="bottom"
+            className="chat-mobile-picker-drawer"
+            style={{ height: "auto" }}
+          >
+            <SheetHeader className="shrink-0 border-b border-border pr-12">
+              <SheetTitle className="min-w-0 truncate text-base leading-none">
+                {t("chat.contextWindow.breakdownTitle")}
+              </SheetTitle>
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
+              {popoverContent}
+            </div>
+          </SheetContent>
+        </Sheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover
+      content={popoverContent}
+      trigger="click"
+      open={open}
+      onOpenChange={handleOpenChange}
+      placement="topRight"
+      overlayPadding="none"
+      overlayClassName="chat-context-usage-popover"
+    >
+      {ring}
+    </Popover>
+  );
+}

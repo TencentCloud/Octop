@@ -1,0 +1,77 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import { CopyableResourceId } from "../../../components/CopyableResourceId";
+import { PluginIconView } from "./PluginIconView";
+import {
+  PLUGIN_DRAWER_SECTION_CLASS,
+  PLUGIN_DRAWER_SECTION_TITLE_CLASS,
+} from "./pluginStyles";
+
+/** Basic-info block, same shape as the expert profile drawer. */
+export function PluginDetailIdentity({
+  icon,
+  name,
+  id,
+  description,
+  version,
+  trailing,
+  crossOrigin,
+  error,
+  children,
+}: {
+  icon?: string | null;
+  name?: string | null;
+  id: string;
+  description?: string | null;
+  version?: string | null;
+  trailing?: ReactNode;
+  crossOrigin?: "anonymous" | "use-credentials";
+  error?: string | null;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <section className={PLUGIN_DRAWER_SECTION_CLASS}>
+      <h4 className={PLUGIN_DRAWER_SECTION_TITLE_CLASS}>
+        {t("plugins.detailInfo")}
+      </h4>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
+        <PluginIconView
+          icon={icon}
+          size={28}
+          className="shrink-0"
+          crossOrigin={crossOrigin}
+        />
+        <div className="min-w-0 text-[15px] leading-[1.4] font-semibold break-words text-foreground">
+          {name || id}
+        </div>
+        {version?.trim() ? (
+          <span className="text-xs leading-[1.4] text-muted-foreground">
+            v{version.trim()}
+          </span>
+        ) : null}
+        <CopyableResourceId
+          label={t("plugins.colPluginId")}
+          value={id}
+          copyTitle={t("skills.copyId")}
+        />
+      </div>
+      {error ? (
+        <p className="m-0 text-[13px] leading-[1.6] break-words text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {description || !error ? (
+        <p className="m-0 text-[13px] leading-[1.6] break-words text-muted-foreground">
+          {description || t("plugins.noDescription")}
+        </p>
+      ) : null}
+      {trailing ? (
+        <div className="flex flex-wrap items-center gap-1.5">{trailing}</div>
+      ) : null}
+      {children}
+    </section>
+  );
+}

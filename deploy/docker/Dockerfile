@@ -52,23 +52,28 @@ ARG NPM_REGISTRY=
 # 4096 与 `make build-frontend`、fnos-build-fpk 一致。这是上限，不会预占。
 # 内存不足 4GB 的机器用 --build-arg NODE_MAX_OLD_SPACE_SIZE=1024 调低。
 ARG NODE_MAX_OLD_SPACE_SIZE=4096
-WORKDIR /build/dashboard
+WORKDIR /build
 
-COPY dashboard/package.json dashboard/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
+COPY packages/dashboard/package.json ./packages/dashboard/
+COPY packages/ui/package.json ./packages/ui/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked \
     set -eu; \
-    if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi; \
-    npm ci --no-audit \
-    || { echo "npm ci failed — retrying clean"; rm -rf node_modules; npm ci --no-audit; }; \
-    test -x node_modules/.bin/vite
+    if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi; \
+    pnpm install --frozen-lockfile \
+    || { echo "pnpm install failed — retrying clean"; rm -rf node_modules packages/dashboard/node_modules packages/ui/node_modules; pnpm install --frozen-lockfile; }; \
+    test -x packages/dashboard/node_modules/.bin/vite
 
-COPY dashboard/ ./
+COPY packages/dashboard/ ./packages/dashboard/
+COPY packages/ui/ ./packages/ui/
 COPY src/octop/infra/gateway/channels/catalog.json /build/src/octop/infra/gateway/channels/catalog.json
 
-RUN mkdir -p ../src/octop/dashboard
+RUN mkdir -p src/octop/dashboard
 
 # 镜像构建跳过完整 tsc；生产打包由 vite/esbuild 完成（使用 lockfile 中的 vite，不用 npx）
-RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npm run build:docker
+RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" pnpm --filter octop-dashboard run build:docker
 
 
 # ---------------------------------------------------------------------------

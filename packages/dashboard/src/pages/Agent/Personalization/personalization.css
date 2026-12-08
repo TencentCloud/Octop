@@ -1,0 +1,29 @@
+@keyframes pulseAccent {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@layer components {
+  .mbti-thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .mbti-thin-scroll::-webkit-scrollbar {
+    width: 3px;
+  }
+
+  .mbti-thin-scroll::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 2px;
+  }
+
+  .mbti-accent-pulse {
+    animation: pulseAccent 2s infinite;
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/dashboard/src/styles/components.css"
+        ],
+        "createdAt": "2026-12-07T12:55:43.132Z",
+        "reason": "Agent: markdown blockquote border-left is quotation styling, not a card accent"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/dashboard/src/hooks/useDashboardPushToast.tsx"
+        ],
+        "createdAt": "2026-12-07T12:55:43.158Z",
+        "reason": "Agent: existing push toast uses the sending agent's color as a left edge; this change only moves placement"
+      }
+    ]
+  }
+}

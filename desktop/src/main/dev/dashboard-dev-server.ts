@@ -99,7 +99,7 @@ export async function startDashboardDevServer(options: {
   try {
     await access(launch.args[0]);
   } catch {
-    throw new Error(`${launch.args[0]} is missing — run npm install in dashboard/`);
+    throw new Error(`${launch.args[0]} is missing — run pnpm install at the repo root`);
   }
 
   // Own the actual Vite process so closing the shell releases the dev port.

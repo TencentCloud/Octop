@@ -1,0 +1,52 @@
+{
+  "name": "octop-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.15.0",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.15.0",
+      "onFail": "error"
+    }
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=12 <13"
+  },
+  "scripts": {
+    "dev": "pnpm --filter octop-dashboard dev",
+    "build": "pnpm --filter octop-dashboard build",
+    "build:fast": "pnpm --filter octop-dashboard build:fast",
+    "build:docker": "pnpm --filter octop-dashboard build:docker",
+    "lint": "pnpm -r --if-present run lint",
+    "format": "pnpm -r --if-present run format",
+    "format:check": "pnpm -r --if-present run format:check",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-table": "catalog:",
+    "ahooks": "catalog:",
+    "axios": "catalog:",
+    "clsx": "catalog:",
+    "dayjs": "catalog:",
+    "lucide-react": "catalog:",
+    "react-hook-form": "catalog:",
+    "tailwind-merge": "catalog:",
+    "zod": "catalog:",
+    "zustand": "catalog:"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "eslint-plugin-react-refresh": "catalog:",
+    "globals": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
+  }
+}

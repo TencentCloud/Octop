@@ -1,0 +1,122 @@
+/**
+ * ConnectorCard.test.tsx — catalog card title ellipsis (issue #626 follow-up).
+ *
+ * What we cover:
+ *   - catalog titles use OctopCardName with native `title` + CSS ellipsis
+ *     (jsdom cannot measure truncation; assert title + name class instead)
+ */
+
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+import type {
+  ConnectorCatalogEntry,
+  ConnectorInstance,
+} from "../../../api/modules/connectors";
+import { ConnectorCard } from "./ConnectorCard";
+
+const LONG_NAME =
+  "一个名称特别长的内置连接器用于验证目录卡片标题截断与悬停提示";
+
+function makeEntry(
+  overrides: Partial<ConnectorCatalogEntry> = {},
+): ConnectorCatalogEntry {
+  return {
+    kind: "notion",
+    name: LONG_NAME,
+    description: "desc",
+    auth_kind: "oauth",
+    doc_url: "",
+    icon: "",
+    color: "#8c8c8c",
+    phase: "available",
+    mcp_mode: "gateway",
+    category: "knowledge",
+    ...overrides,
+  };
+}
+
+describe("<ConnectorCard />", () => {
+  it("keeps long catalog names ellipsis-enabled so hover shows the full name", () => {
+    render(<ConnectorCard entry={makeEntry()} onConfigure={() => undefined} />);
+
+    const title = screen.getByText(LONG_NAME);
+    expect(title.getAttribute("title")).toBe(LONG_NAME);
+    expect(title.className).toContain("truncate");
+  });
+
+  it("renders the OpenAlex catalog logo instead of the generic MCP fallback", () => {
+    const { container } = render(
+      <ConnectorCard
+        entry={makeEntry({
+          kind: "openalex",
+          name: "OpenAlex",
+          icon: "openalex",
+        })}
+        onConfigure={() => undefined}
+      />,
+    );
+
+    expect(container.querySelector("img")?.getAttribute("src")).toContain(
+      "openalex.svg",
+    );
+  });
+
+  it.each(["kdocs", "eastmoney-mxds", "cnb", "wps-knowledgebase"])(
+    "resolves an official logo asset for %s",
+    (kind) => {
+      const { container } = render(
+        <ConnectorCard
+          entry={makeEntry({ kind, name: kind, icon: kind })}
+          onConfigure={() => undefined}
+        />,
+      );
+
+      const src = container.querySelector("img")?.getAttribute("src") ?? "";
+      expect(
+        src.startsWith("data:image/svg+xml,") || src.includes(`${kind}.svg`),
+      ).toBe(true);
+    },
+  );
+
+  it("shows connected state, opens existing instance on click, and triggers create on add", () => {
+    const entry = makeEntry({
+      kind: "kdocs",
+      name: "金山文档",
+      icon: "kdocs",
+    });
+    const instance: ConnectorInstance = {
+      instance_id: "inst-kdocs-1",
+      kind: "kdocs",
+      display_name: "金山文档",
+      status: "active",
+      mcp_server_name: "kdocs-1",
+      has_credentials: true,
+      shared: false,
+      owner_user_id: 1,
+      can_manage: true,
+      created_at: 0,
+      updated_at: 0,
+    };
+    const onConfigure = vi.fn();
+
+    render(
+      <ConnectorCard
+        entry={entry}
+        connectedCount={1}
+        connectedInstance={instance}
+        onConfigure={onConfigure}
+      />,
+    );
+
+    expect(screen.getByText("已连接")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("金山文档"));
+    expect(onConfigure).toHaveBeenLastCalledWith(entry, instance);
+
+    const addBtn = screen.getByText("添加").closest("button");
+    expect(addBtn).not.toBeNull();
+    fireEvent.click(addBtn!);
+    expect(onConfigure).toHaveBeenCalledTimes(2);
+    expect(onConfigure).toHaveBeenLastCalledWith(entry, null);
+  });
+});

@@ -5,14 +5,12 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path $PSScriptRoot -Parent
 Set-Location $RepoRoot
 
-$DashboardDir = Join-Path $RepoRoot "dashboard"
+$DashboardDir = Join-Path $RepoRoot "packages\dashboard"
 $DashboardDest = Join-Path $RepoRoot "src\octop\dashboard"
 
 Write-Host "[wheel_build] Building dashboard frontend..."
-Push-Location $DashboardDir
-npm ci
-npm run build
-Pop-Location
+pnpm install --frozen-lockfile
+pnpm --filter octop-dashboard run build
 
 $indexHtml = Join-Path $DashboardDest "index.html"
 if (-not (Test-Path $indexHtml)) {

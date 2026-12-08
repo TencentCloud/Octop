@@ -1,0 +1,39 @@
+@keyframes historyMigrationProgress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes turnTimelineFlash {
+  0% {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--primary) 40%, transparent);
+    background-color: color-mix(
+      in srgb,
+      var(--primary) 14%,
+      transparent
+    );
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+
+@layer components {
+  .turn-timeline-flash {
+    animation: turnTimelineFlash 700ms ease-out;
+    border-radius: 12px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .turn-timeline-flash {
+      animation: none;
+    }
+  }
+}

@@ -36,7 +36,9 @@ def test_all_skill_labels_includes_pdf():
 
 def test_dashboard_skill_labels_match_backend():
     repo = Path(__file__).resolve().parents[3]
-    dash_en = json.loads((repo / "dashboard/src/locales/en.json").read_text(encoding="utf-8"))
+    dash_en = json.loads(
+        (repo / "packages/dashboard/src/locales/en.json").read_text(encoding="utf-8")
+    )
     backend_en = json.loads((repo / "src/octop/i18n/en.json").read_text(encoding="utf-8"))
     for slug, label in backend_en["skills"].items():
         assert dash_en["skills"][slug] == label

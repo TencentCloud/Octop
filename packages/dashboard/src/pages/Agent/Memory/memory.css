@@ -1,0 +1,57 @@
+@keyframes overviewSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@layer components {
+  /* Standalone fixture iframes size to their content; account pages use the native shell. */
+  html.memory-example,
+  html.memory-example body {
+    height: auto;
+  }
+
+  html.memory-example #root {
+    min-height: 0;
+  }
+
+  .memory-example .octop-app:has(> .octop-memory-overview) {
+    container: memory / inline-size;
+  }
+
+  .octop-memory-reminders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+    gap: 7px 12px;
+    margin-top: 9px;
+  }
+
+  .octop-memory-reminders > div {
+    min-width: 0;
+    padding: 7px 10px;
+    background: var(--mem-canvas);
+    border-radius: 7px;
+  }
+
+  .octop-memory-reminders [data-source-label] {
+    color: var(--mem-muted);
+    font-size: 11px;
+    margin-left: 22px;
+  }
+
+  .octop-memory-reminders [role="alert"] {
+    background: none;
+    border: 0;
+    padding: 0;
+    align-items: flex-start;
+    margin: 0 !important;
+  }
+
+  .octop-memory-reminders p {
+    margin: 4px 0;
+  }
+
+  .octop-memory-reminders summary {
+    cursor: pointer;
+  }
+}

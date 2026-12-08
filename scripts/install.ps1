@@ -188,21 +188,21 @@ function Prepare-Console {
         $script:ConsoleAvailable = $true
         return
     }
-    $packageJson = Join-Path $RepoDir "dashboard\package.json"
+    $packageJson = Join-Path $RepoDir "packages\dashboard\package.json"
     if (-not (Test-Path $packageJson)) {
         Write-Warn "dashboard source not found - web UI won't be available."
         return
     }
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-        Write-Warn "npm not found - skipping dashboard build."
+    if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
+        Write-Warn "pnpm not found - skipping dashboard build."
         return
     }
-    Write-Info "Building dashboard (npm ci && npm run build)..."
-    Push-Location (Join-Path $RepoDir "dashboard")
+    Write-Info "Building dashboard (pnpm install --frozen-lockfile && pnpm --filter octop-dashboard build)..."
+    Push-Location $RepoDir
     try {
-        npm ci
+        pnpm install --frozen-lockfile
         if ($LASTEXITCODE -ne 0) { return }
-        npm run build
+        pnpm --filter octop-dashboard build
         if (Test-Path (Join-Path $consoleDest "index.html")) {
             $script:ConsoleAvailable = $true
             Write-Info "Dashboard built successfully"

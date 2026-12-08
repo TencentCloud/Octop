@@ -51,7 +51,9 @@ def test_resolve_request_locale_from_accept_language():
 
 def test_dashboard_api_errors_match_backend():
     repo = Path(__file__).resolve().parents[3]
-    dash_en = json.loads((repo / "dashboard/src/locales/en.json").read_text(encoding="utf-8"))
+    dash_en = json.loads(
+        (repo / "packages/dashboard/src/locales/en.json").read_text(encoding="utf-8")
+    )
     backend_en = json.loads((repo / "src/octop/i18n/en.json").read_text(encoding="utf-8"))
     dash_codes = set(dash_en["apiErrors"].keys())
     backend_codes = set(backend_en["errors"].keys())
@@ -66,7 +68,7 @@ def test_dashboard_api_errors_use_i18next_placeholders():
     repo = Path(__file__).resolve().parents[3]
     for locale in ("en", "zh"):
         data = json.loads(
-            (repo / f"dashboard/src/locales/{locale}.json").read_text(encoding="utf-8")
+            (repo / f"packages/dashboard/src/locales/{locale}.json").read_text(encoding="utf-8")
         )
         for code, msg in data["apiErrors"].items():
             found = _DASHBOARD_SINGLE_BRACE.findall(msg)

@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 _VITE_EXTENSIONS = {".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"}
-_DASHBOARD_SRC = Path(__file__).resolve().parents[2] / "dashboard" / "src"
+_DASHBOARD_SRC = Path(__file__).resolve().parents[2] / "packages" / "dashboard" / "src"
 
 
 def test_dashboard_module_stems_are_case_distinct() -> None:

@@ -1,0 +1,79 @@
+@keyframes cloudDashIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cloudDrawerIn {
+  from {
+    opacity: 0.6;
+    transform: translateX(35px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cloudFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .cloud-hosts-scroll,
+  .cloud-hosts-scroll-sm {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .cloud-hosts-scroll:hover,
+  .cloud-hosts-scroll-sm:hover {
+    scrollbar-color: var(--muted-foreground) transparent;
+  }
+
+  .cloud-hosts-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  .cloud-hosts-scroll-sm::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .cloud-hosts-scroll::-webkit-scrollbar-track,
+  .cloud-hosts-scroll-sm::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .cloud-hosts-scroll::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+
+  .cloud-hosts-scroll-sm::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 2px;
+  }
+
+  .cloud-hosts-scroll:hover::-webkit-scrollbar-thumb,
+  .cloud-hosts-scroll-sm:hover::-webkit-scrollbar-thumb {
+    background: var(--muted-foreground);
+  }
+
+  .cloud-hosts-scroll:hover::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
+}

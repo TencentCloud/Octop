@@ -2,16 +2,17 @@
 #
 # python 3.12  — CI matrix, Makefile `uv venv --python 3.12`
 # node 20      — deploy/docker/Dockerfile, release.yml, fnos-build-fpk.yml,
-#                 octop-desktop.yml, dashboard/ (its lockfile is npm 10)
+#                 octop-desktop.yml, frontend workspace (dashboard + packages/*)
 #                 desktop/src/ overrides this to Node 24 in its own
 #                 mise.toml — `node --test` type stripping needs >=22.6 there,
 #                 and Node 24 is the only place it is used.
-# npm 10       — bundled with Node 20; explicit so `npm ci` does not drift
+# pnpm 12.15.0 — frontend workspace package manager (matches packageManager in
+#                 package.json and desktop/src/mise.toml)
 # uv           — Makefile / pyproject package manager. Stays at the repo root:
 #                 child mise.toml files do not apply upward, and `make` / `uv`
-#                 run from here. pnpm is pinned in desktop/src/mise.toml.
+#                 run from here.
 [tools]
 python = "3.12"
 node = "20"
-npm = "10"
+pnpm = "12.15.0"
 uv = "latest"
