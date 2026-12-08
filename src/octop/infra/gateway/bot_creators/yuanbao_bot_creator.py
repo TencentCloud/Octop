@@ -75,6 +75,8 @@ _SSL_CTX = ssl.create_default_context()
 # State file helpers
 # ============================================================
 def _save_state(data: dict[str, Any]) -> None:
+    if os.environ.get("OCTOP_CREATOR_NO_STATE") == "1":
+        return
     with open(STATE_FILE, "w") as f:
         json.dump(data, f, ensure_ascii=False)
 

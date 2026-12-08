@@ -1,4 +1,22 @@
 {
+  "channel_cli": {
+    "invalid": "渠道字段 {field} 无效。",
+    "unknown": "未知渠道类型 {kind}，请运行 octop channel kinds。",
+    "keep": "（留空保留原值）",
+    "raw": "渠道配置（JSON）",
+    "bind_failed": "{kind} 绑定失败，未保存更改。",
+    "timeout": "{kind} 扫码超时。",
+    "mismatch": "所选渠道类型与 {kind} 不匹配。",
+    "token": "请设置 OCTOP_ACCESS_TOKEN 后查看渠道实时状态。",
+    "server": "无法读取渠道实时状态，请检查服务地址和访问令牌。",
+    "empty_patch": "请提供 --name、--enabled/--disabled 或 --config。",
+    "failed": "渠道连接测试失败。",
+    "kind": "渠道类型",
+    "name": "渠道名称",
+    "scan": "扫码绑定 {kind}？",
+    "enable": "启用渠道？",
+    "probe": "保存前测试连接？"
+  },
   "cls_cli": {
     "environment_incomplete": "请检查 Octop 服务环境中的地域、Trace Topic ID、接入类型和腾讯云凭证。",
     "saved_incomplete": "请先用 octop cls configure 补全 CLS 配置，再测试连接。",

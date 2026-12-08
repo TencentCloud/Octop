@@ -1,4 +1,22 @@
 {
+  "channel_cli": {
+    "invalid": "Invalid channel field {field}.",
+    "unknown": "Unknown channel kind {kind}. Run octop channel kinds.",
+    "keep": "(blank to keep)",
+    "raw": "Channel config (JSON)",
+    "bind_failed": "Could not bind {kind}. No changes saved.",
+    "timeout": "The {kind} scan timed out.",
+    "mismatch": "The selected channel is not of kind {kind}.",
+    "token": "Set OCTOP_ACCESS_TOKEN to read live channel status.",
+    "server": "Unable to read live channel status. Check the server URL and access token.",
+    "empty_patch": "Supply --name, --enabled/--disabled or --config.",
+    "failed": "Channel probe failed.",
+    "kind": "Channel kind",
+    "name": "Channel name",
+    "scan": "Scan to bind {kind}?",
+    "enable": "Enable channel?",
+    "probe": "Test the connection before saving?"
+  },
   "cls_cli": {
     "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
     "saved_incomplete": "Complete the saved CLS settings with octop cls configure before testing.",

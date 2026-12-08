@@ -102,6 +102,18 @@ def test_channel(agent_id: str, channel_id: str, *, locale: str = "zh") -> dict[
     return asyncio.run(test_channel_async(agent_id, channel_id, locale=locale))
 
 
+async def probe_channel_config(
+    agent_id: str, kind: str, config: dict[str, Any], *, locale: str
+) -> dict[str, Any]:
+    from octop.infra.utils.locale import normalize_locale
+
+    async with embedded_runtime() as server:
+        assert server.app_runtime is not None
+        return await server.app_runtime.gateway.probe_config(
+            agent_id=agent_id, kind=kind, config=config, locale=normalize_locale(locale)
+        )
+
+
 # ── Bridge (lightweight manager; no full OctopServer) ────────────────────────
 
 

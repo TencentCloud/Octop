@@ -538,12 +538,15 @@ def create_channel_offline(
     kind: str,
     name: str,
     config: dict[str, Any],
+    enabled: bool = True,
     home: Path | None = None,
 ) -> dict[str, Any]:
     channel_id = new_ulid()
     with open_cli_services(home) as svc:
         if svc.agent_repo.get(agent_id) is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        if svc.channel_repo.get_by_agent_and_name(agent_id, name):
+            raise OctopError(ErrorCode.CHANNEL_NAME_TAKEN, f"channel name {name!r} already in use")
         svc.channel_repo.create(
             channel_id=channel_id,
             agent_id=agent_id,
@@ -551,6 +554,7 @@ def create_channel_offline(
             kind=kind,
             name=name,
             config_json=json.dumps(config),
+            enabled=enabled,
         )
         row = svc.channel_repo.get(channel_id)
         assert row is not None
@@ -575,6 +579,8 @@ def patch_channel_offline(
         row = svc.channel_repo.get(channel_id)
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.NOT_FOUND, f"channel {channel_id!r} not found")
+        if name and name != row.name and svc.channel_repo.get_by_agent_and_name(agent_id, name):
+            raise OctopError(ErrorCode.CHANNEL_NAME_TAKEN, f"channel name {name!r} already in use")
         svc.channel_repo.update(
             channel_id,
             name=name,

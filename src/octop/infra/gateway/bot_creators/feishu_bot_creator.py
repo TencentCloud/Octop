@@ -72,6 +72,8 @@ def _state_file() -> str:
 
 
 def _save_state(data: dict[str, Any]) -> None:
+    if os.environ.get("OCTOP_CREATOR_NO_STATE") == "1":
+        return
     with open(_state_file(), "w") as f:
         json.dump(data, f, ensure_ascii=False)
 
