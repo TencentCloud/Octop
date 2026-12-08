@@ -16,6 +16,8 @@ Heartbeat config lives at ``agent.config_json["heartbeat"]`` — the
 column stores the *whole* config blob serialised, so partial updates
 read-modify-write through ``agent_repo.update_config(config_json=...)``
 to avoid clobbering unrelated keys (skills_disabled, backend, etc.).
+These endpoints only persist settings: automatic heartbeat execution is not
+implemented. Periodic runs of HEARTBEAT.md must be configured in Automations.
 
 Daily memory files live at ``daily/YYYY-MM-DD.md`` inside the agent's
 workspace backend. Reads use the protocol surface (``aread`` / ``als``);
@@ -252,7 +254,15 @@ def _load_full_config(server: Any, agent_id: str) -> dict[str, Any]:
     return cfg if isinstance(cfg, dict) else {}
 
 
-@router.get("/agents/{agent_id}/heartbeat-config")
+@router.get(
+    "/agents/{agent_id}/heartbeat-config",
+    summary="Read stored heartbeat settings",
+    description=(
+        "Owner-only. Returns JSON settings stored on the agent, with defaults for "
+        "missing fields. Automatic heartbeat execution is not implemented; "
+        "configure periodic HEARTBEAT.md runs in Automations."
+    ),
+)
 async def get_heartbeat_config(
     agent_id: str,
     as_user: int | None = None,
@@ -270,7 +280,15 @@ async def get_heartbeat_config(
     return {**_HEARTBEAT_DEFAULT, **hb}
 
 
-@router.put("/agents/{agent_id}/heartbeat-config")
+@router.put(
+    "/agents/{agent_id}/heartbeat-config",
+    summary="Save heartbeat settings without scheduling execution",
+    description=(
+        "Owner-only. Persists JSON settings only. Setting enabled to true does not "
+        "schedule tasks or execute HEARTBEAT.md; interval, target and active hours "
+        "are stored preferences only. Configure periodic runs in Automations."
+    ),
+)
 async def put_heartbeat_config(
     agent_id: str,
     body: HeartbeatConfigBody,
