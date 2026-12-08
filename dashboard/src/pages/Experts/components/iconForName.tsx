@@ -9,7 +9,7 @@
  */
 
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   Globe,
@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
 import { needsAuthBlobFetch } from "../../../utils/toolMediaBlocks";
+import styles from "./iconForName.module.less";
 
 const iconMap: Record<string, (size: number) => ReactNode> = {
   sparkles: (size) => <Sparkles size={size} />,
@@ -197,30 +198,65 @@ function ExpertIconImage({
 }) {
   const { src, loadState } = useAuthImageSrc(url);
   const [imgFailed, setImgFailed] = useState(false);
+  const [shown, setShown] = useState(false);
+  const fadeRef = useRef(false);
+  const seenUrl = useRef(url);
   useEffect(() => {
     setImgFailed(false);
   }, [url]);
-  if (!src || loadState !== "ready" || imgFailed) {
+  if (seenUrl.current !== url) {
+    seenUrl.current = url;
+    fadeRef.current = loadState === "loading";
+  } else if (loadState === "loading") {
+    fadeRef.current = true;
+  }
+  const reveal = loadState === "ready" && Boolean(src) && !imgFailed;
+  useEffect(() => {
+    if (!reveal || !fadeRef.current) {
+      setShown(false);
+      return;
+    }
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, [reveal, src]);
+  if (loadState === "error" || imgFailed) {
     return iconForName(iconName, size);
   }
   const cover =
     needsAuthBlobFetch(url) ||
     url.startsWith("blob:") ||
     url.includes("/experts/avatars/");
+  // When a fill class is provided (e.g. list/card portrait slot), stretch
+  // the fade frame to the parent instead of a fixed ``size`` so uploads
+  // match Lucide presets in the 44px catalog chrome.
+  const fillSlot = Boolean(className);
+  const imageClass = [
+    fadeRef.current ? (shown ? styles.photoShown : styles.photo) : styles.still,
+    className,
+  ]
+    .filter((item): item is string => Boolean(item))
+    .join(" ");
   return (
-    <img
-      src={src}
-      alt=""
-      className={className}
-      onError={() => setImgFailed(true)}
-      style={{
-        width: size,
-        height: size,
-        objectFit: cover ? "cover" : "contain",
-        display: "block",
-        borderRadius: "inherit",
-      }}
-    />
+    <span
+      className={styles.frame}
+      style={
+        fillSlot
+          ? { width: "100%", height: "100%" }
+          : { width: size, height: size }
+      }
+      aria-hidden
+    >
+      {reveal ? null : <span className={styles.pending} />}
+      {reveal ? (
+        <img
+          src={src}
+          alt=""
+          className={imageClass}
+          onError={() => setImgFailed(true)}
+          style={{ objectFit: cover ? "cover" : "contain" }}
+        />
+      ) : null}
+    </span>
   );
 }
 

@@ -180,6 +180,8 @@ export const channelApi = {
       platform?: "feishu" | "lark";
       avatar_url?: string;
       greeting?: string;
+      /** Cancel the scan that is already waiting and show a new QR code. */
+      replace?: boolean;
     },
   ) =>
     request<{ status: string; pid: number }>(

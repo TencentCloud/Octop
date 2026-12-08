@@ -19,7 +19,22 @@ def test_blocks_inbound_pdf() -> None:
     reason = read_file_block_reason("inbound/01KWB9MG2Z570P7QB367KDJ75R.pdf")
     assert reason is not None
     assert "pdf" in reason.lower()
-    assert "execute_shell_command" in reason
+
+
+@pytest.mark.parametrize(
+    ("path", "media_type"),
+    [
+        ("docs/report.pdf", ""),
+        ("archive.zip", ""),
+        ("clip.dat", "video/mp4"),
+        ("inbound/payload.unknown", "application/octet-stream"),
+    ],
+)
+def test_binary_read_guidance_uses_current_shell_tool(path: str, media_type: str) -> None:
+    reason = read_file_block_reason(path, media_type=media_type)
+    assert reason is not None
+    assert "`execute`" in reason
+    assert "execute_shell_command" not in reason
 
 
 def test_allows_inbound_txt() -> None:
@@ -71,8 +86,14 @@ def test_allows_workspace_file_with_unknown_suffix() -> None:
     )
 
 
-def test_blocks_inbound_image() -> None:
-    reason = read_file_block_reason("inbound/1793071556_shot.png")
+def test_allows_workspace_image_for_multimodal_read() -> None:
+    assert read_file_block_reason("inbound/1793071556_shot.png") is None
+    assert read_file_block_reason("/home/octop/agents/W8DWAJ/inbound/shot.jpg") is None
+    assert read_file_block_reason("notes.webp", media_type="image/webp") is None
+
+
+def test_image_mime_does_not_unblock_non_image_binary() -> None:
+    reason = read_file_block_reason("upload.bin", media_type="image/png")
     assert reason is not None
     assert "binary file" in reason
 

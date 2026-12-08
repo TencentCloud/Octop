@@ -1589,7 +1589,7 @@ export default function WorkspaceDrawer({
       title={drawerTitle}
       open={open}
       onClose={onClose}
-      width={isMobile ? "100%" : "80vw"}
+      width={isMobile ? "100%" : "min(1080px, 92vw)"}
       styles={{
         body: {
           padding: "0 12px 0 0",

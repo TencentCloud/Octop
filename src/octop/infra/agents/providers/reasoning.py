@@ -232,6 +232,7 @@ def reasoning_request_parameters(
     elif adapter in {"thinking", "thinking_nested_effort"}:
         if selected_mode != "auto":
             extra_body["thinking"] = {"type": selected_mode}
+        # Like the other adapters, an effort only goes with thinking that may run.
         if selected_effort and selected_mode != "disabled":
             if adapter == "thinking_nested_effort":
                 thinking = dict(extra_body.get("thinking") or {"type": "enabled"})

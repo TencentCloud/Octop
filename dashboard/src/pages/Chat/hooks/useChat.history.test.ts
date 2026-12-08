@@ -597,3 +597,64 @@ describe("cache ordering and stale history responses", () => {
     expect(result.current.messages).toHaveLength(25);
   });
 });
+
+describe("pending HITL on older pages", () => {
+  it("does not inject the thread's pending card into an older page", async () => {
+    chatStore.setHistoryPage(
+      thread,
+      [
+        {
+          id: "live-ask",
+          role: "assistant",
+          content: "",
+          status: "done",
+          timestamp: 2,
+          hitlData: {
+            action_requests: [
+              { name: "ask_user_question", args: { questions: [] } },
+            ],
+            status: "pending",
+            pending_id: "p1",
+          },
+        },
+      ],
+      { hasMore: true, nextOffset: 25, nextCursor: "boundary" },
+    );
+    vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+      thread_id: thread,
+      messages: [
+        { id: "older", role: "user", content: "older question" },
+        {
+          id: "orphan-ask",
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "tooluse_orphan",
+              name: "ask_user_question",
+              input: { questions: [{ question: "old question" }] },
+            },
+          ],
+        },
+      ],
+      has_more: false,
+      hitl_pending: {
+        pending_id: "p1",
+        action_requests: [
+          { name: "ask_user_question", args: { questions: [] } },
+        ],
+      },
+    });
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    await act(async () => {
+      await result.current.loadMoreHistory();
+    });
+    const messages = chatStore.getSnapshot(thread).messages;
+    const owners = messages
+      .filter((m) => m.hitlData?.pending_id === "p1")
+      .map((m) => m.id);
+    expect(owners).toEqual(["live-ask"]);
+    expect(messages.at(-1)?.id).toBe("live-ask");
+    expect(messages.some((m) => m.content === "older question")).toBe(true);
+  });
+});

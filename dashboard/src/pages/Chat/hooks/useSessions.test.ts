@@ -102,6 +102,26 @@ describe("useSessions agent switch", () => {
     resetSessionStoreForTests();
   });
 
+  it("clears the sidebar working flag when the turn is stopped", async () => {
+    listMock.mockResolvedValue([
+      {
+        ...threadRow("thr_busy"),
+        turn_active: true,
+      },
+    ]);
+
+    const { result } = renderHook(() => useSessions("agent-new"));
+    await waitFor(() => {
+      expect(result.current.sessions[0]?.turnActive).toBe(true);
+    });
+
+    act(() => {
+      emitSessionEvent({ kind: "turnSettled", sessionId: "thr_busy" });
+    });
+
+    expect(result.current.sessions[0]?.turnActive).toBe(false);
+  });
+
   it("clears previous-agent threads on the first render of a new agent", async () => {
     listMock.mockImplementation(async (agentId: string) => {
       if (agentId === "agent-a") {

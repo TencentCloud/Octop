@@ -24,7 +24,7 @@ previous confirmed value and retains its history. An uncertain change creates a 
 `candidate_id` for older uploaders. An empty review returns `status: skipped`. Review credentials and
 existing completed-turn receipts retain their original scope.
 
-The dashboard pins the terminal installer to the octop-memory v1.0.7 release. Writable Codex
+The dashboard pins the terminal installer to the octop-memory v1.0.8 release. Writable Codex
 installations opt in with `OCTOP_CODEX_PANEL_SYNC=1` and the dashboard's review URL. A build
 can also supply a matching same-origin wheel with `VITE_CODEX_HARNESS_WHEEL` and a SHA-256
 fragment. Installation commands prompt for a token locally, and manual JSON contains a
@@ -444,8 +444,11 @@ Bundled experts live in `src/octop/infra/agents/experts/library/`
 | `GET`/`POST` | `/memory/...` | user | memory API (dashboard memory tab) |
 
 For proactive care, `model_ref` accepts an enabled `provider/model` or `null` to
-follow the agent. The response includes `default_model_ref` for the inherited
-model. Set `reasoning_effort` to `auto`, to `disabled` if the model supports
+follow the effective memory extraction model (expert override or global default).
+If unset, unavailable or unauthorized, the authorized chat default or automatic
+route is used. A pinned care model that loses access stops the round. The
+response includes `default_model_ref` for the inherited selection. Only the
+model is inherited. Reasoning and timeout are specific to care. Set `reasoning_effort` to `auto`, to `disabled` if the model supports
 switching reasoning off, or to one of its advertised efforts.
 `generation_timeout_seconds` is an integer from 1 to 3600 and defaults to 30
 per attempt. A generation timeout gets one more attempt in the same round

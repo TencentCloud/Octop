@@ -3,11 +3,13 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from octop.api.deps import current_user, get_server
 from octop.api.routers.proactive_care import router
+from octop.infra.agents.settings.memory_defaults import GlobalMemoryDefaults
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
@@ -15,7 +17,8 @@ from octop.infra.db.repos.proactive_care_config import ProactiveCareConfig, Proa
 from octop.infra.db.repos.users import UserRepo
 
 
-def test_generation_config_upgrade_keeps_existing_schedule(tmp_path):
+@pytest.mark.parametrize("version", [26, 27, 28])
+def test_generation_config_upgrade_keeps_existing_schedule(tmp_path, version):
     db = SqlitePool(tmp_path / "care.db")
     run_migrations(db)
     user_id = UserRepo(db).create(username="user", password_hash="h", role="admin")
@@ -23,7 +26,7 @@ def test_generation_config_upgrade_keeps_existing_schedule(tmp_path):
     repo = ProactiveCareConfigRepo(db)
     repo.upsert(ProactiveCareConfig(agent_id="expert", min_interval_hours=9))
     with db.transaction() as conn:
-        conn.execute("UPDATE _schema_version SET version = 26")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
         for column in ("model_ref", "reasoning_effort", "generation_timeout_seconds"):
             conn.execute(f"ALTER TABLE proactive_care_config DROP COLUMN {column}")
     run_migrations(db)
@@ -43,7 +46,11 @@ def test_generation_config_api(tmp_path):
     server.services.repos.proactive_care_config_repo = repo
     registry = server.app_runtime.agent_registry
     registry.get_row.side_effect = rows.get
-    registry.configured_default_model_ref.return_value = "provider/main"
+    registry.get_config.return_value = {}
+    registry.get_global_memory_defaults.return_value = GlobalMemoryDefaults(
+        aux_model="provider/main"
+    )
+    registry.providers.resolve_explicit_default_model.return_value = "provider/fast"
     registry.providers.is_model_ref_usable.side_effect = lambda ref: (
         ref in {"provider/main", "provider/fast"}
     )

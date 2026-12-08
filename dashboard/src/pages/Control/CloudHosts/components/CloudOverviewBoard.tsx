@@ -9,6 +9,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerClock } from "@/utils/formatMessageTime";
 import { ALERT_MIN, WARN_MIN, levelTone, TONE } from "../theme";
 import NodeDetailDrawer, { type DrawerNode } from "./NodeDetailDrawer";
 import styles from "./CloudOverviewBoard.module.less";
@@ -239,6 +241,7 @@ export default function CloudOverviewBoard({
     });
   }, [instances, clusterMetrics, regions]);
 
+  const timeZone = useServerTimezone();
   const [activeNode, setActiveNode] = useState<BoardNode | null>(null);
 
   const drawerNode: DrawerNode | null = activeNode
@@ -378,9 +381,7 @@ export default function CloudOverviewBoard({
         <span>{summary.attention} 个节点需要关注</span>
         <span className={styles.bandTime}>
           {sampledAt
-            ? `采样 ${new Date(sampledAt * 1000).toLocaleTimeString("zh-CN", {
-                hour12: false,
-              })}`
+            ? `采样 ${formatServerClock(sampledAt * 1000, timeZone, true)}`
             : "等待采样"}
         </span>
       </div>
@@ -810,12 +811,7 @@ export default function CloudOverviewBoard({
                     <span>{node.reason}</span>
                     <span className={styles.eventTime}>
                       {sampledAt
-                        ? new Date(sampledAt * 1000).toLocaleTimeString(
-                            "zh-CN",
-                            {
-                              hour12: false,
-                            },
-                          )
+                        ? formatServerClock(sampledAt * 1000, timeZone, true)
                         : "—"}
                     </span>
                   </div>

@@ -252,7 +252,7 @@ export default function InstalledSkillsTab({
         />
       )
     ) : showCardView ? (
-      <div className={styles.skillsGrid}>
+      <div className={styles.channelWidthGrid}>
         {filteredSkills.map((skill) => (
           <SkillCard
             key={`${skill.kind}-${skill.slug}`}

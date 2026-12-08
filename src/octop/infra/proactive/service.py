@@ -35,10 +35,12 @@ from octop.infra.agents.providers.reasoning import (
 )
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfig
 from octop.infra.db.repos.threads import ThreadRow
+from octop.infra.gateway.process.usage_record import record_turn_usage, turn_usage_from_messages
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import message_inputs
+from octop.infra.proactive.model import resolve_care_model_ref
 from octop.infra.proactive.picker import EpisodePicker
-from octop.infra.utils.llm_text import ainvoke_text
+from octop.infra.utils.llm_text import ainvoke_text_with_message
 from octop.infra.utils.locale import normalize_locale
 from octop.infra.utils.ulid import new_ulid
 
@@ -128,12 +130,14 @@ class ProactiveCareService:
         care_push_repo: CarePushRepo,
         agent_manager: AgentManager,
         thread_message_repo: ThreadMessageRepo | None = None,
+        usage_repo: Any | None = None,
         timezone: str = "Asia/Shanghai",
     ) -> None:
         self._gateway = gateway
         self._care_push_repo = care_push_repo
         self._agent_manager = agent_manager
         self._thread_message_repo = thread_message_repo
+        self._usage_repo = usage_repo
         self._timezone = timezone or "Asia/Shanghai"
         self._picker = EpisodePicker(
             top_k=3,
@@ -247,13 +251,6 @@ class ProactiveCareService:
         return delivered
 
     def _generation_model(self, agent: Any, cfg: ProactiveCareConfig, model_ref: str) -> Any:
-        if cfg.model_ref:
-            row = self._agent_manager.get_row(cfg.agent_id)
-            if row is None or (
-                row.user_id is not None
-                and not self._agent_manager.model_ref_allowed_for_user(row.user_id, model_ref)
-            ):
-                raise ValueError("Configured care model is no longer available to the agent owner")
         # Own the two generation attempts, including for SDKs with implicit retries.
         model = agent.model_factory.get_chat_model(model_ref, max_retries=0)
         if cfg.reasoning_effort != "auto":
@@ -403,8 +400,21 @@ class ProactiveCareService:
         # 6. Call the LLM to generate the care message
         episode_context = _format_episodes_for_prompt(pick_result.episodes)
         cfg = config or ProactiveCareConfig(agent_id=agent_id)
+        session_row = self._gateway.thread_registry.get_session(session_key)
+        agent_row = self._agent_manager.get_row(agent_id)
+        uid = int(getattr(session_row, "user_id", 0) or getattr(agent_row, "user_id", 0) or 0)
+        model_ref = resolve_care_model_ref(
+            self._agent_manager, agent_row, uid, model_ref=cfg.model_ref
+        )
+        if model_ref is None:
+            logger.warning(
+                "ProactiveCareService: no authorized and available model for agent=%s user=%s; skipping",
+                agent_id,
+                uid,
+            )
+            return
+        care_raw_msg: Any = None
         try:
-            model_ref = cfg.model_ref or agent.config.pick_default_model_ref()
             llm = self._generation_model(agent, cfg, model_ref)
             messages = [
                 SystemMessage(content=system_prompt),
@@ -412,7 +422,7 @@ class ProactiveCareService:
             ]
             for attempt in (1, 2):
                 try:
-                    care_text = await ainvoke_text(
+                    care_text, care_raw_msg = await ainvoke_text_with_message(
                         llm, messages, timeout=cfg.generation_timeout_seconds
                     )
                     break
@@ -433,6 +443,20 @@ class ProactiveCareService:
                     )
                     if attempt == 2 or (can_send is not None and not can_send()):
                         return
+            if self._usage_repo is not None and care_raw_msg is not None:
+                usage = turn_usage_from_messages([care_raw_msg])
+                if usage is not None and uid > 0:
+                    usage_payload = dict(usage)
+                    if not usage_payload.get("model"):
+                        usage_payload["model"] = model_ref
+                    record_turn_usage(
+                        self._usage_repo,
+                        agent_id=agent_id,
+                        user_id=uid,
+                        thread_id=str(getattr(session_row, "thread_id", "") or ""),
+                        usage=usage_payload,
+                        source="proactive_care",
+                    )
             if not care_text:
                 logger.warning(
                     "ProactiveCareService: empty generation agent=%s model=%s", agent_id, model_ref

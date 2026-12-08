@@ -14,6 +14,7 @@ vi.mock("react-i18next", () => ({
         "chat.editFileCard": "编辑了{{count}}个文件",
         "git.filesChanged": "{{count}} 个文件变更",
         "git.review": "Review",
+        "git.turnReview": "查看本轮改动",
         "git.open": "打开",
         "git.undo": "撤销",
         "git.reverted": "已撤销",
@@ -102,9 +103,28 @@ describe("TurnFileChangeCard", () => {
   });
 
   it("Review opens the turn diff in the right-side dock", async () => {
+    checkpoints.turnSummary.mockResolvedValue({
+      files: [
+        {
+          path: "src/app.py",
+          added: 2,
+          removed: 0,
+          write_count: 1,
+          tool_names: ["write_file"],
+        },
+      ],
+      additions: 2,
+      deletions: 0,
+      reverted: false,
+    });
     const { openTurnDiff } = renderCard([writeMessage()]);
     fireEvent.click(screen.getByRole("button", { name: /1 个文件变更/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "查看本轮改动" }),
+      ).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "查看本轮改动" }));
     expect(openTurnDiff).toHaveBeenCalledWith(
       "ag-1",
       "th-1",
@@ -118,12 +138,26 @@ describe("TurnFileChangeCard", () => {
   it("falls back to the git panel when no checkpoint context exists", () => {
     const { openGitChange, openTurnDiff } = renderCard([writeMessage()], null);
     fireEvent.click(screen.getByRole("button", { name: /1 个文件变更/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看本轮改动" }));
     expect(openGitChange).toHaveBeenCalledWith("src/app.py", "ag-1");
     expect(openTurnDiff).not.toHaveBeenCalled();
   });
 
   it("Undo previews and applies rewind when the preview is safe", async () => {
+    checkpoints.turnSummary.mockResolvedValue({
+      files: [
+        {
+          path: "src/app.py",
+          added: 2,
+          removed: 0,
+          write_count: 1,
+          tool_names: ["write_file"],
+        },
+      ],
+      additions: 2,
+      deletions: 0,
+      reverted: false,
+    });
     checkpoints.rewindPreview.mockResolvedValue({
       safe: [{ path: "src/app.py", before: null, after: "one\ntwo\n" }],
       unsafe: [],
@@ -135,6 +169,9 @@ describe("TurnFileChangeCard", () => {
       blocked: [],
     });
     renderCard([writeMessage()]);
+    await waitFor(() =>
+      expect(screen.getByTestId("turn-undo")).toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByTestId("turn-undo"));
     await waitFor(() => {
       expect(checkpoints.rewindPreview).toHaveBeenCalled();
@@ -151,6 +188,20 @@ describe("TurnFileChangeCard", () => {
   });
 
   it("blocks undo when any file is unsafe (all-or-nothing)", async () => {
+    checkpoints.turnSummary.mockResolvedValue({
+      files: [
+        {
+          path: "src/app.py",
+          added: 2,
+          removed: 0,
+          write_count: 1,
+          tool_names: ["write_file"],
+        },
+      ],
+      additions: 2,
+      deletions: 0,
+      reverted: false,
+    });
     checkpoints.rewindPreview.mockResolvedValue({
       safe: [{ path: "src/app.py", before: null, after: "one\ntwo\n" }],
       unsafe: [{ path: "other.md", reason: "external_modified" }],
@@ -158,6 +209,9 @@ describe("TurnFileChangeCard", () => {
       can_apply: false,
     });
     renderCard([writeMessage()]);
+    await waitFor(() =>
+      expect(screen.getByTestId("turn-undo")).toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByTestId("turn-undo"));
     const applyButton = await screen.findByRole("button", {
       name: /回滚 \(1\)/,

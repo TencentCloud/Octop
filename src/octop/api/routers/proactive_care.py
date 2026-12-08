@@ -16,6 +16,7 @@ from octop.api.common.memory_model import validate_model_ref
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.providers.reasoning import supports_reasoning_setting
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfig
+from octop.infra.proactive.model import resolve_care_model_ref
 
 router = APIRouter()
 
@@ -35,7 +36,7 @@ class ProactiveCareConfigBody(BaseModel):
     max_interval_hours: int = 24
     model_ref: str | None = Field(
         default=None,
-        description="Care model in provider/model form; null follows the agent default.",
+        description="Care model in provider/model form; null follows memory extraction, then the authorized chat default.",
     )
     reasoning_effort: str = Field(
         default="auto",
@@ -93,6 +94,14 @@ class ProactiveCareConfigBody(BaseModel):
         return self
 
 
+class ProactiveCareConfigResponse(ProactiveCareConfigBody):
+    """Current settings plus the authorized model used when no override is set."""
+
+    default_model_ref: str | None = Field(
+        description="Effective memory extraction model or authorized chat fallback, if available."
+    )
+
+
 def _config_to_dict(cfg: ProactiveCareConfig, default_model_ref: str | None) -> dict[str, Any]:
     return {
         "model_ref": cfg.model_ref,
@@ -107,11 +116,6 @@ def _config_to_dict(cfg: ProactiveCareConfig, default_model_ref: str | None) -> 
     }
 
 
-def _visible_default_model(registry: Any, row: Any, user_id: int) -> str | None:
-    ref = registry.configured_default_model_ref(row)
-    return ref if ref and registry.model_ref_allowed_for_user(user_id, ref) else None
-
-
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -120,6 +124,7 @@ def _visible_default_model(registry: Any, row: Any, user_id: int) -> str | None:
 @router.get(
     "/agents/{agent_id}/proactive-care",
     summary="Get proactive care push configuration",
+    response_model=ProactiveCareConfigResponse,
 )
 async def get_proactive_care_config(
     agent_id: str,
@@ -130,7 +135,7 @@ async def get_proactive_care_config(
     row = require_agent_owner_row(agent_id, user=user, as_user=None, server=server)
     registry = server.app_runtime.agent_registry
     owner_id = row.user_id if row.user_id is not None else user.id
-    default_ref = _visible_default_model(registry, row, owner_id)
+    default_ref = resolve_care_model_ref(registry, row, owner_id)
     cfg = server.services.repos.proactive_care_config_repo.get(agent_id)
     return _config_to_dict(cfg, default_ref)
 
@@ -138,6 +143,7 @@ async def get_proactive_care_config(
 @router.put(
     "/agents/{agent_id}/proactive-care",
     summary="Update proactive care push configuration",
+    response_model=ProactiveCareConfigResponse,
 )
 async def put_proactive_care_config(
     agent_id: str,
@@ -155,7 +161,7 @@ async def put_proactive_care_config(
     row = require_agent_owner_row(agent_id, user=user, as_user=None, server=server)
     registry = server.app_runtime.agent_registry
     owner_id = row.user_id if row.user_id is not None else user.id
-    default_ref = _visible_default_model(registry, row, owner_id)
+    default_ref = resolve_care_model_ref(registry, row, owner_id)
 
     repo = server.services.repos.proactive_care_config_repo
     fields = body.model_fields_set

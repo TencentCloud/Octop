@@ -25,6 +25,7 @@ interface EmbeddingModelPoolProps {
 interface PoolEntry {
   providerId: number;
   providerName: string;
+  providerDisplayName: string;
   providerKind: string;
   model: ProviderModel;
 }
@@ -32,6 +33,7 @@ interface PoolEntry {
 interface Grouped {
   providerId: number;
   providerName: string;
+  providerDisplayName: string;
   providerKind: string;
   models: ProviderModel[];
 }
@@ -61,6 +63,7 @@ export function EmbeddingModelPool({
         out.push({
           providerId: provider.id,
           providerName: provider.name,
+          providerDisplayName: provider.display_name?.trim() || provider.name,
           providerKind: provider.kind,
           model,
         });
@@ -70,17 +73,18 @@ export function EmbeddingModelPool({
   }, [providers]);
 
   const grouped = useMemo(() => {
-    const map = new Map<string, Grouped>();
+    const map = new Map<number, Grouped>();
     for (const entry of entries) {
-      let group = map.get(entry.providerName);
+      let group = map.get(entry.providerId);
       if (!group) {
         group = {
           providerId: entry.providerId,
           providerName: entry.providerName,
+          providerDisplayName: entry.providerDisplayName,
           providerKind: entry.providerKind,
           models: [],
         };
-        map.set(entry.providerName, group);
+        map.set(entry.providerId, group);
       }
       group.models.push(entry.model);
     }
@@ -190,11 +194,11 @@ export function EmbeddingModelPool({
       <p className={styles.poolDesc}>{t("models.embeddingModelPoolDesc")}</p>
       <div className={styles.poolList}>
         {grouped.map((group) => (
-          <div key={group.providerName} className={styles.poolGroup}>
+          <div key={group.providerId} className={styles.poolGroup}>
             <div className={styles.poolGroupHeader}>
               <div className={styles.poolGroupHeaderLeft}>
                 <span className={styles.poolGroupName}>
-                  {group.providerName}
+                  {group.providerDisplayName}
                 </span>
                 <Tag className={styles.poolGroupKind}>{group.providerKind}</Tag>
               </div>
@@ -238,6 +242,7 @@ export function EmbeddingModelPool({
                               void handleTest({
                                 providerId: group.providerId,
                                 providerName: group.providerName,
+                                providerDisplayName: group.providerDisplayName,
                                 providerKind: group.providerKind,
                                 model,
                               })
@@ -254,6 +259,7 @@ export function EmbeddingModelPool({
                               void handleTest({
                                 providerId: group.providerId,
                                 providerName: group.providerName,
+                                providerDisplayName: group.providerDisplayName,
                                 providerKind: group.providerKind,
                                 model,
                               })

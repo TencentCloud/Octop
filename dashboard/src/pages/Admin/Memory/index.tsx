@@ -1,8 +1,8 @@
+import SectionIcon from "../../Agent/Memory/shared/SectionIcon";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Input, Select, Skeleton } from "antd";
+import { Alert, Button, Card, Drawer, Select, Skeleton } from "antd";
 import { Cpu, ScrollText } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import PageShell from "../../../layouts/PageShell";
 import { message } from "@/utils/antdMessage";
 import {
   memoryDashboardApi,
@@ -18,9 +18,17 @@ import {
 } from "../../../utils/modelOptions";
 import styles from "./index.module.less";
 
-const MAX_RULE_CHARS = 2000;
+import MemoryRuleField from "../../Agent/Memory/shared/MemoryRuleField";
 
-export default function AdminMemoryPage() {
+export default function GlobalDefaultsDrawer({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved?: (defaults: GlobalMemoryDefaults) => void;
+}) {
   const { t } = useTranslation();
   const loadFailedMessage = t(
     "adminMemory.loadFailed",
@@ -44,6 +52,7 @@ export default function AdminMemoryPage() {
   }, []);
 
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     setModelsLoading(true);
     providerApi
@@ -60,9 +69,10 @@ export default function AdminMemoryPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [open]);
 
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     setLoading(true);
     memoryDashboardApi
@@ -79,7 +89,7 @@ export default function AdminMemoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [applyDefaults, loadAttempt]);
+  }, [open, applyDefaults, loadAttempt]);
 
   const handleSave = async () => {
     if (!defaults) return;
@@ -96,6 +106,7 @@ export default function AdminMemoryPage() {
     try {
       const saved = await memoryDashboardApi.putGlobalMemoryDefaults(patch);
       applyDefaults(saved);
+      onSaved?.(saved);
       const affected = saved.affected_agent_count ?? 0;
       message.success(
         affected > 0
@@ -118,13 +129,29 @@ export default function AdminMemoryPage() {
     !defaults.supported_call_options.includes("extract_rules");
 
   return (
-    <PageShell
-      title={t("adminMemory.title", "全局记忆设置")}
-      subtitle={t(
-        "adminMemory.subtitle",
-        "统一配置新建专家与未单独设置专家的默认记忆提取模型和记忆规则；专家可在各自记忆设置中单独覆盖。记忆内容仍按专家隔离。",
-      )}
+    <Drawer
+      title={t("memory.workspace.global", "全局默认")}
+      open={open}
+      onClose={onClose}
+      placement="right"
+      width="min(520px, 100vw)"
+      destroyOnHidden
+      footer={
+        <div className={styles.drawerFooter}>
+          <Button onClick={onClose}>{t("common.close", "关闭")}</Button>
+          {!loading && defaults && (
+            <Button
+              type="primary"
+              loading={saving}
+              onClick={() => void handleSave()}
+            >
+              {t("memory.workspace.saveGlobal", "保存全局默认")}
+            </Button>
+          )}
+        </div>
+      }
     >
+      <p className={styles.subtitle}>{t("adminMemory.subtitle")}</p>
       {loading ? (
         <div className={styles.page}>
           <Skeleton active paragraph={{ rows: 8 }} />
@@ -144,9 +171,7 @@ export default function AdminMemoryPage() {
         <div className={styles.page}>
           <Card className={styles.settingCard}>
             <div className={styles.sectionHeading}>
-              <span className={styles.settingIcon}>
-                <Cpu size={18} />
-              </span>
+              <SectionIcon icon={Cpu} />
               <div>
                 <div className={styles.settingTitle}>
                   {t("adminMemory.extractModelTitle", "默认记忆提取模型")}
@@ -178,7 +203,7 @@ export default function AdminMemoryPage() {
                   "adminMemory.extractModelTitle",
                   "默认记忆提取模型",
                 )}
-                style={{ minWidth: 280, maxWidth: 440 }}
+                style={{ width: "100%" }}
                 value={auxModel}
                 loading={modelsLoading}
                 disabled={saving}
@@ -198,9 +223,7 @@ export default function AdminMemoryPage() {
 
           <Card className={styles.settingCard}>
             <div className={styles.sectionHeading}>
-              <span className={styles.settingIcon}>
-                <ScrollText size={18} />
-              </span>
+              <SectionIcon icon={ScrollText} />
               <div>
                 <div className={styles.settingTitle}>
                   {t("adminMemory.rulesTitle", "默认记忆规则")}
@@ -226,81 +249,26 @@ export default function AdminMemoryPage() {
                 />
               ) : null}
 
-              <div className={styles.fieldBlock}>
-                <label
-                  htmlFor="admin-memory-keep-rules"
-                  className={styles.fieldLabel}
-                >
-                  {t("adminMemory.keepRulesLabel", "值得保留为长期记忆的信息")}
-                </label>
-                <div className={styles.fieldHint}>
-                  {t(
-                    "adminMemory.keepRulesHint",
-                    "例如：稳定的个人偏好、长期项目架构决策、后续协作会反复用到的约定与背景。",
-                  )}
-                </div>
-                <Input.TextArea
-                  id="admin-memory-keep-rules"
-                  disabled={saving}
-                  rows={4}
-                  maxLength={MAX_RULE_CHARS}
-                  showCount
-                  value={keepRules}
-                  onChange={(e) => setKeepRules(e.target.value)}
-                  placeholder={t(
-                    "adminMemory.keepRulesPlaceholder",
-                    "描述需要优先记住的信息类型，留空表示仅使用内置默认规则",
-                  )}
-                />
-              </div>
-
-              <div className={styles.fieldBlock}>
-                <label
-                  htmlFor="admin-memory-skip-rules"
-                  className={styles.fieldLabel}
-                >
-                  {t("adminMemory.skipRulesLabel", "应当跳过的信息")}
-                </label>
-                <div className={styles.fieldHint}>
-                  {t(
-                    "adminMemory.skipRulesHint",
-                    "例如：一次性查询问答、寒暄闲聊、临时草稿或不需要沉淀的中间调试内容。",
-                  )}
-                </div>
-                <Input.TextArea
-                  id="admin-memory-skip-rules"
-                  disabled={saving}
-                  rows={4}
-                  maxLength={MAX_RULE_CHARS}
-                  showCount
-                  value={skipRules}
-                  onChange={(e) => setSkipRules(e.target.value)}
-                  placeholder={t(
-                    "adminMemory.skipRulesPlaceholder",
-                    "描述不需要沉淀为长期记忆的信息类型，留空表示仅使用内置默认规则",
-                  )}
-                />
-              </div>
+              <MemoryRuleField
+                id="admin-memory-keep-rules"
+                kind="keep"
+                rows={4}
+                value={keepRules}
+                onChange={setKeepRules}
+                disabled={saving}
+              />
+              <MemoryRuleField
+                id="admin-memory-skip-rules"
+                kind="skip"
+                rows={4}
+                value={skipRules}
+                onChange={setSkipRules}
+                disabled={saving}
+              />
             </div>
           </Card>
-
-          <div className={styles.saveBar}>
-            <span>
-              {t(
-                "adminMemory.saveHint",
-                "修改后，采用「继承全局」的专家会自动采用新配置；已显式自定义相应项目的专家不受影响。",
-              )}
-            </span>
-            <Button
-              type="primary"
-              loading={saving}
-              onClick={() => void handleSave()}
-            >
-              {t("memory.settings.save", "保存设置")}
-            </Button>
-          </div>
         </div>
       )}
-    </PageShell>
+    </Drawer>
   );
 }

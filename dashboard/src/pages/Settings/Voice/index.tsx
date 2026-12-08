@@ -11,9 +11,22 @@ import {
 } from "antd";
 import { message } from "@/utils/antdMessage";
 
-import { Activity, Check, Settings2 } from "lucide-react";
+import { Activity, Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import {
   voiceApi,
   type VoicePreset,
@@ -246,88 +259,69 @@ export function VoiceSettingsPanel() {
     const needsSetup =
       preset.requires_key && !configured && preset.kind !== "browser";
     const logo = voiceLogoForKind(preset.kind);
-
-    const cardClass = cx(
-      styles.card,
-      isActive && styles.cardActive,
-      needsSetup && styles.cardSetup,
-    );
+    const canEdit = Boolean(preset.requires_key && configured);
+    const canOpen = needsSetup || canEdit;
 
     return (
-      <div
+      <OctopCard
         key={`${kind}-${preset.id}`}
-        className={cardClass}
-        role={needsSetup ? "button" : undefined}
-        tabIndex={needsSetup ? 0 : undefined}
-        onClick={needsSetup ? () => openConfigure(preset) : undefined}
-        onKeyDown={
-          needsSetup
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openConfigure(preset);
-                }
-              }
-            : undefined
-        }
+        clickable={canOpen}
+        onClick={canOpen ? () => openConfigure(preset) : undefined}
       >
-        <div className={styles.cardHeader}>
-          <div className={styles.logoTile}>
+        <OctopCardHeader>
+          <OctopCardIcon style={{ background: "transparent" }}>
             <img
               src={logo}
               alt={preset.name}
-              className={styles.logo}
+              className={styles.catalogLogo}
               draggable={false}
             />
-          </div>
-          <div className={styles.titleBlock}>
-            <div className={styles.nameRow}>
-              <span className={styles.name}>{preset.name}</span>
-            </div>
-            <div className={styles.kind}>{preset.kind}</div>
-          </div>
-          <div className={styles.badges}>
-            {isActive && (
-              <span className={cx(styles.badge, styles.badgeActive)}>
-                <Check size={11} />
-                {t("voice.active")}
-              </span>
-            )}
-            {preset.free && (
-              <span className={cx(styles.badge, styles.badgeFree)}>
-                {t("voice.free")}
-              </span>
-            )}
-            {preset.limited_free && (
-              <span className={cx(styles.badge, styles.badgeFree)}>
-                {t("voice.limitedFree")}
-              </span>
-            )}
-            {needsSetup && (
-              <span className={cx(styles.badge, styles.badgeSetup)}>
-                {t("voice.notConfigured")}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <p className={styles.description}>{preset.description}</p>
-
-        <div className={styles.actions}>
-          {needsSetup ? (
-            <Button
-              size="small"
-              type="primary"
-              icon={<Settings2 size={14} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                openConfigure(preset);
-              }}
-            >
-              {t("voice.configure")}
-            </Button>
-          ) : (
-            <>
+          </OctopCardIcon>
+          <OctopCardTitleBlock>
+            <OctopCardNameRow>
+              <OctopCardName>{preset.name}</OctopCardName>
+              {isActive ? (
+                <OctopCardState
+                  style={{
+                    color: "#52c41a",
+                    background: "rgba(82, 196, 26, 0.12)",
+                  }}
+                >
+                  <Check size={11} style={{ marginRight: 4 }} />
+                  {t("voice.active")}
+                </OctopCardState>
+              ) : null}
+              {preset.free ? (
+                <OctopCardState>{t("voice.free")}</OctopCardState>
+              ) : null}
+              {preset.limited_free ? (
+                <OctopCardState>{t("voice.limitedFree")}</OctopCardState>
+              ) : null}
+              {needsSetup ? (
+                <OctopCardState
+                  style={{
+                    color: "#fa8c16",
+                    background: "rgba(250, 140, 22, 0.12)",
+                  }}
+                >
+                  {t("voice.notConfigured")}
+                </OctopCardState>
+              ) : null}
+            </OctopCardNameRow>
+            <div className={styles.kindLine}>{preset.kind}</div>
+          </OctopCardTitleBlock>
+        </OctopCardHeader>
+        <OctopCardDesc>{preset.description}</OctopCardDesc>
+        <OctopCardFooter>
+          <OctopCardFooterStart>
+            {needsSetup ? (
+              <OctopCardHint>{t("voice.clickToConfigure")}</OctopCardHint>
+            ) : canEdit ? (
+              <OctopCardHint>{t("voice.clickToEdit")}</OctopCardHint>
+            ) : null}
+          </OctopCardFooterStart>
+          {!needsSetup ? (
+            <OctopCardFooterRight>
               <Button
                 size="small"
                 type={isActive ? "default" : "primary"}
@@ -339,22 +333,10 @@ export function VoiceSettingsPanel() {
               >
                 {isActive ? t("voice.current") : t("voice.setActive")}
               </Button>
-              {preset.requires_key && configured ? (
-                <Button
-                  size="small"
-                  icon={<Settings2 size={14} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openConfigure(preset);
-                  }}
-                >
-                  {t("common.edit")}
-                </Button>
-              ) : null}
-            </>
-          )}
-        </div>
-      </div>
+            </OctopCardFooterRight>
+          ) : null}
+        </OctopCardFooter>
+      </OctopCard>
     );
   };
 

@@ -17,6 +17,7 @@ from langchain_core.messages import HumanMessage
 
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model, is_vision_model
 from octop.infra.agents.providers.probe import build_probe_chat_model
+from octop.infra.knowledge.gate import docker_full_image_hint
 from octop.infra.utils.llm_text import llm_text_content
 from octop.infra.utils.runtime_packages import PackageInstallSpec, install_packages
 
@@ -34,8 +35,8 @@ _LOCAL_PACKAGES = (
     "pymupdf>=1.24",
     "shapely>=2.2.0",
 )
-_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES, extra_fallback="knowledge-ocr")
-_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",), extra_fallback="knowledge-ocr")
+_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES)
+_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",))
 _OCR_PROMPT = (
     "Transcribe all visible text in this image exactly. Preserve reading order, headings, "
     "lists, and table rows. Return only the transcription, without commentary."
@@ -206,7 +207,8 @@ def warn_if_local_ocr_deps_missing(settings_get: Any, provider_repo: Any = None)
     logger.warning(
         "Knowledge OCR is enabled with the local backend, but its Python packages "
         "are not importable. Use an image built with the knowledge-ocr extra; "
-        "packages installed into the container writable layer are discarded on recreate."
+        "packages installed into the container writable layer are discarded on recreate.%s",
+        docker_full_image_hint(),
     )
 
 

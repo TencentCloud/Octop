@@ -20,8 +20,10 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 from botocore.exceptions import ReadTimeoutError
+from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
+from octop.infra.agents.settings.memory_defaults import GlobalMemoryDefaults
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
@@ -111,7 +113,6 @@ def _make_agent(
     agent.model_factory = model_factory
     # Mock config.
     config = MagicMock()
-    config.memory_aux_light_model = "openai/gpt-4o-mini"
     config.default_model = "openai/gpt-4o-mini"
     config.pick_default_model_ref.return_value = config.default_model
     config.locale = "zh-CN"
@@ -134,6 +135,7 @@ def _make_gateway(
     """Create a mock Gateway wired for ProactiveCareService._deliver."""
     gateway = MagicMock()
     gateway.thread_registry = MagicMock()
+    gateway.thread_registry.get_session.return_value.user_id = 1
     gateway.thread_registry.latest_active_thread.return_value = None
 
     async def _run_in_session(_agent_id: str, _session_key: str, operation):
@@ -167,6 +169,12 @@ def _make_gateway(
 def _make_agent_manager(agent: MagicMock) -> MagicMock:
     mgr = MagicMock()
     mgr.get_agent.return_value = agent
+    mgr.get_row.return_value.user_id = 1
+    mgr.get_config.return_value = {}
+    mgr.get_global_memory_defaults.return_value = GlobalMemoryDefaults()
+    mgr.providers.resolve_explicit_default_model.return_value = agent.config.default_model
+    mgr.providers.is_model_ref_usable.return_value = True
+    mgr.model_ref_allowed_for_user.return_value = True
     return mgr
 
 
@@ -385,6 +393,65 @@ async def test_generation_sends_provider_specific_settings(
         assert model.extra_body == {"vendor_option": True}
         assert model.reasoning_effort is None
         assert len(care_push_repo.list_recent(agent_id)) == 1
+
+
+@pytest.mark.parametrize(
+    ("memory", "denied", "expected"),
+    [
+        ({}, None, "demo/global"),
+        ({"aux_model": "demo/local"}, None, "demo/local"),
+        ({"aux_model_mode": "custom", "aux_model": None}, None, "openai/gpt-4o-mini"),
+        ({}, "demo/global", "openai/gpt-4o-mini"),
+        ({"aux_model": "demo/offline"}, None, "openai/gpt-4o-mini"),
+    ],
+)
+async def test_inherited_care_model_and_usage(agent_id, care_push_repo, memory, denied, expected):
+    agent = _make_agent([_make_episode("ep1")])
+    manager = _make_agent_manager(agent)
+    manager.get_config.return_value = {"memory": memory}
+    manager.get_global_memory_defaults.return_value = GlobalMemoryDefaults(aux_model="demo/global")
+    manager.providers.is_model_ref_usable.side_effect = lambda ref: ref != "demo/offline"
+    manager.model_ref_allowed_for_user.side_effect = lambda uid, ref: uid == 7 and ref != denied
+    gateway = _make_gateway()
+    gateway.thread_registry.get_session.return_value.user_id = 7
+    gateway.thread_registry.get_session.return_value.thread_id = "thr"
+    usage = MagicMock()
+    service = ProactiveCareService(
+        gateway=gateway, care_push_repo=care_push_repo, agent_manager=manager, usage_repo=usage
+    )
+    llm = agent.model_factory.get_chat_model.return_value
+    llm.ainvoke.side_effect = [
+        TimeoutError(),
+        AIMessage(
+            content="Hi", usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7}
+        ),
+    ]
+    await service.run(agent_id, "dm")
+    agent.model_factory.get_chat_model.assert_called_once_with(expected, max_retries=0)
+    agent.config.pick_default_model_ref.assert_not_called()
+    usage.record.assert_called_once()
+    entry = usage.record.call_args.kwargs
+    assert (entry["user_id"], entry["thread_id"], entry["source"], entry["model"]) == (
+        7,
+        "thr",
+        "proactive_care",
+        expected,
+    )
+    gateway.push_session_text.assert_awaited_once()
+
+
+async def test_no_authorized_care_model_stops_before_generation(agent_id, care_push_repo):
+    agent = _make_agent([_make_episode("ep1")])
+    manager = _make_agent_manager(agent)
+    manager.model_ref_allowed_for_user.return_value = False
+    manager.resolve_fallback_model_ref.return_value = None
+    service = ProactiveCareService(
+        gateway=_make_gateway(), care_push_repo=care_push_repo, agent_manager=manager
+    )
+    await service.run(agent_id, "dm")
+    agent.model_factory.get_chat_model.assert_not_called()
+    agent.config.pick_default_model_ref.assert_not_called()
+    agent.aappend_messages.assert_not_awaited()
 
 
 @pytest.mark.asyncio

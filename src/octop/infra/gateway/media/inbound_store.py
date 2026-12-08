@@ -281,11 +281,13 @@ def _backend_mount(workspace: BackendWorkspace) -> tuple[str | None, bool]:
     return (text or None), virtual
 
 
-def _cloud_facing_root(workspace: BackendWorkspace) -> str | None:
-    """Virtual folder remote backends use, or ``None`` for a local mount.
+def _remote_facing_root(workspace: BackendWorkspace) -> str | None:
+    """Virtual folder remote/sandbox backends use, or ``None`` for a local mount.
 
-    Postgres/S3/COS store the workspace at ``/.octop/workspaces/<id>``. The
-    on-disk ``workspace_dir`` is not a path ``read_file`` can open.
+    CubeSandbox stores the workspace at ``sandbox_workspace_dir`` (typically
+    ``/workspace``). Postgres/S3/COS store the workspace at
+    ``/.octop/workspaces/<id>``. The on-disk ``workspace_dir`` is not a path
+    ``read_file`` can open.
     """
     from octop_harness.backends.workspace import (
         is_cloud_storage_backend,
@@ -293,6 +295,12 @@ def _cloud_facing_root(workspace: BackendWorkspace) -> str | None:
     )
 
     backend = getattr(workspace.backend, "default", workspace.backend)
+    sandbox_dir = getattr(workspace.backend, "sandbox_workspace_dir", None)
+    if not isinstance(sandbox_dir, str):
+        sandbox_dir = getattr(backend, "sandbox_workspace_dir", None)
+    if isinstance(sandbox_dir, str):
+        stripped = sandbox_dir.replace("\\", "/").strip().strip("/")
+        return f"/{stripped}" if stripped else "/"
     if not is_cloud_storage_backend(backend):
         return None
     return remote_workspace_virtual_root(Path(workspace.workspace_dir))
@@ -306,7 +314,7 @@ def agent_facing_workspace_path(workspace: BackendWorkspace, path: str) -> str:
     backends use ``/.octop/workspaces/<id>`` instead of the host directory.
     """
     raw = (path or "").strip().replace("\\", "/")
-    facing_root = _cloud_facing_root(workspace)
+    facing_root = _remote_facing_root(workspace)
     if facing_root is None:
         root_raw, virtual = _backend_mount(workspace)
         facing_root = agent_facing_workspace_root(
