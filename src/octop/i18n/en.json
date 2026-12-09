@@ -1441,6 +1441,7 @@
     "aux_model_global": "The global memory helper model uses it. Change it in memory settings, or switch back to follow the default.",
     "aux_model_agent": "Expert \"{name}\" uses it as the memory helper model. Change that expert's memory settings, or switch back to follow the default.",
     "thread_model": "Chat \"{name}\" remembers this model. Open that chat and choose another model.",
+    "care_model": "Expert \"{name}\" uses it as the proactive-care model ({model}). Open that expert's memory settings and choose another model, or switch back to follow the memory model.",
     "knowledge_embedding": "The knowledge-base embedding model uses it ({model}). In knowledge-base settings, choose another provider or switch to local ONNX.",
     "knowledge_ocr": "Knowledge-base OCR uses it ({model}). In knowledge-base settings, choose another provider or turn OCR off.",
     "knowledge_rerank": "Knowledge-base reranking uses it ({model}). In knowledge-base settings, choose another provider or turn reranking off.",

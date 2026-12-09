@@ -48,6 +48,7 @@ from octop.infra.agents.providers.probe import (
 )
 from octop.infra.agents.providers.reasoning import reasoning_capability
 from octop.infra.agents.providers.references import (
+    clear_preferred_models_for_provider,
     collect_provider_references,
     provider_in_use_error,
 )
@@ -682,12 +683,14 @@ async def admin_delete_provider(
         agent_repo=server.services.agent_repo,
         settings_repo=server.services.settings_repo,
         thread_repo=server.services.thread_repo,
+        care_repo=server.services.proactive_care_config_repo,
         provider_id=row.id,
         provider_name=row.name,
     )
     if refs:
         raise provider_in_use_error(refs, locale=resolve_request_locale(request))
     name = row.name
+    clear_preferred_models_for_provider(server.services.user_repo, name)
     server.services.provider_repo.delete(provider_id)
     server.services.repos.resource_group_grant_repo.delete_prefix(RESOURCE_MODEL, name)
     if server.app_runtime:

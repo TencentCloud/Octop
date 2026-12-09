@@ -1441,6 +1441,7 @@
     "aux_model_global": "全局记忆辅助模型正在使用它。请在记忆设置里更换，或改回跟随。",
     "aux_model_agent": "专家「{name}」的记忆辅助模型正在使用它。请在该专家的记忆设置里更换，或改回跟随。",
     "thread_model": "会话「{name}」记住的模型正在使用它。请打开该会话并更换模型。",
+    "care_model": "专家「{name}」的主动关心模型正在使用它（{model}）。请打开该专家的记忆设置，更换主动关心模型，或改回跟随记忆提取模型。",
     "knowledge_embedding": "知识库的向量模型正在使用它（{model}）。请在知识库设置里改用其他供应商，或改用本地 ONNX。",
     "knowledge_ocr": "知识库 OCR 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 OCR。",
     "knowledge_rerank": "知识库 Rerank 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 Rerank。",

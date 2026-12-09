@@ -17,6 +17,10 @@ from octop.infra.agents.settings.memory_defaults import (
     normalize_aux_model_ref,
 )
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.preferences import (
+    get_preferred_model_from_json,
+    merge_model_preferences_json,
+)
 
 
 @dataclass(frozen=True)
@@ -82,11 +86,19 @@ def collect_provider_references(
     thread_repo: Any,
     provider_id: int,
     provider_name: str,
+    care_repo: Any = None,
 ) -> list[ProviderReference]:
-    """Return every persisted selection that still uses this provider."""
+    """Return every persisted selection that still uses this provider.
+
+    A user's preferred chat model is not included. Delete clears that preference
+    instead of refusing.
+    """
     refs: list[ProviderReference] = []
     pid = str(provider_id)
+    agent_names: dict[str, str] = {}
     for row in agent_repo.list_all():
+        agent_id = str(row.agent_id or "")
+        agent_names[agent_id] = str(row.name or "")
         cfg = _config(row)
         providers = cfg.get("providers") or []
         if isinstance(providers, list) and provider_name in providers:
@@ -140,7 +152,43 @@ def collect_provider_references(
                         model=model_ref,
                     )
                 )
+    if care_repo is not None:
+        _collect_care_models(care_repo, provider_name, agent_names, refs)
     return refs
+
+
+def clear_preferred_models_for_provider(user_repo: Any, provider_name: str) -> None:
+    """Drop user chat preferences that name this provider. Other preferences stay."""
+    if user_repo is None or not provider_name:
+        return
+    for row in user_repo.list(include_disabled=True):
+        raw = getattr(row, "preferences_json", None)
+        preferred = get_preferred_model_from_json(raw)
+        if not _uses_named_provider(preferred, provider_name):
+            continue
+        user_repo.set_preferences_json(
+            row.id,
+            merge_model_preferences_json(raw, preferred_model=None),
+        )
+
+
+def _collect_care_models(
+    care_repo: Any,
+    provider_name: str,
+    agent_names: dict[str, str],
+    refs: list[ProviderReference],
+) -> None:
+    for agent_id, enabled, model_ref in care_repo.list_pinned_model_refs():
+        if not enabled or not _uses_named_provider(model_ref, provider_name):
+            continue
+        refs.append(
+            ProviderReference(
+                kind="care_model",
+                name=agent_names.get(agent_id) or agent_id,
+                agent_id=agent_id,
+                model=model_ref,
+            )
+        )
 
 
 def _collect_knowledge_slots(

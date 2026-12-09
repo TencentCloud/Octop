@@ -6,6 +6,7 @@ import json
 from types import SimpleNamespace
 
 from octop.infra.agents.providers.references import (
+    clear_preferred_models_for_provider,
     collect_provider_references,
     provider_in_use_error,
 )
@@ -135,3 +136,57 @@ def test_disabled_graph_does_not_block_delete() -> None:
         provider_name="Acme",
     )
     assert refs == []
+
+
+def test_enabled_care_model_blocks_delete_and_a_disabled_one_does_not() -> None:
+    care = SimpleNamespace(
+        list_pinned_model_refs=lambda: [
+            ("agt-1", True, "Acme/care"),
+            ("agt-2", False, "Acme/off"),
+        ]
+    )
+    refs = collect_provider_references(
+        agent_repo=SimpleNamespace(
+            list_all=lambda: [
+                _agent(name="助手", agent_id="agt-1"),
+                _agent(name="停用", agent_id="agt-2"),
+            ]
+        ),
+        settings_repo=_Settings({}),
+        thread_repo=SimpleNamespace(list_persisted_model_refs=lambda: []),
+        care_repo=care,
+        provider_id=4,
+        provider_name="Acme",
+    )
+    assert [ref.kind for ref in refs] == ["care_model"]
+    assert refs[0].name == "助手"
+    text = provider_in_use_error(refs, locale="zh").details["references"][0]["text"]
+    assert "主动关心" in text
+    assert "Acme/care" in text
+
+
+def test_delete_clears_a_preferred_model_and_leaves_other_preferences() -> None:
+    kept = json.dumps({"preferred_model": "Other/chat", "timezone": "Asia/Shanghai"})
+    matching = json.dumps({"preferred_model": "Acme/Qwen/Qwen3", "timezone": "Asia/Shanghai"})
+    rows = [
+        SimpleNamespace(id=1, preferences_json=matching, disabled=1),
+        SimpleNamespace(id=2, preferences_json=kept, disabled=0),
+    ]
+    saved: list[tuple[int, str]] = []
+
+    def list_users(*, include_disabled: bool = False) -> list[SimpleNamespace]:
+        assert include_disabled is True
+        return rows
+
+    clear_preferred_models_for_provider(
+        SimpleNamespace(
+            list=list_users,
+            set_preferences_json=lambda user_id, raw: saved.append((user_id, raw)),
+        ),
+        "Acme",
+    )
+
+    assert [user_id for user_id, _raw in saved] == [1]
+    stored = json.loads(saved[0][1])
+    assert "preferred_model" not in stored
+    assert stored["timezone"] == "Asia/Shanghai"

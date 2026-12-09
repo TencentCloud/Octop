@@ -15,6 +15,7 @@ from octop.cli.support.db import (
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
 from octop.infra.agents.providers.references import (
+    clear_preferred_models_for_provider,
     collect_provider_references,
     provider_in_use_error,
 )
@@ -486,11 +487,13 @@ def delete_provider_offline(provider_id: int, *, home: Path | None = None) -> No
             agent_repo=svc.agent_repo,
             settings_repo=svc.settings_repo,
             thread_repo=svc.thread_repo,
+            care_repo=svc.proactive_care_config_repo,
             provider_id=row.id,
             provider_name=row.name,
         )
         if refs:
             raise provider_in_use_error(refs, locale=DEFAULT_LOCALE)
+        clear_preferred_models_for_provider(svc.user_repo, row.name)
         svc.provider_repo.delete(provider_id)
 
 
