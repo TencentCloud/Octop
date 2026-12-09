@@ -11,11 +11,6 @@ import {
 } from "../utils/messageContent";
 import { layoutAssistantTurnHitl } from "../utils/layoutAssistantTurnHitl";
 import { useAgent } from "../../../context/AgentContext";
-import { TodoProgressPanel } from "../../../components/TodoProgressPanel";
-import {
-  collectWriteTodosFromMessages,
-  isWriteTodosToolName,
-} from "../../../utils/parseWriteTodos";
 import MessageBubble from "./MessageBubble";
 import { ToolMediaStrip } from "./ToolMediaStrip";
 import {
@@ -231,16 +226,6 @@ export default function AssistantTurnView({
     toolMedia.videos.length > 0 ||
     toolMedia.files.length > 0;
 
-  const todoItems = useMemo(
-    () => collectWriteTodosFromMessages(messages),
-    [messages],
-  );
-  const todoStreaming =
-    turnStreaming &&
-    messages.some(
-      (m) => m.status === "streaming" && isWriteTodosToolName(m.toolData?.name),
-    );
-
   // A decision stamp often lands before the first tool. Showing it on its
   // own, then folding it in, flashes a one-line row. Hold that row until the
   // reply has tools or the turn settles.
@@ -262,19 +247,8 @@ export default function AssistantTurnView({
     turnHasProcessSummary(trailingSplit, { deferLoneDecision });
   const anyProcessShown = firstProcessSegmentIdx >= 0 || showTrailingProcess;
 
-  const todoPanel =
-    todoItems.length > 0 ? (
-      <TodoProgressPanel
-        items={todoItems}
-        isStreaming={todoStreaming}
-        followingProcessSummary={anyProcessShown}
-      />
-    ) : null;
-  const todoAtTop = todoPanel && !anyProcessShown ? todoPanel : null;
-
   const isWrapupTurn = messages.some((item) => item.teamWrapup);
   const hasVisibleTurn =
-    Boolean(todoAtTop) ||
     anyProcessShown ||
     segmentProcess.some(
       ({ split }) =>
@@ -303,9 +277,6 @@ export default function AssistantTurnView({
             agentId={speakerAgentId}
             showAvatar={firstSummaryIdx < 0 && trailingHasSummary}
           />
-          {todoPanel && firstProcessSegmentIdx < 0 ? (
-            <div className={styles.turnInset}>{todoPanel}</div>
-          ) : null}
         </>
       ) : null}
       {hasToolMedia && (
@@ -406,7 +377,6 @@ export default function AssistantTurnView({
 
   return (
     <div className={styles.assistantTurn}>
-      {todoAtTop ? <div className={styles.turnInset}>{todoAtTop}</div> : null}
       {segmentProcess.map(({ split, hitl }, idx) => {
         const showProcess =
           !compactProcess && hasProcessContent(split, deferLoneDecision);
@@ -428,9 +398,6 @@ export default function AssistantTurnView({
                   agentId={speakerAgentId}
                   showAvatar={idx === firstSummaryIdx}
                 />
-                {todoPanel && idx === firstProcessSegmentIdx ? (
-                  <div className={styles.turnInset}>{todoPanel}</div>
-                ) : null}
               </>
             ) : null}
             {split.answerMessage ? (
