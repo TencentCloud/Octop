@@ -63,7 +63,10 @@ export interface ThinkingProcessItem {
 
 export type ProcessStep =
   | { kind: "thinking"; item: ThinkingProcessItem }
-  | { kind: "text"; message: ChatMessage }
+  // Carry the text the fold should print, not the raw message: streamed turns
+  // keep their text in `contentBlocks` and leave `content` empty, so rendering
+  // `message.content` would show a blank row.
+  | { kind: "text"; messageId: string; content: string }
   | { kind: "tool"; message: ChatMessage }
   | { kind: "decision"; notice: DecisionNotice };
 
@@ -162,7 +165,7 @@ export function splitAssistantTurn(
     }
     if (textContent.trim()) {
       textParts.push(textContent);
-      processSteps.push({ kind: "text", message: msg });
+      processSteps.push({ kind: "text", messageId: msg.id, content: textContent });
       answerTemplate = msg;
       answerStreaming = msg.status === "streaming";
     }

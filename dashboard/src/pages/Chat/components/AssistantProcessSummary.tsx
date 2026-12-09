@@ -340,10 +340,10 @@ function AssistantProcessSummary({
               </div>
             ) : step.kind === "text" ? (
               <div
-                key={`${step.message.id}-text-${idx}`}
+                key={`${step.messageId}-text-${idx}`}
                 className={styles.processThinkingItem}
               >
-                <Markdown content={step.message.content} />
+                <Markdown content={step.content} />
               </div>
             ) : (
               <div key={step.message.id} className={styles.processToolItem}>

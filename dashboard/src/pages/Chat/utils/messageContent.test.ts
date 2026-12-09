@@ -44,7 +44,7 @@ describe("splitAssistantTurn intermediate text (#3402)", () => {
     expect(split.answerMessage?.content).toBe("记档完毕。");
     const textSteps = split.processSteps.filter((step) => step.kind === "text");
     expect(textSteps).toHaveLength(1);
-    expect(textSteps[0].kind === "text" && textSteps[0].message.id).toBe(
+    expect(textSteps[0].kind === "text" && textSteps[0].messageId).toBe(
       "m-text-1",
     );
     expect(split.tools).toHaveLength(1);
@@ -54,7 +54,9 @@ describe("splitAssistantTurn intermediate text (#3402)", () => {
     const split = splitAssistantTurn(reactTurn());
 
     const ids = split.processSteps.map((step) =>
-      step.kind === "text" || step.kind === "tool"
+      step.kind === "text"
+        ? step.messageId
+        : step.kind === "tool"
         ? step.message.id
         : step.kind,
     );
@@ -96,5 +98,43 @@ describe("splitAssistantTurn intermediate text (#3402)", () => {
     expect(
       split.processSteps.filter((step) => step.kind === "text"),
     ).toHaveLength(0);
+  });
+
+  // Streamed turns build the visible text in `contentBlocks` and leave
+  // `content` empty, so a folded step must carry the resolved text (#3419).
+  it("carries the text that only exists in contentBlocks", () => {
+    const split = splitAssistantTurn([
+      assistant("m-block", "", {
+        status: "streaming",
+        contentBlocks: [
+          { type: "text", content: "执行清单：5 项交付 + 验证结果" },
+        ],
+      }),
+      toolCall("m-tool"),
+      assistant("m-tail", "记档完毕。"),
+    ]);
+
+    const textSteps = split.processSteps.filter((step) => step.kind === "text");
+    expect(textSteps).toHaveLength(1);
+    expect(textSteps[0].kind === "text" && textSteps[0].content).toBe(
+      "执行清单：5 项交付 + 验证结果",
+    );
+  });
+
+  it("folds the think-free text when the raw content still carries tags", () => {
+    const split = splitAssistantTurn([
+      assistant(
+        "m-tag",
+        "<thinking>先核对再汇报</thinking>执行清单：5 项交付 + 验证结果",
+      ),
+      toolCall("m-tool"),
+      assistant("m-tail", "记档完毕。"),
+    ]);
+
+    const textSteps = split.processSteps.filter((step) => step.kind === "text");
+    expect(textSteps).toHaveLength(1);
+    expect(textSteps[0].kind === "text" && textSteps[0].content).toBe(
+      "执行清单：5 项交付 + 验证结果",
+    );
   });
 });
