@@ -3684,6 +3684,8 @@
     "secretGuideLink": "前往获取",
     "key": "键",
     "value": "值",
+    "descriptionLabel": "描述",
+    "descriptionPlaceholder": "可选，说明这个变量给谁用、做什么",
     "variableNamePlaceholder": "VARIABLE_NAME",
     "valuePlaceholder": "值",
     "insertRowBelow": "在下方插入行",

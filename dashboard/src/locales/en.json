@@ -3684,6 +3684,8 @@
     "secretGuideLink": "Get them here",
     "key": "Key",
     "value": "Value",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Optional note so the team knows what this key is for",
     "variableNamePlaceholder": "VARIABLE_NAME",
     "valuePlaceholder": "value",
     "insertRowBelow": "Insert row below",

@@ -9,6 +9,7 @@ import styles from "../index.module.less";
 export interface Row {
   key: string;
   value: string;
+  description?: string;
   isNew?: boolean;
 }
 
@@ -18,7 +19,11 @@ interface EnvRowProps {
   checked: boolean;
   error?: string;
   onToggle: (idx: number) => void;
-  onChange: (idx: number, field: "key" | "value", val: string) => void;
+  onChange: (
+    idx: number,
+    field: "key" | "value" | "description",
+    val: string,
+  ) => void;
   onInsert: (idx: number) => void;
   onRemove: (idx: number) => void;
 }
@@ -82,6 +87,20 @@ export function EnvRow({
               </button>
             )}
           </div>
+        </div>
+        <div className={styles.inputGroup}>
+          <span className={styles.inputLabel}>
+            {t("environments.descriptionLabel", "Description")}
+          </span>
+          <Input
+            value={row.description}
+            placeholder={t(
+              "environments.descriptionPlaceholder",
+              "Optional note so the team knows what this key is for",
+            )}
+            onChange={(e) => onChange(idx, "description", e.target.value)}
+            className={styles.inputField}
+          />
         </div>
       </div>
 
