@@ -301,7 +301,6 @@ def assert_safe_workspace_dir(
 
     try:
         host = resolve_workspace_host_path(text, cfg)
-        assert_safe_host_path(os.fspath(host), restrict_to_home=False)
         resolved = Path(os.path.realpath(os.fspath(host)))
     except (OSError, ValueError) as exc:
         raise OctopError(ErrorCode.FORBIDDEN, f"workspace_dir not allowed: {exc}") from exc
@@ -310,7 +309,8 @@ def assert_safe_workspace_dir(
         raise OctopError(ErrorCode.FORBIDDEN, "workspace_dir cannot be filesystem root")
 
     resolved_s = os.path.normcase(os.fspath(resolved))
-    for octop_root in control_plane_roots(paths):
+    roots = control_plane_roots(paths)
+    for octop_root in roots:
         root_s = os.path.normcase(os.fspath(octop_root))
         # Reject OCTOP_HOME itself and any ancestor (e.g. $HOME containing .octop),
         # which would expose octop.db via a relative path like `.octop/octop.db`.
@@ -329,6 +329,25 @@ def assert_safe_workspace_dir(
                 ErrorCode.FORBIDDEN,
                 "workspace_dir cannot target Octop control-plane paths",
             )
+
+    in_root_owned_agent_dir = False
+    if os.name == "posix":
+        root_home_s = os.path.normcase(os.path.realpath("/root"))
+        if _norm_path_within(resolved_s, root_home_s) and resolved_s != root_home_s:
+            in_root_owned_agent_dir = any(
+                is_agent_owned_control_plane_subdir(
+                    resolved,
+                    octop_root=octop_root,
+                    agent_id=agent_id,
+                )
+                for octop_root in roots
+            )
+
+    if not in_root_owned_agent_dir:
+        try:
+            assert_safe_host_path(os.fspath(host), restrict_to_home=False)
+        except (OSError, ValueError) as exc:
+            raise OctopError(ErrorCode.FORBIDDEN, f"workspace_dir not allowed: {exc}") from exc
 
 
 def _expand_named_backend_for_guard(

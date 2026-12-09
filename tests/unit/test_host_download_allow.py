@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
 from octop.infra.gateway.media.backend_files import (
+    _resolve_allowed_abs_path,
     file_url_to_abs_path,
     is_allowed_host_download_abs_path,
+    is_allowed_workspace_path,
     is_host_absolute_path,
 )
 
@@ -107,3 +110,104 @@ def test_file_url_windows_drive_decodes_unicode() -> None:
     """file:///C:/… must unquote and match native Path form (Windows CI)."""
     url = "file:///C:/Users/me/out/%E4%BF%9D%E6%8A%A4.pptx"
     assert file_url_to_abs_path(url) == str(Path("C:/Users/me/out/保护.pptx"))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX /root home semantics")
+def test_linux_root_home_allows_own_workspace_while_blocking_sensitive_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("octop.infra.gateway.media.backend_files.Path.home", lambda: Path("/root"))
+    monkeypatch.setenv("OCTOP_HOME", "/root/.octop")
+    ws = Path("/root/.octop/agents/agentA")
+    roots = (Path("/root/.octop"),)
+
+    assert is_allowed_workspace_path(
+        ".", workspace=ws, control_plane_roots_extra=roots, agent_id="agentA"
+    )
+    assert is_allowed_workspace_path(
+        "AGENTS.md", workspace=ws, control_plane_roots_extra=roots, agent_id="agentA"
+    )
+    assert is_allowed_host_download_abs_path(
+        "/root/.octop/agents/agentA/outbound/report.pdf",
+        workspace=ws,
+        control_plane_roots_extra=roots,
+        agent_id="agentA",
+    )
+    assert (
+        _resolve_allowed_abs_path(
+            "/root/.octop/agents/agentA/outbound/img.png",
+            workspace=ws,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        is not None
+    )
+
+    for denied in (
+        "/root/.ssh/id_rsa",
+        "~/.ssh/id_rsa",
+        "/root/.octop/octop.db",
+        "~/.octop/octop.db",
+        "/root/.octop/agents/agentB/SOUL.md",
+        "/etc/passwd",
+    ):
+        assert not is_allowed_host_download_abs_path(
+            denied,
+            workspace=ws,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        assert not is_allowed_workspace_path(
+            denied,
+            workspace=ws,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        assert (
+            _resolve_allowed_abs_path(
+                denied,
+                workspace=ws,
+                control_plane_roots_extra=roots,
+                agent_id="agentA",
+            )
+            is None
+        )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX /root home semantics")
+def test_linux_octop_home_under_root_with_non_root_home(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("octop.infra.gateway.media.backend_files.Path.home", lambda: Path("/data"))
+    monkeypatch.setenv("OCTOP_HOME", "/root/.octop")
+    ws = Path("/root/.octop/agents/agentA")
+    roots = (Path("/root/.octop"),)
+
+    assert is_allowed_workspace_path(
+        ".", workspace=ws, control_plane_roots_extra=roots, agent_id="agentA"
+    )
+    assert is_allowed_host_download_abs_path(
+        "/root/.octop/agents/agentA/outbound/a.txt",
+        workspace=ws,
+        control_plane_roots_extra=roots,
+        agent_id="agentA",
+    )
+    assert not is_allowed_host_download_abs_path(
+        "/root/.ssh/id_rsa",
+        workspace=ws,
+        control_plane_roots_extra=roots,
+        agent_id="agentA",
+    )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX /root home semantics")
+def test_container_slash_home_does_not_bypass_root_denylist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("octop.infra.gateway.media.backend_files.Path.home", lambda: Path("/"))
+    monkeypatch.setenv("OCTOP_HOME", "/data/.octop")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+
+    assert not is_allowed_host_download_abs_path("/root/.ssh/id_rsa", workspace=ws)
+    assert not is_allowed_host_download_abs_path("/etc/passwd", workspace=ws)
