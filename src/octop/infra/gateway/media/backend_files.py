@@ -20,6 +20,7 @@ import contextlib
 import logging
 import mimetypes
 import os
+import posixpath
 import re
 import tempfile
 import time
@@ -426,15 +427,46 @@ _DENIED_WIN_DOWNLOAD_PREFIXES = (
 )
 
 
+def _is_under_virtual_root(path: str, roots: Sequence[str]) -> bool:
+    """True when POSIX virtual *path* resolves strictly inside one of *roots*."""
+    if not roots:
+        return False
+    raw = path.strip().replace("\\", "/")
+    if not raw.startswith("/") or raw.startswith("//"):
+        return False
+    if len(raw) >= 3 and raw[2] == ":":
+        return False
+    norm = posixpath.normpath(raw)
+    norm_lower = norm.lower()
+    if norm == "/" or any(
+        _matches_posix_prefix(norm_lower, prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES
+    ):
+        return False
+    for raw_root in roots:
+        cleaned = str(raw_root or "").strip().replace("\\", "/")
+        if not cleaned.startswith("/") or cleaned.startswith("//"):
+            continue
+        root_norm = posixpath.normpath(cleaned)
+        root_lower = root_norm.lower()
+        if root_norm == "/" or any(
+            _matches_posix_prefix(root_lower, prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES
+        ):
+            continue
+        if norm == root_norm or norm.startswith(f"{root_norm}/"):
+            return True
+    return False
+
+
 def is_allowed_host_download_abs_path(
     path: str,
     *,
     workspace: Path,
     control_plane_roots_extra: Sequence[Path] = (),
     agent_id: str | None = None,
+    extra_allowed_virtual_roots: Sequence[str] = (),
 ) -> bool:
     """Allow host-absolute download only under this workspace, OS temp, or
-    legacy browser screenshots.
+    legacy browser screenshots (plus validated sandbox/remote virtual roots).
 
     Deny everything else outside those allowlisted roots — including ``~``
     home expansions, ``/root/``, other users' home directories, ``/var/``,
@@ -443,6 +475,7 @@ def is_allowed_host_download_abs_path(
     raw = path.strip()
     if not raw or "\0" in raw:
         return False
+    is_tilde = raw.startswith("~")
     if raw.startswith("file://"):
         raw = file_url_to_abs_path(raw)
         if not raw or "\0" in raw:
@@ -451,6 +484,8 @@ def is_allowed_host_download_abs_path(
     if expanded is None:
         return False
     raw = expanded
+    if not is_tilde and _is_under_virtual_root(raw, extra_allowed_virtual_roots):
+        return True
 
     raw_norm = raw.replace("\\", "/")
     # POSIX-style absolute paths (leading /, not a drive letter) — deny system
@@ -497,6 +532,7 @@ def is_allowed_workspace_path(
     workspace: Path,
     control_plane_roots_extra: Sequence[Path] = (),
     agent_id: str | None = None,
+    extra_allowed_virtual_roots: Sequence[str] = (),
 ) -> bool:
     """Validate both host-absolute and workspace-relative paths (incl. symlinks).
 
@@ -514,6 +550,7 @@ def is_allowed_workspace_path(
             workspace=workspace,
             control_plane_roots_extra=control_plane_roots_extra,
             agent_id=agent_id,
+            extra_allowed_virtual_roots=extra_allowed_virtual_roots,
         )
     rel = raw.replace("\\", "/")
     if any(part == ".." for part in rel.split("/")):
@@ -605,6 +642,7 @@ async def resolve_preview_payload(
     host_workspace: Path | None = None,
     control_plane_roots_extra: Sequence[Path] = (),
     agent_id: str | None = None,
+    extra_allowed_virtual_roots: Sequence[str] = (),
 ) -> tuple[bytes, str] | None:
     """Return ``(bytes, mime)`` for an allowed image/video preview source.
 
@@ -626,6 +664,7 @@ async def resolve_preview_payload(
         workspace=guard_ws,
         control_plane_roots_extra=control_plane_roots_extra,
         agent_id=agent_id,
+        extra_allowed_virtual_roots=extra_allowed_virtual_roots,
     ):
         data = await _download_via_workspace(workspace, rel)
         if data is not None:
@@ -634,21 +673,27 @@ async def resolve_preview_payload(
                 return data, mime
 
     if _is_host_absolute(path):
-        if not _abs_path_allowed(
-            path,
-            workspace=guard_ws,
-            control_plane_roots_extra=control_plane_roots_extra,
-            agent_id=agent_id,
-        ):
-            return None
-        data = await _download_via_workspace(workspace, path)
-        if data is None:
-            data = await _read_host_file_bytes(
+        is_virtual = not path.strip().startswith("~") and _is_under_virtual_root(
+            path, extra_allowed_virtual_roots
+        )
+        if is_virtual:
+            data = await _download_via_workspace(workspace, path)
+        else:
+            if not _abs_path_allowed(
                 path,
                 workspace=guard_ws,
                 control_plane_roots_extra=control_plane_roots_extra,
                 agent_id=agent_id,
-            )
+            ):
+                return None
+            data = await _download_via_workspace(workspace, path)
+            if data is None:
+                data = await _read_host_file_bytes(
+                    path,
+                    workspace=guard_ws,
+                    control_plane_roots_extra=control_plane_roots_extra,
+                    agent_id=agent_id,
+                )
         used = path
     else:
         if not is_allowed_workspace_path(
@@ -656,6 +701,7 @@ async def resolve_preview_payload(
             workspace=guard_ws,
             control_plane_roots_extra=control_plane_roots_extra,
             agent_id=agent_id,
+            extra_allowed_virtual_roots=extra_allowed_virtual_roots,
         ):
             return None
         data = await _download_via_workspace(workspace, path)

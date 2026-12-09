@@ -11,6 +11,7 @@ from octop.api.routers.workspace import (
     _assert_workspace_mutable,
     _guard_workspace_read,
     _workspace_io_path,
+    _workspace_virtual_roots,
 )
 from octop.infra.agents.workspace.dir import (
     assert_authorized_workspace_root,
@@ -306,3 +307,33 @@ def test_linux_root_and_overridden_home_workspace_authorization(
     assert is_authorized_workspace_root(own_ws, {}, paths=paths, agent_id="agentA")
     with pytest.raises(OctopError):
         assert_safe_workspace_dir("/root/.ssh", {}, paths=paths, agent_id="agentA")
+
+
+def test_workspace_virtual_roots_extraction() -> None:
+    from types import SimpleNamespace
+
+    docker_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(sandbox_fs=True, _workspace_root="/workspace"),
+    )
+    assert _workspace_virtual_roots(docker_ws) == ("/workspace",)
+
+    cube_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(sandbox_fs=True, sandbox_workspace_dir="/workspace"),
+    )
+    assert _workspace_virtual_roots(cube_ws) == ("/workspace",)
+
+    composite_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(
+            default=SimpleNamespace(sandbox_fs=True, _workspace_root="/workspace")
+        ),
+    )
+    assert _workspace_virtual_roots(composite_ws) == ("/workspace",)
+
+    local_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(sandbox_fs=False, _workspace_root="/tmp/host-ws"),
+    )
+    assert _workspace_virtual_roots(local_ws) == ()
