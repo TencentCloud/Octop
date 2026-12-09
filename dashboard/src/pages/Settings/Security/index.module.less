@@ -150,7 +150,7 @@
 }
 
 .hitlToolTile {
-  align-items: flex-start !important;
+  align-items: center !important;
   margin: 0 !important;
   padding: 10px 12px;
   border: 1px solid var(--fn-border-primary);
@@ -162,8 +162,10 @@
     border-color: var(--fn-border-secondary, var(--fn-border-primary));
   }
 
-  :global(.ant-checkbox) {
-    margin-top: 2px;
+  :global(.ant-checkbox),
+  :global(.octop-checkbox) {
+    align-self: center;
+    top: 0;
   }
 }
 
