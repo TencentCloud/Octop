@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { navigateMock, sendTurnMock } = vi.hoisted(() => ({
@@ -31,9 +31,13 @@ vi.mock("./chatStore", () => ({
   clearMessages: vi.fn(),
   renameSessionKey: vi.fn(),
   sendTurn: sendTurnMock,
+  onSessionEvent: vi.fn(() => () => {}),
+  hostWorkDelegated: vi.fn(() => false),
 }));
 
 import { useChatSend } from "./useChatSend";
+import { resetSessionStoreForTests, useSessions } from "./useSessions";
+import { octopThreadsApi } from "../../../api/modules/octopThreads";
 
 describe("useChatSend — omit mcp_servers before connectors finish loading (#3209)", () => {
   beforeEach(() => {
@@ -151,5 +155,75 @@ describe("useChatSend — omit mcp_servers before connectors finish loading (#32
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage.mock.calls[0]?.[6]).toEqual([]);
+  });
+
+  it("syncs composer settings onto __pending__ and the created thread on first send", async () => {
+    resetSessionStoreForTests();
+    vi.spyOn(octopThreadsApi, "list").mockResolvedValue([]);
+    let resolveCreate!: (value: { thread_id: string }) => void;
+    vi.spyOn(octopThreadsApi, "create").mockReturnValue(
+      new Promise<{ thread_id: string }>((resolve) => {
+        resolveCreate = resolve;
+      }) as never,
+    );
+
+    const { result } = renderHook(() => {
+      const sessionsState = useSessions("expertA");
+      const sendState = useChatSend({
+        resolvedAgentId: "expertA",
+        activeThreadId: null,
+        selectedModel: "prov/picked",
+        selectedConnectors: ["mcp_extra"],
+        connectorsReady: true,
+        selectedKnowledgeBaseIds: ["kb_extra"],
+        reasoningMode: "enabled",
+        reasoningEffort: "high",
+        conversationMode: "plan",
+        hitlPolicy: { mode: "allow_all" },
+        sessionMode: "auto",
+        sendMessage: vi.fn(),
+        createSession: sessionsState.createSession,
+        t: ((key: string, fallback?: string) => fallback ?? key) as never,
+      });
+      return {
+        loading: sessionsState.loading,
+        sessions: sessionsState.sessions,
+        handleSend: sendState.handleSend,
+      };
+    });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.handleSend("hello");
+    });
+
+    expect(result.current.sessions[0]).toMatchObject({
+      id: "__pending__",
+      modelRef: "prov/picked",
+      reasoningMode: "enabled",
+      reasoningEffort: "high",
+      conversationMode: "plan",
+      hitlPolicy: { mode: "allow_all" },
+      sessionMode: "auto",
+    });
+
+    await act(async () => {
+      resolveCreate({ thread_id: "thr_created" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.sessions[0]).toMatchObject({
+      id: "thr_created",
+      modelRef: "prov/picked",
+      reasoningMode: "enabled",
+      reasoningEffort: "high",
+      conversationMode: "plan",
+      hitlPolicy: { mode: "allow_all" },
+      sessionMode: "auto",
+    });
+    expect(sendTurnMock).toHaveBeenCalledTimes(1);
+    expect(sendTurnMock.mock.calls[0]?.[6]).toBe("prov/picked");
   });
 });
