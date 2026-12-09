@@ -149,6 +149,10 @@ class FromExpertBody(AgentRuntimeFields):
     name: str | None = None
     description: str | None = None
     providers: list[str] | None = None
+    models: list[str] | None = Field(
+        default=None,
+        description="Model refs this expert may use in chat; empty means unlimited.",
+    )
     default_model: str | None = None
     backend: dict[str, Any] | None = None
     workspace_dir: str | None = Field(
@@ -204,6 +208,10 @@ class InstallPublishedExpertBody(AgentRuntimeFields):
     name: str = Field(min_length=1)
     description: str = ""
     providers: list[str] | None = None
+    models: list[str] | None = Field(
+        default=None,
+        description="Model refs this expert may use in chat; empty means unlimited.",
+    )
     default_model: str | None = None
     backend: dict[str, Any] | None = None
     workspace_dir: str | None = Field(
@@ -809,6 +817,7 @@ async def install_published_expert(
             name=body.name,
             description=body.description,
             providers=body.providers,
+            models=body.models,
             default_model=body.default_model,
             backend=body.backend,
             workspace_dir=body.workspace_dir,
@@ -984,6 +993,7 @@ async def install_expert_hub_item(
                 name=body.name,
                 description=body.description,
                 providers=body.providers,
+                models=body.models,
                 default_model=body.default_model,
                 backend=body.backend,
                 workspace_dir=body.workspace_dir,
@@ -1136,6 +1146,8 @@ async def create_agent_from_expert(
     config_extra: dict[str, Any] = {}
     if body.providers:
         config_extra["providers"] = list(body.providers)
+    if body.models:
+        config_extra["models"] = list(body.models)
     if body.backend:
         config_extra["backend"] = body.backend
     from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir  # noqa: PLC0415

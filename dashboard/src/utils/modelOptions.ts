@@ -30,6 +30,23 @@ export function modelOptionLabel(m: ModelPickerOption): string {
   return `${providerDisplayLabel(m)} / ${m.name || m.model}`;
 }
 
+/** Expert model allowlist stored in config.models; empty means unlimited. */
+export function readAllowedModelRefs(config: unknown): string[] {
+  if (!config || typeof config !== "object") return [];
+  const raw = (config as Record<string, unknown>).models;
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .filter((item) => {
+          const slash = item.indexOf("/");
+          return slash > 0 && slash < item.length - 1;
+        }),
+    ),
+  );
+}
+
 export function buildModelSelectOptions(
   models: ModelPickerOption[],
   autoLabel: string,

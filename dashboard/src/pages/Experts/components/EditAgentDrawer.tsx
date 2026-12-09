@@ -50,6 +50,10 @@ import {
   buildModelSelectOptions,
   defaultModelFromForm,
   defaultModelToForm,
+  MODEL_AUTO_VALUE,
+  modelOptionLabel,
+  modelOptionValue,
+  readAllowedModelRefs,
 } from "../../../utils/modelOptions";
 import {
   expertPaletteColor,
@@ -170,6 +174,7 @@ interface EditFormValues extends AgentRuntimeFormValues {
   name: string;
   description: string;
   welcome_message?: string;
+  models?: string[];
   default_model: string;
   conversation_mode: ConversationMode;
   backend_choice: string;
@@ -332,6 +337,20 @@ function EditAgentDrawerBody({
 
   const backendChoice =
     Form.useWatch("backend_choice", form) ?? DEFAULT_BACKEND;
+  const watchedModelRefs = Form.useWatch("models", form) as
+    | string[]
+    | undefined;
+  const allowedModelRefs = useMemo(
+    () => watchedModelRefs ?? [],
+    [watchedModelRefs],
+  );
+  const defaultModelOptions = useMemo(() => {
+    const filtered =
+      allowedModelRefs.length > 0
+        ? models.filter((m) => allowedModelRefs.includes(modelOptionValue(m)))
+        : models;
+    return buildModelSelectOptions(filtered, t("experts.defaultModelAuto"));
+  }, [allowedModelRefs, models, t]);
   const watchedRootDir = Form.useWatch("root_dir", form);
   const workspaceDirFromConfig =
     typeof agentConfig.workspace_dir === "string"
@@ -384,6 +403,7 @@ function EditAgentDrawerBody({
           description: ag.description ?? "",
           welcome_message:
             typeof ag.welcome_message === "string" ? ag.welcome_message : "",
+          models: readAllowedModelRefs(cfg),
           default_model: defaultModelToForm(ag.default_model),
           conversation_mode: parseConversationMode(cfg.conversation_mode),
           backend_choice: parsedBackend.backendChoice,
@@ -540,6 +560,9 @@ function EditAgentDrawerBody({
       return undefined;
     });
     if (!values) return;
+    const allowedModels = (values.models ?? [])
+      .map((item) => item.trim())
+      .filter(Boolean);
     if (values.backend_choice === "composite") {
       const pathError = validatePathMappings(pathMappings, t);
       if (pathError) {
@@ -587,7 +610,10 @@ function EditAgentDrawerBody({
       const configPatch: Record<string, unknown> =
         agent.kind === "managed"
           ? {}
-          : { conversation_mode: values.conversation_mode };
+          : {
+              conversation_mode: values.conversation_mode,
+              models: allowedModels,
+            };
       const managedRunner = values.runner?.trim();
       if (agent.kind === "managed" && managedRunner) {
         configPatch.managed_runner = managedRunner;
@@ -607,6 +633,9 @@ function EditAgentDrawerBody({
       });
       if (agent.kind === "managed") {
         delete nextConfig.conversation_mode;
+      }
+      if (agent.kind === "managed" || allowedModels.length === 0) {
+        delete nextConfig.models;
       }
       delete nextConfig.color;
       delete nextConfig.icon_name;
@@ -1052,16 +1081,46 @@ function EditAgentDrawerBody({
                     />
                   </Form.Item>
                   <Form.Item
+                    name="models"
+                    label={t("experts.allowedModelsLabel")}
+                  >
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      loading={modelsLoading}
+                      placeholder={t("experts.allowedModelsPlaceholder")}
+                      options={models.map((m) => ({
+                        value: modelOptionValue(m),
+                        label: modelOptionLabel(m),
+                      }))}
+                      onChange={(next: string[]) => {
+                        const current = form.getFieldValue("default_model") as
+                          | string
+                          | undefined;
+                        if (
+                          current &&
+                          next.length > 0 &&
+                          !next.includes(current)
+                        ) {
+                          form.setFieldValue("default_model", MODEL_AUTO_VALUE);
+                        }
+                      }}
+                      showSearch
+                      filterOption={(input, opt) =>
+                        ((opt?.label as string) ?? "")
+                          .toLowerCase()
+                          .includes(input.toLowerCase())
+                      }
+                    />
+                  </Form.Item>
+                  <Form.Item
                     name="default_model"
                     label={t("experts.defaultModelLabel")}
                   >
                     <Select
                       loading={modelsLoading}
                       placeholder={t("experts.defaultModelPlaceholder")}
-                      options={buildModelSelectOptions(
-                        models,
-                        t("experts.defaultModelAuto"),
-                      )}
+                      options={defaultModelOptions}
                       showSearch
                       filterOption={(input, opt) =>
                         ((opt?.label as string) ?? "")

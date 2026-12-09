@@ -38,6 +38,7 @@ from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
 from octop.infra.agents.providers.health import ModelHealthRegistry
+from octop.infra.agents.providers.model_allowlist import apply_model_allowlist
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.security import SecuritySettingsStore, ToolGuardRulesStore
 from octop.infra.agents.security.hitl_session import (
@@ -1014,6 +1015,8 @@ class AgentManager:
             config = merge_agent_runtime_values(spec.config, runtime_config)
             if compaction_set:
                 config = apply_compaction_update(config, compaction_value)
+            # Keep the model allowlist and default model consistent.
+            config, normalized_default = apply_model_allowlist(config, spec.default_model)
             if spec.persona_mbti:
                 config["persona"] = spec.persona_mbti.upper()
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
@@ -1094,7 +1097,7 @@ class AgentManager:
                     named_kind=self._named_storage_kind,
                     require_present=True,
                 )
-                self._assert_model_ref(spec.user_id, spec.default_model)
+                self._assert_model_ref(spec.user_id, normalized_default)
 
             assert_backend_not_control_plane(
                 config.get("backend"),
@@ -1163,7 +1166,7 @@ class AgentManager:
                 name=spec.name,
                 description=spec.description,
                 persona_mbti=spec.persona_mbti,
-                default_model=spec.default_model,
+                default_model=normalized_default,
                 system_prompt=spec.system_prompt,
                 config_json=json.dumps(config) if config else None,
                 icon=spec.icon,
@@ -1328,6 +1331,29 @@ class AgentManager:
                 out.pop("workspace_dir", None)
         return out
 
+    def _normalize_model_allowlist_kwargs(self, agent_id: str, kwargs: dict[str, Any]) -> None:
+        """Normalize config.models and keep default_model inside the allowlist."""
+        if "config_json" not in kwargs and "default_model" not in kwargs:
+            return
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None:
+            return
+        if "config_json" in kwargs:
+            cfg = parse_config_json(
+                kwargs["config_json"] if isinstance(kwargs["config_json"], str) else None
+            )
+            cfg, default = apply_model_allowlist(
+                cfg,
+                kwargs.get("default_model", row.default_model),
+            )
+            kwargs["config_json"] = dumps_config(cfg)
+            if "default_model" in kwargs or default != row.default_model:
+                kwargs["default_model"] = default
+            return
+        cfg = parse_config_json(row.config_json)
+        _, default = apply_model_allowlist(cfg, kwargs.get("default_model"))
+        kwargs["default_model"] = default
+
     async def update(self, agent_id: str, **kwargs: Any) -> AgentRow:
         """Update agent config in DB and reload harness agent in the background."""
         runtime_updates = {
@@ -1353,6 +1379,7 @@ class AgentManager:
             if compaction_set:
                 parsed_config = apply_compaction_update(parsed_config, compaction_value)
             kwargs["config_json"] = json.dumps(parsed_config)
+        self._normalize_model_allowlist_kwargs(agent_id, kwargs)
         if "config_json" in kwargs:
             parsed_profile_cfg = parse_config_json(
                 kwargs["config_json"] if isinstance(kwargs["config_json"], str) else None
@@ -3814,15 +3841,18 @@ class AgentManager:
 
     async def update_config_json(self, agent_id: str, config_json: str) -> AgentRow:
         """Patch ``config_json`` and reload the harness runtime in the background."""
+        row = self._repos.agent_repo.get(agent_id)
         parsed = self._preserve_internal_layout(
             agent_id, parse_config_json(config_json), pin_workspace_dir=True
         )
-        lifted = extract_profile_from_config(parsed)
-        self._repos.agent_repo.update_config(
-            agent_id,
-            config_json=dumps_config(parsed),
-            **lifted,
+        parsed, normalized_default = apply_model_allowlist(
+            parsed, row.default_model if row is not None else None
         )
+        lifted = extract_profile_from_config(parsed)
+        updates: dict[str, Any] = {"config_json": dumps_config(parsed), **lifted}
+        if row is not None and normalized_default != row.default_model:
+            updates["default_model"] = normalized_default
+        self._repos.agent_repo.update_config(agent_id, **updates)
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")

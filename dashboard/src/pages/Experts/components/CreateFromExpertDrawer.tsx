@@ -44,6 +44,8 @@ import {
   buildModelSelectOptions,
   defaultModelFromForm,
   MODEL_AUTO_VALUE,
+  modelOptionLabel,
+  modelOptionValue,
 } from "../../../utils/modelOptions";
 import {
   CONVERSATION_MODES,
@@ -253,6 +255,7 @@ export default function CreateFromExpertDrawer({
       description: string;
       agent_id?: string;
       welcome_message?: string;
+      models?: string[];
       default_model: string;
       conversation_mode: ConversationMode;
       backend_choice: string;
@@ -310,6 +313,13 @@ export default function CreateFromExpertDrawer({
 
   const backendChoice =
     Form.useWatch("backend_choice", form) ?? DEFAULT_BACKEND;
+  const watchedModelRefs = Form.useWatch("models", form) as
+    | string[]
+    | undefined;
+  const allowedModelRefs = useMemo(
+    () => watchedModelRefs ?? [],
+    [watchedModelRefs],
+  );
   const watchedRootDir = Form.useWatch("root_dir", form);
   const skillPackagesSupported = supportsHostSkillPackages({
     backendChoice,
@@ -358,6 +368,7 @@ export default function CreateFromExpertDrawer({
       description: defaults.description,
       agent_id: undefined,
       welcome_message: defaults.welcome_message,
+      models: [],
       default_model: MODEL_AUTO_VALUE,
       conversation_mode: DEFAULT_CONVERSATION_MODE,
       backend_choice: createBackendChoice,
@@ -446,6 +457,9 @@ export default function CreateFromExpertDrawer({
       return undefined;
     });
     if (!values) return;
+    const allowedModels = (values.models ?? [])
+      .map((item) => item.trim())
+      .filter(Boolean);
     const stored = form.getFieldsValue(true) as {
       welcome_message?: string;
     };
@@ -527,6 +541,7 @@ export default function CreateFromExpertDrawer({
         name: values.name,
         description: values.description || undefined,
         agent_id: workspaceSelection.agentId,
+        ...(allowedModels.length > 0 ? { models: allowedModels } : {}),
         default_model: defaultModelFromForm(values.default_model) ?? undefined,
         backend: backendSpec,
         ...(workspaceDir ? { workspace_dir: workspaceDir } : {}),
@@ -646,10 +661,13 @@ export default function CreateFromExpertDrawer({
     );
 
   const hasNoModels = !modelsLoading && models.length === 0;
-  const modelOptions = buildModelSelectOptions(
-    models,
-    t("experts.defaultModelAuto"),
-  );
+  const modelOptions = useMemo(() => {
+    const filtered =
+      allowedModelRefs.length > 0
+        ? models.filter((m) => allowedModelRefs.includes(modelOptionValue(m)))
+        : models;
+    return buildModelSelectOptions(filtered, t("experts.defaultModelAuto"));
+  }, [allowedModelRefs, models, t]);
   const createBlocked = submitting || hasNoModels;
 
   const { configFiles, skillGroups, subagentFiles } = groupExpertFiles(
@@ -913,6 +931,32 @@ export default function CreateFromExpertDrawer({
                 value: mode,
                 label: t(`chat.conversationMode.${mode}`),
               }))}
+            />
+          </Form.Item>
+          <Form.Item name="models" label={t("experts.allowedModelsLabel")}>
+            <Select
+              mode="multiple"
+              allowClear
+              loading={modelsLoading}
+              placeholder={t("experts.allowedModelsPlaceholder")}
+              options={models.map((m) => ({
+                value: modelOptionValue(m),
+                label: modelOptionLabel(m),
+              }))}
+              onChange={(next: string[]) => {
+                const current = form.getFieldValue("default_model") as
+                  | string
+                  | undefined;
+                if (current && next.length > 0 && !next.includes(current)) {
+                  form.setFieldValue("default_model", MODEL_AUTO_VALUE);
+                }
+              }}
+              showSearch
+              filterOption={(input, opt) =>
+                ((opt?.label as string) ?? "")
+                  .toLowerCase()
+                  .includes(input.toLowerCase())
+              }
             />
           </Form.Item>
           <Form.Item
