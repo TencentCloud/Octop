@@ -57,6 +57,7 @@ class ClsApplicationItem(BaseModel):
 
 class ClsConfigResponse(BaseModel):
     enabled: bool
+    auth_mode: str = "aksk"
     region: str
     topic_id: str
     application_id: str
@@ -67,6 +68,8 @@ class ClsConfigResponse(BaseModel):
     secret_id_masked: str
     secret_id_set: bool
     secret_key_set: bool
+    api_key_masked: str = ""
+    api_key_set: bool = False
     configured: bool
     endpoint: str
     active_backend: str = "none"
@@ -75,8 +78,17 @@ class ClsConfigResponse(BaseModel):
 
 class ClsConfigBody(BaseModel):
     enabled: bool = False
+    auth_mode: str | None = Field(
+        default=None,
+        description="CLS authentication mode: 'aksk' (SecretId/SecretKey) or 'api_key' (x-cls-apikey).",
+    )
     region: str = Field(
-        default="ap-guangzhou", description="Tencent Cloud region, e.g. ap-guangzhou"
+        default="",
+        description="Tencent Cloud region, e.g. ap-guangzhou (optional when endpoint is set)",
+    )
+    endpoint: str | None = Field(
+        default=None,
+        description="Optional CLS endpoint host or OTLP URL (e.g. ap-guangzhou.cls.tencentcs.com or https://.../v1/traces).",
     )
     topic_id: str = Field(
         default="",
@@ -93,6 +105,10 @@ class ClsConfigBody(BaseModel):
     )
     use_internal_endpoint: bool = False
     mask_content: bool = False
+    api_key: str | None = Field(
+        default=None,
+        description="Tencent Cloud CLS API Key (cls_ik_...). Omit to keep the existing API Key unchanged.",
+    )
     secret_id: str | None = Field(
         default=None,
         description="Tencent Cloud SecretId. Omit to keep the existing SecretId unchanged.",
@@ -137,10 +153,29 @@ class ClsCreateApplicationBody(BaseModel):
     secret_key: str | None = None
 
 
+class ClsCreateApiKeyBody(BaseModel):
+    region: str | None = None
+    application_id: str | None = None
+    api_key_name: str = ""
+    secret_id: str | None = None
+    secret_key: str | None = None
+
+
+class ClsApiKeyResponse(BaseModel):
+    api_key: str
+    api_key_masked: str
+    application_id: str
+    region: str
+    api_key_name: str = ""
+
+
 class ClsTestBody(BaseModel):
     region: str | None = None
+    endpoint: str | None = None
     topic_id: str | None = None
     use_internal_endpoint: bool | None = None
+    auth_mode: str | None = None
+    api_key: str | None = None
     secret_id: str | None = None
     secret_key: str | None = None
 
@@ -175,6 +210,7 @@ def _to_cls_response(
 ) -> ClsConfigResponse:
     return ClsConfigResponse(
         enabled=cfg.enabled,
+        auth_mode=cfg.auth_mode,
         region=cfg.region,
         topic_id=cfg.topic_id,
         application_id=cfg.application_id,
@@ -185,6 +221,8 @@ def _to_cls_response(
         secret_id_masked=cfg.secret_id_masked,
         secret_id_set=cfg.secret_id_set,
         secret_key_set=cfg.secret_key_set,
+        api_key_masked=cfg.api_key_masked,
+        api_key_set=cfg.api_key_set,
         configured=cfg.configured,
         endpoint=cfg.endpoint,
         active_backend=active_backend,
@@ -267,13 +305,16 @@ async def put_cls_config(
     registry = server.app_runtime.agent_registry
     cfg, provisioned = await registry.save_cls(
         enabled=body.enabled,
+        auth_mode=body.auth_mode,
         region=body.region,
+        endpoint=body.endpoint,
         topic_id=body.topic_id,
         application_id=body.application_id,
         application_name=body.application_name,
         access_type=body.access_type,
         use_internal_endpoint=body.use_internal_endpoint,
         mask_content=body.mask_content,
+        api_key=body.api_key,
         secret_id=body.secret_id,
         secret_key=body.secret_key,
         auto_create_app=body.auto_create_app,
@@ -351,6 +392,24 @@ async def create_cls_application(
     return _to_cls_app_item(app)
 
 
+@router.post(
+    "/cls/api-keys", summary="Create a Tencent Cloud CLS AgentObs API Key for an application"
+)
+async def create_cls_api_key(
+    body: ClsCreateApiKeyBody,
+    _: Any = Depends(require_permission("observability")),
+    server: Any = Depends(get_server),
+) -> ClsApiKeyResponse:
+    created = await server.app_runtime.agent_registry.cls_observability.create_api_key(
+        region=body.region,
+        application_id=body.application_id,
+        api_key_name=body.api_key_name,
+        secret_id=body.secret_id,
+        secret_key=body.secret_key,
+    )
+    return ClsApiKeyResponse(**created.to_dict())
+
+
 @router.post("/cls/test", summary="Test Tencent Cloud CLS observability connection")
 async def test_cls_connection(
     body: ClsTestBody,
@@ -361,8 +420,11 @@ async def test_cls_connection(
         dict[str, Any],
         await server.app_runtime.agent_registry.cls_observability.test_connection(
             region=body.region,
+            endpoint=body.endpoint,
             topic_id=body.topic_id,
             use_internal_endpoint=body.use_internal_endpoint,
+            auth_mode=body.auth_mode,
+            api_key=body.api_key,
             secret_id=body.secret_id,
             secret_key=body.secret_key,
         ),
