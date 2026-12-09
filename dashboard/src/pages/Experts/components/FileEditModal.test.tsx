@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+const requestMock = vi.fn();
+
+vi.mock("../../../api/request", () => ({
+  request: (...args: unknown[]) => requestMock(...args),
+}));
+
 import FileEditModal from "./FileEditModal";
 
 describe("FileEditModal", () => {
@@ -48,5 +54,24 @@ describe("FileEditModal", () => {
     fireEvent.click(save);
     expect(onCreate).toHaveBeenCalledWith("WORKFLOW.md", "");
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("shows load error and disables save when fetching workspace file fails", async () => {
+    requestMock.mockRejectedValueOnce(new Error("File too large"));
+    render(
+      <FileEditModal
+        open
+        agentId="agent-1"
+        filePath="/huge.log"
+        onClose={() => {}}
+        onSaved={() => {}}
+      />,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "File too large",
+    );
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
   });
 });

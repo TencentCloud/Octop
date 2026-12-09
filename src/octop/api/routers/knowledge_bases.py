@@ -1020,10 +1020,12 @@ async def upload_kb_avatar(
         _knowledge_service(server).require_owner(
             kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
+        from octop.api.common.upload_limit import read_avatar_upload
+
         write_profile_avatar(
             _kb_avatars(server),
             kb_id,
-            await file.read(),
+            await read_avatar_upload(file),
         )
         icon_url = _kb_avatar_api_path(kb_id)
         updated = _knowledge_service(server).update_base(

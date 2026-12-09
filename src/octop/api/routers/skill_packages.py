@@ -651,11 +651,13 @@ async def upload_skill_package_avatar(
     store = _store(server)
     locale = resolve_request_locale(request)
     row = _package_or_404(store, package_id, locale=locale)
+    from octop.api.common.upload_limit import read_avatar_upload
+
     store.assert_can_mutate(row, user)
     write_profile_avatar(
         _package_avatars(server),
         package_id,
-        await file.read(),
+        await read_avatar_upload(file),
     )
     icon_url = _package_avatar_api_path(package_id)
     store.repo.update(package_id, icon_url=icon_url)

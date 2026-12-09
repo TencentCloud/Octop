@@ -299,12 +299,14 @@ async def upload_my_avatar(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, str | None]:
+    from octop.api.common.upload_limit import read_avatar_upload
     from octop.infra.users.profile_avatar import profile_avatar_url, write_profile_avatar
 
+    data = await read_avatar_upload(file)
     write_profile_avatar(
         server.services.avatars("user"),
         str(user.id),
-        await file.read(),
+        data,
     )
     return {
         "avatar_url": profile_avatar_url(

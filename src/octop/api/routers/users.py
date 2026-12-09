@@ -686,12 +686,14 @@ async def upload_user_avatar(
 ) -> dict[str, str | None]:
     if server.user_manager.get_row(user_id) is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    from octop.api.common.upload_limit import read_avatar_upload
     from octop.infra.users.profile_avatar import write_profile_avatar
 
+    data = await read_avatar_upload(file)
     write_profile_avatar(
         server.services.avatars("user"),
         str(user_id),
-        await file.read(),
+        data,
     )
     return {"avatar_url": _user_avatar_url(server, user_id)}
 

@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from octop_harness.backends.utils import BackendOperationNotSupportedError
 from pydantic import BaseModel
 
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.upload_limit import read_upload_capped, spool_upload_capped
 from octop.api.common.workspace import (
     coerce_read_content,
     file_info_to_dict,
@@ -25,17 +27,29 @@ from octop.api.common.workspace import (
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.security.shared_asset_guard import (
     archive_contains_protected_shared_assets,
+    exceeds_archive_inspect_limit,
+    is_archive_filename,
     is_protected_shared_workspace_path,
+    local_file_is_protected_archive,
 )
 from octop.infra.agents.workspace.dir import assert_authorized_workspace_root
+from octop.infra.backend.file_size import (
+    assert_workspace_preview_size,
+    probe_workspace_file_size,
+    resolve_local_workspace_file,
+)
 from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.backend.tree_listing import dedupe_tree_rows
-from octop.infra.backup.workspace_archive import export_workspace_zip, import_workspace_zip
+from octop.infra.backup.workspace_archive import (
+    export_workspace_zip_to_file,
+    import_workspace_zip_from_file,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
     is_allowed_workspace_path,
     is_host_absolute_path,
+    resolve_preview_local_file,
     resolve_preview_payload,
 )
 from octop.infra.users.resource_policy import (
@@ -239,6 +253,24 @@ def _guard_shared_archive_download(
         )
 
 
+def _guard_shared_local_archive_download(
+    local: Path,
+    filename: str,
+    *,
+    agent_id: str,
+    user: Any,
+    server: Any,
+) -> None:
+    """Enforce shared archive inspection before streaming a local file via ``FileResponse``."""
+    if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
+        return
+    if local_file_is_protected_archive(local, filename):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot download packaged shared expert skills or configuration",
+        )
+
+
 def _map_workspace_fs_error(exc: Exception, *, operation: str, path: str) -> OctopError:
     if isinstance(exc, BackendOperationNotSupportedError):
         return OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, str(exc))
@@ -374,6 +406,7 @@ async def read_file(
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
     _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
+    await assert_workspace_preview_size(ws, io_path)
     content = await ws.aread_text(io_path)
     if content is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
@@ -580,7 +613,8 @@ async def upload_file(
     target = path or f"/{file.filename or 'upload.bin'}"
     io_path = _assert_workspace_mutable(target)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
-    data = await file.read()
+    max_bytes = int(server.services.config.max_upload_bytes)
+    data = await read_upload_capped(file, max_bytes=max_bytes)
     _validate_subagent_markdown_if_applicable(
         server=server,
         agent_id=agent_id,
@@ -605,7 +639,7 @@ async def download_file(
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
+) -> Response:
     """Stream ``path`` back as application/octet-stream.
 
     See ``from_workspace``: workspace UI uses true; chat/tool downloads use false.
@@ -618,6 +652,33 @@ async def download_file(
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
     _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
+    fname = io_path.rsplit("/", 1)[-1] or "download.bin"
+
+    local = await asyncio.to_thread(resolve_local_workspace_file, ws, io_path)
+    if local is not None:
+        await asyncio.to_thread(
+            _guard_shared_local_archive_download,
+            local,
+            fname,
+            agent_id=agent_id,
+            user=user,
+            server=server,
+        )
+        return FileResponse(
+            local,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": content_disposition(fname)},
+        )
+
+    if _is_non_owner_shared_caller(agent_id, user=user, server=server) and is_archive_filename(
+        fname
+    ):
+        remote_size = await probe_workspace_file_size(ws, io_path)
+        if remote_size is not None and exceeds_archive_inspect_limit(remote_size):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "cannot download packaged shared expert skills or configuration",
+            )
 
     try:
         file_blob = await ws.adownload_bytes(io_path)
@@ -626,8 +687,8 @@ async def download_file(
     if file_blob is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}") from None
 
-    fname = io_path.rsplit("/", 1)[-1] or "download.bin"
-    _guard_shared_archive_download(
+    await asyncio.to_thread(
+        _guard_shared_archive_download,
         file_blob,
         fname,
         agent_id=agent_id,
@@ -656,6 +717,7 @@ async def read_doc(
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
     _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
+    await assert_workspace_preview_size(ws, io_path)
     try:
         blob = await ws.adownload_bytes(io_path)
     except PermissionError as exc:
@@ -708,7 +770,6 @@ async def write_doc(
 @router.get(
     "/agents/{agent_id}/media/preview",
     summary="Preview image or video",
-    response_class=StreamingResponse,
 )
 async def preview_media(
     agent_id: str,
@@ -717,7 +778,7 @@ async def preview_media(
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
+) -> Response:
     """Stream an image or video inline for dashboard tool-result previews."""
     path_agent = _agent_id_from_media_source(source)
     effective_agent = path_agent or agent_id
@@ -726,6 +787,29 @@ async def preview_media(
     _guard_shared_asset_read(
         source, agent_id=effective_agent, user=user, server=server, workspace=ws
     )
+
+    # The source bytes are user-controlled (uploads, tool outputs). Serving them
+    # inline without a sandbox CSP would let a navigated SVG (any image/* type)
+    # run scripts on this origin; "sandbox" keeps image/video previews working
+    # while disabling script execution in the document itself.
+    headers = {
+        "Content-Disposition": "inline",
+        "Content-Security-Policy": "sandbox",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+    local_preview = await asyncio.to_thread(
+        resolve_preview_local_file,
+        source=source,
+        workspace=ws,
+        mime_hint=mime_type or "",
+        host_workspace=host_ws,
+        control_plane_roots_extra=_server_control_plane_roots(server),
+        agent_id=effective_agent,
+    )
+    if local_preview is not None:
+        local_path, mime = local_preview
+        return FileResponse(local_path, media_type=mime, headers=headers)
     payload = await resolve_preview_payload(
         source=source,
         workspace=ws,
@@ -738,18 +822,10 @@ async def preview_media(
         raise OctopError(ErrorCode.NOT_FOUND, "preview not available for this source")
     data, mime = payload
 
-    # The source bytes are user-controlled (uploads, tool outputs). Serving them
-    # inline without a sandbox CSP would let a navigated SVG (any image/* type)
-    # run scripts on this origin; "sandbox" keeps image/video previews working
-    # while disabling script execution in the document itself.
     return StreamingResponse(
         iter([data]),
         media_type=mime,
-        headers={
-            "Content-Disposition": "inline",
-            "Content-Security-Policy": "sandbox",
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )
 
 
@@ -840,27 +916,37 @@ async def grep_files(
 _MAX_WORKSPACE_ARCHIVE_BYTES = 200 * 1024 * 1024
 
 
+def _unlink_quiet(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.debug("failed to remove temporary archive %s", path)
+
+
 @router.get(
     "/agents/{agent_id}/workspace/archive",
     summary="Download workspace as zip",
-    response_class=StreamingResponse,
+    response_class=FileResponse,
 )
 async def export_workspace_archive(
     agent_id: str,
+    background_tasks: BackgroundTasks,
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
-    """Pack workspace files into a zip archive."""
+) -> FileResponse:
+    """Pack workspace files into a zip archive streamed from disk."""
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     _guard_workspace_target(".", server=server, agent_id=agent_id, ws=ws)
-    data = await export_workspace_zip(ws)
+    tmp_path = await export_workspace_zip_to_file(ws)
+    background_tasks.add_task(_unlink_quiet, tmp_path)
     filename = f"workspace-{agent_id}.zip"
-    return StreamingResponse(
-        iter([data]),
+    return FileResponse(
+        tmp_path,
         media_type="application/zip",
+        filename=filename,
         headers={"Content-Disposition": content_disposition(filename)},
     )
 
@@ -879,23 +965,29 @@ async def import_workspace_archive(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Import a zip archive into the workspace (merge or replace)."""
-    raw = await file.read()
-    if len(raw) > _MAX_WORKSPACE_ARCHIVE_BYTES:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "workspace archive too large (max 200MB)")
-    if not raw:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
-
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     _guard_workspace_target(".", server=server, agent_id=agent_id, ws=ws)
-    local_ws = resolve_agent_workspace_dir(server, agent_id)
-    result = await import_workspace_zip(
-        ws,
-        raw,
-        mode=mode,
-        local_workspace_dir=local_ws,
-        locale=resolve_request_locale(request),
+    tmp_path = await spool_upload_capped(
+        file,
+        max_bytes=_MAX_WORKSPACE_ARCHIVE_BYTES,
+        prefix="octop-ws-upload-",
+        suffix=".zip",
     )
+    try:
+        if tmp_path.stat().st_size == 0:
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
+
+        local_ws = resolve_agent_workspace_dir(server, agent_id)
+        result = await import_workspace_zip_from_file(
+            ws,
+            tmp_path,
+            mode=mode,
+            local_workspace_dir=local_ws,
+            locale=resolve_request_locale(request),
+        )
+    finally:
+        tmp_path.unlink(missing_ok=True)
     _schedule_workspace_archive(server, agent_id)
     return {"ok": True, **result}
