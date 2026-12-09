@@ -81,30 +81,42 @@ The default server is `http://127.0.0.1:8088`. For another server, set
 `OCTOP_SERVER_URL` or use `octop cls --server-url https://octop.example.com show`.
 
 ```bash
-octop cls configure
-octop cls configure --new --region ap-guangzhou --app-name octop-prod
-octop cls configure --existing --region ap-guangzhou --topic-id YOUR_TRACE_TOPIC_ID
+octop cls config
+octop cls config --new --region ap-guangzhou --app-name octop-prod
+octop cls config --existing --region ap-guangzhou --topic-id YOUR_TRACE_TOPIC_ID
+octop cls config --cls-endpoint ap-guangzhou.cls.tencentcs.com --cls-topic-id YOUR_TRACE_TOPIC_ID --cls-api-key YOUR_CLS_API_KEY
+octop cls create-api-key --region ap-guangzhou --application-id agent-app-xxxx --name octop-key
 octop cls show
 octop --json cls test
 ```
 
 The wizard offers a new application, an existing Trace Topic ID, or a selection
 from the region's applications. The new-application flow reuses a matching name
-and access type on a repeat run. Binding a known Topic ID works with push-only
+and access type on a repeat run. Binding a known Topic ID works with either a
+CLS API Key (`x-cls-apikey`, no CAM policy required) or push-only AK/SK
 credentials. Saving enables CLS tracing immediately and switches an active
 Langfuse backend to CLS.
 
-Enter the Tencent Cloud SecretId and SecretKey at the hidden prompts, or supply
-`TENCENTCLOUD_SECRET_ID` and `TENCENTCLOUD_SECRET_KEY` together for scripting.
-Omitting credentials reuses the saved pair. Use `--access-type Langfuse|Agent`,
+For API Key authentication, pass `--cls-endpoint`, `--cls-topic-id`, and
+`--cls-api-key` (or set `CLS_ENDPOINT` and `CLS_API_KEY`, or pass
+`--auth-mode api_key` and enter the key at the hidden prompt). `--cls-endpoint`
+accepts a standard CLS domain (such as `ap-guangzhou.cls.tencentcs.com` or
+`https://ap-guangzhou.cls.tencentyun.com/v1/traces`, automatically inferring the
+region and public/internal network) or a custom OTLP URL. For Cloud API
+keys, enter `SecretId` and `SecretKey` at the hidden prompts or supply
+`TENCENTCLOUD_SECRET_ID` and `TENCENTCLOUD_SECRET_KEY` together. When both are
+present without `--auth-mode`, `CLS_API_KEY` takes precedence (except with
+`--new`, which requires Cloud API keys). Omitting credentials reuses the saved
+credential for the chosen auth mode. Use `--access-type Langfuse|Agent`,
 `--internal` / `--public`, and `--mask-content` / `--no-mask-content` to change
 the saved options. For STS, use the server's CLS environment configuration,
-including `TENCENTCLOUD_TOKEN`.
+including `TENCENTCLOUD_TOKEN`. Use `octop cls create-api-key` to call CLS
+`CreateApiKey` for an application using saved or environment Cloud API keys.
 
 `show` identifies the active backend and displays masked settings. `test` probes
 the management API and the configured OTLP ingestion endpoint from the server.
 Both use the server's environment when its active backend is `cls_env`.
-`configure` saves to the database. When switching from environment-based
+`config` (`configure` is also accepted as an alias) saves to the database. When switching from environment-based
 tracing, it retains the active region, access type, endpoint and masking options
 and uses a saved or explicitly supplied long-lived credential pair. All three commands accept
 the global `--json` option before `cls`. A failed probe exits with status 1.

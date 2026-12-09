@@ -3643,13 +3643,16 @@ class AgentManager:
         self,
         *,
         enabled: bool,
-        region: str,
+        region: str = "",
         topic_id: str = "",
         application_id: str = "",
         application_name: str = "octop",
         access_type: str = "Langfuse",
         use_internal_endpoint: bool = False,
+        endpoint: str | None = None,
         mask_content: bool = False,
+        auth_mode: str | None = None,
+        api_key: str | None = None,
         secret_id: str | None = None,
         secret_key: str | None = None,
         auto_create_app: bool = False,
@@ -3658,17 +3661,30 @@ class AgentManager:
     ) -> tuple[ClsObservabilitySettings, ClsAgentApplication | None]:
         """Persist Tencent Cloud CLS observability settings and hot-update the harness runtime.
 
-        When ``enabled=True``, ``auto_create_app=True``, and ``topic_id`` is empty,
-        automatically creates (or reuses) a CLS AgentObs application via
-        ``CreateAgentApplication`` using the customer's SecretId/SecretKey.
+        Supports both API Key (``auth_mode="api_key"``) and Cloud API keys
+        (``auth_mode="aksk"``). When ``enabled=True``, ``auto_create_app=True``, and
+        ``topic_id`` is empty under ``aksk`` mode, automatically creates (or reuses) a
+        CLS AgentObs application via ``CreateAgentApplication``.
         """
         resolved_topic = topic_id.strip()
         resolved_app_id = application_id.strip()
         resolved_app_name = application_name.strip() or "octop"
         resolved_access_type = access_type.strip() or "Langfuse"
         provisioned_app: ClsAgentApplication | None = None
+        effective_auth_mode = self._cls_observability.resolve_auth_mode(
+            auth_mode=auth_mode,
+            api_key=api_key,
+            secret_id=secret_id,
+            secret_key=secret_key,
+        )
 
         if enabled and auto_create_app and not resolved_topic:
+            if effective_auth_mode == "api_key":
+                raise OctopError(
+                    ErrorCode.SLASH_BAD_ARGS,
+                    "auto_create_app requires SecretId/SecretKey (auth_mode='aksk'); "
+                    "in API Key mode please provide topic_id directly",
+                )
             provisioned_app = await self._cls_observability.create_application(
                 region=region,
                 application_name=resolved_app_name,
@@ -3691,7 +3707,10 @@ class AgentManager:
             application_name=resolved_app_name,
             access_type=resolved_access_type,
             use_internal_endpoint=use_internal_endpoint,
+            endpoint=endpoint,
             mask_content=mask_content,
+            auth_mode=auth_mode,
+            api_key=api_key,
             secret_id=secret_id,
             secret_key=secret_key,
         )
