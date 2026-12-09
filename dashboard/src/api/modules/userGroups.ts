@@ -17,6 +17,7 @@ export interface GroupAccessSummary {
   knowledge_bases: GroupAccessItem[];
   bridges: GroupAccessItem[];
   experts: GroupAccessItem[];
+  published_experts: GroupAccessItem[];
 }
 
 export interface UserGroup {

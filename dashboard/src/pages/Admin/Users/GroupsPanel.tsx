@@ -175,6 +175,11 @@ function AccessSummary({ access }: { access?: GroupAccessSummary }) {
       label: t("adminUsers.groupAccessExperts"),
       value: summarizeLabels(access?.experts ?? []),
     },
+    {
+      key: "published",
+      label: t("adminUsers.groupAccessPublishedExperts"),
+      value: summarizeLabels(access?.published_experts ?? []),
+    },
   ].filter((row) => row.value);
 
   if (rows.length === 0) {
@@ -244,6 +249,11 @@ function AccessDetail({ access }: { access?: GroupAccessSummary }) {
       key: "experts",
       title: t("adminUsers.groupAccessExperts"),
       items: groupGrantedItems(access?.experts ?? []),
+    },
+    {
+      key: "published",
+      title: t("adminUsers.groupAccessPublishedExperts"),
+      items: groupGrantedItems(access?.published_experts ?? []),
     },
   ].filter((section) => section.items.length > 0);
 

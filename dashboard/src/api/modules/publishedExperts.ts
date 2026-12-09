@@ -12,6 +12,8 @@ export interface PublishedExpert {
   icon_name: string | null;
   icon_url?: string | null;
   color: string | null;
+  visibility?: "owner" | "all" | "groups";
+  group_ids?: string[];
   skill_count?: number;
   created_at: string;
   updated_at: string;
@@ -30,6 +32,8 @@ export interface PublishExpertBody {
   description?: string;
   slug?: string;
   welcome_message?: { zh?: string; en?: string };
+  visibility?: "owner" | "all" | "groups";
+  group_ids?: string[];
 }
 
 export type RefreshPublishedExpertBody = PublishExpertBody;
