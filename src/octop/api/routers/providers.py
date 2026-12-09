@@ -23,6 +23,7 @@ from octop.infra.agents.providers.codex_callback import (
     PendingOAuthFlow,
     get_pending_oauth_registry,
 )
+from octop.infra.agents.providers.codex_catalog import sync_codex_catalog
 from octop.infra.agents.providers.codex_oauth import (
     USAGE_SETTINGS_URL,
     ChatGPTOAuthError,
@@ -851,6 +852,7 @@ async def _complete_codex_oauth_flow(
             return False, "Unexpected error while completing sign-in.", None
 
         pid = apply_codex_credentials(server.services, paths, cred)
+        catalog = await sync_codex_catalog(server.services, access_token=cred["access_token"])
         if server.app_runtime is not None:
             await server.app_runtime.agent_registry.on_provider_changed(
                 provider_name=CODEX_PROVIDER_NAME,
@@ -858,11 +860,25 @@ async def _complete_codex_oauth_flow(
         flow.result = {
             "status": "ok",
             "provider_id": pid,
+            "catalog": catalog,
             "provider_name": CODEX_PROVIDER_NAME,
             "email": cred.get("email", ""),
             "usage_url": USAGE_SETTINGS_URL,
         }
         return True, "", None
+
+
+@admin_router.post("/codex-oauth/sync-models", summary="Sync the signed-in ChatGPT model catalog")
+async def codex_oauth_sync_models(
+    _: Any = Depends(require_permission("providers")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    result = await sync_codex_catalog(server.services)
+    if result.get("changed") and server.app_runtime is not None:
+        await server.app_runtime.agent_registry.on_provider_changed(
+            provider_name=CODEX_PROVIDER_NAME
+        )
+    return result
 
 
 @admin_router.get("/codex-oauth/status", summary="Get Sign in with ChatGPT status")

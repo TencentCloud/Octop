@@ -338,6 +338,7 @@ starts a new conversation on the channel and ignores the history pin.
 | `POST`   | `/providers/{id}/test` | user | `{ok, latency_ms?, error?}` (one-token ping with 10 s timeout) |
 | `GET`    | `/admin/providers/magpie/discovery` | providers | Local Magpie hello on the Octop host. `{available, base_url, version}`. Misses stay `available: false` and omit the upstream body. No URL parameter. |
 | `POST`   | `/admin/providers/fetch-models` | providers | OpenAI-compatible `GET /models` for a draft. Magpie responses keep model ids and optional capability fields. |
+| `POST`   | `/admin/providers/codex-oauth/sync-models` | providers | Refresh the saved ChatGPT catalog for the signed-in account. Sign-in also runs this sync. New models start enabled, existing toggles are preserved, and retired models are removed. Returns `{ok, total, enabled, added, removed, changed}` on success. On discovery failure or an empty result, returns `{ok: false, reason}` and keeps the saved catalog. |
 | `POST`   | `/admin/providers` | admin | same body as user POST; row has `user_id = NULL` |
 | `PATCH`  | `/admin/providers/{id}` | admin | as user PATCH but works on shared rows |
 | `DELETE` | `/admin/providers/{id}` | admin | `204` |

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Input, Space, Spin, Typography } from "antd";
 import { message } from "@/utils/antdMessage";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
+  type CodexCatalogResult,
   type CodexOAuthPendingResult,
   type CodexOAuthStatus,
   completeCodexOAuthCallback,
@@ -12,19 +13,28 @@ import {
   logoutCodexOAuth,
   pollCodexOAuth,
   startCodexOAuth,
+  syncCodexModels,
 } from "../providerApi";
 
 interface CodexOAuthConnectProps {
   onSuccess: () => void | Promise<void>;
+  hasBinding?: boolean;
+  onReadyChange?: (ready: boolean) => void;
 }
 
 const POLL_INTERVAL_MS = 1500;
 const DEFAULT_USAGE_URL = "https://chatgpt.com/settings/usage";
 
-export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
+export function CodexOAuthConnect({
+  onSuccess,
+  hasBinding = false,
+  onReadyChange,
+}: CodexOAuthConnectProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<CodexOAuthStatus | null>(null);
   const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [catalog, setCatalog] = useState<CodexCatalogResult>();
   const [submittingCallback, setSubmittingCallback] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [planNotGranted, setPlanNotGranted] = useState(false);
@@ -57,6 +67,36 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
     return stopPolling;
   }, [refreshStatus, stopPolling]);
 
+  const catalogMessage = useCallback(
+    (result: CodexCatalogResult) => {
+      if (result.ok)
+        return t("models.codexSyncResult", {
+          total: result.total,
+          enabled: result.enabled,
+          added: result.added.length,
+          removed: result.removed.length,
+        });
+      if (result.reason === "authorization") return t("models.codexSyncAuth");
+      if (result.reason === "changed") return t("models.codexSyncChanged");
+      return t("models.codexSyncFailed");
+    },
+    [t],
+  );
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const next = await syncCodexModels();
+      setCatalog(next);
+      if (next.ok || next.reason === "changed") await onSuccess();
+      if (!next.ok && next.reason === "authorization") await refreshStatus();
+    } catch {
+      setCatalog({ ok: false, reason: "unavailable" });
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const handleTerminalResult = useCallback(
     async (result: CodexOAuthPendingResult) => {
       stopPolling();
@@ -65,7 +105,16 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
       setLoading(false);
       if (result.status === "ok") {
         setPlanNotGranted(false);
-        message.success(t("models.codexOAuthSuccess"));
+        setCatalog(result.catalog);
+        if (result.catalog && !result.catalog.ok) {
+          message.warning(catalogMessage(result.catalog));
+        } else {
+          message.success(
+            result.catalog
+              ? catalogMessage(result.catalog)
+              : t("models.codexOAuthSuccess"),
+          );
+        }
         await refreshStatus();
         await onSuccess();
         return;
@@ -82,13 +131,12 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
         }),
       );
     },
-    [onSuccess, refreshStatus, stopPolling, t],
+    [catalogMessage, onSuccess, refreshStatus, stopPolling, t],
   );
 
   const handleLogin = useCallback(
     async (options?: { new_account?: boolean; force_consent?: boolean }) => {
       setLoading(true);
-      setPlanNotGranted(false);
       try {
         const started = await startCodexOAuth(options);
         setPending({
@@ -151,6 +199,9 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
       } else {
         message.warning(t("models.codexOAuthSignedOutUnconfirmed"));
       }
+      setStatus(null);
+      setCatalog(undefined);
+      setPlanNotGranted(false);
       await refreshStatus();
       await onSuccess();
     } catch (err) {
@@ -169,13 +220,26 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
     setLoading(false);
   }, [stopPolling]);
 
+  const ready = Boolean(
+    status?.connected &&
+      status.plan_usage_enabled &&
+      !loading &&
+      !signingOut &&
+      !syncing,
+  );
+  useEffect(() => {
+    onReadyChange?.(ready);
+  }, [onReadyChange, ready]);
+
   const usageUrl = status?.usage_url || DEFAULT_USAGE_URL;
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-        {t("models.codexOAuthHint")}
-      </Typography.Paragraph>
+      {!status?.connected && (
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          {t("models.codexOAuthHint")}
+        </Typography.Paragraph>
+      )}
 
       {status?.legacy_token_present && !status.connected && (
         <Alert
@@ -185,7 +249,7 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
         />
       )}
 
-      {planNotGranted && (
+      {planNotGranted && !pending && (
         <Alert
           type="warning"
           showIcon
@@ -195,6 +259,7 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
               size="small"
               type="primary"
               loading={loading}
+              disabled={signingOut}
               onClick={() => void handleLogin({ force_consent: true })}
             >
               {t("models.codexOAuthEnablePlanUsage")}
@@ -265,18 +330,31 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
         </Space>
       ) : (
         <Space wrap>
-          <Button
-            type="primary"
-            loading={loading}
-            onClick={() => void handleLogin()}
-          >
-            {status?.email && !status.connected
-              ? t("models.codexOAuthContinueAccount", { email: status.email })
-              : t("models.codexOAuthLogin")}
-          </Button>
+          {(!status?.connected || !hasBinding) && (
+            <Button
+              type="primary"
+              loading={loading}
+              onClick={() => void handleLogin()}
+            >
+              {status?.email && !status.connected
+                ? t("models.codexOAuthContinueAccount", { email: status.email })
+                : t("models.codexOAuthLogin")}
+            </Button>
+          )}
+          {hasBinding && status?.connected && status.plan_usage_enabled && (
+            <Button
+              type="primary"
+              icon={<RefreshCw size={14} />}
+              loading={syncing}
+              disabled={signingOut || loading}
+              onClick={() => void handleSync()}
+            >
+              {t("models.codexSync")}
+            </Button>
+          )}
           {(status?.connected || status?.client_id) && (
             <Button
-              disabled={loading}
+              disabled={loading || signingOut || syncing}
               onClick={() => void handleLogin({ new_account: true })}
             >
               {t("models.codexOAuthUseAnotherAccount")}
@@ -294,6 +372,7 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
               </Button>
               <Button
                 danger
+                disabled={syncing || loading}
                 loading={signingOut}
                 onClick={() => void handleSignOut()}
               >
@@ -303,6 +382,17 @@ export function CodexOAuthConnect({ onSuccess }: CodexOAuthConnectProps) {
           )}
         </Space>
       )}
+      {!pending &&
+        hasBinding &&
+        status?.connected &&
+        status.plan_usage_enabled &&
+        (catalog && !catalog.ok ? (
+          <Alert type="warning" showIcon message={catalogMessage(catalog)} />
+        ) : (
+          <Typography.Text type="secondary">
+            {catalog ? catalogMessage(catalog) : t("models.codexSyncHint")}
+          </Typography.Text>
+        ))}
     </Space>
   );
 }

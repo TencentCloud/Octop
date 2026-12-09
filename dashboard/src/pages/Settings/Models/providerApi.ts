@@ -94,7 +94,29 @@ export interface CodexOAuthStatus {
   legacy_token_present: boolean;
 }
 
+export type CodexCatalogResult =
+  | {
+      ok: true;
+      total: number;
+      enabled: number;
+      added: string[];
+      removed: string[];
+      changed: boolean;
+    }
+  | {
+      ok: false;
+      reason: "authorization" | "empty" | "changed" | "unavailable";
+    };
+
+export function syncCodexModels() {
+  return request<CodexCatalogResult>(
+    "/admin/providers/codex-oauth/sync-models",
+    { method: "POST" },
+  );
+}
+
 export interface CodexOAuthPendingResult {
+  catalog?: CodexCatalogResult;
   status: "pending" | "ok" | "plan_usage_not_granted" | "error";
   code?: string;
   error?: string;
