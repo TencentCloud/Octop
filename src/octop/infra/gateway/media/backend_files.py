@@ -241,13 +241,60 @@ def is_previewable_mime(mime: str) -> bool:
     return is_preview_media_type(mime)
 
 
-def _is_denied_os_path(resolved: Path) -> bool:
+def _matches_posix_prefix(norm: str, prefix: str) -> bool:
+    return norm == prefix.rstrip("/") or norm.startswith(prefix)
+
+
+def _is_root_home_allowed(
+    resolved: Path,
+    *,
+    octop_roots: tuple[Path, ...] = (),
+    agent_id: str | None = None,
+) -> bool:
+    """Exempt ``/root`` only for uid-0 process home or agent-owned ``OCTOP_HOME`` subdirs."""
+    if os.name != "posix":
+        return False
+    try:
+        root_home = Path(os.path.realpath("/root"))
+        host_home = Path(os.path.realpath(os.path.expanduser(str(Path.home()))))
+    except OSError:
+        host_home = None
+        root_home = Path("/root")
+    if (
+        host_home is not None
+        and host_home != Path(host_home.anchor)
+        and _is_under(host_home, root_home)
+        and _is_under(resolved, host_home)
+    ):
+        return True
+    return any(
+        is_agent_owned_control_plane_subdir(
+            resolved,
+            octop_root=octop_root,
+            agent_id=agent_id,
+        )
+        for octop_root in octop_roots
+    )
+
+
+def _is_denied_os_path(
+    resolved: Path,
+    *,
+    octop_roots: tuple[Path, ...] = (),
+    agent_id: str | None = None,
+) -> bool:
     norm = os.fspath(resolved).replace("\\", "/").lower()
     if _contains_denied_browser_home(norm):
         return True
     if resolved == Path(resolved.anchor):
         return True
-    if any(norm.startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES):
+    if any(_matches_posix_prefix(norm, prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES):
+        return True
+    if _matches_posix_prefix(norm, _ROOT_HOME_PREFIX) and not _is_root_home_allowed(
+        resolved,
+        octop_roots=octop_roots,
+        agent_id=agent_id,
+    ):
         return True
     return (
         len(norm) >= 2
@@ -322,7 +369,7 @@ def _resolve_allowed_abs_path(
     resolved_path = Path(resolved)
     ws_path = Path(ws_real)
     octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
-    if _is_denied_os_path(resolved_path):
+    if _is_denied_os_path(resolved_path, octop_roots=octop_roots, agent_id=agent_id):
         return None
     if _is_control_plane_protected(
         resolved_path,
@@ -369,9 +416,9 @@ _DENIED_HOST_DOWNLOAD_PREFIXES = (
     "/proc/",
     "/sys/",
     "/dev/",
-    "/root/",
     "/private/etc/",
 )
+_ROOT_HOME_PREFIX = "/root/"
 _DENIED_WIN_DOWNLOAD_PREFIXES = (
     "c:/windows/",
     "c:/program files/",
@@ -408,12 +455,14 @@ def is_allowed_host_download_abs_path(
     raw_norm = raw.replace("\\", "/")
     # POSIX-style absolute paths (leading /, not a drive letter) — deny system
     # roots on every platform; os.path.realpath() on Windows maps /etc → C:\etc.
-    if (
-        raw_norm.startswith("/")
-        and not (len(raw_norm) >= 3 and raw_norm[2] == ":")
-        and any(raw_norm.lower().startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES)
-    ):
-        return False
+    if raw_norm.startswith("/") and not (len(raw_norm) >= 3 and raw_norm[2] == ":"):
+        raw_lower = raw_norm.lower()
+        if any(
+            _matches_posix_prefix(raw_lower, prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES
+        ):
+            return False
+        if os.name != "posix" and _matches_posix_prefix(raw_lower, _ROOT_HOME_PREFIX):
+            return False
 
     try:
         resolved_s = os.path.realpath(raw)
@@ -423,10 +472,10 @@ def is_allowed_host_download_abs_path(
         return False
     resolved = Path(resolved_s)
 
-    if _is_denied_os_path(resolved):
+    octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
+    if _is_denied_os_path(resolved, octop_roots=octop_roots, agent_id=agent_id):
         return False
 
-    octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
     if _is_control_plane_protected(
         resolved,
         workspace=ws,
@@ -477,9 +526,9 @@ def is_allowed_workspace_path(
         return False
     if not _is_under(resolved, ws):
         return False
-    if _is_denied_os_path(resolved):
-        return False
     octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
+    if _is_denied_os_path(resolved, octop_roots=octop_roots, agent_id=agent_id):
+        return False
     return not _is_control_plane_protected(
         resolved,
         workspace=ws,
