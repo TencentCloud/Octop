@@ -1502,6 +1502,7 @@ class AgentManager:
                 )
         self._bootstrap_known.pop(agent_id, None)
         self._plugin_tool_labels.pop(agent_id, None)
+        self._release_agent_locks(agent_id)
         await asyncio.to_thread(
             delete_agent_memory_and_checkpoints,
             agent_id=agent_id,
@@ -1555,6 +1556,37 @@ class AgentManager:
             lock = asyncio.Lock()
             self._thread_execution_locks[key] = lock
         return lock
+
+    def _release_thread_execution_lock(self, agent_id: str, thread_id: str) -> None:
+        """Drop the per-thread execution lock after a turn once it is idle.
+
+        Without this, every (agent, thread) pair leaves an ``asyncio.Lock``
+        in ``_thread_execution_locks`` forever: high-turnover instances (cron
+        opens a fresh thread per run) grow the dict without bound. A lock
+        still held by a coroutine that yielded inside ``async with`` is kept;
+        the next turn on that thread simply recreates an unlocked one.
+        """
+        key = (agent_id, thread_id)
+        lock = self._thread_execution_locks.get(key)
+        if lock is not None and not lock.locked():
+            self._thread_execution_locks.pop(key, None)
+
+    def _release_lifecycle_lock(self, agent_id: str) -> None:
+        """Drop the per-agent lifecycle lock once it is idle (same rationale)."""
+        lock = self._agent_lifecycle_locks.get(agent_id)
+        if lock is not None and not lock.locked():
+            self._agent_lifecycle_locks.pop(agent_id, None)
+
+    def _release_agent_locks(self, agent_id: str) -> None:
+        """Drop every execution lock a deleted agent leaves behind.
+
+        Deletion removes the agent row, so no new turn can arrive for these
+        keys; held locks belong to turns already tearing down and their owners
+        finish on the orphaned objects harmlessly.
+        """
+        self._agent_lifecycle_locks.pop(agent_id, None)
+        for key in [key for key in self._thread_execution_locks if key[0] == agent_id]:
+            self._thread_execution_locks.pop(key, None)
 
     @staticmethod
     def _is_already_registered_error(exc: BaseException) -> bool:
@@ -2334,30 +2366,33 @@ class AgentManager:
             raise self._unavailable_error(agent_id)
 
         thread_id = str(request.get("thread_id") or "")
-        async with (
-            self._thread_execution_lock(agent_id, thread_id),
-            self._track_invocation(agent_id),
-        ):
-            self._apply_pending_bootstrap_graph_refresh(agent_id)
-            req = self._prepare_stream_request(agent_id, request)
-            await attach_managed_turn(self, agent_id, req)
-            from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
-                bind_turn_file_target,
-            )
-
-            with (
-                hitl_thread_scope(thread_id_from_request(req)),
-                turn_model_scope(self._stream_model_label(agent_id, req, thread_id)),
-                self._turn_model_access_from_request(req),
-                bind_turn_file_target(req),
+        try:
+            async with (
+                self._thread_execution_lock(agent_id, thread_id),
+                self._track_invocation(agent_id),
             ):
-                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req))
-                try:
-                    async for chunk in chunk_stream:
-                        yield chunk
-                finally:
-                    await close_event_stream(chunk_stream)
-            self._apply_pending_bootstrap_graph_refresh(agent_id)
+                self._apply_pending_bootstrap_graph_refresh(agent_id)
+                req = self._prepare_stream_request(agent_id, request)
+                await attach_managed_turn(self, agent_id, req)
+                from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
+                    bind_turn_file_target,
+                )
+
+                with (
+                    hitl_thread_scope(thread_id_from_request(req)),
+                    turn_model_scope(self._stream_model_label(agent_id, req, thread_id)),
+                    self._turn_model_access_from_request(req),
+                    bind_turn_file_target(req),
+                ):
+                    chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req))
+                    try:
+                        async for chunk in chunk_stream:
+                            yield chunk
+                    finally:
+                        await close_event_stream(chunk_stream)
+                self._apply_pending_bootstrap_graph_refresh(agent_id)
+        finally:
+            self._release_thread_execution_lock(agent_id, thread_id)
 
     def _turn_model_access_from_request(self, request: dict[str, Any]) -> Any:
         raw = request.get("user")
@@ -2425,23 +2460,26 @@ class AgentManager:
         """Resume a paused HITL interrupt for *thread_id*."""
         if self._harness_manager is None:
             raise self._unavailable_error(agent_id)
-        async with (
-            self._thread_execution_lock(agent_id, thread_id),
-            self._track_invocation(agent_id),
-        ):
-            self._apply_pending_bootstrap_graph_refresh(agent_id)
-            with (
-                hitl_thread_scope(thread_id),
-                turn_model_scope(self._stream_model_label(agent_id, {}, thread_id)),
-                self._turn_model_access_for_thread(thread_id),
+        try:
+            async with (
+                self._thread_execution_lock(agent_id, thread_id),
+                self._track_invocation(agent_id),
             ):
-                chunk_stream = self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
-                try:
-                    async for chunk in chunk_stream:
-                        yield chunk
-                finally:
-                    await close_event_stream(chunk_stream)
-            self._apply_pending_bootstrap_graph_refresh(agent_id)
+                self._apply_pending_bootstrap_graph_refresh(agent_id)
+                with (
+                    hitl_thread_scope(thread_id),
+                    turn_model_scope(self._stream_model_label(agent_id, {}, thread_id)),
+                    self._turn_model_access_for_thread(thread_id),
+                ):
+                    chunk_stream = self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
+                    try:
+                        async for chunk in chunk_stream:
+                            yield chunk
+                    finally:
+                        await close_event_stream(chunk_stream)
+                self._apply_pending_bootstrap_graph_refresh(agent_id)
+        finally:
+            self._release_thread_execution_lock(agent_id, thread_id)
 
     def cancel_stream(self, agent_id: str, thread_id: str) -> None:
         """Signal octop-harness to stop the active stream for *(agent_id, thread_id)*."""
