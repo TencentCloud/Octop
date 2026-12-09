@@ -517,7 +517,6 @@ async def test_setup_status_presets_and_health_disclosures(setup_client: Any) ->
         json={"username": "admin", "password": "TestPassword12"},
     )
     assert admin_res.status_code == 201, admin_res.text
-    admin_jwt = admin_res.json()["access_token"]
 
     mid_presets = await c.get("/api/setup/presets")
     assert mid_presets.status_code == 200, mid_presets.text
