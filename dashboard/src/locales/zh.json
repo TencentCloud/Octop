@@ -290,7 +290,14 @@
     "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。",
     "GIT_NO_CHANGES": "没有可提交的更改。",
     "GIT_COMMIT_MESSAGE_INVALID": "模型没有返回可用的提交信息，请手动填写。",
-    "GIT_PUSH_DETACHED": "当前处于 detached HEAD，无法推送。"
+    "GIT_PUSH_DETACHED": "当前处于 detached HEAD，无法推送。",
+    "OFFICE_PREVIEW_UNAVAILABLE": "Office 预览引擎未安装或启动失败，仍可下载原件。",
+    "OFFICE_PREVIEW_UNSUPPORTED": "此文件类型不支持转换预览。",
+    "OFFICE_PREVIEW_TOO_LARGE": "文档过大，无法转换预览。",
+    "OFFICE_PREVIEW_QUEUE_FULL": "当前转换任务过多，请稍后再试。",
+    "OFFICE_PREVIEW_TIMEOUT": "Office 预览转换超时。",
+    "OFFICE_PREVIEW_CORRUPT": "无法转换此文档（可能已损坏或受密码保护）。",
+    "OFFICE_PREVIEW_FAILED": "Office 预览转换失败。"
   },
   "nav": {
     "tokens": "终端接入",
@@ -2348,6 +2355,12 @@
     "mediaLoadFailed": "无法加载预览",
     "retryPreview": "重试",
     "docPreviewUnsupported": "暂不支持在线预览此文档，请下载后查看",
+    "officeLayoutPreview": "版式预览",
+    "officeGridView": "表格视图",
+    "excelUnsupportedPreview": "预览省略了部分图表、图片、形状或条件格式。",
+    "excelMissingFormulaResults": "部分公式没有保存的计算结果，可在 Excel 中打开并重新计算。",
+    "officeMissingFonts": "预览中部分字体已替换",
+    "previewConvertingDocument": "正在转换文档…",
     "excelPreviewTruncated": "预览仅显示前 {{rows}} 行、{{cols}} 列，完整内容请下载",
     "excelDownloadFull": "下载完整文件",
     "pdfPageCount": "共 {{count}} 页",
