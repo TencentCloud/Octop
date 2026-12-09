@@ -241,6 +241,21 @@ def is_previewable_mime(mime: str) -> bool:
     return is_preview_media_type(mime)
 
 
+def _process_home_under_denied_prefix(resolved: Path) -> bool:
+    """True when *resolved* is inside the process home, even if that home is ``/root``.
+
+    uid 0's home is the denylist prefix ``/root``. The default data directory
+    ``/root/.octop/agents/<id>`` has to stay readable; ``/root`` outside that
+    home stays denied.
+    """
+    from octop.infra.utils.host_dirs import is_within_host_home  # noqa: PLC0415
+
+    try:
+        return is_within_host_home(resolved)
+    except OSError:
+        return False
+
+
 def _is_denied_os_path(resolved: Path) -> bool:
     norm = os.fspath(resolved).replace("\\", "/").lower()
     if _contains_denied_browser_home(norm):
@@ -248,7 +263,7 @@ def _is_denied_os_path(resolved: Path) -> bool:
     if resolved == Path(resolved.anchor):
         return True
     if any(norm.startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES):
-        return True
+        return not _process_home_under_denied_prefix(resolved)
     return (
         len(norm) >= 2
         and norm[1] == ":"
@@ -408,12 +423,18 @@ def is_allowed_host_download_abs_path(
     raw_norm = raw.replace("\\", "/")
     # POSIX-style absolute paths (leading /, not a drive letter) — deny system
     # roots on every platform; os.path.realpath() on Windows maps /etc → C:\etc.
+    # The process home may itself be ``/root``; that tree is checked below.
     if (
         raw_norm.startswith("/")
         and not (len(raw_norm) >= 3 and raw_norm[2] == ":")
         and any(raw_norm.lower().startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES)
     ):
-        return False
+        try:
+            early = Path(os.path.realpath(raw))
+        except OSError:
+            return False
+        if not _process_home_under_denied_prefix(early):
+            return False
 
     try:
         resolved_s = os.path.realpath(raw)

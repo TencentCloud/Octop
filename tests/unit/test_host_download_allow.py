@@ -9,6 +9,7 @@ import pytest
 from octop.infra.gateway.media.backend_files import (
     file_url_to_abs_path,
     is_allowed_host_download_abs_path,
+    is_allowed_workspace_path,
     is_host_absolute_path,
 )
 
@@ -49,6 +50,66 @@ def test_allowed_host_download_desktop_style(tmp_path: Path) -> None:
 
 def test_denied_host_download_etc(tmp_path: Path) -> None:
     assert is_allowed_host_download_abs_path("/etc/passwd", workspace=tmp_path) is False
+
+
+def test_root_home_workspace_listing_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default data dir of a root process is ``/root/.octop/agents/<id>``.
+
+    The ``/root`` denylist must not 403 that tree. Secrets beside it stay denied.
+    """
+    if not Path("/root").is_dir():
+        pytest.skip("/root not available")
+    monkeypatch.setenv("HOME", "/root")
+    monkeypatch.setenv("USERPROFILE", "/root")
+    monkeypatch.setenv("OCTOP_HOME", "/root/.octop")
+    workspace = Path("/root/.octop/agents/agentA")
+    roots = (Path("/root/.octop"),)
+    assert (
+        is_allowed_workspace_path(
+            ".",
+            workspace=workspace,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        is True
+    )
+    assert (
+        is_allowed_workspace_path(
+            "SOUL.md",
+            workspace=workspace,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        is True
+    )
+    soul = workspace / "SOUL.md"
+    assert (
+        is_allowed_host_download_abs_path(
+            str(soul),
+            workspace=workspace,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        is True
+    )
+    assert (
+        is_allowed_host_download_abs_path(
+            "/root/.ssh/id_rsa",
+            workspace=workspace,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        is False
+    )
+    assert (
+        is_allowed_host_download_abs_path(
+            "/root/.octop/octop.db",
+            workspace=workspace,
+            control_plane_roots_extra=roots,
+            agent_id="agentA",
+        )
+        is False
+    )
 
 
 @pytest.mark.parametrize(
