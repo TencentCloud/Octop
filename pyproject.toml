@@ -21,7 +21,7 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
-    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.14",
+    "octop-harness[all,cubesandbox-native,remote-backends] @ git+https://github.com/TencentCloud/octop-harness.git@4b9112241ae3bc551634c3c9ba62e2fef8a627ed",
     "octop-memory>=1.0.8",
     "lark-oapi>=1.7.3",
     "octop-gateway>=1.0.6",
@@ -111,6 +111,9 @@ dev = [
 
 [project.scripts]
 octop = "octop.cli.main:cli"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/octop"]

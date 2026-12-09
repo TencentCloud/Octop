@@ -39,3 +39,12 @@ class SettingsRepo:
 
     def set_active_model(self, provider_name: str, model_id: str) -> None:
         self.set(self._KEY_ACTIVE_MODEL, f"{provider_name}/{model_id}")
+
+    def set_initial_active_model(self, provider_name: str, model_id: str) -> None:
+        """Initialize the wizard default without replacing an administrator's selection."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES(?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE settings.value = ''",
+                (self._KEY_ACTIVE_MODEL, f"{provider_name}/{model_id}"),
+            )

@@ -168,6 +168,11 @@ model retry, tool retry). They are stored on the agent and returned as
 top-level fields, not inside `config`. Omit a field to keep its default;
 send `null` to clear a stored override.
 
+Set `compaction.model` on an expert to a `provider/model` reference for manual
+`/compact`. By default it follows the current conversation. Send `null` to
+restore that behavior. This setting works with automatic compaction disabled.
+If summarization fails, Octop can retry once with another authorized model.
+
 Tool calls in one user turn default to 40 (`tool_call_run_limit`). Reaching
 the cap ends that turn. `tool_call_limit_enabled: false` removes the cap.
 Model retry defaults to on, 2 extra attempts, 1s–60s, and fails the turn when

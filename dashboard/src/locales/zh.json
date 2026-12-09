@@ -1,4 +1,8 @@
 {
+  "compactModel": {
+    "expert": "/compact 摘要模型",
+    "session": "跟随当前会话模型"
+  },
   "app": {
     "pageTitle": "Octop"
   },

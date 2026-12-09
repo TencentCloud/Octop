@@ -2730,7 +2730,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
     { name = "octop-gateway", specifier = ">=1.0.6" },
-    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.14" },
+    { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], git = "https://github.com/TencentCloud/octop-harness.git?rev=4b9112241ae3bc551634c3c9ba62e2fef8a627ed" },
     { name = "octop-memory", specifier = ">=1.0.8" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2828,7 +2828,7 @@ wheels = [
 [[package]]
 name = "octop-harness"
 version = "1.0.14"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/TencentCloud/octop-harness.git?rev=4b9112241ae3bc551634c3c9ba62e2fef8a627ed#4b9112241ae3bc551634c3c9ba62e2fef8a627ed" }
 dependencies = [
     { name = "deepagents" },
     { name = "httpx" },
@@ -2844,10 +2844,6 @@ dependencies = [
     { name = "octop-browser" },
     { name = "octop-memory" },
     { name = "pyyaml" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/12/af/6a067414cf9cc8308f375f6af99c948904563c5b287c6ed48bacf4e8aeb5/octop_harness-1.0.14.tar.gz", hash = "sha256:90ea7368372a0f596061883a44b60b11352bad4fdac0baabad2da3cb1e354b16", size = 1083474, upload-time = "2026-12-02T13:33:29.396Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/4b/1c/d18a822d09af30f9cf3b5910dcb423cf8505a79525d7640d34ef22b51c97/octop_harness-1.0.14-py3-none-any.whl", hash = "sha256:4c092d0d6f53d8d7970c22da7b52afe0327e8dbc6d1e130a2c8ebd59d3ca2745", size = 1287078, upload-time = "2026-12-02T13:33:27.975Z" },
 ]
 
 [package.optional-dependencies]
