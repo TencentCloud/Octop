@@ -13,6 +13,7 @@ from octop.infra.gateway.media.backend_files import (
     is_allowed_host_download_abs_path,
     is_allowed_workspace_path,
     is_host_absolute_path,
+    resolve_preview_payload,
 )
 
 
@@ -211,3 +212,100 @@ def test_container_slash_home_does_not_bypass_root_denylist(
 
     assert not is_allowed_host_download_abs_path("/root/.ssh/id_rsa", workspace=ws)
     assert not is_allowed_host_download_abs_path("/etc/passwd", workspace=ws)
+
+
+def test_extra_allowed_virtual_roots_for_sandbox_workspaces(tmp_path: Path) -> None:
+    ws = tmp_path / "host-ws"
+    ws.mkdir()
+
+    assert not is_allowed_host_download_abs_path("/workspace/sub/up.bin", workspace=ws)
+    assert is_allowed_host_download_abs_path(
+        "/workspace/sub/up.bin",
+        workspace=ws,
+        extra_allowed_virtual_roots=("/workspace",),
+    )
+    assert is_allowed_host_download_abs_path(
+        "file:///workspace/sub/up.bin",
+        workspace=ws,
+        extra_allowed_virtual_roots=("/workspace",),
+    )
+    assert is_allowed_workspace_path(
+        "/workspace/sub/up.bin",
+        workspace=ws,
+        extra_allowed_virtual_roots=("/workspace",),
+    )
+
+    for denied in (
+        "/workspace/../../etc/passwd",
+        "/workspace/../secret.txt",
+        "/workspace2/file.txt",
+        "/etc/passwd",
+        "~/secret.txt",
+    ):
+        assert not is_allowed_host_download_abs_path(
+            denied,
+            workspace=ws,
+            extra_allowed_virtual_roots=("/workspace",),
+        )
+        assert not is_allowed_workspace_path(
+            denied,
+            workspace=ws,
+            extra_allowed_virtual_roots=("/workspace",),
+        )
+
+    assert not is_allowed_host_download_abs_path(
+        "/etc/passwd",
+        workspace=ws,
+        extra_allowed_virtual_roots=("/", "/etc", "/proc"),
+    )
+
+
+@pytest.mark.asyncio
+async def test_resolve_preview_payload_virtual_root_never_falls_back_to_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host_ws = tmp_path / "host-ws"
+    host_ws.mkdir()
+    called_host_fallback = False
+
+    async def _fail_if_called(*_args: object, **_kwargs: object) -> bytes | None:
+        nonlocal called_host_fallback
+        called_host_fallback = True
+        return b"host-leak"
+
+    monkeypatch.setattr(
+        "octop.infra.gateway.media.backend_files._read_host_file_bytes",
+        _fail_if_called,
+    )
+
+    class _FakeWorkspace:
+        workspace_dir = host_ws
+
+        def __init__(self, payload: bytes | None) -> None:
+            self.payload = payload
+            self.seen: list[str] = []
+
+        async def adownload_bytes(self, path: str) -> bytes | None:
+            self.seen.append(path)
+            return self.payload
+
+    ws_hit = _FakeWorkspace(b"png-bytes")
+    result = await resolve_preview_payload(
+        source="/workspace/out/chart.png",
+        workspace=ws_hit,  # type: ignore[arg-type]
+        host_workspace=host_ws,
+        extra_allowed_virtual_roots=("/workspace",),
+    )
+    assert result == (b"png-bytes", "image/png")
+    assert ws_hit.seen == ["/workspace/out/chart.png"]
+    assert not called_host_fallback
+
+    ws_miss = _FakeWorkspace(None)
+    missed = await resolve_preview_payload(
+        source="/workspace/out/missing.png",
+        workspace=ws_miss,  # type: ignore[arg-type]
+        host_workspace=host_ws,
+        extra_allowed_virtual_roots=("/workspace",),
+    )
+    assert missed is None
+    assert not called_host_fallback
