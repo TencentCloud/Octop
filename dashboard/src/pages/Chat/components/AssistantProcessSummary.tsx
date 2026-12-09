@@ -338,6 +338,13 @@ function AssistantProcessSummary({
                   isStreaming={!!step.item.isStreaming && isStreaming}
                 />
               </div>
+            ) : step.kind === "text" ? (
+              <div
+                key={`${step.message.id}-text-${idx}`}
+                className={styles.processThinkingItem}
+              >
+                <Markdown content={step.message.content} />
+              </div>
             ) : (
               <div key={step.message.id} className={styles.processToolItem}>
                 {step.message.toolData && (
