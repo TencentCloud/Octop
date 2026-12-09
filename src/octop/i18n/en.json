@@ -1433,5 +1433,21 @@
   },
   "workspace_archive": {
     "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
+  },
+  "providerReference": {
+    "agent_default_model": "Expert \"{name}\" uses it as the default model. Open that expert and choose another model or switch back to automatic.",
+    "agent_providers": "Expert \"{name}\" lists it as an available provider. Open that expert and remove it from the provider list.",
+    "active_model": "The global chat model uses it. Choose another provider in model settings first.",
+    "aux_model_global": "The global memory helper model uses it. Change it in memory settings, or switch back to follow the default.",
+    "aux_model_agent": "Expert \"{name}\" uses it as the memory helper model. Change that expert's memory settings, or switch back to follow the default.",
+    "thread_model": "Chat \"{name}\" remembers this model. Open that chat and choose another model.",
+    "knowledge_embedding": "The knowledge-base embedding model uses it ({model}). In knowledge-base settings, choose another provider or switch to local ONNX.",
+    "knowledge_ocr": "Knowledge-base OCR uses it ({model}). In knowledge-base settings, choose another provider or turn OCR off.",
+    "knowledge_rerank": "Knowledge-base reranking uses it ({model}). In knowledge-base settings, choose another provider or turn reranking off.",
+    "knowledge_graph": "The knowledge-graph extraction model uses it ({model}). In knowledge-base settings, choose another provider under Extraction model, or turn the knowledge graph off.",
+    "missing_embedding": "Provider {provider_id} no longer exists, so embedding model {model} cannot be used. Choose another provider in knowledge-base settings, or switch to local ONNX.",
+    "missing_ocr": "Provider {provider_id} no longer exists, so OCR model {model} cannot be used. Choose another provider in knowledge-base settings, or turn OCR off.",
+    "missing_rerank": "Provider {provider_id} no longer exists, so rerank model {model} cannot be used. Choose another provider in knowledge-base settings, or turn reranking off.",
+    "missing_graph": "Provider {provider_id} no longer exists, so extraction model {model} cannot be used. Choose another provider under Extraction model, or turn the knowledge graph off."
   }
 }
