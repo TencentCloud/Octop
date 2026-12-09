@@ -11,7 +11,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictStr
 
 from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
 from octop.api.deps import current_user, get_server, require_admin
@@ -48,6 +48,13 @@ class ACPRunnerBody(BaseModel):
     trusted: bool = False
     tool_parse_mode: str = "update_detail"
     stdio_buffer_limit_bytes: int = _DEFAULT_STDIO_BUFFER
+    session_config_options: dict[str, StrictStr | StrictBool] | None = Field(
+        default=None,
+        description=(
+            "Optional ACP session config values (for example model / thought_level). "
+            "Omit to keep the existing values when updating one runner."
+        ),
+    )
 
 
 class ACPRunnersBody(BaseModel):
@@ -90,16 +97,50 @@ def _validate_runner(name: str, runner: ACPRunnerBody) -> None:
             ErrorCode.SLASH_BAD_ARGS,
             f"runner {name!r}: tool_parse_mode must be one of {sorted(_ALLOWED_PARSE_MODES)}",
         )
+    options = runner.session_config_options or {}
+    if "mode" in options:
+        raise OctopError(
+            ErrorCode.SLASH_BAD_ARGS,
+            f"runner {name!r}: session_config_options must not contain 'mode'; use session_mode",
+        )
+    if any(not str(key).strip() for key in options):
+        raise OctopError(
+            ErrorCode.SLASH_BAD_ARGS,
+            f"runner {name!r}: session_config_options contains an empty config id",
+        )
 
 
-def _runners_payload(body: ACPRunnersBody) -> dict[str, dict[str, Any]]:
+def _runner_payload(
+    body: ACPRunnerBody,
+    existing: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Serialize one runner, preserving options omitted by an older UI.
+
+    ``None`` means the field was absent from the request; ``{}`` is an explicit
+    clear.  This keeps a UI that only edits command/args from wiping model pins.
+    """
+    payload = body.model_dump()
+    if body.session_config_options is None:
+        raw_existing = (existing or {}).get("session_config_options")
+        payload["session_config_options"] = (
+            dict(raw_existing) if isinstance(raw_existing, dict) else {}
+        )
+    else:
+        payload["session_config_options"] = dict(body.session_config_options)
+    return payload
+
+
+def _runners_payload(
+    body: ACPRunnersBody,
+    existing: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
     runners: dict[str, dict[str, Any]] = {}
     for name, runner in body.runners.items():
         key = name.strip()
         if not key:
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "runner name cannot be empty")
         _validate_runner(key, runner)
-        runners[key] = runner.model_dump()
+        runners[key] = _runner_payload(runner, (existing or {}).get(key))
     return runners
 
 
@@ -198,7 +239,8 @@ async def put_global_acp_runners(
 ) -> dict[str, Any]:
     """Replace the current user's global ACP runner configuration."""
     registry = _registry(server)
-    runners = _runners_payload(body)
+    existing = registry.acp_settings.load_runners(user.id)
+    runners = _runners_payload(body, existing)
     saved = registry.acp_settings.save_runners(user.id, runners)
     _schedule_reload_user_agents(server, user.id)
     return {"runners": saved}
@@ -290,7 +332,7 @@ async def put_global_acp_runner(
     _validate_runner(key, body)
     registry = _registry(server)
     runners = registry.acp_settings.load_runners(user.id)
-    runners[key] = body.model_dump()
+    runners[key] = _runner_payload(body, runners.get(key))
     registry.acp_settings.save_runners(user.id, runners)
     _schedule_reload_user_agents(server, user.id)
     return dict(runners[key])
@@ -337,7 +379,8 @@ async def put_acp_config(
     _agent_row(server, agent_id, user)
     registry = _registry(server)
     if body.runners is not None:
-        runners = _runners_payload(ACPRunnersBody(runners=body.runners))
+        existing = registry.acp_settings.load_runners(user.id)
+        runners = _runners_payload(ACPRunnersBody(runners=body.runners), existing)
         registry.acp_settings.save_runners(user.id, runners)
         _schedule_reload_user_agents(server, user.id)
     await _persist_agent_tool_enabled(server, agent_id=agent_id, tool_enabled=body.tool_enabled)

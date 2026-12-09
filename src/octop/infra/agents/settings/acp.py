@@ -167,7 +167,19 @@ def _runners_response(raw_runners: dict[str, Any]) -> dict[str, Any]:
         if name not in harness_names and name not in merged_raw:
             merged_raw[name] = spec
     merged = ACPConfig.from_dict({"runners": merged_raw})
-    return {name: runner.to_dict() for name, runner in merged.runners.items()}
+    result: dict[str, Any] = {}
+    for name, runner in merged.runners.items():
+        data = runner.to_dict()
+        raw = merged_raw.get(name)
+        if isinstance(raw, dict):
+            raw_options = raw.get("session_config_options")
+            if isinstance(raw_options, dict) and raw_options:
+                # Preserve the field even if the installed Harness is older and
+                # its ACPRunnerConfig does not know it yet; runtime application
+                # still requires the candidate Harness.
+                data["session_config_options"] = dict(raw_options)
+        result[name] = data
+    return result
 
 
 def _parse_config_json(raw: str | None) -> dict[str, Any]:

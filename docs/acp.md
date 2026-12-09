@@ -174,9 +174,17 @@ Runner shape:
   "env": {},
   "trusted": true,
   "tool_parse_mode": "update_detail",
-  "stdio_buffer_limit_bytes": 52428800
+  "stdio_buffer_limit_bytes": 52428800,
+  "session_config_options": {
+    "model": "model-a",
+    "thought_level": "medium"
+  }
 }
 ```
+
+`session_config_options` is optional. The Harness validates the ids/values against the agent's advertised ACP `configOptions` and applies them before the first prompt; an unsupported value fails the turn instead of falling back silently. Omit the field when updating unrelated runner settings to keep the stored value, or send `{}` to clear it. Do not put `mode` here; session mode remains a separate field.
+
+This field requires a Harness release that supports ACP session config options. An older Harness ignores it and can run the agent default model even when the API shows a requested model.
 
 ---
 

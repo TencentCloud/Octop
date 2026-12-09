@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### 新增
+
+- ACP Runner 配置支持可选的 `session_config_options`，将模型与思考档等原生 ACP 配置透传给 Harness。
+
+### 修复
+
+- 更新 Runner 其他字段或使用旧版 Web UI 时保留已保存的 `session_config_options`，避免静默丢失。
+
 ## [1.0.3b11] - 2026-12-09
 
 ### 新增

@@ -148,7 +148,7 @@ Octop supports ACP in two directions:
    - Dashboard → **ACP** (`/acp`): configure runners (global per user)
    - Enable **acp_runner** per agent, then delegate in chat
 
-Built-in outbound runners include OpenCode, CodeBuddy, Claude Code, and Codex.
+Built-in outbound runners include OpenCode, CodeBuddy, Claude Code, and Codex. A runner may also set optional `session_config_options` (for example `model` and `thought_level`); these are validated and applied by the paired Harness before the first prompt.
 
 Full setup: **[docs/acp.md](docs/acp.md)**.
 
