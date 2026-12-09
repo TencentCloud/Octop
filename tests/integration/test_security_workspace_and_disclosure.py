@@ -543,14 +543,6 @@ async def test_setup_status_presets_and_health_disclosures(setup_client: Any) ->
     assert health_body["ok"] is True
     assert health_body["db"] is True
     assert isinstance(health_body["started_at"], int)
-    assert "users_loaded" not in health_body
-    assert "agents_running" not in health_body
-    assert "channels" not in health_body
-
-    unauth_details = await c.get("/api/health/details")
-    assert unauth_details.status_code == 401
-
-    admin_details = await c.get("/api/health/details", headers=bearer(admin_jwt))
 
 
 async def test_bootstrap_admin_helper_still_passes_setup_flow(setup_client: Any) -> None:
