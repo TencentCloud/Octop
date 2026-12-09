@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import type { HitlActionRequest } from "../../../api/types/hitl";
 import type { HitlDecisionHandler } from "../utils/hitlSessionPolicy";
 import HitlApprovalCard from "./HitlApprovalCard";
-import styles from "../index.module.less";
 
 interface ScheduledRunBannerProps {
   phase: "idle" | "queued" | "running" | "waiting_approval";
@@ -31,14 +30,16 @@ export default function ScheduledRunBanner({
       ? t("cronJobs.runs.queuedHint")
       : t("cronJobs.runs.runningHint");
   return (
-    <div className={styles.scheduledRunBanner}>
-      <div className={styles.scheduledRunBannerTrack}>
+    <div className="scheduled-run-banner box-border mb-2 w-full px-[var(--chat-column-pad-x,32px)] max-md:px-3">
+      <div className="scheduled-run-banner-track box-border mx-auto w-full min-w-[280px] max-w-[var(--chat-column-max,960px)]">
         <Alert type="info" showIcon message={hint} />
         {phase !== "waiting_approval" && partialText ? (
-          <div className={styles.scheduledRunPartial}>{partialText}</div>
+          <div className="mt-2 text-[13px] whitespace-pre-wrap text-muted-foreground">
+            {partialText}
+          </div>
         ) : null}
         {phase === "waiting_approval" && showCard && actions.length > 0 ? (
-          <div className={styles.scheduledRunApproval}>
+          <div className="mt-2">
             <HitlApprovalCard
               actions={actions}
               status="pending"

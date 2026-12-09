@@ -1,9 +1,9 @@
 import { Popover } from "@/ui";
+import { cn } from "@octop/ui";
 import { Check, ListFilter, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ExpertSortMode } from "../utils/pinnedExpertsPrefs";
 import { CHAT_NAV_SCOPES, type ChatNavScope } from "../utils/chatNavScope";
-import styles from "../index.module.less";
 
 const SCOPE_LABEL: Record<ChatNavScope, { key: string; fallback: string }> = {
   experts: { key: "chat.navScopeExperts", fallback: "专家" },
@@ -27,9 +27,15 @@ const CREATE_LABEL: Record<ChatNavScope, { key: string; fallback: string }> = {
   cloud: { key: "chat.navCreateCloud", fallback: "添加云端" },
 };
 
+const FILTER_CHOICE_CLASS =
+  "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground hover:bg-accent";
+
 function FilterMark({ on }: { on: boolean }) {
   return (
-    <span className={styles.projectFilterMark} aria-hidden>
+    <span
+      className="inline-flex size-4 shrink-0 items-center justify-center text-primary"
+      aria-hidden
+    >
       {on ? <Check size={14} strokeWidth={2.25} /> : null}
     </span>
   );
@@ -53,17 +59,16 @@ export default function ProjectNavHeader({
   const narrowed =
     scopes.length !== CHAT_NAV_SCOPES.length || sortMode !== "recent";
   return (
-    <div className={styles.projectNavTitle}>
-      <span className={styles.projectNavTitleLabel}>
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-sm font-medium text-foreground">
         {t("chat.projectsTitle", "项目")}
       </span>
       <Popover
         trigger="click"
         placement="bottomRight"
-        overlayClassName={styles.modelPopover}
         content={
-          <div className={styles.projectFilterPanel}>
-            <div className={styles.projectFilterSectionLabel}>
+          <div className="flex min-w-[180px] flex-col gap-0.5">
+            <div className="px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">
               {t("chat.projectFilterShow", "显示")}
             </div>
             {CHAT_NAV_SCOPES.map((scope) => {
@@ -75,7 +80,7 @@ export default function ProjectNavHeader({
                   type="button"
                   role="checkbox"
                   aria-checked={checked}
-                  className={styles.projectFilterChoice}
+                  className={FILTER_CHOICE_CLASS}
                   onClick={() => onToggleScope(scope)}
                 >
                   <FilterMark on={checked} />
@@ -83,15 +88,15 @@ export default function ProjectNavHeader({
                 </button>
               );
             })}
-            <div className={styles.projectFilterDivider} />
-            <div className={styles.projectFilterSectionLabel}>
+            <div className="my-1 h-px bg-border" />
+            <div className="px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">
               {t("chat.projectFilterSort", "排序")}
             </div>
             {SORT_OPTIONS.map((option) => (
               <button
                 key={option.mode}
                 type="button"
-                className={styles.projectFilterChoice}
+                className={FILTER_CHOICE_CLASS}
                 aria-pressed={sortMode === option.mode}
                 onClick={() => onSortChange(option.mode)}
               >
@@ -99,8 +104,8 @@ export default function ProjectNavHeader({
                 {t(option.key, option.fallback)}
               </button>
             ))}
-            <div className={styles.projectFilterDivider} />
-            <div className={styles.projectFilterSectionLabel}>
+            <div className="my-1 h-px bg-border" />
+            <div className="px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">
               {t("chat.projectFilterCreate", "新建")}
             </div>
             {CHAT_NAV_SCOPES.map((scope) => {
@@ -109,10 +114,13 @@ export default function ProjectNavHeader({
                 <button
                   key={scope}
                   type="button"
-                  className={styles.projectFilterChoice}
+                  className={FILTER_CHOICE_CLASS}
                   onClick={() => onCreate(scope)}
                 >
-                  <span className={styles.projectFilterMark} aria-hidden>
+                  <span
+                    className="inline-flex size-4 shrink-0 items-center justify-center text-primary"
+                    aria-hidden
+                  >
                     <Plus size={14} strokeWidth={2} />
                   </span>
                   {t(label.key, label.fallback)}
@@ -124,14 +132,17 @@ export default function ProjectNavHeader({
       >
         <button
           type="button"
-          className={`${styles.projectFilterBtn} ${
-            narrowed ? styles.projectFilterBtnActive : ""
-          }`}
+          className={cn(
+            "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color,color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)] hover:text-foreground",
+            narrowed && "border-primary text-primary",
+          )}
           aria-label={t("chat.projectFilter", "筛选项目")}
           title={t("chat.projectFilter", "筛选项目")}
         >
           <ListFilter size={16} strokeWidth={1.75} />
-          {narrowed ? <span className={styles.projectFilterDot} /> : null}
+          {narrowed ? (
+            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
+          ) : null}
         </button>
       </Popover>
     </div>
