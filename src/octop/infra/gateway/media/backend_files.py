@@ -427,12 +427,6 @@ _DENIED_WIN_DOWNLOAD_PREFIXES = (
 )
 
 
-def _matches_posix_prefix(path_lower: str, prefix: str) -> bool:
-    """True when *path_lower* equals *prefix* (sans trailing slash) or is inside it."""
-    bare = prefix.rstrip("/")
-    return path_lower == bare or path_lower.startswith(prefix)
-
-
 def _is_under_virtual_root(path: str, roots: Sequence[str]) -> bool:
     """True when POSIX virtual *path* resolves strictly inside one of *roots*."""
     if not roots:
