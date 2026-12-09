@@ -130,7 +130,7 @@ cli/ ──► launch.py ──► api/ + infra/
 | `infra/control/` | Host control surfaces: `browser/`, `desktop/`, `mobile/` | `api/routers/browser/`, `desktop/`, `mobile/` |
 | `infra/cron/` | Cron jobs, triggers, agent tool hooks | `server.py`, `api/routers/cron.py` |
 | `infra/db/` | `SqlitePool`, migrations, `RepoBundle` / `SharedServices` in `services.py` | all domain code needing persistence |
-| `infra/gateway/` | IM ingress (`processor.py`), threads, slash commands (`slash/`), bot setup (`bot_creators/`) | `server.py`, `api/routers/chat.py`, `channels.py` |
+| `infra/gateway/` | IM ingress (`process/processor.py`), threads, slash commands (`slash/`), bot setup (`bot_creators/`) | `server.py`, `api/routers/chat.py`, `channels.py` |
 | `infra/history/` | Versioned message archive, trajectory, turn projection (`projection.py`) | `gateway/`, `api/routers/chat`, `cron/`, `agents/teams` |
 | `infra/setup/` | First-run wizard, system service install, TLS / Let's Encrypt | `server.py`, `launch.py`, `api/routers/setup.py`, `api/routers/tls.py` |
 | `infra/skills/` | Skill packages, SkillHub HTTP client (`skillhub_market`, `skillhub_common`) | `api/routers/skills.py`, `agents/experts` |
@@ -259,7 +259,7 @@ New agents additionally keep system-scoped files under `{workspace}/.octop/` (e.
 
 **Database:** SQLite and PostgreSQL share one schema. Add or change tables via a numbered pair
 `infra/db/migrations/00N_description.sql` **and** `00N_description.pg.sql`, then bump the
-version assertion in `tests/unit/db/test_db_pool.py` (currently `v == 22`). Rebuilds that SQLite
+version assertion in `tests/unit/db/test_db_pool.py` (currently `v == 28`). Rebuilds that SQLite
 cannot express as `ALTER` live in `infra/db/migrate.py` helpers and must stay idempotent.
 
 Unreleased schema work on `develop` **folds into the current unreleased `00N`**, not a new
@@ -347,7 +347,30 @@ User-facing datetime display and cron/scheduling defaults MUST use the server ti
 
 **Workspace storage:** `infra/backend/resolver.py` resolves harness `BackendProtocol` from agent config; remote backends use `probe.py` for fast tree listing. Docker sandbox (`type: "docker"` / storage `kind=docker`) uses `sandbox_scope` + `sandbox_prefix` (Octop default `octop_sandbox`) — see `docs/agent-backend-file-io.md` §13.
 
-**Connectors:** `infra/connectors/` — catalog, OAuth registry, MCP gateway; HTTP surface in `api/routers/connectors.py`.
+**Connectors:** `infra/connectors/catalog.json` is the only catalog source; `docs/connectors.md` must match it. Credentials are Fernet-encrypted with `secrets.connector_fernet` into `credential_blob`. Remote connectors and blob-only gateway connectors do not touch local files. CLI kinds (`feishu-cli`, `wecom-cli`, `dingtalk-cli`, `agently-cli`) keep login state under `OCTOP_HOME/connector-cli/<kind>/<cli_config_key|instance_id>/`. That directory is node-local: do not NFS-share `OCTOP_HOME` across writers. Feishu user-device tokens and Agently login sessions stay on the node that logged in until they are copied into `credential_blob`. WeCom can rebuild `bot.enc` from the bot id and secret already stored in the blob. In-process asyncio locks and login sessions are not cluster locks. OAuth `state` rows live in `connector_oauth_states`. An internal MCP URL is loopback on the process running the turn, which matches cookie affinity.
+
+**Single-owner leases:** Channel runtime, cron runs, and connector credential rotation share `infra/db/lease.py` (`claim_lease_sql`, `renew_lease_sql`, `release_lease_sql`). One row, the database clock, a token fence, and a 90-second crash timeout (`LEASE_SECONDS`). Release when the work finishes. Renew every 30 seconds only for a long owner (an open channel connection or a cron run). Credential refresh claims, performs the provider call outside the transaction, writes the blob, then releases. A lost claim re-reads the stored credentials and does not call the provider. Do not add a second lock scheme for these rows.
+
+**HITL approval & session policy:**
+
+- IM channels and managed experts (ACP) share one four-choice `ApprovalPrompt` (`approve`, `allow_tools`, `allow_all`, `reject`) built in `infra/gateway/hitl/approval_prompt.py` and rendered natively by `octop-gateway` (`request_approval`). Text fallbacks show numbered options `1..4` without `/approve` or `/reject` command lines; slash commands remain accepted on ingress.
+- `ask_user_question` and security-guard interrupts are **never** bypassed by `allow_tools` or `allow_all`. Session-level `allow_all` lives in `HitlSessionPolicyStore` (`threads.hitl_policy`), not by mutating persistent ACP runner modes.
+- A team member thread (`{room}~{agent}`) with no saved choice inherits the room thread's policy at read time. Do not copy that policy onto the member row. An explicit choice on the member thread wins; clearing the room applies on the next member tool.
+- Background / scheduled runs (`infra/cron/delivery.py`, `infra/cron/live_run.py`, `infra/gateway/install_welcome.py`) must scope their approval mode explicitly via `ephemeral_hitl_policy(store, thread_id, ...)` (`allow_all` when the job flag is on, `ask` otherwise) so they neither inherit nor overwrite the conversation's saved policy.
+
+**Channel lifecycle & thread titles:**
+
+- Product-level channel flows (first-DM self-introduction in `infra/gateway/install_welcome.py`, QR scan watchers, DM binding) belong in `Octop` (`infra/gateway/`), never in `octop-gateway`.
+- Reuse the single first-message auto-title pipeline (`_schedule_auto_thread_title` in `infra/gateway/process/processor.py`) for initial greetings and user turns alike — do not stamp channel names or build a parallel title path.
+- Never call `gateway.run_in_session` from inside an inbound `MessageProcessor` turn that already holds the session worker lock; yield events on the active turn instead.
+
+**Scheduled runs & multi-instance (cluster) safety:**
+
+- `channels` and `cron_jobs` coordinate ownership across replicas via same-row DB leases (`infra/db/lease.py`: `claim_runtime_lease`, `claim_run`). Keep lease claims and renewals idempotent across SQLite and PostgreSQL (`unix_now_sql`).
+- Persisted shared settings (`threads.hitl_policy`, `settings`, `channels`) must be read from the DB rather than cached indefinitely in process memory when a repo is attached, so changes on one replica take effect on peers; keep `ephemeral_hitl_policy` strictly scoped to the active coroutine.
+- Non-terminal execution history rows (`cron_runs` in `queued` / `running` / `waiting_approval`) must reconcile against live `cron_jobs` leases (`CronRunRepo.finish_orphaned`) so a crashed replica does not leave permanent running rows. Scope local temp/state files by `agent_id` or PID (`tempfile.gettempdir()`), never a single global `/tmp/...` filename.
+- Pending approval cards live in `hitl_pending` (`HitlPendingStore` with `HitlPendingRepo`). A restart or another replica can read the card. The paused agent graph and its waiter stay on the process that created the pause.
+- Live channel sockets, `SessionExecutionRegistry`, and QR registration sessions are process-local to the replica holding the channel/turn; multi-replica deployments either route sticky sessions / single active gateway worker or forward cross-replica actions through the lease owner.
 
 **Metrics:** `from octop.infra.metrics import METRICS` — lazy-import inside functions to avoid circular imports.
 
@@ -396,9 +419,11 @@ Boundary rules are in [§5](#5-module-boundaries). Additionally:
 | Setup wizard (password file, tokens) | `infra/setup/`, `api/routers/setup.py` |
 | TLS / Let's Encrypt | `infra/setup/tls/`, `api/routers/tls.py` |
 | `octop run` boot sequence | `launch.py`, `cli/run_cmd.py` |
-| How is a message processed? | `infra/gateway/processor.py` → harness agent |
+| How is a message processed? | `infra/gateway/process/processor.py` → harness agent |
 | How are agents started/stopped? | `infra/agents/manager.py` |
-| How does cron work? | `infra/cron/manager.py`, `infra/cron/job.py` |
+| How does cron work? | `infra/cron/manager.py`, `infra/cron/job.py`, `infra/cron/delivery.py`, `infra/cron/live_run.py` |
+| How does HITL approval work on IM? | `infra/gateway/hitl/` (`store.py`, `coordinator.py`, `approval_prompt.py`), `infra/db/repos/hitl_pending.py`, `infra/agents/security/hitl_session.py` |
+| Multi-instance channel / cron leases | `infra/db/lease.py`, `gateway.py` (`reconcile_channels`), `cron/manager.py` (`reconcile_user_jobs`) |
 | What DB tables exist? | `infra/db/migrations/` + `infra/db/repos/` |
 | What env vars are supported? | `config.py` |
 | How does the frontend call the API? | `dashboard/src/api/request.ts` |

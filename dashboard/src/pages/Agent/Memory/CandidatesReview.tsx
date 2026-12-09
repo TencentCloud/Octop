@@ -30,7 +30,6 @@ import {
 import {
   Alert,
   Button,
-  Card,
   Drawer,
   Empty,
   Input,
@@ -60,22 +59,28 @@ import styles from "./CandidatesReview.module.less";
 
 const PAGE_SIZE = 20;
 
-const STATUS_OPTIONS: { value: CandidateStatus | ""; label: string }[] = [
-  { value: "pending", label: "待处理" },
-  { value: "needs_review", label: "待复核" },
-  { value: "conflict", label: "可能冲突" },
-  { value: "promoted", label: "已采纳" },
-  { value: "rejected", label: "已忽略" },
-  { value: "", label: "全部" },
+const STATUS_OPTIONS: { value: CandidateStatus | ""; labelKey: string }[] = [
+  { value: "pending", labelKey: "memory.candidates.statusOptions.pending" },
+  {
+    value: "needs_review",
+    labelKey: "memory.candidates.statusOptions.needsReview",
+  },
+  { value: "conflict", labelKey: "memory.candidates.statusOptions.conflict" },
+  { value: "promoted", labelKey: "memory.candidates.statusOptions.promoted" },
+  { value: "rejected", labelKey: "memory.candidates.statusOptions.rejected" },
+  { value: "", labelKey: "memory.candidates.statusOptions.all" },
 ];
 
-const KIND_OPTIONS: { value: AtomKind | ""; label: string }[] = [
-  { value: "", label: "全部类型" },
-  { value: "Fact", label: "事实" },
-  { value: "Decision", label: "决定" },
-  { value: "Task", label: "任务" },
-  { value: "Preference", label: "偏好" },
-  { value: "ConflictCandidate", label: "可能冲突" },
+const KIND_OPTIONS: { value: AtomKind | ""; labelKey: string }[] = [
+  { value: "", labelKey: "memory.candidates.kindOptions.all" },
+  { value: "Fact", labelKey: "memory.candidates.kindOptions.fact" },
+  { value: "Decision", labelKey: "memory.candidates.kindOptions.decision" },
+  { value: "Task", labelKey: "memory.candidates.kindOptions.task" },
+  { value: "Preference", labelKey: "memory.candidates.kindOptions.preference" },
+  {
+    value: "ConflictCandidate",
+    labelKey: "memory.candidates.kindOptions.conflict",
+  },
 ];
 
 interface Props {
@@ -206,13 +211,7 @@ export default function CandidatesReview({
   };
 
   return (
-    <Card size="small" className={ui.surface}>
-      <h3 className={ui.pageTitle}>
-        {t("memory.tabs.candidates", "记忆沉淀")}{" "}
-        {!loading && (
-          <small>{t("memory.catalog.total", "{{n}} 条", { n: total })}</small>
-        )}
-      </h3>
+    <div>
       <GuidanceBanner status={status} />
       <div className={styles.candidatesFilters}>
         <div className={styles.candidatesFilterField}>
@@ -227,7 +226,10 @@ export default function CandidatesReview({
               setStatus(v);
               setPage(1);
             }}
-            options={STATUS_OPTIONS}
+            options={STATUS_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: t(opt.labelKey),
+            }))}
           />
         </div>
         <div className={styles.candidatesFilterField}>
@@ -242,9 +244,17 @@ export default function CandidatesReview({
               setKind(v);
               setPage(1);
             }}
-            options={KIND_OPTIONS}
+            options={KIND_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: t(opt.labelKey),
+            }))}
           />
         </div>
+        {!loading && (
+          <span className={ui.reviewTotal}>
+            {t("memory.catalog.total", "{{n}} 条", { n: total })}
+          </span>
+        )}
       </div>
 
       {loading && items.length === 0 ? (
@@ -333,47 +343,10 @@ export default function CandidatesReview({
         />
       </div>
 
-      <Drawer
-        title={t("memory.candidates.detail", "记忆草稿详情")}
-        open={!!selected}
+      <CandidateDetailDrawer
+        selected={selected}
         onClose={() => setSelected(null)}
-        width={isMobile ? "100%" : 560}
-      >
-        {selected ? (
-          <div>
-            <Space size={4} wrap style={{ marginBottom: 12 }}>
-              <Tag color={kindColor(selected.candidate_type)}>
-                {kindLabel(selected.candidate_type)}
-              </Tag>
-              <Tag color={statusColor(selected.status)}>
-                {statusLabel(selected.status)}
-              </Tag>
-              <ImportanceStars importance={selected.importance} />
-            </Space>
-            <Typography.Title level={5}>草稿内容</Typography.Title>
-            <Typography.Paragraph>{selected.assertion}</Typography.Paragraph>
-            <Typography.Title level={5}>原话依据</Typography.Title>
-            {Object.entries(
-              selected.payload?.evidence_quotes ?? {
-                [selected.quote_event_id]: selected.verbatim_quote,
-              },
-            ).map(([eventId, quote]) => (
-              <Typography.Paragraph type="secondary" key={eventId}>
-                “{quote}”
-              </Typography.Paragraph>
-            ))}
-            <Typography.Title level={5}>Octop 的建议</Typography.Title>
-            <Typography.Paragraph>
-              {selected.recommended_action}
-              {selected.promotion_reason
-                ? ` — ${selected.promotion_reason}`
-                : ""}
-            </Typography.Paragraph>
-            <Typography.Title level={5}>关于谁 / 什么</Typography.Title>
-            <Typography.Paragraph>{selected.subject_name}</Typography.Paragraph>
-          </div>
-        ) : null}
-      </Drawer>
+      />
 
       <Modal
         title={t("memory.candidates.rejectTitle", "忽略这条草稿")}
@@ -405,11 +378,71 @@ export default function CandidatesReview({
           )}
         />
       </Modal>
-    </Card>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
+export function CandidateDetailDrawer({
+  selected,
+  onClose,
+}: {
+  selected: CandidateItem | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  return (
+    <Drawer
+      rootClassName={ui.detailDrawer}
+      title={t("memory.candidates.detail", "记忆草稿详情")}
+      open={!!selected}
+      onClose={onClose}
+      width={isMobile ? "100%" : 560}
+    >
+      {selected ? (
+        <div>
+          <Space size={4} wrap style={{ marginBottom: 12 }}>
+            <Tag color={kindColor(selected.candidate_type)}>
+              {kindLabel(selected.candidate_type)}
+            </Tag>
+            <Tag color={statusColor(selected.status)}>
+              {statusLabel(selected.status)}
+            </Tag>
+            <ImportanceStars importance={selected.importance} />
+            <Tag>
+              {t("memory.atlas.confidence", "置信度")} ·{" "}
+              {t(
+                "memory.atlas.levels." + (selected.confidence || "unknown"),
+                "—",
+              )}
+            </Tag>
+          </Space>
+          <Typography.Title level={5}>草稿内容</Typography.Title>
+          <Typography.Paragraph>{selected.assertion}</Typography.Paragraph>
+          <Typography.Title level={5}>原话依据</Typography.Title>
+          {Object.entries(
+            selected.payload?.evidence_quotes ?? {
+              [selected.quote_event_id]: selected.verbatim_quote,
+            },
+          ).map(([eventId, quote]) => (
+            <Typography.Paragraph type="secondary" key={eventId}>
+              “{quote}”
+            </Typography.Paragraph>
+          ))}
+          <Typography.Title level={5}>Octop 的建议</Typography.Title>
+          <Typography.Paragraph>
+            {selected.recommended_action}
+            {selected.promotion_reason ? ` — ${selected.promotion_reason}` : ""}
+          </Typography.Paragraph>
+          <Typography.Title level={5}>关于谁 / 什么</Typography.Title>
+          <Typography.Paragraph>{selected.subject_name}</Typography.Paragraph>
+        </div>
+      ) : null}
+    </Drawer>
+  );
+}
+
 // Guidance banner — shown above the filter bar for actionable statuses
 // ---------------------------------------------------------------------------
 

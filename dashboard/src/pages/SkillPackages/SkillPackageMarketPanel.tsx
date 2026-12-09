@@ -52,7 +52,7 @@ export function SkillPackageMarketPanel({
     if (silent) setRefreshing(true);
     else setLoading(true);
     try {
-      const response = await expertMarketApi.list("");
+      const response = await expertMarketApi.list("", "", { skillset: true });
       setItems(response.items);
     } catch (error) {
       showApiError(
@@ -71,7 +71,7 @@ export function SkillPackageMarketPanel({
     void (async () => {
       setLoading(true);
       try {
-        const response = await expertMarketApi.list("");
+        const response = await expertMarketApi.list("", "", { skillset: true });
         if (active) setItems(response.items);
       } catch (error) {
         if (active) {

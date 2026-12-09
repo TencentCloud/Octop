@@ -8,7 +8,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import math
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from octop.config import DatabaseConfig
@@ -87,6 +88,8 @@ class PgVectorKnowledgeIndex:
             vector = [float(value) for value in embedding]
             if not vector:
                 raise ValueError("embedding cannot be empty")
+            if not all(math.isfinite(value) for value in vector):
+                raise ValueError("embedding values must be finite")
             meta = metadata[ordinal] if metadata is not None else {}
             rows.append(
                 (
@@ -180,8 +183,10 @@ class PgVectorKnowledgeIndex:
             )
             conn.commit()
 
-    def search(self, query_vec: Sequence[float], k: int) -> list[Hit]:
-        if k <= 0:
+    def search(
+        self, query_vec: Sequence[float], k: int, *, doc_ids: Collection[str] | None = None
+    ) -> list[Hit]:
+        if k <= 0 or (doc_ids is not None and not doc_ids):
             return []
         query = [float(value) for value in query_vec]
         if not query:
@@ -189,17 +194,22 @@ class PgVectorKnowledgeIndex:
         if all(value == 0 for value in query):
             raise ValueError("query vector cannot be zero")
         literal = _vector_literal(query)
+        doc_filter = "" if doc_ids is None else "AND doc_id = ANY(%s)"
+        params: list[object] = [literal, self._kb_id]
+        if doc_ids is not None:
+            params.append(list(doc_ids))
+        params.extend([literal, k])
         with self._connect() as conn:
             rows = conn.execute(
                 f"""
                 SELECT chunk_id, doc_id, ordinal, text, meta_json,
                        1 - (embedding <=> %s::vector) AS score
                 FROM {_TABLE}
-                WHERE kb_id = %s
+                WHERE kb_id = %s {doc_filter}
                 ORDER BY embedding <=> %s::vector
                 LIMIT %s
                 """,
-                (literal, self._kb_id, literal, k),
+                params,
             ).fetchall()
         hits: list[Hit] = []
         for chunk_id, doc_id, ordinal, text, meta_json, score in rows:

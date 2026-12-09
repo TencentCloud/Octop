@@ -11,6 +11,8 @@ import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
 interface ExpertComposerDefaultsFieldsProps {
   /** Bridge shadow id so knowledge / connector pickers tunnel to the peer. */
   agentId?: string | null;
+  knowledgeTooltip?: string;
+  connectorsTooltip?: string;
 }
 
 type KnowledgeOption = {
@@ -65,6 +67,8 @@ function selectOptionLabel(icon: ReactNode, text: string): ReactNode {
 
 export default function ExpertComposerDefaultsFields({
   agentId,
+  knowledgeTooltip,
+  connectorsTooltip,
 }: ExpertComposerDefaultsFieldsProps) {
   const { t } = useTranslation();
   const currentUserId = useCurrentUser()?.id ?? null;
@@ -155,7 +159,7 @@ export default function ExpertComposerDefaultsFields({
       <Form.Item
         name="knowledge_base_ids"
         label={t("experts.knowledgeBasesLabel")}
-        tooltip={t("experts.knowledgeBasesHint")}
+        tooltip={knowledgeTooltip ?? t("experts.knowledgeBasesHint")}
       >
         <Select
           mode="multiple"
@@ -197,7 +201,7 @@ export default function ExpertComposerDefaultsFields({
       <Form.Item
         name="mcp_servers"
         label={t("experts.connectorsLabel")}
-        tooltip={t("experts.connectorsHint")}
+        tooltip={connectorsTooltip ?? t("experts.connectorsHint")}
       >
         <Select
           mode="multiple"

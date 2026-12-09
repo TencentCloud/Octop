@@ -7,6 +7,12 @@
   box-sizing: border-box;
 }
 
+.wrapCompact {
+  min-height: 100%;
+  height: 100%;
+  width: 100%;
+}
+
 .inner {
   display: flex;
   flex-direction: column;
@@ -77,13 +83,13 @@
 .buttonPrimary {
   border-color: transparent;
   background: var(--fn-color-brand, #e85d75);
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
 }
 
 .buttonPrimary:hover {
   border-color: transparent;
   background: var(--fn-color-brand, #e85d75);
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   opacity: 0.88;
 }
 

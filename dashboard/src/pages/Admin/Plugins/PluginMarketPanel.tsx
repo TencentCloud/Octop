@@ -265,20 +265,11 @@ export function PluginMarketPanel() {
               const canUpdate = !!row.update_available;
               const desc =
                 row.error || row.description || t("plugins.noDescription");
-              const okStyle = {
-                color: "#52c41a",
-                background: "rgba(82, 196, 26, 0.12)",
-              } as const;
               return (
                 <OctopCard
                   key={row.id}
                   clickable
-                  role="button"
-                  tabIndex={0}
                   onClick={() => setDetail(row)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") setDetail(row);
-                  }}
                 >
                   <OctopCardHeader>
                     <OctopCardIcon style={{ background: "transparent" }}>
@@ -293,11 +284,11 @@ export function PluginMarketPanel() {
                       <OctopCardNameRow>
                         <OctopCardName>{row.name || row.id}</OctopCardName>
                         {canUpdate ? (
-                          <OctopCardState style={okStyle}>
+                          <OctopCardState tone="success">
                             {t("plugins.marketUpdateAvailable")}
                           </OctopCardState>
                         ) : installed ? (
-                          <OctopCardState style={okStyle}>
+                          <OctopCardState tone="success">
                             {t("plugins.marketInstalled")}
                           </OctopCardState>
                         ) : null}

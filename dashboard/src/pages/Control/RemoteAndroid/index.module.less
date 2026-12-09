@@ -491,6 +491,11 @@
   border-radius: 22px;
   touch-action: none;
   outline: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand, #4b74fa);
+    outline-offset: 2px;
+  }
 }
 
 .phoneClusterLandscape {

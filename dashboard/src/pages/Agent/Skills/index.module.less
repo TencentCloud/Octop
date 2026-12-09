@@ -8,6 +8,7 @@
 .skillsPage {
   padding: 24px;
   height: calc(100vh - 96px);
+  height: calc(100dvh - 96px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -827,7 +828,7 @@
 }
 
 .applyActiveBtn {
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   background: var(--fn-color-brand);
   border: 1px solid var(--fn-color-brand);
 
@@ -890,7 +891,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 }
 
@@ -910,7 +911,7 @@
   font-size: 13px;
   color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
   line-height: 22px;
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   display: -webkit-box;
   -webkit-line-clamp: 2;

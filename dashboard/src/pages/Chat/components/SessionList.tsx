@@ -1,4 +1,13 @@
-import { memo, useCallback, useMemo, useState, useRef, useEffect } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useMemo,
+  useState,
+  useRef,
+  useEffect,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Dropdown } from "antd";
@@ -58,14 +67,15 @@ import ChatNavScopeTabs, {
   ChatNavCreateButton,
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
-import { useChatNavDrawers } from "./ChatNavDrawers";
+import { ChatNavDrawerHost, useChatNavDrawers } from "./useChatNavDrawers";
 import ExpertSortMenu from "./ExpertSortMenu";
+import SessionRefreshButton from "./SessionRefreshButton";
 import AgentUnreadBadge from "./AgentUnreadBadge";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
-import ChatEditExpertDrawer, {
-  canEditExpertFromChat,
-} from "./ChatEditExpertDrawer";
+import { canEditExpertFromChat } from "./canEditExpertFromChat";
+
+const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 import {
   resolveSessionWorkStatus,
   type SessionWorkStatus,
@@ -603,6 +613,8 @@ interface SessionListProps {
   loadingMore: boolean;
   onLoadMore: () => void;
   onFetchAllSessions: () => void;
+  /** Reload the open expert's session list from the server. */
+  onRefreshSessions?: () => void | Promise<unknown>;
   onSelect: (sessionId: string, agentId: string) => void;
   onAgentSelect: (agentId: string) => void;
   onNewChat: (agentId: string) => void;
@@ -628,6 +640,7 @@ export default function SessionList({
   loadingMore,
   onLoadMore,
   onFetchAllSessions,
+  onRefreshSessions,
   onSelect,
   onAgentSelect,
   onNewChat,
@@ -645,6 +658,8 @@ export default function SessionList({
   const [searchQuery, setSearchQuery] = useState("");
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
+  const editDrawerMounted = useRef(false);
+  if (editAgent) editDrawerMounted.current = true;
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
       agents.find((agent) => agent.agent_id === activeAgentId),
@@ -655,6 +670,7 @@ export default function SessionList({
   const { pinnedIds, isPinned, togglePin } = usePinnedExperts();
   const { mode: sortMode, setMode: setSortMode } = useExpertSort();
   const navCreate = useChatNavDrawers();
+  const [refreshingSessions, setRefreshingSessions] = useState(false);
 
   const hiddenAgents = useMemo(
     () =>
@@ -692,6 +708,14 @@ export default function SessionList({
     onFetchAllSessions();
   }, [onFetchAllSessions, searching]);
   const catalog = useExpertSessionCatalog(sortedAgents, searching);
+  const refreshSessions = useCallback(async () => {
+    setRefreshingSessions(true);
+    try {
+      await Promise.all([onRefreshSessions?.(), catalog.reload()]);
+    } finally {
+      setRefreshingSessions(false);
+    }
+  }, [catalog.reload, onRefreshSessions]);
   const sessionsFor = useCallback(
     (agentId: string): Session[] => {
       const catalogList = catalog.byAgent[agentId] ?? [];
@@ -877,10 +901,14 @@ export default function SessionList({
 
   return (
     <div className={styles.sessionList}>
-      <ChatEditExpertDrawer
-        agent={editAgent}
-        onClose={() => setEditAgent(null)}
-      />
+      {editDrawerMounted.current ? (
+        <Suspense fallback={null}>
+          <ChatEditExpertDrawer
+            agent={editAgent}
+            onClose={() => setEditAgent(null)}
+          />
+        </Suspense>
+      ) : null}
       {agents.length > 0 ? (
         <div className={styles.sessionHeaderRow}>
           <div className={styles.sessionSearchWrap} data-octop-no-drag>
@@ -909,9 +937,13 @@ export default function SessionList({
           scope={navScope}
           onCreate={() => navCreate.open(navScope)}
         />
+        <SessionRefreshButton
+          busy={refreshingSessions}
+          onClick={() => void refreshSessions()}
+        />
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
       </div>
-      {navCreate.drawers}
+      <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
       <div className={styles.sessionItems}>
         {listedAgents.length === 0 &&

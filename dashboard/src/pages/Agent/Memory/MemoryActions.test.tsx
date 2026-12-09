@@ -28,7 +28,9 @@ const mocks = vi.hoisted(() => ({
     typeof fallback === "string" ? fallback : key,
 }));
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t }) }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: mocks.t, i18n: { language: "zh" } }),
+}));
 vi.mock("../../../i18n", () => ({ default: { t: mocks.t } }));
 vi.mock("../../../utils/antdMessage", () => ({
   message: {

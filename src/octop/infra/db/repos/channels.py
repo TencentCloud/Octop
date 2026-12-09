@@ -5,7 +5,14 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from octop.infra.db.lease import cell, opt_int, unix_now_sql
+from octop.infra.db.lease import (
+    cell,
+    claim_lease_sql,
+    opt_int,
+    release_lease_sql,
+    renew_lease_sql,
+    unix_now_sql,
+)
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts, partial_updates
 
@@ -60,13 +67,14 @@ class ChannelRepo:
         kind: str,
         name: str,
         config_json: str,
+        enabled: bool = True,
     ) -> str:
         ts = now_ts()
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO channels(channel_id, agent_id, user_id, kind, name, config_json, "
-                "enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
-                (channel_id, agent_id, user_id, kind, name, config_json, ts, ts),
+                "enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (channel_id, agent_id, user_id, kind, name, config_json, bool_int(enabled), ts, ts),
             )
         return channel_id
 
@@ -140,13 +148,14 @@ class ChannelRepo:
     ) -> ChannelRow | None:
         """Connect only when the channel is enabled and its lease is free or expired."""
         token = uuid.uuid4().hex
-        now = self._now_sql()
-        sql = (
-            "UPDATE channels SET runtime_lease_owner = ?, runtime_lease_token = ?, "
-            f"runtime_lease_until = {now} + ? "
-            "WHERE channel_id = ? AND enabled = 1 "
-            f"AND (runtime_lease_until IS NULL OR runtime_lease_until < {now}) "
-            "RETURNING *"
+        sql = claim_lease_sql(
+            self._db.dialect,
+            table="channels",
+            id_column="channel_id",
+            owner_column="runtime_lease_owner",
+            token_column="runtime_lease_token",
+            until_column="runtime_lease_until",
+            predicate="AND enabled = 1",
         )
         with self._db.transaction() as conn:
             row = conn.execute(sql, (owner, token, int(lease_seconds), channel_id)).fetchone()
@@ -160,25 +169,28 @@ class ChannelRepo:
         generation: int,
         lease_seconds: int,
     ) -> bool:
-        now = self._now_sql()
-        sql = (
-            "UPDATE channels SET "
-            f"runtime_lease_until = {now} + ? "
-            "WHERE channel_id = ? AND runtime_lease_token = ? "
-            "AND runtime_generation = ? AND enabled = 1 "
-            f"AND runtime_lease_until >= {now}"
+        sql = renew_lease_sql(
+            self._db.dialect,
+            table="channels",
+            id_column="channel_id",
+            token_column="runtime_lease_token",
+            until_column="runtime_lease_until",
+            predicate="AND runtime_generation = ? AND enabled = 1",
         )
         with self._db.transaction() as conn:
             cur = conn.execute(sql, (int(lease_seconds), channel_id, token, int(generation)))
             return int(cur.rowcount or 0) > 0
 
     def release_runtime_lease(self, channel_id: str, *, token: str) -> bool:
+        sql = release_lease_sql(
+            table="channels",
+            id_column="channel_id",
+            owner_column="runtime_lease_owner",
+            token_column="runtime_lease_token",
+            until_column="runtime_lease_until",
+        )
         with self._db.transaction() as conn:
-            cur = conn.execute(
-                "UPDATE channels SET runtime_lease_owner = NULL, runtime_lease_token = NULL, "
-                "runtime_lease_until = NULL WHERE channel_id = ? AND runtime_lease_token = ?",
-                (channel_id, token),
-            )
+            cur = conn.execute(sql, (channel_id, token))
             return int(cur.rowcount or 0) > 0
 
     def delete(self, channel_id: str) -> None:

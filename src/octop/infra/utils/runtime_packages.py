@@ -33,10 +33,9 @@ InstallOutcome = Literal["ready", "installed"]
 
 @dataclass(frozen=True)
 class PackageInstallSpec:
-    """Direct PyPI specs plus an optional ``octop[extra]`` fallback."""
+    """Direct PyPI specs. Never list ``octop`` itself: resolving it can replace the app."""
 
     packages: tuple[str, ...]
-    extra_fallback: str | None = None
 
 
 def find_uv_binary() -> str | None:
@@ -133,25 +132,6 @@ def build_install_commands(packages: Sequence[str]) -> list[list[str]]:
     return commands
 
 
-def _extra_fallback_commands(extra: str) -> list[list[str]]:
-    spec = f"octop[{extra}]"
-    commands: list[list[str]] = []
-    uv_bin = find_uv_binary()
-    if uv_bin:
-        commands.append([uv_bin, "pip", "install", "--python", sys.executable, spec])
-    commands.append(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            spec,
-        ]
-    )
-    return commands
-
-
 def _pip_missing_output(detail: str) -> bool:
     return any(marker in detail for marker in _PIP_MISSING_MARKERS)
 
@@ -209,19 +189,12 @@ def install_packages(
     timeout: int = INSTALL_TIMEOUT_SEC,
 ) -> InstallOutcome:
     """Install *spec* into the running interpreter with multiple fallbacks."""
-    if isinstance(spec, PackageInstallSpec):
-        packages = spec.packages
-        extra_fallback = spec.extra_fallback
-    else:
-        packages = tuple(spec)
-        extra_fallback = None
+    packages = spec.packages if isinstance(spec, PackageInstallSpec) else tuple(spec)
 
     if is_satisfied is not None and is_satisfied():
         return "ready"
 
-    commands: list[list[str]] = list(build_install_commands(packages))
-    if extra_fallback:
-        commands.extend(_extra_fallback_commands(extra_fallback))
+    commands = build_install_commands(packages)
 
     with _INSTALL_LOCK:
         if is_satisfied is not None and is_satisfied():

@@ -1,23 +1,16 @@
+import SectionIcon from "./shared/SectionIcon";
+import ui from "./LibraryPage.module.less";
 import { useEffect, useRef, useState, useId } from "react";
 import { Button, Drawer, Skeleton, Space, Tag, Typography } from "antd";
 import {
   ArrowRight,
   BookOpen,
-  Boxes,
-  Building2,
   ChevronDown,
-  Folder,
   FolderTree,
-  Lightbulb,
-  MapPin,
   Pencil,
   Plus,
   RefreshCw,
-  Tag as TopicTag,
   Trash2,
-  UserRound,
-  Wrench,
-  CalendarDays,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -36,6 +29,9 @@ import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import CreateAtomModal from "./shared/createAtom";
 import LineageStrip from "./shared/LineageStrip";
 import styles from "./MemoryTopics.module.less";
+import { memoryTopicIcon } from "./memoryTopicIcon";
+import MemoryAtlas from "./MemoryAtlas";
+import { GraphViewSwitch, type TreeView } from "./GraphViewSwitch";
 
 interface Props {
   agentId: string;
@@ -43,18 +39,10 @@ interface Props {
   onOpenLibrary?: (entityId?: string) => void;
   recentTopicCount?: number;
   readOnly?: boolean;
+  embedded?: boolean;
+  onChange?: () => void;
 }
 
-const topicIcons = {
-  project: Folder,
-  concept: Lightbulb,
-  tool: Wrench,
-  person: UserRound,
-  place: MapPin,
-  organization: Building2,
-  event: CalendarDays,
-  object: Boxes,
-};
 type Branch = { status: "loading" | "ready" | "error"; items: AtomItem[] };
 
 export default function MemoryTree(props: Props) {
@@ -81,11 +69,14 @@ function TopicTree({
   onOpenLibrary,
   recentTopicCount,
   readOnly,
+  embedded,
+  onChange,
   onRefresh,
 }: Props & { onRefresh: () => void }) {
   const { t } = useTranslation();
   const compact = Boolean(onOpenLibrary);
   const editable = !compact && !readOnly;
+  const [view, setView] = useState<TreeView>("atlas");
   const [topics, setTopics] = useState<EntityItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -102,6 +93,7 @@ function TopicTree({
   const { isActive } = useMemoryRequestGate(agentId);
 
   useEffect(() => {
+    if (compact && view === "atlas") return;
     let active = true;
     setLoading(true);
     setFailed(false);
@@ -126,7 +118,7 @@ function TopicTree({
     return () => {
       active = false;
     };
-  }, [agentId, compact, listRevision]);
+  }, [agentId, compact, listRevision, view]);
 
   useEffect(() => {
     if (!initialExpandEntityId) return;
@@ -183,6 +175,7 @@ function TopicTree({
   function refreshTopic(entityId: string) {
     invalidateBranch(entityId);
     setListRevision((value) => value + 1);
+    onChange?.();
   }
   function editAtom(atom: AtomItem) {
     confirmEditAtom({
@@ -213,15 +206,24 @@ function TopicTree({
     <section
       className={styles.panel}
       data-compact={compact}
-      aria-labelledby={listId}
+      data-embedded={embedded}
+      aria-labelledby={embedded ? undefined : listId}
+      aria-label={embedded ? t("memory.tabs.library", "记忆树") : undefined}
     >
       <header className={styles.header}>
-        <span className={styles.mark}>
-          <FolderTree size={20} aria-hidden />
-        </span>
+        {!embedded && <SectionIcon icon={FolderTree} />}
         <div className={styles.titleBlock}>
-          <h3 id={listId}>{t("memory.tabs.library", "记忆树")}</h3>
-          {!loading && !failed && (
+          {!embedded && (
+            <h3 id={listId}>{t("memory.tabs.library", "记忆树")}</h3>
+          )}
+          {compact && view === "atlas" && recentTopicCount != null && (
+            <p>
+              {t("memory.digest.newTopics", "近 7 天新增 {{n}} 个主题", {
+                n: recentTopicCount,
+              })}
+            </p>
+          )}
+          {!(compact && view === "atlas") && !loading && !failed && (
             <p>
               {compact && total > topics.length
                 ? t(
@@ -254,6 +256,7 @@ function TopicTree({
           )}
         </div>
         <div className={styles.headerActions}>
+          {compact && <GraphViewSwitch view={view} onChange={setView} />}
           {compact ? (
             <button
               type="button"
@@ -284,208 +287,228 @@ function TopicTree({
           )}
         </div>
       </header>
-      {loading && topics.length === 0 ? (
-        <Skeleton active paragraph={{ rows: 2 }} />
-      ) : null}
-      {failed && (
-        <div role="alert" className={styles.note}>
-          {t("memory.topicBrowser.loadFailed", "主题加载失败。")}{" "}
-          <button type="button" onClick={onRefresh}>
-            {retry}
-          </button>
-        </div>
-      )}
-      {!loading &&
-        !failed &&
-        topics.length === 0 &&
-        (compact || readOnly ? (
-          <p className={styles.note}>
-            {t(
-              "memory.topicBrowser.empty",
-              "还没有记忆主题。产生长期记忆后，主题会显示在这里。",
-            )}
-          </p>
-        ) : (
-          <MemoryPipelineEmpty agentId={agentId} />
-        ))}
-      <ul className={styles.topics}>
-        {topics.map((entity) => {
-          const open = expanded.has(entity.id);
-          const branch = branches[entity.id];
-          const Icon =
-            topicIcons[
-              (
-                entity.entity_type || ""
-              ).toLowerCase() as keyof typeof topicIcons
-            ] || TopicTag;
-          const aliases = topicAliases(entity);
-          const panelId = listId + "-" + entity.id;
-          return (
-            <li
-              key={entity.id}
-              ref={entity.id === initialExpandEntityId ? target : undefined}
-              className={styles.topic}
-              data-open={open}
-            >
-              <div className={styles.topicRow}>
-                <button
-                  className={styles.disclosure}
-                  type="button"
-                  aria-expanded={open}
-                  aria-controls={open ? panelId : undefined}
-                  onClick={() => toggle(entity.id)}
-                >
-                  <span className={styles.topicIcon}>
-                    <Icon size={17} aria-hidden />
-                  </span>
-                  <span className={styles.identity}>
-                    <strong>{entity.canonical_name}</strong>
-                    <small>
-                      {entityTypeLabel(entity.entity_type)} ·{" "}
-                      {t("memory.tree.atomCount", "{{n}} 条记忆", {
-                        n: entity.atom_count,
-                      })}
-                    </small>
-                    {!compact && aliases.length > 0 && (
-                      <small>
-                        {t("memory.topicBrowser.alias", "也叫 {{names}}", {
-                          names: aliases.join("、"),
-                        })}
-                      </small>
-                    )}
-                  </span>
-                  <ChevronDown
-                    size={15}
-                    aria-hidden
-                    className={styles.chevron}
-                  />
-                </button>
-                {!compact && (
-                  <div className={styles.actions}>
-                    {entity.page_dirty && (
-                      <small className={styles.dirty}>
-                        {t("memory.topicBrowser.dirty", "待刷新")}
-                      </small>
-                    )}
-                    {editable && (
-                      <Button
-                        size="small"
-                        type="text"
-                        aria-label={t(
-                          "memory.create.addToTopicTip",
-                          "在此主题下添加记忆",
-                        )}
-                        title={t(
-                          "memory.create.addToTopicTip",
-                          "在此主题下添加记忆",
-                        )}
-                        icon={<Plus size={15} />}
-                        onClick={() => setCreate({ entityId: entity.id })}
-                      />
-                    )}
-                    <Button
-                      size="small"
-                      type="text"
-                      icon={<BookOpen size={15} />}
-                      onClick={() => setSummaryEntity(entity)}
-                    >
-                      {t("memory.tree.viewSummary", "查看摘要")}
-                    </Button>
-                  </div>
+      {compact && view === "atlas" ? (
+        <MemoryAtlas
+          agentId={agentId}
+          version={listRevision}
+          compact
+          onOpen={setSelectedAtom}
+          onOpenTopic={onOpenLibrary}
+        />
+      ) : (
+        <>
+          {loading && topics.length === 0 ? (
+            <Skeleton active paragraph={{ rows: 2 }} />
+          ) : null}
+          {failed && (
+            <div role="alert" className={styles.note}>
+              {t("memory.topicBrowser.loadFailed", "主题加载失败。")}{" "}
+              <button type="button" onClick={onRefresh}>
+                {retry}
+              </button>
+            </div>
+          )}
+          {!loading &&
+            !failed &&
+            topics.length === 0 &&
+            (compact || readOnly ? (
+              <p className={styles.note}>
+                {t(
+                  "memory.topicBrowser.empty",
+                  "还没有记忆主题。产生长期记忆后，主题会显示在这里。",
                 )}
-              </div>
-              {open && (
-                <div id={panelId} className={styles.branch}>
-                  {!branch || branch.status === "loading" ? (
-                    <span className={styles.note} role="status">
-                      {t("common.loading", "加载中…")}
-                    </span>
-                  ) : branch.status === "error" ? (
-                    <div role="alert" className={styles.note}>
-                      {t("memory.topicBrowser.atomFailed", "记忆加载失败。")}{" "}
-                      <button
-                        type="button"
-                        onClick={() => invalidateBranch(entity.id)}
-                      >
-                        {retry}
-                      </button>
-                    </div>
-                  ) : branch.items.length === 0 ? (
-                    <p className={styles.note}>
-                      {t("memory.topicBrowser.branchEmpty", "此主题暂无记忆。")}
-                    </p>
-                  ) : (
-                    <ul className={styles.atoms}>
-                      {branch.items.map((atom) => (
-                        <li key={atom.id} className={styles.atom}>
+              </p>
+            ) : (
+              <MemoryPipelineEmpty agentId={agentId} />
+            ))}
+          <ul className={styles.topics}>
+            {topics.map((entity) => {
+              const open = expanded.has(entity.id);
+              const branch = branches[entity.id];
+              const Icon = memoryTopicIcon(entity.entity_type || "");
+              const aliases = topicAliases(entity);
+              const panelId = listId + "-" + entity.id;
+              return (
+                <li
+                  key={entity.id}
+                  ref={entity.id === initialExpandEntityId ? target : undefined}
+                  className={styles.topic}
+                  data-open={open}
+                >
+                  <div className={styles.topicRow}>
+                    <button
+                      className={styles.disclosure}
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={open ? panelId : undefined}
+                      onClick={() => toggle(entity.id)}
+                    >
+                      <span className={styles.topicIcon}>
+                        <Icon size={17} aria-hidden />
+                      </span>
+                      <span className={styles.identity}>
+                        <strong>{entity.canonical_name}</strong>
+                        <small>
+                          {entityTypeLabel(entity.entity_type)} ·{" "}
+                          {t("memory.tree.atomCount", "{{n}} 条记忆", {
+                            n: entity.atom_count,
+                          })}
+                        </small>
+                        {!compact && aliases.length > 0 && (
+                          <small>
+                            {t("memory.topicBrowser.alias", "也叫 {{names}}", {
+                              names: aliases.join("、"),
+                            })}
+                          </small>
+                        )}
+                      </span>
+                      <ChevronDown
+                        size={15}
+                        aria-hidden
+                        className={styles.chevron}
+                      />
+                    </button>
+                    {!compact && (
+                      <div className={styles.actions}>
+                        {entity.page_dirty && (
+                          <small className={styles.dirty}>
+                            {t("memory.topicBrowser.dirty", "待刷新")}
+                          </small>
+                        )}
+                        {editable && (
+                          <Button
+                            size="small"
+                            type="text"
+                            aria-label={t(
+                              "memory.create.addToTopicTip",
+                              "在此主题下添加记忆",
+                            )}
+                            title={t(
+                              "memory.create.addToTopicTip",
+                              "在此主题下添加记忆",
+                            )}
+                            icon={<Plus size={15} />}
+                            onClick={() => setCreate({ entityId: entity.id })}
+                          />
+                        )}
+                        <Button
+                          size="small"
+                          type="text"
+                          icon={<BookOpen size={15} />}
+                          onClick={() => setSummaryEntity(entity)}
+                        >
+                          {t("memory.tree.viewSummary", "查看摘要")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {open && (
+                    <div id={panelId} className={styles.branch}>
+                      {!branch || branch.status === "loading" ? (
+                        <span className={styles.note} role="status">
+                          {t("common.loading", "加载中…")}
+                        </span>
+                      ) : branch.status === "error" ? (
+                        <div role="alert" className={styles.note}>
+                          {t(
+                            "memory.topicBrowser.atomFailed",
+                            "记忆加载失败。",
+                          )}{" "}
                           <button
                             type="button"
-                            className={styles.atomButton}
-                            onClick={() => setSelectedAtom(atom)}
+                            onClick={() => invalidateBranch(entity.id)}
                           >
-                            <span
-                              className={styles.assertion}
-                              data-deprecated={isAtomDeprecated(atom)}
-                            >
-                              {atom.assertion}
-                            </span>
-                            <span className={styles.metadata}>
-                              {[
-                                atom.kind && kindLabel(atom.kind),
-                                !compact && confidenceLabel(atom.confidence),
-                                !compact && formatRelativeTime(atom.created_at),
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
+                            {retry}
                           </button>
-                          {editable && !isAtomDeprecated(atom) && (
-                            <div className={styles.atomActions}>
-                              <Button
-                                type="text"
-                                size="small"
-                                aria-label={t(
-                                  "memory.edit.tooltip",
-                                  "编辑这条记忆",
-                                )}
-                                title={t("memory.edit.tooltip", "编辑这条记忆")}
-                                icon={<Pencil size={13} />}
-                                onClick={() => editAtom(atom)}
-                              />
-                              <Button
-                                type="text"
-                                size="small"
-                                danger
-                                aria-label={t("memory.tree.deprecateTooltip")}
-                                title={t("memory.tree.deprecateTooltip")}
-                                icon={<Trash2 size={13} />}
-                                onClick={() => forgetAtom(atom)}
-                              />
-                            </div>
+                        </div>
+                      ) : branch.items.length === 0 ? (
+                        <p className={styles.note}>
+                          {t(
+                            "memory.topicBrowser.branchEmpty",
+                            "此主题暂无记忆。",
                           )}
-                        </li>
-                      ))}
-                    </ul>
+                        </p>
+                      ) : (
+                        <ul className={styles.atoms}>
+                          {branch.items.map((atom) => (
+                            <li key={atom.id} className={styles.atom}>
+                              <button
+                                type="button"
+                                className={styles.atomButton}
+                                onClick={() => setSelectedAtom(atom)}
+                              >
+                                <span
+                                  className={styles.assertion}
+                                  data-deprecated={isAtomDeprecated(atom)}
+                                >
+                                  {atom.assertion}
+                                </span>
+                                <span className={styles.metadata}>
+                                  {[
+                                    atom.kind && kindLabel(atom.kind),
+                                    !compact &&
+                                      confidenceLabel(atom.confidence),
+                                    !compact &&
+                                      formatRelativeTime(atom.created_at),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              </button>
+                              {editable && !isAtomDeprecated(atom) && (
+                                <div className={styles.atomActions}>
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    aria-label={t(
+                                      "memory.edit.tooltip",
+                                      "编辑这条记忆",
+                                    )}
+                                    title={t(
+                                      "memory.edit.tooltip",
+                                      "编辑这条记忆",
+                                    )}
+                                    icon={<Pencil size={13} />}
+                                    onClick={() => editAtom(atom)}
+                                  />
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    danger
+                                    aria-label={t(
+                                      "memory.tree.deprecateTooltip",
+                                    )}
+                                    title={t("memory.tree.deprecateTooltip")}
+                                    icon={<Trash2 size={13} />}
+                                    onClick={() => forgetAtom(atom)}
+                                  />
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {compact && (
+                        <button
+                          type="button"
+                          className={styles.link}
+                          onClick={() => onOpenLibrary?.(entity.id)}
+                        >
+                          {t(
+                            "memory.topicBrowser.openTopic",
+                            "在记忆树中查看此主题",
+                          )}{" "}
+                          <ArrowRight size={13} />
+                        </button>
+                      )}
+                    </div>
                   )}
-                  {compact && (
-                    <button
-                      type="button"
-                      className={styles.link}
-                      onClick={() => onOpenLibrary?.(entity.id)}
-                    >
-                      {t(
-                        "memory.topicBrowser.openTopic",
-                        "在记忆库中查看此主题",
-                      )}{" "}
-                      <ArrowRight size={13} />
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       <AtomDetailDrawer
         open={!!selectedAtom}
         atom={selectedAtom}
@@ -547,6 +570,7 @@ export function AtomDetailDrawer({
   const { t } = useTranslation();
   return (
     <Drawer
+      rootClassName={ui.detailDrawer}
       title={t("memory.atomDetail", "记忆详情")}
       open={open}
       onClose={onClose}
@@ -675,6 +699,7 @@ function EntitySummaryDrawer({
       open={!!entity}
       onClose={onClose}
       width={560}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
     >
       {entity ? (
         <div>

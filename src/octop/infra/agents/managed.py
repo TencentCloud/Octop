@@ -82,6 +82,7 @@ _RUNNER_PROJECT_ROOTS: dict[str, str] = {
     "kimi_code": ".kimi",
     "pi": ".pi",
     "qwen_code": ".qwen",
+    "antigravity": ".agents",
 }
 _DEFAULT_PROJECT_ROOT = ".octop"
 

@@ -139,6 +139,13 @@
   margin-bottom: 16px;
 }
 
+.gridToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .gridToolbarRight {
   display: flex;
   align-items: center;
@@ -196,10 +203,14 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
-  padding: 4px 0 40px;
+  padding: 4px 12px 40px 0;
+
+  @media (max-width: 767px) {
+    padding-right: 0;
+  }
 
   @media (max-width: 640px) {
     grid-template-columns: 1fr;
@@ -207,20 +218,12 @@
   }
 }
 
-/* Console mark is a full-bleed logo; sit it just inside the 44px slot. */
-.consoleLogo {
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
-  display: block;
-}
-
 /* Dense body rows above the description (message type / schedule). */
 .cardMetaTop {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 8px 20px 0;
+  margin: 8px 16px 0;
   min-width: 0;
 }
 
@@ -300,6 +303,28 @@
 
 .scheduleHelpTip {
   white-space: pre-line;
+}
+
+.lastRunHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.lastRunIcon {
+  flex-shrink: 0;
+}
+
+.lastRunText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterEmpty {
+  padding: 48px 0;
 }
 
 /* ── CronJob card (AgentCard-style) ──────────────────────────── */

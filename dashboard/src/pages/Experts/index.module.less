@@ -25,9 +25,8 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  row-gap: 16px;
-  column-gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
   padding: 20px 0 40px;
   width: 100%;
   min-width: 0;
@@ -41,19 +40,16 @@
 }
 
 .agentCard2 {
+  container: expert-card / inline-size;
   background: var(--fn-bg-primary);
   border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-width: 320px;
-  min-height: 196px;
+  min-width: 0;
+  min-height: 192px;
   transition: transform 0.2s;
-
-  @media (max-width: 767px) {
-    min-width: 0;
-  }
 
   &:hover {
     transform: translateY(-1px);
@@ -64,12 +60,11 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  /* Figma 970:21394 — 19px inset. */
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 
   @media (max-width: 767px) {
-    padding: 16px 14px 0;
+    padding: 14px 14px 0;
     gap: 10px;
   }
 }
@@ -408,7 +403,7 @@
   font-size: 13px;
   color: var(--fn-card-desc-text);
   line-height: 22px;
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -416,27 +411,26 @@
   overflow: hidden;
 
   @media (max-width: 767px) {
-    margin: 12px 14px 0;
+    margin: 10px 14px 12px;
   }
 }
 
 .agentCard2Footer {
-  /* Figma 975:24992 — 48px bar, subtle footer strip, 20px inset. */
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  height: 48px;
-  padding: 0 20px;
+  gap: 8px;
+  min-height: 52px;
+  height: auto;
+  padding: 10px 16px;
   margin-top: auto;
   min-width: 0;
   background: var(--fn-bg-secondary);
   border-top: 1px solid var(--fn-card-border-subtle);
 
   @media (max-width: 767px) {
-    height: auto;
     min-height: 48px;
-    padding: 8px 12px;
+    padding: 8px 14px;
     flex-wrap: wrap;
     gap: 8px;
   }
@@ -444,10 +438,11 @@
 
 .agentCard2Chips {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
 }
 
 .agentCard2FooterRight {
@@ -469,14 +464,15 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  height: 26px;
+  padding: 0 7px;
   border: 1px solid var(--fn-card-border-subtle);
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
   cursor: pointer;
   font-size: 12px;
   color: var(--fn-text-tertiary);
-  line-height: 20px;
+  line-height: 1;
   white-space: nowrap;
   flex-shrink: 0;
   transition: background 0.16s ease;
@@ -540,15 +536,14 @@
 }
 
 .agentCard2ChatBtn {
-  /* Figma 975:24993 — 32px tall outline CTA, 13px Medium. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  padding: 0 16px;
-  font-size: 13px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
   font-weight: 500;
-  line-height: 21px;
+  line-height: 1;
   border-radius: 6px;
   border: 0.923px solid var(--fn-card-border-subtle);
   background: var(--fn-bg-primary);
@@ -571,15 +566,58 @@
 /* ── Team card (roster + badge distinguish from experts) ─ */
 
 .teamCard {
-  min-height: 196px;
+  min-height: 192px;
 
   .agentCard2Header {
-    padding: 20px 16px 12px;
+    padding: 16px 16px 12px;
     align-items: center;
   }
 
   .agentCard2Footer {
     margin-top: auto;
+  }
+}
+
+/* Compact density when cards sit 5-up (~304–336px wide) so all 3 footer
+   chips and the primary CTA stay cleanly on one row without clipping. */
+@container expert-card (max-width: 336px) {
+  .agentCard2Header {
+    padding: 14px 12px 0;
+    gap: 10px;
+  }
+
+  .teamCard .agentCard2Header {
+    padding: 14px 12px 10px;
+  }
+
+  .agentCard2HeaderActions {
+    gap: 5px;
+  }
+
+  .agentCard2Desc {
+    margin: 10px 12px 12px;
+  }
+
+  .agentCard2Footer {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+
+  .agentCard2Chips {
+    gap: 4px;
+  }
+
+  .agentCard2Chip {
+    height: 24px;
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .agentCard2ChatBtn {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 }
 
@@ -1161,21 +1199,18 @@
 
 .expertTemplateCard {
   /* Same chrome as .agentCard2 / OctopCard. */
+  container: expert-card / inline-size;
   background: var(--fn-bg-primary);
   border: 1px solid var(--fn-card-border-subtle);
   border-radius: var(--fn-radius-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-width: 320px;
+  min-width: 0;
   min-height: 196px;
   cursor: pointer;
   position: relative;
   transition: transform 0.2s;
-
-  @media (max-width: 767px) {
-    min-width: 0;
-  }
 
   &:hover {
     transform: translateY(-1px);

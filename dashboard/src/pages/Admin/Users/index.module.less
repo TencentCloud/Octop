@@ -573,7 +573,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 }
 
@@ -619,7 +619,7 @@
 }
 
 .roleCardDescription {
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   font-size: 13px;
   line-height: 22px;
@@ -636,7 +636,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 8px 20px 12px;
+  margin: 8px 16px 12px;
   min-width: 0;
 }
 
@@ -880,7 +880,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 }
 
@@ -1268,7 +1268,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin: 10px 20px 0;
+  margin: 10px 16px 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--fn-text-tertiary, var(--fn-text-secondary));
@@ -1350,7 +1350,7 @@
 }
 
 .userCardDesc {
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   font-size: 13px;
   line-height: 22px;
@@ -1582,7 +1582,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 10px 20px 0;
+  margin: 10px 16px 0;
   padding: 8px 10px;
   border-radius: var(--fn-radius-md);
   background: rgba(255, 77, 79, 0.07);
@@ -1607,7 +1607,7 @@
 .userCardFailedHint {
   font-size: 11px;
   color: var(--fn-text-tertiary);
-  margin: 8px 20px 0;
+  margin: 8px 16px 0;
 }
 
 /* ── Footer actions ─────────────────────────────────────────────── */
@@ -2423,7 +2423,7 @@
 }
 
 .ssoGuideCurrent .ssoGuideIndex {
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   background: var(--fn-color-brand);
 }
 
@@ -2624,22 +2624,16 @@
 }
 
 .ssoFooter {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  position: static;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
   margin-top: 8px;
-  padding: 14px 0 4px;
+  padding: 16px 0 0;
   border-top: 1px solid var(--fn-border-primary);
-  background: linear-gradient(
-    to top,
-    var(--fn-bg-primary) 70%,
-    color-mix(in srgb, var(--fn-bg-primary) 80%, transparent)
-  );
+  background: transparent;
 }
 
 .ssoFooterActions {

@@ -1,3 +1,4 @@
+@import (reference) "../shared/headings.less";
 @import (reference) "./palette.less";
 
 // Standalone fixture iframes size to their content; account pages use the native shell.
@@ -21,12 +22,6 @@
   gap: 16px;
   min-height: 0;
   color: var(--mem-ink);
-  font-family:
-    Inter,
-    -apple-system,
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif;
   :focus-visible {
     .memory-focus();
   }
@@ -105,13 +100,10 @@
 .pipelineCard,
 .memoryDigest {
   min-width: 0;
-  background: var(--mem-sheet);
-  border: 1px solid var(--mem-line);
-  border-radius: 14px;
-  box-shadow: none;
+  .memory-surface();
 }
 .pipelineCard > :global(.octop-card-body) {
-  padding: 14px 22px 12px;
+  padding: @memory-panel-inset;
 }
 .overview .overviewHero {
   display: flex;
@@ -128,17 +120,9 @@
   gap: 8px;
 }
 .overviewTitleRow h2 {
-  display: flex;
-  gap: 7px;
-  align-items: center;
+  .memory-section-title();
+  .memory-title-row();
   margin: 0;
-  font-size: 15px;
-  font-weight: 620;
-  color: var(--mem-ink);
-  svg {
-    color: var(--mem-muted);
-    width: 17px;
-  }
 }
 .memoryStatusOn,
 .memoryStatusOff {
@@ -172,7 +156,7 @@
     &:hover,
     &:focus-visible {
       color: var(--mem-accent) !important;
-      background: var(--mem-canvas) !important;
+      background: var(--fn-bg-hover) !important;
     }
   }
 }
@@ -217,7 +201,7 @@
   }
 }
 .pipelineCard .pipelineStageClickable:hover {
-  background: var(--mem-canvas);
+  background: var(--fn-bg-hover);
   border-color: transparent;
 }
 .pipelineCard .pipelineStageWarn strong {
@@ -249,7 +233,7 @@
   border-radius: 5px;
 }
 .pipelineInfo:hover {
-  background: var(--mem-canvas);
+  background: var(--fn-bg-hover);
   color: var(--mem-ink);
 }
 .pipelineInfoText {
@@ -259,13 +243,13 @@
 .reminders {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
-  gap: 7px 12px;
-  margin-top: 9px;
+  gap: 8px 12px;
+  margin-top: 10px;
   > div {
     min-width: 0;
-    padding: 7px 10px;
+    padding: 9px 12px;
     background: var(--mem-canvas);
-    border-radius: 7px;
+    border-radius: 8px;
   }
   > div:has(:global(.octop-alert-warning)) {
     background: var(--mem-warn-bg);
@@ -273,7 +257,8 @@
   [data-source-label] {
     color: var(--mem-muted);
     font-size: 11px;
-    margin-left: 22px;
+    line-height: 1.4;
+    margin: 0 0 4px 22px;
   }
   :global(.octop-alert) {
     background: none;
@@ -314,21 +299,37 @@
     cursor: pointer;
   }
 }
-.reminders > div:has(:global(.octop-alert-success)):not(:has(p)) {
+.reminders
+  > div:has(:global(.octop-alert-success), :global(.octop-alert-info)):not(
+    :has(p)
+  ) {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
+  align-items: center;
+  gap: 4px 10px;
   [data-source-label] {
     margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  :global(.octop-alert) {
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  :global(.octop-alert-icon) {
+    margin: 0 6px 0 0;
   }
   :global(.octop-alert-content) {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 2px 9px;
+    gap: 2px 10px;
   }
   :global(.octop-alert-message) {
+    margin: 0;
+  }
+  :global(.octop-alert-description) {
     margin: 0;
   }
 }
@@ -352,30 +353,23 @@
 }
 
 .memoryDigest {
-  --digest-pad: clamp(16px, 2.8vw, 32px);
+  --digest-pad: @memory-panel-inset;
   scroll-margin-block: 12px;
   overflow-wrap: anywhere;
 }
+.documentsButton {
+  margin-inline-start: auto;
+}
 .digestHeading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 5px 14px;
-  padding: 22px var(--digest-pad) 17px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--mem-brand) 7%, var(--mem-sheet)),
-    var(--mem-sheet) min(70%, 24rem)
-  );
-  border-radius: 14px 14px 0 0;
-  border-bottom: 1px solid var(--mem-line);
+  gap: 5px 12px;
+  padding: var(--digest-pad) var(--digest-pad) 0;
   h2 {
+    .memory-section-title();
+    .memory-title-row();
     margin: 0;
-    font-size: clamp(22px, 2vw, 27px);
-    line-height: 1.25;
-    letter-spacing: -0.035em;
-    color: var(--mem-ink);
-    font-weight: 660;
   }
   > span {
     color: var(--mem-muted);
@@ -394,15 +388,12 @@
     border-top: 1px solid var(--mem-line);
   }
   h3 {
+    .memory-subheading();
     display: inline-flex;
     align-items: center;
     gap: 8px;
     padding: 6px 0;
     margin: 0;
-    font-size: 13px;
-    font-weight: 570;
-    line-height: 1.6;
-    color: var(--mem-muted);
   }
   h3 svg {
     box-sizing: content-box;
@@ -447,7 +438,7 @@
   &:hover,
   &:focus-visible {
     color: var(--mem-accent);
-    background: var(--mem-canvas);
+    background: var(--fn-bg-hover);
   }
   > span {
     min-width: 0;
@@ -598,7 +589,7 @@
     gap: 12px;
   }
   .pipelineCard > :global(.octop-card-body) {
-    padding: 12px 14px;
+    padding: 12px @memory-panel-inset;
   }
   .pipelineCard .pipelineStage {
     display: grid;
@@ -630,9 +621,6 @@
   .digestStatement,
   .digestRecord {
     padding-inline: 0;
-  }
-  .digestHeading {
-    padding-block: 16px 12px;
   }
   .digestFooter {
     padding-block: 5px 8px;

@@ -282,7 +282,7 @@ class KnowledgeService:
     def read_text_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> dict[str, str]:
-        """Return raw UTF-8 text for an editable md/txt knowledge document."""
+        """Return raw text (UTF-8 or GB18030) for an editable md/txt knowledge document."""
         self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
@@ -292,10 +292,15 @@ class KnowledgeService:
         if document.content_type not in _TEXT_CONTENT_TYPES:
             raise ValueError("unsupported knowledge document content type: not editable text")
         raw = self._blobs().read_bytes(kb_id, doc_id, document.filename)
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise ValueError("knowledge document is not valid UTF-8 text") from exc
+        # Match the parser: GB18030 (GBK) uploads parse, so they must open too.
+        for encoding in ("utf-8-sig", "gb18030"):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            raise ValueError("knowledge document is not valid UTF-8 text")
         return {
             "id": document.id,
             "filename": document.filename,
@@ -508,7 +513,7 @@ class KnowledgeService:
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
         cleaned = (new_name or "").strip()
-        if not cleaned or "/" in cleaned or "\\" in cleaned:
+        if not cleaned or cleaned in {".", ".."} or "/" in cleaned or "\\" in cleaned:
             raise ValueError("invalid knowledge document name")
         new_path = normalize_kb_path(f"{path_parent(document.path)}/{cleaned}")
         if new_path == document.path:
@@ -691,7 +696,7 @@ class KnowledgeService:
         self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         store = open_knowledge_graph(self._services, kb_id)
         return {
-            "stats": graph_stats(store, self._graph_document_ids(kb_id)),
+            "stats": graph_stats(store, self._graph_documents(kb_id)),
             **graph_view(store, limit=limit, search=search),
         }
 
@@ -712,19 +717,20 @@ class KnowledgeService:
         )
         if not capability["usable"]:
             raise RuntimeError("knowledge graph extraction is not ready")
-        return self._graph_document_ids(kb_id)
+        return list(self._graph_documents(kb_id))
 
     def clear_graph(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         """Drop the graph; documents indexed later are no longer extracted."""
         self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         open_knowledge_graph(self._services, kb_id).clear()
 
-    def _graph_document_ids(self, kb_id: str) -> list[str]:
-        return [
-            document.id
+    def _graph_documents(self, kb_id: str) -> dict[str, int]:
+        """Indexed documents and their passage counts."""
+        return {
+            document.id: document.chunk_count
             for document in self._repo.list_documents(kb_id)
             if document.status == "ready" and not document.is_dir
-        ]
+        }
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)

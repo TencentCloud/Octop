@@ -14,6 +14,7 @@ from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import (
     CRON_NAME_MAX_LEN,
     CRON_SCRIPT_MAX_LEN,
+    DEFAULT_CRON_TASK_TYPE,
     normalize_cron_task,
     require_cron_name,
 )
@@ -55,7 +56,8 @@ _TASK_TYPE_HELP = (
     "(e.g. drink water, stand-up, daily greeting). "
     "Use 'agent' only when each run must query, analyze, or summarize fresh data. "
     "Set allow_all=true on an agent job to skip tool approval for that run only; "
-    "it does not change the conversation's saved approval setting. "
+    "it does not change the conversation's saved approval setting, and a saved "
+    "conversation bypass does not apply to the run. "
     "Native experts then allow every tool except questions. "
     "Managed experts use that runner's unattended mode, or YOLO when it has none. "
     "Use 'script' to run code instead of asking the model. "
@@ -175,6 +177,69 @@ def _err(exc: Exception) -> str:
     return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
 
+def _resolve_mcp_servers(
+    mgr: CronManager,
+    user_id: int,
+    names: list[str] | None,
+) -> list[str]:
+    """Resolve connector names mentioned in chat to persisted MCP server names."""
+    requested = [str(name).strip() for name in names or [] if str(name).strip()]
+    if not requested:
+        return []
+
+    from octop.config import OctopConfig  # noqa: PLC0415
+    from octop.infra.connectors.service import ConnectorService  # noqa: PLC0415
+
+    svc = ConnectorService(
+        repo=mgr._repos.connector_repo,
+        secret_repo=mgr._repos.secret_repo,
+        settings_repo=mgr._repos.settings_repo,
+        config=OctopConfig(),
+    )
+    items = [
+        item
+        for item in svc.list_instances_for_api(user_id)
+        if item.get("status") == "active"
+        and item.get("has_credentials")
+        and item.get("usable") is not False
+    ]
+    resolved: list[str] = []
+    for requested_name in requested:
+        exact = next(
+            (item for item in items if str(item.get("mcp_server_name") or "") == requested_name),
+            None,
+        )
+        if exact is not None:
+            exact_name = str(exact["mcp_server_name"])
+            if exact_name not in resolved:
+                resolved.append(exact_name)
+            continue
+
+        wanted = requested_name.casefold()
+        matches = [
+            item
+            for item in items
+            if wanted
+            in {
+                str(item.get("display_name") or "").strip().casefold(),
+                str(item.get("kind") or "").strip().casefold(),
+                str(item.get("mcp_server_name") or "").strip().casefold(),
+            }
+        ]
+        if len(matches) > 1:
+            choices = ", ".join(
+                str(item.get("display_name") or item.get("mcp_server_name") or "")
+                for item in matches
+            )
+            raise ValueError(f"connector {requested_name!r} is ambiguous: {choices}")
+        if not matches:
+            raise ValueError(f"connector {requested_name!r} is not available")
+        resolved_name = str(matches[0]["mcp_server_name"])
+        if resolved_name not in resolved:
+            resolved.append(resolved_name)
+    return resolved
+
+
 def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
     """Return built-in cron management tools (not MCP — wired via HarnessAgentConfig.tools)."""
     mgr = cron_manager
@@ -249,7 +314,17 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
         task_type: Annotated[
             str,
             Field(description=_TASK_TYPE_HELP),
-        ] = "text",
+        ] = DEFAULT_CRON_TASK_TYPE,
+        mcp_servers: Annotated[
+            list[str] | None,
+            Field(
+                description=(
+                    "Optional connectors to use on every run. Pass the exact MCP server "
+                    "name when known, or the connector display name/type such as 'github'; "
+                    "the server resolves it to the user's active connector."
+                )
+            ),
+        ] = None,
         allow_all: Annotated[
             bool,
             Field(
@@ -301,6 +376,11 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                 script_source=script_source,
                 script_path=script_path,
             )
+            selected_mcp_servers = (
+                _resolve_mcp_servers(mgr, user_id, mcp_servers)
+                if task.task_type != "script"
+                else []
+            )
             spec = CronCreateSpec(
                 cron_id=cron_id,
                 agent_id=agent_id,
@@ -317,6 +397,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                 ),
                 enabled=enabled,
                 task_type=task.task_type,
+                mcp_servers=selected_mcp_servers,
                 allow_all=task.allow_all,
                 script_lang=task.script_lang,
                 script_source=task.script_source,
@@ -346,6 +427,12 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
         ] = None,
         enabled: bool | None = None,
         task_type: Annotated[str | None, Field(description=_TASK_TYPE_HELP)] = None,
+        mcp_servers: Annotated[
+            list[str] | None,
+            Field(
+                description="Replace the connectors used by this job; names resolve like create."
+            ),
+        ] = None,
         allow_all: Annotated[
             bool | None,
             Field(description="Agent jobs only. Skip tool approval for each run."),
@@ -372,6 +459,9 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                     or ("history" if (thread_id or "").strip() else "latest"),
                     thread_id=thread_id,
                 )
+            selected_mcp_servers = (
+                _resolve_mcp_servers(mgr, user_id, mcp_servers) if mcp_servers is not None else None
+            )
             row = await mgr.update(
                 cron_id,
                 name=(
@@ -389,6 +479,11 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
                 fresh_thread=fresh_thread,
                 enabled=int(enabled) if enabled is not None else None,
                 task_type=task_type,
+                **(
+                    {"mcp_servers": selected_mcp_servers}
+                    if selected_mcp_servers is not None
+                    else {}
+                ),
                 **({"allow_all": allow_all} if allow_all is not None else {}),
                 **({"script_lang": script_lang} if script_lang is not None else {}),
                 **({"script_source": script_source} if script_source is not None else {}),

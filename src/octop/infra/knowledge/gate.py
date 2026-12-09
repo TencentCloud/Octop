@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from octop import __version__
 from octop.infra.agents.providers.onnx_service import (
     embedding_prerequisites_ok_for_model,
     is_model_downloaded,
@@ -15,6 +16,7 @@ from octop.infra.agents.providers.onnx_service import (
 )
 from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.utils.host_dirs import running_in_container
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,23 @@ def _provider_for_settings(provider_repo: Any, provider_id: str) -> Any | None:
 
 def _remote_ready(provider: Any | None, model: str) -> bool:
     return any(candidate["id"] == model for candidate in remote_models(provider, "embedding"))
+
+
+def _remote_embedding_error(provider: Any | None, provider_id: str, model: str) -> str:
+    """Return an actionable reason why a remote embedding model is not ready."""
+    if provider is None:
+        return f"knowledge remote embedding provider {provider_id!r} not found"
+    name = getattr(provider, "name", None) or provider_id
+    if not getattr(provider, "enabled", True):
+        return f"knowledge remote embedding provider {name!r} is disabled"
+    raw_models = provider.get_models() if hasattr(provider, "get_models") else []
+    matched = next(
+        (m for m in raw_models if isinstance(m, dict) and str(m.get("id") or "").strip() == model),
+        None,
+    )
+    if matched is not None and not matched.get("enabled", True):
+        return f"knowledge remote embedding model {model!r} on provider {name!r} is disabled"
+    return f"knowledge remote embedding model {model!r} is not ready on provider {name!r}"
 
 
 def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict[str, Any]:
@@ -82,6 +101,17 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
     }
 
 
+def docker_full_image_hint() -> str:
+    """Startup-warning suffix naming the full image when running in a container."""
+    if not running_in_container():
+        return ""
+    return (
+        f" In Docker, use ghcr.io/tencentcloud/octop:{__version__}-full (or :full); "
+        f"the default :{__version__} and :latest tags are the lite image without "
+        "local embedding and OCR packages."
+    )
+
+
 def warn_if_local_embedding_deps_missing(
     settings_get: SettingsGet,
     provider_repo: Any = None,
@@ -101,7 +131,8 @@ def warn_if_local_embedding_deps_missing(
         "Knowledge base is enabled with local ONNX embeddings, but fastembed is not "
         "importable. Settings, indexes, and downloaded models on the data volume are "
         "unchanged. Use an image built with the local-embedding extra; packages "
-        "installed into the container writable layer are discarded on recreate."
+        "installed into the container writable layer are discarded on recreate.%s",
+        docker_full_image_hint(),
     )
 
 
@@ -133,10 +164,11 @@ def set_feature_enabled(
         raise ValueError("enabling knowledge bases requires an embedding model")
     if selected_backend == "remote":
         selected_provider_id = (provider_id or "").strip()
-        if not _remote_ready(
-            _provider_for_settings(provider_repo, selected_provider_id), selected_model
-        ):
-            raise ValueError("knowledge remote embedding provider is not ready")
+        provider = _provider_for_settings(provider_repo, selected_provider_id)
+        if not _remote_ready(provider, selected_model):
+            raise ValueError(
+                _remote_embedding_error(provider, selected_provider_id, selected_model)
+            )
         verified_model = selected_model
     else:
         selected_provider_id = ""

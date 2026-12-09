@@ -119,6 +119,7 @@ export interface KnowledgeEmbeddingOptions {
   remote: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -128,6 +129,7 @@ export interface KnowledgeOcrOptions {
   remote: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -136,6 +138,7 @@ export interface KnowledgeRerankOptions {
   providers: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -144,6 +147,7 @@ export interface KnowledgeGraphOptions {
   remote: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -157,6 +161,10 @@ export interface KnowledgeGraphStats {
   documents_partial: number;
   documents_pending: number;
   documents_failed: number;
+  /** Absent on servers that do not keep extracted passages. */
+  passages_total?: number;
+  /** Passages whose extraction is stored; building again skips them. */
+  passages_extracted?: number;
 }
 
 export interface KnowledgeGraphNode {

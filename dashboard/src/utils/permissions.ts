@@ -226,11 +226,14 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   if (
     memoryPath === memoryPaths.overview ||
     memoryPath === memoryPaths.library ||
+    memoryPath === memoryPaths.episodes ||
+    memoryPath === memoryPaths.conversations ||
     memoryPath === memoryPaths.care ||
+    memoryPath === legacyCarePaths.care ||
     memoryPath === legacyCarePaths.proactive ||
     memoryPath === legacyCarePaths.episodes ||
+    memoryPath === legacyCarePaths.libraryEpisodes ||
     memoryPath === memoryPaths.mcp ||
-    memoryPath === memoryPaths.settings ||
     memoryPath === "/memory"
   )
     return PERM.memory;

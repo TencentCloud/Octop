@@ -5,6 +5,7 @@
  * Memory MCP endpoint with a plaintext token shown once at creation or rotation.
  */
 
+import SectionIcon from "./shared/SectionIcon";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -100,6 +101,9 @@ export default function McpAccess() {
   const [sharingSession, setSharingSession] = useState<SharingSession | null>(
     null,
   );
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [statusAttempt, setStatusAttempt] = useState(0);
+  const [spacesAttempt, setSpacesAttempt] = useState(0);
   const [connectCode, setConnectCode] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [changingAuthorization, setChangingAuthorization] = useState(false);
@@ -144,15 +148,25 @@ export default function McpAccess() {
   const load = () => setTokenReload((value) => value + 1);
 
   useEffect(() => {
-    void memorySharingApi
-      .status()
-      .then(setSharingSession)
-      .catch(() => setSharingSession({ connected: false }));
-  }, []);
+    let current = true;
+    setStatusFailed(false);
+    void memorySharingApi.status().then(
+      (session) => {
+        if (current) setSharingSession(session);
+      },
+      () => {
+        if (current) setStatusFailed(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [statusAttempt]);
 
   useEffect(() => {
     if (!sharingSession?.connected) return;
     let cancelled = false;
+    setSpacesError(false);
     void memorySharingApi
       .spaces()
       .then(({ spaces }) => {
@@ -164,7 +178,7 @@ export default function McpAccess() {
     return () => {
       cancelled = true;
     };
-  }, [sharingSession]);
+  }, [sharingSession, spacesAttempt]);
 
   useEffect(() => {
     if (!currentExpertId) return;
@@ -748,228 +762,299 @@ export default function McpAccess() {
     },
   ];
 
+  const endpoint =
+    tokens[0]?.mcp_url ||
+    (sharingSession?.base_url && `${sharingSession.base_url}/mcp/`);
+
   return (
-    <div className={styles.settingsPage}>
-      <div className={styles.pageHeader}>
-        <span className={styles.headerIcon}>
-          <KeyRound size={22} />
-        </span>
-        <div>
-          <h2>{t("memory.sharing.title", "共享记忆")}</h2>
-          <Typography.Text type="secondary">
-            {t("memory.workspace.account", "当前账号")}
-          </Typography.Text>
-          <p>
-            {t(
-              "memory.mcp.description",
-              "外部 Agent（Claude Code / Codex / Cursor / Kiro / DSH）使用这里的 Token 访问 {{endpoint}}。Token 只显示一次，丢失后请重建。",
-              {
-                endpoint:
-                  tokens[0]?.mcp_url ||
-                  (sharingSession?.base_url
-                    ? `${sharingSession.base_url}/mcp/`
-                    : "<memory-service>/mcp/"),
-              },
-            )}
-            <Typography.Link
-              type="secondary"
-              href={MCP_SETUP_DOCS_URL}
-              target="_blank"
-              rel="noreferrer"
-              style={{ marginLeft: 8, fontSize: 12 }}
-            >
-              {t("memory.mcp.docsLink", "接入说明")}
-            </Typography.Link>
-          </p>
+    <Card
+      className={styles.settingCard}
+      classNames={{ body: styles.sharingBody }}
+    >
+      <div className={styles.overrideHeader}>
+        <div className={styles.settingIdentity}>
+          <SectionIcon icon={KeyRound} />
+          <div>
+            <h3 className={styles.settingTitle}>
+              {t("memory.sharing.title", "共享记忆")}
+            </h3>
+            <div className={styles.settingDescription}>
+              {sharingSession?.connected && endpoint
+                ? t(
+                    "memory.mcp.description",
+                    "外部 Agent（Claude Code / Codex / Cursor / Kiro / DSH）使用这里的 Token 访问 {{endpoint}}。Token 只显示一次，丢失后请重建。",
+                    { endpoint },
+                  )
+                : t(
+                    "memory.sharing.intro",
+                    "管理外部客户端访问记忆空间的 Token。",
+                  )}
+              <Typography.Link
+                type="secondary"
+                href={MCP_SETUP_DOCS_URL}
+                target="_blank"
+                rel="noreferrer"
+                style={{ marginLeft: 8, fontSize: 12 }}
+              >
+                {t("memory.mcp.docsLink", "接入说明")}
+              </Typography.Link>
+            </div>
+          </div>
         </div>
-        <Button
-          type="primary"
-          icon={<Plus size={15} />}
-          style={{ marginLeft: "auto", flexShrink: 0 }}
-          disabled={!canCreate}
-          onClick={openCreate}
-        >
-          {t("memory.mcp.create", "创建 Token")}
-        </Button>
+        {sharingSession?.connected && (
+          <Button
+            type="primary"
+            icon={<Plus size={15} />}
+            disabled={!canCreate}
+            onClick={openCreate}
+          >
+            {t("memory.mcp.create", "创建 Token")}
+          </Button>
+        )}
       </div>
 
-      {sharingSession?.connected === false || changingAuthorization ? (
+      {statusFailed && (
         <Alert
-          type={changingAuthorization ? "info" : "warning"}
+          type="error"
           showIcon
-          style={{ marginBottom: 12 }}
-          message={
-            changingAuthorization
-              ? t("memory.sharing.changeAuthorization", "更换授权")
-              : t("memory.sharing.connectRequired", "连接记忆服务")
-          }
-          description={
-            <Space direction="vertical" style={{ width: "100%" }}>
-              <Typography.Text>
-                {t("memory.sharing.connectHint")}
-              </Typography.Text>
-              <Space.Compact style={{ width: "100%", maxWidth: 620 }}>
-                <Input
-                  aria-label={t("memory.sharing.codeLabel", "一次性授权码")}
-                  value={connectCode}
-                  onChange={(event) => setConnectCode(event.target.value)}
-                  placeholder="mcode_…"
-                />
-                <Button
-                  type="primary"
-                  loading={connecting}
-                  disabled={!connectCode.trim()}
-                  onClick={() => void handleConnect()}
-                >
-                  {t("memory.mcp.connect", "连接")}
-                </Button>
-              </Space.Compact>
-            </Space>
+          message={t(
+            "memory.sharing.statusFailed",
+            "无法读取记忆空间的连接状态，请重试。",
+          )}
+          action={
+            <Button
+              size="small"
+              onClick={() => setStatusAttempt((attempt) => attempt + 1)}
+            >
+              {t("common.retry", "重试")}
+            </Button>
           }
         />
+      )}
+      {sharingSession?.connected === false || changingAuthorization ? (
+        <form
+          className={styles.connectionForm}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!connecting && connectCode.trim()) void handleConnect();
+          }}
+        >
+          <h4>
+            {changingAuthorization
+              ? t("memory.sharing.changeAuthorization", "更换授权")
+              : t("memory.sharing.clientAccess", "连接后查看客户端 Token")}
+          </h4>
+          <p>
+            {changingAuthorization
+              ? t(
+                  "memory.sharing.replaceHint",
+                  "输入新空间的一次性授权码，切换此账号的管理授权。",
+                )
+              : t(
+                  "memory.sharing.authorizationHint",
+                  "当前账号未连接记忆空间，或管理授权已到期。连接原空间后，即可查看已有 Token 或创建新的 Token。",
+                )}
+          </p>
+          <label htmlFor="memory-sharing-code">
+            {t("memory.sharing.codeLabel", "一次性授权码")}
+          </label>
+          <div className={styles.connectionInput}>
+            <Input
+              id="memory-sharing-code"
+              value={connectCode}
+              onChange={(event) => setConnectCode(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="mcode_…"
+            />
+            <Button
+              type="primary"
+              htmlType="submit"
+              loading={connecting}
+              disabled={!connectCode.trim()}
+            >
+              {t("memory.mcp.connect", "连接")}
+            </Button>
+          </div>
+          <details className={styles.timingHelp}>
+            <summary>
+              {t("memory.sharing.codeHelp", "如何获取一次性授权码？")}
+            </summary>
+            <p>
+              {t(
+                "memory.sharing.commandHint",
+                "在运行 octop-memory 的机器上查看空间，再用实际空间 ID 替换 SPACE_ID，生成一次性授权码。",
+              )}
+            </p>
+            <code>octop-memory space list</code>
+            <code>octop-memory auth code --space SPACE_ID</code>
+            <p>
+              {t(
+                "memory.sharing.spaceHint",
+                "将返回的 mcode_ 开头的授权码填入上方。已有多空间管理授权时，也可使用对应的授权码。",
+              )}
+            </p>
+          </details>
+        </form>
       ) : null}
 
       {sharingSession?.connected && (
-        <Card size="small" className={styles.settingCard}>
-          <Space direction="vertical" style={{ width: "100%" }}>
-            <Space wrap>
-              <Tag color="success">
-                {t("memory.sharing.serviceConnected", "记忆服务已连接")}
-              </Tag>
-              {scopedSpace && (
-                <Typography.Text type="secondary">
-                  {t("memory.sharing.connectedTo", "当前空间：{{space}}", {
-                    space: scopedSpace,
-                  })}
-                </Typography.Text>
-              )}
-              <Button
-                size="small"
-                disabled={connecting}
-                aria-expanded={changingAuthorization}
-                onClick={() => setChangingAuthorization((value) => !value)}
-              >
-                {t("memory.sharing.changeAuthorization", "更换授权")}
-              </Button>
-              <Button
-                size="small"
-                loading={connecting}
-                onClick={() => void handleDisconnect()}
-              >
-                {t("memory.sharing.disconnectSession", "断开管理会话")}
-              </Button>
-            </Space>
-            <Space wrap align="end">
-              <Space direction="vertical" size={4}>
-                <label htmlFor="shared-memory-space">
-                  {t("memory.sharing.spaceLabel", "管理空间")}
-                </label>
-                <Select
-                  id="shared-memory-space"
-                  value={spaceId || (!scopedSpace && spaces ? "" : undefined)}
-                  options={[
-                    ...(!scopedSpace
-                      ? [
-                          {
-                            value: "",
-                            label: t(
-                              "memory.sharing.defaultSpace",
-                              "专家默认空间",
-                            ),
-                          },
-                        ]
-                      : []),
-                    ...(spaces ?? []).map((space) => ({
-                      value: space.space_id,
-                      label:
-                        space.display_name &&
-                        space.display_name !== space.space_id
-                          ? `${space.display_name} · ${space.space_id}`
-                          : space.space_id,
-                    })),
-                  ]}
-                  loading={!spaces && !spacesError}
-                  disabled={!spaces || savingBinding}
-                  placeholder={t("memory.sharing.spaceLabel", "管理空间")}
-                  onChange={setSpaceChoice}
-                  style={{ width: 260 }}
-                />
-              </Space>
-              {currentExpertId && currentBinding?.can_manage !== false && (
-                <Button
-                  loading={savingBinding}
-                  disabled={!spaceId || !currentBinding}
-                  onClick={() => {
-                    if (spaceId) void updateBinding(spaceId);
-                  }}
-                >
-                  {spaceId && currentBinding?.space_id === spaceId
-                    ? t("memory.sharing.reauthorize", "重新授权当前专家")
-                    : t("memory.sharing.bind", "绑定当前专家")}
-                </Button>
-              )}
-              {currentExpertId &&
-                currentBinding?.space_id &&
-                currentBinding.can_manage !== false && (
-                  <Popconfirm
-                    title={t(
-                      "memory.sharing.unbindConfirm",
-                      "解除当前专家的共享空间绑定？",
-                    )}
-                    onConfirm={() => updateBinding(null)}
-                  >
-                    <Button disabled={savingBinding}>
-                      {t("memory.sharing.unbind", "解除绑定")}
-                    </Button>
-                  </Popconfirm>
-                )}
-            </Space>
-            {currentExpertId && (
+        <Space direction="vertical" style={{ width: "100%" }}>
+          <Space wrap>
+            <Tag color="success">
+              {t("memory.sharing.serviceConnected", "记忆服务已连接")}
+            </Tag>
+            {scopedSpace && (
               <Typography.Text type="secondary">
-                {t("memory.sharing.currentExpert", "当前专家：{{expert}}", {
-                  expert: expertNames.get(currentExpertId) ?? currentExpertId,
+                {t("memory.sharing.connectedTo", "当前空间：{{space}}", {
+                  space: scopedSpace,
                 })}
-                {" · "}
-                {currentBinding?.space_id
-                  ? t("memory.sharing.currentBinding", "已绑定 {{space}}", {
-                      space: currentBinding.space_id,
-                    })
-                  : t("memory.sharing.unbound", "当前专家尚未绑定空间")}
               </Typography.Text>
             )}
-            {currentBinding?.space_id &&
-              currentBinding.has_credential === false && (
-                <Alert
-                  type="warning"
-                  showIcon
-                  message={t(
-                    "memory.sharing.expertCredentialMissing",
-                    "专家尚无共享空间凭据。选择该空间并重新绑定以签发专家凭据。",
-                  )}
-                />
-              )}
-            {spacesError && (
-              <Alert
-                type="error"
-                showIcon
-                message={t(
-                  "memory.sharing.spacesFailed",
-                  "记忆空间加载失败，请刷新后重试。",
-                )}
-              />
-            )}
-            {bindingError === currentExpertId && (
-              <Alert
-                type="error"
-                showIcon
-                message={t(
-                  "memory.sharing.bindingFailed",
-                  "专家空间绑定加载失败。",
-                )}
-              />
-            )}
+            <Button
+              size="small"
+              disabled={connecting}
+              aria-expanded={changingAuthorization}
+              onClick={() => setChangingAuthorization((value) => !value)}
+            >
+              {t("memory.sharing.changeAuthorization", "更换授权")}
+            </Button>
+            <Button
+              size="small"
+              loading={connecting}
+              onClick={() => void handleDisconnect()}
+            >
+              {t("memory.sharing.disconnectSession", "断开管理会话")}
+            </Button>
           </Space>
-        </Card>
+          <Space wrap align="end">
+            <Space direction="vertical" size={4}>
+              <label htmlFor="shared-memory-space">
+                {t("memory.sharing.spaceLabel", "管理空间")}
+              </label>
+              <Select
+                id="shared-memory-space"
+                value={spaceId || (!scopedSpace && spaces ? "" : undefined)}
+                options={[
+                  ...(!scopedSpace
+                    ? [
+                        {
+                          value: "",
+                          label: t(
+                            "memory.sharing.defaultSpace",
+                            "专家默认空间",
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(spaces ?? []).map((space) => ({
+                    value: space.space_id,
+                    label:
+                      space.display_name &&
+                      space.display_name !== space.space_id
+                        ? `${space.display_name} · ${space.space_id}`
+                        : space.space_id,
+                  })),
+                ]}
+                loading={!spaces && !spacesError}
+                disabled={!spaces || savingBinding}
+                placeholder={t("memory.sharing.spaceLabel", "管理空间")}
+                onChange={setSpaceChoice}
+                style={{ width: 260 }}
+              />
+            </Space>
+            {currentExpertId && currentBinding?.can_manage !== false && (
+              <Button
+                loading={savingBinding}
+                disabled={!spaceId || !currentBinding}
+                onClick={() => {
+                  if (spaceId) void updateBinding(spaceId);
+                }}
+              >
+                {spaceId && currentBinding?.space_id === spaceId
+                  ? t("memory.sharing.reauthorize", "重新授权当前专家")
+                  : t("memory.sharing.bind", "绑定当前专家")}
+              </Button>
+            )}
+            {currentExpertId &&
+              currentBinding?.space_id &&
+              currentBinding.can_manage !== false && (
+                <Popconfirm
+                  title={t(
+                    "memory.sharing.unbindConfirm",
+                    "解除当前专家的共享空间绑定？",
+                  )}
+                  onConfirm={() => updateBinding(null)}
+                >
+                  <Button disabled={savingBinding}>
+                    {t("memory.sharing.unbind", "解除绑定")}
+                  </Button>
+                </Popconfirm>
+              )}
+          </Space>
+          {currentExpertId && (
+            <Typography.Text type="secondary">
+              {t("memory.sharing.currentExpert", "当前专家：{{expert}}", {
+                expert: expertNames.get(currentExpertId) ?? currentExpertId,
+              })}
+              {" · "}
+              {currentBinding?.space_id
+                ? t("memory.sharing.currentBinding", "已绑定 {{space}}", {
+                    space: currentBinding.space_id,
+                  })
+                : t("memory.sharing.unbound", "当前专家尚未绑定空间")}
+            </Typography.Text>
+          )}
+          {currentBinding?.space_id &&
+            currentBinding.has_credential === false && (
+              <Alert
+                type="warning"
+                showIcon
+                message={t(
+                  "memory.sharing.expertCredentialMissing",
+                  "专家尚无共享空间凭据。选择该空间并重新绑定以签发专家凭据。",
+                )}
+              />
+            )}
+          {spacesError && (
+            <Alert
+              type="error"
+              showIcon
+              message={t(
+                "memory.sharing.spacesFailed",
+                "暂时无法加载可管理的记忆空间。",
+              )}
+              action={
+                <Button
+                  size="small"
+                  onClick={() => setSpacesAttempt((n) => n + 1)}
+                >
+                  {t("common.retry", "重试")}
+                </Button>
+              }
+            />
+          )}
+          {scopedSpace && spaces && !spaceId && (
+            <Alert
+              type="warning"
+              showIcon
+              message={t(
+                "memory.sharing.spaceUnavailable",
+                "当前授权的空间已不可用，请检查空间或更换授权。",
+              )}
+            />
+          )}
+          {bindingError === currentExpertId && (
+            <Alert
+              type="error"
+              showIcon
+              message={t(
+                "memory.sharing.bindingFailed",
+                "专家空间绑定加载失败。",
+              )}
+            />
+          )}
+        </Space>
       )}
 
       {canListTokens && loadError ? (
@@ -987,9 +1072,11 @@ export default function McpAccess() {
         />
       ) : null}
 
-      {!sharingSession || (canListTokens && loading && tokens.length === 0) ? (
+      {(!sharingSession && !statusFailed) ||
+      (sharingSession?.connected && !spaces && !spacesError) ||
+      (canListTokens && loading && tokens.length === 0) ? (
         <Skeleton active paragraph={{ rows: 5 }} />
-      ) : canListTokens ? (
+      ) : canListTokens && !loadError && tokenList?.spaceId === spaceId ? (
         <Table<MemoryMcpToken>
           rowKey="token_id"
           size="middle"
@@ -1194,6 +1281,7 @@ export default function McpAccess() {
         open={created !== null}
         title={t("memory.mcp.plaintextTitle", "Token 已创建")}
         width={780}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
         maskClosable={false}
         onCancel={() => setCreated(null)}
         footer={
@@ -1358,6 +1446,7 @@ export default function McpAccess() {
         open={commandTarget !== null}
         title={t("memory.mcp.commandTitle", "轮换 Token")}
         width={780}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
         okText={t("memory.mcp.commandRegenerate", "确认轮换")}
         cancelText={t("common.cancel", "取消")}
         confirmLoading={rotating}
@@ -1415,6 +1504,6 @@ export default function McpAccess() {
           </Space>
         ) : null}
       </Modal>
-    </div>
+    </Card>
   );
 }
