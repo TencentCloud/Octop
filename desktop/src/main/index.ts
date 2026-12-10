@@ -367,6 +367,9 @@ async function handOffToInstaller(kind: InstallerKind, path: string): Promise<vo
   if (failure) throw new Error(failure);
 }
 
+/** Upgrade wait. Same window as OCTOP_UPDATE_GRACE_SECONDS in installer.nsh. */
+const UPDATE_STOP_GRACE_MS = 5 * 60 * 1000;
+
 /** Stop Python cleanly and restart it when the installer never took over. */
 async function restartBackend(win: BrowserWindow | null): Promise<void> {
   apiAdmissionClosed = false;
@@ -419,13 +422,13 @@ async function runShellUpdate(
         let lastPercent = 0;
         const ticker = setInterval(() => {
           const elapsed = Date.now() - started;
-          const percent = Math.min(99, Math.round((elapsed / 60_000) * 100));
+          const percent = Math.min(99, Math.round((elapsed / UPDATE_STOP_GRACE_MS) * 100));
           if (percent === lastPercent) return;
           lastPercent = percent;
           sendUpdateProgress(win, "stopping", percent);
         }, 250);
         try {
-          return await supervisor.stop(60_000);
+          return await supervisor.stop(UPDATE_STOP_GRACE_MS);
         } finally {
           clearInterval(ticker);
         }
