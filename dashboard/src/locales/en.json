@@ -5382,7 +5382,11 @@
     "securityDisableMfaTitle": "Turn off two-factor authentication?",
     "securityDisableMfaHint": "This removes your last sign-in factor. Password-only sign-in will be enough until you enroll again. Recovery codes will also be cleared.",
     "securityRecoveryCount": "{{count}} left",
-    "securityPasskeyIpHost": "Passkeys cannot run on an IP address. Open this page via http://localhost:{{port}} instead of {{host}}."
+    "securityPasskeyIpHost": "Passkeys cannot run on an IP address. Open this page via http://localhost:{{port}} instead of {{host}}.",
+    "sendKey": "Send shortcut",
+    "sendKeyHint": "Pick which key combination sends a message from the composer; the other one inserts a newline.",
+    "sendKeyEnter": "Enter sends",
+    "sendKeyCtrlEnter": "Ctrl/⌘+Enter sends"
   },
   "user": {
     "title": "User Settings",

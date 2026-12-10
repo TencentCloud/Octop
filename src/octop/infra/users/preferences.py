@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from octop.infra.errors import ErrorCode, OctopError
@@ -18,6 +18,7 @@ PREFERENCES_KEY_MODEL_REASONING = "model_reasoning"
 PREFERENCES_KEY_TIMEZONE = "timezone"
 PREFERENCES_KEY_SIDEBAR_NAV = "sidebar_nav"
 PREFERENCES_KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+PREFERENCES_KEY_SEND_KEY = "send_key"
 
 # Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS.
 SIDEBAR_NAV_KEYS = frozenset(
@@ -51,6 +52,11 @@ _MAX_SIDEBAR_GROUP_NAME = 40
 MAX_BOOKMARK_TITLE_LEN = 80
 
 REASONING_MODES = frozenset({"auto", "enabled", "disabled"})
+
+# Composer send shortcut: Enter sends, or Ctrl/Cmd+Enter sends and Enter wraps.
+SendKeyMode = Literal["enter", "ctrl_enter"]
+SEND_KEY_MODES: tuple[SendKeyMode, ...] = ("enter", "ctrl_enter")
+DEFAULT_SEND_KEY: SendKeyMode = "enter"
 
 
 @dataclass(frozen=True)
@@ -325,4 +331,20 @@ def merge_onboarding_completed_json(current_raw: str | None, completed: bool) ->
         data[PREFERENCES_KEY_ONBOARDING_COMPLETED] = True
     else:
         data.pop(PREFERENCES_KEY_ONBOARDING_COMPLETED, None)
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def get_send_key_from_json(raw: str | None) -> SendKeyMode:
+    """Composer send shortcut; unknown or missing values fall back to Enter."""
+    value = parse_preferences_json(raw).get(PREFERENCES_KEY_SEND_KEY)
+    return "ctrl_enter" if value == "ctrl_enter" else DEFAULT_SEND_KEY
+
+
+def merge_send_key_json(current_raw: str | None, send_key: SendKeyMode) -> str:
+    """Store the send shortcut, dropping the key when it matches the default."""
+    data = parse_preferences_json(current_raw)
+    if send_key == DEFAULT_SEND_KEY:
+        data.pop(PREFERENCES_KEY_SEND_KEY, None)
+    else:
+        data[PREFERENCES_KEY_SEND_KEY] = send_key
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))

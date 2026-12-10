@@ -11,11 +11,13 @@ from octop.infra.users.preferences import (
     get_onboarding_completed_from_json,
     get_preferred_model_from_json,
     get_remote_browser_bookmarks_from_json,
+    get_send_key_from_json,
     get_sidebar_nav_from_json,
     get_timezone_from_preferences_json,
     merge_model_preferences_json,
     merge_onboarding_completed_json,
     merge_preferences_json,
+    merge_send_key_json,
     merge_sidebar_nav_json,
     validate_remote_browser_bookmarks,
     validate_sidebar_nav,
@@ -178,4 +180,28 @@ def test_onboarding_completed_roundtrip_preserves_other_keys() -> None:
     reset = merge_onboarding_completed_json(done, False)
     assert get_onboarding_completed_from_json(reset) is False
     assert "onboarding_completed" not in reset
+    assert get_remote_browser_bookmarks_from_json(reset)[0].url == "https://a.example"
+
+
+def test_send_key_defaults_to_enter() -> None:
+    assert get_send_key_from_json(None) == "enter"
+    assert get_send_key_from_json("") == "enter"
+    assert get_send_key_from_json("not json") == "enter"
+    # Unknown modes are ignored instead of breaking the composer.
+    assert get_send_key_from_json('{"send_key": "meta" }') == "enter"
+
+
+def test_send_key_roundtrip_preserves_other_keys() -> None:
+    raw = merge_preferences_json(
+        None,
+        validate_remote_browser_bookmarks([{"url": "https://a.example", "title": "A"}]),
+    )
+    stored = merge_send_key_json(raw, "ctrl_enter")
+    assert get_send_key_from_json(stored) == "ctrl_enter"
+    assert get_remote_browser_bookmarks_from_json(stored)[0].url == "https://a.example"
+
+    # Going back to the default drops the key instead of storing it.
+    reset = merge_send_key_json(stored, "enter")
+    assert get_send_key_from_json(reset) == "enter"
+    assert "send_key" not in reset
     assert get_remote_browser_bookmarks_from_json(reset)[0].url == "https://a.example"
