@@ -34,7 +34,7 @@ export default function ExpertFieldLabel({
               className="inline-grid size-[18px] shrink-0 cursor-help place-items-center border-0 bg-transparent p-0 text-muted-foreground"
               aria-label={tooltip}
             >
-              <CircleHelp />
+              <CircleHelp className="size-3.5" />
             </button>
           </Tooltip>
         )}

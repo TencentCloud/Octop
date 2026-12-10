@@ -21,7 +21,9 @@ export default function ExpertSettingsDrawer({
 }) {
   const form = Form.useFormInstance();
   const [localOpen, setLocalOpen] = useState(false);
-  const original = useRef<Parameters<typeof form.setFields>[0]>();
+  const original = useRef<
+    Parameters<typeof form.setFields>[0] | undefined
+  >(undefined);
   const open = controlledOpen ?? localOpen;
   const setOpen = onOpenChange ?? setLocalOpen;
 

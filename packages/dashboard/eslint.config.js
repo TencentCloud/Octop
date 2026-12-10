@@ -18,7 +18,10 @@ export default tseslint.config(
       "react-refresh": reactRefresh,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // v7's recommended preset also turns on React Compiler rules. Keep the
+      // rules this app already enforced; compiler lints are a separate adoption.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       "react-refresh/only-export-components": "off",
       // Honour the `_`-prefix convention for intentionally-unused bindings
       // (discarded destructures, placeholder callback args).

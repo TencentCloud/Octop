@@ -13,7 +13,7 @@ interface ChatSidebarPanelProps {
   sidebarOpen: boolean;
   sidebarWidth: number;
   isSidebarResizing?: boolean;
-  sidebarElRef?: RefObject<HTMLDivElement>;
+  sidebarElRef?: RefObject<HTMLDivElement | null>;
   agents: OctopAgent[];
   /** Owned experts that cannot chat yet — see ``SessionList.unreadyExperts``. */
   unreadyExperts?: number;

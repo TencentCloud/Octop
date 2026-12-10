@@ -631,7 +631,7 @@ function useFieldDomId(
   preferred: string | undefined,
   fallback: string,
 ): string {
-  const idRef = useRef<string>();
+  const idRef = useRef<string | undefined>(undefined);
   if (idRef.current === undefined) {
     const candidate =
       preferred && !reservedFieldIds.has(preferred) ? preferred : fallback;

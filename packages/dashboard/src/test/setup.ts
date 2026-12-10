@@ -75,13 +75,12 @@ vi.mock("react-i18next", async (importOriginal) => {
   };
 });
 
-// Static antd message/notification render in their own React root, outside the
-// tree Testing Library cleans up. The auto-close timer then calls setState
-// after vitest has torn down jsdom and throws "window is not defined".
-// duration 0 never arms that timer. Destroy any notice that did reach the
-// document so the next test does not see a toast that will never expire.
-afterEach(() => {
+// React 19 flushes passive effects on a macrotask (`setImmediate`). If that
+// task runs after Vitest has torn the jsdom environment down, it reads
+// `window.event` and throws. Drain the queue while `window` still exists.
+afterEach(async () => {
   cleanup();
+  await new Promise((resolve) => setImmediate(resolve));
 });
 
 if (typeof window !== "undefined") {

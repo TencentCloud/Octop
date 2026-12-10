@@ -35,7 +35,7 @@ export default function ExpertColorPicker({
 
   return (
     <div
-      className="flex max-w-full min-w-0 flex-nowrap items-center gap-1 p-1"
+      className="flex max-w-full min-w-0 flex-nowrap items-center gap-1"
       role="group"
       aria-label={t("experts.color")}
     >

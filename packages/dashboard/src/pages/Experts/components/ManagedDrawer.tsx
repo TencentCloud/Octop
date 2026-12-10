@@ -28,10 +28,7 @@ import {
 } from "../../../api/modules/managedAgents";
 import { octopAgentsApi } from "../../../api/modules/octopAgents";
 import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
-import {
-  avatarPickerStyles,
-  expertPresetSrc,
-} from "../../../components/AvatarPicker";
+import { expertPresetSrc } from "../../../components/AvatarPicker";
 import BetaBadge from "../../../components/BetaBadge";
 import ExpertColorPicker from "../../../components/ExpertColorPicker";
 import {
@@ -356,11 +353,12 @@ export default function ManagedDrawer({
             </span>
           </SheetTitle>
         </SheetHeader>
-        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
           {runners.length === 0 ? (
         <Alert
           type="info"
           showIcon
+          className="mx-6"
           style={{ marginBottom: 16 }}
           message={t("experts.managed.noRunners")}
         />
@@ -377,7 +375,6 @@ export default function ManagedDrawer({
           <Form.Item
             label={t("experts.avatar")}
             tooltip={t("experts.avatarHint")}
-            className={avatarPickerStyles.formItem}
           >
             <ExpertAvatarPicker
               iconUrl={

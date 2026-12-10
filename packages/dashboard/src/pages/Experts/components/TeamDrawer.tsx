@@ -19,7 +19,6 @@ import {
 import { octopAgentsApi } from "../../../api/modules/octopAgents";
 import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import {
-  avatarPickerStyles,
   expertPresetSrc,
   isUploadedAvatarUrl,
   ResourceAvatarPicker,
@@ -480,11 +479,12 @@ export default function TeamDrawer({
               : t("experts.teams.createTitle")}
           </SheetTitle>
         </SheetHeader>
-        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
           {hasNoModels && (
         <Alert
           type="warning"
           showIcon
+          className="mx-6"
           message={t("experts.noModelsWarning")}
           action={
             <a href="/admin/models" style={{ whiteSpace: "nowrap" }}>
@@ -506,7 +506,6 @@ export default function TeamDrawer({
           <Form.Item
             label={t("experts.avatar")}
             tooltip={t("experts.avatarHint")}
-            className={avatarPickerStyles.formItem}
           >
             <ResourceAvatarPicker
               compact

@@ -629,7 +629,10 @@ const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(
         ) : null}
         <div
           className={cn(
-            "flex w-full items-center gap-1 rounded-md border border-input bg-transparent px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30",
+            "flex w-full items-center gap-1 rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30",
+            // Stepper sits in a uniform inset so its top, bottom, and right
+            // gaps match. Text keeps the same left padding as other inputs.
+            controls ? "py-0.5 pr-0.5 pl-3" : "px-3",
             sizeHeight[size] ?? sizeHeight.middle,
             statusClass(status),
             disabled && "cursor-not-allowed opacity-50",
@@ -698,14 +701,14 @@ const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(
             <span className="shrink-0 text-muted-foreground">{suffix}</span>
           ) : null}
           {controls ? (
-            <span className="flex shrink-0 flex-col overflow-hidden rounded-sm border border-input">
+            <span className="flex shrink-0 flex-col self-stretch overflow-hidden rounded-sm border border-input">
               <button
                 type="button"
                 tabIndex={-1}
                 aria-label="increase"
                 disabled={disabled}
                 onClick={() => stepBy(step)}
-                className="flex h-3.5 w-4 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex min-h-0 w-4 flex-1 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <ChevronDownIcon className="size-2.5 -rotate-180" />
               </button>
@@ -715,7 +718,7 @@ const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(
                 aria-label="decrease"
                 disabled={disabled}
                 onClick={() => stepBy(-step)}
-                className="flex h-3.5 w-4 items-center justify-center border-t border-input text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex min-h-0 w-4 flex-1 items-center justify-center border-t border-input text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <ChevronDownIcon className="size-2.5" />
               </button>

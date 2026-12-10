@@ -4,6 +4,12 @@ packages:
 # Shared dependency catalog — single source of truth for versions across the
 # workspace root and all packages.
 catalog:
+  # React runtime. Desktop shell pins the same 19.3 line in its own lockfile.
+  react: "^19.3.1"
+  react-dom: "^19.3.1"
+  "@types/react": "^19.3.3"
+  "@types/react-dom": "^19.3.0"
+
   # UI & styling
   "@base-ui/react": "^1.9.0"
   class-variance-authority: "^0.7.1"
@@ -27,8 +33,8 @@ catalog:
   # Tooling (lint, format, types)
   eslint: "^9.25.0"
   "@eslint/js": "^9.25.0"
-  eslint-plugin-react-hooks: "^5.2.0"
-  eslint-plugin-react-refresh: "^0.4.19"
+  eslint-plugin-react-hooks: "^7.1.1"
+  eslint-plugin-react-refresh: "^0.5.8"
   globals: "^16.0.0"
   typescript-eslint: "^8.30.1"
   prettier: "3.0.0"

@@ -85,8 +85,8 @@ export interface UseAutoScrollOptions {
 }
 
 export interface UseAutoScrollReturn {
-  containerRef: React.RefObject<HTMLDivElement>;
-  endRef: React.RefObject<HTMLDivElement>;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  endRef: React.RefObject<HTMLDivElement | null>;
   showScrollBtn: boolean;
   isFollowMode: boolean;
   /**

@@ -85,7 +85,7 @@ export default function ExpertConfigDrawer({
               {title}
             </SheetTitle>
           </SheetHeader>
-          <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+          <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
             <div className="px-6 pt-5 pb-6">{children}</div>
           </div>
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">

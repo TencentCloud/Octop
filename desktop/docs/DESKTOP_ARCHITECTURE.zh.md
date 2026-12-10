@@ -37,7 +37,7 @@ Octop Desktop 每次随壳启动自己的 Python 进程，监听回环地址上�
 │        Python Sidecar (Octop Server)      │     │      Renderer Process (Dashboard)    │
 │                                           │     │                                      │
 │  - Runtime: install dir, all platforms    │     │  - Origin: octop://app/              │
-│  - Win: resources/sidecar; else portable  │     │  - React 18 + TypeScript + Vite      │
+│  - Win: resources/sidecar; else portable  │     │  - React 19 + TypeScript + Vite      │
 │  - Entry: launch.py run                   │     │  - sandbox: true                     │
 │  - Loopback API: http://127.0.0.1:<port>  │     │  - contextIsolation: true            │
 │  - FastAPI + Uvicorn + SQLite DB          │     │  - nodeIntegration: false            │
