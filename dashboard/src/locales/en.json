@@ -5110,6 +5110,14 @@
     "failed": "Upload failed"
   },
   "mention": {
+    "chooseExpert": "Choose expert",
+    "historyEmpty": "No chat history for this expert",
+    "historyLoadMore": "Load more",
+    "back": "Back to main menu",
+    "actions": "Quick actions",
+    "history": "Choose chat history",
+    "browser": "Browser operations",
+    "collaborate": "Agent collaboration",
     "empty": "No matches",
     "connectors": "Connectors",
     "experts": "Experts",

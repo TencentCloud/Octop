@@ -13,7 +13,7 @@ import {
   Activity,
   Link2,
 } from "lucide-react";
-import { Alert, Button, Tooltip } from "antd";
+import { Alert, Button, List, Modal, Tooltip } from "antd";
 import cx from "classnames";
 import { message as antMessage } from "@/utils/antdMessage";
 import { showConfirmModal } from "../../utils/confirmModal";
@@ -304,6 +304,7 @@ function ChatPageInner() {
   const chatSubagents = useChatSubagents(
     chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),
   );
+  const [historyPickerOpen, setHistoryPickerOpen] = useState(false);
   const [turnRailVisible, setTurnRailVisible] = useState(false);
   const {
     sessions,
@@ -1501,6 +1502,49 @@ function ChatPageInner() {
         closeToolUiPanel={closeToolUiPanel}
         focusToolUiPanel={focusToolUiTab}
       >
+        <Modal
+          title={t("mention.history")}
+          open={historyPickerOpen}
+          onCancel={() => setHistoryPickerOpen(false)}
+          footer={null}
+        >
+          <List
+            size="small"
+            loading={sessionsLoading}
+            locale={{ emptyText: t("mention.historyEmpty") }}
+            style={{ maxHeight: "55vh", overflow: "auto" }}
+            dataSource={sessions}
+            renderItem={(session) => (
+              <List.Item>
+                <Button
+                  block
+                  type={session.id === activeThreadId ? "default" : "text"}
+                  style={{
+                    textAlign: "start",
+                    justifyContent: "flex-start",
+                    whiteSpace: "normal",
+                    height: "auto",
+                  }}
+                  onClick={() => {
+                    setHistoryPickerOpen(false);
+                    handleSelectSession(session.id);
+                  }}
+                >
+                  {session.name}
+                </Button>
+              </List.Item>
+            )}
+          />
+          {sessionsHasMore && (
+            <Button
+              block
+              loading={sessionsLoadingMore}
+              onClick={handleLoadMoreSessions}
+            >
+              {t("mention.historyLoadMore")}
+            </Button>
+          )}
+        </Modal>
         {chatHistoryRail
           ? createPortal(chatSidebarPanel, chatHistoryRail)
           : null}
@@ -2047,6 +2091,15 @@ function ChatPageInner() {
                     isStreaming={todoPlanLive}
                   />
                 ) : null
+              }
+              onOpenHistory={() => setHistoryPickerOpen(true)}
+              onOpenBrowser={
+                resolvedAgentId && !sharedExpertViewer
+                  ? handleOpenBrowserTab
+                  : undefined
+              }
+              onOpenExternalAgents={
+                navAllowed(user, "acp") ? () => navigate("/acp") : undefined
               }
               onSend={wrappedHandleSend}
               onQueue={enqueueUnlessSharedBusy}

@@ -5110,6 +5110,14 @@
     "failed": "上传失败"
   },
   "mention": {
+    "chooseExpert": "选择专家",
+    "historyEmpty": "当前专家暂无历史会话",
+    "historyLoadMore": "加载更多",
+    "back": "返回上一级",
+    "actions": "快捷操作",
+    "history": "选择历史对话",
+    "browser": "浏览器操作",
+    "collaborate": "智能体协作",
     "empty": "没有匹配项",
     "connectors": "连接器",
     "experts": "专家",

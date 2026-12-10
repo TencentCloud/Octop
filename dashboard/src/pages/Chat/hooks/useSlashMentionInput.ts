@@ -11,6 +11,10 @@ import {
   buildMentionItems,
   firstFileMentionIndex,
   type MentionPick,
+  type MentionAction,
+  type MentionActionPick,
+  type MentionCategory,
+  type MentionCategoryPick,
 } from "../components/MentionPickerMenu";
 import { getMentionAtCursor } from "../utils/mentionAtCursor";
 import { isSlashNamePrefix } from "../utils/slashText";
@@ -59,6 +63,9 @@ interface UseSlashMentionInputParams {
   availableExperts: ChatAgentOption[];
   availableSubagents?: AgentSubagentSummary[];
   agentId?: string | null;
+  mentionActions?: MentionActionPick[];
+  mentionCategories?: MentionCategoryPick[];
+  onMentionAction?: (action: MentionAction) => void;
   selectedConnectors: string[];
   onConnectorsChange?: (names: string[]) => void;
   onSend: (text: string) => void;
@@ -84,6 +91,9 @@ export function useSlashMentionInput({
   availableExperts,
   availableSubagents = [],
   agentId,
+  mentionActions,
+  mentionCategories,
+  onMentionAction,
   selectedConnectors,
   onConnectorsChange,
   onSend,
@@ -108,6 +118,8 @@ export function useSlashMentionInput({
   const [slashMenuIndex, setSlashMenuIndex] = useState(0);
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false);
   const [mentionMenuIndex, setMentionMenuIndex] = useState(0);
+  const [mentionCategory, setMentionCategory] =
+    useState<MentionCategory | null>(null);
   const [mentionQuery, setMentionQuery] = useState("");
   const [mentionAtIndex, setMentionAtIndex] = useState(-1);
 
@@ -121,26 +133,47 @@ export function useSlashMentionInput({
     loading: filesLoading,
     error: filesError,
     truncated: filesTruncated,
-  } = useWorkspaceFileMention(agentId, mentionMenuOpen, mentionQuery);
-
-  const mentionItems = useMemo(
-    () =>
-      buildMentionItems(
-        mentionQuery,
-        availableConnectors ?? [],
-        mentionAgents,
-        availableSubagents,
-        mentionFiles,
-        { filesFirst: isPathLikeMentionQuery(mentionQuery) },
-      ),
-    [
-      mentionQuery,
-      availableConnectors,
-      mentionAgents,
-      availableSubagents,
-      mentionFiles,
-    ],
+  } = useWorkspaceFileMention(
+    agentId,
+    mentionMenuOpen && (!mentionCategories || mentionCategory === "file"),
+    mentionQuery,
   );
+
+  const mentionItems = useMemo(() => {
+    const showAll = !mentionCategories;
+    const items = buildMentionItems(
+      mentionQuery,
+      !mentionCategory ? availableConnectors ?? [] : [],
+      showAll || mentionCategory === "agent" ? mentionAgents : [],
+      showAll ? availableSubagents : [],
+      showAll || mentionCategory === "file" ? mentionFiles : [],
+      {
+        filesFirst: isPathLikeMentionQuery(mentionQuery),
+        actions: mentionCategory ? undefined : mentionActions,
+      },
+    );
+    if (!mentionCategories || mentionCategory) return items;
+    const query = mentionQuery.trim().toLowerCase();
+    const categories = mentionCategories.filter(
+      (item) =>
+        item.label.toLowerCase().includes(query) ||
+        item.category.includes(query),
+    );
+    return [
+      ...items.filter((item) => item.kind === "action"),
+      ...categories,
+      ...items.filter((item) => item.kind !== "action"),
+    ];
+  }, [
+    mentionQuery,
+    mentionActions,
+    mentionCategories,
+    mentionCategory,
+    availableConnectors,
+    mentionAgents,
+    availableSubagents,
+    mentionFiles,
+  ]);
 
   useEffect(() => {
     setMentionMenuIndex((index) => {
@@ -307,9 +340,37 @@ export function useSlashMentionInput({
     [textareaRef],
   );
 
+  const showMentionCategory = useCallback(
+    (category: MentionCategory | null) => {
+      const beforeQuery = mentionAtIndex + 1;
+      setMentionCategory(category);
+      setMentionQuery("");
+      setMentionMenuIndex(0);
+      setText(
+        text.slice(0, beforeQuery) +
+          text.slice(beforeQuery + mentionQuery.length),
+      );
+      focusAt(beforeQuery);
+    },
+    [focusAt, mentionAtIndex, mentionQuery, setText, text],
+  );
+
   const handleMentionSelect = useCallback(
     (pick: MentionPick) => {
+      if (pick.kind === "category") {
+        showMentionCategory(pick.category);
+        return;
+      }
       setMentionMenuOpen(false);
+      setMentionCategory(null);
+      if (pick.kind === "action") {
+        const remaining =
+          text.slice(0, mentionAtIndex) +
+          text.slice(mentionAtIndex + mentionQuery.length + 1);
+        setText(remaining);
+        onMentionAction?.(pick.action);
+        return;
+      }
       if (pick.kind === "file") {
         const next = replaceFileMentionQuery(
           text,
@@ -349,6 +410,8 @@ export function useSlashMentionInput({
       text,
       mentionAtIndex,
       mentionQuery,
+      onMentionAction,
+      showMentionCategory,
       setText,
       onConnectorsChange,
       selectedConnectors,
@@ -376,12 +439,14 @@ export function useSlashMentionInput({
           setSlashMenuOpen(false);
         }
         setMentionMenuOpen(false);
+        setMentionCategory(null);
       } else {
         setSlashMenuOpen(false);
         const mention = getMentionAtCursor(val);
         if (
           mention &&
-          (availableConnectors ||
+          (mentionActions?.length ||
+            availableConnectors ||
             mentionAgents.length > 0 ||
             availableSubagents.length > 0 ||
             agentId)
@@ -392,11 +457,13 @@ export function useSlashMentionInput({
           setMentionMenuIndex(0);
         } else {
           setMentionMenuOpen(false);
+          setMentionCategory(null);
         }
       }
     },
     [
       setText,
+      mentionActions,
       availableConnectors,
       mentionAgents.length,
       availableSubagents.length,
@@ -413,7 +480,10 @@ export function useSlashMentionInput({
     (e: KeyboardEvent) => {
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
 
-      if (mentionMenuOpen && (mentionItems.length > 0 || filesLoading)) {
+      if (
+        mentionMenuOpen &&
+        (mentionItems.length > 0 || filesLoading || mentionCategory)
+      ) {
         if (e.key === "ArrowDown") {
           e.preventDefault();
           if (mentionItems.length === 0) return;
@@ -436,7 +506,8 @@ export function useSlashMentionInput({
         }
         if (e.key === "Escape") {
           e.preventDefault();
-          setMentionMenuOpen(false);
+          if (mentionCategory) showMentionCategory(null);
+          else setMentionMenuOpen(false);
           return;
         }
       }
@@ -508,6 +579,8 @@ export function useSlashMentionInput({
       mentionItems,
       mentionMenuIndex,
       filesLoading,
+      mentionCategory,
+      showMentionCategory,
       handleMentionSelect,
       slashMenuOpen,
       slashMenuFlat,
@@ -532,6 +605,8 @@ export function useSlashMentionInput({
     mentionMenuIndex,
     setMentionMenuIndex,
     mentionQuery,
+    mentionCategory,
+    showMentionCategory,
     mentionAgents,
     slashMenuFlat,
     slashMenuGroups,

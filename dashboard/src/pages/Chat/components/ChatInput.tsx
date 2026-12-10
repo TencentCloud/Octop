@@ -28,7 +28,10 @@ import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import type { AgentSubagentSummary } from "../../../api/modules/subagents";
-import MentionPickerMenu from "./MentionPickerMenu";
+import MentionPickerMenu, {
+  type MentionActionPick,
+  type MentionCategoryPick,
+} from "./MentionPickerMenu";
 import ChatInputPreviewBar from "./ChatInputPreviewBar";
 import ChatInputActionsRow from "./ChatInputActionsRow";
 import ChatQueuedMessages from "./ChatQueuedMessages";
@@ -73,6 +76,9 @@ export interface ChatInputHandle {
 }
 
 interface ChatInputProps {
+  onOpenHistory?: () => void;
+  onOpenBrowser?: () => void;
+  onOpenExternalAgents?: () => void;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
   /** Queue a message while the current turn is still streaming. */
   onQueue?: (item: EnqueueChatItemInput) => "ok" | "empty" | "full";
@@ -168,6 +174,9 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onSteerQueued,
       onCancel,
       onNewChat,
+      onOpenHistory,
+      onOpenBrowser,
+      onOpenExternalAgents,
       onUserInput,
       browserRecording,
       browserReplayBusy,
@@ -491,6 +500,48 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // The script, not CSS min-height, sets the live box.
     const MIN_TEXTAREA_HEIGHT = isMobile ? 42 : 34;
 
+    const mentionActions = useMemo<MentionActionPick[]>(() => {
+      const actions: MentionActionPick[] = [];
+      if (onOpenHistory)
+        actions.unshift({
+          kind: "action",
+          action: "history",
+          label: t("mention.history"),
+        });
+      if (onOpenBrowser)
+        actions.push({
+          kind: "action",
+          action: "browser",
+          label: t("mention.browser"),
+        });
+      if (onOpenExternalAgents)
+        actions.push({
+          kind: "action",
+          action: "collaborate",
+          label: t("mention.collaborate"),
+        });
+      return actions;
+    }, [onOpenBrowser, onOpenExternalAgents, onOpenHistory, t]);
+    const mentionCategories = useMemo<MentionCategoryPick[]>(
+      () => [
+        {
+          kind: "category",
+          category: "agent",
+          label: t("mention.chooseExpert"),
+        },
+        { kind: "category", category: "file", label: t("mention.files") },
+      ],
+      [t],
+    );
+    const onMentionAction = useCallback(
+      (action: MentionActionPick["action"]) => {
+        if (action === "history") onOpenHistory?.();
+        if (action === "browser") onOpenBrowser?.();
+        if (action === "collaborate") onOpenExternalAgents?.();
+      },
+      [onOpenHistory, onOpenBrowser, onOpenExternalAgents],
+    );
+
     const {
       slashMenuOpen,
       slashMenuIndex,
@@ -499,6 +550,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       mentionMenuIndex,
       setMentionMenuIndex,
       mentionQuery,
+      mentionCategory,
+      showMentionCategory,
       mentionAgents,
       slashMenuFlat,
       slashMenuGroups,
@@ -527,6 +580,9 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       availableSubagents,
       agentId,
       selectedConnectors,
+      mentionActions,
+      mentionCategories,
+      onMentionAction,
       onConnectorsChange,
       onSend,
       onNewChat,
@@ -987,6 +1043,10 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             <MentionPickerMenu
               items={mentionItems}
               query={mentionQuery}
+              showFileHint={mentionCategory === "file"}
+              onBack={
+                mentionCategory ? () => showMentionCategory(null) : undefined
+              }
               connectors={availableConnectors}
               agents={mentionAgents}
               subagents={availableSubagents}
