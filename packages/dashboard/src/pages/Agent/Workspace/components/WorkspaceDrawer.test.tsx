@@ -68,6 +68,9 @@ describe("WorkspaceDrawer embedded tree", () => {
       ).toBeInTheDocument();
     });
     expect(screen.queryByRole("tree")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-slot=workspace-tree]")).toHaveStyle({
+      width: "0px",
+    });
   });
 
   it("keeps the folder tree visible when the user last expanded it", async () => {
@@ -80,5 +83,8 @@ describe("WorkspaceDrawer embedded tree", () => {
     expect(
       screen.getByRole("button", { name: "收起目录树" }),
     ).toBeInTheDocument();
+    expect(document.querySelector("[data-slot=workspace-tree]")).toHaveStyle({
+      width: "240px",
+    });
   });
 });
