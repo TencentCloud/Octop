@@ -34,12 +34,10 @@
   from {
     opacity: 0;
     transform: translateY(4px);
-    filter: blur(2px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 
@@ -47,12 +45,10 @@
   from {
     opacity: 0;
     transform: translateY(8px) scale(0.98);
-    filter: blur(2px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 
@@ -60,12 +56,10 @@
   from {
     opacity: 0;
     transform: translateX(-50%) translateY(8px) scale(0.94);
-    filter: blur(2px);
   }
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0) scale(1);
-    filter: none;
   }
 }
 
@@ -73,12 +67,10 @@
   from {
     opacity: 0;
     transform: translateY(6px);
-    filter: blur(2px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 

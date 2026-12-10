@@ -12,10 +12,10 @@ export const PROVIDER_CARD_HOVER_CLASS =
   "border-[color-mix(in_srgb,var(--foreground)_22%,var(--border))]";
 
 export const PROVIDER_CARD_ENABLED_CLASS =
-  "border border-[color-mix(in_srgb,var(--primary)_35%,var(--border))] bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)]";
+  "border border-[color-mix(in_srgb,var(--primary)_12%,var(--border))] bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)]";
 
 export const PROVIDER_CARD_ENABLED_HOVER_CLASS =
-  "border-[color-mix(in_srgb,var(--primary)_55%,var(--border))]";
+  "border-[color-mix(in_srgb,var(--primary)_22%,var(--border))]";
 
 export const PROVIDER_CARD_PRESET_CLASS =
   "border border-dashed border-input bg-background shadow-none";

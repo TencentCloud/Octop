@@ -5,26 +5,26 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform,opacity,filter] duration-150 ease-[var(--octop-ease)] active:enabled:scale-[0.97] outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 data-[loading=true]:opacity-100 data-[loading=true]:cursor-default [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 ease-[var(--octop-ease)] active:enabled:scale-[0.98] outline-none focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus-ring)] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 data-[loading=true]:opacity-100 data-[loading=true]:cursor-default [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "octop-btn-primary border border-transparent",
+        default: "octop-btn-primary border-0 shadow-none",
         destructive:
           "bg-[var(--destructive-surface)] text-destructive-foreground hover:bg-destructive/20 focus-visible:outline-destructive",
         outline:
-          "border border-input bg-card text-foreground shadow-[var(--shadow-surface)] hover:bg-[var(--chip)] hover:border-[var(--border-strong)] dark:bg-card dark:hover:bg-[var(--chip)]",
+          "border border-[var(--color-border-button-default)] bg-[var(--color-background-primary-default)] text-foreground shadow-[var(--shadow-surface)] hover:bg-[var(--color-background-primary-hover)] hover:border-[var(--color-border-button-hover)] active:border-[var(--color-border-button-active)]",
         secondary:
-          "bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]",
+          "bg-[var(--color-background-secondary-default)] text-foreground hover:bg-[var(--color-background-secondary-hover)]",
         ghost:
-          "text-muted-foreground hover:bg-[var(--chip)] hover:text-foreground",
-        link: "text-[var(--focus-accent)] underline-offset-4 hover:underline",
+          "text-muted-foreground hover:bg-[var(--color-background-secondary-default)] hover:text-foreground",
+        link: "text-[var(--color-border-focus-ring)] underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-3.5 py-2",
-        sm: "h-8 rounded-[9px] gap-1.5 px-3 text-[13px]",
-        lg: "h-10 rounded-[10px] px-4 text-sm",
-        icon: "size-9 rounded-[10px]",
+        sm: "h-8 rounded-[8px] gap-1.5 px-3 text-[13px]",
+        lg: "h-10 rounded-[8px] px-4 text-sm",
+        icon: "size-9 rounded-[8px]",
       },
     },
     defaultVariants: {

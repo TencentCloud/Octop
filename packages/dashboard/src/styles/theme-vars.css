@@ -1,6 +1,6 @@
 /* ===================================================================
-   Octop Design System v3 – CSS Custom Properties
-   Default brand: Soft Charcoal #262626 (light) / #F5F5F5 (dark)
+   Octop Design System — Neutral & Semantic Token Mapping
+   Default brand: Neutral #171717 (light) / #FAFAFA (dark)
    Palettes via html[data-palette="rose|crimson|tech|indigo|teal|violet|emerald|slate"]
    Mode via html[data-theme="light|dark"]
    =================================================================== */
@@ -10,66 +10,66 @@
 html[data-theme="light"] {
   /* ---- Backgrounds ---- */
   --fn-bg-primary: #ffffff;
-  --fn-bg-secondary: #f4f4f4;
-  --fn-bg-tertiary: rgba(0, 0, 0, 0.04);
+  --fn-bg-secondary: #f5f5f5;
+  --fn-bg-tertiary: #e5e5e5;
   --fn-bg-elevated: #ffffff;
   --fn-bg-modal: #ffffff;
-  --fn-bg-layout: #f8f8f8;
+  --fn-bg-layout: #f5f5f5;
   --fn-bg-container: #ffffff;
-  --fn-bg-hover: rgba(0, 0, 0, 0.035);
-  --fn-bg-active: rgba(0, 0, 0, 0.07);
-  --fn-bg-selected: rgba(0, 0, 0, 0.055);
+  --fn-bg-hover: #fafafa;
+  --fn-bg-active: #e5e5e5;
+  --fn-bg-selected: rgba(10, 10, 10, 0.055);
   --fn-bg-code: #ffffff;
-  --fn-bg-toolbar: #f8f8f8;
-  --fn-bg-toolbar-hover: rgba(0, 0, 0, 0.035);
-  --fn-bg-input-label: #f8f8f8;
-  --fn-bg-success-light: #e6f6ec;
-  --fn-bg-danger-light: #fdecea;
-  --fn-bg-warning-light: #fff3e0;
-  --fn-bg-info-light: #eef3ff;
-  --fn-bg-glass: rgba(255, 255, 255, 0.85);
-  --fn-bg-sidebar: #f8f8f8;
+  --fn-bg-toolbar: #f5f5f5;
+  --fn-bg-toolbar-hover: #e5e5e5;
+  --fn-bg-input-label: #f5f5f5;
+  --fn-bg-success-light: #f0fdf4;
+  --fn-bg-danger-light: #fef2f2;
+  --fn-bg-warning-light: #fffbeb;
+  --fn-bg-info-light: #eff6ff;
+  --fn-bg-glass: rgba(255, 255, 255, 0.92);
+  --fn-bg-sidebar: #f5f5f5;
   --fn-bg-base: #ffffff;
   --fn-bg-page: #ffffff;
-  --fn-bg-quaternary: rgba(0, 0, 0, 0.03);
-  --fn-bg-subtle: rgba(0, 0, 0, 0.04);
-  --fn-bg-secondary-hover: rgba(0, 0, 0, 0.035);
-  --fn-bg-secondary-active: rgba(0, 0, 0, 0.075);
+  --fn-bg-quaternary: rgba(10, 10, 10, 0.03);
+  --fn-bg-subtle: #f5f5f5;
+  --fn-bg-secondary-hover: #e5e5e5;
+  --fn-bg-secondary-active: #d4d4d4;
   --fn-surface: #ffffff;
-  --fn-surface-sunken: #f4f4f4;
-  --fn-fill-hover: rgba(0, 0, 0, 0.035);
-  --fn-fill-tertiary: rgba(0, 0, 0, 0.04);
+  --fn-surface-sunken: #f5f5f5;
+  --fn-fill-hover: rgba(10, 10, 10, 0.04);
+  --fn-fill-tertiary: rgba(10, 10, 10, 0.05);
 
   /* ---- Text ---- */
-  --fn-text-primary: #171717;
-  --fn-text-secondary: #404040;
+  --fn-text-primary: #0a0a0a;
+  --fn-text-secondary: #525252;
   --fn-text-tertiary: #737373;
   --fn-text-quaternary: #a3a3a3;
   /* Tab labels */
   --fn-tab-text: #737373;
-  --fn-tab-text-active: #171717;
-  --fn-tab-ink: #171717;
+  --fn-tab-text-active: #0a0a0a;
+  --fn-tab-ink: #0a0a0a;
   --fn-text-placeholder: #a3a3a3;
   --fn-text-disabled: #a3a3a3;
   --fn-text-inverse: #fafafa;
-  --fn-text-brand: #171717;
-  --fn-text-danger: #c2331f;
+  --fn-text-brand: #0a0a0a;
+  --fn-text-danger: #dc2626;
   --fn-text-link: var(--fn-text-brand);
-  --fn-logo-color: #171717;
+  --fn-logo-color: #0a0a0a;
   --fn-logo-filter: none;
   --fn-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* ---- Borders ---- */
-  --fn-border-primary: #ebebeb;
-  --fn-border-secondary: #f0f0f0;
-  --fn-border-tertiary: rgba(0, 0, 0, 0.04);
+  --fn-border-primary: #e5e5e5;
+  --fn-border-secondary: #f5f5f5;
+  --fn-border-tertiary: rgba(10, 10, 10, 0.05);
   --fn-border-input: #e5e5e5;
-  --fn-border-input-alt: #e5e5e5;
-  --fn-border-focus: #4469fc;
-  --fn-border: #ebebeb;
-  --fn-border-color: #ebebeb;
-  --fn-border-strong: #dedede;
-  --fn-border-subtle: #f0f0f0;
+  --fn-border-input-alt: #d4d4d4;
+  --fn-border-focus: #3b82f6;
+  --fn-border: #e5e5e5;
+  --fn-border-color: #e5e5e5;
+  --fn-border-strong: #d4d4d4;
+  --fn-border-subtle: #f5f5f5;
   --fn-border-success: #6ee7b7;
 
   /* ---- Brand (Neutral primary) ---- */
@@ -172,23 +172,23 @@ html[data-theme="light"] {
 
   /* ---- Sidebar ---- */
   --fn-sidebar-width: 240px;
-  --fn-sidebar-bg: #f8f8f8;
-  --fn-btn-solid-bg: #262626;
-  --fn-btn-solid-bg-hover: #333333;
+  --fn-sidebar-bg: #f5f5f5;
+  --fn-btn-solid-bg: #171717;
+  --fn-btn-solid-bg-hover: #262626;
   --fn-btn-solid-text: #fafafa;
   --fn-btn-outline-bg: #ffffff;
-  --fn-btn-outline-bg-hover: #f5f5f5;
-  --fn-btn-outline-text: #171717;
+  --fn-btn-outline-bg-hover: #fafafa;
+  --fn-btn-outline-text: #0a0a0a;
   --fn-btn-outline-border: #e5e5e5;
-  --fn-card-border-subtle: #ebebeb;
+  --fn-card-border-subtle: #e5e5e5;
   --fn-card-hover-bg: #fafafa;
   --fn-card-desc-text: #737373;
-  --fn-sidebar-item-text: #404040;
-  --fn-sidebar-border: #ebebeb;
-  --fn-sidebar-item-hover: rgba(0, 0, 0, 0.035);
-  --fn-sidebar-item-active-bg: rgba(0, 0, 0, 0.055);
-  --fn-sidebar-item-active: rgba(0, 0, 0, 0.055);
-  --fn-sidebar-item-active-text: #171717;
+  --fn-sidebar-item-text: #525252;
+  --fn-sidebar-border: #e5e5e5;
+  --fn-sidebar-item-hover: rgba(10, 10, 10, 0.04);
+  --fn-sidebar-item-active-bg: rgba(10, 10, 10, 0.06);
+  --fn-sidebar-item-active: rgba(10, 10, 10, 0.06);
+  --fn-sidebar-item-active-text: #0a0a0a;
   --fn-sidebar-group-text: #a3a3a3;
 
   /* ---- Header ---- */
@@ -220,67 +220,67 @@ html[data-theme="light"] {
 /* ---------- DARK THEME (Neutral) ---------- */
 html[data-theme="dark"] {
   /* ---- Backgrounds ---- */
-  --fn-bg-primary: #141416;
-  --fn-bg-secondary: #1b1b1e;
-  --fn-bg-tertiary: rgba(255, 255, 255, 0.05);
-  --fn-bg-elevated: #1b1b1e;
-  --fn-bg-modal: #1b1b1e;
-  --fn-bg-layout: #0e0e10;
-  --fn-bg-container: #141416;
-  --fn-bg-hover: rgba(255, 255, 255, 0.05);
-  --fn-bg-active: rgba(255, 255, 255, 0.08);
+  --fn-bg-primary: #0a0a0a;
+  --fn-bg-secondary: #171717;
+  --fn-bg-tertiary: #262626;
+  --fn-bg-elevated: #141414;
+  --fn-bg-modal: #141414;
+  --fn-bg-layout: #0a0a0a;
+  --fn-bg-container: #0a0a0a;
+  --fn-bg-hover: #171717;
+  --fn-bg-active: #262626;
   --fn-bg-selected: rgba(255, 255, 255, 0.08);
-  --fn-bg-code: #1b1b1e;
-  --fn-bg-toolbar: #1d1d20;
-  --fn-bg-toolbar-hover: rgba(255, 255, 255, 0.06);
-  --fn-bg-input-label: #1d1d20;
+  --fn-bg-code: #141414;
+  --fn-bg-toolbar: #171717;
+  --fn-bg-toolbar-hover: #262626;
+  --fn-bg-input-label: #171717;
   --fn-bg-success-light: rgba(34, 197, 94, 0.14);
-  --fn-bg-danger-light: rgba(255, 64, 64, 0.16);
+  --fn-bg-danger-light: rgba(239, 68, 68, 0.16);
   --fn-bg-warning-light: rgba(245, 158, 11, 0.14);
-  --fn-bg-info-light: rgba(109, 139, 255, 0.14);
-  --fn-bg-glass: rgba(20, 20, 22, 0.84);
-  --fn-bg-sidebar: #0e0e10;
-  --fn-bg-base: #141416;
-  --fn-bg-page: #141416;
+  --fn-bg-info-light: rgba(59, 130, 246, 0.15);
+  --fn-bg-glass: rgba(10, 10, 10, 0.88);
+  --fn-bg-sidebar: #171717;
+  --fn-bg-base: #0a0a0a;
+  --fn-bg-page: #0a0a0a;
   --fn-bg-quaternary: rgba(255, 255, 255, 0.04);
-  --fn-bg-subtle: rgba(255, 255, 255, 0.05);
-  --fn-bg-secondary-hover: rgba(255, 255, 255, 0.06);
-  --fn-bg-secondary-active: rgba(255, 255, 255, 0.09);
-  --fn-surface: #1b1b1e;
-  --fn-surface-sunken: #1d1d20;
+  --fn-bg-subtle: #171717;
+  --fn-bg-secondary-hover: #262626;
+  --fn-bg-secondary-active: #333333;
+  --fn-surface: #141414;
+  --fn-surface-sunken: #171717;
   --fn-fill-hover: rgba(255, 255, 255, 0.05);
-  --fn-fill-tertiary: rgba(255, 255, 255, 0.06);
+  --fn-fill-tertiary: rgba(255, 255, 255, 0.07);
 
   /* ---- Text ---- */
-  --fn-text-primary: #f4f4f5;
-  --fn-text-secondary: #d4d4d8;
-  --fn-text-tertiary: #a1a1aa;
-  --fn-text-quaternary: #71717a;
+  --fn-text-primary: #fafafa;
+  --fn-text-secondary: #d4d4d4;
+  --fn-text-tertiary: #a3a3a3;
+  --fn-text-quaternary: #737373;
   /* Tab labels */
-  --fn-tab-text: #a1a1aa;
-  --fn-tab-text-active: #f4f4f5;
-  --fn-tab-ink: #f4f4f5;
-  --fn-text-placeholder: #71717a;
-  --fn-text-disabled: #52525b;
-  --fn-text-inverse: #121213;
-  --fn-text-brand: #f4f4f5;
-  --fn-text-danger: #ff7b7b;
+  --fn-tab-text: #a3a3a3;
+  --fn-tab-text-active: #fafafa;
+  --fn-tab-ink: #fafafa;
+  --fn-text-placeholder: #737373;
+  --fn-text-disabled: #525252;
+  --fn-text-inverse: #0a0a0a;
+  --fn-text-brand: #fafafa;
+  --fn-text-danger: #f87171;
   --fn-text-link: var(--fn-text-brand);
-  --fn-logo-color: #f4f4f5;
+  --fn-logo-color: #fafafa;
   --fn-logo-filter: brightness(1.15) saturate(0.9);
   --fn-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* ---- Borders ---- */
-  --fn-border-primary: #29292d;
-  --fn-border-secondary: #222225;
-  --fn-border-tertiary: rgba(255, 255, 255, 0.04);
-  --fn-border-input: rgba(255, 255, 255, 0.11);
-  --fn-border-input-alt: rgba(255, 255, 255, 0.11);
-  --fn-border-focus: #6d8bff;
-  --fn-border: #29292d;
-  --fn-border-color: #29292d;
-  --fn-border-strong: #3a3a3f;
-  --fn-border-subtle: #222225;
+  --fn-border-primary: #262626;
+  --fn-border-secondary: #1f1f1f;
+  --fn-border-tertiary: rgba(255, 255, 255, 0.05);
+  --fn-border-input: #404040;
+  --fn-border-input-alt: #404040;
+  --fn-border-focus: #3b82f6;
+  --fn-border: #262626;
+  --fn-border-color: #262626;
+  --fn-border-strong: rgba(64, 64, 64, 0.6);
+  --fn-border-subtle: #1f1f1f;
   --fn-border-success: rgba(74, 222, 128, 0.25);
 
   /* ---- Brand (Neutral dark primary) ---- */
@@ -380,28 +380,28 @@ html[data-theme="dark"] {
 
   /* ---- Sidebar ---- */
   --fn-sidebar-width: 240px;
-  --fn-sidebar-bg: #0e0e10;
-  --fn-btn-solid-bg: #f4f4f5;
+  --fn-sidebar-bg: #171717;
+  --fn-btn-solid-bg: #fafafa;
   --fn-btn-solid-bg-hover: #ffffff;
-  --fn-btn-solid-text: #121213;
-  --fn-btn-outline-bg: #1b1b1e;
-  --fn-btn-outline-bg-hover: #232326;
-  --fn-btn-outline-text: #f4f4f5;
-  --fn-btn-outline-border: rgba(255, 255, 255, 0.11);
-  --fn-card-border-subtle: #29292d;
+  --fn-btn-solid-text: #0a0a0a;
+  --fn-btn-outline-bg: #141414;
+  --fn-btn-outline-bg-hover: #262626;
+  --fn-btn-outline-text: #fafafa;
+  --fn-btn-outline-border: #404040;
+  --fn-card-border-subtle: #262626;
   --fn-card-hover-bg: rgba(255, 255, 255, 0.04);
-  --fn-card-desc-text: #a1a1aa;
-  --fn-sidebar-item-text: #a1a1aa;
-  --fn-sidebar-border: #222225;
-  --fn-sidebar-item-hover: rgba(255, 255, 255, 0.05);
-  --fn-sidebar-item-active-bg: rgba(255, 255, 255, 0.08);
-  --fn-sidebar-item-active: rgba(255, 255, 255, 0.08);
-  --fn-sidebar-item-active-text: #f4f4f5;
-  --fn-sidebar-group-text: #71717a;
+  --fn-card-desc-text: #a3a3a3;
+  --fn-sidebar-item-text: #a3a3a3;
+  --fn-sidebar-border: #262626;
+  --fn-sidebar-item-hover: rgba(255, 255, 255, 0.06);
+  --fn-sidebar-item-active-bg: rgba(255, 255, 255, 0.09);
+  --fn-sidebar-item-active: rgba(255, 255, 255, 0.09);
+  --fn-sidebar-item-active-text: #fafafa;
+  --fn-sidebar-group-text: #737373;
 
   /* ---- Header ---- */
   --fn-header-height: 52px;
-  --fn-header-bg: #141416;
+  --fn-header-bg: #0a0a0a;
   --fn-header-blur: 0px;
   --fn-chat-chrome-height: 52px;
   --fn-chat-divider: var(--fn-border-primary);
