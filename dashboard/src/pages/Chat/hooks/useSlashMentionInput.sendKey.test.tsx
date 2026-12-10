@@ -76,6 +76,15 @@ describe("useSlashMentionInput send shortcut", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps Ctrl/Cmd+Enter sending in the default mode", () => {
+    const { onSubmit, press } = renderComposer();
+    const withCtrl = press({ ctrlKey: true });
+    expect(withCtrl.preventDefault).toHaveBeenCalled();
+    const withMeta = press({ metaKey: true });
+    expect(withMeta.preventDefault).toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps Enter as a newline in ctrl_enter mode", () => {
     const { onSubmit, press } = renderComposer(false, true);
     const event = press();
