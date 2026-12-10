@@ -1250,13 +1250,31 @@ export default function KnowledgeBasesPage() {
 
   useEffect(() => () => stopOnnxDownloadWatch(), [stopOnnxDownloadWatch]);
 
-  /** Fetch one folder's direct children into the cache the tree and folder view read. */
-  const loadFolder = useCallback(async (id: string, folder: string) => {
-    const rows = await knowledgeBasesApi.listDocuments(id, folder);
-    if (selectedIdRef.current !== id) return rows;
-    setDocumentsByFolder((prev) => ({ ...prev, [folder]: rows }));
-    return rows;
+  /** One in-flight fetch per folder: the tree, breadcrumbs and rows may ask together. */
+  const inflightFoldersRef = useRef(
+    new Map<string, Promise<KnowledgeDocument[]>>(),
+  );
+  const fetchFolder = useCallback((id: string, folder: string) => {
+    const key = `${id}\u0000${folder}`;
+    const pending = inflightFoldersRef.current.get(key);
+    if (pending) return pending;
+    const request = knowledgeBasesApi
+      .listDocuments(id, folder)
+      .finally(() => inflightFoldersRef.current.delete(key));
+    inflightFoldersRef.current.set(key, request);
+    return request;
   }, []);
+
+  /** Fetch one folder's direct children into the cache the tree and folder view read. */
+  const loadFolder = useCallback(
+    async (id: string, folder: string) => {
+      const rows = await fetchFolder(id, folder);
+      if (selectedIdRef.current !== id) return rows;
+      setDocumentsByFolder((prev) => ({ ...prev, [folder]: rows }));
+      return rows;
+    },
+    [fetchFolder],
+  );
 
   const loadDetail = useCallback(
     async (id: string, options?: { silent?: boolean }) => {
@@ -1270,11 +1288,7 @@ export default function KnowledgeBasesPage() {
       try {
         const [base, levels] = await Promise.all([
           knowledgeBasesApi.get(id),
-          Promise.all(
-            folders.map((folder) =>
-              knowledgeBasesApi.listDocuments(id, folder),
-            ),
-          ),
+          Promise.all(folders.map((folder) => fetchFolder(id, folder))),
         ]);
         if (!detailRequestGate.current.isCurrent(requestId)) return;
         const loaded: Record<string, KnowledgeDocument[]> = {};
@@ -1305,7 +1319,7 @@ export default function KnowledgeBasesPage() {
         }
       }
     },
-    [t],
+    [fetchFolder, t],
   );
 
   useEffect(() => {
