@@ -150,6 +150,24 @@ describe("左侧导航接缝", () => {
     ).toBeNull();
   });
 
+  it("对话历史收起时标记内容区需要左侧间距", () => {
+    state.chatSidebarOpen = false;
+    const { container } = render(<MainLayout />);
+    expect(container.querySelector(".octop-window-shell")).toHaveAttribute(
+      "data-chat-rail",
+      "closed",
+    );
+  });
+
+  it("对话历史展开时内容区贴住历史栏", () => {
+    state.chatSidebarOpen = true;
+    const { container } = render(<MainLayout />);
+    expect(container.querySelector(".octop-window-shell")).toHaveAttribute(
+      "data-chat-rail",
+      "open",
+    );
+  });
+
   it("不在对话路由上时不提供展开对话历史", () => {
     state.pathname = "/tasks";
     state.chatSidebarOpen = false;

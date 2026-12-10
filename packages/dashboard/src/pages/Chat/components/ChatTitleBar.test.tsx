@@ -81,12 +81,32 @@ describe("ChatTitleBar", () => {
 
     const titleBar = container.querySelector('[data-slot="chat-title-bar"]');
     const left = container.querySelector('[data-slot="chat-title-left"]');
+    const channel = container.querySelector('[data-slot="chat-title-channel"]');
     const actions = container.querySelector('[data-slot="chat-title-actions"]');
     const edit = screen.getByRole("button", { name: "common.edit" });
+    const toggle = screen.getByRole("button", { name: "展开侧栏" });
     const heading = screen.getByRole("heading", { name: "Weekly recap" });
 
-    expect(titleBar).toHaveClass("flex", "px-[var(--chat-title-pad-x)]");
+    expect(titleBar).toHaveClass(
+      "flex",
+      "ps-[var(--chat-title-pad-x)]",
+      "pe-[12px]",
+    );
+    expect(toggle.parentElement).toHaveClass(
+      "me-[max(0px,calc(var(--window-controls-inset-end,0px)-12px))]",
+    );
     expect(titleBar?.className).not.toContain("window-controls-inset-end");
+    expect(channel).toHaveClass(
+      "inline-flex",
+      "size-7",
+      "items-center",
+      "justify-center",
+      "text-muted-foreground",
+    );
+    expect(channel?.querySelector("img, svg")).toHaveClass("size-4");
+    expect(toggle).toHaveClass("size-7", "text-muted-foreground");
+    expect(edit).toHaveClass("size-7", "text-muted-foreground");
+    expect(edit.querySelector("svg")).toHaveClass("size-4");
     expect(titleBar?.className).not.toMatch(/\bmax-w-/);
     expect(left).toHaveClass("flex-1", "min-w-0", "group/title-left");
     expect(left?.className).not.toMatch(/\bmax-w-|\bm-\d/);

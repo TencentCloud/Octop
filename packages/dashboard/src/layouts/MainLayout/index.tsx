@@ -451,6 +451,11 @@ export default function MainLayout() {
             so every column paints its own surface to the top edge. */}
         <div
           className="octop-window-shell"
+          data-chat-rail={
+            isChatRoute && !isMinimalLayout && chatSidebarOpen
+              ? "open"
+              : "closed"
+          }
           style={
             {
               height: "100%",

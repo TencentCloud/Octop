@@ -1670,7 +1670,7 @@ function ChatPageInner() {
               ) : (
                 /* Empty chat: same row, same bounds — the composer must not
                    jump up before the first message exists. */
-                <div className="box-border flex h-[52px] w-full shrink-0 items-center px-[var(--chat-column-pad-x,24px)] py-0">
+                <div className="box-border flex h-[52px] w-full shrink-0 items-center py-0 ps-[var(--chat-column-pad-x,24px)] pe-[12px]">
                   {sidePanelToggle}
                 </div>
               ))}

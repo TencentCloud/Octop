@@ -72,7 +72,7 @@ export function ChatSidePanelToggle({
 
   return (
     <span
-      className="chat-side-toggle-wrap ms-auto me-[max(0px,calc(var(--window-controls-inset-end,0px)-var(--chat-title-pad-x,32px)))] inline-flex shrink-0"
+      className="chat-side-toggle-wrap ms-auto me-[max(0px,calc(var(--window-controls-inset-end,0px)-12px))] inline-flex shrink-0"
       title={disabled ? disabledHint : label}
     >
       <Button
@@ -86,9 +86,9 @@ export function ChatSidePanelToggle({
         aria-expanded={open}
       >
         {open ? (
-          <PanelRightClose className="size-4" aria-hidden />
+          <PanelRightClose className="size-4 stroke-2" aria-hidden />
         ) : (
-          <PanelRightOpen className="size-4" aria-hidden />
+          <PanelRightOpen className="size-4 stroke-2" aria-hidden />
         )}
       </Button>
     </span>
@@ -236,17 +236,22 @@ export default function ChatTitleBar({
   return (
     <div
       data-slot="chat-title-bar"
-      className="chat-title-bar relative z-[2] box-border flex h-[52px] max-h-[52px] min-h-[52px] flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background px-[var(--chat-title-pad-x)] py-0 text-foreground [--chat-title-pad-x:var(--chat-column-pad-x)] max-md:[--chat-title-pad-x:var(--chat-column-pad-x-narrow)] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
+      className="chat-title-bar relative z-[2] box-border flex h-[52px] max-h-[52px] min-h-[52px] flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background py-0 ps-[var(--chat-title-pad-x)] pe-[12px] text-foreground [--chat-title-pad-x:var(--chat-column-pad-x)] max-md:[--chat-title-pad-x:var(--chat-column-pad-x-narrow)] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
     >
       <div
         data-slot="chat-title-left"
         className="group/title-left box-border flex min-w-0 flex-1 items-center justify-start gap-2 pe-[60px]"
       >
-        <SessionChannelIcon
-          channelType={session.channelType}
-          size={13}
-          className="shrink-0 text-[var(--chat-title-color)] opacity-100"
-        />
+        <span
+          data-slot="chat-title-channel"
+          className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground"
+        >
+          <SessionChannelIcon
+            channelType={session.channelType}
+            size={16}
+            className="size-4 shrink-0 stroke-2"
+          />
+        </span>
         <div
           data-slot="chat-title-cluster"
           className="relative flex min-w-0 max-w-full flex-[0_1_auto] items-center"
@@ -312,7 +317,7 @@ export default function ChatTitleBar({
               aria-label={t("common.edit")}
               title={t("common.edit")}
             >
-              <Pencil className="size-3.5" aria-hidden />
+              <Pencil className="size-4 stroke-2" aria-hidden />
             </Button>
             <Dropdown
               menu={{ items: menuItems }}
@@ -328,7 +333,7 @@ export default function ChatTitleBar({
                 className={TITLE_ACTION_BTN_CLASS}
                 aria-label={t("common.more", "更多")}
               >
-                <MoreVertical className="size-3.5" aria-hidden />
+                <MoreVertical className="size-4 stroke-2" aria-hidden />
               </Button>
             </Dropdown>
           </div>

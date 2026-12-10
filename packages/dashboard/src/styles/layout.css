@@ -341,6 +341,15 @@ html.octop-chat-open .page-container {
       border-color 180ms ease,
       background-color 180ms ease;
   }
+
+  /* The open history rail is the card's left neighbor. Once that rail is
+     closed, the card sits against the nav tabs and needs the same 8px gutter
+     it already has on the top, right, and bottom. */
+  html.octop-chat-open
+    .octop-window-shell[data-chat-rail="closed"]
+    .octop-inset-frame {
+    margin-left: 8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

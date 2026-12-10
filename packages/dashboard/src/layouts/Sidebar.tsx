@@ -555,7 +555,11 @@ export default function Sidebar({
         src={isRailCollapsed ? publicUrl("logo_mark.svg") : wordmarkSrc}
         alt="Octop"
         data-slot={isRailCollapsed ? "sidebar-brand-mark-collapsed" : undefined}
-        className={isRailCollapsed ? "shrink-0" : undefined}
+        className={
+          isRailCollapsed
+            ? "shrink-0 transition-opacity duration-150 group-hover/brand:opacity-0 group-focus-within/brand:opacity-0"
+            : undefined
+        }
         style={{
           height: isRailCollapsed ? 26 : isMobile ? 38 : 28,
           width: "auto",
@@ -864,9 +868,11 @@ export default function Sidebar({
     <button
       type="button"
       className={cn(
-        "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-[color,background-color] duration-150",
+        "absolute top-1/2 left-1/2 z-[1] inline-flex size-7 -translate-x-1/2 -translate-y-1/2 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-sidebar p-0 text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-150",
         "hover:bg-sidebar-accent hover:text-foreground",
-        "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "group-hover/brand:opacity-100 group-focus-within/brand:opacity-100",
+        "[@media(hover:none)]:opacity-100",
       )}
       onClick={onNavFold ?? onToggle}
       aria-expanded={false}
@@ -892,7 +898,7 @@ export default function Sidebar({
 
   // Desktop: sidebar-01 collapsible rail with icon-only collapsed mode.
   // Expanded: fold control sits in the brand row, right of the version.
-  // Collapsed: hovering the brand row reveals the expand control.
+  // Collapsed: hovering the logo reveals the expand control over the mark.
   return (
     <div className="relative z-[3] flex min-h-0 shrink-0 self-stretch">
       <div
@@ -929,16 +935,25 @@ export default function Sidebar({
           <div
             data-slot="sidebar-brand-row"
             className={cn(
-              "relative flex min-w-0 shrink-0 items-center gap-1.5",
+              "relative flex min-w-0 shrink-0 items-center",
               isRailCollapsed
-                ? "min-h-12 flex-col justify-center gap-2 px-0 pt-3 pb-2"
+                ? "min-h-12 justify-center px-0 py-2"
                 : reserveTrafficLightBand
-                ? "min-h-12 pt-2 pr-2.5 pb-2 pl-3"
-                : "h-[61px] pt-2 pr-2.5 pb-0 pl-3",
+                ? "min-h-12 gap-1.5 pt-2 pr-2.5 pb-2 pl-3"
+                : "h-[61px] gap-1.5 pt-2 pr-2.5 pb-0 pl-3",
             )}
           >
-            {brandInner}
-            {navFoldButton}
+            {isRailCollapsed ? (
+              <div className="group/brand relative flex size-9 shrink-0 items-center justify-center">
+                {brandInner}
+                {navFoldButton}
+              </div>
+            ) : (
+              <>
+                {brandInner}
+                {navFoldButton}
+              </>
+            )}
           </div>
         </SidebarHeader>
         <SidebarContent
