@@ -13,6 +13,7 @@ import {
 } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import {
@@ -30,8 +31,9 @@ import { stabilizeStreamingMarkdown } from "./stabilizeStreamingMarkdown";
 const CODE_BLOCK_WRAPPER_CLASS =
   "octop-markdown-codeblock-wrapper my-[0.75em] rounded-lg overflow-hidden border border-border";
 const CODE_BLOCK_HEADER_CLASS =
-  "flex items-center justify-between py-1 px-3 bg-muted/70 border-b border-border text-xs";
+  "relative flex items-center justify-between py-1 pr-0 pl-3 bg-muted/70 border-b border-border text-xs";
 const CODE_BLOCK_LANG_CLASS = "text-muted-foreground font-mono lowercase";
+const CODE_BLOCK_ACTIONS_CLASS = "inline-flex items-center gap-1";
 
 /* ---- Mermaid block component ---- */
 function MermaidBlock({ code }: { code: string }) {
@@ -240,11 +242,15 @@ function CodeCopyButton({ code }: { code: string }) {
   return (
     <button
       type="button"
-      className="inline-flex items-center justify-center border-0 bg-transparent text-muted-foreground cursor-pointer text-[14px] py-0.5 px-1.5 rounded transition-colors duration-150 hover:bg-muted hover:text-foreground"
+      className="inline-flex items-center justify-center border-0 bg-transparent text-muted-foreground cursor-pointer py-0.5 px-1.5 rounded transition-colors duration-150 hover:bg-muted hover:text-foreground"
       onClick={handleCopy}
       title="Copy"
     >
-      {copied ? "✓" : "⎘"}
+      {copied ? (
+        <Check size={12} strokeWidth={2} aria-hidden />
+      ) : (
+        <Copy size={12} strokeWidth={2} aria-hidden />
+      )}
     </button>
   );
 }
@@ -335,7 +341,7 @@ const Markdown = memo(function Markdown({
                 <div className={CODE_BLOCK_WRAPPER_CLASS}>
                   <div className={CODE_BLOCK_HEADER_CLASS}>
                     <span className={CODE_BLOCK_LANG_CLASS}>{match[1]}</span>
-                    <div className="inline-flex items-center gap-1">
+                    <div className={CODE_BLOCK_ACTIONS_CLASS}>
                       {shellLang && (
                         <ShellRunButton
                           code={codeString}
