@@ -40,6 +40,7 @@ RUN --mount=type=cache,target=/root/.npm \
     && npm ci --prefer-offline --no-audit
 
 COPY dashboard/ ./
+COPY src/octop/infra/gateway/channels/catalog.json /build/src/octop/infra/gateway/channels/catalog.json
 
 RUN mkdir -p ../src/octop/dashboard
 RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npx vite build

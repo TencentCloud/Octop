@@ -274,7 +274,7 @@ def _probe_cubesandbox(row: BackendRow) -> dict[str, Any]:
         return {"ok": False, "message": "CubeSandbox template ID is required"}
 
     sandbox = None
-    path = "/tmp/octop-backend-probe.txt"
+    path = "/workspace/octop-backend-probe.txt"
     content = _PROBE_CONTENT.encode()
     try:
         sandbox = CubeSandbox(template=spec["template"], timeout=120, command_timeout=15)

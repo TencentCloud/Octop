@@ -257,6 +257,7 @@ export default function ExpertMarketTab({
             key={expert.id}
             expert={expert}
             onInstall={onInstallPublished}
+            onDeleted={onPublishedChanged}
           />
         ))}
       </div>

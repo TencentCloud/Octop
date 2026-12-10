@@ -64,8 +64,9 @@ Octop commands pick one of these transports:
 | Layer | When | Login? | Examples |
 |-------|------|--------|----------|
 | **Offline** (local DB only) | Need to read/write `~/.octop` without a running server | No | `init`, `backup`, `plugin`, `agent list`, `chats list/get/create/update/delete`, `cron list`, `user *`, `admin overview/audit`, `models presets/list/active`, `bridge list/get` |
-| **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `channel test/probe`, `models ollama-*`, `skills enable/disable`, `provider test` |
-| **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
+| **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `models ollama-*`, `skills enable/disable`, `provider test` |
+| **Live channel status** | Query the running gateway | `OCTOP_ACCESS_TOKEN` | `channel status` |
+| **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `channel test/probe`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
 | **Embedded (bridge)** | In-process `BridgeManager` (no full server); CLI cannot keep the WS after exit | No | `bridge probe/create/patch/delete/connect/disconnect/agents` |
 
 The dashboards and HTTP callers manage their own JWTs and do **not**
@@ -80,30 +81,42 @@ The default server is `http://127.0.0.1:8088`. For another server, set
 `OCTOP_SERVER_URL` or use `octop cls --server-url https://octop.example.com show`.
 
 ```bash
-octop cls configure
-octop cls configure --new --region ap-guangzhou --app-name octop-prod
-octop cls configure --existing --region ap-guangzhou --topic-id YOUR_TRACE_TOPIC_ID
+octop cls config
+octop cls config --new --region ap-guangzhou --app-name octop-prod
+octop cls config --existing --region ap-guangzhou --topic-id YOUR_TRACE_TOPIC_ID
+octop cls config --cls-endpoint ap-guangzhou.cls.tencentcs.com --cls-topic-id YOUR_TRACE_TOPIC_ID --cls-api-key YOUR_CLS_API_KEY
+octop cls create-api-key --region ap-guangzhou --application-id agent-app-xxxx --name octop-key
 octop cls show
 octop --json cls test
 ```
 
 The wizard offers a new application, an existing Trace Topic ID, or a selection
 from the region's applications. The new-application flow reuses a matching name
-and access type on a repeat run. Binding a known Topic ID works with push-only
+and access type on a repeat run. Binding a known Topic ID works with either a
+CLS API Key (`x-cls-apikey`, no CAM policy required) or push-only AK/SK
 credentials. Saving enables CLS tracing immediately and switches an active
 Langfuse backend to CLS.
 
-Enter the Tencent Cloud SecretId and SecretKey at the hidden prompts, or supply
-`TENCENTCLOUD_SECRET_ID` and `TENCENTCLOUD_SECRET_KEY` together for scripting.
-Omitting credentials reuses the saved pair. Use `--access-type Langfuse|Agent`,
+For API Key authentication, pass `--cls-endpoint`, `--cls-topic-id`, and
+`--cls-api-key` (or set `CLS_ENDPOINT` and `CLS_API_KEY`, or pass
+`--auth-mode api_key` and enter the key at the hidden prompt). `--cls-endpoint`
+accepts a standard CLS domain (such as `ap-guangzhou.cls.tencentcs.com` or
+`https://ap-guangzhou.cls.tencentyun.com/v1/traces`, automatically inferring the
+region and public/internal network) or a custom OTLP URL. For Cloud API
+keys, enter `SecretId` and `SecretKey` at the hidden prompts or supply
+`TENCENTCLOUD_SECRET_ID` and `TENCENTCLOUD_SECRET_KEY` together. When both are
+present without `--auth-mode`, `CLS_API_KEY` takes precedence (except with
+`--new`, which requires Cloud API keys). Omitting credentials reuses the saved
+credential for the chosen auth mode. Use `--access-type Langfuse|Agent`,
 `--internal` / `--public`, and `--mask-content` / `--no-mask-content` to change
 the saved options. For STS, use the server's CLS environment configuration,
-including `TENCENTCLOUD_TOKEN`.
+including `TENCENTCLOUD_TOKEN`. Use `octop cls create-api-key` to call CLS
+`CreateApiKey` for an application using saved or environment Cloud API keys.
 
 `show` identifies the active backend and displays masked settings. `test` probes
 the management API and the configured OTLP ingestion endpoint from the server.
 Both use the server's environment when its active backend is `cls_env`.
-`configure` saves to the database. When switching from environment-based
+`config` (`configure` is also accepted as an alias) saves to the database. When switching from environment-based
 tracing, it retains the active region, access type, endpoint and masking options
 and uses a saved or explicitly supplied long-lived credential pair. All three commands accept
 the global `--json` option before `cls`. A failed probe exits with status 1.
@@ -281,26 +294,64 @@ is omitted. `create` always needs the remote password: pass
 
 ## `octop channel`
 
-Local DB channel CRUD plus platform-specific bot creators. The
-`wecom` / `weixin` / `feishu-setup` subcommands drive the QR-code
-bot-creator flows; `config` is the offline config editor.
+Use `octop channel kinds` to discover available types, including installed channel
+plugins. `list` shows the saved channels of one agent. The CLI and dashboard
+share the built-in form fields and defaults in
+`src/octop/infra/gateway/channels/catalog.json`.
 
+```bash
+octop --json channel kinds
+octop channel describe telegram
+octop --agent AGENT_ID channel config --kind telegram
+octop --agent AGENT_ID channel list
+octop --agent AGENT_ID channel get CHANNEL_ID
+octop --agent AGENT_ID channel config --channel-id CHANNEL_ID
 ```
-Usage: octop channel [OPTIONS] COMMAND [ARGS]...
 
-  Channel management commands.
+| Built-in kind | Manual credentials | QR binding |
+|---|---|---|
+| `weixin` | `bot_uin`, `token` or an `accounts` array | `bind weixin` |
+| `qq` | `app_id`, `secret` | `bind qq` |
+| `wecom` | `bot_id`, `secret` | `bind wecom` |
+| `feishu` | `app_id`, `app_secret` | `bind feishu` or `feishu-setup --platform lark` |
+| `yuanbao` | `app_key`, `app_secret` | `bind yuanbao` |
+| `dingtalk` | `client_id`, `client_secret` | `bind dingtalk` |
+| `telegram`, `discord`, `slack` | `bot_token` and platform-specific options | — |
+| `whatsapp` | Cloud uses `access_token` and `phone_number_id`. WAHA and Evolution use `bridge_url` and optional `bridge_api_key` and `session_name`. | `bind whatsapp` for bridges |
+| `xiaoyi` | `ak`, `sk`, `agent_id` | — |
+| `mqtt` | `host` | — |
 
-Commands:
-  list          List channels for an agent.
-  get           Show one channel row.
-  create        Create a channel.
-  patch         Update a channel.
-  delete        Delete a channel.
-  test          Test a channel (instantiate → start → stop).
-  config        Edit channel config offline.
-  feishu-setup  Drive the Feishu bot-creator flow.
-  bind          Bind-group helper for WeCom / Weixin (QR login, etc.).
+Run `octop --agent AGENT_ID channel bind dingtalk` to start a scan. Pass
+`--channel-id CHANNEL_ID` to rebind an existing channel of the same kind.
+DingTalk checks the connection before saving. The interactive `config` wizard
+also offers manual entry, display settings, QQ group permissions, and an
+optional probe. Cancelling the wizard does not save a partial channel.
+
+Use `--config -` to read a JSON object from standard input and keep credentials
+out of shell history. The following examples assume a private local JSON file.
+
+```bash
+octop --agent AGENT_ID channel probe --kind mqtt --config - < mqtt.json
+octop --agent AGENT_ID channel create --kind mqtt --disabled --config - < mqtt.json
+octop --agent AGENT_ID channel patch CHANNEL_ID --config '{"port":8883}' --enabled
+octop --agent AGENT_ID channel test CHANNEL_ID
+octop --agent AGENT_ID channel status CHANNEL_ID
+octop --agent AGENT_ID channel delete CHANNEL_ID
 ```
+
+`patch` merges nested objects and replaces supplied arrays. Omitted credentials
+and masked values keep the stored secret. To clear an optional secret, set it to
+`null` or an empty string in JSON. In the interactive editor, leave password
+prompts blank to keep the saved value. `get` returns `secrets_set` paths and
+omits secret values. JSON list output omits configuration.
+
+`probe` uses an embedded gateway without saving. Add `--channel-id` to test a
+partial draft against stored credentials. `test` checks the saved configuration.
+Both can briefly open a platform connection. `status [CHANNEL_ID]` reads the
+running server's live status with `OCTOP_ACCESS_TOKEN` (channels permission).
+Use `OCTOP_SERVER_URL` or `--server-url` to override `http://127.0.0.1:8088`.
+A missing runtime record indicates unknown connectivity. Other channel commands
+use the local Octop installation.
 
 ## `octop cron`
 

@@ -4,6 +4,7 @@ import {
   type ClientSettings,
   type IssuedSession,
   type PlatformInfo,
+  type ShellUpdateProgress,
   type UpdateCheckResult,
   type WindowChromeTheme,
   type WsRelayEndpoint,
@@ -114,6 +115,10 @@ const bridge = {
   },
   installUpdate(): Promise<void> {
     return ipcRenderer.invoke(IPC_CHANNELS.installUpdate);
+  },
+  /** Download, service-exit, and handoff progress for the settings page. */
+  onUpdateProgress(callback: (progress: ShellUpdateProgress) => void): () => void {
+    return subscribe(IPC_CHANNELS.updateProgress, callback);
   },
   /**
    * Device session (§7 accounts). The renderer can ask for a JWT, but the

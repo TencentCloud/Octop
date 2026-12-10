@@ -18,18 +18,29 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+import anthropic
+import httpx
+import openai
+from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from octop.i18n.loader import tr as i18n_tr
+from octop.infra.agents.providers.reasoning import (
+    model_with_reasoning,
+    reasoning_request_parameters,
+    supports_reasoning_setting,
+)
+from octop.infra.db.repos.proactive_care_config import ProactiveCareConfig
 from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.gateway.process.usage_record import record_turn_usage, turn_usage_from_messages
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import message_inputs
+from octop.infra.proactive.model import resolve_care_model_ref
 from octop.infra.proactive.picker import EpisodePicker
-from octop.infra.utils.llm_text import ainvoke_text, ainvoke_text_with_message
+from octop.infra.utils.llm_text import ainvoke_text_with_message
 from octop.infra.utils.locale import normalize_locale
 from octop.infra.utils.ulid import new_ulid
 
@@ -41,7 +52,6 @@ if TYPE_CHECKING:
     from octop.infra.gateway.gateway import Gateway
 
 logger = logging.getLogger(__name__)
-_DEFAULT_AINVOKE_TEXT = ainvoke_text
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -240,11 +250,38 @@ class ProactiveCareService:
         await self._gateway.run_in_session(agent_id, session_key, _locked)
         return delivered
 
+    def _generation_model(self, agent: Any, cfg: ProactiveCareConfig, model_ref: str) -> Any:
+        # Own the two generation attempts, including for SDKs with implicit retries.
+        model = agent.model_factory.get_chat_model(model_ref, max_retries=0)
+        if cfg.reasoning_effort != "auto":
+            capability = self._agent_manager.providers.get_model_reasoning_capability(model_ref)
+            if supports_reasoning_setting(capability, cfg.reasoning_effort):
+                disabled = cfg.reasoning_effort == "disabled"
+                overrides = reasoning_request_parameters(
+                    capability,
+                    mode="disabled" if disabled else "enabled",
+                    effort=None if disabled else cfg.reasoning_effort,
+                )
+                model = model_with_reasoning(model, overrides)
+            else:
+                logger.warning(
+                    "ProactiveCareService: model=%s no longer supports reasoning=%s; using model default",
+                    model_ref,
+                    cfg.reasoning_effort,
+                )
+        # OpenAI and Anthropic SDKs also impose an HTTP deadline. Override it
+        # per call when supported, leaving other providers to the outer deadline.
+        fields = getattr(type(model), "model_fields", {})
+        if "request_timeout" in fields or "default_request_timeout" in fields:
+            return model.bind(timeout=cfg.generation_timeout_seconds)
+        return model
+
     async def run(
         self,
         agent_id: str,
         session_key: str,
         *,
+        config: ProactiveCareConfig | None = None,
         can_send: Callable[[], bool] | None = None,
     ) -> None:
         """Run one proactive care push.
@@ -362,13 +399,14 @@ class ProactiveCareService:
 
         # 6. Call the LLM to generate the care message
         episode_context = _format_episodes_for_prompt(pick_result.episodes)
+        cfg = config or ProactiveCareConfig(agent_id=agent_id)
         session_row = self._gateway.thread_registry.get_session(session_key)
         agent_row = self._agent_manager.get_row(agent_id)
         uid = int(getattr(session_row, "user_id", 0) or getattr(agent_row, "user_id", 0) or 0)
-        care_model_ref = self._resolve_care_model_ref(
-            agent_id=agent_id, agent=agent, user_id=uid, agent_row=agent_row
+        model_ref = resolve_care_model_ref(
+            self._agent_manager, agent_row, uid, model_ref=cfg.model_ref
         )
-        if care_model_ref is None:
+        if model_ref is None:
             logger.warning(
                 "ProactiveCareService: no authorized and available model for agent=%s user=%s; skipping",
                 agent_id,
@@ -377,23 +415,40 @@ class ProactiveCareService:
             return
         care_raw_msg: Any = None
         try:
-            llm = agent.model_factory.get(care_model_ref)
+            llm = self._generation_model(agent, cfg, model_ref)
             messages = [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=f"User's recent life events:\n\n{episode_context}"),
             ]
-            if ainvoke_text is not _DEFAULT_AINVOKE_TEXT:
-                care_text = await ainvoke_text(llm, messages, timeout=30.0)
-            else:
-                care_text, care_raw_msg = await ainvoke_text_with_message(
-                    llm, messages, timeout=30.0
-                )
+            for attempt in (1, 2):
+                try:
+                    care_text, care_raw_msg = await ainvoke_text_with_message(
+                        llm, messages, timeout=cfg.generation_timeout_seconds
+                    )
+                    break
+                except (
+                    TimeoutError,
+                    httpx.TimeoutException,
+                    ConnectTimeoutError,
+                    ReadTimeoutError,
+                    openai.APITimeoutError,
+                    anthropic.APITimeoutError,
+                ):
+                    logger.warning(
+                        "ProactiveCareService: generation timed out agent=%s model=%s attempt=%d/2 timeout=%ds",
+                        agent_id,
+                        model_ref,
+                        attempt,
+                        cfg.generation_timeout_seconds,
+                    )
+                    if attempt == 2 or (can_send is not None and not can_send()):
+                        return
             if self._usage_repo is not None and care_raw_msg is not None:
                 usage = turn_usage_from_messages([care_raw_msg])
                 if usage is not None and uid > 0:
                     usage_payload = dict(usage)
-                    if not usage_payload.get("model") and care_model_ref:
-                        usage_payload["model"] = str(care_model_ref)
+                    if not usage_payload.get("model"):
+                        usage_payload["model"] = model_ref
                     record_turn_usage(
                         self._usage_repo,
                         agent_id=agent_id,
@@ -402,18 +457,17 @@ class ProactiveCareService:
                         usage=usage_payload,
                         source="proactive_care",
                     )
-            # Truncate to the max length
-            if len(care_text) > _MAX_CARE_TEXT_LEN:
-                care_text = care_text[:_MAX_CARE_TEXT_LEN]
-            logger.info(
-                "ProactiveCareService: LLM generated care message (%d chars) agent=%s: %s",
-                len(care_text),
-                agent_id,
-                care_text[:50] + "..." if len(care_text) > 50 else care_text,
+            if not care_text:
+                logger.warning(
+                    "ProactiveCareService: empty generation agent=%s model=%s", agent_id, model_ref
+                )
+                return
+            care_text = care_text[:_MAX_CARE_TEXT_LEN]
+        except Exception:
+            logger.warning(
+                "ProactiveCareService: LLM call failed agent=%s", agent_id, exc_info=True
             )
-        except Exception as exc:
-            logger.warning("ProactiveCareService: LLM call failed agent=%s: %s", agent_id, exc)
-            return  # do not push, do not write a record
+            return
 
         # 7. Persist and push the message directly without invoking the agent.
         if can_send is not None and not can_send():
@@ -466,46 +520,3 @@ class ProactiveCareService:
             len(episode_ids),
             pick_result.window_days,
         )
-
-    def _resolve_care_model_ref(
-        self,
-        *,
-        agent_id: str,
-        agent: Any,
-        user_id: int,
-        agent_row: Any,
-    ) -> str | None:
-        """Select a usable model granted to *user_id* without unfiltered pick_default fallbacks."""
-        manager = self._agent_manager
-        providers = getattr(manager, "providers", None)
-        is_usable = getattr(providers, "is_model_ref_usable", None)
-        check_allowed = getattr(manager, "model_ref_allowed_for_user", None)
-        if agent_row is not None and callable(is_usable):
-            resolve_default = getattr(providers, "resolve_explicit_default_model", None)
-            get_cfg = getattr(manager, "get_config", None)
-            if callable(resolve_default):
-                cfg = get_cfg(agent_id) if callable(get_cfg) else None
-                explicit = resolve_default(agent_row, cfg if isinstance(cfg, dict) else {})
-                if (
-                    isinstance(explicit, str)
-                    and explicit.strip()
-                    and is_usable(explicit) is True
-                    and (
-                        not callable(check_allowed) or check_allowed(user_id, explicit) is not False
-                    )
-                ):
-                    return explicit.strip()
-
-        resolve_fallback = getattr(manager, "resolve_fallback_model_ref", None)
-        if callable(resolve_fallback):
-            try:
-                fallback = resolve_fallback(user_id=user_id)
-            except TypeError:
-                fallback = resolve_fallback()
-            if isinstance(fallback, str) and fallback.strip():
-                return fallback.strip()
-            if fallback is None:
-                return None
-
-        # Only bare mock agent managers (where resolve_fallback returns MagicMock) fall back.
-        return cast(str | None, agent.config.pick_default_model_ref())

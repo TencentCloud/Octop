@@ -45,7 +45,7 @@ async def test_shared_plan_url_uses_selected_catalog(
     ]
     with (
         patch("octop.infra.agents.providers.probe.load_provider_presets", return_value=presets),
-        patch("octop.infra.agents.providers.probe.httpx.AsyncClient") as remote,
+        patch("octop.infra.agents.providers.model_discovery.httpx.AsyncClient") as remote,
     ):
         result = await fetch_openai_compatible_models(
             base_url=f"{base_url}/",
@@ -72,7 +72,9 @@ async def test_other_provider_or_url_keeps_remote_discovery(
     client = AsyncMock()
     client.__aenter__.return_value = client
     client.get.return_value = _mock_response(200, {"data": [{"id": "remote-model"}]})
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=client
+    ):
         result = await fetch_openai_compatible_models(
             base_url=base_url, api_key="test-key", provider_name=provider_name
         )
@@ -91,7 +93,9 @@ async def test_fetch_models_parses_openai_list() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1",
             api_key="sk-test",
@@ -116,7 +120,9 @@ async def test_fetch_models_defaults_openai_base_url() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(base_url=None, api_key="sk-test")
 
     assert result["ok"] is True
@@ -132,7 +138,9 @@ async def test_fetch_models_rejects_non_openai_payload() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1",
             api_key="sk-test",
@@ -150,7 +158,9 @@ async def test_fetch_models_auth_error() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1",
             api_key="bad",
@@ -169,7 +179,9 @@ async def test_fetch_models_insufficient_balance_zh() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1",
             api_key="sk-test",
@@ -189,7 +201,9 @@ async def test_fetch_models_merges_extra_headers() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1/",
             api_key="sk-test",
@@ -208,7 +222,9 @@ async def test_fetch_models_connection_error() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1",
             api_key="sk-test",
@@ -228,7 +244,9 @@ async def test_fetch_models_server_error_friendly() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://api.example.com/v1",
             api_key="sk-test",
@@ -265,7 +283,9 @@ async def test_fetch_magpie_catalog_keeps_nested_ids_and_user_agent() -> None:
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=mock_client
+    ):
         result = await fetch_openai_compatible_models(
             base_url="https://gateway.example/v1",
             api_key="real-key",
@@ -286,3 +306,57 @@ async def test_fetch_magpie_catalog_keeps_nested_ids_and_user_agent() -> None:
     headers = mock_client.get.await_args.kwargs["headers"]
     assert headers["User-Agent"] == f"Octop/{__version__}"
     assert "X-Magpie-Session" not in headers
+
+
+async def test_chatgpt_plan_uses_official_catalog() -> None:
+    payload = {
+        "models": [
+            {"slug": "z-model", "display_name": "Z", "visibility": "list"},
+            {"slug": "hidden", "display_name": "H", "visibility": "hide"},
+            {"slug": "a-model", "display_name": "A", "visibility": "list"},
+        ]
+    }
+    client = AsyncMock()
+    client.__aenter__.return_value = client
+    client.get.return_value = _mock_response(200, payload)
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=client
+    ):
+        result = await fetch_openai_compatible_models(
+            base_url="https://api.openai.com/v1",
+            api_key="at-secret",
+            provider_name="openai-codex",
+            extra={"auth_mode": "chatgpt_plan"},
+            extra_headers={"X-Custom": "1"},
+        )
+    # Server order is preserved and the token only goes to the official URL.
+    assert result["models"] == [
+        {"id": "z-model", "name": "Z"},
+        {"id": "a-model", "name": "A"},
+    ]
+    assert client.get.await_args.args[0] == "https://api.openai.com/v1/models"
+    assert client.get.await_args.kwargs["headers"] == {"Authorization": "Bearer at-secret"}
+
+
+@pytest.mark.parametrize(
+    ("base_url", "extra"),
+    [
+        ("https://evil.example/v1", {"auth_mode": "chatgpt_plan"}),
+        ("https://api.openai.com/v1", {}),
+    ],
+)
+async def test_same_named_custom_row_never_gets_the_oauth_adapter(
+    base_url: str, extra: dict[str, Any]
+) -> None:
+    client = AsyncMock()
+    client.__aenter__.return_value = client
+    client.get.return_value = _mock_response(200, {"data": [{"id": "m"}]})
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient", return_value=client
+    ):
+        result = await fetch_openai_compatible_models(
+            base_url=base_url, api_key="sk-custom", provider_name="openai-codex", extra=extra
+        )
+    # Falls through to the generic adapter at the row's own URL, never the plan catalog.
+    assert result["models"] == [{"id": "m", "name": "m"}]
+    assert client.get.await_args.args[0] == f"{base_url}/models"

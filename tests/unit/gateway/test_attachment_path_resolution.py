@@ -242,3 +242,31 @@ async def test_image_materialize_keeps_workspace_path_for_history() -> None:
         expanded = await expand_workspace_image_ref(img, workspace=workspace)
         url = expanded["image_url"]["url"]
         assert base64.b64decode(url.split(",", 1)[1]) == b"png-bytes"
+
+
+@pytest.mark.parametrize("sandbox_dir", ["/workspace", "/data/ws"])
+def test_hint_uses_sandbox_workspace_dir_for_cubesandbox(sandbox_dir: str) -> None:
+    from octop_harness.backends import MountedCompositeBackend
+
+    with tempfile.TemporaryDirectory() as root_dir:
+        host_ws = Path(root_dir) / "C10WX7"
+        host_ws.mkdir()
+
+        class _SandboxStub:
+            sandbox_fs = True
+            virtual_mode = True
+            sandbox_workspace_dir = sandbox_dir
+
+        rel = "inbound/1783510288_report.pdf"
+        direct_ws = BackendWorkspace(_SandboxStub(), host_ws)  # type: ignore[arg-type]
+        assert resolve_inbound_attachment_path(direct_ws, rel) == f"{sandbox_dir}/{rel}"
+        assert (
+            resolve_inbound_attachment_path(direct_ws, f"{host_ws.as_posix()}/{rel}")
+            == f"{sandbox_dir}/{rel}"
+        )
+
+        composite_ws = BackendWorkspace(
+            MountedCompositeBackend(default=_SandboxStub(), routes={}),  # type: ignore[arg-type]
+            host_ws,
+        )
+        assert resolve_inbound_attachment_path(composite_ws, rel) == f"{sandbox_dir}/{rel}"

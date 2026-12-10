@@ -309,7 +309,7 @@ def test_text_assist_team_subagent_and_proactive_model_access_gates() -> None:
         validate_subagent_frontmatter_model,
     )
     from octop.infra.agents.teams.team_manager import TeamManager
-    from octop.infra.proactive.service import ProactiveCareService
+    from octop.infra.proactive.model import resolve_care_model_ref
     from octop.infra.text_assist import resolve_assist_model_for_user
 
     # 1. Text assist rejects disallowed explicit model and None fallback.
@@ -366,25 +366,12 @@ def test_text_assist_team_subagent_and_proactive_model_access_gates() -> None:
     with turn_model_access(7, is_admin=False):
         assert mw_auto._resolve_model(req) == "chat:Allowed/chat"  # type: ignore[arg-type]
 
-    # 4. ProactiveCareService fails closed instead of calling unfiltered pick_default_model_ref().
-    care = ProactiveCareService.__new__(ProactiveCareService)
-    care._agent_manager = MagicMock()
-    care._agent_manager.providers.resolve_explicit_default_model.return_value = None
-    care._agent_manager.resolve_fallback_model_ref.return_value = None
-    fake_agent = SimpleNamespace(
-        config=SimpleNamespace(
-            pick_default_model_ref=MagicMock(side_effect=AssertionError("unfiltered"))
-        )
-    )
-    assert (
-        care._resolve_care_model_ref(
-            agent_id="a1",
-            agent=fake_agent,
-            user_id=7,
-            agent_row=SimpleNamespace(default_model=None),
-        )
-        is None
-    )
+    # 4. Proactive care must stop when no authorized model remains.
+    mgr.get_config.return_value = {"memory": {"aux_model": "Secret/fast"}}
+    mgr.providers.resolve_explicit_default_model.return_value = None
+    mgr.model_ref_allowed_for_user.return_value = False
+    assert resolve_care_model_ref(mgr, SimpleNamespace(agent_id="a1"), 7) is None
+    mgr.resolve_fallback_model_ref.assert_called_with(user_id=7)
 
 
 def test_prune_thread_models_clears_db_on_provider_and_group_changes(tmp_path) -> None:

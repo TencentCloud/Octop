@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectWriteTodosFromMessages,
   isWriteTodosToolName,
+  latestTodoPlan,
   parsePartialTodoPayload,
   parseWriteTodosToolData,
   sortTodoItems,
@@ -111,5 +112,65 @@ describe("sortTodoItems", () => {
       { id: "1", content: "步骤1", status: "in_progress" },
     ]);
     expect(items.map((item) => item.id)).toEqual(["1", "2", "10"]);
+  });
+});
+
+describe("latestTodoPlan", () => {
+  const todos = (...rows: [string, string][]) =>
+    JSON.stringify({
+      todos: rows.map(([id, status]) => ({
+        id,
+        content: `Step ${id}`,
+        status,
+      })),
+    });
+
+  it("returns null without a write_todos call", () => {
+    expect(latestTodoPlan([{ role: "user" }, { role: "assistant" }])).toBe(
+      null,
+    );
+  });
+
+  it("merges the calls of the latest plan's turn only", () => {
+    const plan = latestTodoPlan([
+      { role: "user" },
+      {
+        role: "assistant",
+        toolData: { name: "write_todos", arguments: todos(["9", "pending"]) },
+      },
+      { role: "user" },
+      {
+        role: "assistant",
+        toolData: { name: "write_todos", arguments: todos(["1", "pending"]) },
+      },
+      { role: "user", steerPending: true },
+      {
+        role: "assistant",
+        toolData: {
+          name: "write_todos",
+          arguments: todos(["1", "completed"], ["2", "in_progress"]),
+        },
+      },
+      { role: "assistant" },
+    ]);
+    expect(plan).toEqual({
+      items: [
+        { id: "1", content: "Step 1", status: "completed" },
+        { id: "2", content: "Step 2", status: "in_progress" },
+      ],
+      inLatestTurn: true,
+    });
+  });
+
+  it("marks a plan followed by a new user message as not latest", () => {
+    const plan = latestTodoPlan([
+      { role: "user" },
+      {
+        role: "assistant",
+        toolData: { name: "write_todos", arguments: todos(["1", "pending"]) },
+      },
+      { role: "user" },
+    ]);
+    expect(plan?.inLatestTurn).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import {
   History,
   AlertCircle,
   CircleHelp,
+  MessageSquare,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CronJobSpecOutput } from "../../../../api/types";
@@ -176,25 +177,28 @@ export function CronJobCard({
     <OctopCard>
       <OctopCardHeader>
         <Tooltip title={label}>
-          <OctopCardIcon style={{ background: "transparent" }}>
-            {icon ? (
+          <OctopCardIcon
+            style={{
+              background: "transparent",
+              color:
+                channel === "dashboard"
+                  ? "var(--fn-text-secondary)"
+                  : undefined,
+            }}
+          >
+            {channel === "dashboard" ? (
+              <MessageSquare size={28} strokeWidth={1.75} aria-label={label} />
+            ) : icon ? (
               <img
                 src={icon}
                 alt={label}
-                className={
-                  channel === "dashboard" ? styles.consoleLogo : undefined
-                }
-                style={
-                  channel === "dashboard"
-                    ? undefined
-                    : {
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "contain",
-                        display: "block",
-                        borderRadius: "inherit",
-                      }
-                }
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  display: "block",
+                  borderRadius: "inherit",
+                }}
               />
             ) : (
               <Clock size={26} />
@@ -285,9 +289,9 @@ export function CronJobCard({
       <OctopCardFooter>
         <OctopCardFooterStart>
           {lastRunHint ? (
-            <OctopCardHint title={lastRunHint}>
-              <Clock size={11} style={{ marginRight: 4 }} />
-              {lastRunHint}
+            <OctopCardHint title={lastRunHint} className={styles.lastRunHint}>
+              <Clock size={11} className={styles.lastRunIcon} />
+              <span className={styles.lastRunText}>{lastRunHint}</span>
             </OctopCardHint>
           ) : null}
           {lastStatus === "error" && lastError ? (
