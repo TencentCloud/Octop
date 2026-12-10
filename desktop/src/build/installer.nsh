@@ -9,7 +9,7 @@
 ; An upgrade waits this long for Octop.exe to leave, and the shell waits the
 ; same length for Python to exit 0 before it hands off. Probes are once a
 ; second, so the wait is at least this many seconds.
-!define OCTOP_UPDATE_GRACE_SECONDS 60
+!define OCTOP_UPDATE_GRACE_SECONDS 300
 ; tar/compileall run off the UI thread. Give up if either is still going.
 !define OCTOP_EXTRACT_TIMEOUT_SECONDS 1800
 

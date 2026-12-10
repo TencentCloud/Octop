@@ -27,14 +27,15 @@ function scriptsFrom(source) {
   return out;
 }
 
-test("upgrade grace is 60s on the installer page and in the shell", () => {
-  assert.match(nsh, /!define OCTOP_UPDATE_GRACE_SECONDS 60\b/);
+test("upgrade grace is 5 minutes on the installer page and in the shell", () => {
+  assert.match(nsh, /!define OCTOP_UPDATE_GRACE_SECONDS 300\b/);
   assert.doesNotMatch(nsh, /IntCmp \$1 40\b/);
   assert.match(nsh, /Call octopShowGraceProgress/);
   assert.match(nsh, /Sleep 1000/);
-  assert.match(main, /supervisor\.stop\(60_000\)/);
-  assert.match(arch, /最多等 60 秒/);
-  assert.match(arch, /最多 60 秒/);
+  assert.match(main, /UPDATE_STOP_GRACE_MS = 5 \* 60 \* 1000/);
+  assert.match(main, /supervisor\.stop\(UPDATE_STOP_GRACE_MS\)/);
+  assert.match(arch, /最多等 5 分钟/);
+  assert.match(arch, /最多 5 分钟/);
   assert.doesNotMatch(arch, /最多 10 秒/);
 });
 
