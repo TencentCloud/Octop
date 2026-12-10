@@ -14,6 +14,7 @@ from octop.infra.agents.providers.reasoning import (
     reasoning_request_parameters,
 )
 from octop.infra.knowledge.graph_store import ChunkEntity, ChunkGraph, ChunkRelation, entity_key
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 from octop.infra.utils.llm_text import llm_text_content
 
 _ENABLED_KEY = "knowledge_graph_enabled"
@@ -101,13 +102,17 @@ def get_graph_capability(settings_get: Any, provider_repo: Any = None) -> dict[s
     provider_id = (settings_get(_PROVIDER_ID_KEY) or "").strip()
     model = (settings_get(_MODEL_KEY) or "").strip()
     ready = _ready(_provider(provider_repo, provider_id), model)
-    return {
+    payload = {
         "enabled": enabled,
         "provider_id": provider_id,
         "model": model,
         "ready": ready,
         "usable": enabled and ready,
     }
+    missing = stale_reason(provider_repo, provider_id)
+    if missing:
+        payload["stale_reason"] = missing
+    return payload
 
 
 def set_graph_settings(
@@ -121,8 +126,12 @@ def set_graph_settings(
     """Persist the extraction model; enabling requires a ready chat model."""
     selected_provider = (provider_id or "").strip()
     selected_model = (model or "").strip()
-    if enabled and not _ready(_provider(provider_repo, selected_provider), selected_model):
-        raise ValueError("knowledge graph model is not available on the selected provider")
+    if enabled:
+        provider = _provider(provider_repo, selected_provider)
+        if provider is None:
+            raise KnowledgeProviderMissing("graph", selected_provider, selected_model)
+        if not _ready(provider, selected_model):
+            raise ValueError("knowledge graph model is not available on the selected provider")
     settings_set(_ENABLED_KEY, "true" if enabled else "false")
     settings_set(_PROVIDER_ID_KEY, selected_provider)
     settings_set(_MODEL_KEY, selected_model)
