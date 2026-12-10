@@ -49,6 +49,8 @@ import { useUserRole } from "../hooks/useUserRole";
 import { useIsMobile } from "../hooks/useIsMobile";
 import AppVersionBadge from "./AppVersionBadge";
 import ThemeSwitcher from "./ThemeSwitcher";
+import { useSendKeyMode, saveSendKeyMode } from "../hooks/useSendKeyMode";
+import type { SendKeyMode } from "../api/modules/preferences";
 
 const PaletteSwitcher = lazy(() => import("./PaletteSwitcher"));
 import type { OctopUser } from "../api/modules/auth";
@@ -152,6 +154,12 @@ export default function AvatarDropdown({
     }
   };
 
+  const handleSendKeyChange = (val: string) => {
+    void saveSendKeyMode(val as SendKeyMode).catch((e) => {
+      message.error(e instanceof Error ? e.message : String(e));
+    });
+  };
+
   const handleLocaleChange = (val: string) => {
     void preferencesApi
       .setLocale(val)
@@ -232,6 +240,7 @@ export default function AvatarDropdown({
   };
 
   const currentLang = i18n.language?.startsWith("zh") ? "zh" : "en";
+  const sendKeyMode = useSendKeyMode();
   const roleLabel =
     role === "admin" ? t("account.roleAdmin") : t("account.roleUser");
 
@@ -621,6 +630,28 @@ export default function AvatarDropdown({
             { label: t("account.langEn"), value: "en" },
           ]}
           onChange={(val) => handleLocaleChange(val as string)}
+        />
+      </section>
+
+      <Divider className={styles.settingsDivider} />
+
+      <section className={styles.settingsSection}>
+        <div className={styles.settingsSectionHead}>
+          <h3 className={styles.settingsSectionTitle}>
+            {t("account.sendKey")}
+          </h3>
+          <p className={styles.settingsSectionDesc}>
+            {t("account.sendKeyHint")}
+          </p>
+        </div>
+        <Segmented
+          block
+          value={sendKeyMode}
+          options={[
+            { label: t("account.sendKeyEnter"), value: "enter" },
+            { label: t("account.sendKeyCtrlEnter"), value: "ctrl_enter" },
+          ]}
+          onChange={(val) => handleSendKeyChange(val as string)}
         />
       </section>
 

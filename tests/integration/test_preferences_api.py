@@ -155,3 +155,32 @@ async def test_preferences_onboarding_keeps_other_preferences(env) -> None:
     body = r.json()
     assert body["onboarding_completed"] is True
     assert body["timezone"] == "Asia/Shanghai"
+
+
+@pytest.mark.asyncio
+async def test_preferences_send_key_defaults_and_roundtrip(env) -> None:
+    client, _srv, auth = env
+    r = await client.get("/api/preferences", headers=auth)
+    assert r.status_code == 200
+    assert r.json()["send_key"] == "enter"
+
+    r = await client.patch("/api/preferences", headers=auth, json={"send_key": "ctrl_enter"})
+    assert r.status_code == 200
+    assert r.json()["send_key"] == "ctrl_enter"
+
+    r = await client.get("/api/preferences", headers=auth)
+    assert r.json()["send_key"] == "ctrl_enter"
+
+    # Enter stays reachable as an explicit reset back to the default.
+    r = await client.patch("/api/preferences", headers=auth, json={"send_key": "enter"})
+    assert r.status_code == 200
+    assert r.json()["send_key"] == "enter"
+
+
+@pytest.mark.asyncio
+async def test_preferences_send_key_rejects_unknown_mode(env) -> None:
+    client, _srv, auth = env
+    r = await client.patch("/api/preferences", headers=auth, json={"send_key": "meta"})
+    assert r.status_code == 422
+    r = await client.get("/api/preferences", headers=auth)
+    assert r.json()["send_key"] == "enter"

@@ -36,6 +36,7 @@ import { useVoiceInput } from "../../../hooks/useVoiceInput";
 import { useChatAttachments } from "../hooks/useChatAttachments";
 import { onSteerRestore } from "../hooks/chatStore";
 import { useSlashMentionInput } from "../hooks/useSlashMentionInput";
+import { useSendKeyMode } from "../../../hooks/useSendKeyMode";
 import { stripThinkingTags } from "../utils/chatAttachments";
 import { isSlashCommandText } from "../utils/slashText";
 import {
@@ -226,6 +227,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const { commands: slashCommands, labelFor } = useSlashCommands("ui");
     const skillDisplayName = useSkillDisplayName();
     const isMobile = useIsMobile();
+    const sendKeyMode = useSendKeyMode();
     const shellRef = useRef<HTMLDivElement>(null);
     const [nativeDropActive, setNativeDropActive] = useState(false);
     useEffect(() => {
@@ -533,7 +535,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onCancel,
       isStreaming,
       onSubmitRef: submitRef,
-      enterToSend: !isMobile,
+      enterToSend: !isMobile && sendKeyMode === "enter",
+      modifierEnterToSend: sendKeyMode === "ctrl_enter",
       slashMenuEnabled: !managed,
     });
 

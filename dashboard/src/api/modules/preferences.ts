@@ -32,7 +32,14 @@ export interface UserPreferences {
   sidebar_nav?: SidebarNavLayoutPref | null;
   /** True once the user finished or skipped the welcome guide. */
   onboarding_completed?: boolean;
+  /**
+   * Composer send shortcut: ``enter`` sends on Enter, ``ctrl_enter`` sends on
+   * Ctrl/Cmd+Enter and keeps Enter as a newline.
+   */
+  send_key?: SendKeyMode;
 }
+
+export type SendKeyMode = "enter" | "ctrl_enter";
 
 export type PatchPreferencesBody = {
   locale?: string;
@@ -41,6 +48,7 @@ export type PatchPreferencesBody = {
   model_reasoning?: UserPreferences["model_reasoning"];
   sidebar_nav?: SidebarNavLayoutPref | null;
   onboarding_completed?: boolean;
+  send_key?: SendKeyMode;
 };
 
 export const preferencesApi = {
