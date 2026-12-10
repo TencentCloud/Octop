@@ -241,8 +241,11 @@ def test_backup_keeps_long_term_memory_without_chats(layout: PathLayout, tmp_pat
     octop_dir = ws / ".octop"
     (octop_dir / "sessions").mkdir(parents=True)
     (octop_dir / "sessions" / "log.jsonl").write_text("skip", encoding="utf-8")
-    (octop_dir / "memory.sqlite").write_text("memory", encoding="utf-8")
-    (octop_dir / "memory.sqlite-wal").write_text("wal", encoding="utf-8")
+    # Live WAL database: the archive must carry a consistent copy, not -wal/-shm.
+    memory_conn = sqlite3.connect(octop_dir / "memory.sqlite")
+    memory_conn.execute("CREATE TABLE atoms (id TEXT PRIMARY KEY)")
+    memory_conn.execute("INSERT INTO atoms VALUES ('atom-1')")
+    memory_conn.commit()
     (octop_dir / "checkpoints.sqlite").write_text("skip", encoding="utf-8")
 
     class Row:
@@ -261,14 +264,25 @@ def test_backup_keeps_long_term_memory_without_chats(layout: PathLayout, tmp_pat
         include_chats=False,
     )
     pool.close()
+    memory_conn.close()
 
     with tarfile.open(archive, mode="r:gz") as tf:
         names = set(tf.getnames())
+        member = tf.extractfile("workspaces/agent01/.octop/memory.sqlite")
+        assert member is not None
+        restored_db = tmp_path / "restored-memory.sqlite"
+        restored_db.write_bytes(member.read())
     # Long-term memory is not chat history: it stays in a chats-free backup.
     assert "workspaces/agent01/.octop/memory.sqlite" in names
-    assert "workspaces/agent01/.octop/memory.sqlite-wal" in names
+    assert "workspaces/agent01/.octop/memory.sqlite-wal" not in names
+    assert "workspaces/agent01/.octop/memory.sqlite-shm" not in names
     assert "workspaces/agent01/.octop/checkpoints.sqlite" not in names
     assert "workspaces/agent01/.octop/sessions/log.jsonl" not in names
+    restored = sqlite3.connect(restored_db)
+    try:
+        assert restored.execute("SELECT id FROM atoms").fetchall() == [("atom-1",)]
+    finally:
+        restored.close()
 
 
 def test_restore_brings_long_term_memory_back_without_chats(
