@@ -7,6 +7,12 @@ const Menu = MenuPrimitive.Root;
 const MenuTrigger = MenuPrimitive.Trigger;
 const MenuSub = MenuPrimitive.SubmenuRoot;
 
+// Tailwind 4 keeps scale/translate off `transform`. Transitioning only
+// `transform` makes those utilities snap. Scale from the positioner's
+// anchor origin so open and close use the same motion.
+const menuPopupMotion =
+  "origin-[var(--transform-origin)] scale-100 transition-[opacity,scale] duration-150 ease-[var(--octop-ease)] data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 data-[instant]:transition-none motion-reduce:transition-none";
+
 function MenuContent({
   className,
   side = "bottom",
@@ -29,7 +35,8 @@ function MenuContent({
         <MenuPrimitive.Popup
           data-slot="menu-content"
           className={cn(
-            "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-200 ease-[var(--octop-ease)] data-[starting-style]:-translate-y-1 data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 motion-reduce:transition-none",
+            "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            menuPopupMotion,
             className,
           )}
           {...props}
@@ -99,7 +106,8 @@ function MenuSubContent({
         <MenuPrimitive.Popup
           data-slot="menu-sub-content"
           className={cn(
-            "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-200 ease-[var(--octop-ease)] data-[starting-style]:-translate-y-1 data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 motion-reduce:transition-none",
+            "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            menuPopupMotion,
             className,
           )}
           {...props}
