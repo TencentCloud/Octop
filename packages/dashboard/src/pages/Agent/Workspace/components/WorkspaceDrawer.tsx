@@ -109,9 +109,8 @@ const VIEWER_LOADING_CLASS = "flex justify-center p-8";
 const VIEWER_EMPTY_CLASS = "flex min-h-0 flex-1 items-center justify-center";
 const VIEWER_BODY_CLASS = "min-h-0 flex-1 overflow-auto overscroll-contain";
 const DIR_LISTING_GRID_CLASS =
-  "grid grid-cols-[minmax(0,2fr)_72px_72px_minmax(0,1fr)] items-center gap-2 px-3.5 py-2 text-left max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden";
-const DIR_LISTING_META_CLASS =
-  "truncate text-xs text-muted-foreground";
+  "grid w-full min-w-0 grid-cols-[minmax(0,2fr)_72px_72px_minmax(0,1fr)] items-center gap-2 px-3.5 py-2 text-left [&>*]:min-w-0 [&>*]:truncate max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden @max-[420px]/workspace-embed:grid-cols-[minmax(0,1fr)_64px_56px] @max-[420px]/workspace-embed:[&>*:nth-child(4)]:hidden";
+const DIR_LISTING_META_CLASS = "truncate text-xs text-muted-foreground";
 
 interface FileInfo {
   path: string;
@@ -941,7 +940,12 @@ export default function WorkspaceDrawer({
       >
         <button
           type="button"
-          className="absolute top-1/2 left-1/2 z-[3] inline-flex h-11 w-[18px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[color,border-color,background,box-shadow] duration-150 hover:border-border hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]"
+          className={cn(
+            "absolute top-1/2 z-[3] inline-flex h-11 w-5 max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[color,border-color,background,box-shadow] duration-150 hover:border-border hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
+            treeCollapsed
+              ? "left-1 translate-x-0"
+              : "left-1/2 -translate-x-1/2",
+          )}
           onClick={(e) => {
             e.stopPropagation();
             toggleTreeCollapsed();

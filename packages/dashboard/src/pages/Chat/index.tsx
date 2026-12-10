@@ -86,6 +86,7 @@ import {
 import { isRemoteShadowAgent } from "../../utils/remoteExpert";
 import { isTeamAgent, teamMemberChatOption } from "../../utils/teamAgent";
 import ChatDockPanels from "./components/ChatDockPanels";
+import ChatDockSplit from "./components/ChatDockSplit";
 import type { ChatDockAddTabHandlers } from "./components/ChatDockPanel";
 import { ChatFilePreviewProvider } from "./ChatFilePreviewContext";
 import { ChatAgentProfileProvider } from "./ChatAgentProfileContext";
@@ -486,8 +487,7 @@ function ChatPageInner() {
     openTabs,
     activeTabId,
     panelSizes: dockPanelSizes,
-    isResizing: dockIsResizing,
-    handleResizeStart: dockHandleResizeStart,
+    commitPanelSize,
     handleClose: handleDockClose,
     handleModeChange: handleDockModeChange,
     openFileList,
@@ -1491,6 +1491,10 @@ function ChatPageInner() {
   );
 
   const rightDockSplit = dockOpen && dockMode === "right" && !isMobile;
+  const bottomDockSplit = dockOpen && dockMode === "bottom";
+  const dockSplitActive = rightDockSplit || bottomDockSplit;
+  const dockPopup =
+    dockOpen && (dockMode === "popup" || (dockMode === "right" && isMobile));
 
   const sidePanelToggle = !sharedExpertViewer ? (
     <ChatSidePanelToggle
@@ -1522,292 +1526,361 @@ function ChatPageInner() {
           : null}
         <div
           className={cn(
-            "chat-page relative flex h-full w-full [--chat-main-min:320px] [--chat-dock-gutter:8px] [--chat-column-max:960px] [--chat-column-pad-x:32px] [--chat-column-pad-x-narrow:12px] [--chat-msg-avatar-slot:48px] [--chat-msg-gutter:4px] [--chat-title-color:var(--foreground)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]",
-            rightDockSplit ? "overflow-visible bg-transparent" : "overflow-hidden bg-background",
+            "chat-page relative flex h-full w-full bg-transparent [--chat-main-min:320px] [--chat-dock-gutter:8px] [--chat-column-max:960px] [--chat-column-pad-x:32px] [--chat-column-pad-x-narrow:12px] [--chat-msg-avatar-slot:48px] [--chat-msg-gutter:4px] [--chat-title-color:var(--foreground)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]",
+            "overflow-visible",
           )}
-          data-resize-active={dockIsResizing ? "true" : undefined}
-          data-bottom-dock={dockOpen && dockMode === "bottom" ? "true" : undefined}
+          data-bottom-dock={
+            dockOpen && dockMode === "bottom" ? "true" : undefined
+          }
           data-right-dock={rightDockSplit ? "true" : undefined}
         >
-          {/* Main chat area */}
-          <div
-            className={cn(
-              "chat-main relative z-[1] flex h-full min-w-[var(--chat-main-min,320px)] flex-1 flex-col overflow-hidden bg-background p-0 max-md:min-w-0 max-md:p-0",
-              rightDockSplit &&
-                "rounded-[var(--radius-panel,12px)] border border-border shadow-[var(--shadow-surface)]",
-            )}
-            data-turn-rail={turnRailVisible ? "true" : undefined}
+          <ChatDockSplit
+            active={dockSplitActive}
+            orientation={bottomDockSplit ? "vertical" : "horizontal"}
+            dockSize={
+              bottomDockSplit
+                ? dockPanelSizes.bottomHeight
+                : dockPanelSizes.rightWidth
+            }
+            dockMounted={openTabs.length > 0}
+            overflowVisible={rightDockSplit || dockPopup}
+            isMobile={isMobile}
+            onCommitSize={commitPanelSize}
+            dock={
+              <ChatDockPanels
+                isMobile={isMobile}
+                dockOpen={dockOpen}
+                dockMode={dockMode}
+                agentId={resolvedAgentId ?? ""}
+                filePaths={sharedExpertViewer ? [] : panelFilePaths}
+                agentNameById={dockAgentNameById}
+                openTabs={openTabs}
+                activeTabId={activeTabId}
+                onSelectTab={setDockActiveTab}
+                onCloseTab={closeDockTab}
+                onOpenFile={openFileAt}
+                onOpenGitHistory={openGitHistoryTab}
+                browserEnvironment={browserEnvironment}
+                bridgeConnectionId={bridgeConnectionId}
+                threadId={activeThreadId}
+                isStreamingTurn={isStreaming}
+                onModeChange={handleDockModeChange}
+                onClose={handleDockClose}
+                addTab={dockAddTab}
+              />
+            }
           >
-            {/* Mobile toolbar — session list + optional title + agent profile */}
-            {isMobile && (
-              <div className="flex shrink-0 items-center justify-between px-2 py-1">
-                <button
-                  className={MOBILE_MENU_BTN_CLASS}
-                  onClick={() => {
-                    if (isMinimalLayout) {
-                      window.dispatchEvent(new Event(OPEN_NAV_RECORDS_EVENT));
-                      return;
-                    }
-                    setSidebarOpen(!sidebarOpen);
-                  }}
-                  title={t("nav.chatHistory") || "会话列表"}
-                >
-                  <PanelLeftOpen size={18} strokeWidth={1.8} />
-                </button>
-                {activeSessionTitle && (
-                  <div
-                    className="flex min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden px-1 py-0 text-center text-sm font-semibold text-foreground"
-                    title={activeSessionTitle}
-                  >
-                    <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-                      {activeSessionTitle}
-                    </span>
-                    <SessionShareMark
-                      contributed={activeSession?.contributed}
-                      owned={activeSession?.owned}
-                    />
-                    <TeamChatBadge show={isTeamChat} />
-                    <RemoteExpertHint agent={activeAgent} />
-                  </div>
-                )}
-                {shareLinks &&
-                activeSession &&
-                activeSession.owned !== false &&
-                resolvedAgentId ? (
+            {/* Main chat area */}
+            <div
+              className={cn(
+                "chat-main relative z-[1] flex h-full min-w-[var(--chat-main-min,320px)] flex-1 flex-col overflow-hidden bg-background p-0 max-md:min-w-0 max-md:p-0",
+                !bottomDockSplit &&
+                  "md:rounded-[var(--radius-panel,12px)] md:border md:border-border md:shadow-[var(--shadow-surface)]",
+              )}
+              data-turn-rail={turnRailVisible ? "true" : undefined}
+            >
+              {/* Mobile toolbar — session list + optional title + agent profile */}
+              {isMobile && (
+                <div className="flex shrink-0 items-center justify-between px-2 py-1">
                   <button
-                    type="button"
                     className={MOBILE_MENU_BTN_CLASS}
-                    onClick={() =>
-                      openShare(activeSession.threadId, resolvedAgentId)
-                    }
-                    title={t("chat.publicShare.action", "分享链接")}
-                    aria-label={t("chat.publicShare.action", "分享链接")}
-                  >
-                    <Link2 size={18} strokeWidth={1.8} />
-                  </button>
-                ) : null}
-                {resolvedAgentId && !sharedExpertViewer && (
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
-                    <button
-                      className={MOBILE_MENU_BTN_CLASS}
-                      onClick={() => setAgentProfileOpen(true)}
-                      title={profileOpenLabel}
-                      aria-label={profileOpenLabel}
-                    >
-                      <ProfileIcon size={18} strokeWidth={1.8} />
-                    </button>
-                    <button
-                      className={MOBILE_MENU_BTN_CLASS}
-                      onClick={toggleWorkspacePanel}
-                      disabled={!agentChatReady}
-                      title={
-                        agentChatReady
-                          ? t("chat.openWorkspace", "工作区")
-                          : t("workspace.requiresRunning")
+                    onClick={() => {
+                      if (isMinimalLayout) {
+                        window.dispatchEvent(new Event(OPEN_NAV_RECORDS_EVENT));
+                        return;
                       }
-                      aria-label={t("chat.openWorkspace", "工作区")}
+                      setSidebarOpen(!sidebarOpen);
+                    }}
+                    title={t("nav.chatHistory") || "会话列表"}
+                  >
+                    <PanelLeftOpen size={18} strokeWidth={1.8} />
+                  </button>
+                  {activeSessionTitle && (
+                    <div
+                      className="flex min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden px-1 py-0 text-center text-sm font-semibold text-foreground"
+                      title={activeSessionTitle}
                     >
-                      <FolderOpen size={18} strokeWidth={1.8} />
-                    </button>
+                      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                        {activeSessionTitle}
+                      </span>
+                      <SessionShareMark
+                        contributed={activeSession?.contributed}
+                        owned={activeSession?.owned}
+                      />
+                      <TeamChatBadge show={isTeamChat} />
+                      <RemoteExpertHint agent={activeAgent} />
+                    </div>
+                  )}
+                  {shareLinks &&
+                  activeSession &&
+                  activeSession.owned !== false &&
+                  resolvedAgentId ? (
                     <button
+                      type="button"
                       className={MOBILE_MENU_BTN_CLASS}
-                      onClick={() => void handleToggleBrowserPanel()}
-                      title={t("chat.openBrowser")}
-                      aria-label={t("chat.openBrowser")}
+                      onClick={() =>
+                        openShare(activeSession.threadId, resolvedAgentId)
+                      }
+                      title={t("chat.publicShare.action", "分享链接")}
+                      aria-label={t("chat.publicShare.action", "分享链接")}
                     >
-                      <Globe size={18} strokeWidth={1.8} />
+                      <Link2 size={18} strokeWidth={1.8} />
                     </button>
-                    {!sharedExpertViewer && panelFilePaths.length > 0 && (
+                  ) : null}
+                  {resolvedAgentId && !sharedExpertViewer && (
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
                       <button
                         className={MOBILE_MENU_BTN_CLASS}
-                        onClick={() => openFileList()}
-                        title={t("chat.modifiedFiles", {
-                          count: panelFilePaths.length,
-                          defaultValue: "已修改文件（{{count}}）",
-                        })}
-                        aria-label={t("chat.modifiedFiles", {
-                          count: panelFilePaths.length,
-                          defaultValue: "已修改文件（{{count}}）",
-                        })}
+                        onClick={() => setAgentProfileOpen(true)}
+                        title={profileOpenLabel}
+                        aria-label={profileOpenLabel}
                       >
-                        <FilePen size={18} strokeWidth={1.8} />
+                        <ProfileIcon size={18} strokeWidth={1.8} />
                       </button>
-                    )}
+                      <button
+                        className={MOBILE_MENU_BTN_CLASS}
+                        onClick={toggleWorkspacePanel}
+                        disabled={!agentChatReady}
+                        title={
+                          agentChatReady
+                            ? t("chat.openWorkspace", "工作区")
+                            : t("workspace.requiresRunning")
+                        }
+                        aria-label={t("chat.openWorkspace", "工作区")}
+                      >
+                        <FolderOpen size={18} strokeWidth={1.8} />
+                      </button>
+                      <button
+                        className={MOBILE_MENU_BTN_CLASS}
+                        onClick={() => void handleToggleBrowserPanel()}
+                        title={t("chat.openBrowser")}
+                        aria-label={t("chat.openBrowser")}
+                      >
+                        <Globe size={18} strokeWidth={1.8} />
+                      </button>
+                      {!sharedExpertViewer && panelFilePaths.length > 0 && (
+                        <button
+                          className={MOBILE_MENU_BTN_CLASS}
+                          onClick={() => openFileList()}
+                          title={t("chat.modifiedFiles", {
+                            count: panelFilePaths.length,
+                            defaultValue: "已修改文件（{{count}}）",
+                          })}
+                          aria-label={t("chat.modifiedFiles", {
+                            count: panelFilePaths.length,
+                            defaultValue: "已修改文件（{{count}}）",
+                          })}
+                        >
+                          <FilePen size={18} strokeWidth={1.8} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!isMobile &&
+                (activeSession && activeSessionTitle ? (
+                  <ChatTitleBar
+                    session={activeSession}
+                    title={activeSessionTitle}
+                    onRename={renameSession}
+                    onPin={pinSession}
+                    onFork={handleForkSession}
+                    onDelete={handleDeleteSession}
+                    onShare={
+                      !shareLinks || activeSession.owned === false
+                        ? undefined
+                        : () =>
+                            openShare(activeSession.threadId, resolvedAgentId)
+                    }
+                    onContribute={
+                      activeAgent?.is_shared && activeSession.owned !== false
+                        ? (contributed) => {
+                            if (!resolvedAgentId) return;
+                            void saveSessionShared(
+                              resolvedAgentId,
+                              activeSession.id,
+                              contributed,
+                              () => undefined,
+                              t("chat.shareFailed"),
+                            );
+                          }
+                        : undefined
+                    }
+                    forkDisabled={sessionForkDisabled}
+                    forkDisabledHint={sessionForkDisabledHint}
+                    isTeam={isTeamChat}
+                    agent={activeAgent}
+                    sideSlot={sidePanelToggle}
+                  />
+                ) : (
+                  /* Empty chat: same row, same bounds — the composer must not
+                   jump up before the first message exists. */
+                  <div className="box-border flex h-[52px] w-full shrink-0 items-center py-0 ps-[var(--chat-column-pad-x,24px)] pe-[12px]">
+                    {sidePanelToggle}
                   </div>
+                ))}
+
+              {memoryMaintVisible && memoryMaint && (
+                <MemoryMaintenanceBanner
+                  status={memoryMaint}
+                  blocking={memoryMaintBlocking}
+                  connectionLost={memoryMaintConnectionLost}
+                />
+              )}
+
+              {historyMigration.visible && historyMigration.status && (
+                <HistoryMigrationBanner
+                  status={historyMigration.status}
+                  starting={historyMigration.starting}
+                  startFailed={historyMigration.startFailed}
+                  onStart={() => void historyMigration.start()}
+                />
+              )}
+
+              {historyError && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={t("chat.historyLoadFailed")}
+                  action={
+                    <Button
+                      size="small"
+                      loading={
+                        historyLoading ||
+                        historyRefreshing ||
+                        historyLoadingMore
+                      }
+                      onClick={() => void retryHistory()}
+                    >
+                      {t("chat.historyRetry")}
+                    </Button>
+                  }
+                />
+              )}
+              <div className="chat-content relative z-[1] flex min-h-0 flex-1 flex-col bg-background">
+                {!agentChatReady || noAgents ? (
+                  <AgentNotReadyScreen
+                    agent={activeAgent}
+                    noAgents={noAgents}
+                    loading={agentsLoading}
+                    canConfigureModels={canConfigureModels}
+                  />
+                ) : showWelcome &&
+                  modelsReady &&
+                  availableModels.length === 0 ? (
+                  <ModelConfigEmpty canConfigure={canConfigureModels} />
+                ) : showWelcome ? (
+                  <WelcomeScreen
+                    agentName={activeAgent?.name ?? null}
+                    welcomeSuffix={welcomeSuffix}
+                    quickCards={expertQuickCards}
+                    onPromptClick={handlePromptClick}
+                    hideMascot={isStreaming || liveSpeakers.length > 0}
+                    isTeam={isTeamChat}
+                  />
+                ) : (
+                  <>
+                    <ChatAgentProfileProvider
+                      canOpen={Boolean(resolvedAgentId) && !sharedExpertViewer}
+                      onOpen={(agentId) => {
+                        setProfileAgentId(
+                          agentId && agentId !== resolvedAgentId
+                            ? agentId
+                            : null,
+                        );
+                        setAgentProfileOpen(true);
+                      }}
+                      isTeam={isTeamChat}
+                    >
+                      <MessageList
+                        messages={messages}
+                        agentId={resolvedAgentId}
+                        composerLookups={composerLookups}
+                        loading={awaitingThreadHistory}
+                        historyHasMore={historyHasMore}
+                        historyLoadingMore={historyLoadingMore}
+                        historyRefreshing={historyRefreshing}
+                        onLoadMoreHistory={loadMoreHistory}
+                        onRefreshHistory={refreshHistory}
+                        isStreaming={isStreaming}
+                        liveSpeakers={liveSpeakers}
+                        thinkingStartedAt={thinkingStartedAt}
+                        sessionKey={activeThreadId ?? undefined}
+                        onRegenerate={handleRegenerate}
+                        onDisableStreamUsage={handleDisableStreamUsage}
+                        onEditUserMessage={handleEditUserMessage}
+                        onWithdrawSteer={handleWithdrawSteer}
+                        onForkAssistantMessage={handleForkAssistantMessage}
+                        forkDisabled={forkDisabled}
+                        forkDisabledHint={forkDisabledHint}
+                        onAcpPermissionSelect={handleAcpPermissionSelect}
+                        onHitlDecision={handleHitlDecision}
+                        onTurnRailVisibilityChange={setTurnRailVisible}
+                        onOpenBrowser={
+                          hasBrowserTool ? openBrowserTab : undefined
+                        }
+                        onEditFile={
+                          sharedExpertViewer ? undefined : openFileList
+                        }
+                      />
+                    </ChatAgentProfileProvider>
+                  </>
                 )}
               </div>
-            )}
 
-            {!isMobile &&
-              (activeSession && activeSessionTitle ? (
-                <ChatTitleBar
-                  session={activeSession}
-                  title={activeSessionTitle}
-                  onRename={renameSession}
-                  onPin={pinSession}
-                  onFork={handleForkSession}
-                  onDelete={handleDeleteSession}
-                  onShare={
-                    !shareLinks || activeSession.owned === false
-                      ? undefined
-                      : () => openShare(activeSession.threadId, resolvedAgentId)
-                  }
-                  onContribute={
-                    activeAgent?.is_shared && activeSession.owned !== false
-                      ? (contributed) => {
-                          if (!resolvedAgentId) return;
-                          void saveSessionShared(
-                            resolvedAgentId,
-                            activeSession.id,
-                            contributed,
-                            () => undefined,
-                            t("chat.shareFailed"),
-                          );
+              {!isMobile && !dockOpen && !agentProfileOpen && (
+                <div className="box-border absolute top-1/2 right-0 z-[5] flex -translate-y-1/2 flex-col items-center gap-3 py-10 pr-[14px] pl-10 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 max-md:top-auto max-md:right-2.5 max-md:bottom-[88px] max-md:translate-y-0 max-md:p-0 max-md:opacity-100">
+                  {/* PWA install first when available — same column as browser / experts. */}
+                  <PwaInstallPrompt appearance="chatFloat" />
+                  {resolvedAgentId && !sharedExpertViewer && (
+                    <>
+                      <Tooltip
+                        title={profileOpenLabel}
+                        mouseEnterDelay={0.35}
+                        placement="left"
+                      >
+                        <span className={FLOAT_WRAP_CLASS}>
+                          <button
+                            type="button"
+                            className={FLOAT_BTN_BASE_CLASS}
+                            onClick={() => setAgentProfileOpen(true)}
+                            aria-label={profileOpenLabel}
+                          >
+                            <ProfileIcon size={20} strokeWidth={2.1} />
+                          </button>
+                        </span>
+                      </Tooltip>
+                      <Tooltip
+                        title={
+                          agentChatReady
+                            ? t("chat.openWorkspace", "工作区")
+                            : t("workspace.requiresRunning")
                         }
-                      : undefined
-                  }
-                  forkDisabled={sessionForkDisabled}
-                  forkDisabledHint={sessionForkDisabledHint}
-                  isTeam={isTeamChat}
-                  agent={activeAgent}
-                  sideSlot={sidePanelToggle}
-                />
-              ) : (
-                /* Empty chat: same row, same bounds — the composer must not
-                   jump up before the first message exists. */
-                <div className="box-border flex h-[52px] w-full shrink-0 items-center py-0 ps-[var(--chat-column-pad-x,24px)] pe-[12px]">
-                  {sidePanelToggle}
-                </div>
-              ))}
-
-            {memoryMaintVisible && memoryMaint && (
-              <MemoryMaintenanceBanner
-                status={memoryMaint}
-                blocking={memoryMaintBlocking}
-                connectionLost={memoryMaintConnectionLost}
-              />
-            )}
-
-            {historyMigration.visible && historyMigration.status && (
-              <HistoryMigrationBanner
-                status={historyMigration.status}
-                starting={historyMigration.starting}
-                startFailed={historyMigration.startFailed}
-                onStart={() => void historyMigration.start()}
-              />
-            )}
-
-            {historyError && (
-              <Alert
-                type="error"
-                showIcon
-                message={t("chat.historyLoadFailed")}
-                action={
-                  <Button
-                    size="small"
-                    loading={
-                      historyLoading || historyRefreshing || historyLoadingMore
-                    }
-                    onClick={() => void retryHistory()}
-                  >
-                    {t("chat.historyRetry")}
-                  </Button>
-                }
-              />
-            )}
-            <div className="chat-content relative z-[1] flex min-h-0 flex-1 flex-col bg-background">
-              {!agentChatReady || noAgents ? (
-                <AgentNotReadyScreen
-                  agent={activeAgent}
-                  noAgents={noAgents}
-                  loading={agentsLoading}
-                  canConfigureModels={canConfigureModels}
-                />
-              ) : showWelcome && modelsReady && availableModels.length === 0 ? (
-                <ModelConfigEmpty canConfigure={canConfigureModels} />
-              ) : showWelcome ? (
-                <WelcomeScreen
-                  agentName={activeAgent?.name ?? null}
-                  welcomeSuffix={welcomeSuffix}
-                  quickCards={expertQuickCards}
-                  onPromptClick={handlePromptClick}
-                  hideMascot={isStreaming || liveSpeakers.length > 0}
-                  isTeam={isTeamChat}
-                />
-              ) : (
-                <>
-                  <ChatAgentProfileProvider
-                    canOpen={Boolean(resolvedAgentId) && !sharedExpertViewer}
-                    onOpen={(agentId) => {
-                      setProfileAgentId(
-                        agentId && agentId !== resolvedAgentId ? agentId : null,
-                      );
-                      setAgentProfileOpen(true);
-                    }}
-                    isTeam={isTeamChat}
-                  >
-                    <MessageList
-                      messages={messages}
-                      agentId={resolvedAgentId}
-                      composerLookups={composerLookups}
-                      loading={awaitingThreadHistory}
-                      historyHasMore={historyHasMore}
-                      historyLoadingMore={historyLoadingMore}
-                      historyRefreshing={historyRefreshing}
-                      onLoadMoreHistory={loadMoreHistory}
-                      onRefreshHistory={refreshHistory}
-                      isStreaming={isStreaming}
-                      liveSpeakers={liveSpeakers}
-                      thinkingStartedAt={thinkingStartedAt}
-                      sessionKey={activeThreadId ?? undefined}
-                      onRegenerate={handleRegenerate}
-                      onDisableStreamUsage={handleDisableStreamUsage}
-                      onEditUserMessage={handleEditUserMessage}
-                      onWithdrawSteer={handleWithdrawSteer}
-                      onForkAssistantMessage={handleForkAssistantMessage}
-                      forkDisabled={forkDisabled}
-                      forkDisabledHint={forkDisabledHint}
-                      onAcpPermissionSelect={handleAcpPermissionSelect}
-                      onHitlDecision={handleHitlDecision}
-                      onTurnRailVisibilityChange={setTurnRailVisible}
-                      onOpenBrowser={
-                        hasBrowserTool ? openBrowserTab : undefined
-                      }
-                      onEditFile={sharedExpertViewer ? undefined : openFileList}
-                    />
-                  </ChatAgentProfileProvider>
-                </>
-              )}
-            </div>
-
-            {!isMobile && !dockOpen && !agentProfileOpen && (
-              <div className="box-border absolute top-1/2 right-0 z-[5] flex -translate-y-1/2 flex-col items-center gap-3 py-10 pr-[14px] pl-10 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 max-md:top-auto max-md:right-2.5 max-md:bottom-[88px] max-md:translate-y-0 max-md:p-0 max-md:opacity-100">
-                {/* PWA install first when available — same column as browser / experts. */}
-                <PwaInstallPrompt appearance="chatFloat" />
-                {resolvedAgentId && !sharedExpertViewer && (
-                  <>
+                        mouseEnterDelay={0.35}
+                        placement="left"
+                      >
+                        <span className={FLOAT_WRAP_NARROW_HIDE_CLASS}>
+                          <button
+                            type="button"
+                            className={FLOAT_BTN_BASE_CLASS}
+                            disabled={!agentChatReady}
+                            onClick={toggleWorkspacePanel}
+                            aria-label={t("chat.openWorkspace", "工作区")}
+                          >
+                            <FolderOpen size={20} strokeWidth={2.1} />
+                          </button>
+                        </span>
+                      </Tooltip>
+                    </>
+                  )}
+                  {!sharedExpertViewer && panelFilePaths.length > 0 && (
                     <Tooltip
-                      title={profileOpenLabel}
-                      mouseEnterDelay={0.35}
-                      placement="left"
-                    >
-                      <span className={FLOAT_WRAP_CLASS}>
-                        <button
-                          type="button"
-                          className={FLOAT_BTN_BASE_CLASS}
-                          onClick={() => setAgentProfileOpen(true)}
-                          aria-label={profileOpenLabel}
-                        >
-                          <ProfileIcon size={20} strokeWidth={2.1} />
-                        </button>
-                      </span>
-                    </Tooltip>
-                    <Tooltip
-                      title={
-                        agentChatReady
-                          ? t("chat.openWorkspace", "工作区")
-                          : t("workspace.requiresRunning")
-                      }
+                      title={t("chat.modifiedFiles", {
+                        count: panelFilePaths.length,
+                        defaultValue: "已修改文件（{{count}}）",
+                      })}
                       mouseEnterDelay={0.35}
                       placement="left"
                     >
@@ -1815,76 +1888,80 @@ function ChatPageInner() {
                         <button
                           type="button"
                           className={FLOAT_BTN_BASE_CLASS}
-                          disabled={!agentChatReady}
-                          onClick={toggleWorkspacePanel}
-                          aria-label={t("chat.openWorkspace", "工作区")}
+                          onClick={() => openFileList()}
+                          aria-label={t("chat.modifiedFiles", {
+                            count: panelFilePaths.length,
+                            defaultValue: "已修改文件（{{count}}）",
+                          })}
                         >
-                          <FolderOpen size={20} strokeWidth={2.1} />
+                          <FilePen size={20} strokeWidth={2.1} />
+                        </button>
+                        {panelFilePaths.length > 1 && (
+                          <span className="pointer-events-none absolute -top-1.5 -right-1.5 h-[18px] min-w-[18px] rounded-full bg-primary px-1.5 text-center text-[11px] leading-[18px] font-bold text-primary-foreground ring-2 ring-background">
+                            {panelFilePaths.length > 99
+                              ? "99+"
+                              : panelFilePaths.length}
+                          </span>
+                        )}
+                      </span>
+                    </Tooltip>
+                  )}
+                  {canTerminal && (
+                    <Tooltip
+                      title={t("chat.openTerminal", "打开终端")}
+                      mouseEnterDelay={0.35}
+                      placement="left"
+                    >
+                      <span className={FLOAT_WRAP_NARROW_HIDE_CLASS}>
+                        <button
+                          type="button"
+                          className={FLOAT_BTN_BASE_CLASS}
+                          onClick={toggleTerminalPanel}
+                          aria-label={t("chat.openTerminal", "打开终端")}
+                        >
+                          <Terminal size={20} strokeWidth={2.1} />
                         </button>
                       </span>
                     </Tooltip>
-                  </>
-                )}
-                {!sharedExpertViewer && panelFilePaths.length > 0 && (
-                  <Tooltip
-                    title={t("chat.modifiedFiles", {
-                      count: panelFilePaths.length,
-                      defaultValue: "已修改文件（{{count}}）",
-                    })}
-                    mouseEnterDelay={0.35}
-                    placement="left"
-                  >
-                    <span className={FLOAT_WRAP_NARROW_HIDE_CLASS}>
-                      <button
-                        type="button"
-                        className={FLOAT_BTN_BASE_CLASS}
-                        onClick={() => openFileList()}
-                        aria-label={t("chat.modifiedFiles", {
-                          count: panelFilePaths.length,
-                          defaultValue: "已修改文件（{{count}}）",
-                        })}
-                      >
-                        <FilePen size={20} strokeWidth={2.1} />
-                      </button>
-                      {panelFilePaths.length > 1 && (
-                        <span className="pointer-events-none absolute -top-1.5 -right-1.5 h-[18px] min-w-[18px] rounded-full bg-primary px-1.5 text-center text-[11px] leading-[18px] font-bold text-primary-foreground ring-2 ring-background">
-                          {panelFilePaths.length > 99
-                            ? "99+"
-                            : panelFilePaths.length}
-                        </span>
-                      )}
-                    </span>
-                  </Tooltip>
-                )}
-                {canTerminal && (
-                  <Tooltip
-                    title={t("chat.openTerminal", "打开终端")}
-                    mouseEnterDelay={0.35}
-                    placement="left"
-                  >
-                    <span className={FLOAT_WRAP_NARROW_HIDE_CLASS}>
-                      <button
-                        type="button"
-                        className={FLOAT_BTN_BASE_CLASS}
-                        onClick={toggleTerminalPanel}
-                        aria-label={t("chat.openTerminal", "打开终端")}
-                      >
-                        <Terminal size={20} strokeWidth={2.1} />
-                      </button>
-                    </span>
-                  </Tooltip>
-                )}
-                {trajectoryEnabled && (
+                  )}
+                  {trajectoryEnabled && (
+                    <Tooltip
+                      title={
+                        !agentChatReady
+                          ? t("workspace.requiresRunning")
+                          : !activeThreadId
+                          ? t(
+                              "chat.trajectorySelectSession",
+                              "Select a session to view trajectory",
+                            )
+                          : t("chat.openTrajectory", "运行轨迹")
+                      }
+                      mouseEnterDelay={0.35}
+                      placement="left"
+                    >
+                      <span className={FLOAT_WRAP_CLASS}>
+                        <button
+                          type="button"
+                          className={FLOAT_BTN_BASE_CLASS}
+                          disabled={!activeThreadId || !agentChatReady}
+                          onClick={toggleTrajectoryPanel}
+                          aria-label={t("chat.openTrajectory", "运行轨迹")}
+                        >
+                          <Activity size={20} strokeWidth={2.1} />
+                        </button>
+                      </span>
+                    </Tooltip>
+                  )}
                   <Tooltip
                     title={
-                      !agentChatReady
-                        ? t("workspace.requiresRunning")
-                        : !activeThreadId
-                        ? t(
-                            "chat.trajectorySelectSession",
-                            "Select a session to view trajectory",
-                          )
-                        : t("chat.openTrajectory", "运行轨迹")
+                      browserSessionId
+                        ? t("browserWorkspace.browserStatusActive", {
+                            owner:
+                              browserControlOwner === "agent"
+                                ? t("browserWorkspace.agentControl")
+                                : t("browserWorkspace.userTakeover"),
+                          })
+                        : t("browserWorkspace.browserStatusIdle")
                     }
                     mouseEnterDelay={0.35}
                     placement="left"
@@ -1892,262 +1969,215 @@ function ChatPageInner() {
                     <span className={FLOAT_WRAP_CLASS}>
                       <button
                         type="button"
-                        className={FLOAT_BTN_BASE_CLASS}
-                        disabled={!activeThreadId || !agentChatReady}
-                        onClick={toggleTrajectoryPanel}
-                        aria-label={t("chat.openTrajectory", "运行轨迹")}
+                        className={cn(
+                          FLOAT_BTN_BASE_CLASS,
+                          "relative text-muted-foreground",
+                          browserSessionId &&
+                            "border-primary bg-primary/5 text-foreground",
+                          browserSessionId &&
+                            (browserSessionState === "awaiting_user_auth" ||
+                              browserSessionState === "authenticating") &&
+                            "animate-[chatBrowserAuthPulse_2s_ease-in-out_infinite] border-[#faad14] text-[#faad14]",
+                          browserSessionId &&
+                            browserControlOwner === "user" &&
+                            "animate-[chatBrowserTakeoverPulse_1.2s_ease-in-out_infinite] border-[#fa8c16] bg-[rgba(250,140,22,0.1)] text-[#fa8c16] shadow-[0_0_12px_rgba(250,140,22,0.4)] hover:bg-[rgba(250,140,22,0.15)] hover:shadow-[0_0_20px_rgba(250,140,22,0.5)]",
+                        )}
+                        onClick={() => void handleToggleBrowserPanel()}
+                        aria-label={t("chat.openBrowser")}
                       >
-                        <Activity size={20} strokeWidth={2.1} />
+                        <Globe size={20} strokeWidth={2.1} />
+                        {browserSessionId && (
+                          <span
+                            className={cn(
+                              "absolute top-2 right-2 size-[9px] rounded-full border-[1.5px] border-background",
+                              browserControlOwner === "agent" && "bg-[#52c41a]",
+                              browserControlOwner === "user" &&
+                                "animate-[chatBrowserUserDotPulse_1.2s_ease-in-out_infinite] bg-[#faad14]",
+                            )}
+                          />
+                        )}
                       </button>
                     </span>
                   </Tooltip>
-                )}
-                <Tooltip
-                  title={
-                    browserSessionId
-                      ? t("browserWorkspace.browserStatusActive", {
-                          owner:
-                            browserControlOwner === "agent"
-                              ? t("browserWorkspace.agentControl")
-                              : t("browserWorkspace.userTakeover"),
-                        })
-                      : t("browserWorkspace.browserStatusIdle")
-                  }
-                  mouseEnterDelay={0.35}
-                  placement="left"
-                >
-                  <span className={FLOAT_WRAP_CLASS}>
-                    <button
-                      type="button"
-                      className={cn(
-                        FLOAT_BTN_BASE_CLASS,
-                        "relative text-muted-foreground",
-                        browserSessionId &&
-                          "border-primary bg-primary/5 text-foreground",
-                        browserSessionId &&
-                          (browserSessionState === "awaiting_user_auth" ||
-                            browserSessionState === "authenticating") &&
-                          "animate-[chatBrowserAuthPulse_2s_ease-in-out_infinite] border-[#faad14] text-[#faad14]",
-                        browserSessionId &&
-                          browserControlOwner === "user" &&
-                          "animate-[chatBrowserTakeoverPulse_1.2s_ease-in-out_infinite] border-[#fa8c16] bg-[rgba(250,140,22,0.1)] text-[#fa8c16] shadow-[0_0_12px_rgba(250,140,22,0.4)] hover:bg-[rgba(250,140,22,0.15)] hover:shadow-[0_0_20px_rgba(250,140,22,0.5)]",
-                      )}
-                      onClick={() => void handleToggleBrowserPanel()}
-                      aria-label={t("chat.openBrowser")}
-                    >
-                      <Globe size={20} strokeWidth={2.1} />
-                      {browserSessionId && (
-                        <span
-                          className={cn(
-                            "absolute top-2 right-2 size-[9px] rounded-full border-[1.5px] border-background",
-                            browserControlOwner === "agent" && "bg-[#52c41a]",
-                            browserControlOwner === "user" &&
-                              "animate-[chatBrowserUserDotPulse_1.2s_ease-in-out_infinite] bg-[#faad14]",
-                          )}
-                        />
-                      )}
-                    </button>
-                  </span>
-                </Tooltip>
-              </div>
-            )}
-
-            <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
-            {pendingAsk ? (
-              <div className={cn("ask-question-dock", DOCK_BAR_CLASS)}>
-                <div className={cn(DOCK_BAR_INNER_CLASS, "overflow-visible")}>
-                  <AskQuestionCard
-                    key={pendingAsk.messageId}
-                    questions={pendingAsk.questions}
-                    status="pending"
-                    docked
-                    onSubmit={(answer) =>
-                      handleHitlDecision(
-                        pendingAsk.actions.map(() => ({
-                          type: "respond",
-                          message: answer,
-                        })),
-                      )
-                    }
-                    onDismiss={() => handleAskDismiss(pendingAsk.actions)}
-                  />
                 </div>
-              </div>
-            ) : null}
-            {conversationMode === "plan" && pendingPlanPath ? (
-              <div className={cn("ask-question-dock", DOCK_BAR_CLASS)}>
-                <div className={cn(DOCK_BAR_INNER_CLASS, "overflow-visible")}>
-                  <PlanReadyCard
-                    path={pendingPlanPath}
-                    onExecute={() => {
-                      const path = pendingPlanPath;
-                      if (activeThreadId) {
-                        chatStore.setPendingPlanPath(activeThreadId, null);
+              )}
+
+              <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
+              {pendingAsk ? (
+                <div className={cn("ask-question-dock", DOCK_BAR_CLASS)}>
+                  <div className={cn(DOCK_BAR_INNER_CLASS, "overflow-visible")}>
+                    <AskQuestionCard
+                      key={pendingAsk.messageId}
+                      questions={pendingAsk.questions}
+                      status="pending"
+                      docked
+                      onSubmit={(answer) =>
+                        handleHitlDecision(
+                          pendingAsk.actions.map(() => ({
+                            type: "respond",
+                            message: answer,
+                          })),
+                        )
                       }
-                      handleConversationModeChange("craft", { persist: false });
-                      wrappedHandleSend(
-                        t("chat.conversationMode.executeUtterance", { path }),
-                        undefined,
-                        { conversationMode: "craft" },
-                      );
-                    }}
-                    onKeepEditing={() => chatInputRef.current?.focusComposer()}
-                  />
+                      onDismiss={() => handleAskDismiss(pendingAsk.actions)}
+                    />
+                  </div>
                 </div>
-              </div>
-            ) : null}
-            {!showWelcome &&
-            !isManagedChat &&
-            modelsReady &&
-            availableModels.length === 0 ? (
-              <div className={cn("model-config-dock", DOCK_BAR_CLASS)}>
-                <div className={DOCK_BAR_INNER_CLASS}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    message={t("modelConfig.promptTitle")}
-                    description={
-                      canConfigureModels
-                        ? t("modelConfig.promptMessage")
-                        : t("modelConfig.promptMessageNoPermission")
-                    }
-                    action={
-                      canConfigureModels ? (
-                        <Button
-                          type="primary"
-                          size="small"
-                          onClick={() => navigate("/admin/models")}
-                        >
-                          {t("modelConfig.configureButton")}
-                        </Button>
-                      ) : null
-                    }
-                  />
+              ) : null}
+              {conversationMode === "plan" && pendingPlanPath ? (
+                <div className={cn("ask-question-dock", DOCK_BAR_CLASS)}>
+                  <div className={cn(DOCK_BAR_INNER_CLASS, "overflow-visible")}>
+                    <PlanReadyCard
+                      path={pendingPlanPath}
+                      onExecute={() => {
+                        const path = pendingPlanPath;
+                        if (activeThreadId) {
+                          chatStore.setPendingPlanPath(activeThreadId, null);
+                        }
+                        handleConversationModeChange("craft", {
+                          persist: false,
+                        });
+                        wrappedHandleSend(
+                          t("chat.conversationMode.executeUtterance", { path }),
+                          undefined,
+                          { conversationMode: "craft" },
+                        );
+                      }}
+                      onKeepEditing={() =>
+                        chatInputRef.current?.focusComposer()
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-            ) : null}
-            <ScheduledRunBanner
-              phase={scheduledRun.phase}
-              partialText={isStreaming ? "" : scheduledRun.partial_text}
-              actions={scheduledRun.action_requests ?? []}
-              pendingId={scheduledRun.pending_id}
-              showCard={!hasPendingHitlPause}
-              onDecision={handleHitlDecision}
-            />
-            <ChatInput
-              ref={chatInputRef}
-              leading={
-                activeAgent?.bridge && resolvedAgentId ? (
-                  <LocalExecutionBar
-                    agentId={resolvedAgentId}
-                    threadId={activeThreadId}
-                  />
-                ) : null
-              }
-              taskDock={
-                todoPlan ? (
-                  <TodoListView
-                    key={activeThreadId ?? ""}
-                    items={todoPlan.items}
-                    isStreaming={todoPlanLive}
-                  />
-                ) : null
-              }
-              onSend={wrappedHandleSend}
-              onQueue={enqueueUnlessSharedBusy}
-              queuedItems={displayQueuedItems}
-              onRemoveQueued={removeQueued}
-              onReclaimQueued={reclaimQueued}
-              onSteerQueued={handleSteerQueued}
-              onCancel={cancelStream}
-              onNewChat={handleNewChat}
-              isStreaming={isStreaming}
-              holdSend={membersStillTalking}
-              isTeam={isTeamChat}
-              disabled={
-                !agentChatReady ||
-                noAgents ||
-                memoryMaintBlocking ||
-                scheduledLocksInput ||
-                (!isManagedChat &&
-                  (!modelsReady || availableModels.length === 0))
-              }
-              initialText={prefillInputRef.current}
-              onComposerCleared={() => {
-                prefillInputRef.current = "";
-              }}
-              availableModels={availableModels}
-              selectedModel={selectedModel}
-              onModelChange={setSelectedModel}
-              reasoningMode={reasoningMode}
-              reasoningEffort={reasoningEffort}
-              onReasoningChange={handleReasoningChange}
-              conversationMode={conversationMode}
-              onConversationModeChange={handleConversationModeChange}
-              sessionModes={sessionModes}
-              sessionMode={sessionMode}
-              onSessionModeChange={handleSessionModeChange}
-              hitlPolicy={hitlPolicy}
-              onHitlPolicyChange={
-                hitlEnabled || isManagedChat
-                  ? handleComposerHitlPolicyChange
-                  : undefined
-              }
-              lockThreadSettings={composerSession?.owned === false}
-              availableConnectors={isTeamChat ? undefined : chatConnectors}
-              selectedConnectors={isTeamChat ? [] : selectedConnectors}
-              onConnectorsChange={
-                isTeamChat ? undefined : handleConnectorsChange
-              }
-              availableKnowledgeBases={
-                isTeamChat ? undefined : chatKnowledgeBases
-              }
-              selectedKnowledgeBaseIds={
-                isTeamChat ? [] : selectedKnowledgeBaseIds
-              }
-              onKnowledgeBaseIdsChange={
-                isTeamChat ? undefined : handleKnowledgeBaseIdsChange
-              }
-              availableSkills={isTeamChat ? undefined : chatSkills}
-              availableAgents={chatAgentOptions}
-              availableExperts={
-                isTeamChat ? teamExpertOptions : chatAgentOptionsPickable
-              }
-              availableSubagents={isTeamChat ? undefined : chatSubagents}
-              agentId={resolvedAgentId}
-              threadId={activeThreadId}
-              managed={isManagedChat}
-              defaultModel={activeAgent?.default_model ?? null}
-              contextUsedTokens={contextUsedTokens}
-              contextMaxTokens={contextMaxTokens}
-              decisionSaved={decisionSaved}
-            />
-          </div>
-
-          <ChatDockPanels
-            isMobile={isMobile}
-            dockOpen={dockOpen}
-            dockMode={dockMode}
-            isResizing={dockIsResizing}
-            panelSizes={dockPanelSizes}
-            agentId={resolvedAgentId ?? ""}
-            filePaths={sharedExpertViewer ? [] : panelFilePaths}
-            agentNameById={dockAgentNameById}
-            openTabs={openTabs}
-            activeTabId={activeTabId}
-            onSelectTab={setDockActiveTab}
-            onCloseTab={closeDockTab}
-            onOpenFile={openFileAt}
-            onOpenGitHistory={openGitHistoryTab}
-            browserEnvironment={browserEnvironment}
-            bridgeConnectionId={bridgeConnectionId}
-            threadId={activeThreadId}
-            isStreamingTurn={isStreaming}
-            onModeChange={handleDockModeChange}
-            onClose={handleDockClose}
-            onResizeStart={dockHandleResizeStart}
-            addTab={dockAddTab}
-          />
+              ) : null}
+              {!showWelcome &&
+              !isManagedChat &&
+              modelsReady &&
+              availableModels.length === 0 ? (
+                <div className={cn("model-config-dock", DOCK_BAR_CLASS)}>
+                  <div className={DOCK_BAR_INNER_CLASS}>
+                    <Alert
+                      type="info"
+                      showIcon
+                      message={t("modelConfig.promptTitle")}
+                      description={
+                        canConfigureModels
+                          ? t("modelConfig.promptMessage")
+                          : t("modelConfig.promptMessageNoPermission")
+                      }
+                      action={
+                        canConfigureModels ? (
+                          <Button
+                            type="primary"
+                            size="small"
+                            onClick={() => navigate("/admin/models")}
+                          >
+                            {t("modelConfig.configureButton")}
+                          </Button>
+                        ) : null
+                      }
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <ScheduledRunBanner
+                phase={scheduledRun.phase}
+                partialText={isStreaming ? "" : scheduledRun.partial_text}
+                actions={scheduledRun.action_requests ?? []}
+                pendingId={scheduledRun.pending_id}
+                showCard={!hasPendingHitlPause}
+                onDecision={handleHitlDecision}
+              />
+              <ChatInput
+                ref={chatInputRef}
+                leading={
+                  activeAgent?.bridge && resolvedAgentId ? (
+                    <LocalExecutionBar
+                      agentId={resolvedAgentId}
+                      threadId={activeThreadId}
+                    />
+                  ) : null
+                }
+                taskDock={
+                  todoPlan ? (
+                    <TodoListView
+                      key={activeThreadId ?? ""}
+                      items={todoPlan.items}
+                      isStreaming={todoPlanLive}
+                    />
+                  ) : null
+                }
+                onSend={wrappedHandleSend}
+                onQueue={enqueueUnlessSharedBusy}
+                queuedItems={displayQueuedItems}
+                onRemoveQueued={removeQueued}
+                onReclaimQueued={reclaimQueued}
+                onSteerQueued={handleSteerQueued}
+                onCancel={cancelStream}
+                onNewChat={handleNewChat}
+                isStreaming={isStreaming}
+                holdSend={membersStillTalking}
+                isTeam={isTeamChat}
+                disabled={
+                  !agentChatReady ||
+                  noAgents ||
+                  memoryMaintBlocking ||
+                  scheduledLocksInput ||
+                  (!isManagedChat &&
+                    (!modelsReady || availableModels.length === 0))
+                }
+                initialText={prefillInputRef.current}
+                onComposerCleared={() => {
+                  prefillInputRef.current = "";
+                }}
+                availableModels={availableModels}
+                selectedModel={selectedModel}
+                onModelChange={setSelectedModel}
+                reasoningMode={reasoningMode}
+                reasoningEffort={reasoningEffort}
+                onReasoningChange={handleReasoningChange}
+                conversationMode={conversationMode}
+                onConversationModeChange={handleConversationModeChange}
+                sessionModes={sessionModes}
+                sessionMode={sessionMode}
+                onSessionModeChange={handleSessionModeChange}
+                hitlPolicy={hitlPolicy}
+                onHitlPolicyChange={
+                  hitlEnabled || isManagedChat
+                    ? handleComposerHitlPolicyChange
+                    : undefined
+                }
+                lockThreadSettings={composerSession?.owned === false}
+                availableConnectors={isTeamChat ? undefined : chatConnectors}
+                selectedConnectors={isTeamChat ? [] : selectedConnectors}
+                onConnectorsChange={
+                  isTeamChat ? undefined : handleConnectorsChange
+                }
+                availableKnowledgeBases={
+                  isTeamChat ? undefined : chatKnowledgeBases
+                }
+                selectedKnowledgeBaseIds={
+                  isTeamChat ? [] : selectedKnowledgeBaseIds
+                }
+                onKnowledgeBaseIdsChange={
+                  isTeamChat ? undefined : handleKnowledgeBaseIdsChange
+                }
+                availableSkills={isTeamChat ? undefined : chatSkills}
+                availableAgents={chatAgentOptions}
+                availableExperts={
+                  isTeamChat ? teamExpertOptions : chatAgentOptionsPickable
+                }
+                availableSubagents={isTeamChat ? undefined : chatSubagents}
+                agentId={resolvedAgentId}
+                threadId={activeThreadId}
+                managed={isManagedChat}
+                defaultModel={activeAgent?.default_model ?? null}
+                contextUsedTokens={contextUsedTokens}
+                contextMaxTokens={contextMaxTokens}
+                decisionSaved={decisionSaved}
+              />
+            </div>
+          </ChatDockSplit>
 
           {!sharedExpertViewer && (
             <AgentProfileDrawer

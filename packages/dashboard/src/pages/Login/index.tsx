@@ -38,7 +38,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { publicUrl } from "../../utils/publicUrl";
 import { refreshServerLabels } from "../../i18n";
 import { applyUserLocale, applyGuestLocale } from "../../utils/locale";
-import { useTheme } from "../../context/ThemeContext";
+import "./login.css";
 import {
   isSsoPopup,
   isSsoPopupMessage,
@@ -139,7 +139,6 @@ function mfaHintKey(methods: MfaMethod[], mode: MfaStepMode): string {
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { isDark } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [username, setUsername] = useState("");
@@ -549,11 +548,7 @@ export default function LoginPage() {
 
   const logo = (
     <img
-      src={
-        isDark
-          ? publicUrl("logo_horizontal_white.png")
-          : publicUrl("logo_horizontal_dark.png")
-      }
+      src={publicUrl("logo_horizontal_white.png")}
       alt="Octop"
       className="mx-auto block h-12 w-auto max-w-[260px] object-contain"
     />
@@ -575,7 +570,7 @@ export default function LoginPage() {
         : t("login.mfaTotpPlaceholder");
 
     return (
-      <div className="box-border flex min-h-dvh items-center justify-center bg-sidebar p-6 pt-[max(24px,env(safe-area-inset-top,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pb-[max(24px,env(safe-area-inset-bottom,0px))] pl-[max(16px,env(safe-area-inset-left,0px))]">
+      <div className="login-screen box-border flex min-h-dvh items-center justify-center bg-sidebar p-6 pt-[max(24px,env(safe-area-inset-top,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pb-[max(24px,env(safe-area-inset-bottom,0px))] pl-[max(16px,env(safe-area-inset-left,0px))]">
         <Tray className="octop-blur-in w-full max-w-sm rounded-[24px]">
           <TrayCard className="w-full gap-0 rounded-[18px] py-0 shadow-[var(--shadow-surface)]">
             <CardContent className="flex flex-col items-center gap-5 px-8 pt-10 pb-8">
@@ -595,7 +590,7 @@ export default function LoginPage() {
             {showCodeField ? (
               <>
                 <div className="relative w-full">
-                  <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                   <Input
                     placeholder={codePlaceholder}
                     aria-label={codeLabel}
@@ -685,7 +680,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="box-border flex min-h-dvh items-center justify-center bg-sidebar p-6 pt-[max(24px,env(safe-area-inset-top,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pb-[max(24px,env(safe-area-inset-bottom,0px))] pl-[max(16px,env(safe-area-inset-left,0px))]">
+    <div className="login-screen box-border flex min-h-dvh items-center justify-center bg-sidebar p-6 pt-[max(24px,env(safe-area-inset-top,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pb-[max(24px,env(safe-area-inset-bottom,0px))] pl-[max(16px,env(safe-area-inset-left,0px))]">
       <Tray className="octop-blur-in w-full max-w-sm rounded-[24px]">
         <TrayCard className="w-full gap-0 rounded-[18px] py-0 shadow-[var(--shadow-surface)]">
           <CardContent className="flex flex-col items-center gap-5 px-8 pt-10 pb-8">
@@ -696,7 +691,7 @@ export default function LoginPage() {
           </h2>
 
           <div className="relative w-full">
-            <User className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <User className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
             <Input
               placeholder={t("login.username")}
               value={username}
@@ -709,7 +704,7 @@ export default function LoginPage() {
           </div>
 
           <div className="relative w-full">
-            <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
             <Input
               type={passwordVisible ? "text" : "password"}
               placeholder={t("login.password")}
@@ -727,7 +722,7 @@ export default function LoginPage() {
               tabIndex={-1}
               aria-label={passwordVisible ? "hide password" : "show password"}
               onClick={() => setPasswordVisible((prev) => !prev)}
-              className="absolute top-1/2 right-3 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+              className="login-eye absolute top-1/2 right-3 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center transition-colors"
             >
               {passwordVisible ? (
                 <EyeOff className="size-4" />

@@ -83,6 +83,7 @@ export default function ExpertColorPicker({
               onChange?.(color.toHexString());
             }}
             disabledAlpha
+            className="size-full min-w-0 justify-center"
           >
             <span
               className={cn(
