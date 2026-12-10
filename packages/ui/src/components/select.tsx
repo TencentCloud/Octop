@@ -1,6 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
+import { popupMotion } from "../lib/popup-motion";
 import { cn } from "../lib/utils";
 
 const Select = SelectPrimitive.Root;
@@ -51,7 +52,8 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "relative z-50 max-h-96 min-w-[var(--anchor-width)] overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-200 ease-[var(--octop-ease)] data-[starting-style]:-translate-y-1 data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 motion-reduce:transition-none",
+            "relative z-50 max-h-96 min-w-[var(--anchor-width)] overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            popupMotion,
             className,
           )}
           {...props}

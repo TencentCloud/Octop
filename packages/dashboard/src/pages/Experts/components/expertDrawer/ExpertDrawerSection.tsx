@@ -32,7 +32,7 @@ export default function ExpertDrawerSection({
         </h4>
       ) : null}
       {action ? <div className="mb-2">{action}</div> : null}
-      <div className="flex min-w-0 flex-col gap-[var(--ed-space-field,4px)] [&>.flex]:gap-1 [&>.flex]:py-0 [&>.relative>.flex]:gap-1 [&>.relative>.flex]:py-0">
+      <div className="flex min-w-0 flex-col gap-[var(--ed-space-field,16px)] [&>.flex]:gap-2 [&>.flex]:py-0 [&>.relative>.flex]:gap-2 [&>.relative>.flex]:py-0">
         {children}
       </div>
     </section>
