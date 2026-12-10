@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-12-07T12:55:43.158Z",
         "reason": "Agent: existing push toast uses the sending agent's color as a left edge; this change only moves placement"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/dashboard/src/pages/Experts/experts.css"
+        ],
+        "createdAt": "2026-12-10T09:50:31.087Z",
+        "reason": "Markdown blockquote border-left is a quote marker, not a card side-tab accent"
       }
     ]
   }

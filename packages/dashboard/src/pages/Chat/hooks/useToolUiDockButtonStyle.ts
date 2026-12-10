@@ -26,7 +26,7 @@ export function useToolUiDockButtonStyle(
   enabled: boolean,
   deps: unknown[] = [],
 ): {
-  wrapRef: RefObject<HTMLDivElement>;
+  wrapRef: RefObject<HTMLDivElement | null>;
   buttonStyle: CSSProperties | undefined;
 } {
   const wrapRef = useRef<HTMLDivElement>(null);
