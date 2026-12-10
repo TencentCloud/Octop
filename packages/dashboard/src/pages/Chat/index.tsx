@@ -1548,7 +1548,6 @@ function ChatPageInner() {
             }
             dockMounted={openTabs.length > 0}
             overflowVisible={rightDockSplit || dockPopup}
-            instant={dockPopup}
             isMobile={isMobile}
             onCommitSize={commitPanelSize}
             dock={

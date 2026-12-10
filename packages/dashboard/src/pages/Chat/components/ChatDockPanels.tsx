@@ -1,43 +1,7 @@
-import { useEffect, useRef, useState } from "react";
 import type { PanelMode } from "../../../components/BrowserWorkspace";
 import type { DisplayEnvironment } from "../../../api/types/browser";
 import type { DockTab, DockTabId } from "../hooks/useChatDockPanel";
 import ChatDockPanel, { type ChatDockAddTabHandlers } from "./ChatDockPanel";
-import { CHAT_DOCK_MOTION_MS } from "./ChatDockSplit";
-
-/**
- * Keep the dock chrome mounted through the close transition.
- * A restored closed dock stays hidden — the delay only follows a visible frame.
- */
-function useKeepDockPainted(visible: boolean, animate: boolean): boolean {
-  const [painted, setPainted] = useState(visible);
-  const seenOpen = useRef(visible);
-
-  if (visible && !painted) {
-    seenOpen.current = true;
-    setPainted(true);
-  }
-
-  useEffect(() => {
-    if (visible) {
-      seenOpen.current = true;
-      return;
-    }
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    if (!seenOpen.current || !animate || reduce) {
-      seenOpen.current = false;
-      setPainted(false);
-      return;
-    }
-    seenOpen.current = false;
-    const id = window.setTimeout(() => setPainted(false), CHAT_DOCK_MOTION_MS);
-    return () => window.clearTimeout(id);
-  }, [visible, animate]);
-
-  return painted;
-}
 
 interface ChatDockPanelsProps {
   isMobile: boolean;
@@ -96,7 +60,6 @@ export default function ChatDockPanels({
   const visible = dockOpen && keepAlive;
   const effectiveMode: PanelMode =
     dockMode === "right" && isMobile ? "popup" : dockMode;
-  const painted = useKeepDockPainted(visible, effectiveMode !== "popup");
 
   if (!keepAlive) {
     return null;
@@ -127,9 +90,7 @@ export default function ChatDockPanels({
 
   return (
     <div
-      // ``contents`` keeps the shell in the resizable track while it eases
-      // open or closed. ``none`` hides without unmounting once the motion ends.
-      style={{ display: painted ? "contents" : "none" }}
+      style={{ display: visible ? "contents" : "none" }}
       aria-hidden={!visible}
     >
       {panel}
