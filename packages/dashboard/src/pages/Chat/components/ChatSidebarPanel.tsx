@@ -213,7 +213,7 @@ export default function ChatSidebarPanel({
           side="end"
           showLine
           placement="center"
-          className="-right-3"
+          className="-right-1"
           lineClassName="top-2 bottom-2"
           showToggle={false}
           onResizeStart={onSidebarResizeStart}
