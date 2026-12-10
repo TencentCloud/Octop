@@ -398,13 +398,14 @@ export const knowledgeBasesApi = {
       method: "DELETE",
     }),
 
+  /** ``prefix`` "" lists the base root; omit it for every node in the base. */
   listDocuments: (id: string, prefix?: string) =>
     request<KnowledgeDocument[]>(
-      prefix
-        ? `/knowledge-bases/${id}/documents?prefix=${encodeURIComponent(
+      prefix === undefined
+        ? `/knowledge-bases/${id}/documents`
+        : `/knowledge-bases/${id}/documents?prefix=${encodeURIComponent(
             prefix,
-          )}`
-        : `/knowledge-bases/${id}/documents`,
+          )}`,
     ),
 
   createFolder: (id: string, path: string) =>
