@@ -184,13 +184,6 @@ export function ProviderConfigModal({
             model: defaultModel,
           }),
         });
-        if (isOnnx) {
-          await onnxModelApi.updateConfig({
-            enabled: true,
-            model: modelId,
-            download_if_missing: false,
-          });
-        }
         await onSaved();
       } catch (err) {
         message.warning(

@@ -1,7 +1,8 @@
 /**
  * LocalServiceCard — always-on card for Ollama / ONNX local runtimes.
  *
- * No "create/setup" CTA. One service switch controls whether the runtime is on.
+ * Ollama has a service switch. ONNX does not: knowledge bases choose the
+ * embedding model themselves, and this card only downloads and probes weights.
  * Opening settings auto-provisions the provider row when missing, then opens config.
  */
 import { useEffect, useState } from "react";
@@ -77,7 +78,6 @@ export function LocalServiceCard({
   const [serviceRunning, setServiceRunning] = useState(false);
   const [serviceBusy, setServiceBusy] = useState(false);
   const [depsAvailable, setDepsAvailable] = useState(true);
-  const [depsInstallFailed, setDepsInstallFailed] = useState(false);
   const [ensuring, setEnsuring] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [row, setRow] = useState<ProviderRow | null>(provider);
@@ -93,10 +93,7 @@ export function LocalServiceCard({
         if (isOnnx) {
           const st = await onnxModelApi.getStatus();
           if (!cancelled) {
-            setServiceEnabled(st.enabled);
-            setServiceRunning(st.ready || st.enabled);
             setDepsAvailable(st.deps_available !== false);
-            setDepsInstallFailed(false);
           }
         } else {
           const st = await ollamaModelApi.getService();
@@ -104,7 +101,6 @@ export function LocalServiceCard({
             setServiceEnabled(st.enabled);
             setServiceRunning(st.running);
             setDepsAvailable(true);
-            setDepsInstallFailed(false);
           }
         }
       } catch {
@@ -144,20 +140,13 @@ export function LocalServiceCard({
   };
 
   const handleServiceToggle = async (next: boolean) => {
+    if (isOnnx) return;
     setServiceBusy(true);
     try {
       const ensured = await ensureProvider();
-      if (isOnnx) {
-        const st = await onnxModelApi.setService(next);
-        setServiceEnabled(st.enabled);
-        setServiceRunning(st.ready || st.enabled);
-        setDepsAvailable(st.deps_available !== false);
-        setDepsInstallFailed(false);
-      } else {
-        const st = await ollamaModelApi.setService(next);
-        setServiceEnabled(st.enabled);
-        setServiceRunning(st.running);
-      }
+      const st = await ollamaModelApi.setService(next);
+      setServiceEnabled(st.enabled);
+      setServiceRunning(st.running);
       await request(`/admin/providers/${ensured.id}`, {
         method: "PATCH",
         body: JSON.stringify({ enabled: next }),
@@ -169,10 +158,6 @@ export function LocalServiceCard({
           : t("models.localServiceStopped"),
       );
     } catch (err) {
-      if (isOnnx && next) {
-        setDepsInstallFailed(true);
-        setDepsAvailable(false);
-      }
       message.error(
         err instanceof Error
           ? err.message
@@ -230,26 +215,29 @@ export function LocalServiceCard({
             <OctopCardTitleBlock>
               <OctopCardNameRow>
                 <OctopCardName>{preset.name}</OctopCardName>
-                <OctopCardState tone={serviceTone}>
-                  {serviceLabel}
-                </OctopCardState>
                 {isOnnx ? (
                   <OctopCardState>{t("models.laneLocal")}</OctopCardState>
-                ) : null}
+                ) : (
+                  <OctopCardState tone={serviceTone}>
+                    {serviceLabel}
+                  </OctopCardState>
+                )}
               </OctopCardNameRow>
             </OctopCardTitleBlock>
-            <OctopCardHeaderActions
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Tooltip title={t("models.localServiceHint")}>
-                <Switch
-                  size="small"
-                  checked={serviceEnabled}
-                  loading={serviceBusy || ensuring}
-                  onChange={(c) => void handleServiceToggle(c)}
-                />
-              </Tooltip>
-            </OctopCardHeaderActions>
+            {isOnnx ? null : (
+              <OctopCardHeaderActions
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Tooltip title={t("models.localServiceHint")}>
+                  <Switch
+                    size="small"
+                    checked={serviceEnabled}
+                    loading={serviceBusy || ensuring}
+                    onChange={(c) => void handleServiceToggle(c)}
+                  />
+                </Tooltip>
+              </OctopCardHeaderActions>
+            )}
           </OctopCardHeader>
           <div className={styles.catalogFacts}>
             {!isOnnx && (
@@ -280,9 +268,7 @@ export function LocalServiceCard({
                   className={styles.infoEmpty}
                   style={{ whiteSpace: "normal" }}
                 >
-                  {depsInstallFailed
-                    ? t("models.onnxDepsInstallFailed")
-                    : t("models.onnxDepsPending")}
+                  {t("models.onnxDepsPending")}
                 </span>
               </div>
             ) : null}
@@ -348,34 +334,36 @@ export function LocalServiceCard({
                 <Tag className={styles.laneTag}>{t("models.laneLocal")}</Tag>
               ) : null}
             </span>
-            <div className={styles.statusContainer}>
-              <span
-                className={cx(
-                  styles.statusDot,
-                  serviceRunning
-                    ? styles.active
+            {isOnnx ? null : (
+              <div className={styles.statusContainer}>
+                <span
+                  className={cx(
+                    styles.statusDot,
+                    serviceRunning
+                      ? styles.active
+                      : serviceEnabled
+                      ? styles.configured
+                      : styles.inactive,
+                  )}
+                />
+                <span
+                  className={cx(
+                    styles.statusText,
+                    serviceRunning
+                      ? styles.enabled
+                      : serviceEnabled
+                      ? styles.configured
+                      : styles.disabled,
+                  )}
+                >
+                  {serviceRunning
+                    ? t("models.localServiceRunning")
                     : serviceEnabled
-                    ? styles.configured
-                    : styles.inactive,
-                )}
-              />
-              <span
-                className={cx(
-                  styles.statusText,
-                  serviceRunning
-                    ? styles.enabled
-                    : serviceEnabled
-                    ? styles.configured
-                    : styles.disabled,
-                )}
-              >
-                {serviceRunning
-                  ? t("models.localServiceRunning")
-                  : serviceEnabled
-                  ? t("models.localServiceOn")
-                  : t("models.localServiceOff")}
-              </span>
-            </div>
+                    ? t("models.localServiceOn")
+                    : t("models.localServiceOff")}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className={styles.cardInfo}>
@@ -407,9 +395,7 @@ export function LocalServiceCard({
                   className={styles.infoEmpty}
                   style={{ whiteSpace: "normal", lineHeight: 1.4 }}
                 >
-                  {depsInstallFailed
-                    ? t("models.onnxDepsInstallFailed")
-                    : t("models.onnxDepsPending")}
+                  {t("models.onnxDepsPending")}
                 </span>
               </div>
             )}
@@ -418,18 +404,22 @@ export function LocalServiceCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            <Tooltip title={t("models.localServiceHint")}>
-              <Switch
-                size="small"
-                checked={serviceEnabled}
-                loading={serviceBusy || ensuring}
-                onChange={(c) => void handleServiceToggle(c)}
-                onClick={(_, e) => e.stopPropagation()}
-              />
-            </Tooltip>
-            <span className={styles.cardActionsStatus}>
-              {t("models.localServiceLabel")}
-            </span>
+            {isOnnx ? null : (
+              <>
+                <Tooltip title={t("models.localServiceHint")}>
+                  <Switch
+                    size="small"
+                    checked={serviceEnabled}
+                    loading={serviceBusy || ensuring}
+                    onChange={(c) => void handleServiceToggle(c)}
+                    onClick={(_, e) => e.stopPropagation()}
+                  />
+                </Tooltip>
+                <span className={styles.cardActionsStatus}>
+                  {t("models.localServiceLabel")}
+                </span>
+              </>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             <Tooltip title={t("models.settings")}>
