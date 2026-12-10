@@ -19,6 +19,7 @@ import {
   AuthFileDownloadLink,
   isAuthDownloadHref,
 } from "../AuthFileDownloadLink";
+import { useTheme } from "../../context/ThemeContext";
 import { isShellLanguage } from "../../utils/shellCodeBlock";
 import { copyText } from "../../utils/copyText";
 import { loadMermaid } from "./mermaidLoader";
@@ -248,19 +249,6 @@ function CodeCopyButton({ code }: { code: string }) {
   );
 }
 
-/* ---- Detect dark mode ---- */
-function useIsDark() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    setDark(mql.matches);
-    const handler = (e: MediaQueryListEvent) => setDark(e.matches);
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
-  return dark;
-}
-
 /* ---- Main Markdown component ---- */
 export interface MarkdownProps {
   content: string;
@@ -285,7 +273,7 @@ const Markdown = memo(function Markdown({
   shellCommandDisabledTitle,
   shellCommandLabel,
 }: MarkdownProps) {
-  const isDark = useIsDark();
+  const { isDark } = useTheme();
   const { t } = useTranslation();
   const runLabel = shellCommandLabel ?? t("terminal.ai.execBtn");
   const renderContent = useMemo(

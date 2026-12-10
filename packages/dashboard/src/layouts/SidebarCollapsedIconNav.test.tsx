@@ -130,7 +130,7 @@ describe("collapsed icon nav", () => {
     expect(expand.className).toContain("opacity-0");
     expect(expand.className).toContain("group-hover/chat:opacity-100");
     expect(expand.querySelector("svg")?.getAttribute("class")).toContain(
-      "panel-right-open",
+      "arrow-left-right",
     );
     expect(chat.querySelector("span")?.className).toContain(
       "group-hover/chat:opacity-0",

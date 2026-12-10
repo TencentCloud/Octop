@@ -110,7 +110,7 @@ export function Switch({
         <span
           className={cn(
             "text-[10px] font-medium leading-none select-none",
-            value ? "text-primary-foreground" : "text-muted-foreground",
+            value ? "text-background" : "text-muted-foreground",
           )}
         >
           {value ? checkedChildren : unCheckedChildren}
