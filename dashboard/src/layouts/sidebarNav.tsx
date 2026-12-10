@@ -1,3 +1,4 @@
+import { memoryPaths } from "../routes/memoryPaths";
 import type { ReactNode } from "react";
 import {
   Monitor,
@@ -6,9 +7,8 @@ import {
   SlidersHorizontal,
   Waypoints,
   Link2,
-  Database,
+  ChartNetwork,
   Cpu,
-  Brain,
   Users as UsersIcon,
   Activity,
   Share2,
@@ -37,6 +37,7 @@ const PERSONALIZATION_NAV_TABS = [
   { key: "agent_plugins", path: "/personalization/plugins" },
   { key: "mbti", path: "/personalization/mbti" },
   { key: "memory", path: "/personalization/memory" },
+  { key: "memory_defaults", path: memoryPaths.global },
 ] as const;
 
 function personalizationNavPath(user: OctopUser | null): string {
@@ -73,15 +74,14 @@ export const SIDEBAR_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
+  "skill-packages",
   "bridge",
   "workbench",
   "remote-desktop",
   "acp",
   "admin-users",
   "models",
-  "admin-memory",
   "admin-storage",
   "admin-plugins",
   "admin-security",
@@ -128,15 +128,14 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
+  "skill-packages",
   "bridge",
   "workbench",
   "remote-desktop",
   "acp",
   "admin-users",
   "models",
-  "admin-memory",
   "admin-storage",
   "admin-plugins",
   "admin-security",
@@ -213,20 +212,20 @@ export function buildNavSections(
       labelKey: "nav.connectors",
     });
   }
+  if (navAllowed(user, "knowledge-bases")) {
+    settingsItems.push({
+      key: "knowledge-bases",
+      path: "/knowledge-bases",
+      icon: <ChartNetwork size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.knowledgeBases",
+    });
+  }
   if (navAllowed(user, "skill-packages")) {
     settingsItems.push({
       key: "skill-packages",
       path: "/skill-packages",
       icon: <Package size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.skillPackages",
-    });
-  }
-  if (navAllowed(user, "knowledge-bases")) {
-    settingsItems.push({
-      key: "knowledge-bases",
-      path: "/knowledge-bases",
-      icon: <Database size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.knowledgeBases",
     });
   }
   if (navAllowed(user, "bridge")) {
@@ -298,14 +297,6 @@ export function buildNavSections(
       path: "/admin/models",
       icon: <Cpu size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.models",
-    });
-  }
-  if (navAllowed(user, "admin-memory")) {
-    adminItems.push({
-      key: "admin-memory",
-      path: "/admin/memory",
-      icon: <Brain size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.adminMemory",
     });
   }
   if (navAllowed(user, "admin-storage")) {

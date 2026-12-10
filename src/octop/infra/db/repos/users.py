@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, insert_returning_id, map_rows, now_ts
@@ -302,13 +303,21 @@ class UserRepo:
         with self._db.transaction() as conn:
             conn.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", params)
 
-    def list(self, *, include_disabled: bool = False) -> builtins.list[UserRow]:
+    def list(
+        self,
+        *,
+        include_disabled: bool = False,
+        conn: Any | None = None,
+    ) -> builtins.list[UserRow]:
         sql = "SELECT * FROM users"
         if not include_disabled:
             sql += " WHERE disabled = 0"
         sql += " ORDER BY username"
-        with self._db.connect() as conn:
+        if conn is not None:
             rows = conn.execute(sql).fetchall()
+            return map_rows(rows, UserRow)
+        with self._db.connect() as local_conn:
+            rows = local_conn.execute(sql).fetchall()
         return map_rows(rows, UserRow)
 
     def set_disabled(self, user_id: int, disabled: bool) -> None:
@@ -353,9 +362,21 @@ class UserRepo:
                 (preferences_json, user_id),
             )
 
-    def set_role_name(self, user_id: int, role_name: str | None) -> None:
-        with self._db.transaction() as conn:
+    def set_role_name(
+        self,
+        user_id: int,
+        role_name: str | None,
+        *,
+        conn: Any | None = None,
+    ) -> None:
+        if conn is not None:
             conn.execute(
+                "UPDATE users SET role_name = ? WHERE id = ?",
+                (role_name, user_id),
+            )
+            return
+        with self._db.transaction() as local_conn:
+            local_conn.execute(
                 "UPDATE users SET role_name = ? WHERE id = ?",
                 (role_name, user_id),
             )
@@ -367,10 +388,22 @@ class UserRepo:
                 (avatar_icon, user_id),
             )
 
-    def set_permissions(self, user_id: int, permissions: builtins.list[str]) -> None:
+    def set_permissions(
+        self,
+        user_id: int,
+        permissions: builtins.list[str],
+        *,
+        conn: Any | None = None,
+    ) -> None:
         payload = json.dumps(permissions, ensure_ascii=False)
-        with self._db.transaction() as conn:
+        if conn is not None:
             conn.execute(
+                "UPDATE users SET permissions = ? WHERE id = ?",
+                (payload, user_id),
+            )
+            return
+        with self._db.transaction() as local_conn:
+            local_conn.execute(
                 "UPDATE users SET permissions = ? WHERE id = ?",
                 (payload, user_id),
             )

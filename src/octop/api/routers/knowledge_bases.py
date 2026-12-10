@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import suppress
 from dataclasses import asdict
@@ -44,6 +45,7 @@ from octop.infra.agents.providers.onnx_service import (
     save_config,
     status_payload,
 )
+from octop.infra.agents.providers.store import provider_display_name_from_row
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge.files import document_path
 from octop.infra.knowledge.gate import (
@@ -66,6 +68,7 @@ from octop.infra.knowledge.ocr import (
     validate_ocr_settings,
 )
 from octop.infra.knowledge.params import set_advanced_settings
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
     set_rerank_settings,
@@ -151,6 +154,14 @@ class GraphStats(BaseModel):
     )
     documents_pending: int = Field(description="Documents queued or being extracted.")
     documents_failed: int
+    passages_total: int = Field(default=0, description="Passages of the indexed documents.")
+    passages_extracted: int = Field(
+        default=0,
+        description=(
+            "Passages whose extraction is stored. Building again only sends the others "
+            "to the model."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -394,9 +405,58 @@ def _max_upload_bytes(server: OctopServer) -> int:
     return MAX_DOCUMENT_BYTES
 
 
+def _slot_text(value: str | None) -> str:
+    return (value or "").strip()
+
+
+def _unchanged_missing_provider(
+    current: dict[str, Any],
+    *,
+    enabled: bool,
+    provider_id: str | None,
+    model: str | None,
+    enabled_key: str = "enabled",
+    provider_key: str = "provider_id",
+    model_key: str = "model",
+) -> bool:
+    """True when the client resubmits a slot whose provider row is already gone."""
+    return (
+        current.get("stale_reason") == "provider_not_found"
+        and bool(current.get(enabled_key)) == enabled
+        and _slot_text(str(current.get(provider_key) or "")) == _slot_text(provider_id)
+        and _slot_text(str(current.get(model_key) or "")) == _slot_text(model)
+    )
+
+
+def _missing_provider_error(exc: KnowledgeProviderMissing, locale: str) -> OctopError:
+    code = {
+        "graph": ErrorCode.KNOWLEDGE_GRAPH_NOT_READY,
+        "rerank": ErrorCode.KNOWLEDGE_RERANK_NOT_READY,
+    }.get(exc.slot, ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED)
+    reason = tr(
+        f"providerReference.missing_{exc.slot}",
+        locale,
+        provider_id=exc.provider_id or "—",
+        model=exc.model or "—",
+        name="—",
+    )
+    return OctopError.localized(
+        code,
+        locale,
+        details={
+            "slot": exc.slot,
+            "provider_id": exc.provider_id,
+            "model": exc.model,
+            "reason": reason,
+        },
+    )
+
+
 def _map_knowledge_error(
     exc: Exception, *, locale: str, server: OctopServer | None = None
 ) -> OctopError:
+    if isinstance(exc, KnowledgeProviderMissing):
+        return _missing_provider_error(exc, locale)
     if isinstance(exc, OctopError):
         return exc
     if isinstance(exc, (LookupError, FileNotFoundError)):
@@ -447,10 +507,21 @@ def _map_knowledge_error(
         return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
     if "unique constraint" in text or "duplicate key" in text or "already exists" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_TAKEN, locale)
-    if "invalid knowledge document name" in text:
+    if "invalid knowledge document name" in text or "invalid knowledge document filename" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_INVALID, locale)
-    if "prerequisite" in text or "embedding model" in text or "embedding_model" in text:
-        return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
+    if "invalid knowledge document path" in text or "invalid knowledge folder path" in text:
+        return OctopError.localized(ErrorCode.KNOWLEDGE_PATH_INVALID, locale)
+    if (
+        "prerequisite" in text
+        or "embedding model" in text
+        or "embedding_model" in text
+        or "embedding provider" in text
+    ):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED,
+            locale,
+            details={"cause": str(exc)},
+        )
     logger.exception("unhandled error in knowledge base router: %s", exc)
     return OctopError.localized(
         ErrorCode.INTERNAL_ERROR,
@@ -577,7 +648,12 @@ async def embedding_options(
         models = remote_models(provider, "embedding")
         if models:
             remote.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {
         "onnx": _onnx_options_for_knowledge(include_all=all_onnx is True),
@@ -608,7 +684,12 @@ async def ocr_options(
         ]
         if models:
             remote.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {
         "local": {"id": "rapidocr", "name": "RapidOCR (ONNX)"},
@@ -628,7 +709,12 @@ async def rerank_options(
         models = remote_models(provider, "rerank")
         if models:
             providers.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {"providers": providers}
 
@@ -644,7 +730,12 @@ async def graph_options(
         models = graph_models(provider)
         if models:
             remote.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {"remote": remote}
 
@@ -661,6 +752,12 @@ async def put_feature(
     previous_ocr = get_ocr_capability(
         server.services.settings_repo.get, server.services.provider_repo
     )
+    previous_rerank = get_rerank_capability(
+        server.services.settings_repo.get, server.services.provider_repo
+    )
+    previous_graph = get_graph_capability(
+        server.services.settings_repo.get, server.services.provider_repo
+    )
     selected_backend = (body.backend or "onnx").strip().lower()
     if body.enabled and selected_backend == "onnx":
         try:
@@ -669,7 +766,17 @@ async def put_feature(
             raise _map_knowledge_error(
                 exc, locale=resolve_request_locale(request), server=server
             ) from exc
-    if body.ocr_enabled:
+    ocr_unchanged_missing = body.ocr_enabled is not None and _unchanged_missing_provider(
+        previous_ocr,
+        enabled=bool(body.ocr_enabled),
+        provider_id=body.ocr_provider_id,
+        model=body.ocr_model,
+    )
+    if body.ocr_backend is not None and _slot_text(body.ocr_backend) != _slot_text(
+        str(previous_ocr.get("backend") or "")
+    ):
+        ocr_unchanged_missing = False
+    if body.ocr_enabled and not ocr_unchanged_missing:
         try:
             await ensure_ocr_deps_async(backend=(body.ocr_backend or "onnx").strip().lower())
             validate_ocr_settings(
@@ -687,36 +794,67 @@ async def put_feature(
             raise _map_knowledge_error(
                 exc, locale=resolve_request_locale(request), server=server
             ) from exc
+    staged_writes: list[tuple[str, str]] = []
+
+    def _stage_setting(key: str, value: str) -> None:
+        staged_writes.append((key, value))
+
     try:
-        # First, so an unusable rerank choice is refused before anything is saved.
-        if body.rerank_enabled is not None:
+        # Stage all setting writes first so validation failure never leaves a partial update.
+        if body.rerank_enabled is not None and not _unchanged_missing_provider(
+            previous_rerank,
+            enabled=bool(body.rerank_enabled),
+            provider_id=body.rerank_provider_id,
+            model=body.rerank_model,
+        ):
             set_rerank_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.rerank_enabled,
                 provider_id=body.rerank_provider_id,
                 model=body.rerank_model,
                 provider_repo=server.services.provider_repo,
             )
-        if body.graph_enabled is not None:
+        if body.graph_enabled is not None and not _unchanged_missing_provider(
+            previous_graph,
+            enabled=bool(body.graph_enabled),
+            provider_id=body.graph_provider_id,
+            model=body.graph_model,
+        ):
             set_graph_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.graph_enabled,
                 provider_id=body.graph_provider_id,
                 model=body.graph_model,
                 provider_repo=server.services.provider_repo,
             )
-        set_feature_enabled(
-            server.services.settings_repo.get,
-            server.services.settings_repo.set,
+        embedding_unchanged_missing = _unchanged_missing_provider(
+            previous,
             enabled=body.enabled,
-            backend=body.backend,
-            model=body.model,
-            provider_id=body.provider_id,
-            provider_repo=server.services.provider_repo,
+            provider_id=body.provider_id
+            if body.provider_id is not None
+            else previous.get("provider_id"),
+            model=body.model if body.model is not None else previous.get("selected_model"),
+            enabled_key="feature_enabled",
+            model_key="selected_model",
         )
-        if body.ocr_enabled is not None:
+        # A backend change is a new selection even when the old provider id is still sent.
+        if body.backend is not None and _slot_text(body.backend) != _slot_text(
+            str(previous.get("backend") or "")
+        ):
+            embedding_unchanged_missing = False
+        if not embedding_unchanged_missing:
+            set_feature_enabled(
+                server.services.settings_repo.get,
+                _stage_setting,
+                enabled=body.enabled,
+                backend=body.backend,
+                model=body.model,
+                provider_id=body.provider_id,
+                provider_repo=server.services.provider_repo,
+            )
+        if body.ocr_enabled is not None and not ocr_unchanged_missing:
             set_ocr_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.ocr_enabled,
                 backend=body.ocr_backend,
                 model=body.ocr_model,
@@ -727,6 +865,8 @@ async def put_feature(
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
         ) from exc
+    for key, value in staged_writes:
+        server.services.settings_repo.set(key, value)
     capability = _capability_payload(server)
     if body.enabled and selected_backend == "onnx":
         selected_model = str(capability.get("selected_model") or "").strip()
@@ -1061,11 +1201,17 @@ async def list_documents(
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
     try:
+        service = _knowledge_service(server)
+        documents = service.list_documents(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
+        )
+        excerpts = service.document_chunk_excerpts(kb_id)
         return [
-            _row_payload(document, server=server)
-            for document in _knowledge_service(server).list_documents(
-                kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
-            )
+            {
+                **_row_payload(document, server=server),
+                "chunk_excerpt": excerpts.get(document.id, ""),
+            }
+            for document in documents
         ]
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1254,8 +1400,13 @@ async def get_text_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).read_text_document(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        # Reads (and in PostgreSQL mode downloads) the whole file and decodes it.
+        return await asyncio.to_thread(
+            _knowledge_service(server).read_text_document,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1490,10 +1641,12 @@ async def get_graph_entity(
     response_model=GraphBuildResponse,
     summary="Build or rebuild a knowledge base's entity graph",
     description=(
-        "Queues entity and relation extraction for every indexed document, using the "
-        "chat model chosen in knowledge settings. Extraction runs in the background and "
-        "sends each passage to that model. Once built, documents indexed later are "
-        "added automatically."
+        "Queues entity and relation extraction for the indexed documents that are not "
+        "fully in the graph yet, using the chat model chosen in knowledge settings. "
+        "Extraction runs in the background and sends each passage to that model once: "
+        "passages extracted by an earlier or interrupted build are reused, so building "
+        "again continues where the last build stopped. Delete the graph first to start "
+        "over. Once built, documents indexed later are added automatically."
     ),
 )
 async def build_graph(

@@ -35,6 +35,8 @@ import styles from "./Overview.module.less";
 
 interface Props {
   agentId: string;
+  summaryIds?: ReadonlySet<string>;
+  overviewCounts?: StatsCounts | null;
   /** Jump to the review tab when the profile-review action is clicked. */
   onReview?: () => void;
   /** Jump to the memory tree; entityId can auto-expand the corresponding topic. */
@@ -79,6 +81,8 @@ interface ConceptItem {
 
 export default function ProfileOverview({
   agentId,
+  summaryIds,
+  overviewCounts,
   onReview,
   onViewAll,
 }: Props) {
@@ -86,6 +90,7 @@ export default function ProfileOverview({
   const timeZone = useServerTimezone();
   const [state, setState] = useState<PageState>(INITIAL_STATE);
 
+  const embedded = summaryIds !== undefined;
   const loadAll = useCallback(async () => {
     if (!agentId) return;
     setState((s) => ({ ...s, refreshing: true }));
@@ -95,7 +100,9 @@ export default function ProfileOverview({
       memoryDashboardApi.terminalCurrentFocus(agentId, SECTION_FETCH),
       memoryDashboardApi.terminalThingsYouToldMe(agentId, SECTION_FETCH),
       memoryDashboardApi.terminalEntities(agentId, SECTION_FETCH),
-      memoryDashboardApi.statsCounts(agentId),
+      embedded
+        ? Promise.resolve(null)
+        : memoryDashboardApi.statsCounts(agentId),
     ]);
 
     const [aboutMe, focus, toldMe, entities, counts] = results;
@@ -109,93 +116,126 @@ export default function ProfileOverview({
       firstLoading: false,
       refreshing: false,
     });
-  }, [agentId]);
+  }, [agentId, embedded]);
 
   useEffect(() => {
     if (!agentId) return;
     void loadAll();
   }, [agentId, loadAll]);
 
-  const { firstLoading, refreshing, counts } = state;
+  const { firstLoading, refreshing } = state;
+  const counts = embedded ? overviewCounts : state.counts;
+  function additional(atoms: AtomItem[]) {
+    return atoms.filter((atom) => !summaryIds?.has(atom.id));
+  }
   const pending = counts?.candidates_pending ?? 0;
 
   return (
     <section className={styles.dossier}>
       {/* Dossier header: avatar, title, actions, and stats */}
-      <header className={styles.dossierHeader}>
-        <div className={styles.dossierTopRow}>
-          <div className={styles.dossierAvatar} aria-hidden>
-            <User size={16} />
-          </div>
-          <div className={styles.dossierHeadText}>
-            <h2 className={styles.dossierTitle}>
-              {t("memory.overview.heroTitle", "用户画像")}
-            </h2>
-            <div className={styles.dossierSubtitle}>
-              {t(
-                "memory.overview.profileSubtitle",
-                "AI 当前对你的结构化理解，只展示高价值结论，并非完整记忆库。",
+      {(!embedded || (onReview && pending > 0)) && (
+        <header className={styles.dossierHeader}>
+          <div className={styles.dossierTopRow}>
+            {!summaryIds && (
+              <>
+                <div className={styles.dossierAvatar} aria-hidden>
+                  <User size={16} />
+                </div>
+                <div className={styles.dossierHeadText}>
+                  <h2 className={styles.dossierTitle}>
+                    {t("memory.overview.heroTitle", "用户画像")}
+                  </h2>
+                  <div className={styles.dossierSubtitle}>
+                    {t(
+                      "memory.overview.profileSubtitle",
+                      "AI 当前对你的结构化理解，只展示高价值结论，并非完整记忆库。",
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+            <div className={styles.dossierActions}>
+              {onReview && pending > 0 ? (
+                <Button size="small" onClick={onReview}>
+                  {t("memory.overview.reviewAction", "整理画像")}
+                  <span className={styles.actionBadge}>{pending}</span>
+                </Button>
+              ) : null}
+              {!embedded && (
+                <Tooltip title={t("common.refresh", "刷新")}>
+                  <Button
+                    size="small"
+                    icon={
+                      refreshing ? (
+                        <Loader2 size={14} />
+                      ) : (
+                        <RefreshCw size={14} />
+                      )
+                    }
+                    aria-label={t("common.refresh", "刷新")}
+                    onClick={() => void loadAll()}
+                    disabled={refreshing}
+                  />
+                </Tooltip>
               )}
             </div>
           </div>
-          <div className={styles.dossierActions}>
-            {onReview && pending > 0 ? (
-              <Button size="small" onClick={onReview}>
-                {t("memory.overview.reviewAction", "整理画像")}
-                <span className={styles.actionBadge}>{pending}</span>
-              </Button>
-            ) : null}
-            <Tooltip title={t("common.refresh", "刷新")}>
-              <Button
-                size="small"
-                icon={
-                  refreshing ? <Loader2 size={14} /> : <RefreshCw size={14} />
-                }
-                onClick={() => void loadAll()}
-                disabled={refreshing}
-              />
-            </Tooltip>
-          </div>
-        </div>
 
-        <div className={styles.dossierStats}>
-          {firstLoading ? (
-            <Skeleton.Input
-              active
-              size="small"
-              style={{ width: 300, height: 20, minHeight: 20 }}
-            />
-          ) : counts ? (
-            <>
-              <Stat
-                value={counts.atoms}
-                label={t("memory.overview.memories", "条记忆")}
-              />
-              <Stat
-                value={counts.episodes}
-                label={t("memory.overview.episodesShort", "段对话片段")}
-              />
-              <Stat
-                value={counts.entities}
-                label={t("memory.overview.entitiesShort", "个人物/事物")}
-              />
-              <Stat
-                value={counts.atoms_delta_7d}
-                label={t("memory.overview.atomsDelta7dShort", "条近7天新增")}
-              />
-            </>
-          ) : null}
-        </div>
-      </header>
+          {!embedded && (
+            <div className={styles.dossierStats}>
+              {firstLoading ? (
+                <Skeleton.Input
+                  active
+                  size="small"
+                  style={{ width: 300, height: 20, minHeight: 20 }}
+                />
+              ) : counts ? (
+                <>
+                  <Stat
+                    value={counts.atoms}
+                    label={t("memory.overview.memories", "条记忆")}
+                  />
+                  <Stat
+                    value={counts.episodes}
+                    label={t("memory.overview.episodesShort", "段对话片段")}
+                  />
+                  <Stat
+                    value={counts.entities}
+                    label={t("memory.overview.entitiesShort", "个人物/事物")}
+                  />
+                  <Stat
+                    value={counts.atoms_delta_7d}
+                    label={t(
+                      "memory.overview.atomsDelta7dShort",
+                      "条近7天新增",
+                    )}
+                  />
+                </>
+              ) : null}
+            </div>
+          )}
+        </header>
+      )}
 
       {/* Body: one white card with vertical internal groups */}
       <div className={styles.dossierBody}>
         <ProfileGroup
           icon={<User size={14} />}
-          title={t("memory.terminal.aboutMe", "关于你")}
-          subtitle={t("memory.terminal.aboutMeDesc", "长期稳定的偏好与事实")}
+          title={
+            embedded
+              ? t("memory.summary.morePrefs", "已记录的偏好")
+              : t("memory.terminal.aboutMe", "关于你")
+          }
+          subtitle={
+            embedded
+              ? t("memory.summary.topicPrefs", "来自各个记忆主题")
+              : t("memory.terminal.aboutMeDesc", "长期稳定的偏好与事实")
+          }
           loading={firstLoading}
-          items={state.aboutMe.map((a) => atomToConceptItem(a, t, timeZone))}
+          total={state.aboutMe.length}
+          items={additional(state.aboutMe).map((a) =>
+            atomToConceptItem(a, t, timeZone, embedded),
+          )}
           emptyHint={t(
             "memory.terminal.emptyAboutMe",
             "Octop 还在了解你，多聊几次就会补上",
@@ -210,7 +250,10 @@ export default function ProfileOverview({
             "进行中的任务和最近的决定",
           )}
           loading={firstLoading}
-          items={state.focus.map((a) => atomToConceptItem(a, t, timeZone))}
+          total={state.focus.length}
+          items={additional(state.focus).map((a) =>
+            atomToConceptItem(a, t, timeZone, embedded),
+          )}
           emptyHint={t("memory.terminal.emptyFocus", "暂时没有进行中的任务")}
           onViewAll={onViewAll}
         />
@@ -222,7 +265,10 @@ export default function ProfileOverview({
             "最近被 Octop 记下的关键内容",
           )}
           loading={firstLoading}
-          items={state.toldMe.map((a) => atomToConceptItem(a, t, timeZone))}
+          total={state.toldMe.length}
+          items={additional(state.toldMe).map((a) =>
+            atomToConceptItem(a, t, timeZone, embedded),
+          )}
           emptyHint={t("memory.terminal.emptyToldMe", "还没有记下明确事实")}
           onViewAll={onViewAll}
         />
@@ -251,13 +297,29 @@ function Stat({
   );
 }
 
-function atomToConceptItem(a: AtomItem, t: TFn, timeZone: string): ConceptItem {
+function atomToConceptItem(
+  a: AtomItem,
+  t: TFn,
+  timeZone: string,
+  compact: boolean,
+): ConceptItem {
   const time = relTime(a.occurred_at, t, timeZone);
   return {
     id: a.id,
     entityId: a.entity_id,
     title: a.assertion,
-    meta: (
+    meta: compact ? (
+      <span className={styles.digestMeta}>
+        {[
+          a.kind && kindLabel(a.kind, t),
+          confidenceLabel(a.confidence, t),
+          importanceLabel(a.importance, t),
+          time,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+    ) : (
       <Space size={6}>
         {a.kind ? (
           <Tag color={kindColor(a.kind)} style={{ marginRight: 0 }}>
@@ -285,6 +347,7 @@ function ProfileGroup({
   loading,
   items,
   emptyHint,
+  total,
   onViewAll,
 }: {
   icon: React.ReactNode;
@@ -293,12 +356,15 @@ function ProfileGroup({
   loading: boolean;
   items: ConceptItem[];
   emptyHint: string;
+  total: number;
   onViewAll?: (entityId?: string) => void;
 }) {
   const { t } = useTranslation();
   const visible = items.slice(0, SECTION_VISIBLE);
-  const hasMore = items.length > SECTION_VISIBLE;
+  const hasMore = total > SECTION_VISIBLE;
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  if (!loading && !items.length && total > 0) return null;
 
   let body: React.ReactNode;
   if (loading) {
@@ -320,7 +386,7 @@ function ProfileGroup({
                 onViewAll
                   ? t(
                       "memory.overview.rowHintToLibrary",
-                      "如有误，可在记忆库中弃用",
+                      "如有误，可在记忆树中弃用",
                     )
                   : undefined
               }
@@ -344,7 +410,7 @@ function ProfileGroup({
                         hoveredId === it.id && styles.rowGoLibraryLabelVisible,
                       )}
                     >
-                      {t("memory.overview.rowGoLibrary", "去记忆库 →")}
+                      {t("memory.overview.rowGoLibrary", "去记忆树 →")}
                     </span>
                   </span>
                 </button>
@@ -443,7 +509,7 @@ function kindColor(k: string): string {
     case "Task":
       return "orange";
     case "Preference":
-      return "green";
+      return "default";
     case "ConflictCandidate":
       return "red";
     default:
@@ -521,21 +587,30 @@ function entityTypeLabel(raw: string, t: TFn): string {
   }
 }
 
+function importanceLabel(importance: string, t: TFn) {
+  return importance === "high"
+    ? t("memory.importance.high", "非常重要")
+    : importance === "medium"
+    ? t("memory.importance.medium", "重要")
+    : t("memory.importance.low", "一般");
+}
+
 function ImportanceStars({ importance, t }: { importance: string; t: TFn }) {
   const n = importance === "high" ? 3 : importance === "medium" ? 2 : 1;
-  const label =
-    importance === "high"
-      ? t("memory.importance.high", "非常重要")
-      : importance === "medium"
-      ? t("memory.importance.medium", "重要")
-      : t("memory.importance.low", "一般");
+  const label = importanceLabel(importance, t);
   return (
     <span
       title={`${t("memory.importance.title", "重要程度")}：${label}`}
-      style={{ color: "#faad14", fontSize: 13, letterSpacing: 1 }}
+      style={{
+        color: "var(--fn-color-warning)",
+        fontSize: 13,
+        letterSpacing: 1,
+      }}
     >
       {"★".repeat(n)}
-      <span style={{ color: "#d9d9d9" }}>{"★".repeat(3 - n)}</span>
+      <span style={{ color: "var(--fn-border-strong)" }}>
+        {"★".repeat(3 - n)}
+      </span>
     </span>
   );
 }

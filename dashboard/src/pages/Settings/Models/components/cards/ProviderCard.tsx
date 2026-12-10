@@ -10,16 +10,35 @@ import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { request } from "../../../../../api/request";
+import { parseApiError } from "../../../../../utils/apiError";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
-import { isOllamaProviderRow, isOnnxProviderRow } from "../../presetUtils";
+import {
+  CODEX_PROVIDER_NAME,
+  isOllamaProviderRow,
+  isOnnxProviderRow,
+} from "../../presetUtils";
 import type { ProviderRow } from "../../useProviders";
-import { providerHasCredential } from "../../useProviders";
+import { providerDisplayName, providerHasCredential } from "../../useProviders";
 import { ProviderConfigModal } from "../modals/ProviderConfigModal";
 import {
   getProviderLogo,
   customProviderLogo,
 } from "../../../../../assets/providers";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import styles from "../../index.module.less";
 
 interface ProviderCardProps {
@@ -30,6 +49,8 @@ interface ProviderCardProps {
   onMouseLeave: () => void;
   /** API path prefix for PATCH/DELETE/test. Defaults to "/admin/providers". */
   apiPrefix?: string;
+  /** Expert-style catalog card. Chat models keep the existing card. */
+  catalog?: boolean;
 }
 
 export function ProviderCard({
@@ -39,6 +60,7 @@ export function ProviderCard({
   onMouseEnter,
   onMouseLeave,
   apiPrefix = "/admin/providers",
+  catalog = false,
 }: ProviderCardProps) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
@@ -53,7 +75,14 @@ export function ProviderCard({
   const isOnnx = isOnnxProviderRow(provider);
   const isLocalRuntime = isOllama || isOnnx;
 
-  const hasApiKey = providerHasCredential(provider);
+  const isCodexOAuth = provider.name === CODEX_PROVIDER_NAME;
+  // Legacy device-flow credentials require sign-in before they can be used.
+  const hasApiKey =
+    providerHasCredential(provider) &&
+    !(
+      isCodexOAuth &&
+      provider.base_url?.includes("chatgpt.com/backend-api/codex")
+    );
   /** green = ready, blue = configured but off, gray = missing credentials */
   const statusTone: "active" | "configured" | "inactive" = !hasApiKey
     ? "inactive"
@@ -66,6 +95,8 @@ export function ProviderCard({
       ? t("models.statusReady")
       : statusTone === "configured"
       ? t("models.statusConfigured")
+      : isCodexOAuth
+      ? t("models.unauthorized")
       : t("models.statusNeedsKey");
 
   const handleTestConnection = async (e: React.MouseEvent) => {
@@ -86,7 +117,7 @@ export function ProviderCard({
             : "";
         message.success(
           t("models.testConnectionSuccess", {
-            name: provider.name,
+            name: providerDisplayName(provider),
             latency,
           }),
         );
@@ -107,20 +138,44 @@ export function ProviderCard({
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
+    const label = providerDisplayName(provider);
     modal.confirm({
       title: t("models.deleteProviderTitle"),
-      content: t("models.deleteProviderConfirmSimple", { name: provider.name }),
+      content: t("models.deleteProviderConfirmSimple", { name: label }),
       okText: t("common.delete"),
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
       onOk: async () => {
         try {
           await request(`${apiPrefix}/${provider.id}`, { method: "DELETE" });
-          message.success(
-            t("models.providerDeletedSimple", { name: provider.name }),
-          );
+          message.success(t("models.providerDeletedSimple", { name: label }));
           await onSaved();
         } catch (err) {
+          const parsed = parseApiError(err);
+          const references = parsed?.details?.references;
+          if (Array.isArray(references) && references.length > 0) {
+            modal.error({
+              title: t("models.deleteProviderBlockedTitle"),
+              content: (
+                <div>
+                  <p>{t("apiErrors.PROVIDER_REFERENCED")}</p>
+                  <ul>
+                    {references.map((item, index) => {
+                      const text =
+                        item &&
+                        typeof item === "object" &&
+                        "text" in item &&
+                        typeof item.text === "string"
+                          ? item.text
+                          : "";
+                      return <li key={`${text}-${index}`}>{text}</li>;
+                    })}
+                  </ul>
+                </div>
+              ),
+            });
+            return;
+          }
           message.error(
             err instanceof Error
               ? err.message
@@ -162,7 +217,7 @@ export function ProviderCard({
   // Provider names like "DeepSeek" → "deepseek", "Tencent Cloud Coding Plan" → try both.
   const nameSlug = provider.name.toLowerCase().replace(/\s+/g, "-");
   const logo =
-    getProviderLogo(provider.name) ??
+    getProviderLogo(isCodexOAuth ? "openai" : provider.name) ??
     getProviderLogo(provider.name.toLowerCase()) ??
     getProviderLogo(nameSlug) ??
     customProviderLogo;
@@ -226,6 +281,177 @@ export function ProviderCard({
     }
   };
 
+  const facts = (
+    <div className={catalog ? styles.catalogFacts : styles.cardInfo}>
+      {isCodexOAuth ? (
+        <div className={styles.infoRow}>
+          <span className={styles.infoLabel}>{t("models.kindLabel")}</span>
+          <span className={styles.infoValue}>ChatGPT OAuth</span>
+        </div>
+      ) : (
+        <>
+          <div className={styles.infoRow}>
+            <span className={styles.infoLabel}>Base URL:</span>
+            {provider.base_url ? (
+              <span className={styles.infoValue} title={provider.base_url}>
+                {provider.base_url}
+              </span>
+            ) : (
+              <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+            )}
+          </div>
+          <div className={styles.infoRow}>
+            <span className={styles.infoLabel}>API Key:</span>
+            {maskedKey ? (
+              <span className={styles.infoValue}>{maskedKey}</span>
+            ) : (
+              <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+            )}
+          </div>
+        </>
+      )}
+      <div className={styles.infoRowModels}>
+        <span className={styles.infoLabel}>{t("models.model")}:</span>
+        {models.length > 0 ? (
+          <span className={styles.infoValue}>
+            {t("models.modelsCount", { count: models.length })}
+          </span>
+        ) : (
+          <span className={styles.infoEmpty}>{t("models.noModels")}</span>
+        )}
+      </div>
+      {provider.note && (
+        <div className={styles.infoRow}>
+          <span className={styles.infoLabel}>
+            {t("models.noteLabelShort")}:
+          </span>
+          <span className={styles.infoValue} title={provider.note}>
+            {provider.note}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  const stateTone =
+    statusTone === "active"
+      ? "success"
+      : statusTone === "configured"
+      ? "info"
+      : "neutral";
+
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => setModalOpen(true)}
+          style={provider.enabled ? undefined : { opacity: 0.85 }}
+        >
+          <OctopCardHeader>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={providerDisplayName(provider)}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{providerDisplayName(provider)}</OctopCardName>
+                <OctopCardState tone={stateTone}>{statusLabel}</OctopCardState>
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+            <OctopCardHeaderActions
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Switch
+                size="small"
+                checked={provider.enabled}
+                loading={toggling}
+                onChange={(c) => void handleToggle(c)}
+              />
+            </OctopCardHeaderActions>
+          </OctopCardHeader>
+          {facts}
+          <OctopCardFooter>
+            <OctopCardFooterStart>
+              {isLocalRuntime ? (
+                <>
+                  <Tooltip title={t("models.localServiceHint")}>
+                    <Switch
+                      size="small"
+                      checked={serviceEnabled}
+                      loading={serviceBusy}
+                      onChange={(c) => void handleServiceToggle(c)}
+                      onClick={(_, e) => e.stopPropagation()}
+                    />
+                  </Tooltip>
+                  <span className={styles.cardActionsStatus}>
+                    {serviceEnabled
+                      ? serviceRunning
+                        ? t("models.localServiceRunning")
+                        : t("models.localServiceOn")
+                      : t("models.localServiceOff")}
+                  </span>
+                </>
+              ) : (
+                <span className={styles.cardActionsStatus}>
+                  {provider.enabled
+                    ? t("common.enabled")
+                    : t("common.disabled")}
+                </span>
+              )}
+            </OctopCardFooterStart>
+            <OctopCardFooterRight>
+              {hasApiKey && !isOnnx ? (
+                <Tooltip title={t("models.test")}>
+                  <OctopCardIconBtn
+                    aria-label={t("models.test")}
+                    disabled={testing}
+                    onClick={(event) => void handleTestConnection(event)}
+                  >
+                    <Zap size={14} />
+                  </OctopCardIconBtn>
+                </Tooltip>
+              ) : null}
+              <Tooltip title={t("models.settings")}>
+                <OctopCardIconBtn
+                  aria-label={t("models.settings")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setModalOpen(true);
+                  }}
+                >
+                  <Pencil size={14} />
+                </OctopCardIconBtn>
+              </Tooltip>
+              {isLocalRuntime ? null : (
+                <Tooltip title={t("common.delete")}>
+                  <OctopCardIconBtn
+                    aria-label={t("common.delete")}
+                    onClick={handleDelete}
+                  >
+                    <Trash2 size={14} />
+                  </OctopCardIconBtn>
+                </Tooltip>
+              )}
+            </OctopCardFooterRight>
+          </OctopCardFooter>
+        </OctopCard>
+        <ProviderConfigModal
+          provider={provider}
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={onSaved}
+          apiPrefix={apiPrefix}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <Card
@@ -247,11 +473,13 @@ export function ProviderCard({
               {logo && (
                 <img
                   src={logo}
-                  alt={provider.name}
+                  alt={providerDisplayName(provider)}
                   className={styles.providerLogo}
                 />
               )}
-              <span title={provider.name}>{provider.name}</span>
+              <span title={providerDisplayName(provider)}>
+                {providerDisplayName(provider)}
+              </span>
             </span>
             <div className={styles.statusContainer}>
               <span
@@ -279,46 +507,7 @@ export function ProviderCard({
             </div>
           </div>
 
-          <div className={styles.cardInfo}>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>Base URL:</span>
-              {provider.base_url ? (
-                <span className={styles.infoValue} title={provider.base_url}>
-                  {provider.base_url}
-                </span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-              )}
-            </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>API Key:</span>
-              {maskedKey ? (
-                <span className={styles.infoValue}>{maskedKey}</span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-              )}
-            </div>
-            <div className={styles.infoRowModels}>
-              <span className={styles.infoLabel}>{t("models.model")}:</span>
-              {models.length > 0 ? (
-                <span className={styles.infoValue}>
-                  {t("models.modelsCount", { count: models.length })}
-                </span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.noModels")}</span>
-              )}
-            </div>
-            {provider.note && (
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>
-                  {t("models.noteLabelShort")}:
-                </span>
-                <span className={styles.infoValue} title={provider.note}>
-                  {provider.note}
-                </span>
-              </div>
-            )}
-          </div>
+          {facts}
         </div>
 
         <div className={styles.cardActions}>

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../../api/modules/memoryMcp", () => ({
@@ -227,7 +233,7 @@ describe("<McpAccess />", () => {
     const prompt = screen.getByRole<HTMLTextAreaElement>("textbox", {
       name: "Codex 接入提示词",
     });
-    expect(prompt.value).toContain("v1.0.7");
+    expect(prompt.value).toContain("v1.0.8");
     expect(prompt.value).toContain("/api/memory-mcp/codex-review");
     expect(api.rotate).not.toHaveBeenCalled();
   });
@@ -312,6 +318,50 @@ describe("<McpAccess />", () => {
     }
   });
 
+  it("explains how to access existing tokens while disconnected", async () => {
+    vi.mocked(memorySharingApi.status).mockResolvedValue({ connected: false });
+    const user = userEvent.setup();
+    render(<McpAccess />);
+    expect(
+      await screen.findByRole("heading", { name: "连接后查看客户端 Token" }),
+    ).toBeVisible();
+    expect(screen.getByLabelText("一次性授权码")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /创建 Token/ })).toBeNull();
+    expect(screen.queryByText("还没有 MCP Token")).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
+    await user.click(screen.getByText("如何获取一次性授权码？"));
+    expect(
+      screen.getByText("octop-memory auth code --space SPACE_ID"),
+    ).toBeVisible();
+  });
+
+  it("retries a failed status request and shows the existing tokens", async () => {
+    vi.mocked(memorySharingApi.status).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const user = userEvent.setup();
+    render(<McpAccess />);
+    expect(
+      await screen.findByText("无法读取记忆空间的连接状态，请重试。"),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("一次性授权码")).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /重\s*试/ }));
+    expect(await screen.findByText(activeToken.name)).toBeVisible();
+  });
+
+  it("shows an empty token list only after it was successfully read", async () => {
+    api.list
+      .mockRejectedValueOnce(new Error("Token 列表加载失败"))
+      .mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<McpAccess />);
+    expect(await screen.findByText("Token 列表加载失败")).toBeVisible();
+    expect(screen.queryByText("还没有 MCP Token")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /重\s*试/ }));
+    expect(await screen.findByText("还没有 MCP Token")).toBeVisible();
+  });
+
   it("shows the connected MCP address before the first token is created", async () => {
     api.list.mockResolvedValue([]);
     vi.mocked(memorySharingApi.status).mockResolvedValue({
@@ -391,14 +441,18 @@ describe("<McpAccess />", () => {
     await screen.findByText("codex@macbook");
 
     await user.click(screen.getByRole("button", { name: /创建 Token/ }));
-    const nameInput = await screen.findByRole("textbox", { name: "名称" });
-    await user.type(nameInput, "claude@laptop");
+    const form = within(
+      await screen.findByRole("dialog", { name: "创建 MCP Token" }),
+    );
+    fireEvent.change(form.getByRole("textbox", { name: "名称" }), {
+      target: { value: "claude@laptop" },
+    });
     // The expert picker defaults to the expert currently in view and stays
     // single-select; re-pick another one to prove the value is sent.
-    expect(await screen.findByText("专家乙 · agent_b")).toBeInTheDocument();
-    await user.click(screen.getByRole("combobox", { name: "上报专家" }));
+    expect(await form.findByText("专家乙 · agent_b")).toBeInTheDocument();
+    await user.click(form.getByRole("combobox", { name: "上报专家" }));
     await user.click(await screen.findByTitle("专家甲 · agent_a"));
-    await user.click(screen.getByRole("button", { name: /^创\s*建$/ }));
+    await user.click(form.getByRole("button", { name: /^创\s*建$/ }));
 
     await waitFor(() =>
       expect(api.create).toHaveBeenCalledWith({
@@ -407,23 +461,25 @@ describe("<McpAccess />", () => {
         scopes: ["read", "write"],
       }),
     );
+    const result = within(
+      await screen.findByRole("dialog", { name: "Token 已创建" }),
+    );
     expect(
-      await screen.findByDisplayValue("omcp_live_plaintext_value"),
+      result.getByDisplayValue("omcp_live_plaintext_value"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/只显示这一次/)).toBeInTheDocument();
+    expect(result.getByText(/只显示这一次/)).toBeInTheDocument();
     for (const [name, marker] of [
       ["macOS / Linux", "read -rs"],
       ["Windows", "Read-Host"],
       ["交给 AI", "Token"],
       ["手动配置", "<TOKEN>"],
     ]) {
-      await user.click(screen.getByRole("tab", { name }));
-      const panel = screen.getByRole("tabpanel", { name });
-      const command =
-        within(panel).getByRole<HTMLTextAreaElement>("textbox").value;
+      fireEvent.click(result.getByRole("tab", { name }));
+      const panel = within(result.getByRole("tabpanel", { name }));
+      const command = panel.getByRole<HTMLTextAreaElement>("textbox").value;
       expect(command).toContain(marker);
       expect(command).not.toContain("omcp_live_plaintext_value");
-      await user.click(within(panel).getByRole("button", { name: "复制命令" }));
+      fireEvent.click(panel.getByRole("button", { name: "复制命令" }));
       expect(copyMock).toHaveBeenLastCalledWith(command);
     }
     // The list is refreshed after a successful create.

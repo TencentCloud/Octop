@@ -56,6 +56,8 @@ async def run_cls(
                     "OCTOP_ACCESS_TOKEN": auth["Authorization"].removeprefix("Bearer "),
                 }
                 for key in (
+                    "CLS_API_KEY",
+                    "CLS_ENDPOINT",
                     "TENCENTCLOUD_SECRET_ID",
                     "TENCENTCLOUD_SECRET_KEY",
                     "TENCENTCLOUD_TOKEN",
@@ -78,6 +80,7 @@ async def run_cls(
                 )
                 assert proc.returncode == exit_code, (stdout, stderr)
                 assert b"fake-secret-key" not in stdout + stderr
+                assert b"cls_ik_fake_secret_key" not in stdout + stderr
                 assert child_env["OCTOP_ACCESS_TOKEN"].encode() not in stdout + stderr
                 return (
                     json.loads(stdout)
@@ -124,9 +127,9 @@ async def test_configure_show_test_both_modes(
     monkeypatch.setattr(cls, "_call_cls_action", cloud_call)
     monkeypatch.setattr(urllib.request, "urlopen", probe)
     incomplete = await run_cls("test", exit_code=1)
-    assert incomplete["otlp_ok"] is None and "octop cls configure" in incomplete["error"]
+    assert incomplete["otlp_ok"] is None and "octop cls config" in incomplete["error"]
     flags = [
-        "configure",
+        "config",
         "--new",
         "--region",
         "ap-guangzhou",
@@ -256,3 +259,157 @@ async def test_show_and_test_use_server_environment(
     assert saved["access_type"] == "Agent" and saved["region"] == "ap-shanghai"
     current = await run_cls("show")
     assert current["source"] == "database" and current["topic_id"] == "saved-topic"
+
+
+async def test_cls_cli_api_key_mode_and_create_api_key(
+    run_cls: RunCLI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probes: list[urllib.request.Request] = []
+
+    def probe(req: urllib.request.Request, timeout: int) -> MagicMock:
+        probes.append(req)
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        return response
+
+    def cloud_call(client: object, action: str, params: dict[str, Any]) -> dict[str, Any]:
+        if action == "CreateApiKey":
+            assert params == {"ApplicationId": "agent-app-123", "ApiKeyName": "demo-key"}
+            return {"ApiKey": "cls_ik_created_via_cli_9999", "RequestId": "req-1"}
+        raise AssertionError(f"unexpected control-plane action {action}")
+
+    monkeypatch.setattr(cls, "_call_cls_action", cloud_call)
+    monkeypatch.setattr(urllib.request, "urlopen", probe)
+
+    # --new is incompatible with --auth-mode api_key or --api-key, and --api-key conflicts with aksk.
+    await run_cls("config", "--new", "--auth-mode", "api_key", exit_code=2)
+    await run_cls("config", "--new", "--api-key", "cls_ik_fake_secret_key_1111", exit_code=2)
+    await run_cls(
+        "config",
+        "--auth-mode",
+        "aksk",
+        "--api-key",
+        "cls_ik_fake_secret_key_1111",
+        "--topic-id",
+        "t1",
+        exit_code=2,
+    )
+
+    # Configure directly via --cls-endpoint / --cls-topic-id / --cls-api-key.
+    saved_flag = await run_cls(
+        "config",
+        "--cls-endpoint",
+        "https://ap-shanghai.cls.tencentyun.com/v1/traces",
+        "--cls-topic-id",
+        "apikey-topic-flag",
+        "--cls-api-key",
+        "cls_ik_fake_secret_key_2468",
+    )
+    assert saved_flag["action"] == "bound"
+    assert saved_flag["auth_mode"] == "api_key"
+    assert saved_flag["region"] == "ap-shanghai"
+    assert saved_flag["use_internal_endpoint"] is True
+    assert saved_flag["endpoint"] == "https://ap-shanghai.cls.tencentyun.com/v1/traces"
+    assert saved_flag["api_key_set"] is True
+    assert saved_flag["api_key_masked"] == "cls_ik_****2468"
+
+    # Conflicting --cls-endpoint and --region or --public/--internal is rejected.
+    await run_cls(
+        "config",
+        "--cls-endpoint",
+        "ap-guangzhou.cls.tencentcs.com",
+        "--region",
+        "ap-shanghai",
+        "--cls-topic-id",
+        "t1",
+        "--cls-api-key",
+        "cls_ik_fake_secret_key_2468",
+        exit_code=2,
+    )
+    await run_cls(
+        "config",
+        "--cls-endpoint",
+        "ap-guangzhou.cls.tencentcs.com",
+        "--internal",
+        "--cls-topic-id",
+        "t1",
+        "--cls-api-key",
+        "cls_ik_fake_secret_key_2468",
+        exit_code=2,
+    )
+
+    # Custom --cls-endpoint works end-to-end with config and test.
+    saved_custom = await run_cls(
+        "config",
+        "--cls-endpoint",
+        "https://cls-proxy.internal:4318/v1/traces",
+        "--cls-topic-id",
+        "apikey-topic-custom",
+        "--cls-api-key",
+        "cls_ik_fake_secret_key_3579",
+    )
+    assert saved_custom["endpoint"] == "https://cls-proxy.internal:4318/v1/traces"
+    custom_test = await run_cls("test")
+    assert custom_test["ok"] is True and custom_test["otlp_ok"] is True
+    assert probes[-1].full_url == "https://cls-proxy.internal:4318/v1/traces"
+    assert probes[-1].get_header("X-cls-apikey") == "cls_ik_fake_secret_key_3579"
+
+    # Legacy `configure` alias still works with CLS_API_KEY env var.
+    saved = await run_cls(
+        "configure",
+        "--auth-mode",
+        "api_key",
+        "--existing",
+        "--region",
+        "ap-guangzhou",
+        "--topic-id",
+        "apikey-topic-1",
+        variables={"CLS_API_KEY": "cls_ik_fake_secret_key_5678"},
+    )
+    assert saved["action"] == "bound"
+    assert saved["auth_mode"] == "api_key"
+    assert saved["api_key_set"] is True
+    assert saved["api_key_masked"] == "cls_ik_****5678"
+
+    current = await run_cls("show")
+    assert current["auth_mode"] == "api_key"
+    assert current["api_key_set"] is True
+    assert current["topic_id"] == "apikey-topic-1"
+
+    # Test uses x-cls-apikey header and skips DescribeAgentApplications.
+    tested = await run_cls("test")
+    assert tested["ok"] is True
+    assert tested["api_ok"] is None
+    assert tested["otlp_ok"] is True
+    assert probes[-1].get_header("X-cls-apikey") == "cls_ik_fake_secret_key_5678"
+    assert probes[-1].get_header("Topic_id") == "apikey-topic-1"
+    assert probes[-1].get_header("Authorization") is None
+
+    # CreateApiKey CLI command invokes CreateApiKey using AK/SK credentials.
+    created = await run_cls(
+        "create-api-key",
+        "--region",
+        "ap-guangzhou",
+        "--application-id",
+        "agent-app-123",
+        "--name",
+        "demo-key",
+        variables={
+            "TENCENTCLOUD_SECRET_ID": "ak-create-key",
+            "TENCENTCLOUD_SECRET_KEY": "fake-secret-key",
+        },
+    )
+    assert created["api_key"] == "cls_ik_created_via_cli_9999"
+    assert created["api_key_masked"] == "cls_ik_****9999"
+
+    # Server-env CLS_API_KEY takes precedence over TENCENTCLOUD_SECRET_ID/SECRET_KEY.
+    monkeypatch.setenv("OCTOP_AGENTOBS_ENABLED", "true")
+    monkeypatch.setenv("CLS_DEFAULT_REGION", "ap-beijing")
+    monkeypatch.setenv("CLS_TOPIC_ID", "env-apikey-topic")
+    monkeypatch.setenv("CLS_API_KEY", "cls_ik_env_server_key_4321")
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_ID", "env-ak")
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_KEY", "fake-secret-key")
+    # Disable saved DB CLS so cls_env becomes active.
+    env_cfg = cls.env_cls_settings()
+    assert env_cfg.auth_mode == "api_key"
+    assert env_cfg.api_key_masked == "cls_ik_****4321"

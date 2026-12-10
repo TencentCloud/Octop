@@ -66,7 +66,7 @@ describe("<AdminMemoryPage />", () => {
     });
 
     const user = userEvent.setup();
-    render(<AdminMemoryPage />);
+    render(<AdminMemoryPage open onClose={vi.fn()} />);
     await screen.findByText("默认记忆提取模型");
 
     await user.click(
@@ -83,7 +83,7 @@ describe("<AdminMemoryPage />", () => {
       "跳过一次性问答与寒暄",
     );
 
-    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    await user.click(screen.getByRole("button", { name: "保存全局默认" }));
     await waitFor(() =>
       expect(api.putGlobalMemoryDefaults).toHaveBeenCalledWith({
         aux_model: "hai/mini",
@@ -102,7 +102,7 @@ describe("<AdminMemoryPage />", () => {
       supported_call_options: ["extract_rules"],
     });
 
-    render(<AdminMemoryPage />);
+    render(<AdminMemoryPage open onClose={vi.fn()} />);
     await screen.findByText(/当前配置的全局提取模型不可用/);
   });
 });
@@ -116,10 +116,10 @@ it("keeps saving unavailable after a failed load and retries the read", async ()
       extract_skip_rules: "",
     });
   const user = userEvent.setup();
-  render(<AdminMemoryPage />);
+  render(<AdminMemoryPage open onClose={vi.fn()} />);
   await screen.findByText("全局记忆默认设置加载失败");
   expect(
-    screen.queryByRole("button", { name: "保存设置" }),
+    screen.queryByRole("button", { name: "保存全局默认" }),
   ).not.toBeInTheDocument();
   expect(api.putGlobalMemoryDefaults).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: /重\s*试/ }));
@@ -142,9 +142,9 @@ it("saves only the changed rule when the configured model is unavailable", async
     extract_skip_rules: "Skip",
   });
   const user = userEvent.setup();
-  render(<AdminMemoryPage />);
+  render(<AdminMemoryPage open onClose={vi.fn()} />);
   await user.type(await screen.findByLabelText("应当跳过的信息"), "Skip");
-  await user.click(screen.getByRole("button", { name: "保存设置" }));
+  await user.click(screen.getByRole("button", { name: "保存全局默认" }));
   expect(api.putGlobalMemoryDefaults).toHaveBeenCalledWith({
     extract_skip_rules: "Skip",
   });

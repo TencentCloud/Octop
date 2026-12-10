@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   quality:
-    name: "Python ${{ matrix.python-version }}"
+    name: "Backend checks (Ubuntu)"
     runs-on: ubuntu-latest
     # Post-release main → develop sync PRs carry main's already-tested tree and
     # are auto-merged by the bot before checks finish. See sync-main-to-develop.
@@ -42,7 +42,7 @@ jobs:
         run: make test PYTEST_JOBS=logical
 
   dashboard:
-    name: Dashboard
+    name: Frontend checks
     runs-on: ubuntu-latest
     if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
     defaults:
@@ -67,18 +67,47 @@ jobs:
       - name: Test
         run: npm test
 
+      # Electron shell is pinned separately from the dashboard: Node 24 and
+      # pnpm 12, matching octop-desktop.yml.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          run_install: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: desktop/src/pnpm-lock.yaml
+
+      - name: Install desktop shell dependencies
+        working-directory: desktop/src
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check desktop shell
+        working-directory: desktop/src
+        run: pnpm run typecheck
+
+      - name: Test desktop shell
+        working-directory: desktop/src
+        run: pnpm run test
+
   # `make install` follows uv.lock. A merged PR can still fail
   # `pip install octop` when dependency ranges resolve differently in a clean
   # environment. Build the wheel, install it with pip, and verify the
   # published console command from an empty environment.
   command-install:
-    name: Command install (${{ matrix.os }})
+    name: Command install (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            platform: Ubuntu
+          - os: windows-latest
+            platform: Windows
     steps:
       - uses: actions/checkout@v7
 
@@ -152,7 +181,7 @@ jobs:
           fi
 
   test-windows:
-    name: Windows / Python 3.12
+    name: Backend checks (Windows)
     runs-on: windows-latest
     if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
     steps:
@@ -174,6 +203,14 @@ jobs:
 
       - name: Test
         run: make test PYTEST_JOBS=logical
+
+      # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
+      # can decode UTF-8 bytes without raising, so the job runs the encoding
+      # regressions with UTF-8 mode off; those tests assert the characters.
+      - name: Legacy default encoding
+        env:
+          PYTHONUTF8: "0"
+        run: uv run pytest -q --tb=short tests/unit/infra/setup/test_self_update_encoding.py tests/unit/db/test_migration_sql_encoding.py
 
   live-tests:
     name: "Live tests (real credentials)"

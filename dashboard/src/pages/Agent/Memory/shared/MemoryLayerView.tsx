@@ -1,3 +1,7 @@
+import SectionIcon from "./SectionIcon";
+import { type LucideIcon } from "lucide-react";
+import ui from "../LibraryPage.module.less";
+import { useTranslation } from "react-i18next";
 /**
  * MemoryLayerView — shared shell for memory-layer list pages.
  *
@@ -7,12 +11,18 @@
  */
 
 import type { ReactNode } from "react";
-import { Card, Drawer, Empty, Pagination, Skeleton, Space } from "antd";
+import { Drawer, Empty, Pagination, Skeleton } from "antd";
 import { useIsMobile } from "../../../../hooks/useIsMobile";
 
 interface MemoryLayerViewProps<T> {
   /** Optional top toolbar for filters and controls. */
   toolbar?: ReactNode;
+  title: string;
+  embedded?: boolean;
+  headerControl?: ReactNode;
+  icon: LucideIcon;
+  renderActions?: (item: T) => ReactNode;
+  belowToolbar?: ReactNode;
 
   /** List items. */
   items: T[];
@@ -22,6 +32,7 @@ interface MemoryLayerViewProps<T> {
   page: number;
   /** Items per page. */
   pageSize: number;
+  hideSinglePage?: boolean;
   /** Page-change callback. */
   onPageChange: (p: number) => void;
 
@@ -59,10 +70,17 @@ interface MemoryLayerViewProps<T> {
 export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
   const {
     toolbar,
+    title,
+    embedded,
+    headerControl,
+    icon: Icon,
+    renderActions,
+    belowToolbar,
     items,
     total,
     page,
     pageSize,
+    hideSinglePage = false,
     onPageChange,
     loading,
     renderItem,
@@ -77,17 +95,30 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
     emptyContent,
   } = props;
 
+  const { t } = useTranslation();
   const isMobile = useIsMobile();
   const resolvedDrawerWidth = isMobile ? "100%" : drawerWidth;
 
+  const countLabel = loading
+    ? null
+    : t("memory.catalog.total", "{{n}} 条", { n: total });
   return (
-    <Card size="small">
-      {toolbar ? (
-        <Space style={{ marginBottom: 12 }} wrap>
-          {toolbar}
-        </Space>
-      ) : null}
-
+    <section className={ui.page} aria-label={title}>
+      {embedded ? (
+        (headerControl || countLabel) && (
+          <div className={ui.recordTotal}>
+            {headerControl}
+            {countLabel}
+          </div>
+        )
+      ) : (
+        <h3 className={ui.pageTitle}>
+          <SectionIcon icon={Icon} />
+          {title} {countLabel && <small>{countLabel}</small>}
+        </h3>
+      )}
+      {toolbar && <div className={ui.toolbar}>{toolbar}</div>}
+      {belowToolbar}
       {loading && items.length === 0 ? (
         <Skeleton active />
       ) : items.length === 0 ? (
@@ -98,27 +129,32 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
           />
         )
       ) : (
-        <ul style={listStyle}>
+        <ul className={ui.rows}>
           {items.map((it) => (
-            <li
-              key={keyOf(it)}
-              onClick={onItemClick ? () => onItemClick(it) : undefined}
-              style={{
-                ...itemStyle,
-                cursor: onItemClick ? "pointer" : "default",
-              }}
-            >
-              {renderItem(it)}
+            <li key={keyOf(it)} className={ui.row}>
+              {onItemClick ? (
+                <button
+                  type="button"
+                  className={ui.record}
+                  onClick={() => onItemClick(it)}
+                >
+                  {renderItem(it)}
+                </button>
+              ) : (
+                renderItem(it)
+              )}
+              {renderActions?.(it)}
             </li>
           ))}
         </ul>
       )}
 
-      <div style={{ marginTop: 12, textAlign: "right" }}>
+      <div className={ui.pagination}>
         <Pagination
           current={page}
           pageSize={pageSize}
           total={total}
+          hideOnSinglePage={hideSinglePage}
           showSizeChanger={false}
           onChange={onPageChange}
         />
@@ -126,6 +162,7 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
 
       {renderDrawer ? (
         <Drawer
+          rootClassName={ui.detailDrawer}
           title={drawerTitle}
           open={!!selected}
           onClose={onCloseDrawer}
@@ -134,17 +171,6 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
           {selected ? renderDrawer(selected) : null}
         </Drawer>
       ) : null}
-    </Card>
+    </section>
   );
 }
-
-const listStyle: React.CSSProperties = {
-  listStyle: "none",
-  margin: 0,
-  padding: 0,
-};
-
-const itemStyle: React.CSSProperties = {
-  padding: "8px 0",
-  borderBottom: "1px dashed #f0f0f0",
-};

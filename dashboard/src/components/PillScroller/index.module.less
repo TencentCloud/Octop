@@ -119,12 +119,14 @@
 }
 
 .pillActive {
+  /* Brand fill + on-brand text — monochrome dark is white chip / dark ink
+     (avoids white-on-white); colored palettes keep brand + light ink. */
   background: var(--fn-color-brand);
-  color: #fff;
+  color: var(--fn-on-brand, #fff);
   border-color: transparent;
 
   &:hover {
     background: var(--fn-color-brand-hover);
-    color: #fff;
+    color: var(--fn-on-brand, #fff);
   }
 }

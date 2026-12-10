@@ -9,7 +9,12 @@ from langchain_core.messages import HumanMessage
 
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model
 from octop.infra.agents.providers.probe import build_probe_chat_model
+from octop.infra.agents.providers.reasoning import (
+    reasoning_capability,
+    reasoning_request_parameters,
+)
 from octop.infra.knowledge.graph_store import ChunkEntity, ChunkGraph, ChunkRelation, entity_key
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 from octop.infra.utils.llm_text import llm_text_content
 
 _ENABLED_KEY = "knowledge_graph_enabled"
@@ -33,6 +38,8 @@ MAX_RELATIONS_PER_CHUNK = 20
 _MAX_NAME_CHARS = 80
 _MAX_LABEL_CHARS = 60
 _MAX_DESCRIPTION_CHARS = 300
+# A full reply (15 entities, 20 relations, one sentence each) fits well within this.
+MAX_OUTPUT_TOKENS = 4096
 
 _PROMPT = """You extract a knowledge graph from one passage of a document.
 
@@ -95,13 +102,17 @@ def get_graph_capability(settings_get: Any, provider_repo: Any = None) -> dict[s
     provider_id = (settings_get(_PROVIDER_ID_KEY) or "").strip()
     model = (settings_get(_MODEL_KEY) or "").strip()
     ready = _ready(_provider(provider_repo, provider_id), model)
-    return {
+    payload = {
         "enabled": enabled,
         "provider_id": provider_id,
         "model": model,
         "ready": ready,
         "usable": enabled and ready,
     }
+    missing = stale_reason(provider_repo, provider_id)
+    if missing:
+        payload["stale_reason"] = missing
+    return payload
 
 
 def set_graph_settings(
@@ -115,8 +126,12 @@ def set_graph_settings(
     """Persist the extraction model; enabling requires a ready chat model."""
     selected_provider = (provider_id or "").strip()
     selected_model = (model or "").strip()
-    if enabled and not _ready(_provider(provider_repo, selected_provider), selected_model):
-        raise ValueError("knowledge graph model is not available on the selected provider")
+    if enabled:
+        provider = _provider(provider_repo, selected_provider)
+        if provider is None:
+            raise KnowledgeProviderMissing("graph", selected_provider, selected_model)
+        if not _ready(provider, selected_model):
+            raise ValueError("knowledge graph model is not available on the selected provider")
     settings_set(_ENABLED_KEY, "true" if enabled else "false")
     settings_set(_PROVIDER_ID_KEY, selected_provider)
     settings_set(_MODEL_KEY, selected_model)
@@ -197,6 +212,33 @@ def parse_extraction(reply: str, *, ordinal: int) -> ChunkGraph:
     )
 
 
+def extraction_options(provider: Any, model_id: str, model: Any) -> dict[str, Any]:
+    """Request options that keep one extraction call cheap.
+
+    Extraction asks for a short JSON object, so thinking is switched off where
+    the model allows it: on models such as DeepSeek V4 it is on by default and
+    can cost many times the reply itself, once per passage. The reply is also
+    capped, unless the model always thinks and the cap could cut its answer off.
+    """
+    entry: dict[str, Any] = next(
+        (item for item in provider.get_models() if str(item.get("id") or "") == model_id), {}
+    )
+    capability = reasoning_capability(entry, base_url=provider.base_url)
+    if capability is not None and not capability["toggle"]:
+        return {}
+    options: dict[str, Any] = {"max_tokens": MAX_OUTPUT_TOKENS}
+    if capability is not None:
+        # Without the default effort: the thinking adapters would otherwise send it
+        # (e.g. DeepSeek V4's "high") alongside thinking switched off.
+        overrides = reasoning_request_parameters(
+            {**capability, "default_effort": None}, mode="disabled", effort=None
+        )
+        options.update(overrides.get("model_fields", {}))
+        if extra := overrides.get("extra_body"):
+            options["extra_body"] = {**(getattr(model, "extra_body", None) or {}), **extra}
+    return options
+
+
 class GraphExtractor:
     """Extract one chunk's entities and relations with the configured chat model."""
 
@@ -207,7 +249,9 @@ class GraphExtractor:
         if not capability["usable"]:
             raise RuntimeError("knowledge graph extraction is not ready")
         provider = _provider(services.provider_repo, capability["provider_id"])
-        self._model = build_probe_chat_model(provider, model_id=capability["model"])
+        model = build_probe_chat_model(provider, model_id=capability["model"])
+        options = extraction_options(provider, capability["model"], model)
+        self._model = model.bind(**options) if options else model
 
     def __call__(self, *, filename: str, ordinal: int, text: str) -> ChunkGraph:
         prompt = _PROMPT.format(

@@ -2,7 +2,24 @@ import { Popconfirm } from "antd";
 import { FileCode2, Info, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { SkillPackageSkill } from "../../api/types/skillPackage";
+import {
+  OctopCard,
+  OctopCardChip,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardTitleBlock,
+} from "../../components/OctopCard";
+import { PackageIcon } from "./PackageIcon";
 import skillStyles from "../Agent/Skills/index.module.less";
+import styles from "./index.module.less";
 
 interface PackageSkillCardProps {
   skill: SkillPackageSkill;
@@ -11,7 +28,7 @@ interface PackageSkillCardProps {
   onDelete?: () => void;
 }
 
-const DEFAULT_COLOR = "#8B5CF6";
+const DEFAULT_COLOR = "var(--fn-color-brand)";
 
 export function PackageSkillCard({
   skill,
@@ -24,88 +41,80 @@ export function PackageSkillCard({
   const emoji = skill.emoji;
   const displayName = skill.name;
   const displayDesc = skill.description || t("skills.noDescription");
-  const iconBg = `${DEFAULT_COLOR}18`;
 
   return (
-    <div
-      className={skillStyles.skillCard}
+    <OctopCard
+      className={skillStyles.shrinkCard}
+      clickable
       onClick={onClick}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onClick()}
     >
-      <div className={skillStyles.cardBody}>
-        <div className={skillStyles.cardHeader}>
-          <div
-            className={skillStyles.iconWrapper}
-            style={{
-              color: DEFAULT_COLOR,
-              backgroundColor: iconUrl ? "transparent" : iconBg,
-            }}
-          >
-            {iconUrl ? (
-              <img
-                src={iconUrl}
-                alt=""
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: "var(--fn-radius-md)",
-                  objectFit: "cover",
-                }}
-              />
-            ) : emoji ? (
-              <span style={{ fontSize: 22, lineHeight: 1 }}>{emoji}</span>
-            ) : (
-              <FileCode2 size={22} strokeWidth={2} />
-            )}
-          </div>
-          <div className={skillStyles.cardMeta}>
-            <div className={skillStyles.cardTitle}>{displayName}</div>
-            <div className={skillStyles.cardBadges}>
-              <span className={skillStyles.builtinBadge}>{skill.slug}</span>
-            </div>
-          </div>
-        </div>
+      <OctopCardHeader>
+        <OctopCardIcon
+          style={{
+            color: DEFAULT_COLOR,
+            backgroundColor: "transparent",
+          }}
+        >
+          {iconUrl ? (
+            <PackageIcon
+              iconUrl={iconUrl}
+              size={44}
+              imageClassName={styles.cardIconImage}
+            />
+          ) : emoji ? (
+            <span style={{ fontSize: 26, lineHeight: 1 }}>{emoji}</span>
+          ) : (
+            <FileCode2 size={26} strokeWidth={2} />
+          )}
+        </OctopCardIcon>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName>{displayName}</OctopCardName>
+          </OctopCardNameRow>
+          <OctopCardId
+            value={skill.slug}
+            label={t("skills.idLabel")}
+            copyTitle={t("skills.copyId")}
+          />
+        </OctopCardTitleBlock>
+      </OctopCardHeader>
 
-        <div className={skillStyles.cardDesc} title={displayDesc}>
-          {displayDesc}
-        </div>
+      <OctopCardDesc title={displayDesc}>{displayDesc}</OctopCardDesc>
 
-        <div className={skillStyles.cardFooter}>
-          <button
-            type="button"
-            className={skillStyles.detailBtn}
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          <OctopCardChip
             onClick={(e) => {
               e.stopPropagation();
               onClick();
             }}
           >
-            <Info size={14} />
+            <Info size={12} />
             {t("common.viewDetail")}
-          </button>
-          {canMutate && onDelete ? (
-            <div className={skillStyles.footerActions}>
-              <Popconfirm
-                title={t("skillPackages.deleteSkillConfirm")}
-                okText={t("common.delete")}
-                cancelText={t("common.cancel")}
-                okButtonProps={{ danger: true }}
-                onConfirm={onDelete}
+          </OctopCardChip>
+        </OctopCardFooterStart>
+        {canMutate && onDelete ? (
+          <OctopCardFooterRight>
+            <Popconfirm
+              title={t("skillPackages.deleteSkillConfirm")}
+              okText={t("common.delete")}
+              cancelText={t("common.cancel")}
+              okButtonProps={{ danger: true }}
+              onConfirm={onDelete}
+            >
+              <OctopCardIconBtn
+                onClick={(e) => e.stopPropagation()}
+                aria-label={t("common.delete")}
               >
-                <button
-                  type="button"
-                  className={skillStyles.deleteIconBtn}
-                  onClick={(e) => e.stopPropagation()}
-                  aria-label={t("common.delete")}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </Popconfirm>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
+                <Trash2 size={14} />
+              </OctopCardIconBtn>
+            </Popconfirm>
+          </OctopCardFooterRight>
+        ) : null}
+      </OctopCardFooter>
+    </OctopCard>
   );
 }

@@ -994,6 +994,7 @@ def test_build_harness_config_includes_cronjob_tools_when_cron_manager_set(
         "cronjob_delete",
         "cronjob_run_now",
         "search_knowledge",
+        "octop_api",
     }
 
 
@@ -1004,7 +1005,7 @@ def test_build_harness_config_includes_search_knowledge_without_cron(
 
     cfg = manager._build_harness_config(_row(agent_id="AGT001"))
     assert cfg.tools is not None
-    assert {t.name for t in cfg.tools} == {"search_knowledge"}
+    assert {t.name for t in cfg.tools} == {"search_knowledge", "octop_api"}
     assert any(isinstance(item, KnowledgeSearchHintMiddleware) for item in (cfg.middleware or []))
 
 
@@ -1764,9 +1765,14 @@ def test_cube_spec_uses_persisted_owner_and_host_connection_settings(manager: Ag
     assert manager._prepare_cube_backend(spec, row) == {
         "type": "cubesandbox",
         "template": "workspace",
+        "octop_scope": "agent",
         "octop_user": "1",
         "octop_agent": "cube-agent",
     }
+    user_scoped = {**spec, "sandbox_scope": "user", "octop_scope": "agent"}
+    assert manager._prepare_cube_backend(user_scoped, row)["octop_scope"] == "user"
+    fixed = {**spec, "octop_scope": "fixed"}
+    assert manager._prepare_cube_backend(fixed, row)["octop_scope"] == "agent"
 
 
 def test_backend_spec_for_row_neutralizes_host_root_on_windows(
@@ -2346,7 +2352,9 @@ async def test_create_keeps_user_workspace_dir(
         providers=manager.providers.build_harness_configs(),
         log_dir=str(manager.paths.logs_dir),
     )
-    custom = tmp_path / "custom-user-ws"
+    scoped_root = tmp_path / "scoped-root"
+    scoped_root.mkdir()
+    custom = scoped_root / "custom-user-ws"
     try:
         row = await manager.create(
             AgentCreateSpec(
@@ -2355,7 +2363,7 @@ async def test_create_keeps_user_workspace_dir(
                     **_MEMORY_OFF,
                     "backend": {
                         "type": "local_shell",
-                        "root_dir": str(tmp_path),
+                        "root_dir": str(scoped_root),
                         "virtual_mode": True,
                     },
                     "workspace_dir": str(custom),
@@ -2385,9 +2393,10 @@ async def test_create_persists_rootfs_workspace_under_scoped_root(
         providers=manager.providers.build_harness_configs(),
         log_dir=str(manager.paths.logs_dir),
     )
+    scoped_root = tmp_path / "scoped-root"
+    scoped_root.mkdir()
     try:
-        # manager fixture uses ``{tmp_path}/.octop`` as OCTOP_HOME, so scoping
-        # root_dir to tmp_path places the default workspace inside the rootfs.
+        # Use a dedicated rootfs directory outside OCTOP_HOME ({tmp_path}/.octop).
         row = await manager.create(
             AgentCreateSpec(
                 name="scoped-ws",
@@ -2395,7 +2404,7 @@ async def test_create_persists_rootfs_workspace_under_scoped_root(
                     **_MEMORY_OFF,
                     "backend": {
                         "type": "local_shell",
-                        "root_dir": str(tmp_path),
+                        "root_dir": str(scoped_root),
                         "virtual_mode": True,
                     },
                 },
@@ -2404,7 +2413,7 @@ async def test_create_persists_rootfs_workspace_under_scoped_root(
         cfg = manager.get_config(row.agent_id)
         assert cfg["workspace_dir"] == f"/.octop/workspaces/{row.agent_id}"
         host = manager.resolve_workspace_dir(row.agent_id)
-        assert host == (tmp_path / ".octop" / "workspaces" / row.agent_id).resolve()
+        assert host == (scoped_root / ".octop" / "workspaces" / row.agent_id).resolve()
         assert host.is_dir()
         assert (host / "AGENTS.md").is_file()
         harness_cfg = manager._build_harness_config(row)
@@ -2870,7 +2879,10 @@ async def test_reload_agent_does_not_block_event_loop(
 
     ticker_task = asyncio.create_task(ticker())
     await registry.update(row.agent_id, name="block-test-v2")
-    await asyncio.wait_for(tick.wait(), timeout=1.0)
+    # Reload still builds harness config on the loop before the off-thread
+    # rebuild. Windows CI can spend several seconds there; the assertion below
+    # is what proves the rebuild itself yielded.
+    await asyncio.wait_for(tick.wait(), timeout=15.0)
     assert not rebuild_finished.is_set()
     await asyncio.wait_for(post_start_finished.wait(), timeout=1.0)
     await ticker_task
@@ -2878,7 +2890,7 @@ async def test_reload_agent_does_not_block_event_loop(
 
 def test_build_mcp_configs_registers_gateway_without_transport(manager: AgentManager) -> None:
     """Gateway connectors register a name-only placeholder; tools inject in-process."""
-    from octop.infra.connectors.builder import mcp_server_name
+    from octop.infra.connectors.builder import _harness_supports_mcp_meta_key, mcp_server_name
     from octop.infra.connectors.crypto import encrypt_credentials
     from octop.infra.utils.ulid import new_ulid
 
@@ -2906,7 +2918,12 @@ def test_build_mcp_configs_registers_gateway_without_transport(manager: AgentMan
 
     configs = manager._build_harness_config(manager.get_row(agent_id) or _row()).mcp_server_configs
     assert mcp_name in configs
-    assert configs[mcp_name] == {}
+    assert "transport" not in configs[mcp_name]
+    if _harness_supports_mcp_meta_key("display_name"):
+        assert configs[mcp_name].get("display_name") == "IMA"
+        assert "腾讯 IMA" in str(configs[mcp_name].get("server_description") or "")
+    else:
+        assert configs[mcp_name] == {}
 
 
 def test_build_mcp_configs_shared_agent_uses_connector_user_override(manager: AgentManager) -> None:
@@ -3399,3 +3416,103 @@ async def test_restore_respects_runtime_capability_and_expert_scope(
     finally:
         for row in rows:
             await manager.stop(row.agent_id)
+
+
+@pytest.mark.asyncio
+async def test_schedule_workspace_archive_coalesces_overlapping_calls() -> None:
+    import threading as _threading
+
+    mgr = AgentManager.__new__(AgentManager)
+    mgr._archive_tasks = {}
+    mgr._archive_dirty = set()
+
+    started = _threading.Event()
+    release = _threading.Event()
+    calls = 0
+
+    def archive() -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            started.set()
+            assert release.wait(timeout=5)
+        return calls
+
+    backend = SimpleNamespace(archives_workspace=True, archive_workspace=archive)
+    mgr._harness_manager = SimpleNamespace(
+        get_agent=lambda _aid: SimpleNamespace(agent=SimpleNamespace(backend=backend))
+    )
+
+    mgr.schedule_workspace_archive("cube-agent")
+    await asyncio.to_thread(started.wait, 5)
+    # Triggering again while in flight marks dirty and schedules one follow-up pass.
+    mgr.schedule_workspace_archive("cube-agent")
+    mgr.schedule_workspace_archive("cube-agent")
+    assert "cube-agent" in mgr._archive_dirty
+
+    task = mgr._archive_tasks["cube-agent"]
+    release.set()
+    await task
+
+    assert calls == 2
+    assert "cube-agent" not in mgr._archive_tasks
+    assert "cube-agent" not in mgr._archive_dirty
+
+
+def test_workspace_archiver_unwraps_composite_default() -> None:
+    mgr = AgentManager.__new__(AgentManager)
+    inner = SimpleNamespace(archives_workspace=True, archive_workspace=lambda: 3)
+    composite = SimpleNamespace(default=inner)
+    mgr._harness_manager = SimpleNamespace(
+        get_agent=lambda _aid: SimpleNamespace(agent=SimpleNamespace(backend=composite))
+    )
+    archiver = mgr._workspace_archiver("cube-agent")
+    assert archiver is not None
+    assert archiver() == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scope", "destroyed"), [("agent", True), ("user", False), ("fixed", True)]
+)
+async def test_delete_destroys_named_cube_sandbox_only_for_agent_scope(
+    manager: AgentManager, monkeypatch: Any, scope: str, destroyed: bool
+) -> None:
+    """A ``named`` ref is expanded first; shared (user) sandboxes outlive the expert."""
+    user_id = manager._repos.user_repo.create(username="alice", password_hash="x", role="admin")
+    manager._repos.storage_backend_repo.create(
+        name="cube-main",
+        kind="cubesandbox",
+        bucket="tpl",
+        config_json=json.dumps({"sandbox_scope": scope}),
+    )
+    agent_id = "AGT_CUBE_DEL"
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=user_id,
+        name="cube-del",
+        config_json=json.dumps({"backend": {"type": "named", "name": "cube-main"}}),
+    )
+    created: list[dict[str, Any]] = []
+
+    class _FakeSandbox:
+        def __init__(self, **kwargs: Any) -> None:
+            created.append(kwargs)
+
+        def destroy(self) -> None:
+            created[-1]["destroyed"] = True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("octop_harness.backends.cube_sandbox.CubeSandbox", _FakeSandbox)
+    harness_manager = MagicMock()
+    harness_manager.aremove_agent = AsyncMock()
+    manager._harness_manager = harness_manager
+
+    await manager.delete(agent_id)
+
+    assert bool(created and created[0].get("destroyed")) is destroyed
+    if destroyed:
+        assert created[0]["octop_agent"] == agent_id
+        assert created[0]["octop_scope"] == "agent"

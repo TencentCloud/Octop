@@ -139,6 +139,13 @@
   margin-bottom: 16px;
 }
 
+.gridToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .gridToolbarRight {
   display: flex;
   align-items: center;
@@ -196,15 +203,128 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   row-gap: 16px;
   column-gap: 12px;
-  padding: 4px 0 40px;
+  padding: 4px 12px 40px 0;
+
+  @media (max-width: 767px) {
+    padding-right: 0;
+  }
 
   @media (max-width: 640px) {
     grid-template-columns: 1fr;
     gap: 12px;
   }
+}
+
+/* Dense body rows above the description (message type / schedule). */
+.cardMetaTop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 16px 0;
+  min-width: 0;
+}
+
+.infoRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 20px;
+}
+
+.infoLabel {
+  color: var(--fn-text-tertiary);
+  flex: 0 0 4.5em;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.infoValue {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fn-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduleLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 20px;
+}
+
+.scheduleLabel {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fn-text-tertiary);
+}
+
+.scheduleValue {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fn-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduleHelpBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fn-text-tertiary);
+  cursor: help;
+
+  &:hover {
+    color: var(--fn-text-secondary);
+  }
+}
+
+.scheduleHelpTip {
+  white-space: pre-line;
+}
+
+.lastRunHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.lastRunIcon {
+  flex-shrink: 0;
+}
+
+.lastRunText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterEmpty {
+  padding: 48px 0;
 }
 
 /* ── CronJob card (AgentCard-style) ──────────────────────────── */
@@ -583,6 +703,7 @@
 
 .emptyStateCreateBtn {
   min-width: 120px;
+  height: 36px;
 }
 
 .viewModeLabel {

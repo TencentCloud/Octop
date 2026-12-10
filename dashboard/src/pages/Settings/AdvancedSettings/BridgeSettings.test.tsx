@@ -1,13 +1,9 @@
 /**
- * BridgeSettings peer masking.
- *
- * The connection cards are the usual screen-share surface, so peer address and
- * account are masked by default. Each field has its own reveal control.
+ * BridgeSettings panel smoke coverage (create query + card list).
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../../../api/modules/bridge", () => ({
@@ -29,7 +25,12 @@ vi.mock("../../../context/AgentContext", () => ({
 // effect/callback deps, so an unstable ``t`` would re-run the polling effect on
 // every render and replace the DOM nodes a click is aimed at.
 vi.mock("react-i18next", () => {
-  const t = (key: string) => key;
+  const t = (key: string, opts?: { name?: string; count?: number }) => {
+    if (key === "advancedSettings.bridge.agentsHeading") {
+      return `${opts?.name ?? ""} · ${opts?.count ?? 0}`;
+    }
+    return key;
+  };
   return {
     useTranslation: () => ({ t, i18n: { language: "zh" } }),
     Trans: ({ children }: { children?: React.ReactNode }) => children,
@@ -62,8 +63,8 @@ const OUTBOUND = {
 const INBOUND = {
   connection_id: "inbound-1",
   peer_base_url: "http://127.0.0.1:8088",
-  peer_username: "Deshun",
-  display_name: "peer",
+  peer_username: "jubaoliang",
+  display_name: "jubaoliang 的 Octop",
   notes: null,
   icon_name: null,
   status: "connected",
@@ -85,15 +86,6 @@ function renderPanel(initialEntry = "/bridge") {
   );
 }
 
-function revealButtons(field?: "peerUrl" | "peerAccount" | "peerIp") {
-  const fieldKey = field ? `advancedSettings.bridge.${field}` : "";
-  return screen.findAllByRole("button", {
-    name: fieldKey
-      ? `advancedSettings.bridge.revealPeerInfo ${fieldKey}`
-      : /advancedSettings\.bridge\.revealPeerInfo/,
-  });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -110,46 +102,30 @@ describe("<BridgeSettingsPanel /> create query", () => {
   });
 });
 
-describe("<BridgeSettingsPanel /> peer masking", () => {
-  it("masks address and account by default", async () => {
+describe("<BridgeSettingsPanel /> cards", () => {
+  it("hides peer address/account/IP and shows inbound text as description", async () => {
     renderPanel();
     await waitFor(() => expect(api.list).toHaveBeenCalled());
 
-    expect(await screen.findByText("de••••••at")).toBeInTheDocument();
-    expect(screen.getByText("a••")).toBeInTheDocument();
-    // Inbound cards mask the observed IP and the peer account too.
-    expect(screen.getByText("203.•••.•••.8")).toBeInTheDocument();
-    expect(screen.getByText("De••••••un")).toBeInTheDocument();
+    expect(await screen.findByText("demo")).toBeInTheDocument();
+    expect(screen.getByText("jubaoliang 的 Octop")).toBeInTheDocument();
+    expect(
+      screen.getByText("advancedSettings.bridge.inboundHint"),
+    ).toBeInTheDocument();
 
-    // The raw values stay in the copy/tooltip layer only, never as text.
+    expect(screen.queryByText("de••••••at")).not.toBeInTheDocument();
     expect(screen.queryByText("demo.octop.chat")).not.toBeInTheDocument();
     expect(screen.queryByText("alice")).not.toBeInTheDocument();
-    expect(screen.queryByText("Deshun")).not.toBeInTheDocument();
-  });
-
-  it("reveals one field and leaves the other fields masked", async () => {
-    const user = userEvent.setup();
-    renderPanel();
-    await waitFor(() => expect(api.list).toHaveBeenCalled());
-
-    const addressButtons = await revealButtons("peerUrl");
-    const accountButtons = await revealButtons("peerAccount");
-    expect(addressButtons).toHaveLength(2);
-    expect(accountButtons).toHaveLength(2);
-    expect(addressButtons[0]).toHaveAttribute("aria-pressed", "false");
-
-    await user.click(addressButtons[0]);
-
-    expect(await screen.findByText("demo.octop.chat")).toBeInTheDocument();
-    expect(screen.getByText("a••")).toBeInTheDocument();
-    expect(screen.queryByText("alice")).not.toBeInTheDocument();
-    expect(screen.getByText("De••••••un")).toBeInTheDocument();
-    expect(screen.getByText("203.•••.•••.8")).toBeInTheDocument();
-
-    await user.click(accountButtons[0]);
-
-    expect(screen.getByText("alice")).toBeInTheDocument();
-    expect(screen.getByText("demo.octop.chat")).toBeInTheDocument();
-    expect(screen.getByText("De••••••un")).toBeInTheDocument();
+    expect(screen.queryByText("203.0.113.8")).not.toBeInTheDocument();
+    expect(screen.queryByText("203.•••.•••.8")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("advancedSettings.bridge.peerUrl"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("advancedSettings.bridge.peerAccount"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("advancedSettings.bridge.peerIp"),
+    ).not.toBeInTheDocument();
   });
 });

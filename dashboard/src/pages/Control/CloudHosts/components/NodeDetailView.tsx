@@ -21,6 +21,12 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import {
+  formatServerClock,
+  formatServerMonthDay,
+  formatServerMonthDayTime,
+} from "@/utils/formatMessageTime";
 import {
   ALERT_MIN,
   SERIES_COLOR,
@@ -123,18 +129,11 @@ const GROUP_UNIT: Record<string, string> = {
   network: "网络吞吐 / Mbps",
 };
 
-const clock = (t: number, withSeconds = false) =>
-  new Date(t * 1000).toLocaleTimeString("zh-CN", {
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(withSeconds ? { second: "2-digit" } : {}),
-  });
+const clock = (t: number, withSeconds = false, timeZone?: string) =>
+  formatServerClock(t * 1000, timeZone, withSeconds);
 
-const dateTime = (t: number) => {
-  const date = new Date(t * 1000);
-  return `${date.getMonth() + 1}/${date.getDate()} ${clock(t)}`;
-};
+const dateTime = (t: number, timeZone?: string) =>
+  formatServerMonthDayTime(t * 1000, timeZone);
 
 const MAJOR_STEPS: Record<DetailRange, number[]> = {
   "1h": [300, 600, 900, 1800],
@@ -168,6 +167,7 @@ function buildAxisTicks(
   from: number,
   to: number,
   plotWidth: number,
+  timeZone?: string,
 ): AxisTick[] {
   const span = Math.max(to - from, 1);
   const labelWidth = range === "1h" ? 46 : range === "7d" ? 44 : 54;
@@ -207,12 +207,11 @@ function buildAxisTicks(
 
   let lastDate = "";
   return ticks.map((tick) => {
-    const date = new Date(tick.t * 1000);
-    const md = `${date.getMonth() + 1}/${date.getDate()}`;
+    const md = formatServerMonthDay(tick.t * 1000, timeZone);
     const show = kept.has(tick.t);
     const withDate = show && range !== "1h" && md !== lastDate;
     if (show) lastDate = md;
-    const hm = clock(tick.t);
+    const hm = clock(tick.t, false, timeZone);
     let label = "";
     if (show) {
       if (range === "1h") label = hm;
@@ -275,6 +274,7 @@ export default function NodeDetailView({
   onRangeChange: (value: DetailRange) => void;
   onBack: () => void;
 }) {
+  const timeZone = useServerTimezone();
   const [group, setGroup] = useState<keyof typeof GROUPS>("overview");
   const [hidden, setHidden] = useState<Key[]>([]);
   const [hover, setHover] = useState<number | null>(null);
@@ -409,8 +409,9 @@ export default function NodeDetailView({
         axisFrom,
         axisTo,
         Math.max(1, geometry.right - geometry.left),
+        timeZone,
       ),
-    [range, axisFrom, axisTo, geometry.right, geometry.left],
+    [range, axisFrom, axisTo, geometry.right, geometry.left, timeZone],
   );
 
   const plotSpan = Math.max(axisTo - axisFrom, 1);
@@ -718,7 +719,7 @@ export default function NodeDetailView({
         <span className={styles.summaryTime}>
           采样{" "}
           <span className={styles.mono}>
-            {sampleEnd ? clock(sampleEnd, true) : "—"}
+            {sampleEnd ? clock(sampleEnd, true, timeZone) : "—"}
           </span>
         </span>
         <span className={styles.summaryDivider}>·</span>
@@ -760,7 +761,9 @@ export default function NodeDetailView({
           </div>
           <div className={styles.kpiUpdate}>
             <i className={styles.dot} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
 
@@ -793,7 +796,9 @@ export default function NodeDetailView({
           </div>
           <div className={styles.kpiUpdate}>
             <i className={styles.dot} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
 
@@ -832,7 +837,9 @@ export default function NodeDetailView({
           </div>
           <div className={styles.kpiUpdate}>
             <i className={styles.dot} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
 
@@ -908,7 +915,9 @@ export default function NodeDetailView({
           </div>
           <div className={styles.kpiUpdate}>
             <i className={styles.dot} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
       </section>
@@ -1235,7 +1244,9 @@ export default function NodeDetailView({
                 <div className={styles.sparseNote}>
                   {rows.length < 2
                     ? `云监控在${RANGE_LABEL[range]}里只返回了 1 个采样点（${
-                        range === "1h" ? clock(rows[0].t) : dateTime(rows[0].t)
+                        range === "1h"
+                          ? clock(rows[0].t, false, timeZone)
+                          : dateTime(rows[0].t, timeZone)
                       }）。至少要有两个时间点才能连成线。`
                     : `已有 ${rows.length} 个采样点，只覆盖 ${
                         dataSpan < 3600
@@ -1244,11 +1255,13 @@ export default function NodeDetailView({
                           ? `${Math.max(1, Math.round(dataSpan / 3600))} 小时`
                           : `${Math.max(1, Math.round(dataSpan / 86400))} 天`
                       }（${
-                        range === "1h" ? clock(rows[0].t) : dateTime(rows[0].t)
+                        range === "1h"
+                          ? clock(rows[0].t, false, timeZone)
+                          : dateTime(rows[0].t, timeZone)
                       }–${
                         range === "1h"
-                          ? clock(rows[rows.length - 1].t)
-                          : dateTime(rows[rows.length - 1].t)
+                          ? clock(rows[rows.length - 1].t, false, timeZone)
+                          : dateTime(rows[rows.length - 1].t, timeZone)
                       }）。更早的时段没有数据，所以还不是完整曲线。`}
                 </div>
               ) : null}
@@ -1259,7 +1272,7 @@ export default function NodeDetailView({
                   style={{ left: tooltipLeft }}
                 >
                   <div className={styles.tooltipTitle}>
-                    {dateTime(pointed.t)} · 实时采样
+                    {dateTime(pointed.t, timeZone)} · 实时采样
                   </div>
                   {activeKeys.map((key) => (
                     <div key={key} className={styles.tooltipRow}>
@@ -1459,7 +1472,9 @@ export default function NodeDetailView({
                   : "当前采样未达到 60%"}
               </p>
               <time className={styles.mono}>
-                {sampleEnd ? `${dateTime(sampleEnd)} · 实时采样` : "—"}
+                {sampleEnd
+                  ? `${dateTime(sampleEnd, timeZone)} · 实时采样`
+                  : "—"}
               </time>
             </div>
           </div>

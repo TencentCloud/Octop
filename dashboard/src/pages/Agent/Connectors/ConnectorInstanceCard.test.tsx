@@ -2,12 +2,10 @@
  * ConnectorInstanceCard.test.tsx — shared connector card layout (issue #626).
  *
  * What we cover:
- *   - long titles render via Typography ellipsis (tooltip shows the full
- *     title once the text actually truncates; jsdom cannot measure that,
- *     so we assert the ``*-typography-ellipsis`` hook class instead)
- *   - the "来自 X / 共享" tag sits on its own line inside the title column,
- *     NOT in the header-actions row next to the switch
- *   - non-shared instances render no tag
+ *   - long titles use OctopCardName with native `title` + CSS ellipsis
+ *     (jsdom cannot measure truncation)
+ *   - incoming shares mark the avatar instead of a title pill
+ *   - non-shared instances render no share mark
  */
 
 import { describe, it, expect } from "vitest";
@@ -59,7 +57,8 @@ describe("<ConnectorInstanceCard />", () => {
     renderCard(makeInstance());
 
     const title = screen.getByText(LONG_TITLE);
-    expect(title.className).toContain("typography-ellipsis");
+    expect(title.getAttribute("title")).toBe(LONG_TITLE);
+    expect(title.className).toMatch(/name/);
   });
 
   it("marks an incoming share on the avatar instead of a title pill", () => {
@@ -76,8 +75,8 @@ describe("<ConnectorInstanceCard />", () => {
 
     expect(screen.queryByText("来自 Admin")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("来自 Admin")).not.toBeInTheDocument();
-    expect(screen.getByText(LONG_TITLE).className).toContain(
-      "typography-ellipsis",
-    );
+    const title = screen.getByText(LONG_TITLE);
+    expect(title.getAttribute("title")).toBe(LONG_TITLE);
+    expect(title.className).toMatch(/name/);
   });
 });

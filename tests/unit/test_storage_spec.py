@@ -8,6 +8,7 @@ import pytest
 
 from octop.infra.backend.adapter import row_to_backend_spec, storage_backend_kind_agent_resolvable
 from octop.infra.backend.resolver import (
+    backend_spec_can_execute_script,
     backend_spec_supports_execution,
     collect_named_storage_backend_refs,
     find_agents_using_storage_backend,
@@ -79,6 +80,20 @@ def test_backend_spec_supports_execution() -> None:
             "type": "composite",
             "default": {"type": "filesystem", "virtual_mode": True},
             "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert not backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "filesystem", "virtual_mode": True},
+            "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "docker", "image": "python:3.12-slim"},
+            "routes": {"/archive": {"type": "s3"}},
         }
     )
 
@@ -235,6 +250,55 @@ def test_row_to_backend_spec_docker() -> None:
         "sandbox_scope": "user",
         "sandbox_prefix": "octop_sandbox",
     }
+
+
+def test_row_to_backend_spec_cubesandbox_scope() -> None:
+    row = BackendRow(
+        id=1,
+        name="cube",
+        kind="cubesandbox",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="base",
+        region=None,
+        config_json=(
+            '{"sandbox_scope": "user", "timeout": 120, "command_timeout": 30,'
+            ' "api_key": "nope", "lock_dsn": "nope"}'
+        ),
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    assert row_to_backend_spec(row) == {
+        "type": "cubesandbox",
+        "template": "base",
+        "timeout": 120,
+        "command_timeout": 30,
+        "octop_scope": "user",
+    }
+
+
+def test_row_to_backend_spec_cubesandbox_drops_fixed_scope() -> None:
+    row = BackendRow(
+        id=1,
+        name="cube",
+        kind="cubesandbox",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="base",
+        region=None,
+        config_json='{"sandbox_scope": "fixed"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec == {"type": "cubesandbox", "template": "base"}
+    assert "octop_scope" not in spec
 
 
 def test_enrich_docker_backend_spec_defaults() -> None:
