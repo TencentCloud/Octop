@@ -474,7 +474,7 @@ async function runShellUpdate(
     await fs.rm(dir, { recursive: true, force: true });
     await fs.mkdir(dir, { recursive: true });
     let lastDownloadPercent = 0;
-    return await installUpdate(selected, {
+    const outcome = await installUpdate(selected, {
       download: async (plan) => {
         const dest = join(dir, plan.filename);
         await downloadToFile(plan.url, dest, net.fetch, {
@@ -499,6 +499,7 @@ async function runShellUpdate(
         // process, so a busy sidecar can still exit 0. The settings page
         // advances by elapsed time; Windows pulses the taskbar.
         apiAdmissionClosed = true;
+        wsRelay?.closeConnections();
         if (!supervisor) return { clean: true, exitCode: null };
         win?.setProgressBar(process.platform === "win32" ? 2 : 1);
         sendUpdateProgress(win, "stopping", 0);
@@ -525,6 +526,10 @@ async function runShellUpdate(
         await restartBackend(win);
       },
     });
+    if (!outcome.ok && outcome.reason === "unclean-exit") {
+      await restartBackend(win);
+    }
+    return outcome;
   } finally {
     win?.setProgressBar(-1);
     updateInFlight = false;

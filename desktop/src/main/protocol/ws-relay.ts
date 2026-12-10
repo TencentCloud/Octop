@@ -103,9 +103,14 @@ export class WsRelay {
     return endpoint;
   }
 
-  async stop(): Promise<void> {
+  /** Tear down active tunnelled sockets while keeping the relay listening. */
+  closeConnections(): void {
     for (const socket of this.sockets) socket.destroy();
     this.sockets.clear();
+  }
+
+  async stop(): Promise<void> {
+    this.closeConnections();
     const server = this.server;
     this.server = null;
     this.port = 0;
