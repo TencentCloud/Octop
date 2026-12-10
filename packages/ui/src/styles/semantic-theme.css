@@ -1,0 +1,110 @@
+/* ===================================================================
+   Octop Design System — Semantic Color, Surface, Border & Accent Tokens
+   Two-layer architecture:
+     1. Primitives: Tailwind v4 neutral scale + 11-step --color-accent-* ramp
+     2. Semantic tokens: flip automatically between light (:root) and dark
+        (html[data-theme="dark"] / .dark) with zero component dark: overrides.
+   =================================================================== */
+
+:root,
+html[data-theme="light"] {
+  /* ---- Accent Ramp (default: Blue, re-tintable via palettes) ---- */
+  --color-accent-50: #eff6ff;
+  --color-accent-100: #dbeafe;
+  --color-accent-200: #bfdbfe;
+  --color-accent-300: #93c5fd;
+  --color-accent-400: #60a5fa;
+  --color-accent-500: #3b82f6;
+  --color-accent-600: #2563eb;
+  --color-accent-700: #1d4ed8;
+  --color-accent-800: #1e40af;
+  --color-accent-900: #1e3a8a;
+  --color-accent-950: #172554;
+
+  /* ---- Backgrounds (Light) ---- */
+  --color-background-primary-default: #ffffff;
+  --color-background-primary-hover: #fafafa;
+  --color-background-secondary-default: #f5f5f5;
+  --color-background-secondary-hover: #e5e5e5;
+  --color-background-tertiary-default: #e5e5e5;
+  --color-background-surface-elevated: #ffffff;
+
+  /* ---- Foregrounds & Icons (Light) ---- */
+  --color-foreground-full: #ffffff;
+  --color-foreground-icon-primary: #0a0a0a;
+  --color-foreground-icon-hover: #000000;
+  --color-foreground-icon-secondary: #737373;
+
+  /* ---- Text (Light) ---- */
+  --color-text-primary: #0a0a0a;
+  --color-text-secondary: #737373;
+  --color-text-tertiary: #a3a3a3;
+
+  /* ---- Borders & Separators (Light) ---- */
+  --color-separator-border: #e5e5e5;
+  --color-separator-border-strong: #d4d4d4;
+  --color-border-button-default: #e5e5e5;
+  --color-border-button-hover: #d4d4d4;
+  --color-border-button-active: #a3a3a3;
+  --color-border-button-white: #ffffff;
+  --color-border-checkbox-default: #d4d4d4;
+  --color-border-focus-ring: var(--color-accent-500);
+
+  /* ---- Elevation Shadows (Light) ---- */
+  --elevation-xs: 0 1px 2px 0 rgba(10, 10, 10, 0.04);
+  --elevation-sm:
+    0 1px 2px 0 rgba(10, 10, 10, 0.05),
+    0 1px 3px 0 rgba(10, 10, 10, 0.04);
+  --elevation-md:
+    0 4px 8px -2px rgba(10, 10, 10, 0.06),
+    0 2px 4px -2px rgba(10, 10, 10, 0.04);
+  --elevation-float:
+    0 0 0 1px var(--color-separator-border),
+    0 12px 28px -8px rgba(10, 10, 10, 0.14),
+    0 4px 10px -4px rgba(10, 10, 10, 0.06);
+}
+
+html[data-theme="dark"],
+.dark {
+  /* ---- Backgrounds (Dark) ---- */
+  --color-background-primary-default: #0a0a0a;
+  --color-background-primary-hover: #171717;
+  --color-background-secondary-default: #171717;
+  --color-background-secondary-hover: #262626;
+  --color-background-tertiary-default: #262626;
+  --color-background-surface-elevated: #141414;
+
+  /* ---- Foregrounds & Icons (Dark) ---- */
+  --color-foreground-full: #404040;
+  --color-foreground-icon-primary: #fafafa;
+  --color-foreground-icon-hover: #ffffff;
+  --color-foreground-icon-secondary: #a3a3a3;
+
+  /* ---- Text (Dark) ---- */
+  --color-text-primary: #fafafa;
+  --color-text-secondary: #a3a3a3;
+  --color-text-tertiary: #737373;
+
+  /* ---- Borders & Separators (Dark) ---- */
+  --color-separator-border: #262626;
+  --color-separator-border-strong: rgba(64, 64, 64, 0.6);
+  --color-border-button-default: #404040;
+  --color-border-button-hover: #737373;
+  --color-border-button-active: #525252;
+  --color-border-button-white: #27272a;
+  --color-border-checkbox-default: #404040;
+  --color-border-focus-ring: var(--color-accent-500);
+
+  /* ---- Elevation Shadows (Dark) ---- */
+  --elevation-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --elevation-sm:
+    0 1px 2px 0 rgba(0, 0, 0, 0.45),
+    0 1px 3px 0 rgba(0, 0, 0, 0.3);
+  --elevation-md:
+    0 4px 8px -2px rgba(0, 0, 0, 0.48),
+    0 2px 4px -2px rgba(0, 0, 0, 0.35);
+  --elevation-float:
+    0 0 0 1px var(--color-separator-border),
+    0 16px 36px -8px rgba(0, 0, 0, 0.6),
+    0 4px 12px -4px rgba(0, 0, 0, 0.4);
+}
