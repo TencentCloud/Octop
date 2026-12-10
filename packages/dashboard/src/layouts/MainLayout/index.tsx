@@ -579,10 +579,12 @@ export default function MainLayout() {
                 <Content
                   className="page-container"
                   style={{
-                    background: "var(--octop-inset-fill, var(--background))",
-                    transition: "background 200ms cubic-bezier(0.4, 0, 0.2, 1)",
+                    /* Chat cards paint their own fill. An opaque page container
+                       would cover the shell and flash white when the dock closes. */
+                    background: isChatRoute
+                      ? "transparent"
+                      : "var(--background)",
                     flex: 1,
-                    overflow: "hidden",
                     display: "flex",
                     flexDirection: "column",
                     minHeight: 0,

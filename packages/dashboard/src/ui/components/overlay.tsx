@@ -249,6 +249,10 @@ export function Popover({
       <ShadcnPopoverTrigger
         openOnHover={openOnHover}
         disabled={disabled}
+        // Children are often already a <button> (or a tooltip around one).
+        // The trigger itself is only a layout span, so it must not claim
+        // native button semantics.
+        nativeButton={false}
         render={
           <span
             data-slot="popover-trigger"

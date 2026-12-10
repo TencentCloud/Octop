@@ -1,0 +1,77 @@
+/* Colors sampled from the dark Octop login in Ego Lite.
+   Scoped to this screen so the rest of the dashboard keeps its theme. */
+.login-screen {
+  color-scheme: dark;
+  --background: #0e0e0e;
+  --foreground: rgba(255, 255, 255, 0.9);
+  --card: #1e1e1e;
+  --card-foreground: rgba(255, 255, 255, 0.9);
+  --primary: #e8e8ed;
+  --primary-foreground: #0a0a0a;
+  --muted: #0e0e0e;
+  --muted-foreground: rgba(255, 255, 255, 0.35);
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.12);
+  --faint: rgba(255, 255, 255, 0.16);
+  --sidebar: #0e0e0e;
+  --tray: transparent;
+  --shadow-surface: none;
+  --color-background-primary-default: #141414;
+  --color-background-primary-hover: #1a1a1a;
+  --color-background-secondary-default: #0e0e0e;
+  --color-border-button-default: rgba(255, 255, 255, 0.12);
+  --color-border-button-hover: rgba(255, 255, 255, 0.22);
+  --color-border-checkbox-default: rgba(255, 255, 255, 0.2);
+  --color-border-focus-ring: rgba(255, 255, 255, 0.22);
+  --login-slide-fill: rgba(255, 255, 255, 0.16);
+  --login-slide-icon: rgba(255, 255, 255, 0.6);
+  background: #0e0e0e;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.login-screen [data-slot="tray"] {
+  background: transparent;
+  border-color: transparent;
+}
+
+.login-screen [data-slot="tray-card"] {
+  background: #1e1e1e;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+}
+
+.login-screen [data-slot="input"] {
+  background: #141414;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+  box-shadow: none;
+}
+
+.login-screen [data-slot="input"]::placeholder {
+  color: rgba(255, 255, 255, 0.16);
+}
+
+.login-screen .login-field-icon {
+  color: rgba(255, 255, 255, 0.2);
+}
+
+.login-screen .login-eye {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.login-screen .login-eye:hover {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.login-screen .octop-btn-primary:disabled {
+  opacity: 1;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.login-screen [data-slot="checkbox"][data-checked] {
+  border-color: #dcdcdc;
+  background: #dcdcdc;
+  color: #141414;
+}

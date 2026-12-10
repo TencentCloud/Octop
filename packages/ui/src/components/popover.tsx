@@ -1,5 +1,6 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 
+import { popupMotion } from "../lib/popup-motion";
 import { cn } from "../lib/utils";
 
 const Popover = PopoverPrimitive.Root;
@@ -25,7 +26,8 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "z-50 w-72 rounded-[12px] border-0 bg-popover p-4 text-popover-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-200 ease-[var(--octop-ease)] data-[starting-style]:-translate-y-1 data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 motion-reduce:transition-none",
+            "z-50 w-72 rounded-[12px] border-0 bg-popover p-4 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            popupMotion,
             className,
           )}
           {...props}

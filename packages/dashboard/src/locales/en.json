@@ -2186,6 +2186,8 @@
     "historyRetry": "Retry",
     "creatingSession": "Creating session…",
     "resizePopup": "Resize window",
+    "resizeDock": "Resize side panel",
+    "resizeDockHeight": "Resize bottom panel",
     "unreadMessages": "Unread messages",
     "weather": {
       "sunny": "Sunny",

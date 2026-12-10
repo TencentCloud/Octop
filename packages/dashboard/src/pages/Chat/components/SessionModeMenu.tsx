@@ -41,7 +41,7 @@ export function SessionModeMenu({
   onChange: (modeId: string) => void;
 }) {
   return (
-    <div className="flex max-w-[320px] min-w-[8rem] flex-col gap-0.5 p-1 group-[]/flyout:p-0">
+    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-[8rem] flex-col p-1 group-[]/flyout:p-0">
       {modes.map((mode) => {
         const Icon = sessionModeIcon(mode.id);
         const active = modeId === mode.id;
@@ -50,21 +50,21 @@ export function SessionModeMenu({
             key={mode.id}
             type="button"
             className={cn(
-              "relative flex w-full cursor-pointer select-none flex-col items-stretch gap-0.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent",
+              "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-accent",
               active && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
             )}
             onClick={() => onChange(mode.id)}
           >
+            <Icon size={16} className="shrink-0" />
             <span
               className={cn(
-                "flex items-center gap-2 leading-5 font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]",
+                "shrink-0 font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]",
                 active && "text-primary",
               )}
             >
-              <Icon size={16} />
               {acpSessionModeText(mode, language, "name")}
             </span>
-            <span className="pl-6 text-xs leading-4 text-muted-foreground">
+            <span className="min-w-0 truncate text-[11px] leading-4 text-muted-foreground">
               {acpSessionModeText(mode, language, "hint")}
             </span>
           </button>

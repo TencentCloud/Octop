@@ -7,6 +7,7 @@ import {
   useState,
   useRef,
   useEffect,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -650,6 +651,8 @@ interface SessionListProps {
   onShare?: (id: string, agentId?: string | null) => void;
   activeForkDisabled?: boolean;
   activeForkDisabledHint?: string;
+  /** Mobile sheet close control, inside the search field. */
+  headerEnd?: ReactNode;
 }
 
 export default function SessionList({
@@ -673,6 +676,7 @@ export default function SessionList({
   onShare,
   activeForkDisabled,
   activeForkDisabledHint,
+  headerEnd,
 }: SessionListProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -931,23 +935,35 @@ export default function SessionList({
           />
         </Suspense>
       ) : null}
-      {agents.length > 0 ? (
+      {agents.length > 0 || headerEnd ? (
         <div className="mb-2.5 flex shrink-0 items-center px-3 md:mb-0 md:box-border md:h-[61px] md:pt-2 md:pb-0">
-          <div className="relative m-0 min-w-0 flex-1" data-octop-no-drag>
-            <Search
-              size={14}
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
-              strokeWidth={2}
-            />
-            <input
-              type="search"
-              className="box-border h-8 w-full rounded-[9px] border border-input bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-[var(--shadow-surface)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("chat.searchSessions", "搜索会话")}
-              aria-label={t("chat.searchSessions", "搜索会话")}
-            />
-          </div>
+          {agents.length > 0 ? (
+            <div className="relative m-0 min-w-0 flex-1" data-octop-no-drag>
+              <Search
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+                strokeWidth={2}
+              />
+              <input
+                type="search"
+                className={cn(
+                  "box-border h-8 w-full rounded-[9px] border border-input bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-[var(--shadow-surface)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
+                  headerEnd && "pr-9",
+                )}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("chat.searchSessions", "搜索会话")}
+                aria-label={t("chat.searchSessions", "搜索会话")}
+              />
+              {headerEnd ? (
+                <div className="absolute top-1/2 right-1 -translate-y-1/2">
+                  {headerEnd}
+                </div>
+              ) : null}
+            </div>
+          ) : headerEnd ? (
+            <div className="ml-auto shrink-0">{headerEnd}</div>
+          ) : null}
         </div>
       ) : null}
 

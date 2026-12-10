@@ -2186,6 +2186,8 @@
     "historyRetry": "重试",
     "creatingSession": "正在创建会话，请稍候",
     "resizePopup": "调整窗口大小",
+    "resizeDock": "调整侧栏宽度",
+    "resizeDockHeight": "调整底部面板高度",
     "unreadMessages": "未读消息",
     "weather": {
       "sunny": "晴朗",

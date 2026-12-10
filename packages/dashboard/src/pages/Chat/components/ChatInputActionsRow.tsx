@@ -104,6 +104,10 @@ const MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS =
   "bg-primary/10 text-foreground hover:bg-primary/15 active:bg-primary/15";
 const MOBILE_OVERFLOW_ITEM_MAIN_CLASS =
   "inline-flex flex-none items-center gap-2 whitespace-nowrap font-normal text-foreground [&_svg]:shrink-0";
+const PLUS_MENU_SUBTRIGGER_CLASS =
+  "max-w-[min(320px,calc(100vw-32px))] min-w-0";
+const PLUS_MENU_SUBTRIGGER_MAIN_CLASS =
+  "inline-flex min-w-0 flex-1 items-center gap-2 font-normal text-foreground [&_svg]:shrink-0 [&>span:first-of-type]:min-w-0 [&>span:first-of-type]:truncate";
 const MOBILE_OVERFLOW_ITEM_META_CLASS =
   "inline-flex shrink-0 items-center justify-end gap-2 text-muted-foreground [&_svg]:shrink-0";
 const REASONING_CHOICE_CLASS =
@@ -1281,14 +1285,15 @@ export default function ChatInputActionsRow({
       {showModePicker && (
         <MenuSub>
           <MenuSubTrigger
+            className={PLUS_MENU_SUBTRIGGER_CLASS}
             disabled={lockThreadSettings}
             title={settingsLockedHint}
           >
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <ModeIcon size={16} />
               <span>{t("chat.conversationMode.picker")}</span>
             </span>
-            <span className="ml-auto max-w-[88px] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">
+            <span className="max-w-[88px] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-right text-xs text-muted-foreground">
               {showManagedModes
                 ? activeSessionMode
                   ? acpSessionModeText(activeSessionMode, i18n.language, "name")
@@ -1302,15 +1307,16 @@ export default function ChatInputActionsRow({
       {showModelPicker && (
         <MenuSub>
           <MenuSubTrigger
+            className={PLUS_MENU_SUBTRIGGER_CLASS}
             disabled={lockThreadSettings}
             title={settingsLockedHint}
           >
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <Cpu size={16} />
               <span>{t("chat.selectModel", "Model")}</span>
             </span>
             <Tooltip title={selectedModelTriggerLabel} mouseEnterDelay={0.4}>
-              <span className="ml-auto max-w-[88px] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">
+              <span className="max-w-[88px] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-right text-xs text-muted-foreground">
                 {selectedModelTriggerLabel}
               </span>
             </Tooltip>
@@ -1320,8 +1326,8 @@ export default function ChatInputActionsRow({
       )}
       {showConnectorPicker && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <Link2 size={16} />
               <span>{t("connectors.chatPicker")}</span>
               <PlusMenuCount count={selectedConnectors.length} />
@@ -1332,8 +1338,8 @@ export default function ChatInputActionsRow({
       )}
       {showKnowledgePicker && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <BookOpen size={16} />
               <span>{t("chat.knowledgePicker")}</span>
               <PlusMenuCount count={selectedKnowledgeBaseIds.length} />
@@ -1344,8 +1350,8 @@ export default function ChatInputActionsRow({
       )}
       {showSkillPicker && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <Sparkles size={16} />
               <span>{t("chat.skillPicker")}</span>
               <PlusMenuCount count={activeSkillSlugs.length} />
@@ -1356,8 +1362,8 @@ export default function ChatInputActionsRow({
       )}
       {showExpertPicker && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <GraduationCap size={16} />
               <span>{t("chat.expertPicker")}</span>
               <PlusMenuCount
@@ -1371,8 +1377,8 @@ export default function ChatInputActionsRow({
       )}
       {showSubagentPicker && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <Bot size={16} />
               <span>{t("chat.subagentPicker")}</span>
               <PlusMenuCount
@@ -1386,8 +1392,8 @@ export default function ChatInputActionsRow({
       )}
       {useCompactControls && !managed && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <Zap size={16} />
               <span>{t("shortcut.title", "快捷指令")}</span>
             </span>
@@ -1397,8 +1403,8 @@ export default function ChatInputActionsRow({
       )}
       {useCompactControls && (
         <MenuSub>
-          <MenuSubTrigger>
-            <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+          <MenuSubTrigger className={PLUS_MENU_SUBTRIGGER_CLASS}>
+            <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
               <Paperclip size={16} />
               <span>{t("upload.action", "Upload")}</span>
             </span>

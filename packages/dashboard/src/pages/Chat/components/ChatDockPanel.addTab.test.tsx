@@ -119,6 +119,23 @@ describe("ChatDockPanel add-tab menu", () => {
     expect(onOpenTerminal).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a close control on the workspace tab", () => {
+    render(
+      <ChatDockPanel
+        {...baseProps}
+        openTabs={[{ id: "workspace", kind: "workspace" }]}
+        activeTabId="workspace"
+      />,
+    );
+    const tab = screen.getByRole("tab", { selected: true });
+    expect(
+      within(tab).getByRole("button", { name: "工作区" }),
+    ).toBeInTheDocument();
+    expect(
+      within(tab).getByRole("button", { name: "关闭" }),
+    ).toBeInTheDocument();
+  });
+
   it("renders the trajectory panel in the dock tab", () => {
     render(
       <ChatDockPanel

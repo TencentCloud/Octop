@@ -154,7 +154,9 @@ export default function SlideCaptcha({
         borderRadius: 8,
         background: verified ? "color-mix(in srgb, var(--success) 12%, transparent)" : "var(--muted)",
         border: `1px solid ${
-          verified ? "color-mix(in srgb, var(--success) 35%, transparent)" : "var(--input)"
+          verified
+            ? "color-mix(in srgb, var(--success) 35%, transparent)"
+            : "var(--border)"
         }`,
         overflow: "hidden",
         userSelect: "none",
@@ -191,7 +193,8 @@ export default function SlideCaptcha({
             top: 0,
             bottom: 0,
             width: offset + THUMB_SIZE / 2,
-            background: "color-mix(in srgb, var(--primary) 10%, transparent)",
+            background:
+              "var(--login-slide-fill, color-mix(in srgb, var(--primary) 10%, transparent))",
             pointerEvents: "none",
           }}
         />
@@ -222,9 +225,11 @@ export default function SlideCaptcha({
           justifyContent: "center",
           background: verified ? "var(--success)" : "var(--card)",
           border: `1px solid ${verified ? "transparent" : "var(--border)"}`,
-          boxShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
+          boxShadow: "none",
           cursor: verified ? "default" : dragging ? "grabbing" : "grab",
-          color: verified ? "#fff" : "var(--muted-foreground)",
+          color: verified
+            ? "#fff"
+            : "var(--login-slide-icon, var(--muted-foreground))",
         }}
       >
         {verified ? (

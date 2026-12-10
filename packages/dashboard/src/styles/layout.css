@@ -317,8 +317,10 @@ html.octop-chat-open #root {
   background: var(--sidebar, #f8f8f8);
 }
 
+/* Chat does not paint a page-sized fill. That layer is square, and it
+   covers the shell for a frame when the right dock closes. */
 html.octop-chat-open .page-container {
-  background: var(--octop-inset-fill, var(--background, #ffffff));
+  background: transparent;
 }
 
 .octop-inset-frame {
@@ -337,25 +339,29 @@ html.octop-chat-open .page-container {
     border: 1px solid var(--border);
     box-shadow: var(--shadow-surface);
     overflow: hidden;
-    transition:
-      margin 380ms var(--octop-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-      border-color 180ms ease,
-      background-color 180ms ease;
+    /* Only margin animates (history rail). A border-color transition
+       composites this shell and flashes it white when the card chrome changes. */
+    transition: margin 380ms var(--octop-ease, cubic-bezier(0.22, 1, 0.36, 1));
   }
 
-  /* The open history rail is the card's left neighbor. Once that rail is
-     closed, the card sits against the nav tabs and needs the same 8px gutter
-     it already has on the top, right, and bottom. */
+  /* Chat keeps an 8px gutter on the card's left in both rail states.
+     Open: the history resize bar sits in the middle of that gutter.
+     Closed: the card does not sit against the nav tabs. */
+  html.octop-chat-open
+    .octop-window-shell[data-chat-rail="open"]
+    .octop-inset-frame,
   html.octop-chat-open
     .octop-window-shell[data-chat-rail="closed"]
     .octop-inset-frame {
     margin-left: 8px;
   }
 
-  /* Right dock: drop the shared card so the chat and the workspace each
-     paint their own panel. The gutter between them shows the shell canvas.
-     --octop-inset-fill is also read by the page container's inline background. */
-  .octop-inset-frame:has(.chat-page[data-right-dock="true"]) {
+  /* Chat's card is the conversation column (and the right dock, when open).
+     The shell stays transparent, so closing that dock does not flip this
+     frame from clear to white. A bottom dock is the exception: one card
+     has to wrap the column and the panel. */
+  html.octop-chat-open
+    .octop-inset-frame:not(:has(.chat-page[data-bottom-dock="true"])) {
     --octop-inset-fill: transparent;
     border: none;
     border-radius: 0;
@@ -363,7 +369,9 @@ html.octop-chat-open .page-container {
     overflow: visible;
   }
 
-  .octop-inset-frame:has(.chat-page[data-right-dock="true"]) > .page-container {
+  html.octop-chat-open
+    .octop-inset-frame:not(:has(.chat-page[data-bottom-dock="true"]))
+    > .page-container {
     overflow: visible;
   }
 }
@@ -400,6 +408,12 @@ a,
   flex-direction: column;
   background: var(--background);
   transition: background 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Chat fill is not a transitioning layer. The base page container fades
+   its background, which flashes the card when the right dock closes. */
+html.octop-chat-open .page-container {
+  transition: none;
 }
 
 .page-header {
@@ -526,6 +540,12 @@ a,
 
 .nav-badge-new--collapsed {
   box-shadow: 0 0 0 1.5px var(--sidebar, #fafafa);
+}
+
+/* Full-length 2px bar for the nav seam and the chat dock separator.
+   Hidden until the seam is hovered or dragged. */
+.octop-resize-bar {
+  background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
 }
 
 /* ---- Scrollbar ---- */

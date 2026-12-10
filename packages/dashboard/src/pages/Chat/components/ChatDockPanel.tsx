@@ -430,7 +430,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
   const terminalVisible = surfaceVisible && activeTab?.kind === "terminal";
 
   const tabBar = (
-    <div className="flex min-w-0 max-w-full items-center gap-1">
+    <div className="flex w-full min-w-0 items-center gap-1">
       <div
         className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:thin]"
         role="tablist"
@@ -521,7 +521,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
             <div
               key={tab.id}
               className={cn(
-                "inline-flex h-7 max-w-[180px] shrink-0 items-center gap-0.5 rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
+                "inline-flex h-7 min-w-[56px] max-w-[180px] shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
                 selected && "bg-muted text-foreground",
               )}
               role="tab"
@@ -529,7 +529,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
             >
               <button
                 type="button"
-                className="inline-flex h-full min-w-0 max-w-[160px] cursor-pointer items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-[13px] font-medium leading-[1.3] text-inherit [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-inherit"
+                className="inline-flex h-full min-w-0 shrink cursor-pointer items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-[13px] font-medium leading-[1.3] text-inherit [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-inherit"
                 onClick={() => onSelectTab(tab.id)}
               >
                 {label}

@@ -138,8 +138,23 @@
     container: chat-main / inline-size;
   }
 
-  .chat-page[data-resize-active="true"] iframe {
+  .chat-page:has([data-group][data-resizing]) iframe {
     pointer-events: none;
+  }
+
+  /* Closing the dock must drop its track in the same frame as the card
+     chrome. The panel library keeps the previous flex-grow until an effect
+     runs, which paints the narrow conversation once more and looks like a flash. */
+  .chat-page [data-group] > [data-panel][data-dock-collapsed] {
+    flex: 0 0 0px !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 0 !important;
+    max-height: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
   }
 
   .chat-page[data-right-dock="true"] .chat-side-toggle-wrap {

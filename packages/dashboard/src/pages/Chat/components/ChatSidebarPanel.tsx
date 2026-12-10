@@ -1,6 +1,7 @@
 import { useCallback, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Sheet, SheetContent, SheetTitle, cn } from "@octop/ui";
+import { Sheet, SheetClose, SheetContent, SheetTitle, cn } from "@octop/ui";
+import { X } from "lucide-react";
 import SessionList from "./SessionList";
 import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
 import type { Session } from "../hooks/useSessions";
@@ -133,6 +134,16 @@ export default function ChatSidebarPanel({
       onShare={onShareSession}
       activeForkDisabled={forkDisabled}
       activeForkDisabledHint={forkDisabledHint}
+      headerEnd={
+        isMobile ? (
+          <SheetClose
+            aria-label={t("common.close", "关闭")}
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <X className="size-4" />
+          </SheetClose>
+        ) : undefined
+      }
     />
   );
 
@@ -153,6 +164,7 @@ export default function ChatSidebarPanel({
       <Sheet open={sidebarOpen} onOpenChange={onSidebarOpenChange}>
         <SheetContent
           side="left"
+          showClose={false}
           className="w-[min(300px,calc(100vw-32px))] gap-0 bg-sidebar p-0"
         >
           <SheetTitle className="sr-only">
@@ -201,7 +213,8 @@ export default function ChatSidebarPanel({
           side="end"
           showLine
           placement="center"
-          className="-right-2 [--rail-edge-line-hover:color-mix(in_srgb,var(--foreground)_12%,transparent)] [--rail-edge-line-hover-opacity:1]"
+          className="-right-3"
+          lineClassName="top-2 bottom-2"
           showToggle={false}
           onResizeStart={onSidebarResizeStart}
           resizeLabel={t("chat.resizeSidebar", "调整侧栏宽度")}
