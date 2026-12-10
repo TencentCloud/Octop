@@ -1,3 +1,13 @@
+import {
+  draftReferenceKey,
+  getDraftHistoryReferences,
+  setDraftHistoryReferences,
+} from "./utils/draftReferences";
+import ChatHistoryPicker from "./components/ChatHistoryPicker";
+import {
+  makeChatHistoryReference,
+  type ChatHistoryReference,
+} from "./utils/chatHistoryReference";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -13,7 +23,7 @@ import {
   Activity,
   Link2,
 } from "lucide-react";
-import { Alert, Button, List, Modal, Tooltip } from "antd";
+import { Alert, Button, Tooltip } from "antd";
 import cx from "classnames";
 import { message as antMessage } from "@/utils/antdMessage";
 import { showConfirmModal } from "../../utils/confirmModal";
@@ -25,7 +35,11 @@ import { navAllowed, userCan } from "../../utils/permissions";
 import { useChat } from "./hooks/useChat";
 import { useThreadExecution } from "./hooks/useThreadExecution";
 import ScheduledRunBanner from "./components/ScheduledRunBanner";
-import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
+import {
+  useSessions,
+  fetchAndSyncSessionArtifacts,
+  type Session,
+} from "./hooks/useSessions";
 import * as chatStore from "./hooks/chatStore";
 import { formatRunUsage, assistantTurnsFromEnd } from "./utils/chatMessages";
 import { useChatSidebarState } from "./hooks/useChatSidebarState";
@@ -304,8 +318,86 @@ function ChatPageInner() {
   const chatSubagents = useChatSubagents(
     chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),
   );
-  const [historyPickerOpen, setHistoryPickerOpen] = useState(false);
   const [turnRailVisible, setTurnRailVisible] = useState(false);
+  const [historyPickerOpen, setHistoryPickerOpen] = useState(false);
+  const historyDraftKey = draftReferenceKey(
+    user?.id,
+    resolvedAgentId,
+    activeThreadId,
+  );
+  const historyReferences = getDraftHistoryReferences(historyDraftKey);
+  const [, refreshHistoryReferences] = useState(0);
+  const updateHistoryReferences = (
+    update: (
+      current: readonly ChatHistoryReference[],
+    ) => ChatHistoryReference[],
+  ) => {
+    setDraftHistoryReferences(
+      historyDraftKey,
+      update(getDraftHistoryReferences(historyDraftKey)),
+    );
+    refreshHistoryReferences((value) => value + 1);
+  };
+  const [loadingHistoryId, setLoadingHistoryId] = useState<string>();
+  const historyRequest = useRef(0);
+
+  useEffect(() => {
+    historyRequest.current += 1;
+    setLoadingHistoryId(undefined);
+    setHistoryPickerOpen(false);
+  }, [resolvedAgentId, activeThreadId]);
+
+  const closeHistoryPicker = () => {
+    historyRequest.current += 1;
+    setLoadingHistoryId(undefined);
+    setHistoryPickerOpen(false);
+  };
+
+  const removeHistoryReference = (id: string) => {
+    chatInputRef.current?.removeHistoryReference(id);
+    updateHistoryReferences((references) =>
+      references.filter((reference) => reference.id !== id),
+    );
+  };
+
+  const selectHistoryReference = async (session: Session) => {
+    if (!resolvedAgentId || loadingHistoryId) return;
+    if (historyReferences.some((reference) => reference.id === session.id)) {
+      removeHistoryReference(session.id);
+      return;
+    }
+    const request = ++historyRequest.current;
+    setLoadingHistoryId(session.id);
+    try {
+      const history = await octopThreadsApi.history(
+        resolvedAgentId,
+        session.id,
+        { limit: 24 },
+      );
+      if (request !== historyRequest.current) return;
+      if (history.history_loading || history.history_status === "failed") {
+        antMessage.warning(t("mention.historyUnavailable"));
+        return;
+      }
+      const reference = makeChatHistoryReference(
+        session.id,
+        session.name,
+        history.messages,
+      );
+      if (reference.excerpts.length === 0) {
+        antMessage.warning(t("mention.historyNoText"));
+        return;
+      }
+      updateHistoryReferences((references) => [...references, reference]);
+      chatInputRef.current?.insertHistoryReference(reference.id);
+    } catch {
+      if (request === historyRequest.current)
+        antMessage.error(t("mention.historyUnavailable"));
+    } finally {
+      if (request === historyRequest.current) setLoadingHistoryId(undefined);
+    }
+  };
+
   const {
     sessions,
     loading: sessionsLoading,
@@ -1502,49 +1594,19 @@ function ChatPageInner() {
         closeToolUiPanel={closeToolUiPanel}
         focusToolUiPanel={focusToolUiTab}
       >
-        <Modal
-          title={t("mention.history")}
+        <ChatHistoryPicker
           open={historyPickerOpen}
-          onCancel={() => setHistoryPickerOpen(false)}
-          footer={null}
-        >
-          <List
-            size="small"
-            loading={sessionsLoading}
-            locale={{ emptyText: t("mention.historyEmpty") }}
-            style={{ maxHeight: "55vh", overflow: "auto" }}
-            dataSource={sessions}
-            renderItem={(session) => (
-              <List.Item>
-                <Button
-                  block
-                  type={session.id === activeThreadId ? "default" : "text"}
-                  style={{
-                    textAlign: "start",
-                    justifyContent: "flex-start",
-                    whiteSpace: "normal",
-                    height: "auto",
-                  }}
-                  onClick={() => {
-                    setHistoryPickerOpen(false);
-                    handleSelectSession(session.id);
-                  }}
-                >
-                  {session.name}
-                </Button>
-              </List.Item>
-            )}
-          />
-          {sessionsHasMore && (
-            <Button
-              block
-              loading={sessionsLoadingMore}
-              onClick={handleLoadMoreSessions}
-            >
-              {t("mention.historyLoadMore")}
-            </Button>
-          )}
-        </Modal>
+          sessions={sessions}
+          loading={sessionsLoading}
+          hasMore={sessionsHasMore}
+          loadingMore={sessionsLoadingMore}
+          selectedIds={historyReferences.map((reference) => reference.id)}
+          pendingId={loadingHistoryId}
+          onClose={closeHistoryPicker}
+          onAfterClose={() => chatInputRef.current?.focusHistoryReference()}
+          onLoadMore={handleLoadMoreSessions}
+          onSelect={(session) => void selectHistoryReference(session)}
+        />
         {chatHistoryRail
           ? createPortal(chatSidebarPanel, chatHistoryRail)
           : null}
@@ -2093,6 +2155,8 @@ function ChatPageInner() {
                 ) : null
               }
               onOpenHistory={() => setHistoryPickerOpen(true)}
+              historyReferences={historyReferences}
+              onRemoveHistoryReference={removeHistoryReference}
               onOpenBrowser={
                 resolvedAgentId && !sharedExpertViewer
                   ? handleOpenBrowserTab
@@ -2122,6 +2186,7 @@ function ChatPageInner() {
               }
               initialText={prefillInputRef.current}
               onComposerCleared={() => {
+                updateHistoryReferences(() => []);
                 prefillInputRef.current = "";
               }}
               availableModels={availableModels}

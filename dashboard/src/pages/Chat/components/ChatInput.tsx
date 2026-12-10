@@ -1,3 +1,9 @@
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import {
+  draftReferenceKey,
+  getRememberedWorkspaceReferences,
+  rememberWorkspaceReference,
+} from "../utils/draftReferences";
 import {
   useState,
   useRef,
@@ -10,6 +16,17 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { App } from "antd";
+import InlineComposer, { type InlineComposerHandle } from "./InlineComposer";
+import {
+  activeHistoryReferences,
+  composerWireDraft,
+  historyReferenceToken,
+  inlineComposerReferences,
+} from "../utils/composerReferences";
+import {
+  withChatHistoryReferences,
+  type ChatHistoryReference,
+} from "../utils/chatHistoryReference";
 import cx from "classnames";
 
 import { useIsMobile } from "../../../hooks/useIsMobile";
@@ -73,10 +90,15 @@ export interface ChatInputHandle {
   setPrefillText: (text: string) => void;
   setPrefillComposer: (text: string, attachments?: ChatAttachment[]) => void;
   focusComposer: () => void;
+  focusHistoryReference: () => void;
+  insertHistoryReference: (id: string) => void;
+  removeHistoryReference: (id: string) => void;
 }
 
 interface ChatInputProps {
   onOpenHistory?: () => void;
+  historyReferences?: readonly ChatHistoryReference[];
+  onRemoveHistoryReference?: (id: string) => void;
   onOpenBrowser?: () => void;
   onOpenExternalAgents?: () => void;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
@@ -158,9 +180,9 @@ interface ChatInputProps {
   /** Managed experts hide model, connectors, knowledge, and expert pickers. */
   managed?: boolean;
   /** Quiet controls sitting on the top edge of the composer. */
-  leading?: ReactNode;
   /** Task card docked right above the input box. */
   taskDock?: ReactNode;
+  leading?: ReactNode;
 }
 
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -175,6 +197,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onCancel,
       onNewChat,
       onOpenHistory,
+      historyReferences,
+      onRemoveHistoryReference,
       onOpenBrowser,
       onOpenExternalAgents,
       onUserInput,
@@ -223,8 +247,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       defaultModel,
       contextUsedTokens = null,
       contextMaxTokens = 128_000,
-      leading = null,
       taskDock = null,
+      leading = null,
       decisionSaved = 0,
       managed = false,
     },
@@ -258,6 +282,41 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [text, setText] = useState(
       () => initialText || readInputDraft(agentId, threadId),
     );
+    const user = useCurrentUser();
+    const workspaceReferenceKey = draftReferenceKey(user?.id, agentId);
+    const [workspaceReferenceRevision, refreshWorkspaceReferences] =
+      useState(0);
+    const onMentionFile = useCallback(
+      (path: string) => {
+        rememberWorkspaceReference(workspaceReferenceKey, path);
+        refreshWorkspaceReferences((value) => value + 1);
+      },
+      [workspaceReferenceKey],
+    );
+    const draftReferences = useCallback(
+      (draft: string) =>
+        inlineComposerReferences(
+          draft,
+          [...availableAgents, ...availableExperts].filter(
+            (expert) => expert.agent_id !== agentId,
+          ),
+          historyReferences ?? [],
+          getRememberedWorkspaceReferences(workspaceReferenceKey),
+        ),
+      [
+        availableAgents,
+        availableExperts,
+        agentId,
+        historyReferences,
+        workspaceReferenceKey,
+        t,
+      ],
+    );
+    const composerReferences = useMemo(
+      () => draftReferences(text),
+      [draftReferences, text, workspaceReferenceRevision],
+    );
+    const wireDraft = composerWireDraft(text);
     const [polishing, setPolishing] = useState(false);
     // Track whether the user has manually edited the text after a prefill.
     // Once they start editing, we must not overwrite their input with a new
@@ -305,6 +364,22 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onText: applyVoiceText,
     });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const inlineComposerRef = useRef<InlineComposerHandle>(null);
+    const historyAnchor = useRef<number | null>(null);
+    const focusDraftAt = useCallback((cursor?: number) => {
+      requestAnimationFrame(() => {
+        if (inlineComposerRef.current) {
+          inlineComposerRef.current.focus(cursor);
+          return;
+        }
+        const element = textareaRef.current;
+        if (!element) return;
+        element.focus();
+        const position = cursor ?? element.value.length;
+        element.setSelectionRange(position, position);
+      });
+    }, []);
+
     const {
       attachments,
       uploading,
@@ -365,14 +440,40 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             }
           }, 50);
         },
-        focusComposer: () => {
-          const el = textareaRef.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(el.value.length, el.value.length);
+        focusComposer: () => focusDraftAt(),
+        focusHistoryReference: () =>
+          focusDraftAt(historyAnchor.current ?? undefined),
+        insertHistoryReference: (id: string) => {
+          const token = historyReferenceToken(id);
+          const previous = textRef.current;
+          if (previous.includes(token)) return;
+          const position = Math.min(
+            historyAnchor.current ?? previous.length,
+            previous.length,
+          );
+          historyAnchor.current = position + token.length;
+          userHasEditedRef.current = true;
+          setText(
+            previous.slice(0, position) + token + previous.slice(position),
+          );
+        },
+        removeHistoryReference: (id: string) => {
+          const token = historyReferenceToken(id);
+          const previous = textRef.current;
+          const position = previous.indexOf(token);
+          if (position < 0) return;
+          if (
+            historyAnchor.current !== null &&
+            position < historyAnchor.current
+          )
+            historyAnchor.current -= token.length;
+          setText(
+            previous.slice(0, position) +
+              previous.slice(position + token.length),
+          );
         },
       }),
-      [clearAttachments, restoreAttachments],
+      [clearAttachments, restoreAttachments, focusDraftAt],
     );
 
     // When the parent passes a non-empty initialText after mount (e.g. navigated
@@ -380,6 +481,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // Only fires when initialText actually changes AND the user hasn't started
     // editing yet (prevents overwriting mid-edit content).
     const prevInitialTextRef = useRef(initialText);
+    const skipDraftWriteRef = useRef(false);
     const prevComposerKeyRef = useRef(`${agentId ?? ""}:${threadId ?? ""}`);
     useEffect(() => {
       if (
@@ -418,6 +520,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       const composerKey = `${agentId ?? ""}:${threadId ?? ""}`;
       if (composerKey === prevComposerKeyRef.current) return;
       prevComposerKeyRef.current = composerKey;
+      skipDraftWriteRef.current = true;
       userHasEditedRef.current = false;
       ignoreInitialTextRef.current = null;
       prevInitialTextRef.current = "";
@@ -471,7 +574,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             }
           }, 50);
         };
-        if (text.trim() || attachments.length > 0) {
+        if (wireDraft || attachments.length > 0) {
           modal.confirm({
             title: t("chat.queue.reclaimOverwriteTitle"),
             content: t("chat.queue.reclaimOverwrite"),
@@ -485,13 +588,12 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       });
     }, [threadId, text, attachments, t, antMessage, modal, restoreAttachments]);
 
-    // Persist draft while typing so leaving /chat and returning keeps content.
     useEffect(() => {
-      if (!agentId) return;
-      const timer = window.setTimeout(() => {
-        writeInputDraft(agentId, threadId, text);
-      }, 250);
-      return () => window.clearTimeout(timer);
+      if (skipDraftWriteRef.current) {
+        skipDraftWriteRef.current = false;
+        return;
+      }
+      writeInputDraft(agentId, threadId, text);
     }, [text, agentId, threadId]);
     const submitRef = useRef<() => void>(() => {});
 
@@ -534,8 +636,11 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       [t],
     );
     const onMentionAction = useCallback(
-      (action: MentionActionPick["action"]) => {
-        if (action === "history") onOpenHistory?.();
+      (action: MentionActionPick["action"], cursor: number) => {
+        if (action === "history") {
+          historyAnchor.current = cursor;
+          onOpenHistory?.();
+        }
         if (action === "browser") onOpenBrowser?.();
         if (action === "collaborate") onOpenExternalAgents?.();
       },
@@ -580,10 +685,12 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       availableSubagents,
       agentId,
       selectedConnectors,
+      onConnectorsChange,
       mentionActions,
       mentionCategories,
       onMentionAction,
-      onConnectorsChange,
+      focusComposerAt: focusDraftAt,
+      onMentionFile,
       onSend,
       onNewChat,
       onCancel,
@@ -633,6 +740,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         const next = toggleExpertMention(text, agent.name);
         setText(next.text);
         requestAnimationFrame(() => {
+          inlineComposerRef.current?.focus(next.cursor);
           const el = textareaRef.current;
           if (!el) return;
           el.focus();
@@ -648,6 +756,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         const next = toggleExpertMention(text, subagent.slug);
         setText(next.text);
         requestAnimationFrame(() => {
+          inlineComposerRef.current?.focus(next.cursor);
           const el = textareaRef.current;
           if (!el) return;
           el.focus();
@@ -691,7 +800,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     );
 
     const submitMessage = useCallback(() => {
-      const trimmed = text.trim();
+      const trimmed = wireDraft;
       if ((!trimmed && attachments.length === 0) || disabled) return;
       const wireText = materializeSkillSlashes(trimmed, skillTokenRefs).trim();
       const slashItem = matchSlashCommand(wireText);
@@ -701,13 +810,19 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         runSlashCommand(slashItem);
         return;
       }
+      const contextualText = isSlashCommandText(wireText)
+        ? wireText
+        : withChatHistoryReferences(
+            wireText,
+            activeHistoryReferences(text, historyReferences ?? []),
+          );
       const ta = textareaRef.current;
       const prevHeight = ta ? ta.getBoundingClientRect().height : 0;
 
       if ((isStreaming && !isTeam) || holdSend) {
         if (!onQueue) return;
         const result = onQueue({
-          text: wireText,
+          text: contextualText,
           attachments: attachments.length > 0 ? attachments : undefined,
           composerContext: buildComposerContext({
             skills: selectedSkillSlugs,
@@ -728,11 +843,13 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         return;
       }
 
-      onSend(wireText, attachments.length > 0 ? attachments : undefined);
+      onSend(contextualText, attachments.length > 0 ? attachments : undefined);
       resetComposerAfterSubmit(prevHeight, trimmed);
     }, [
       text,
       attachments,
+      historyReferences,
+      wireDraft,
       onSend,
       onQueue,
       disabled,
@@ -877,7 +994,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     }, [text, adjustHeight]);
 
     const handlePolish = useCallback(async () => {
-      const draft = text.trim();
+      const draft = composerReferences.length ? "" : text.trim();
       if (
         !draft ||
         !agentId ||
@@ -919,6 +1036,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         setPolishing(false);
       }
     }, [
+      composerReferences.length,
       text,
       agentId,
       polishing,
@@ -930,9 +1048,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       t,
     ]);
 
-    const canSend = Boolean(
-      (text.trim() || attachments.length > 0) && !disabled,
-    );
+    const canSend = Boolean((wireDraft || attachments.length > 0) && !disabled);
     const showDrop = dragOver || nativeDropActive;
 
     return (
@@ -947,11 +1063,11 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
-        {leading ? (
-          <div className={styles.composerLeading}>{leading}</div>
-        ) : null}
         {taskDock ? (
           <div className={styles.composerTaskDock}>{taskDock}</div>
+        ) : null}
+        {leading ? (
+          <div className={styles.composerLeading}>{leading}</div>
         ) : null}
         <div className={styles.inputWrapper}>
           {showDrop && (
@@ -982,29 +1098,70 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             onModelChange={onModelChange}
           />
 
-          <div className={styles.inputRow} style={{ position: "relative" }}>
-            <textarea
-              ref={textareaRef}
-              className={styles.textarea}
-              value={text}
-              onChange={(e) => {
-                userHasEditedRef.current = true;
-                handleTextChange(e.target.value);
-              }}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              placeholder={
-                isStreaming || holdSend
-                  ? t(
-                      "chat.steer.placeholder",
-                      "Keep typing to queue a mid-turn steer…",
-                    )
-                  : t("chatWelcome.inputPlaceholder", "Message Octop...")
-              }
-              rows={1}
-              disabled={disabled}
-              enterKeyHint={isMobile ? "enter" : undefined}
-            />
+          <div className={cx(styles.inputRow)} style={{ position: "relative" }}>
+            {composerReferences.length ? (
+              <InlineComposer
+                ref={inlineComposerRef}
+                value={text}
+                references={composerReferences}
+                disabled={disabled}
+                placeholder={
+                  isStreaming || holdSend
+                    ? t(
+                        "chat.steer.placeholder",
+                        "Keep typing to queue a mid-turn steer…",
+                      )
+                    : t("chatWelcome.inputPlaceholder", "Message Octop...")
+                }
+                onInput={(value, cursor) => {
+                  userHasEditedRef.current = true;
+                  for (const reference of historyReferences ?? []) {
+                    const token = historyReferenceToken(reference.id);
+                    if (text.includes(token) && !value.includes(token))
+                      onRemoveHistoryReference?.(reference.id);
+                  }
+                  handleTextChange(value, cursor);
+                  if (!draftReferences(value).length) focusDraftAt(cursor);
+                }}
+                onKeyDown={handleKeyDown}
+                onPasteAttachment={handlePaste}
+                onRemove={(item) => {
+                  setComposerText(
+                    text.slice(0, item.start) +
+                      text.slice(item.start + item.raw.length),
+                  );
+                  if (item.historyId)
+                    onRemoveHistoryReference?.(item.historyId);
+                  focusDraftAt(item.start);
+                }}
+              />
+            ) : (
+              <textarea
+                ref={textareaRef}
+                className={styles.textarea}
+                value={text}
+                onChange={(e) => {
+                  userHasEditedRef.current = true;
+                  const cursor = e.target.selectionEnd;
+                  handleTextChange(e.target.value, cursor);
+                  if (draftReferences(e.target.value).length)
+                    focusDraftAt(cursor);
+                }}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                placeholder={
+                  isStreaming || holdSend
+                    ? t(
+                        "chat.steer.placeholder",
+                        "Keep typing to queue a mid-turn steer…",
+                      )
+                    : t("chatWelcome.inputPlaceholder", "Message Octop...")
+                }
+                rows={1}
+                disabled={disabled}
+                enterKeyHint={isMobile ? "enter" : undefined}
+              />
+            )}
             {/*
             Slash badge (plan §14.5): octop's HarnessProcessor handles slash
             commands server-side. The composer doesn't intercept them — it
@@ -1044,6 +1201,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               items={mentionItems}
               query={mentionQuery}
               showFileHint={mentionCategory === "file"}
+              browseFiles={mentionCategory === "file"}
               onBack={
                 mentionCategory ? () => showMentionCategory(null) : undefined
               }

@@ -74,7 +74,11 @@ export function buildMentionItems(
   agents: MentionAgentOption[] = [],
   subagents: AgentSubagentSummary[] = [],
   files: WorkspaceMentionFile[] = [],
-  options: { filesFirst?: boolean; actions?: MentionActionPick[] } = {},
+  options: {
+    filesFirst?: boolean;
+    actions?: MentionActionPick[];
+    browseFiles?: boolean;
+  } = {},
 ): MentionPick[] {
   const q = query.trim().toLowerCase();
   const people: MentionPick[] = [];
@@ -110,7 +114,7 @@ export function buildMentionItems(
   }
 
   const filePicks: MentionPick[] = [];
-  if (q) {
+  if (q || options.browseFiles) {
     for (const file of files) {
       filePicks.push({ kind: "file", path: file.path, label: file.label });
     }
@@ -157,6 +161,7 @@ interface MentionPickerMenuProps {
   filesError?: "need_agent" | "failed" | null;
   filesTruncated?: boolean;
   showFileHint?: boolean;
+  browseFiles?: boolean;
   onBack?: () => void;
   activeIndex: number;
   onSelect: (pick: MentionPick) => void;
@@ -173,6 +178,7 @@ export default function MentionPickerMenu({
   filesError = null,
   filesTruncated = false,
   showFileHint: fileHintsEnabled = true,
+  browseFiles = false,
   onBack,
   activeIndex,
   onSelect,
@@ -201,6 +207,7 @@ export default function MentionPickerMenu({
     error: filesError,
     fileCount,
     truncated: filesTruncated,
+    browseFiles,
   });
   const fileHint =
     hint && fileHintsEnabled ? t(HINT_KEYS[hint], HINT_FALLBACK[hint]) : "";

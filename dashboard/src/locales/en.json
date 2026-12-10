@@ -5110,12 +5110,17 @@
     "failed": "Upload failed"
   },
   "mention": {
+    "historyContextDescription": "Select conversations to include as context with your message.",
+    "historyDone": "Done ({{count}} selected)",
+    "historySearch": "Search conversation titles",
+    "historyUnavailable": "Could not read this conversation. Please try again.",
+    "historyNoText": "This conversation has no text to reference.",
     "chooseExpert": "Choose expert",
     "historyEmpty": "No chat history for this expert",
     "historyLoadMore": "Load more",
     "back": "Back to main menu",
     "actions": "Quick actions",
-    "history": "Choose chat history",
+    "history": "Reference a conversation",
     "browser": "Browser operations",
     "collaborate": "Agent collaboration",
     "empty": "No matches",

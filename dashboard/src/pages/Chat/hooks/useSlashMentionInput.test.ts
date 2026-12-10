@@ -238,5 +238,6 @@ describe("useSlashMentionInput categories", () => {
       result.current.handleMentionSelect(result.current.mentionItems[0]),
     );
     expect(setText).toHaveBeenLastCalledWith("@Researcher ");
+    expect(result.current.mentionMenuOpen).toBe(false);
   });
 });

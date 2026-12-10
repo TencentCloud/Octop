@@ -32,6 +32,21 @@ describe("buildMentionItems", () => {
     expect(items).toEqual([]);
   });
 
+  it("shows indexed files with no query in the explicit workspace submenu", () => {
+    expect(
+      buildMentionItems(
+        "",
+        [],
+        [],
+        [],
+        [{ path: "generated/note.txt", label: "note.txt" }],
+        { browseFiles: true },
+      ),
+    ).toEqual([
+      { kind: "file", path: "generated/note.txt", label: "note.txt" },
+    ]);
+  });
+
   it("appends workspace files after people unless the query looks like a path", () => {
     const connector = {
       mcp_server_name: "notes",

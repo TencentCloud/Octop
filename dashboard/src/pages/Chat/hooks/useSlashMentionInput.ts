@@ -65,7 +65,9 @@ interface UseSlashMentionInputParams {
   agentId?: string | null;
   mentionActions?: MentionActionPick[];
   mentionCategories?: MentionCategoryPick[];
-  onMentionAction?: (action: MentionAction) => void;
+  onMentionAction?: (action: MentionAction, cursor: number) => void;
+  focusComposerAt?: (cursor: number) => void;
+  onMentionFile?: (path: string) => void;
   selectedConnectors: string[];
   onConnectorsChange?: (names: string[]) => void;
   onSend: (text: string) => void;
@@ -94,6 +96,8 @@ export function useSlashMentionInput({
   mentionActions,
   mentionCategories,
   onMentionAction,
+  focusComposerAt,
+  onMentionFile,
   selectedConnectors,
   onConnectorsChange,
   onSend,
@@ -137,6 +141,7 @@ export function useSlashMentionInput({
     agentId,
     mentionMenuOpen && (!mentionCategories || mentionCategory === "file"),
     mentionQuery,
+    mentionCategory === "file",
   );
 
   const mentionItems = useMemo(() => {
@@ -149,6 +154,7 @@ export function useSlashMentionInput({
       showAll || mentionCategory === "file" ? mentionFiles : [],
       {
         filesFirst: isPathLikeMentionQuery(mentionQuery),
+        browseFiles: mentionCategory === "file",
         actions: mentionCategory ? undefined : mentionActions,
       },
     );
@@ -330,6 +336,10 @@ export function useSlashMentionInput({
 
   const focusAt = useCallback(
     (cursor: number) => {
+      if (focusComposerAt) {
+        focusComposerAt(cursor);
+        return;
+      }
       requestAnimationFrame(() => {
         const el = textareaRef.current;
         if (!el) return;
@@ -337,7 +347,7 @@ export function useSlashMentionInput({
         el.setSelectionRange(cursor, cursor);
       });
     },
-    [textareaRef],
+    [textareaRef, focusComposerAt],
   );
 
   const showMentionCategory = useCallback(
@@ -368,10 +378,11 @@ export function useSlashMentionInput({
           text.slice(0, mentionAtIndex) +
           text.slice(mentionAtIndex + mentionQuery.length + 1);
         setText(remaining);
-        onMentionAction?.(pick.action);
+        onMentionAction?.(pick.action, mentionAtIndex);
         return;
       }
       if (pick.kind === "file") {
+        onMentionFile?.(pick.path);
         const next = replaceFileMentionQuery(
           text,
           mentionAtIndex,
@@ -411,6 +422,7 @@ export function useSlashMentionInput({
       mentionAtIndex,
       mentionQuery,
       onMentionAction,
+      onMentionFile,
       showMentionCategory,
       setText,
       onConnectorsChange,
@@ -429,7 +441,7 @@ export function useSlashMentionInput({
   );
 
   const handleTextChange = useCallback(
-    (val: string) => {
+    (val: string, cursor = val.length) => {
       setText(val);
       if (isSlashNamePrefix(val)) {
         if (slashMenuEnabled) {
@@ -442,7 +454,7 @@ export function useSlashMentionInput({
         setMentionCategory(null);
       } else {
         setSlashMenuOpen(false);
-        const mention = getMentionAtCursor(val);
+        const mention = getMentionAtCursor(val.slice(0, cursor));
         if (
           mention &&
           (mentionActions?.length ||

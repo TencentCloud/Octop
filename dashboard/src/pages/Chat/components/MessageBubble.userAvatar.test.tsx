@@ -1,3 +1,4 @@
+import { withChatHistoryReferences } from "../utils/chatHistoryReference";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import MessageBubble from "./MessageBubble";
@@ -166,4 +167,43 @@ describe("MessageBubble user avatar", () => {
       "/api/users/1/avatar?v=2",
     );
   });
+});
+
+it("renders a history reference as a title tag without exposing the quoted transcript", () => {
+  const content = withChatHistoryReferences("简单概述下", [
+    {
+      id: "past",
+      title: "测试12月10日",
+      excerpts: [{ role: "assistant", text: "Long quoted history." }],
+    },
+    {
+      id: "second",
+      title: "第二条会话",
+      excerpts: [{ role: "user", text: "Second quote." }],
+    },
+  ]);
+  render(<MessageBubble message={userMessage({ content })} />);
+  expect(screen.getByText("简单概述下")).toBeVisible();
+  expect(screen.getByText("测试12月10日")).toBeVisible();
+  expect(screen.getByText("第二条会话")).toBeVisible();
+  expect(screen.queryByText(/Long quoted history/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Referenced conversation/)).not.toBeInTheDocument();
+});
+
+it("renders a sent file and expert mention using inline chips", () => {
+  render(
+    <MessageBubble
+      message={userMessage({
+        content: "@generated/note.txt 请找 @发文官-·-内容推送 看一下",
+      })}
+      composerLookups={{
+        agents: [{ agent_id: "editor", name: "发文官 · 内容推送" }],
+      }}
+    />,
+  );
+  expect(screen.getByText("note.txt")).toBeVisible();
+  expect(screen.getByText("发文官 · 内容推送")).toBeVisible();
+  expect(screen.queryByText(/@发文官/)).not.toBeInTheDocument();
+  expect(screen.getByTitle("generated/note.txt")).toBeVisible();
+  expect(screen.queryByText(/@generated\/note\.txt/)).not.toBeInTheDocument();
 });
