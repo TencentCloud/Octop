@@ -4,7 +4,7 @@
 
 export const ED_DRAWER_CLASS = "octop-expert-drawer";
 
-export const ED_FORM_AREA_CLASS = "pt-5 pb-6";
+export const ED_FORM_AREA_CLASS = "pt-3 pb-4";
 
 export const ED_ROW_CLASS =
   "flex w-full items-stretch gap-0 overflow-hidden rounded-md border border-border bg-background transition-[border-color,box-shadow] duration-150 [--ed-row-action-width:calc(var(--ed-fs-aux,12px)*3.5)] hover:border-primary hover:shadow-sm";

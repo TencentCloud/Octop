@@ -65,7 +65,7 @@ Do not copy that behavior into `src/octop/`. Follow the library's `AGENTS.md`. W
 | IM channels | `octop-gateway` |
 | Memory | `octop-memory` |
 | Browser | `octop-browser` |
-| Frontend | React 18 + TypeScript + Vite |
+| Frontend | React 19 + TypeScript + Vite |
 | Package manager | uv — always `uv run pytest`, never bare `pytest` |
 | API docs UI | Scalar (`scalar-fastapi`) at `/api/docs` |
 

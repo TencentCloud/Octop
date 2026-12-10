@@ -8,7 +8,7 @@ const switcher =
 export const memoryFocusStyles = {
   panel: `${MEMORY_COLOR_VARS} min-w-0 text-[var(--mem-ink)] data-[view=atlas]:flex data-[view=atlas]:min-h-0 data-[view=atlas]:flex-col data-[view=list]:flex data-[view=list]:h-full data-[view=list]:min-h-0 data-[view=list]:flex-col [&_button]:[font:inherit] [&_select]:[font:inherit] [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-[var(--mem-accent)] [&_button:focus-visible]:outline-offset-2 [&_select:focus-visible]:outline-2 [&_select:focus-visible]:outline-[var(--mem-accent)] [&_select:focus-visible]:outline-offset-2 [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0 [&_h4]:mt-[15px] [&_h4]:mb-1.5 [&_h4]:text-sm [&_h4]:font-semibold`,
   toolbar:
-    "grid flex-none grid-cols-[minmax(9rem,24rem)_auto_1fr_auto_auto_auto] grid-areas-['search_views_._new_manage_refresh'] items-center gap-2 pb-2.5 @max-[621px]/memory:grid-cols-[auto_minmax(0,1fr)_auto_auto] @max-[621px]/memory:grid-areas-['search_search_new_refresh','views_manage_manage_manage'] @max-[621px]/memory:gap-1.5 [&>button]:h-[34px] [&>button]:shadow-none @max-[621px]/memory:[&>button]:min-h-10",
+    "grid flex-none grid-cols-[minmax(9rem,24rem)_auto_1fr_auto_auto_auto] [grid-template-areas:'search_views_._new_manage_refresh'] items-center gap-2 pb-2.5 @max-[621px]/memory:grid-cols-[auto_minmax(0,1fr)_auto_auto] @max-[621px]/memory:[grid-template-areas:'search_search_new_refresh'_'views_manage_manage_manage'] @max-[621px]/memory:gap-1.5 [&>button]:h-[34px] [&>button]:shadow-none @max-[621px]/memory:[&>button]:min-h-10",
   search:
     "min-h-[34px] min-w-0 [grid-area:search] @max-[621px]/memory:min-h-10",
   typeFilter:

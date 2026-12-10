@@ -17,7 +17,7 @@
   .octop-expert-drawer {
     --ed-fs-body: 14px;
     --ed-fs-aux: 12px;
-    --ed-space-field: 20px;
+    --ed-space-field: 4px;
     --ed-space-section: 32px;
     --ed-space-title: 12px;
   }
