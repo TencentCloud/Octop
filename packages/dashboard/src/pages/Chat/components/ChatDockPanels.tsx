@@ -1,21 +1,12 @@
-import { cn } from "@octop/ui";
-
 import type { PanelMode } from "../../../components/BrowserWorkspace";
 import type { DisplayEnvironment } from "../../../api/types/browser";
 import type { DockTab, DockTabId } from "../hooks/useChatDockPanel";
 import ChatDockPanel, { type ChatDockAddTabHandlers } from "./ChatDockPanel";
 
-const PANEL_RESIZER_CLASS =
-  "group/resizer relative z-10 flex shrink-0 touch-none items-center justify-center transition-[background] duration-150";
-const RESIZER_HANDLE_BASE_CLASS =
-  "rounded-[1px] bg-border opacity-0 transition-[opacity,background,width,height] duration-150 group-hover/resizer:opacity-100 group-hover/resizer:bg-[#1890ff]";
-
 interface ChatDockPanelsProps {
   isMobile: boolean;
   dockOpen: boolean;
   dockMode: PanelMode;
-  isResizing: boolean;
-  panelSizes: { rightWidth: number; bottomHeight: number };
   agentId: string;
   filePaths: Array<string | { path: string; agentId?: string }>;
   agentNameById?: Record<string, string>;
@@ -31,10 +22,6 @@ interface ChatDockPanelsProps {
   isStreamingTurn?: boolean;
   onModeChange: (mode: PanelMode) => void;
   onClose: () => void;
-  onResizeStart: (
-    e: React.PointerEvent,
-    direction: "horizontal" | "vertical",
-  ) => void;
   addTab?: ChatDockAddTabHandlers;
 }
 
@@ -52,8 +39,6 @@ export default function ChatDockPanels({
   isMobile,
   dockOpen,
   dockMode,
-  isResizing,
-  panelSizes,
   agentId,
   filePaths,
   agentNameById,
@@ -69,7 +54,6 @@ export default function ChatDockPanels({
   isStreamingTurn = false,
   onModeChange,
   onClose,
-  onResizeStart,
   addTab,
 }: ChatDockPanelsProps) {
   const keepAlive = openTabs.length > 0;
@@ -87,13 +71,6 @@ export default function ChatDockPanels({
       mode={effectiveMode}
       onModeChange={onModeChange}
       onClose={onClose}
-      style={
-        effectiveMode === "bottom"
-          ? { height: panelSizes.bottomHeight }
-          : effectiveMode === "right"
-          ? { width: panelSizes.rightWidth }
-          : undefined
-      }
       agentId={agentId}
       filePaths={filePaths}
       agentNameById={agentNameById}
@@ -112,57 +89,14 @@ export default function ChatDockPanels({
     />
   );
 
-  const showBottomResizer = visible && effectiveMode === "bottom";
-  const showSideResizer = visible && effectiveMode === "right" && !isMobile;
-
   return (
-    <>
-      {showBottomResizer && (
-        <div
-          className={cn(
-            PANEL_RESIZER_CLASS,
-            "h-1.5 cursor-row-resize border-t border-border",
-            isResizing && "bg-[rgba(24,144,255,0.06)]",
-          )}
-          onPointerDown={(e) => onResizeStart(e, "vertical")}
-        >
-          <div
-            className={cn(
-              RESIZER_HANDLE_BASE_CLASS,
-              "h-px w-7 group-hover/resizer:h-0.5",
-              isResizing && "h-0.5 bg-[#1890ff] opacity-100",
-            )}
-          />
-        </div>
-      )}
-
-      {showSideResizer && (
-        <div
-          className={cn(
-            PANEL_RESIZER_CLASS,
-            "w-[var(--chat-dock-gutter,8px)] cursor-col-resize",
-            isResizing && "bg-[rgba(24,144,255,0.06)]",
-          )}
-          onPointerDown={(e) => onResizeStart(e, "horizontal")}
-        >
-          <div
-            className={cn(
-              RESIZER_HANDLE_BASE_CLASS,
-              "h-7 w-px group-hover/resizer:w-0.5",
-              isResizing && "w-0.5 bg-[#1890ff] opacity-100",
-            )}
-          />
-        </div>
-      )}
-
-      <div
-        // ``contents`` keeps flex/layout identical to a direct child when open;
-        // ``none`` hides without unmounting (Workbench-style keep-alive).
-        style={{ display: visible ? "contents" : "none" }}
-        aria-hidden={!visible}
-      >
-        {panel}
-      </div>
-    </>
+    <div
+      // ``contents`` keeps the shell in the resizable track when open;
+      // ``none`` hides without unmounting (Workbench-style keep-alive).
+      style={{ display: visible ? "contents" : "none" }}
+      aria-hidden={!visible}
+    >
+      {panel}
+    </div>
   );
 }

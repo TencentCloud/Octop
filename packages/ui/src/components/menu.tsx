@@ -1,17 +1,12 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronRight } from "lucide-react";
 
+import { popupMotion } from "../lib/popup-motion";
 import { cn } from "../lib/utils";
 
 const Menu = MenuPrimitive.Root;
 const MenuTrigger = MenuPrimitive.Trigger;
 const MenuSub = MenuPrimitive.SubmenuRoot;
-
-// Tailwind 4 keeps scale/translate off `transform`. Transitioning only
-// `transform` makes those utilities snap. Scale from the positioner's
-// anchor origin so open and close use the same motion.
-const menuPopupMotion =
-  "origin-[var(--transform-origin)] scale-100 transition-[opacity,scale] duration-150 ease-[var(--octop-ease)] data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 data-[instant]:transition-none motion-reduce:transition-none";
 
 function MenuContent({
   className,
@@ -36,7 +31,7 @@ function MenuContent({
           data-slot="menu-content"
           className={cn(
             "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
-            menuPopupMotion,
+            popupMotion,
             className,
           )}
           {...props}
@@ -51,7 +46,7 @@ function MenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
     <MenuPrimitive.Item
       data-slot="menu-item"
       className={cn(
-        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] text-foreground outline-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] leading-4 text-foreground outline-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className,
       )}
       {...props}
@@ -71,14 +66,14 @@ function MenuSubTrigger({
     <MenuPrimitive.SubmenuTrigger
       data-slot="menu-sub-trigger"
       className={cn(
-        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] text-foreground outline-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] leading-4 text-foreground outline-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>:first-child]:mr-auto",
         className,
       )}
       {...props}
     >
       {children}
       {showChevron ? (
-        <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       ) : null}
     </MenuPrimitive.SubmenuTrigger>
   );
@@ -107,7 +102,7 @@ function MenuSubContent({
           data-slot="menu-sub-content"
           className={cn(
             "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
-            menuPopupMotion,
+            popupMotion,
             className,
           )}
           {...props}

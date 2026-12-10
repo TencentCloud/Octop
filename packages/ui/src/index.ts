@@ -100,7 +100,17 @@ export {
   type RadioGroupProps,
   type RadioGroupItemProps,
 } from "./components/radio-group";
-export { ScrollArea, ScrollBar, type ScrollAreaProps } from "./components/scroll-area";
+export {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  usePanelRef,
+} from "./components/resizable";
+export {
+  ScrollArea,
+  ScrollBar,
+  type ScrollAreaProps,
+} from "./components/scroll-area";
 export {
   Select,
   SelectGroup,
