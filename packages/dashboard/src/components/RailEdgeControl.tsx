@@ -37,6 +37,8 @@ interface RailEdgeControlProps {
   resizeLabel?: string;
   /** Keep the divider line without the hover toggle (nav fold lives elsewhere). */
   showToggle?: boolean;
+  /** Replaces the full-height inset on the hairline. */
+  lineClassName?: string;
 }
 
 /**
@@ -56,6 +58,7 @@ export default function RailEdgeControl({
   onResizeStart,
   resizeLabel,
   showToggle = true,
+  lineClassName,
 }: RailEdgeControlProps) {
   const { t } = useTranslation();
   const ariaLabel =
@@ -79,7 +82,13 @@ export default function RailEdgeControl({
       {showLine ? (
         <div
           data-slot="rail-edge-line"
-          className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent opacity-100 transition-[background,opacity] duration-[180ms] group-hover:bg-[var(--rail-edge-line-hover,linear-gradient(to_bottom,transparent,var(--border-strong)_22%,var(--border-strong)_78%,transparent))] group-hover:opacity-[var(--rail-edge-line-hover-opacity,1)]"
+          className={cn(
+            "pointer-events-none absolute left-1/2 -translate-x-1/2",
+            lineClassName ?? "inset-y-0",
+            onResizeStart
+              ? "octop-resize-bar w-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+              : "w-px bg-transparent opacity-100 transition-[background,opacity] duration-[180ms] group-hover:bg-[var(--rail-edge-line-hover,linear-gradient(to_bottom,transparent,var(--border-strong)_22%,var(--border-strong)_78%,transparent))] group-hover:opacity-[var(--rail-edge-line-hover-opacity,1)]",
+          )}
           aria-hidden
         />
       ) : null}

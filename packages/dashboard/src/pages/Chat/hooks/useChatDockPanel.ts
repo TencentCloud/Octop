@@ -10,7 +10,8 @@ import {
 import type { KnowledgeCitation } from "../../../utils/parseKnowledgeCitations";
 import { dockKnowledgeTabId } from "../utils/dockKnowledgeTabId";
 import { dockToolUiTabId } from "../utils/dockToolUiTabId";
-import { usePanelResize, type PanelSizes } from "./usePanelResize";
+
+export type PanelSizes = { rightWidth: number; bottomHeight: number };
 
 const PANEL_MODE_KEY = "octop:chat-dock:mode";
 const PANEL_SIZE_KEY = "octop:chat-dock:size";
@@ -123,9 +124,19 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
   const [dockMode, setDockMode] = useState<PanelMode>(loadPanelMode);
   const [openTabs, setOpenTabs] = useState<DockTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<DockTabId | null>(null);
-  const { panelSizes, isResizing, handleResizeStart } = usePanelResize(
-    loadPanelSizes(),
-    persistPanelSizes,
+  const [panelSizes, setPanelSizes] = useState(loadPanelSizes);
+  const commitPanelSize = useCallback(
+    (direction: "horizontal" | "vertical", size: number) => {
+      setPanelSizes((prev) => {
+        const next =
+          direction === "horizontal"
+            ? { ...prev, rightWidth: size }
+            : { ...prev, bottomHeight: size };
+        persistPanelSizes(next);
+        return next;
+      });
+    },
+    [],
   );
 
   // File paths and browser sessions are agent-scoped. Only wipe tabs when
@@ -472,8 +483,7 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     activeTabId,
     activeTab,
     panelSizes,
-    isResizing,
-    handleResizeStart,
+    commitPanelSize,
     handleClose,
     handleModeChange,
     openFileAt,

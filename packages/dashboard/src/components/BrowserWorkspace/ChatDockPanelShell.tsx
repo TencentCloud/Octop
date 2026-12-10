@@ -66,7 +66,8 @@ export const CHAT_DOCK_POPUP_MENU_Z = POPUP_Z.menu;
 
 /**
  * Clear drag/placement offsets written outside React.
- * Never touch width/height here — right dock owns width via React ``style``.
+ * Docked width and height come from the parent resizable track. Popup
+ * corner-resize is the only writer of inline size, and only while floating.
  */
 function clearPopupPlacementStyles(panel: HTMLElement | null) {
   if (!panel) return;
@@ -454,12 +455,15 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
       className={cn(
         "relative flex h-full flex-col bg-background text-foreground",
         mode === "bottom" &&
-          "min-h-[200px] w-full shrink-0 overflow-hidden border-t border-l-0 border-border",
+          "min-h-0 w-full min-w-0 overflow-hidden border-t border-l-0 border-border",
         mode === "right" &&
-          "min-w-0 max-w-[max(0px,calc(100%-var(--chat-main-min,320px)-var(--chat-dock-gutter,8px)))] shrink overflow-hidden rounded-[var(--radius-panel,12px)] border border-border shadow-[var(--shadow-surface)]",
+          "min-h-0 w-full min-w-0 overflow-hidden rounded-[var(--radius-panel,12px)] border border-border shadow-[var(--shadow-surface)]",
         mode === "popup" &&
           "fixed top-1/2 left-1/2 z-[1101] h-[600px] max-h-[calc(100vh-48px)] w-[720px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-md border border-border shadow-lg",
-        mode === "popup" && popupPos && !popupFullscreen && "translate-x-0 translate-y-0",
+        mode === "popup" &&
+          popupPos &&
+          !popupFullscreen &&
+          "translate-x-0 translate-y-0",
         isPopupDragging && "pointer-events-none select-none",
         isPopupResizing && "select-none",
         popupFullscreen &&
@@ -475,7 +479,6 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
         <div className="octop-dock-toolbar-title flex max-w-none min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm leading-[1.3] font-normal text-[var(--chat-title-color,var(--foreground))]">
           {title}
         </div>
-        <div className="min-w-0 flex-1" />
         {toolbarActions ? (
           <div className="octop-dock-toolbar-actions flex min-h-0 min-w-0 shrink items-center gap-1.5 overflow-x-auto">
             {toolbarActions}

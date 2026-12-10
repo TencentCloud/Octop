@@ -15,7 +15,7 @@ const SECONDARY_BTN_CLASS =
 const SECONDARY_BTN_MODEL_ACTIVE_CLASS =
   "!text-[var(--primary)] !bg-primary/10 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:!text-primary hover:!bg-[var(--accent)]";
 const MODE_MENU_ITEM_CLASS =
-  "relative flex w-full cursor-pointer select-none flex-col items-stretch gap-0.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent";
+  "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-accent";
 
 const MODE_OPTIONS: readonly {
   mode: ConversationMode;
@@ -57,7 +57,7 @@ export function ConversationModeMenu({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex max-w-[320px] min-w-[8rem] flex-col gap-0.5 p-1 group-[]/flyout:p-0">
+    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-[8rem] flex-col p-1 group-[]/flyout:p-0">
       {MODE_OPTIONS.map(({ mode, Icon, hintKey }) => {
         const active = conversationMode === mode;
         return (
@@ -70,16 +70,16 @@ export function ConversationModeMenu({
             )}
             onClick={() => onChange(mode)}
           >
+            <Icon size={16} className="shrink-0" />
             <span
               className={cn(
-                "flex items-center gap-2 leading-5 font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]",
+                "shrink-0 font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]",
                 active && "text-primary",
               )}
             >
-              <Icon size={16} />
               {t(`chat.conversationMode.${mode}`)}
             </span>
-            <span className="pl-6 text-xs leading-4 text-muted-foreground">
+            <span className="min-w-0 truncate text-[11px] leading-4 text-muted-foreground">
               {t(hintKey)}
             </span>
           </button>

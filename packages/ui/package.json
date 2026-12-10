@@ -22,6 +22,7 @@
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
+    "react-resizable-panels": "catalog:",
     "tailwind-merge": "catalog:"
   },
   "peerDependencies": {

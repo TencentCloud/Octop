@@ -387,7 +387,7 @@ export default function AvatarDropdown({
       </MenuItem>
 
       {onOpenOnboarding ? (
-        <MenuItem onClick={openOnboarding}>
+        <MenuItem className="mt-1.5" onClick={openOnboarding}>
           <Compass size={16} strokeWidth={1.8} className="text-muted-foreground" />
           <span>{t("account.onboarding")}</span>
         </MenuItem>

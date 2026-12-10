@@ -9,8 +9,6 @@ vi.mock("./ChatDockPanel", () => ({
 const baseProps = {
   isMobile: false,
   dockMode: "right" as const,
-  isResizing: false,
-  panelSizes: { rightWidth: 560, bottomHeight: 380 },
   agentId: "agent-a",
   filePaths: [] as string[],
   openTabs: [{ id: "terminal" as const, kind: "terminal" as const }],
@@ -21,7 +19,6 @@ const baseProps = {
   browserEnvironment: "host" as const,
   onModeChange: vi.fn(),
   onClose: vi.fn(),
-  onResizeStart: vi.fn(),
 };
 
 describe("ChatDockPanels keep-alive", () => {
