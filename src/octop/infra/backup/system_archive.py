@@ -83,8 +83,16 @@ _SKIP_DIR_NAMES = frozenset(
         ".turbo",
         "dist",
         "build",
+        # Workspace runtime caches (harness media offload / tool-result spill).
+        ".media-cache",
+        "large_tool_results",
     }
 )
+
+# ``octop memory slim`` leaves full pre-slim copies next to the database; they
+# are transient and would otherwise double that agent's backed-up bytes.
+_SLIM_BACKUP_SUFFIX = ".bak"
+_SLIM_BACKUP_MARKER = ".before-slim."
 
 
 def _timestamp() -> str:
@@ -96,6 +104,11 @@ def suggested_backup_filename() -> str:
     return f"octop-backup-{_timestamp()}.tar.gz"
 
 
+def _is_slim_backup(rel: Path) -> bool:
+    name = rel.name
+    return name.endswith(_SLIM_BACKUP_SUFFIX) and _SLIM_BACKUP_MARKER in name
+
+
 def _should_skip_path(
     rel: Path,
     *,
@@ -103,6 +116,8 @@ def _should_skip_path(
     system_files_path: str = "",
 ) -> bool:
     if any(part in _SKIP_DIR_NAMES for part in rel.parts):
+        return True
+    if _is_slim_backup(rel):
         return True
     return skip_chats and is_chat_workspace_rel(
         rel,
