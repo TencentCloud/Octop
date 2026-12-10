@@ -35,6 +35,7 @@ const INITIAL: AppConfigInput = {
   cors_origins: [],
   default_timezone: "Asia/Shanghai",
   enable_dashboard: true,
+  theme: "default",
   enable_api_docs: false,
   require_setup_password: true,
   max_upload_mb: 100,
@@ -518,6 +519,16 @@ export default function AppConfigPanel() {
                     "OCTOP_ENABLE_DASHBOARD",
                   )}
                 />
+                <Form.Item
+                  name="theme"
+                  label={t("adminAppConfig.theme")}
+                  extra={envExtra(t("adminAppConfig.themeHint"), "OCTOP_THEME")}
+                  rules={[
+                    { required: true, message: t("adminAppConfig.required") },
+                  ]}
+                >
+                  <Input placeholder="default" />
+                </Form.Item>
                 <SwitchRow
                   name="enable_api_docs"
                   label={t("adminAppConfig.enableApiDocs")}
