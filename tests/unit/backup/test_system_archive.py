@@ -234,6 +234,144 @@ def test_backup_skips_junk_directories(layout: PathLayout, tmp_path: Path) -> No
     assert "workspaces/agent01/.git/config" not in names
 
 
+def test_backup_keeps_long_term_memory_without_chats(layout: PathLayout, tmp_path: Path) -> None:
+    pool = SqlitePool(layout.db)
+    run_migrations(pool)
+    ws = layout.ensure_agent_workspace("agent01")
+    octop_dir = ws / ".octop"
+    (octop_dir / "sessions").mkdir(parents=True)
+    (octop_dir / "sessions" / "log.jsonl").write_text("skip", encoding="utf-8")
+    (octop_dir / "memory.sqlite").write_text("memory", encoding="utf-8")
+    (octop_dir / "memory.sqlite-wal").write_text("wal", encoding="utf-8")
+    (octop_dir / "checkpoints.sqlite").write_text("skip", encoding="utf-8")
+
+    class Row:
+        agent_id = "agent01"
+        name = "Test"
+        config_json = '{"system_files_path": ".octop"}'
+
+    archive = tmp_path / "memory.tar.gz"
+    create_system_backup(
+        paths=layout,
+        agent_rows=[Row()],
+        pool=pool,
+        db_config=DatabaseConfig(),
+        dest=archive,
+        include_workspaces=True,
+        include_chats=False,
+    )
+    pool.close()
+
+    with tarfile.open(archive, mode="r:gz") as tf:
+        names = set(tf.getnames())
+    # Long-term memory is not chat history: it stays in a chats-free backup.
+    assert "workspaces/agent01/.octop/memory.sqlite" in names
+    assert "workspaces/agent01/.octop/memory.sqlite-wal" in names
+    assert "workspaces/agent01/.octop/checkpoints.sqlite" not in names
+    assert "workspaces/agent01/.octop/sessions/log.jsonl" not in names
+
+
+def test_restore_brings_long_term_memory_back_without_chats(
+    layout: PathLayout, tmp_path: Path
+) -> None:
+    pool = SqlitePool(layout.db)
+    run_migrations(pool)
+    with pool.connect() as conn:
+        conn.execute(
+            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+            ("alice", "hash", "admin", 1),
+        )
+    ws = layout.ensure_agent_workspace("agent01")
+    octop_dir = ws / ".octop"
+    octop_dir.mkdir(parents=True, exist_ok=True)
+    (octop_dir / "memory.sqlite").write_text("old-memory", encoding="utf-8")
+
+    class Row:
+        agent_id = "agent01"
+        name = "Agent"
+        config_json = '{"system_files_path": ".octop"}'
+
+    archive = tmp_path / "memory-restore.tar.gz"
+    create_system_backup(
+        paths=layout,
+        agent_rows=[Row()],
+        pool=pool,
+        db_config=DatabaseConfig(),
+        dest=archive,
+        include_workspaces=True,
+        include_chats=False,
+    )
+    pool.close()
+
+    target = PathLayout(tmp_path / "tgt")
+    target.root.mkdir()
+    target_pool = SqlitePool(target.db)
+    run_migrations(target_pool)
+    with target_pool.connect() as conn:
+        conn.execute(
+            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+            ("alice", "hash", "admin", 1),
+        )
+    live_ws = target.ensure_agent_workspace("agent01") / ".octop"
+    live_ws.mkdir(parents=True, exist_ok=True)
+    (live_ws / "memory.sqlite").write_text("live-memory", encoding="utf-8")
+    sessions = live_ws / "sessions" / "current.jsonl"
+    sessions.parent.mkdir(parents=True)
+    sessions.write_text("keep", encoding="utf-8")
+
+    restore_system_backup(
+        archive,
+        paths=target,
+        pool=target_pool,
+        db_config=DatabaseConfig(),
+        restore_config=False,
+    )
+    target_pool.close()
+
+    # Memory is part of a chats-free backup, so restore replaces it.
+    assert (live_ws / "memory.sqlite").read_text(encoding="utf-8") == "old-memory"
+    assert sessions.read_text(encoding="utf-8") == "keep"
+
+
+def test_backup_skips_runtime_caches_and_slim_backups(layout: PathLayout, tmp_path: Path) -> None:
+    pool = SqlitePool(layout.db)
+    run_migrations(pool)
+    ws = layout.ensure_agent_workspace("agent01")
+    (ws / "keep.md").write_text("ok", encoding="utf-8")
+    (ws / ".media-cache").mkdir()
+    (ws / ".media-cache" / "frame.png").write_bytes(b"skip")
+    (ws / "large_tool_results").mkdir()
+    (ws / "large_tool_results" / "dump.txt").write_text("skip", encoding="utf-8")
+    octop_dir = ws / ".octop"
+    octop_dir.mkdir(exist_ok=True)
+    (octop_dir / "memory.sqlite").write_text("memory", encoding="utf-8")
+    (octop_dir / "memory.sqlite.before-slim.0a1b2c.bak").write_text("skip", encoding="utf-8")
+
+    class Row:
+        agent_id = "agent01"
+        name = "Test"
+        config_json = '{"system_files_path": ".octop"}'
+
+    archive = tmp_path / "caches.tar.gz"
+    create_system_backup(
+        paths=layout,
+        agent_rows=[Row()],
+        pool=pool,
+        db_config=DatabaseConfig(),
+        dest=archive,
+        include_workspaces=True,
+    )
+    pool.close()
+
+    with tarfile.open(archive, mode="r:gz") as tf:
+        names = set(tf.getnames())
+    assert "workspaces/agent01/keep.md" in names
+    assert "workspaces/agent01/.octop/memory.sqlite" in names
+    assert "workspaces/agent01/.media-cache/frame.png" not in names
+    assert "workspaces/agent01/large_tool_results/dump.txt" not in names
+    assert "workspaces/agent01/.octop/memory.sqlite.before-slim.0a1b2c.bak" not in names
+
+
 def test_default_backup_omits_chats_and_restore_preserves_current_chats(
     tmp_path: Path,
 ) -> None:
