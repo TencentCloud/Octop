@@ -24,6 +24,7 @@ import {
   type ClientSettings,
   type IssuedSession,
   type PlatformInfo,
+  type ShellUpdatePhase,
   type UpdateCheckResult,
 } from "../shared/ipc-contract";
 import { resolveAppVersion } from "./app-version";
@@ -341,6 +342,19 @@ function updateDownloadDir(): string {
   return join(app.getPath("temp"), "octop-update");
 }
 
+function sendUpdateProgress(
+  win: BrowserWindow | null,
+  phase: ShellUpdatePhase,
+  percent: number | null,
+): void {
+  if (!win || win.isDestroyed()) return;
+  const bounded =
+    percent == null || !Number.isFinite(percent)
+      ? null
+      : Math.max(0, Math.min(100, Math.round(percent)));
+  win.webContents.send(IPC_CHANNELS.updateProgress, { phase, percent: bounded });
+}
+
 async function handOffToInstaller(kind: InstallerKind, path: string): Promise<void> {
   if (kind === "appimage") await fs.chmod(path, 0o755);
   if (process.platform === "win32" && (kind === "exe" || kind === "msi")) {
@@ -365,18 +379,25 @@ async function runShellUpdate(
   selected: SelectedRelease,
 ): Promise<InstallOutcome> {
   updateInFlight = true;
+  sendUpdateProgress(win, "downloading", 0);
   try {
     const dir = updateDownloadDir();
     // Start from an empty staging dir so an aborted earlier attempt cannot be
     // mistaken for (or re-used as) this download.
     await fs.rm(dir, { recursive: true, force: true });
     await fs.mkdir(dir, { recursive: true });
+    let lastDownloadPercent = 0;
     return await installUpdate(selected, {
       download: async (plan) => {
         const dest = join(dir, plan.filename);
         await downloadToFile(plan.url, dest, net.fetch, {
           onProgress: (received, total) => {
-            if (total > 0) win?.setProgressBar(received / total);
+            if (total <= 0) return;
+            win?.setProgressBar(received / total);
+            const percent = Math.round((received / total) * 100);
+            if (percent === lastDownloadPercent) return;
+            lastDownloadPercent = percent;
+            sendUpdateProgress(win, "downloading", percent);
           },
         });
         return dest;
@@ -386,11 +407,33 @@ async function runShellUpdate(
       verify: async () => true,
       stopSidecar: async () => {
         // §6.3 step 1 — refuse new API admissions, then ask Python to exit.
+        // Quit keeps the short default grace. An upgrade waits the same
+        // OCTOP_UPDATE_GRACE_SECONDS the Windows installer waits for this
+        // process, so a busy sidecar can still exit 0. The settings page
+        // advances by elapsed time; Windows pulses the taskbar.
         apiAdmissionClosed = true;
         if (!supervisor) return { clean: true, exitCode: null };
-        return supervisor.stop();
+        win?.setProgressBar(process.platform === "win32" ? 2 : 1);
+        sendUpdateProgress(win, "stopping", 0);
+        const started = Date.now();
+        let lastPercent = 0;
+        const ticker = setInterval(() => {
+          const elapsed = Date.now() - started;
+          const percent = Math.min(99, Math.round((elapsed / 60_000) * 100));
+          if (percent === lastPercent) return;
+          lastPercent = percent;
+          sendUpdateProgress(win, "stopping", percent);
+        }, 250);
+        try {
+          return await supervisor.stop(60_000);
+        } finally {
+          clearInterval(ticker);
+        }
       },
-      handOff: handOffToInstaller,
+      handOff: (kind, installerPath) => {
+        sendUpdateProgress(win, "installing", 100);
+        return handOffToInstaller(kind, installerPath);
+      },
       onHandOffFailure: async () => {
         await restartBackend(win);
       },
@@ -497,6 +540,7 @@ function registerIpcHandlers(): void {
 
     const outcome = await runShellUpdate(win, selected);
     if (!outcome.ok) {
+      sendUpdateProgress(win, "error", null);
       await showShellError(win, "升级失败", outcome.message);
       return;
     }

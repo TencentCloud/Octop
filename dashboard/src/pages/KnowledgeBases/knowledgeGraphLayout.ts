@@ -20,11 +20,61 @@ export interface LayoutOptions {
   iterations?: number;
   /** Cap on how far a compact graph is blown up to fill the box. */
   maxStretch?: number;
+  /** Nodes closer than this are pushed apart after the simulation. */
+  minGap?: number;
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const GRAVITY = 0.6;
 const MAX_STRETCH = 1.5;
+const MIN_GAP = 34;
+const MAX_IDEAL = 120;
+const SEPARATION_PASSES = 60;
+
+/**
+ * Push apart nodes that sit closer than *gap*, keeping them inside the box.
+ *
+ * The force pass balances whole clusters, so a busy hub can still end up with
+ * neighbours drawn on top of each other and their labels unreadable.
+ */
+function separate(
+  xs: Float64Array,
+  ys: Float64Array,
+  gap: number,
+  bounds: { left: number; top: number; right: number; bottom: number },
+): void {
+  const count = xs.length;
+  for (let pass = 0; pass < SEPARATION_PASSES; pass += 1) {
+    let moved = false;
+    for (let a = 0; a < count; a += 1) {
+      for (let b = a + 1; b < count; b += 1) {
+        let offsetX = xs[b] - xs[a];
+        let offsetY = ys[b] - ys[a];
+        let distance = Math.hypot(offsetX, offsetY);
+        if (distance >= gap) continue;
+        if (distance < 0.01) {
+          // Same spot: split them along a fixed direction so the result stays stable.
+          offsetX = Math.cos(a + b);
+          offsetY = Math.sin(a + b);
+          distance = 1;
+        }
+        const push = (gap - distance) / 2;
+        const unitX = offsetX / distance;
+        const unitY = offsetY / distance;
+        xs[a] -= unitX * push;
+        ys[a] -= unitY * push;
+        xs[b] += unitX * push;
+        ys[b] += unitY * push;
+        moved = true;
+      }
+    }
+    for (let index = 0; index < count; index += 1) {
+      xs[index] = Math.min(Math.max(xs[index], bounds.left), bounds.right);
+      ys[index] = Math.min(Math.max(ys[index], bounds.top), bounds.bottom);
+    }
+    if (!moved) break;
+  }
+}
 
 /**
  * Place graph nodes with a force-directed (Fruchterman–Reingold) pass.
@@ -82,7 +132,12 @@ export function layoutGraph(
     return positions;
   }
 
-  const ideal = Math.sqrt((innerWidth * innerHeight) / nodes.length);
+  // Spread a big graph over the box, but keep a handful of nodes within reach
+  // of each other instead of one per corner.
+  const ideal = Math.min(
+    Math.sqrt((innerWidth * innerHeight) / nodes.length),
+    MAX_IDEAL,
+  );
   const dx = new Float64Array(nodes.length);
   const dy = new Float64Array(nodes.length);
   for (let step = 0; step < iterations; step += 1) {
@@ -132,11 +187,18 @@ export function layoutGraph(
   const spanY = Math.max(Math.max(...ys) - minY, 1);
   const scaleX = Math.min(innerWidth / spanX, maxStretch);
   const scaleY = Math.min(innerHeight / spanY, maxStretch);
+  for (let index = 0; index < nodes.length; index += 1) {
+    xs[index] = centerX + (xs[index] - minX - spanX / 2) * scaleX;
+    ys[index] = centerY + (ys[index] - minY - spanY / 2) * scaleY;
+  }
+  separate(xs, ys, options.minGap ?? MIN_GAP, {
+    left: margin,
+    top: margin,
+    right: width - margin,
+    bottom: height - margin,
+  });
   nodes.forEach((node, index) => {
-    positions.set(node.id, {
-      x: centerX + (xs[index] - minX - spanX / 2) * scaleX,
-      y: centerY + (ys[index] - minY - spanY / 2) * scaleY,
-    });
+    positions.set(node.id, { x: xs[index], y: ys[index] });
   });
   return positions;
 }

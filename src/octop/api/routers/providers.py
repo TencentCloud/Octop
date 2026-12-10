@@ -6,24 +6,35 @@ import asyncio
 import json
 import logging
 from types import SimpleNamespace
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.codex_apply import (
     CODEX_PROVIDER_NAME,
     apply_codex_credentials,
+    is_chatgpt_plan_row,
     sync_refreshed_codex_api_key,
 )
+from octop.infra.agents.providers.codex_callback import (
+    LoopbackCallbackServer,
+    PendingOAuthFlow,
+    get_pending_oauth_registry,
+)
+from octop.infra.agents.providers.codex_catalog import sync_codex_catalog
 from octop.infra.agents.providers.codex_oauth import (
-    DEVICE_POLL_TIMEOUT_S,
-    CodexOAuthDeviceCodeError,
-    exchange_device_code,
+    USAGE_SETTINGS_URL,
+    ChatGPTOAuthError,
+    complete_authorization,
     get_valid_access_token,
-    poll_device_token,
-    request_device_code,
+    has_legacy_token,
+    load_credentials,
+    new_authorization_request,
+    parse_callback,
+    plan_usage_enabled,
+    revoke_and_sign_out,
 )
 from octop.infra.agents.providers.magpie import MAGPIE_DEFAULT_BASE_URL, discover_local_magpie
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
@@ -40,11 +51,15 @@ from octop.infra.agents.providers.resolved import list_resolved_models as _list_
 from octop.infra.agents.providers.store import (
     clear_stale_pins_for_provider,
     merge_default_model_extra,
+    merge_provider_display_name_extra,
     merge_provider_purpose_extra,
     merge_stream_usage_extra,
+    resolve_provider_display_name,
     resolve_provider_purpose,
     resolve_provider_stream_usage,
+    sanitize_provider_extra_json_display_name,
     stamp_embedding_models,
+    validate_provider_display_name,
 )
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_MODEL, GroupAccess, model_resource_key
@@ -59,6 +74,7 @@ router = APIRouter()
 
 class ProviderCreateBody(BaseModel):
     name: str
+    display_name: str | None = None
     kind: str
     base_url: str | None = None
     api_key: Annotated[str | None, Secret()] = None
@@ -68,8 +84,20 @@ class ProviderCreateBody(BaseModel):
     models: list[dict[str, Any]] | None = None
     note: str | None = None
 
+    @field_validator("display_name")
+    @classmethod
+    def _validate_display_name(cls, value: str | None) -> str | None:
+        return validate_provider_display_name(value)
+
+    @field_validator("extra_json")
+    @classmethod
+    def _validate_extra_json(cls, value: str | None) -> str | None:
+        sanitize_provider_extra_json_display_name(value)
+        return value
+
 
 class ProviderPatchBody(BaseModel):
+    display_name: str | None = None
     kind: str | None = None
     base_url: str | None = None
     api_key: Annotated[str | None, Secret()] = None
@@ -81,6 +109,17 @@ class ProviderPatchBody(BaseModel):
     enabled: bool | None = None
     # Model id used by "test connection". Null clears a previously saved choice.
     model: str | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def _validate_display_name(cls, value: str | None) -> str | None:
+        return validate_provider_display_name(value)
+
+    @field_validator("extra_json")
+    @classmethod
+    def _validate_extra_json(cls, value: str | None) -> str | None:
+        sanitize_provider_extra_json_display_name(value)
+        return value
 
 
 # Fields that affect harness factory / agent runtime when patched.
@@ -155,6 +194,31 @@ def _sync_model_visibility(
     return cleaned
 
 
+def _require_openai_api_key_if_needed(
+    *,
+    name: str,
+    kind: str,
+    api_key: str | None,
+    base_url: str | None,
+) -> None:
+    if (kind or "").strip().lower() != "openai":
+        return
+    if name == CODEX_PROVIDER_NAME:
+        return
+    if is_local_runtime_provider(
+        name,
+        provider_api_key=api_key,
+        provider_base_url=base_url,
+    ):
+        return
+    if not _blank_to_none(api_key):
+        raise OctopError(
+            ErrorCode.MISSING_CREDENTIALS,
+            "api_key is required for openai providers",
+            status=422,
+        )
+
+
 def _blank_to_none(value: str | None) -> str | None:
     if value is None:
         return None
@@ -191,14 +255,27 @@ def _provider_patch_updates(
         or "stream_usage" in fields
         or "purpose" in fields
         or "model" in fields
+        or "display_name" in fields
     ):
-        base = body.extra_json if "extra_json" in fields else current_extra_json
+        extra_has_display_name = False
+        if "extra_json" in fields:
+            base, extra_has_display_name = sanitize_provider_extra_json_display_name(
+                body.extra_json
+            )
+        else:
+            base = current_extra_json
         if "stream_usage" in fields:
             base = merge_stream_usage_extra(base, body.stream_usage)
         if "purpose" in fields:
             base = merge_provider_purpose_extra(base, body.purpose)
         if "model" in fields:
             base = merge_default_model_extra(base, body.model)
+        if "display_name" in fields:
+            base = merge_provider_display_name_extra(base, body.display_name)
+        elif "extra_json" in fields and not extra_has_display_name:
+            existing_display_name = resolve_provider_display_name(_extra_dict(current_extra_json))
+            if existing_display_name is not None:
+                base = merge_provider_display_name_extra(base, existing_display_name)
         updates["extra_json"] = base
     if "models" in fields:
         models = body.models
@@ -253,12 +330,9 @@ class ProviderFetchModelsBody(BaseModel):
     provider_id: int | None = None
 
 
-def _is_codex_base_url(base_url: str | None) -> bool:
-    return bool(base_url and "chatgpt.com/backend-api/codex" in base_url)
-
-
 async def _maybe_refresh_codex_row(server: Any, row: Any) -> Any:
-    if row.name != CODEX_PROVIDER_NAME and not _is_codex_base_url(row.base_url):
+    extra = parse_provider_extra(row)
+    if not is_chatgpt_plan_row(name=row.name, base_url=row.base_url, extra=extra):
         return row
     paths = server.services.paths
     token = await asyncio.to_thread(get_valid_access_token, paths)
@@ -325,6 +399,7 @@ def _row_to_dict(r: Any) -> dict[str, Any]:
     payload = {
         "id": r.id,
         "name": r.name,
+        "display_name": resolve_provider_display_name(extra),
         "kind": r.kind,
         "base_url": r.base_url,
         "api_key": r.api_key,
@@ -474,19 +549,28 @@ async def admin_create_provider(
 ) -> dict[str, Any]:
     import json as _json
 
+    if server.services.provider_repo.get_by_name(body.name) is not None:
+        raise OctopError(
+            ErrorCode.PROVIDER_NAME_TAKEN,
+            f"provider {body.name!r} already exists",
+        )
+    _require_openai_api_key_if_needed(
+        name=body.name,
+        kind=body.kind,
+        api_key=body.api_key,
+        base_url=body.base_url,
+    )
     models = (
         _sync_model_visibility(server, body.name, body.models) if body.models is not None else None
     )
     if body.purpose == "embedding":
         models = stamp_embedding_models(models)
     models_json = _json.dumps(models) if models is not None else None
-    extra_json = merge_stream_usage_extra(body.extra_json, body.stream_usage)
+    extra_json, _ = sanitize_provider_extra_json_display_name(body.extra_json)
+    extra_json = merge_stream_usage_extra(extra_json, body.stream_usage)
     extra_json = merge_provider_purpose_extra(extra_json, body.purpose)
-    if server.services.provider_repo.get_by_name(body.name) is not None:
-        raise OctopError(
-            ErrorCode.PROVIDER_NAME_TAKEN,
-            f"provider {body.name!r} already exists",
-        )
+    if "display_name" in body.model_fields_set:
+        extra_json = merge_provider_display_name_extra(extra_json, body.display_name)
     pid = server.services.provider_repo.create(
         name=body.name,
         kind=body.kind,
@@ -501,6 +585,22 @@ async def admin_create_provider(
     return _annotate_provider_models(server, _public_row(server.services.provider_repo.get(pid)))
 
 
+@admin_router.delete("/codex-oauth", summary="Sign out of ChatGPT OAuth")
+async def codex_oauth_logout(
+    _: Any = Depends(require_permission("providers")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    confirmed = await asyncio.to_thread(revoke_and_sign_out, server.services.paths)
+    row = server.services.provider_repo.get_by_name(CODEX_PROVIDER_NAME)
+    if row is not None:
+        server.services.provider_repo.update(row.id, api_key=None)
+        if server.app_runtime is not None:
+            await server.app_runtime.agent_registry.on_provider_changed(
+                provider_name=CODEX_PROVIDER_NAME,
+            )
+    return {"revocation_confirmed": confirmed}
+
+
 @admin_router.patch("/{provider_id}")
 async def admin_patch_provider(
     provider_id: int,
@@ -511,11 +611,35 @@ async def admin_patch_provider(
     row = server.services.provider_repo.get(provider_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "provider not found")
+    next_kind = str((body.kind if "kind" in body.model_fields_set else row.kind) or "")
+    next_base_url = (
+        _blank_to_none(body.base_url) if "base_url" in body.model_fields_set else row.base_url
+    )
+    # Explicit ``{"api_key": null}`` revokes stored credentials; reject empty/blank strings
+    # or switching a keyless provider to ``openai``.
+    if "api_key" in body.model_fields_set and isinstance(body.api_key, str):
+        _require_openai_api_key_if_needed(
+            name=row.name,
+            kind=next_kind,
+            api_key=body.api_key,
+            base_url=next_base_url,
+        )
+    elif "kind" in body.model_fields_set and next_kind.strip().lower() == "openai":
+        effective_key = (
+            _blank_to_none(body.api_key) if "api_key" in body.model_fields_set else row.api_key
+        )
+        _require_openai_api_key_if_needed(
+            name=row.name,
+            kind=next_kind,
+            api_key=effective_key,
+            base_url=next_base_url,
+        )
     if body.models is not None:
         body.models = _sync_model_visibility(server, row.name, body.models)
+    updates = _provider_patch_updates(body, current_extra_json=row.extra_json)
     server.services.provider_repo.update(
         provider_id,
-        **_provider_patch_updates(body, current_extra_json=row.extra_json),
+        **updates,
     )
     if body.models is not None:
         clear_stale_pins_for_provider(
@@ -619,142 +743,248 @@ async def admin_fetch_provider_models(
             "ok": False,
             "error": "fetch models is only supported for openai-compatible providers",
         }
+    name = (body.name or "").strip() or None
+    base_url = (body.base_url or "").strip() or None
+    extra = _extra_dict(body.extra_json)
+    extra_json = body.extra_json
+    stored = (
+        server.services.provider_repo.get(body.provider_id)
+        if body.provider_id is not None
+        else None
+    )
+    if stored is not None:
+        stored_extra = parse_provider_extra(stored)
+        if is_chatgpt_plan_row(name=stored.name, base_url=stored.base_url, extra=stored_extra):
+            # The stored OAuth token may only go where the stored binding points,
+            # whatever the editor draft says. Drafts omit ``auth_mode``.
+            name, base_url = stored.name, stored.base_url
+            extra, extra_json = stored_extra, stored.extra_json
+        await _maybe_refresh_codex_row(server, stored)
+    elif is_chatgpt_plan_row(name=name, base_url=base_url, extra=extra):
+        fresh = await asyncio.to_thread(get_valid_access_token, server.services.paths)
+        if fresh:
+            sync_refreshed_codex_api_key(server.services, server.services.paths, fresh)
     api_key = _resolve_provider_secret(server, typed=body.api_key, provider_id=body.provider_id)
     if not api_key:
         return {"ok": False, "error": "api_key is required"}
-    draft = SimpleNamespace(extra_json=body.extra_json)
+    draft = SimpleNamespace(extra_json=extra_json)
     return await fetch_openai_compatible_models(
-        base_url=(body.base_url or "").strip() or None,
+        base_url=base_url,
         api_key=api_key,
         extra_headers=provider_headers(draft) or None,
         locale=resolve_request_locale(request),
-        provider_name=(body.name or "").strip() or None,
-        extra=_extra_dict(body.extra_json),
+        provider_name=name,
+        extra=extra,
     )
 
 
-async def _run_codex_device_poll(
+class CodexOAuthStartBody(BaseModel):
+    new_account: bool = False
+    force_consent: bool = False
+
+
+class CodexOAuthCallbackBody(BaseModel):
+    state_id: str = Field(min_length=1)
+    callback_url: str = Field(min_length=1)
+
+
+async def _complete_codex_oauth_flow(
     server: Any,
+    flow: PendingOAuthFlow,
+    params: dict[str, str],
     *,
-    state_id: str,
-    device_auth_id: str,
-    user_code: str,
-    interval_s: float,
-    user_id: int,
-) -> None:
-    """Background task: poll OpenAI until the user authorizes, then apply credentials."""
-    settings = server.services.settings_repo
-    deadline = asyncio.get_running_loop().time() + DEVICE_POLL_TIMEOUT_S
-    try:
-        while asyncio.get_running_loop().time() < deadline:
-            await asyncio.sleep(interval_s)
-            result = await asyncio.to_thread(poll_device_token, device_auth_id, user_code)
-            if result is None:
-                continue
-            code, verifier = result
-            cred = await asyncio.to_thread(exchange_device_code, code, verifier)
-            pid = apply_codex_credentials(server.services, server.services.paths, cred)
-            if server.app_runtime is not None:
-                await server.app_runtime.agent_registry.on_provider_changed(
-                    provider_name=CODEX_PROVIDER_NAME,
+    allow_redirect_retry: bool = False,
+) -> tuple[bool, str, str | None]:
+    """Finish one Sign in with ChatGPT flow (idempotent across loopback / paste)."""
+    async with flow.lock:
+        if flow.is_done:
+            ok = flow.result.get("status") == "ok"
+            return ok, str(flow.result.get("error") or ""), None
+        paths = server.services.paths
+        try:
+            cred = await asyncio.to_thread(complete_authorization, paths, flow.request, params)
+        except ChatGPTOAuthError as exc:
+            if (
+                allow_redirect_retry
+                and exc.code == "invalid_grant"
+                and not flow.retry_used
+                and flow.request.is_registration
+            ):
+                saved = load_credentials(paths)
+                issued_client_id = (saved or {}).get("client_id") or ""
+                if issued_client_id:
+                    # Matches @siwc/local signIn(): retry once with the retained
+                    # issued client_id on a fresh authorization attempt.
+                    flow.retry_used = True
+                    flow.request = new_authorization_request(
+                        paths,
+                        redirect_uri=flow.request.redirect_uri,
+                        new_account=False,
+                        force_consent=flow.request.force_consent,
+                    )
+                    return False, "", flow.request.authorize_url()
+            if exc.code == "plan_usage_not_granted":
+                saved = load_credentials(paths)
+                flow.result = {
+                    "status": "plan_usage_not_granted",
+                    "code": exc.code,
+                    "email": (saved or {}).get("email", ""),
+                    "error": str(exc),
+                }
+                return (
+                    False,
+                    "ChatGPT plan usage was not granted. Return to Octop to enable it.",
+                    None,
                 )
-            settings.set(
-                f"codex_oauth.pending.{state_id}",
-                json.dumps(
-                    {
-                        "status": "ok",
-                        "provider_id": pid,
-                        "provider_name": CODEX_PROVIDER_NAME,
-                        "user_id": user_id,
-                    }
-                ),
+            flow.result = {
+                "status": "error",
+                "code": exc.code,
+                "error": str(exc),
+            }
+            return False, str(exc), None
+        except Exception as exc:
+            logger.exception("Sign in with ChatGPT callback failed")
+            flow.result = {
+                "status": "error",
+                "code": "callback_failed",
+                "error": str(exc),
+            }
+            return False, "Unexpected error while completing sign-in.", None
+
+        pid = apply_codex_credentials(server.services, paths, cred)
+        catalog = await sync_codex_catalog(server.services, access_token=cred["access_token"])
+        if server.app_runtime is not None:
+            await server.app_runtime.agent_registry.on_provider_changed(
+                provider_name=CODEX_PROVIDER_NAME,
             )
-            return
-        settings.set(
-            f"codex_oauth.pending.{state_id}",
-            json.dumps({"status": "error", "error": "登录超时，请重新开始", "user_id": user_id}),
-        )
-    except Exception as exc:
-        logger.exception("codex device oauth poll failed")
-        settings.set(
-            f"codex_oauth.pending.{state_id}",
-            json.dumps({"status": "error", "error": str(exc), "user_id": user_id}),
-        )
+        flow.result = {
+            "status": "ok",
+            "provider_id": pid,
+            "catalog": catalog,
+            "provider_name": CODEX_PROVIDER_NAME,
+            "email": cred.get("email", ""),
+            "usage_url": USAGE_SETTINGS_URL,
+        }
+        return True, "", None
 
 
-@admin_router.post("/codex-oauth/start", summary="Start ChatGPT OAuth device login")
-async def codex_oauth_start(
-    user: Any = Depends(require_permission("providers")),
+@admin_router.post("/codex-oauth/sync-models", summary="Sync the signed-in ChatGPT model catalog")
+async def codex_oauth_sync_models(
+    _: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    try:
-        info = await asyncio.to_thread(request_device_code)
-    except CodexOAuthDeviceCodeError as exc:
-        logger.warning("Codex device OAuth start failed: %s", exc.reason)
-        details: dict[str, Any] = {"reason": exc.reason}
-        if exc.upstream_status is not None:
-            details["upstream_status"] = exc.upstream_status
-        raise OctopError(
-            ErrorCode.CODEX_OAUTH_START_FAILED,
-            "codex device OAuth start failed",
-            details=details,
-        ) from exc
-    state_id = new_ulid()
-    server.services.settings_repo.set(
-        f"codex_oauth.pending.{state_id}",
-        json.dumps({"status": "pending", "user_id": user.id}),
-    )
-    asyncio.create_task(
-        _run_codex_device_poll(
-            server,
-            state_id=state_id,
-            device_auth_id=info["device_auth_id"],
-            user_code=info["user_code"],
-            interval_s=info["interval_s"],
-            user_id=user.id,
+    result = await sync_codex_catalog(server.services)
+    if result.get("changed") and server.app_runtime is not None:
+        await server.app_runtime.agent_registry.on_provider_changed(
+            provider_name=CODEX_PROVIDER_NAME
         )
-    )
+    return result
+
+
+@admin_router.get("/codex-oauth/status", summary="Get Sign in with ChatGPT status")
+async def codex_oauth_status(
+    _: Any = Depends(require_permission("providers")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    paths = server.services.paths
+    cred = load_credentials(paths)
     return {
-        "state_id": state_id,
-        "user_code": info["user_code"],
-        "verification_url": info["verification_url"],
+        "connected": bool(cred and cred.get("access_token")),
+        "plan_usage_enabled": plan_usage_enabled(cred),
+        "email": (cred or {}).get("email", ""),
+        "client_id": (cred or {}).get("client_id", ""),
+        "usage_url": USAGE_SETTINGS_URL,
+        "legacy_token_present": has_legacy_token(paths),
     }
 
 
-@admin_router.get("/codex-oauth/pending/{state_id}", summary="Poll ChatGPT OAuth result")
+@admin_router.post("/codex-oauth/start", summary="Start Sign in with ChatGPT OAuth flow")
+async def codex_oauth_start(
+    body: CodexOAuthStartBody | None = None,
+    user: Any = Depends(require_permission("providers")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    opts = body or CodexOAuthStartBody()
+    state_id = new_ulid()
+    registry = get_pending_oauth_registry()
+    flow_holder: list[PendingOAuthFlow] = []
+
+    async def _on_loopback(params: dict[str, str]) -> tuple[bool, str, str | None]:
+        if not flow_holder:
+            return False, "Sign-in session is not ready.", None
+        return await _complete_codex_oauth_flow(
+            server, flow_holder[0], params, allow_redirect_retry=True
+        )
+
+    try:
+        loopback = await LoopbackCallbackServer.start(_on_loopback)
+    except OSError as exc:
+        logger.warning("Failed to bind Sign in with ChatGPT loopback listener: %s", exc)
+        raise OctopError(
+            ErrorCode.CODEX_OAUTH_START_FAILED,
+            "Failed to start local OAuth callback listener",
+            details={"reason": "loopback_bind_failed"},
+        ) from exc
+
+    request = new_authorization_request(
+        server.services.paths,
+        redirect_uri=loopback.redirect_uri,
+        new_account=opts.new_account,
+        force_consent=opts.force_consent,
+    )
+    flow = PendingOAuthFlow(
+        state_id=state_id,
+        user_id=user.id,
+        request=request,
+        server=loopback,
+    )
+    flow_holder.append(flow)
+    await registry.register(flow)
+    return {
+        "state_id": state_id,
+        "authorize_url": request.authorize_url(),
+        "redirect_uri": request.redirect_uri,
+        "is_registration": request.is_registration,
+        "existing_email": request.login_hint or "",
+    }
+
+
+@admin_router.post(
+    "/codex-oauth/callback", summary="Complete Sign in with ChatGPT via pasted callback URL"
+)
+async def codex_oauth_callback(
+    body: CodexOAuthCallbackBody,
+    user: Any = Depends(require_permission("providers")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    flow = get_pending_oauth_registry().get(body.state_id)
+    if flow is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "OAuth session not found or expired")
+    if flow.user_id != user.id:
+        raise OctopError(ErrorCode.FORBIDDEN, "not your oauth session")
+    params = parse_callback(body.callback_url)
+    await _complete_codex_oauth_flow(server, flow, params)
+    await flow.close()
+    return dict(flow.result)
+
+
+@admin_router.get("/codex-oauth/pending/{state_id}", summary="Poll Sign in with ChatGPT result")
 async def codex_oauth_pending(
     state_id: str,
     user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    raw = server.services.settings_repo.get(f"codex_oauth.pending.{state_id}")
-    if not raw:
-        return {"status": "pending"}
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError:
-        raise OctopError(ErrorCode.INTERNAL_ERROR, "corrupt oauth pending") from None
-    flow_user = payload.get("user_id")
-    if flow_user is not None and flow_user != user.id:
+    del server
+    flow = get_pending_oauth_registry().get(state_id)
+    if flow is None:
+        return {
+            "status": "error",
+            "code": "not_found",
+            "error": "OAuth session not found or expired",
+        }
+    if flow.user_id != user.id:
         raise OctopError(ErrorCode.FORBIDDEN, "not your oauth session")
-    return cast(dict[str, Any], payload)
-
-
-@admin_router.delete("/codex-oauth", status_code=204, summary="Clear ChatGPT OAuth login")
-async def codex_oauth_logout(
-    _: Any = Depends(require_permission("providers")),
-    server: Any = Depends(get_server),
-) -> None:
-    from octop.infra.agents.providers.codex_oauth import delete_codex_token
-
-    delete_codex_token(server.services.paths)
-    row = server.services.provider_repo.get_by_name(CODEX_PROVIDER_NAME)
-    if row is not None:
-        server.services.provider_repo.update(row.id, api_key=None)
-        if server.app_runtime is not None:
-            await server.app_runtime.agent_registry.on_provider_changed(
-                provider_name=CODEX_PROVIDER_NAME,
-            )
+    return dict(flow.result)
 
 
 @admin_router.post("/{provider_id}/test")

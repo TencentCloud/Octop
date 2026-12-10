@@ -1,13 +1,8 @@
+import SectionIcon from "./shared/SectionIcon";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Skeleton } from "antd";
-import {
-  ChevronDown,
-  ChevronRight,
-  ClipboardList,
-  Fingerprint,
-  NotebookPen,
-  Pin,
-} from "lucide-react";
+import MemoryPortrait from "./MemoryPortrait";
+import { ContactRound, ChevronDown, NotebookPen } from "lucide-react";
+import { Button } from "antd";
 import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi as api,
@@ -68,7 +63,7 @@ interface Props {
   onToggle: (expanded: boolean) => void;
   children?: ReactNode;
   items: AtomItem[] | null;
-  task?: AtomItem;
+  task?: AtomItem | null;
   loading: boolean;
   onOpen: (atom: AtomItem) => void;
   onNavigate?: (page: ProfilePage) => void;
@@ -113,7 +108,10 @@ export default function ProfileSummary({
       aria-labelledby={headingId}
     >
       <header className={styles.digestHeading}>
-        <h2 id={headingId}>{t("memory.summary.digestTitle", "记忆摘要")}</h2>
+        <h2 id={headingId}>
+          <SectionIcon icon={ContactRound} />
+          {t("memory.summary.title", "用户画像")}
+        </h2>
         {counts && (
           <span>
             {t(
@@ -123,65 +121,26 @@ export default function ProfileSummary({
             )}
           </span>
         )}
+        {onNavigate && (
+          <Button
+            size="small"
+            className={styles.documentsButton}
+            icon={<NotebookPen size={14} aria-hidden />}
+            aria-haspopup="dialog"
+            onClick={() => onNavigate("userFile")}
+          >
+            {t("memory.catalog.documents", "记忆文档")}
+          </Button>
+        )}
       </header>
 
-      <div className={styles.digestRow} data-section="profile">
-        <h3>
-          <Fingerprint size={17} aria-hidden />
-          {t("memory.summary.title", "用户画像")}
-        </h3>
-        <div>
-          {loading ? (
-            <Skeleton active title={false} paragraph={{ rows: 1 }} />
-          ) : items === null ? (
-            <p>
-              {t("memory.summary.failed", "暂时无法读取用户画像。")}{" "}
-              <button
-                type="button"
-                className={styles.moreLink}
-                onClick={onRetry}
-              >
-                {t("memory.digest.retry", "重试")}
-              </button>
-            </p>
-          ) : items.length ? (
-            <ul
-              aria-label={t("memory.summary.prefs", "当前专家记下的个人偏好")}
-            >
-              {items.map((atom) => (
-                <li key={atom.id}>
-                  <button
-                    type="button"
-                    className={styles.digestStatement}
-                    onClick={() => onOpen(atom)}
-                  >
-                    <span>{atom.assertion}</span>
-                    <ChevronRight size={14} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>{t("memory.summary.empty", "还没有可明确归到你名下的偏好。")}</p>
-          )}
-        </div>
-      </div>
-      {task && (
-        <div className={styles.digestRow}>
-          <h3>
-            <ClipboardList size={17} aria-hidden />
-            {t("memory.summary.currentTask", "近期任务")}
-          </h3>
-          <button
-            type="button"
-            className={styles.digestStatement}
-            onClick={() => onOpen(task)}
-          >
-            <span>{task.assertion}</span>
-            <ChevronRight size={14} aria-hidden />
-          </button>
-        </div>
-      )}
+      <MemoryPortrait
+        items={items}
+        task={task}
+        loading={loading}
+        onOpen={onOpen}
+        onRetry={onRetry}
+      />
       {recent}
       <footer className={styles.digestFooter}>
         <button
@@ -197,18 +156,6 @@ export default function ProfileSummary({
             : t("memory.summary.expand", "展开完整画像")}
           <ChevronDown size={14} aria-hidden />
         </button>
-        {onNavigate && (
-          <div>
-            <button type="button" onClick={() => onNavigate("userFile")}>
-              <NotebookPen size={14} aria-hidden />
-              {t("memory.summary.file", "编辑用户档案")}
-            </button>
-            <button type="button" onClick={() => onNavigate("strong")}>
-              <Pin size={14} aria-hidden />
-              {t("memory.summary.strong", "编辑强记忆")}
-            </button>
-          </div>
-        )}
       </footer>
       <div className={styles.digestDetails} id={detailsId} hidden={!expanded}>
         {children}

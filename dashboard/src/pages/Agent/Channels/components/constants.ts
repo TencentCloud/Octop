@@ -1,3 +1,4 @@
+import channelCatalog from "../../../../../../src/octop/infra/gateway/channels/catalog.json";
 import qqIcon from "../../../../assets/channels/qq.svg";
 import discordIcon from "../../../../assets/channels/discord.svg";
 import dingtalkIcon from "../../../../assets/channels/dingtalk.svg";
@@ -14,10 +15,7 @@ import whatsappIcon from "../../../../assets/channels/whatsapp.svg";
 import mqttIcon from "../../../../assets/channels/mqtt.png";
 import xiaoyiIcon from "../../../../assets/channels/xiaoyi.png";
 
-/**
- * Catalogue of channel kinds the octop backend's ``ChannelFactory`` knows
- * how to build. Source of truth: ``octop/channels/factory.py``.
- */
+/** The shared catalogue also drives the Python CLI. */
 export type ChannelKey =
   | "feishu"
   | "dingtalk"
@@ -39,20 +37,7 @@ export type ChannelKey =
  * Channel kinds backed by Octop ``ChannelKind`` / octop-gateway ``BUILTIN_CHANNELS``.
  * ``dashboard`` / ``agentchat`` are intentionally omitted until implemented.
  */
-export const CHANNEL_KEYS: ChannelKey[] = [
-  "weixin",
-  "qq",
-  "wecom",
-  "feishu",
-  "yuanbao",
-  "dingtalk",
-  "telegram",
-  "discord",
-  "slack",
-  "whatsapp",
-  "xiaoyi",
-  "mqtt",
-];
+export const CHANNEL_KEYS: ChannelKey[] = channelCatalog.kinds as ChannelKey[];
 
 /** Overseas / less-common kinds hidden behind "更多通道" until expanded. */
 const COLLAPSED_CHANNEL_KEYS = new Set<ChannelKey>([
@@ -233,17 +218,12 @@ export interface QqGroupContextConfig {
   >;
 }
 
-export const DEFAULT_QQ_GROUP_CONTEXT_CONFIG: QqGroupContextConfig = {
-  enabled: true,
-  visibility: "auto",
-  activation: "mention",
-  history: "recent",
-  history_limit: 10,
-  history_ttl_seconds: 300,
-  clear_after_reply: true,
-  owner_commands_only: true,
-  owner_tools_only: false,
-  owner_ids: [],
+export const DEFAULT_QQ_GROUP_CONTEXT_CONFIG: QqGroupContextConfig =
+  channelCatalog.qqGroup as QqGroupContextConfig;
+
+export const NEW_QQ_GROUP_CONTEXT_CONFIG = {
+  ...DEFAULT_QQ_GROUP_CONTEXT_CONFIG,
+  ...channelCatalog.newQqGroup,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -330,373 +310,8 @@ export function normalizeQqGroupContextConfig(
  * form. Kinds not listed here fall back to a JSON textarea so any
  * octop-gateway channel still works without UI changes.
  */
-export const CHANNEL_FIELDS: Partial<Record<ChannelKey, ChannelField[]>> = {
-  feishu: [
-    { name: "app_id", label: "App ID", placeholder: "cli_xxx", required: true },
-    {
-      name: "app_secret",
-      label: "App Secret",
-      type: "password",
-      required: true,
-    },
-    { name: "encrypt_key", label: "Encrypt Key", type: "password" },
-    {
-      name: "verification_token",
-      label: "Verification Token",
-      type: "password",
-    },
-  ],
-  dingtalk: [
-    {
-      name: "client_id",
-      label: "Client ID",
-      placeholder: "dingxxxxxx",
-      required: true,
-    },
-    {
-      name: "client_secret",
-      label: "Client Secret",
-      type: "password",
-      required: true,
-    },
-  ],
-  wecom: [
-    { name: "bot_id", label: "Bot ID", required: true },
-    { name: "secret", label: "Secret", type: "password", required: true },
-    {
-      name: "websocket_url",
-      label: "WebSocket URL",
-      placeholder: "wss://openws.work.weixin.qq.com",
-    },
-  ],
-  qq: [
-    { name: "app_id", label: "App ID", required: true },
-    { name: "secret", label: "App Secret", type: "password", required: true },
-  ],
-  discord: [
-    { name: "bot_token", label: "Bot Token", type: "password", required: true },
-    {
-      name: "allow_all_channels",
-      label: "channels.discordAllowAllChannels",
-      type: "switch",
-      helpKey: "channels.discordAllowAllChannelsHelp",
-    },
-    {
-      name: "allowed_channel_ids",
-      label: "channels.discordAllowedChannels",
-      type: "textarea",
-    },
-    {
-      name: "allowed_user_ids",
-      label: "channels.discordAllowedUsers",
-      type: "textarea",
-    },
-    {
-      name: "http_proxy",
-      label: "HTTP Proxy",
-      placeholder: "http://127.0.0.1:18118",
-    },
-    {
-      name: "http_proxy_auth",
-      label: "HTTP Proxy Auth",
-      type: "password",
-      placeholder: "user:password",
-    },
-  ],
-  slack: [
-    {
-      name: "bot_token",
-      label: "Bot Token",
-      type: "password",
-      placeholder: "xoxb-...",
-      required: true,
-    },
-    {
-      name: "app_token",
-      label: "App-Level Token (Socket Mode)",
-      type: "password",
-      placeholder: "xapp-...",
-    },
-    {
-      name: "signing_secret",
-      label: "Signing Secret",
-      type: "password",
-    },
-    {
-      name: "reply_in_thread",
-      label: "channels.slackReplyInThread",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-    },
-    {
-      name: "reply_broadcast",
-      label: "channels.slackReplyBroadcast",
-      type: "select",
-      options: ["off", "first", "all"],
-      optionLabelPrefix: "channels.slackReplyBroadcastOption_",
-      defaultValue: "first",
-      legacyDefaultValue: "first",
-      helpKey: "channels.slackReplyBroadcastHelp",
-    },
-    {
-      name: "thread_follow_up",
-      label: "channels.slackThreadFollowUp",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-      helpKey: "channels.slackThreadFollowUpHelp",
-    },
-    {
-      name: "fetch_thread_context",
-      label: "channels.slackFetchThreadContext",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-      helpKey: "channels.slackFetchThreadContextHelp",
-    },
-    {
-      name: "thread_isolation",
-      label: "channels.telegram_topic_isolation",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "http_proxy",
-      label: "HTTP Proxy",
-      placeholder: "http://127.0.0.1:18118",
-    },
-  ],
-  whatsapp: [
-    {
-      name: "provider",
-      label: "channels.whatsappProvider",
-      type: "select",
-      options: ["cloud", "waha", "evolution"],
-      defaultValue: "cloud",
-      legacyDefaultValue: "cloud",
-      helpKey: "channels.whatsappProviderHelp",
-    },
-    {
-      name: "access_token",
-      label: "Access Token (Cloud API)",
-      type: "password",
-      placeholder: "EAAB...",
-    },
-    {
-      name: "phone_number_id",
-      label: "Phone Number ID (Cloud API)",
-      placeholder: "109876543210",
-    },
-    {
-      name: "verify_token",
-      label: "Webhook Verify Token",
-      type: "password",
-    },
-    {
-      name: "app_secret",
-      label: "App Secret (Cloud API)",
-      type: "password",
-    },
-    {
-      name: "bridge_url",
-      label: "channels.whatsappBridgeUrl",
-      placeholder: "http://127.0.0.1:3000",
-    },
-    {
-      name: "bridge_api_key",
-      label: "channels.whatsappBridgeApiKey",
-      type: "password",
-    },
-    {
-      name: "session_name",
-      label: "channels.whatsappSessionName",
-      placeholder: "default",
-      defaultValue: "default",
-      legacyDefaultValue: "default",
-    },
-    {
-      name: "reply_to_message",
-      label: "channels.telegram_reply_to_message",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-    },
-    {
-      name: "http_proxy",
-      label: "HTTP Proxy",
-      placeholder: "http://127.0.0.1:18118",
-    },
-  ],
-  yuanbao: [
-    { name: "app_key", label: "App Key", required: true },
-    {
-      name: "app_secret",
-      label: "App Secret",
-      type: "password",
-      required: true,
-    },
-    {
-      name: "api_domain",
-      label: "API Domain",
-      placeholder: "bot.yuanbao.tencent.com",
-    },
-    {
-      name: "ws_url",
-      label: "WebSocket URL",
-      placeholder: "wss://bot-wss.yuanbao.tencent.com/wss/connection",
-    },
-  ],
-  weixin: [
-    { name: "bot_uin", label: "机器人 UIN", required: true },
-    { name: "token", label: "Token", type: "password", required: true },
-    { name: "base_url", label: "Base URL" },
-  ],
-  octopbot: [
-    { name: "api_key", label: "API Key", type: "password", required: true },
-    { name: "api_base_url", label: "API Base URL", required: true },
-  ],
-  xiaoyi: [
-    { name: "ak", label: "Access Key (AK)", required: true },
-    { name: "sk", label: "Secret Key (SK)", type: "password", required: true },
-    { name: "agent_id", label: "Agent ID", required: true },
-    { name: "ws_url", label: "WebSocket URL" },
-    { name: "ws_url_backup", label: "备用 WebSocket URL" },
-  ],
-  mqtt: [
-    { name: "host", label: "Broker Host", required: true },
-    { name: "port", label: "Port", placeholder: "8883" },
-    { name: "username", label: "Username" },
-    { name: "password", label: "Password", type: "password" },
-    {
-      name: "subscribe_topic",
-      label: "Subscribe Topic",
-      placeholder: "devices/+/in",
-    },
-    {
-      name: "publish_topic",
-      label: "Publish Topic",
-      placeholder: "devices/{client_id}/out",
-    },
-    { name: "transport", label: "Transport", placeholder: "tcp" },
-  ],
-  telegram: [
-    { name: "bot_token", label: "Bot Token", type: "password", required: true },
-    {
-      name: "group_activation",
-      label: "channels.telegram_group_activation",
-      type: "select",
-      defaultValue: "always",
-      legacyDefaultValue: "always",
-      options: ["always", "mention", "mention_or_reply"],
-      helpKey: "channels.telegram_group_activationHelp",
-    },
-    {
-      name: "allowed_user_ids",
-      label: "channels.telegramAllowedUsers",
-      type: "textarea",
-      helpKey: "channels.telegramAllowedUsersHelp",
-    },
-    {
-      name: "allowed_chat_ids",
-      label: "channels.telegram_allowed_chat_ids",
-      type: "textarea",
-    },
-    {
-      name: "allow_unaddressed_commands",
-      label: "channels.telegram_allow_unaddressed_commands",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-    },
-    {
-      name: "topic_isolation",
-      label: "channels.telegram_topic_isolation",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-      helpKey: "channels.telegram_topic_isolationHelp",
-    },
-    {
-      name: "reply_to_message",
-      label: "channels.telegram_reply_to_message",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-    },
-    {
-      name: "edited_messages",
-      label: "channels.telegram_edited_messages",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "streaming_mode",
-      label: "channels.telegram_streaming_mode",
-      type: "select",
-      defaultValue: "off",
-      legacyDefaultValue: "off",
-      options: ["off", "auto", "edit", "draft"],
-    },
-    {
-      name: "status_reactions",
-      label: "channels.telegram_status_reactions",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "disable_notification",
-      label: "channels.telegram_disable_notification",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "protect_content",
-      label: "channels.telegram_protect_content",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "link_preview",
-      label: "channels.telegram_link_preview",
-      type: "switch",
-      defaultValue: true,
-      legacyDefaultValue: true,
-    },
-    {
-      name: "command_menu",
-      label: "channels.telegram_command_menu",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "albums",
-      label: "channels.telegram_albums",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "audio_as_voice",
-      label: "channels.telegram_audio_as_voice",
-      type: "switch",
-      defaultValue: false,
-      legacyDefaultValue: false,
-    },
-    {
-      name: "http_proxy",
-      label: "HTTP Proxy",
-      placeholder: "http://127.0.0.1:18118",
-    },
-  ],
-  // dashboard & agentchat: no required credentials.
-};
+export const CHANNEL_FIELDS: Partial<Record<ChannelKey, ChannelField[]>> =
+  channelCatalog.fields as Partial<Record<ChannelKey, ChannelField[]>>;
 
 /** Display-only config keys — excluded from credential field mapping. */
 export const CHANNEL_DISPLAY_CONFIG_KEYS = [
@@ -707,11 +322,11 @@ export const CHANNEL_DISPLAY_CONFIG_KEYS = [
 ] as const;
 
 /** Default per-channel display settings (octop-gateway ChannelConfig). */
-export const DEFAULT_CHANNEL_DISPLAY_CONFIG = {
-  response_mode: "stream" as const,
-  show_thinking: false,
-  show_tool_hints: false,
-} as const;
+export const DEFAULT_CHANNEL_DISPLAY_CONFIG = channelCatalog.display as {
+  readonly response_mode: "stream";
+  readonly show_thinking: false;
+  readonly show_tool_hints: false;
+};
 
 /** Persist QQ C2C stream on, and drop QQ-only leftovers. Other channels unchanged. */
 export function applyQqChannelSaveConfig(

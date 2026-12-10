@@ -19,14 +19,20 @@ from requests import PreparedRequest, Response, Session
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
 
 from octop.infra.agents.settings.cls_observability import (
+    ClsAgentApiKey,
     ClsAgentApplication,
     ClsObservabilitySettingsStore,
     build_cls_basic_auth,
+    build_cls_otlp_headers,
+    create_agent_api_key,
     create_agent_application,
     ensure_agent_application,
     env_cls_harness_config,
+    env_cls_settings,
     list_agent_applications,
+    mask_api_key,
     mask_secret_id,
+    parse_cls_endpoint,
     register_cls_langfuse_client,
     verify_cls_connection,
 )
@@ -51,6 +57,58 @@ def test_mask_secret_id() -> None:
     assert mask_secret_id("") == ""
     assert mask_secret_id("short") == "*****"
     assert mask_secret_id("AKID1234567890ABCD") == "AKID****ABCD"
+
+
+def test_mask_api_key() -> None:
+    assert mask_api_key("") == ""
+    assert mask_api_key("short") == "*****"
+    assert mask_api_key("cls_ik_abcdefgh1234567890WXYZ") == "cls_ik_****WXYZ"
+    assert mask_api_key("customkey123456") == "cust****3456"
+
+
+def test_build_cls_otlp_headers_precedence() -> None:
+    api_headers = build_cls_otlp_headers(
+        "topic-1",
+        api_key="cls_ik_secret",
+        secret_id="AKID",
+        secret_key="SK",
+    )
+    assert api_headers == {"topic_id": "topic-1", "x-cls-apikey": "cls_ik_secret"}
+
+    aksk_headers = build_cls_otlp_headers("topic-1", secret_id="AKID", secret_key="SK")
+    assert aksk_headers == {
+        "topic_id": "topic-1",
+        "Authorization": build_cls_basic_auth("AKID", "SK"),
+    }
+
+
+def test_parse_cls_endpoint_variants() -> None:
+    pub = parse_cls_endpoint("ap-guangzhou.cls.tencentcs.com")
+    assert pub.endpoint == "https://ap-guangzhou.cls.tencentcs.com/v1/traces"
+    assert pub.region == "ap-guangzhou"
+    assert pub.use_internal_endpoint is False
+    assert pub.is_custom is False
+
+    internal = parse_cls_endpoint("https://ap-shanghai.cls.tencentyun.com/v1/traces")
+    assert internal.endpoint == "https://ap-shanghai.cls.tencentyun.com/v1/traces"
+    assert internal.region == "ap-shanghai"
+    assert internal.use_internal_endpoint is True
+    assert internal.is_custom is False
+
+    plain_http = parse_cls_endpoint("http://ap-guangzhou.cls.tencentcs.com/v1/traces")
+    assert plain_http.endpoint == "http://ap-guangzhou.cls.tencentcs.com/v1/traces"
+    assert plain_http.region == "ap-guangzhou"
+    assert plain_http.is_custom is True
+
+    custom = parse_cls_endpoint("https://cls-gw.internal:4318")
+    assert custom.endpoint == "https://cls-gw.internal:4318/v1/traces"
+    assert custom.region == ""
+    assert custom.is_custom is True
+
+    with pytest.raises(OctopError, match="Invalid CLS endpoint"):
+        parse_cls_endpoint("ftp://bad.example.com")
+    with pytest.raises(OctopError, match="Invalid CLS endpoint"):
+        parse_cls_endpoint("   ")
 
 
 def test_cls_settings_roundtrip_and_existing_topic_id(
@@ -119,6 +177,163 @@ def test_cls_settings_validation(cls_store: ClsObservabilitySettingsStore) -> No
             secret_id="AKID1234567890",
             secret_key="SK123456",
         )
+    with pytest.raises(OctopError, match="api_key"):
+        cls_store.save(
+            enabled=True,
+            auth_mode="api_key",
+            region="ap-guangzhou",
+            topic_id="topic-1",
+        )
+    with pytest.raises(OctopError, match="auth_mode"):
+        cls_store.save(
+            enabled=True,
+            auth_mode="invalid",
+            region="ap-guangzhou",
+            topic_id="topic-1",
+            api_key="cls_ik_12345678901234",
+        )
+
+
+def test_cls_settings_roundtrip_api_key_mode(
+    cls_store: ClsObservabilitySettingsStore,
+) -> None:
+    saved = cls_store.save(
+        enabled=True,
+        auth_mode="api_key",
+        region="AP-Guangzhou",
+        topic_id="topic-api-key-001",
+        application_name="my-octop-apikey",
+        access_type="Langfuse",
+        api_key="cls_ik_customer_secret_9999",
+    )
+    assert saved.enabled is True
+    assert saved.auth_mode == "api_key"
+    assert saved.region == "ap-guangzhou"
+    assert saved.topic_id == "topic-api-key-001"
+    assert saved.api_key_set is True
+    assert saved.api_key_masked == "cls_ik_****9999"
+    assert saved.secret_id_set is False
+    assert saved.secret_key_set is False
+    assert saved.configured is True
+    assert cls_store._settings.get("observability_cls_api_key_masked") == "cls_ik_****9999"
+    assert cls_store.resolve_api_key() == "cls_ik_customer_secret_9999"
+
+    # Updating non-secret fields preserves the encrypted API Key and auth_mode.
+    updated = cls_store.save(
+        enabled=True,
+        region="ap-shanghai",
+        topic_id="topic-api-key-002",
+        mask_content=True,
+    )
+    assert updated.auth_mode == "api_key"
+    assert updated.region == "ap-shanghai"
+    assert updated.api_key_set is True
+    assert cls_store.resolve_api_key() == "cls_ik_customer_secret_9999"
+
+    # Saving with a custom endpoint in API Key mode works without a region.
+    custom_saved = cls_store.save(
+        enabled=True,
+        auth_mode="api_key",
+        endpoint="https://cls-proxy.internal:4318/v1/traces",
+        topic_id="topic-api-key-custom",
+    )
+    assert custom_saved.configured is True
+    assert custom_saved.region == ""
+    assert custom_saved.endpoint == "https://cls-proxy.internal:4318/v1/traces"
+
+
+def test_create_agent_api_key_calls_cls_action() -> None:
+    captured: list[tuple[str, dict[str, object]]] = []
+
+    def fake_call(client: object, action: str, params: dict[str, object]) -> dict[str, object]:
+        captured.append((action, params))
+        return {
+            "ApiKey": "cls_ik_generated_token_7777",
+            "RequestId": "req-apikey-1",
+        }
+
+    with (
+        mock.patch(
+            "octop.infra.agents.settings.cls_observability._build_cls_client",
+            return_value=object(),
+        ),
+        mock.patch(
+            "octop.infra.agents.settings.cls_observability._call_cls_action",
+            side_effect=fake_call,
+        ),
+    ):
+        created = create_agent_api_key(
+            "ap-guangzhou",
+            "AKID_TEST",
+            "SK_TEST",
+            application_id="agent-app-123",
+            api_key_name="demo-key",
+        )
+
+    assert captured == [
+        (
+            "CreateApiKey",
+            {"ApplicationId": "agent-app-123", "ApiKeyName": "demo-key"},
+        )
+    ]
+    assert created == ClsAgentApiKey(
+        api_key="cls_ik_generated_token_7777",
+        application_id="agent-app-123",
+        region="ap-guangzhou",
+        api_key_name="demo-key",
+    )
+    assert created.to_dict()["api_key_masked"] == "cls_ik_****7777"
+
+    with pytest.raises(OctopError, match="application_id"):
+        create_agent_api_key("ap-guangzhou", "AKID", "SK", application_id="   ")
+    with pytest.raises(OctopError, match="128"):
+        create_agent_api_key(
+            "ap-guangzhou",
+            "AKID",
+            "SK",
+            application_id="agent-app-123",
+            api_key_name="x" * 129,
+        )
+
+
+def test_verify_cls_connection_api_key_mode() -> None:
+    class _FakeResp:
+        status = 200
+
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    def fake_urlopen(req: object, timeout: float = 10) -> _FakeResp:
+        assert req.full_url == "https://ap-guangzhou.cls.tencentcs.com/v1/traces"  # type: ignore[attr-defined]
+        assert req.get_header("Topic_id") == "topic-apikey-1"  # type: ignore[attr-defined]
+        assert req.get_header("X-cls-apikey") == "cls_ik_test_key_1234"  # type: ignore[attr-defined]
+        assert req.get_header("Authorization") is None  # type: ignore[attr-defined]
+        return _FakeResp()
+
+    with (
+        mock.patch(
+            "octop.infra.agents.settings.cls_observability._build_cls_client",
+            side_effect=AssertionError("API Key mode must not invoke control-plane SDK client"),
+        ),
+        mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+    ):
+        result = verify_cls_connection(
+            "ap-guangzhou",
+            api_key="cls_ik_test_key_1234",
+            topic_id="topic-apikey-1",
+        )
+
+    assert result["ok"] is True
+    assert result["api_ok"] is None
+    assert result["otlp_ok"] is True
+
+    missing_topic = verify_cls_connection("ap-guangzhou", api_key="cls_ik_test_key_1234")
+    assert missing_topic["ok"] is False
+    assert missing_topic["otlp_ok"] is False
+    assert "topic_id" in missing_topic["error"]
 
 
 def test_create_agent_application_extracts_trace_topic() -> None:
@@ -501,6 +716,80 @@ def test_env_cls_harness_config_with_sts_token(monkeypatch: pytest.MonkeyPatch) 
         get_client(public_key=config.public_key).shutdown()
 
 
+def test_cls_otlp_export_through_langfuse_sdk_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LANGFUSE_TRACING_ENABLED", "true")
+    monkeypatch.setenv("LANGFUSE_MEDIA_UPLOAD_ENABLED", "false")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "none")
+
+    requests_sent: list[PreparedRequest] = []
+
+    def fake_send(self: Session, request: PreparedRequest, **kwargs: object) -> Response:
+        requests_sent.append(request)
+        resp = Response()
+        resp.status_code = 200
+        return resp
+
+    monkeypatch.setattr(Session, "send", fake_send)
+
+    config = register_cls_langfuse_client(
+        region="ap-guangzhou",
+        topic_id="topic-apikey-999",
+        api_key="cls_ik_trace_secret_8888",
+        service_name="octop-cls-apikey-test",
+        access_type="Langfuse",
+    )
+    tracer = LangfuseTracer(config)
+    try:
+        _run_sample_trace(tracer)
+        assert len(requests_sent) == 1
+        (export,) = requests_sent
+        assert export.url == "https://ap-guangzhou.cls.tencentcs.com/v1/traces"
+        assert export.headers["topic_id"] == "topic-apikey-999"
+        assert export.headers["x-cls-apikey"] == "cls_ik_trace_secret_8888"
+        assert "Authorization" not in export.headers
+    finally:
+        get_client(public_key=config.public_key).shutdown()
+
+
+def test_env_cls_harness_config_api_key_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OCTOP_AGENTOBS_ENABLED", "true")
+    monkeypatch.setenv("CLS_DEFAULT_REGION", "ap-guangzhou")
+    monkeypatch.setenv("CLS_TOPIC_ID", "env-topic-apikey")
+    monkeypatch.setenv("CLS_API_KEY", "cls_ik_env_preferred_1234")
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_ID", "AKID_ENV")
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_KEY", "SK_ENV")
+    monkeypatch.setenv("TENCENTCLOUD_TOKEN", "STS_TOKEN")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "none")
+
+    settings = env_cls_settings()
+    assert settings.auth_mode == "api_key"
+    assert settings.api_key_set is True
+    assert settings.api_key_masked == "cls_ik_****1234"
+    assert settings.configured is True
+
+    requests_sent: list[PreparedRequest] = []
+
+    def fake_send(self: Session, request: PreparedRequest, **kwargs: object) -> Response:
+        requests_sent.append(request)
+        resp = Response()
+        resp.status_code = 200
+        return resp
+
+    monkeypatch.setattr(Session, "send", fake_send)
+    config = env_cls_harness_config()
+    assert config is not None and config.configured
+    tracer = LangfuseTracer(config)
+    try:
+        _run_sample_trace(tracer)
+        assert len(requests_sent) == 1
+        assert requests_sent[0].headers["x-cls-apikey"] == "cls_ik_env_preferred_1234"
+        assert "Authorization" not in requests_sent[0].headers
+    finally:
+        get_client(public_key=config.public_key).shutdown()
+
+
 @pytest.mark.asyncio
 async def test_agent_manager_save_cls_auto_create_and_switch(tmp_path: Path) -> None:
     from octop.api.routers import observability as obs_router
@@ -629,3 +918,63 @@ async def test_agent_manager_save_cls_auto_create_and_switch(tmp_path: Path) -> 
             server=fake_server,
         )
     assert tested["ok"] is True
+
+    # CreateApiKey endpoint creates an API Key for the bound application.
+    fake_api_key = ClsAgentApiKey(
+        api_key="cls_ik_created_for_app_4321",
+        application_id="app-auto-1",
+        region="ap-shanghai",
+        api_key_name="octop-key",
+    )
+    with mock.patch.object(
+        registry._cls_observability,
+        "create_api_key",
+        new=mock.AsyncMock(return_value=fake_api_key),
+    ) as create_key_mock:
+        created_key_resp = await obs_router.create_cls_api_key(
+            obs_router.ClsCreateApiKeyBody(
+                region="ap-shanghai",
+                application_id="app-auto-1",
+                api_key_name="octop-key",
+            ),
+            _=None,
+            server=fake_server,
+        )
+    create_key_mock.assert_awaited_once()
+    assert created_key_resp.api_key == "cls_ik_created_for_app_4321"
+    assert created_key_resp.api_key_masked == "cls_ik_****4321"
+
+    # auto_create_app=True with empty topic_id is rejected in API Key mode.
+    with pytest.raises(OctopError, match="auto_create_app"):
+        await obs_router.put_cls_config(
+            obs_router.ClsConfigBody(
+                enabled=True,
+                auth_mode="api_key",
+                region="ap-shanghai",
+                topic_id="",
+                api_key="cls_ik_created_for_app_4321",
+                auto_create_app=True,
+            ),
+            _=None,
+            server=fake_server,
+        )
+
+    # Switching to API Key mode saves encrypted key and updates harness config.
+    resp_api_key = await obs_router.put_cls_config(
+        obs_router.ClsConfigBody(
+            enabled=True,
+            auth_mode="api_key",
+            region="ap-shanghai",
+            topic_id="topic-manual-existing",
+            api_key="cls_ik_created_for_app_4321",
+        ),
+        _=None,
+        server=fake_server,
+    )
+    assert resp_api_key.auth_mode == "api_key"
+    assert resp_api_key.api_key_set is True
+    assert resp_api_key.api_key_masked == "cls_ik_****4321"
+    assert resp_api_key.active_backend == "cls"
+    last_cfg3 = fake_harness.set_langfuse.call_args_list[-1].args[0]
+    assert last_cfg3.enabled is True
+    get_client(public_key=last_cfg3.public_key).shutdown()

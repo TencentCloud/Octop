@@ -202,14 +202,15 @@ the page origin and every hook works in both modes.
 `installUpdate()` is the only install entry point the renderer has, and it
 takes **no arguments**. The settings page confirms first. The shell then
 re-selects the release, so the page cannot name a package URL. Check and
-install failures stay on the shell's system dialog; download progress stays on
-the taskbar or Dock.
+install failures stay on the shell's system dialog. The settings page shows
+download, service-exit, and handoff progress; the taskbar or Dock mirrors the
+download.
 
 1. `main/update/update-coordinator.ts` selects the release from the manifest
    (stable/beta preference, never a downgrade, `https` + `download.octop.cloud`
    only).
 2. `main/update/download.ts` streams the installer into `$TMPDIR/octop-update`
-   and reports progress to the taskbar/Dock.
+   and reports that progress to the settings page and the taskbar/Dock.
 3. API admission closes (the `octop://app/api/*` proxy answers `503`), then
    `SidecarSupervisor.stop()` waits for Python to exit **by itself with code 0**.
    A forced kill or non-zero exit cancels the install instead of replacing files

@@ -6,8 +6,10 @@ import {
   Trash2,
   MoreHorizontal,
   Clock,
+  History,
   AlertCircle,
   CircleHelp,
+  MessageSquare,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CronJobSpecOutput } from "../../../../api/types";
@@ -60,6 +62,7 @@ interface CronJobCardProps {
   timeZone: string;
   onToggleEnabled: (job: CronJob) => void;
   onExecuteNow: (job: CronJob) => void;
+  onOpenRuns: (job: CronJob) => void;
   onEdit: (job: CronJob) => void;
   onDelete: (jobId: string) => void;
 }
@@ -69,6 +72,7 @@ export function CronJobCard({
   timeZone,
   onToggleEnabled,
   onExecuteNow,
+  onOpenRuns,
   onEdit,
   onDelete,
 }: CronJobCardProps) {
@@ -146,6 +150,13 @@ export function CronJobCard({
 
   const moreMenuItems: MenuProps["items"] = [
     {
+      key: "edit",
+      label: t("common.edit"),
+      icon: <Pencil size={13} />,
+      disabled: job.enabled,
+      onClick: () => onEdit(job),
+    },
+    {
       key: "delete",
       label: t("common.delete"),
       icon: <Trash2 size={13} />,
@@ -166,25 +177,28 @@ export function CronJobCard({
     <OctopCard>
       <OctopCardHeader>
         <Tooltip title={label}>
-          <OctopCardIcon style={{ background: "transparent" }}>
-            {icon ? (
+          <OctopCardIcon
+            style={{
+              background: "transparent",
+              color:
+                channel === "dashboard"
+                  ? "var(--fn-text-secondary)"
+                  : undefined,
+            }}
+          >
+            {channel === "dashboard" ? (
+              <MessageSquare size={28} strokeWidth={1.75} aria-label={label} />
+            ) : icon ? (
               <img
                 src={icon}
                 alt={label}
-                className={
-                  channel === "dashboard" ? styles.consoleLogo : undefined
-                }
-                style={
-                  channel === "dashboard"
-                    ? undefined
-                    : {
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "contain",
-                        display: "block",
-                        borderRadius: "inherit",
-                      }
-                }
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  display: "block",
+                  borderRadius: "inherit",
+                }}
               />
             ) : (
               <Clock size={26} />
@@ -275,9 +289,9 @@ export function CronJobCard({
       <OctopCardFooter>
         <OctopCardFooterStart>
           {lastRunHint ? (
-            <OctopCardHint title={lastRunHint}>
-              <Clock size={11} style={{ marginRight: 4 }} />
-              {lastRunHint}
+            <OctopCardHint title={lastRunHint} className={styles.lastRunHint}>
+              <Clock size={11} className={styles.lastRunIcon} />
+              <span className={styles.lastRunText}>{lastRunHint}</span>
             </OctopCardHint>
           ) : null}
           {lastStatus === "error" && lastError ? (
@@ -287,13 +301,12 @@ export function CronJobCard({
           ) : null}
         </OctopCardFooterStart>
         <OctopCardFooterRight>
-          <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
+          <Tooltip title={t("cronJobs.runs.open")} mouseEnterDelay={0.5}>
             <OctopCardIconBtn
-              disabled={job.enabled}
-              onClick={() => onEdit(job)}
-              aria-label={t("common.edit")}
+              onClick={() => onOpenRuns(job)}
+              aria-label={t("cronJobs.runs.open")}
             >
-              <Pencil size={13} />
+              <History size={13} />
             </OctopCardIconBtn>
           </Tooltip>
           <OctopCardOutlineBtn onClick={() => onExecuteNow(job)}>

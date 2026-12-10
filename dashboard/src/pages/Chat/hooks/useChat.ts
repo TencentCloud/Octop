@@ -866,18 +866,21 @@ async function loadThreadHistory(
     syncSessionMode(threadId, history.session_mode);
     chatStore.setPendingPlanPath(threadId, history.pending_plan_path);
   }
-  const messages = injectPendingHitlMessage(
-    convertHistoryMessages(
-      history.messages.filter(
-        (message) =>
-          message.role === "user" ||
-          message.role === "assistant" ||
-          message.role === "tool",
-      ),
-      agentId,
+  const converted = convertHistoryMessages(
+    history.messages.filter(
+      (message) =>
+        message.role === "user" ||
+        message.role === "assistant" ||
+        message.role === "tool",
     ),
-    history.hitl_pending,
+    agentId,
   );
+  // The pending pause belongs to the latest page. Injecting it into an older
+  // page would hand its pending id to an older orphan ask card.
+  const messages =
+    offset === 0
+      ? injectPendingHitlMessage(converted, history.hitl_pending)
+      : converted;
   return {
     messages,
     hasMore: Boolean(history.has_more),

@@ -42,6 +42,7 @@ from octop.infra.setup.service import (
     detect_service_mode,
     is_service_installed,
     restart_service,
+    restart_service_self,
 )
 from octop.infra.utils.locale import DEFAULT_LOCALE, resolve_locale, resolve_request_locale
 
@@ -442,7 +443,10 @@ def _restart_desktop_process(server: OctopServer) -> None:
 
 def _restart_service_task(runtime: ServiceRuntime) -> None:
     try:
-        restart_service(runtime)
+        if runtime.mode == "launchd":
+            restart_service_self(runtime)
+        else:
+            restart_service(runtime)
     except Exception:
         logger.exception("background service restart failed")
 

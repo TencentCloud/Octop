@@ -91,11 +91,25 @@
   padding-left: 8px;
 }
 
+/* Task card above the input box, inset from its edges. */
+.composerTaskDock {
+  max-width: var(--chat-column-max, 1000px);
+  min-width: 280px;
+  margin: 0 auto 6px;
+  padding: 0 12px;
+  box-sizing: border-box;
+
+  @media (max-width: 767px) {
+    min-width: 0;
+    padding: 0 4px;
+  }
+}
+
 .inputWrapper {
   position: relative;
   max-width: var(--chat-column-max, 1000px);
   min-width: 280px;
-  min-height: 140px;
+  min-height: 96px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -237,7 +251,7 @@
   font-size: 14px;
   line-height: 1.6;
   resize: none;
-  min-height: 64px;
+  min-height: 34px;
   max-height: 160px;
   padding: 4px 0;
   font-family: inherit;
@@ -755,8 +769,8 @@
 /* ---------- Image upload & preview ---------- */
 .imagePreviewBar {
   display: flex;
-  gap: 8px;
-  padding: 8px 0 4px;
+  gap: 6px;
+  padding: 2px 0 4px;
   overflow-x: auto;
   flex-shrink: 0;
 
