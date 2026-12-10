@@ -309,7 +309,8 @@ html[data-octop-desktop-chrome="mac"] .octop-drawer-header {
   height: 100%;
 }
 
-/* Chat and workspace panels render inside the inset frame on the shell canvas. */
+/* Chat renders as one inset card on the shell canvas. An open right dock
+   splits that card into two (see the :has() rule below). */
 html.octop-chat-open,
 html.octop-chat-open body,
 html.octop-chat-open #root {
@@ -317,7 +318,7 @@ html.octop-chat-open #root {
 }
 
 html.octop-chat-open .page-container {
-  background: var(--background, #ffffff);
+  background: var(--octop-inset-fill, var(--background, #ffffff));
 }
 
 .octop-inset-frame {
@@ -326,7 +327,7 @@ html.octop-chat-open .page-container {
   border-radius: 0;
   border: none;
   box-shadow: none;
-  background: var(--background);
+  background: var(--octop-inset-fill, var(--background));
 }
 
 @media (min-width: 768px) {
@@ -349,6 +350,21 @@ html.octop-chat-open .page-container {
     .octop-window-shell[data-chat-rail="closed"]
     .octop-inset-frame {
     margin-left: 8px;
+  }
+
+  /* Right dock: drop the shared card so the chat and the workspace each
+     paint their own panel. The gutter between them shows the shell canvas.
+     --octop-inset-fill is also read by the page container's inline background. */
+  .octop-inset-frame:has(.chat-page[data-right-dock="true"]) {
+    --octop-inset-fill: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .octop-inset-frame:has(.chat-page[data-right-dock="true"]) > .page-container {
+    overflow: visible;
   }
 }
 

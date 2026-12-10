@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { PanelRightOpen } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import { Tooltip } from "@/ui";
 import { cn } from "@octop/ui";
 import { prefetchRoute } from "../routes/prefetch";
@@ -95,7 +95,7 @@ export default function SidebarCollapsedIconNav({
               aria-keyshortcuts={expandChatRail.shortcut}
               title={expandChatRail.hint}
             >
-              <PanelRightOpen size={16} strokeWidth={1.8} aria-hidden />
+              <ArrowLeftRight size={14} strokeWidth={1.8} aria-hidden />
             </button>
           ) : null;
         return (

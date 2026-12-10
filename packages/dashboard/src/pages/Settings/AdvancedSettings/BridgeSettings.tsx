@@ -1591,7 +1591,7 @@ export default function BridgeSettingsPanel({
             <span>
               <button
                 type="button"
-                className="octop-btn-primary box-border inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-transparent px-3 text-[13px] leading-none font-medium transition-[background-color,border-color,box-shadow,transform,opacity,filter] duration-150 disabled:cursor-not-allowed disabled:opacity-50"
+                className="octop-btn-primary box-border inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border-0 px-3 text-[13px] leading-none font-medium shadow-none transition-[background-color,box-shadow,transform,opacity] duration-150 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={atConnectionLimit}
                 onClick={() => setCreateOpen(true)}
               >

@@ -16,7 +16,7 @@ export const TOOLBAR_BTN_CLASS =
   "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-transparent px-3.5 py-1.5 text-[13px] font-medium text-foreground transition-colors duration-150 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent";
 
 export const TOOLBAR_BTN_PRIMARY_CLASS =
-  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-primary px-3.5 py-1.5 text-[13px] font-medium text-primary-foreground transition-opacity duration-150 hover:opacity-92";
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-3.5 py-1.5 text-[13px] font-medium text-primary-foreground transition-opacity duration-150 hover:opacity-92";
 
 export const TOOLBAR_ICON_BTN_CLASS =
   "inline-flex size-8 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:not-disabled:border-[var(--border-strong)] hover:not-disabled:bg-[var(--chip)] hover:not-disabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50";

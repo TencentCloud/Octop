@@ -16,7 +16,7 @@ function DialogBackdrop({
     <DialogPrimitive.Backdrop
       data-slot="dialog-backdrop"
       className={cn(
-        "fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] transition-opacity duration-200 ease-[var(--octop-ease)] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none",
+        "fixed inset-0 z-50 bg-black/40 transition-opacity duration-200 ease-[var(--octop-ease)] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none",
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed left-1/2 z-50 w-[min(480px,calc(100vw-32px))] -translate-x-1/2 rounded-[16px] border border-border bg-card p-6 text-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-[220ms] ease-[var(--octop-ease)] data-[starting-style]:translate-y-1 data-[starting-style]:scale-[0.96] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.96] data-[ending-style]:opacity-0 motion-reduce:transition-none",
+          "fixed left-1/2 z-50 w-[min(480px,calc(100vw-32px))] -translate-x-1/2 rounded-[14px] border border-border bg-card p-6 text-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-[200ms] ease-[var(--octop-ease)] data-[starting-style]:translate-y-1 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 motion-reduce:transition-none",
           centered
             ? "top-1/2 -translate-y-1/2"
             : "top-[8vh] translate-y-0",

@@ -1142,8 +1142,8 @@ export default function WorkspaceDrawer({
   const drawerTitle = (
     <div
       className={cn(
-        "flex w-full min-w-0 items-center justify-between gap-2 pr-5 max-md:gap-1 max-md:pr-0",
-        embedded && "w-max min-w-full",
+        "flex w-full min-w-0 items-center justify-between gap-2 max-md:gap-1 max-md:pr-0",
+        embedded ? "w-max min-w-full" : "pr-5",
       )}
     >
       {!embedded && (
@@ -1315,7 +1315,10 @@ export default function WorkspaceDrawer({
             (isMobile && mobilePane === "tree")) && (
             <div
               className={cn(
-                "flex min-h-0 shrink-0 flex-col overflow-hidden rounded-l-lg rounded-r-none border border-border bg-muted",
+                "flex min-h-0 shrink-0 flex-col overflow-hidden",
+                embedded && !isMobile
+                  ? "rounded-none border-y-0 border-l-0 border-r border-border bg-background"
+                  : "rounded-l-lg rounded-r-none border border-border bg-muted",
                 isMobile && "w-full flex-1 rounded-none border-x-0",
               )}
               style={isMobile ? undefined : { width: treeWidth }}
@@ -1355,10 +1358,15 @@ export default function WorkspaceDrawer({
           {(!isMobile || mobilePane === "viewer") && (
             <div
               className={cn(
-                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-r-lg rounded-l-none border border-l-0 border-border bg-muted",
-                isMobile &&
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                embedded
+                  ? "rounded-none border-0 bg-background"
+                  : "rounded-r-lg rounded-l-none border border-l-0 border-border bg-muted",
+                !embedded &&
+                  isMobile &&
                   "rounded-none border-l border-l-border",
-                !isMobile &&
+                !embedded &&
+                  !isMobile &&
                   treeCollapsed &&
                   "ml-0 rounded-lg border-l border-l-border",
               )}
@@ -1640,8 +1648,8 @@ export default function WorkspaceDrawer({
 
   if (embedded) {
     return (
-      <div className="@container/workspace-embed box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden pr-3">
-        <div className="shrink-0 overflow-x-auto overflow-y-hidden border-b border-border py-2 pr-5 pl-3 [scrollbar-width:thin]">
+      <div className="@container/workspace-embed box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="shrink-0 overflow-x-auto overflow-y-hidden border-b border-border px-3.5 py-2 [scrollbar-width:thin]">
           {drawerTitle}
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

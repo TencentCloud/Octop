@@ -140,7 +140,7 @@ export default function ChatDockPanels({
         <div
           className={cn(
             PANEL_RESIZER_CLASS,
-            "w-1.5 cursor-col-resize border-l border-border",
+            "w-[var(--chat-dock-gutter,8px)] cursor-col-resize",
             isResizing && "bg-[rgba(24,144,255,0.06)]",
           )}
           onPointerDown={(e) => onResizeStart(e, "horizontal")}

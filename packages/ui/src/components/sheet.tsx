@@ -16,26 +16,22 @@ function SheetBackdrop({
   return (
     <SheetPrimitive.Backdrop
       data-slot="sheet-backdrop"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] transition-opacity duration-[250ms] ease-[var(--octop-ease)] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none",
-        className,
-      )}
+      className={cn("fixed inset-0 z-50 bg-black/40", className)}
       {...props}
     />
   );
 }
 
 const sheetVariants = cva(
-  "fixed z-50 flex flex-col gap-4 bg-card text-foreground shadow-[var(--shadow-float)] outline-none transition-[opacity,transform] duration-[320ms] ease-[var(--octop-ease)] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none",
+  "fixed z-50 flex flex-col gap-4 bg-card text-foreground outline-none",
   {
     variants: {
       side: {
-        top: "inset-x-0 top-0 border-b border-border data-[starting-style]:-translate-y-10 data-[ending-style]:-translate-y-10",
-        bottom:
-          "inset-x-0 bottom-0 border-t border-border data-[starting-style]:translate-y-10 data-[ending-style]:translate-y-10",
-        left: "inset-y-0 left-0 h-full w-3/4 border-r border-border sm:max-w-sm data-[starting-style]:-translate-x-10 data-[ending-style]:-translate-x-10",
+        top: "inset-x-0 top-0 border-b border-border",
+        bottom: "inset-x-0 bottom-0 border-t border-border",
+        left: "inset-y-0 left-0 h-full w-3/4 border-r border-border sm:max-w-sm",
         right:
-          "inset-y-0 right-0 h-full w-3/4 border-l border-border sm:max-w-sm data-[starting-style]:translate-x-10 data-[ending-style]:translate-x-10",
+          "inset-y-0 right-0 h-full w-3/4 border-l border-border sm:max-w-sm",
       },
     },
     defaultVariants: {
@@ -75,6 +71,7 @@ function SheetContent({
       ) : null}
       <SheetPrimitive.Popup
         data-slot="sheet-content"
+        data-side={side}
         className={cn(sheetVariants({ side }), className)}
         {...props}
       >
@@ -82,7 +79,7 @@ function SheetContent({
         {showClose ? (
           <SheetPrimitive.Close
             aria-label="Close"
-            className="absolute right-4 top-4 inline-flex size-7 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="absolute right-4 top-2.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <X className="size-4" />
           </SheetPrimitive.Close>
@@ -122,7 +119,10 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn("font-semibold text-foreground", className)}
+      className={cn(
+        "m-0 text-base font-semibold leading-none text-foreground",
+        className,
+      )}
       {...props}
     />
   );
@@ -135,7 +135,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("m-0 text-sm text-muted-foreground", className)}
       {...props}
     />
   );

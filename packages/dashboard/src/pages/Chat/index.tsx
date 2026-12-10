@@ -1490,6 +1490,8 @@ function ChatPageInner() {
     />
   );
 
+  const rightDockSplit = dockOpen && dockMode === "right" && !isMobile;
+
   const sidePanelToggle = !sharedExpertViewer ? (
     <ChatSidePanelToggle
       open={dockOpen}
@@ -1520,17 +1522,20 @@ function ChatPageInner() {
           : null}
         <div
           className={cn(
-            "chat-page relative flex h-full w-full overflow-hidden bg-background [--chat-main-min:320px] [--chat-column-max:960px] [--chat-column-pad-x:32px] [--chat-column-pad-x-narrow:12px] [--chat-msg-avatar-slot:48px] [--chat-msg-gutter:4px] [--chat-title-color:var(--foreground)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]",
+            "chat-page relative flex h-full w-full [--chat-main-min:320px] [--chat-dock-gutter:8px] [--chat-column-max:960px] [--chat-column-pad-x:32px] [--chat-column-pad-x-narrow:12px] [--chat-msg-avatar-slot:48px] [--chat-msg-gutter:4px] [--chat-title-color:var(--foreground)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]",
+            rightDockSplit ? "overflow-visible bg-transparent" : "overflow-hidden bg-background",
           )}
           data-resize-active={dockIsResizing ? "true" : undefined}
           data-bottom-dock={dockOpen && dockMode === "bottom" ? "true" : undefined}
-          data-right-dock={
-            dockOpen && dockMode === "right" && !isMobile ? "true" : undefined
-          }
+          data-right-dock={rightDockSplit ? "true" : undefined}
         >
           {/* Main chat area */}
           <div
-            className="chat-main relative z-[1] flex h-full min-w-[var(--chat-main-min,320px)] flex-1 flex-col overflow-hidden bg-background p-0 max-md:min-w-0 max-md:p-0"
+            className={cn(
+              "chat-main relative z-[1] flex h-full min-w-[var(--chat-main-min,320px)] flex-1 flex-col overflow-hidden bg-background p-0 max-md:min-w-0 max-md:p-0",
+              rightDockSplit &&
+                "rounded-[var(--radius-panel,12px)] border border-border shadow-[var(--shadow-surface)]",
+            )}
             data-turn-rail={turnRailVisible ? "true" : undefined}
           >
             {/* Mobile toolbar — session list + optional title + agent profile */}

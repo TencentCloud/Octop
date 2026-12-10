@@ -579,7 +579,7 @@ export default function MainLayout() {
                 <Content
                   className="page-container"
                   style={{
-                    background: "var(--background)",
+                    background: "var(--octop-inset-fill, var(--background))",
                     transition: "background 200ms cubic-bezier(0.4, 0, 0.2, 1)",
                     flex: 1,
                     overflow: "hidden",

@@ -21,7 +21,7 @@ export const TOOLBAR_ICON_BTN_CLASS =
   "inline-flex size-8 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:enabled:border-[var(--border-strong)] hover:enabled:bg-[var(--chip)] hover:enabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
 
 export const TOOLBAR_BTN_PRIMARY_CLASS =
-  "octop-btn-primary inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 box-border rounded-[9px] border border-transparent px-3 text-[13px] leading-none font-medium transition-[background-color,border-color,box-shadow,transform,opacity,filter] duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+  "octop-btn-primary inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 box-border rounded-[9px] border-0 px-3 text-[13px] leading-none font-medium shadow-none transition-[background-color,box-shadow,transform,opacity] duration-150 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const SPINNING_CLASS = "animate-[spin_0.9s_linear_infinite]";
 
