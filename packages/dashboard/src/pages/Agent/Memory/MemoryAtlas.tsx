@@ -552,7 +552,7 @@ function AtlasBoard({
   const live = useRef(camera);
   const raf = useRef(0);
   const pointers = useRef(new Map<number, Point>());
-  const gesture = useRef<Gesture>();
+  const gesture = useRef<Gesture | undefined>(undefined);
   const skipClick = useRef(false);
   const aspect = size.h ? Math.max(0.45, Math.min(3.5, size.w / size.h)) : 1.65;
   const visibleCandidates = scope === "memory" ? noCandidates : candidates;
