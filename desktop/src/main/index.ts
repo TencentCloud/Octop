@@ -371,7 +371,7 @@ async function runShellUpdate(
     // mistaken for (or re-used as) this download.
     await fs.rm(dir, { recursive: true, force: true });
     await fs.mkdir(dir, { recursive: true });
-    return await installUpdate(selected, {
+    const outcome = await installUpdate(selected, {
       download: async (plan) => {
         const dest = join(dir, plan.filename);
         await downloadToFile(plan.url, dest, net.fetch, {
@@ -387,6 +387,7 @@ async function runShellUpdate(
       stopSidecar: async () => {
         // §6.3 step 1 — refuse new API admissions, then ask Python to exit.
         apiAdmissionClosed = true;
+        wsRelay?.closeConnections();
         if (!supervisor) return { clean: true, exitCode: null };
         return supervisor.stop();
       },
@@ -395,6 +396,10 @@ async function runShellUpdate(
         await restartBackend(win);
       },
     });
+    if (!outcome.ok && outcome.reason === "unclean-exit") {
+      await restartBackend(win);
+    }
+    return outcome;
   } finally {
     win?.setProgressBar(-1);
     updateInFlight = false;

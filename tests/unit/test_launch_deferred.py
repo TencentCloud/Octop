@@ -33,3 +33,95 @@ async def test_deferred_start_exposes_config_for_listen(tmp_octop_home: Path, mo
         assert cfg.bind_host
     finally:
         await srv.stop()
+
+
+def test_build_uvicorn_server_does_not_reraise_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clean-exit server handles SIGTERM and exits capture_signals without raise_signal."""
+    import os
+    import signal
+
+    import uvicorn
+
+    from octop import launch as launch_mod
+
+    raised: list[int] = []
+    monkeypatch.setattr(signal, "raise_signal", lambda sig: raised.append(sig))
+    notified: list[bool] = []
+    server = launch_mod._build_uvicorn_server(  # noqa: SLF001
+        uvicorn,
+        uvicorn.Config(lambda scope, receive, send: None),
+        on_signal=lambda: notified.append(True),
+    )
+
+    prev_handler = signal.getsignal(signal.SIGTERM)
+    with server.capture_signals():
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    assert server.should_exit is True
+    assert notified == [True]
+    assert raised == []
+    assert signal.getsignal(signal.SIGTERM) == prev_handler
+
+
+@pytest.mark.asyncio
+async def test_stdin_shutdown_watcher_fires_only_on_eof(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Closing the stdin pipe triggers on_eof on the event loop; stop_event cancels it."""
+    import asyncio
+    import os
+    import types
+
+    from octop import launch as launch_mod
+
+    monkeypatch.setenv("OCTOP_SHELL_SHUTDOWN_STDIN", "1")
+    loop = asyncio.get_running_loop()
+
+    r_fd, w_fd = os.pipe()
+    r_file = os.fdopen(r_fd, "rb", buffering=0)
+    monkeypatch.setattr(
+        launch_mod.sys,
+        "stdin",
+        types.SimpleNamespace(closed=False, buffer=r_file),
+    )
+    fired = asyncio.Event()
+    stop_event = launch_mod._start_stdin_shutdown_watcher(loop, fired.set)  # noqa: SLF001
+    assert stop_event is not None
+    try:
+        await asyncio.sleep(0.05)
+        assert fired.is_set() is False
+        os.close(w_fd)
+        w_fd = -1
+        await asyncio.wait_for(fired.wait(), timeout=2.0)
+    finally:
+        stop_event.set()
+        if w_fd != -1:
+            os.close(w_fd)
+        r_file.close()
+
+    # When stop_event is set before EOF, closing the pipe must not fire on_eof.
+    r_fd2, w_fd2 = os.pipe()
+    r_file2 = os.fdopen(r_fd2, "rb", buffering=0)
+    monkeypatch.setattr(
+        launch_mod.sys,
+        "stdin",
+        types.SimpleNamespace(closed=False, buffer=r_file2),
+    )
+    fired2 = False
+
+    def _on_eof2() -> None:
+        nonlocal fired2
+        fired2 = True
+
+    stop_event2 = launch_mod._start_stdin_shutdown_watcher(loop, _on_eof2)  # noqa: SLF001
+    assert stop_event2 is not None
+    try:
+        stop_event2.set()
+        os.close(w_fd2)
+        w_fd2 = -1
+        await asyncio.sleep(0.05)
+        assert fired2 is False
+    finally:
+        if w_fd2 != -1:
+            os.close(w_fd2)
+        r_file2.close()
