@@ -11,11 +11,18 @@
 ; second, so the wait is at least this many seconds.
 !define OCTOP_UPDATE_GRACE_SECONDS 300
 ; tar/compileall run off the UI thread. Give up if either is still going.
-!define OCTOP_EXTRACT_TIMEOUT_SECONDS 1800
+!define OCTOP_EXTRACT_TIMEOUT_SECONDS 600
+; Fail fast if the hidden worker has not spawned tar/python within this window.
+!define OCTOP_EXTRACT_START_TIMEOUT_SECONDS 30
+; Allow a brief window after tar exits for the wrapper to flush its exit marker.
+!define OCTOP_EXTRACT_FINISH_GRACE_SECONDS 15
+; Abort after this many consecutive invalid progress probe calls.
+!define OCTOP_PROBE_ERROR_LIMIT 3
 
 !ifndef BUILD_UNINSTALLER
 Var OctopDesktopLabel
 Var OctopStepResult
+Var OctopFailReason
 !include WinMessages.nsh
 !endif
 
@@ -84,6 +91,16 @@ octop_bar_skip:
     Pop $0
   FunctionEnd
 
+  Function octopPrintExtractStarting
+    IntCmp $LANGUAGE 2052 octop_pxs_zh octop_pxs_en octop_pxs_en
+octop_pxs_zh:
+    DetailPrint "正在启动 Python 运行时解压…"
+    Goto octop_pxs_done
+octop_pxs_en:
+    DetailPrint "Starting Python runtime extraction…"
+octop_pxs_done:
+  FunctionEnd
+
   Function octopPrintExtractPercent
     Exch $0
     IntCmp $LANGUAGE 2052 octop_px_zh octop_px_en octop_px_en
@@ -105,6 +122,105 @@ octop_pc_zh:
 octop_pc_en:
     DetailPrint "Compiling Python bytecode… $0%"
 octop_pc_done:
+    Pop $0
+  FunctionEnd
+
+  ; Stack: 3-digit string (e.g. "008", "090") -> decimal "0".."90", or "-1".
+  ; Accumulates digits directly so leading zeros are never treated as octal
+  ; and non-numeric strings never silently turn into 0.
+  Function octopParsePct
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    StrLen $1 $0
+    IntCmp $1 3 octop_pp_len_ok octop_pp_bad octop_pp_bad
+octop_pp_len_ok:
+    StrCpy $1 0
+    StrCpy $2 0
+octop_pp_loop:
+    IntCmp $1 3 octop_pp_done octop_pp_char octop_pp_done
+octop_pp_char:
+    StrCpy $3 $0 1 $1
+    StrCpy $4 0
+octop_pp_digit:
+    StrCmp $3 "$4" octop_pp_digit_ok
+    StrCmp $4 "9" octop_pp_bad
+    IntOp $4 $4 + 1
+    Goto octop_pp_digit
+octop_pp_digit_ok:
+    IntOp $2 $2 * 10
+    IntOp $2 $2 + $4
+    IntOp $1 $1 + 1
+    Goto octop_pp_loop
+octop_pp_done:
+    IntCmp $2 90 octop_pp_ok octop_pp_ok octop_pp_cap
+octop_pp_cap:
+    StrCpy $2 "90"
+octop_pp_ok:
+    StrCpy $0 "$2"
+    Goto octop_pp_ret
+octop_pp_bad:
+    StrCpy $0 "-1"
+octop_pp_ret:
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Exch $0
+  FunctionEnd
+
+  ; Stack: candidate string -> unsigned decimal digits, or "0".
+  Function octopSanitizeUint
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    StrLen $1 $0
+    IntCmp $1 0 octop_su_zero octop_su_zero octop_su_check
+octop_su_check:
+    StrCpy $2 0
+octop_su_loop:
+    IntCmp $2 $1 octop_su_done octop_su_char octop_su_done
+octop_su_char:
+    StrCpy $3 $0 1 $2
+    Push $4
+    StrCpy $4 0
+octop_su_digit:
+    StrCmp $3 "$4" octop_su_digit_ok
+    StrCmp $4 "9" octop_su_digit_bad
+    IntOp $4 $4 + 1
+    Goto octop_su_digit
+octop_su_digit_bad:
+    Pop $4
+    Goto octop_su_zero
+octop_su_digit_ok:
+    Pop $4
+    IntOp $2 $2 + 1
+    Goto octop_su_loop
+octop_su_zero:
+    StrCpy $0 "0"
+octop_su_done:
+    Pop $3
+    Pop $2
+    Pop $1
+    Exch $0
+  FunctionEnd
+
+  ; Stack: pid-file-path, powershell-exe. Stops the process if still alive.
+  Function octopStopByPidFile
+    Exch $0
+    Exch
+    Exch $1
+    Push $2
+    IfFileExists "$1" 0 octop_stop_done
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_STOP_PID", t "$1")'
+    nsExec::Exec `"$0" -NoProfile -NonInteractive -Command "$$f=$$env:OCTOP_STOP_PID; if (-not [string]::IsNullOrWhiteSpace($$f) -and (Test-Path -LiteralPath $$f)) { $$r=[IO.File]::ReadAllText($$f).Trim(); $$id=0; if ([int]::TryParse($$r,[ref]$$id) -and $$id -gt 0) { Stop-Process -Id $$id -Force -ErrorAction SilentlyContinue } }"`
+    Pop $2
+octop_stop_done:
+    Pop $2
+    Pop $1
     Pop $0
   FunctionEnd
 
@@ -160,86 +276,143 @@ octop_grace_done:
     Pop $0
   FunctionEnd
 
-  ; UTF-16 LE with BOM, which Windows PowerShell -File accepts.
+  ; Pure 7-bit ASCII scripts: FileWrite writes single-byte ANSI even in Unicode
+  ; NSIS, so writing a UTF-16 LE BOM would corrupt the script for PowerShell.
   Function octopOpenPs1
     Exch $0
+    ClearErrors
     FileOpen $0 $0 w
-    FileWriteByte $0 255
-    FileWriteByte $0 254
     Exch $0
   FunctionEnd
 
+  ; Writes the three pure-ASCII PowerShell helpers to $PLUGINSDIR.
+  ; Stack: -> "0" on success, "1" on write error.
   Function octopWriteRuntimeScripts
     Push $1
+    Push $2
+    StrCpy $2 "1"
+    StrCpy $1 ""
     Push "$PLUGINSDIR\octop-extract.ps1"
     Call octopOpenPs1
     Pop $1
+    IfErrors octop_ws_err
+    FileWrite $1 "param([string]$$Tar=$$env:OCTOP_TAR,[string]$$Zip=$$env:OCTOP_ZIP,[string]$$Dest=$$env:OCTOP_DEST,[string]$$PidFile=$$env:OCTOP_TAR_PID,[string]$$ExitFile=$$env:OCTOP_TAR_EXIT,[string]$$ErrFile=$$env:OCTOP_TAR_ERR)$\r$\n"
     FileWrite $1 "$$ErrorActionPreference='Stop'$\r$\n"
+    FileWrite $1 "$$code=1$\r$\n"
+    FileWrite $1 "$$errMsg=''$\r$\n"
+    FileWrite $1 "function Quote-Arg([string]$$s){ $$q=[string][char]34; $$q + ($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1') + $$q }$\r$\n"
     FileWrite $1 "try {$\r$\n"
-    FileWrite $1 "  $$p=Start-Process -FilePath $$env:OCTOP_TAR -ArgumentList '-xf',$$env:OCTOP_ZIP,'-C',$$env:OCTOP_DEST,'--strip-components=1' -WindowStyle Hidden -PassThru$\r$\n"
-    FileWrite $1 "  Set-Content -LiteralPath $$env:OCTOP_TAR_PID -Value $$p.Id -Encoding ascii$\r$\n"
-    FileWrite $1 "  Wait-Process -Id $$p.Id$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$ExitFile)) { throw 'missing exit path' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$PidFile)) { throw 'missing pid path' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Tar) -or -not (Test-Path -LiteralPath $$Tar)) { throw 'tar not found' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Zip) -or -not (Test-Path -LiteralPath $$Zip)) { throw 'zip not found' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Dest)) { throw 'missing dest path' }$\r$\n"
+    FileWrite $1 "  $$psi=New-Object System.Diagnostics.ProcessStartInfo$\r$\n"
+    FileWrite $1 "  $$psi.FileName=$$Tar$\r$\n"
+    FileWrite $1 "  $$psi.Arguments='-xf ' + (Quote-Arg $$Zip) + ' -C ' + (Quote-Arg $$Dest) + ' --strip-components=1'$\r$\n"
+    FileWrite $1 "  $$psi.UseShellExecute=$$false$\r$\n"
+    FileWrite $1 "  $$psi.CreateNoWindow=$$true$\r$\n"
+    FileWrite $1 "  $$psi.RedirectStandardError=$$true$\r$\n"
+    FileWrite $1 "  $$p=[System.Diagnostics.Process]::Start($$psi)$\r$\n"
+    FileWrite $1 "  [IO.File]::WriteAllText($$PidFile,[string]$$p.Id,[Text.Encoding]::ASCII)$\r$\n"
+    FileWrite $1 "  $$stderr=$$p.StandardError.ReadToEnd()$\r$\n"
+    FileWrite $1 "  $$p.WaitForExit()$\r$\n"
     FileWrite $1 "  $$code=$$p.ExitCode$\r$\n"
     FileWrite $1 "  if ($$null -eq $$code) { $$code=1 }$\r$\n"
-    FileWrite $1 "} catch { $$code=1 }$\r$\n"
-    FileWrite $1 "Set-Content -LiteralPath $$env:OCTOP_TAR_EXIT -Value $$code -Encoding ascii$\r$\n"
+    FileWrite $1 "  if ($$code -ne 0 -and -not [string]::IsNullOrWhiteSpace($$stderr)) { $$errMsg=$$stderr.Trim() }$\r$\n"
+    FileWrite $1 "} catch {$\r$\n"
+    FileWrite $1 "  $$code=1$\r$\n"
+    FileWrite $1 "  if ($$_.Exception -and -not [string]::IsNullOrWhiteSpace($$_.Exception.Message)) { $$errMsg=$$_.Exception.Message } else { $$errMsg='extract failed' }$\r$\n"
+    FileWrite $1 "} finally {$\r$\n"
+    FileWrite $1 "  if (-not [string]::IsNullOrWhiteSpace($$ErrFile) -and -not [string]::IsNullOrWhiteSpace($$errMsg)) { try { [IO.File]::WriteAllText($$ErrFile,$$errMsg,[Text.Encoding]::Default) } catch {} }$\r$\n"
+    FileWrite $1 "  if (-not [string]::IsNullOrWhiteSpace($$ExitFile)) { try { [IO.File]::WriteAllText($$ExitFile,[string]$$code,[Text.Encoding]::ASCII) } catch {} }$\r$\n"
+    FileWrite $1 "}$\r$\n"
     FileClose $1
+    StrCpy $1 ""
+    IfErrors octop_ws_err
 
     Push "$PLUGINSDIR\octop-progress.ps1"
     Call octopOpenPs1
     Pop $1
+    IfErrors octop_ws_err
+    FileWrite $1 "param([string]$$ExitFile=$$env:OCTOP_TAR_EXIT,[string]$$TarPidFile=$$env:OCTOP_TAR_PID,[string]$$WrapPidFile=$$env:OCTOP_EXTRACT_PID,[string]$$Vol=$$env:OCTOP_VOL,[string]$$Uncompressed=$$env:OCTOP_UNCOMPRESSED,[string]$$Free0=$$env:OCTOP_FREE0,[string]$$Elapsed=$$env:OCTOP_ELAPSED,[int]$$StartTimeout=30)$\r$\n"
     FileWrite $1 "$$ErrorActionPreference='Stop'$\r$\n"
     FileWrite $1 "$$pct=0$\r$\n"
     FileWrite $1 "$$state='run'$\r$\n"
     FileWrite $1 "$$code=''$\r$\n"
+    FileWrite $1 "function Read-Trim([string]$$p){ if ([string]::IsNullOrWhiteSpace($$p) -or -not (Test-Path -LiteralPath $$p)) { return '' }; return ([IO.File]::ReadAllText($$p).Trim()) }$\r$\n"
+    FileWrite $1 "function Test-PidAlive([string]$$p){ $$r=Read-Trim $$p; if ([string]::IsNullOrWhiteSpace($$r)) { return @{exists=$$false;alive=$$false} }; $$id=0; if (-not [int]::TryParse($$r,[ref]$$id) -or $$id -le 0) { return @{exists=$$true;alive=$$false} }; $$pr=Get-Process -Id $$id -ErrorAction SilentlyContinue; if ($$null -eq $$pr) { return @{exists=$$true;alive=$$false} }; try { if ($$pr.HasExited) { return @{exists=$$true;alive=$$false} } } catch {}; return @{exists=$$true;alive=$$true} }$\r$\n"
+    FileWrite $1 "function Get-Pct { $$el=0; [void][int]::TryParse([string]$$Elapsed,[ref]$$el); if ($$el -lt 0) { $$el=0 }; $$timePct=[Math]::Min(89,[int]($$el/2)); $$tot=0L; $$b=0L; [void][int64]::TryParse([string]$$Uncompressed,[ref]$$tot); [void][int64]::TryParse([string]$$Free0,[ref]$$b); if ($$tot -gt 0 -and $$b -gt 0 -and -not [string]::IsNullOrWhiteSpace($$Vol)) { try { $$f=[int64](Get-PSDrive -Name $$Vol).Free; $$u=$$b-$$f; if ($$u -lt 0) { $$u=0 }; $$d=[int](($$u*90)/$$tot); if ($$d -gt 90) { $$d=90 }; if ($$d -gt 0) { return $$d } } catch {} }; return $$timePct }$\r$\n"
     FileWrite $1 "try {$\r$\n"
-    FileWrite $1 "  if (Test-Path -LiteralPath $$env:OCTOP_TAR_EXIT) {$\r$\n"
-    FileWrite $1 "    $$state='don'$\r$\n"
-    FileWrite $1 "    $$code=((Get-Content -LiteralPath $$env:OCTOP_TAR_EXIT -Raw).Trim())$\r$\n"
-    FileWrite $1 "  }$\r$\n"
-    FileWrite $1 "  $$total=0L$\r$\n"
-    FileWrite $1 "  $$base=0L$\r$\n"
-    FileWrite $1 "  [void][int64]::TryParse([string]$$env:OCTOP_UNCOMPRESSED,[ref]$$total)$\r$\n"
-    FileWrite $1 "  [void][int64]::TryParse([string]$$env:OCTOP_FREE0,[ref]$$base)$\r$\n"
-    FileWrite $1 "  if ($$total -gt 0 -and $$base -gt 0) {$\r$\n"
-    FileWrite $1 "    $$free=[int64](Get-PSDrive -Name $$env:OCTOP_VOL).Free$\r$\n"
-    FileWrite $1 "    $$used=$$base-$$free$\r$\n"
-    FileWrite $1 "    if ($$used -lt 0) { $$used=0 }$\r$\n"
-    FileWrite $1 "    $$pct=[int](($$used*90)/$$total)$\r$\n"
-    FileWrite $1 "    if ($$pct -gt 90) { $$pct=90 }$\r$\n"
-    FileWrite $1 "  } else {$\r$\n"
-    FileWrite $1 "    $$elapsed=0$\r$\n"
-    FileWrite $1 "    [void][int]::TryParse([string]$$env:OCTOP_ELAPSED,[ref]$$elapsed)$\r$\n"
-    FileWrite $1 "    $$pct=[Math]::Min(89,[int]($$elapsed/2))$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$ExitFile)) { $$state='err'; $$pct=0; $$code='missing_exit_path' } else {$\r$\n"
+    FileWrite $1 "    $$ex=Read-Trim $$ExitFile$\r$\n"
+    FileWrite $1 "    if (-not [string]::IsNullOrWhiteSpace($$ex)) {$\r$\n"
+    FileWrite $1 "      $$state='don'; $$code=$$ex; if ($$code -eq '0') { $$pct=90 } else { $$pct=(Get-Pct) }$\r$\n"
+    FileWrite $1 "    } else {$\r$\n"
+    FileWrite $1 "      $$tar=Test-PidAlive $$TarPidFile$\r$\n"
+    FileWrite $1 "      $$wrap=Test-PidAlive $$WrapPidFile$\r$\n"
+    FileWrite $1 "      $$ex=Read-Trim $$ExitFile$\r$\n"
+    FileWrite $1 "      if (-not [string]::IsNullOrWhiteSpace($$ex)) { $$state='don'; $$code=$$ex; if ($$code -eq '0') { $$pct=90 } else { $$pct=(Get-Pct) } }$\r$\n"
+    FileWrite $1 "      elseif ($$tar.exists -and $$tar.alive) { $$state='run'; $$pct=(Get-Pct) }$\r$\n"
+    FileWrite $1 "      elseif ($$tar.exists) { if ($$wrap.alive) { $$state='fin'; $$pct=(Get-Pct) } else { $$state='err'; $$pct=0; $$code='process_exited' } }$\r$\n"
+    FileWrite $1 "      elseif (-not $$wrap.exists) { $$state='err'; $$pct=0; $$code='missing_pid' }$\r$\n"
+    FileWrite $1 "      elseif (-not $$wrap.alive) { $$state='err'; $$pct=0; $$code='worker_exited' }$\r$\n"
+    FileWrite $1 "      else { $$el=0; [void][int]::TryParse([string]$$Elapsed,[ref]$$el); if ($$el -ge $$StartTimeout) { $$state='err'; $$pct=0; $$code='start_timeout' } else { $$state='ini'; $$pct=0 } }$\r$\n"
+    FileWrite $1 "    }$\r$\n"
     FileWrite $1 "  }$\r$\n"
     FileWrite $1 "} catch {$\r$\n"
-    FileWrite $1 "  $$elapsed=0$\r$\n"
-    FileWrite $1 "  [void][int]::TryParse([string]$$env:OCTOP_ELAPSED,[ref]$$elapsed)$\r$\n"
-    FileWrite $1 "  $$pct=[Math]::Min(89,[int]($$elapsed/2))$\r$\n"
+    FileWrite $1 "  $$state='err'; $$pct=0; $$code='probe_exception'$\r$\n"
     FileWrite $1 "}$\r$\n"
     FileWrite $1 "Write-Output ('{0} {1:d3} {2}' -f $$state,$$pct,$$code)$\r$\n"
     FileClose $1
+    StrCpy $1 ""
+    IfErrors octop_ws_err
 
     Push "$PLUGINSDIR\octop-compile.ps1"
     Call octopOpenPs1
     Pop $1
+    IfErrors octop_ws_err
+    FileWrite $1 "param([string]$$Py=$$env:OCTOP_PY,[string]$$Packages=$$env:OCTOP_PACKAGES,[string]$$PidFile=$$env:OCTOP_PYC_PID,[string]$$ExitFile=$$env:OCTOP_PYC_EXIT)$\r$\n"
     FileWrite $1 "$$ErrorActionPreference='Stop'$\r$\n"
+    FileWrite $1 "$$code=1$\r$\n"
+    FileWrite $1 "function Quote-Arg([string]$$s){ $$q=[string][char]34; $$q + ($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1') + $$q }$\r$\n"
     FileWrite $1 "try {$\r$\n"
-    FileWrite $1 "  $$p=Start-Process -FilePath $$env:OCTOP_PY -ArgumentList '-m','compileall','-q','-j0',$$env:OCTOP_PACKAGES -WindowStyle Hidden -PassThru$\r$\n"
-    FileWrite $1 "  Set-Content -LiteralPath $$env:OCTOP_PYC_PID -Value $$p.Id -Encoding ascii$\r$\n"
-    FileWrite $1 "  Wait-Process -Id $$p.Id$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$ExitFile)) { throw 'missing exit path' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$PidFile)) { throw 'missing pid path' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Py) -or -not (Test-Path -LiteralPath $$Py)) { throw 'python not found' }$\r$\n"
+    FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Packages) -or -not (Test-Path -LiteralPath $$Packages)) { throw 'packages not found' }$\r$\n"
+    FileWrite $1 "  $$psi=New-Object System.Diagnostics.ProcessStartInfo$\r$\n"
+    FileWrite $1 "  $$psi.FileName=$$Py$\r$\n"
+    FileWrite $1 "  $$psi.Arguments='-m compileall -q -j0 ' + (Quote-Arg $$Packages)$\r$\n"
+    FileWrite $1 "  $$psi.UseShellExecute=$$false$\r$\n"
+    FileWrite $1 "  $$psi.CreateNoWindow=$$true$\r$\n"
+    FileWrite $1 "  $$p=[System.Diagnostics.Process]::Start($$psi)$\r$\n"
+    FileWrite $1 "  [IO.File]::WriteAllText($$PidFile,[string]$$p.Id,[Text.Encoding]::ASCII)$\r$\n"
+    FileWrite $1 "  $$p.WaitForExit()$\r$\n"
     FileWrite $1 "  $$code=$$p.ExitCode$\r$\n"
     FileWrite $1 "  if ($$null -eq $$code) { $$code=1 }$\r$\n"
-    FileWrite $1 "} catch { $$code=1 }$\r$\n"
-    FileWrite $1 "Set-Content -LiteralPath $$env:OCTOP_PYC_EXIT -Value $$code -Encoding ascii$\r$\n"
+    FileWrite $1 "} catch { $$code=1 } finally {$\r$\n"
+    FileWrite $1 "  if (-not [string]::IsNullOrWhiteSpace($$ExitFile)) { try { [IO.File]::WriteAllText($$ExitFile,[string]$$code,[Text.Encoding]::ASCII) } catch {} }$\r$\n"
+    FileWrite $1 "}$\r$\n"
     FileClose $1
-    Pop $1
+    StrCpy $1 ""
+    IfErrors octop_ws_err
+    StrCpy $2 "0"
+    Goto octop_ws_done
+octop_ws_err:
+    StrCmp $1 "" octop_ws_done
+    FileClose $1
+octop_ws_done:
+    StrCpy $1 $2
+    Pop $2
+    Exch $1
   FunctionEnd
 
   ; Caller sets OCTOP_TAR, OCTOP_ZIP, OCTOP_DEST, OCTOP_VOL. Result in
-  ; $OctopStepResult: "0" extracted, "1" failed. Registers are preserved.
-  ; tar is started aside so this thread can move the progress bar; NSIS file
-  ; copy has already filled it, and a blocking tar would leave it stuck.
+  ; $OctopStepResult: "0" extracted, "1" failed (details in $OctopFailReason).
+  ; Registers are preserved. tar is started aside so this thread can move the
+  ; progress bar; NSIS file copy has already filled it, and a blocking tar
+  ; would leave it stuck.
   Function octopRunExtract
     Push $0
     Push $1
@@ -249,112 +422,221 @@ octop_grace_done:
     Push $5
     Push $6
     Push $7
+    Push $8
+    Push $9
+    Push $R0
+    Push $R1
+    Push $R2
     StrCpy $OctopStepResult "1"
+    StrCpy $OctopFailReason ""
     Call octopFindPowerShell
-    StrCmp $0 "" octop_ex_return
+    StrCmp $0 "" 0 octop_ex_has_ps
+    StrCpy $OctopFailReason "PowerShell not found"
+    Goto octop_ex_return
+octop_ex_has_ps:
+    ReadEnvStr $1 "OCTOP_TAR"
+    StrCmp $1 "" 0 +3
+    StrCpy $OctopFailReason "missing OCTOP_TAR"
+    Goto octop_ex_return
+    ReadEnvStr $1 "OCTOP_ZIP"
+    StrCmp $1 "" 0 +3
+    StrCpy $OctopFailReason "missing OCTOP_ZIP"
+    Goto octop_ex_return
+    ReadEnvStr $1 "OCTOP_DEST"
+    StrCmp $1 "" 0 +3
+    StrCpy $OctopFailReason "missing OCTOP_DEST"
+    Goto octop_ex_return
+    ReadEnvStr $R0 "OCTOP_VOL"
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_PS", t "$0")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_EXTRACT_PS1", t "$PLUGINSDIR\octop-extract.ps1")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_EXTRACT_PID", t "$PLUGINSDIR\octop-extract.pid")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_TAR_EXIT", t "$PLUGINSDIR\octop-tar.exit")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_TAR_PID", t "$PLUGINSDIR\octop-tar.pid")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_TAR_ERR", t "$PLUGINSDIR\octop-tar.err")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_PYC_EXIT", t "$PLUGINSDIR\octop-pyc.exit")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_PYC_PID", t "$PLUGINSDIR\octop-pyc.pid")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_COMPILE_PS1", t "$PLUGINSDIR\octop-compile.ps1")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_COMPILE_PID", t "$PLUGINSDIR\octop-compile.pid")'
     Call octopWriteRuntimeScripts
+    Pop $1
+    StrCmp $1 "0" octop_ex_scripts_ok
+    StrCpy $OctopFailReason "failed to write helper scripts"
+    Goto octop_ex_return
+octop_ex_scripts_ok:
     Delete "$PLUGINSDIR\octop-tar.exit"
     Delete "$PLUGINSDIR\octop-tar.pid"
+    Delete "$PLUGINSDIR\octop-tar.err"
+    Delete "$PLUGINSDIR\octop-extract.pid"
     nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $$z=[IO.Compression.ZipFile]::OpenRead($$env:OCTOP_ZIP); $$s=[int64]0; foreach($$e in $$z.Entries){ $$s += $$e.Length }; $$z.Dispose(); Write-Output $$s"`
     Pop $1
     Pop $2
+    StrCmp $1 "0" 0 octop_ex_size_bad
     Push $2
     Call octopStripLine
-    Pop $2
-    StrCpy $3 $2 1
-    StrCpy $4 "0"
-octop_ex_digit:
-    StrCmp $3 $4 octop_ex_size_ok
-    StrCmp $4 "9" octop_ex_size_bad
-    IntOp $4 $4 + 1
-    Goto octop_ex_digit
+    Call octopSanitizeUint
+    Pop $R1
+    Goto octop_ex_size_ok
 octop_ex_size_bad:
-    StrCpy $2 "0"
+    StrCpy $R1 "0"
 octop_ex_size_ok:
-    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_UNCOMPRESSED", t "$2")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_UNCOMPRESSED", t "$R1")'
+    StrCmp $R0 "" octop_ex_free_bad
     nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "Write-Output ([string](Get-PSDrive -Name $$env:OCTOP_VOL).Free)"`
     Pop $1
     Pop $2
+    StrCmp $1 "0" 0 octop_ex_free_bad
     Push $2
     Call octopStripLine
-    Pop $2
-    StrCpy $3 $2 1
-    StrCpy $4 "0"
-octop_ex_free_digit:
-    StrCmp $3 $4 octop_ex_free_ok
-    StrCmp $4 "9" octop_ex_free_bad
-    IntOp $4 $4 + 1
-    Goto octop_ex_free_digit
+    Call octopSanitizeUint
+    Pop $R2
+    Goto octop_ex_free_ok
 octop_ex_free_bad:
-    StrCpy $2 "0"
+    StrCpy $R2 "0"
 octop_ex_free_ok:
-    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_FREE0", t "$2")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_FREE0", t "$R2")'
     IfSilent octop_ex_start octop_ex_textonly
 octop_ex_textonly:
     SetDetailsPrint textonly
 octop_ex_start:
     Push "0"
     Call octopSetOwnedPercent
-    Push "0"
-    Call octopPrintExtractPercent
-    nsExec::Exec `"$0" -NoProfile -NonInteractive -Command "Start-Process -FilePath $$env:OCTOP_PS -ArgumentList '-NoProfile','-NonInteractive','-File',$$env:OCTOP_EXTRACT_PS1 -WindowStyle Hidden"`
-    Pop $1
-    StrCpy $5 "0"
-    StrCpy $7 ""
-octop_ex_loop:
-    IntCmp $5 ${OCTOP_EXTRACT_TIMEOUT_SECONDS} octop_ex_timeout
-    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_ELAPSED", t "$5")'
-    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -File "$PLUGINSDIR\octop-progress.ps1"`
+    Call octopPrintExtractStarting
+    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; function q([string]$$s){ $$q=[string][char]34; $$q+($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1')+$$q }; foreach($$k in 'OCTOP_PS','OCTOP_EXTRACT_PS1','OCTOP_EXTRACT_PID','OCTOP_TAR','OCTOP_ZIP','OCTOP_DEST','OCTOP_TAR_PID','OCTOP_TAR_EXIT','OCTOP_TAR_ERR'){ if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($$k))){ throw ('missing '+$$k) } }; $$a=(@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$$env:OCTOP_EXTRACT_PS1,'-Tar',$$env:OCTOP_TAR,'-Zip',$$env:OCTOP_ZIP,'-Dest',$$env:OCTOP_DEST,'-PidFile',$$env:OCTOP_TAR_PID,'-ExitFile',$$env:OCTOP_TAR_EXIT,'-ErrFile',$$env:OCTOP_TAR_ERR)|ForEach-Object{q $$_})-join ' '; $$p=Start-Process -FilePath $$env:OCTOP_PS -ArgumentList $$a -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($$env:OCTOP_EXTRACT_PID,[string]$$p.Id,[Text.Encoding]::ASCII)"`
     Pop $1
     Pop $2
+    StrCmp $1 "0" octop_ex_launch_ok
     Push $2
     Call octopStripLine
     Pop $2
+    StrCmp $2 "" 0 +3
+    StrCpy $OctopFailReason "extractor launch failed (exit $1)"
+    Goto octop_ex_return
+    StrCpy $OctopFailReason "extractor launch failed ($2)"
+    Goto octop_ex_return
+octop_ex_launch_ok:
+    IfFileExists "$PLUGINSDIR\octop-extract.pid" octop_ex_launched
+    StrCpy $OctopFailReason "extractor did not write pid file"
+    Goto octop_ex_return
+octop_ex_launched:
+    StrCpy $5 "0"
+    StrCpy $7 "-1"
+    StrCpy $8 "0"
+    StrCpy $9 "0"
+octop_ex_loop:
+    IntCmp $5 ${OCTOP_EXTRACT_TIMEOUT_SECONDS} octop_ex_timeout octop_ex_poll octop_ex_timeout
+octop_ex_poll:
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_ELAPSED", t "$5")'
+    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\octop-progress.ps1" -ExitFile "$PLUGINSDIR\octop-tar.exit" -TarPidFile "$PLUGINSDIR\octop-tar.pid" -WrapPidFile "$PLUGINSDIR\octop-extract.pid" -Vol "$R0" -Uncompressed "$R1" -Free0 "$R2" -Elapsed "$5" -StartTimeout ${OCTOP_EXTRACT_START_TIMEOUT_SECONDS}`
+    Pop $1
+    Pop $2
+    StrCmp $1 "0" 0 octop_ex_probe_err
+    Push $2
+    Call octopStripLine
+    Pop $2
+    StrCpy $3 $2 1 3
+    StrCmp $3 " " 0 octop_ex_probe_err
     StrCpy $3 $2 3
+    StrCmp $3 "don" octop_ex_finished
+    StrCmp $3 "err" octop_ex_remote_err
+    StrCmp $3 "ini" octop_ex_ini
+    StrCmp $3 "run" octop_ex_run
+    StrCmp $3 "fin" octop_ex_fin
+    Goto octop_ex_probe_err
+octop_ex_ini:
+    StrCpy $8 "0"
+    StrCpy $9 "0"
+    Goto octop_ex_sleep
+octop_ex_fin:
+    StrCpy $8 "0"
+    IntOp $9 $9 + 1
+    IntCmp $9 ${OCTOP_EXTRACT_FINISH_GRACE_SECONDS} octop_ex_sleep octop_ex_sleep octop_ex_fin_expired
+octop_ex_fin_expired:
+    StrCpy $OctopFailReason "extractor did not write exit marker"
+    Goto octop_ex_kill_and_return
+octop_ex_run:
     StrCpy $4 $2 3 4
-    StrCmp $4 "" octop_ex_fallback
-    ClearErrors
-    IntOp $4 $4 + 0
-    IfErrors octop_ex_fallback octop_ex_have_pct
-octop_ex_fallback:
-    IntOp $4 $5 / 2
-    IntCmp $4 89 octop_ex_have_pct octop_ex_have_pct octop_ex_fallback_cap
-octop_ex_fallback_cap:
-    StrCpy $4 "89"
-octop_ex_have_pct:
+    Push $4
+    Call octopParsePct
+    Pop $4
+    IntCmp $4 0 octop_ex_run_ok octop_ex_probe_err octop_ex_run_ok
+octop_ex_run_ok:
+    StrCpy $8 "0"
+    StrCpy $9 "0"
     Push $4
     Call octopSetOwnedPercent
-    StrCmp $4 $7 octop_ex_same
+    IntCmp $4 $7 octop_ex_sleep octop_ex_sleep octop_ex_show_pct
+octop_ex_show_pct:
     StrCpy $7 $4
     Push $4
     Call octopPrintExtractPercent
-octop_ex_same:
-    StrCmp $3 "don" octop_ex_finished
+    Goto octop_ex_sleep
+octop_ex_probe_err:
+    IntOp $8 $8 + 1
+    IntCmp $8 ${OCTOP_PROBE_ERROR_LIMIT} octop_ex_probe_fail octop_ex_sleep octop_ex_probe_fail
+octop_ex_probe_fail:
+    StrCpy $OctopFailReason "progress probe failed"
+    Goto octop_ex_kill_and_return
+octop_ex_sleep:
     IntOp $5 $5 + 1
     Sleep 1000
     Goto octop_ex_loop
+octop_ex_remote_err:
+    StrCpy $6 $2 "" 8
+    Push $6
+    Call octopStripLine
+    Pop $6
+    StrCmp $6 "" 0 +2
+    StrCpy $6 "unknown"
+    StrCpy $OctopFailReason "extract failed ($6)"
+    Goto octop_ex_kill_and_return
 octop_ex_finished:
     StrCpy $6 $2 "" 8
     Push $6
     Call octopStripLine
     Pop $6
-    StrCmp $6 "0" octop_ex_ok octop_ex_return
+    StrCmp $6 "0" octop_ex_ok
+    IfFileExists "$PLUGINSDIR\octop-tar.err" 0 octop_ex_err_code
+    ClearErrors
+    FileOpen $4 "$PLUGINSDIR\octop-tar.err" r
+    IfErrors octop_ex_err_code
+    FileRead $4 $OctopFailReason 160
+    FileClose $4
+    Push $OctopFailReason
+    Call octopStripLine
+    Pop $OctopFailReason
+    StrCmp $OctopFailReason "" 0 octop_ex_return
+octop_ex_err_code:
+    StrCmp $6 "" 0 +2
+    StrCpy $6 "1"
+    StrCpy $OctopFailReason "tar exited with code $6"
+    Goto octop_ex_return
 octop_ex_ok:
     StrCpy $OctopStepResult "0"
     Push "90"
     Call octopSetOwnedPercent
+    Push "90"
+    Call octopPrintExtractPercent
     Goto octop_ex_return
 octop_ex_timeout:
-    nsExec::Exec `"$0" -NoProfile -NonInteractive -Command "if (Test-Path -LiteralPath $$env:OCTOP_TAR_PID) { Stop-Process -Id ([int](Get-Content -LiteralPath $$env:OCTOP_TAR_PID -Raw).Trim()) -Force -ErrorAction SilentlyContinue }"`
-    Pop $1
+    StrCpy $OctopFailReason "extract timed out"
+octop_ex_kill_and_return:
+    Push "$PLUGINSDIR\octop-tar.pid"
+    Push $0
+    Call octopStopByPidFile
+    Push "$PLUGINSDIR\octop-extract.pid"
+    Push $0
+    Call octopStopByPidFile
 octop_ex_return:
     !insertmacro octopDetailsOn
+    StrCmp $OctopStepResult "0" octop_ex_pop
+    StrCmp $OctopFailReason "" octop_ex_pop
+    DetailPrint "Python runtime extraction error: $OctopFailReason"
+octop_ex_pop:
+    Pop $R2
+    Pop $R1
+    Pop $R0
+    Pop $9
+    Pop $8
     Pop $7
     Pop $6
     Pop $5
@@ -366,7 +648,7 @@ octop_ex_return:
   FunctionEnd
 
   ; Caller sets OCTOP_PY and OCTOP_PACKAGES. Extract already set the exit/pid
-  ; paths. $OctopStepResult is the compileall exit code ("1" on timeout).
+  ; paths. $OctopStepResult is the compileall exit code ("1" on timeout/error).
   Function octopRunCompile
     Push $0
     Push $1
@@ -374,22 +656,38 @@ octop_ex_return:
     Push $3
     Push $4
     Push $5
+    Push $6
+    Push $7
+    Push $8
+    Push $9
     StrCpy $OctopStepResult "1"
     Call octopFindPowerShell
     StrCmp $0 "" octop_pyc_return
+    ReadEnvStr $1 "OCTOP_PY"
+    StrCmp $1 "" octop_pyc_return
+    ReadEnvStr $1 "OCTOP_PACKAGES"
+    StrCmp $1 "" octop_pyc_return
     Delete "$PLUGINSDIR\octop-pyc.exit"
     Delete "$PLUGINSDIR\octop-pyc.pid"
+    Delete "$PLUGINSDIR\octop-compile.pid"
     IfSilent octop_pyc_start octop_pyc_textonly
 octop_pyc_textonly:
     SetDetailsPrint textonly
 octop_pyc_start:
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_COMPILE_PS1", t "$PLUGINSDIR\octop-compile.ps1")'
-    nsExec::Exec `"$0" -NoProfile -NonInteractive -Command "Start-Process -FilePath $$env:OCTOP_PS -ArgumentList '-NoProfile','-NonInteractive','-File',$$env:OCTOP_COMPILE_PS1 -WindowStyle Hidden"`
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_COMPILE_PID", t "$PLUGINSDIR\octop-compile.pid")'
+    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; function q([string]$$s){ $$q=[string][char]34; $$q+($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1')+$$q }; foreach($$k in 'OCTOP_PS','OCTOP_COMPILE_PS1','OCTOP_COMPILE_PID','OCTOP_PY','OCTOP_PACKAGES','OCTOP_PYC_PID','OCTOP_PYC_EXIT'){ if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($$k))){ throw ('missing '+$$k) } }; $$a=(@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$$env:OCTOP_COMPILE_PS1,'-Py',$$env:OCTOP_PY,'-Packages',$$env:OCTOP_PACKAGES,'-PidFile',$$env:OCTOP_PYC_PID,'-ExitFile',$$env:OCTOP_PYC_EXIT)|ForEach-Object{q $$_})-join ' '; $$p=Start-Process -FilePath $$env:OCTOP_PS -ArgumentList $$a -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($$env:OCTOP_COMPILE_PID,[string]$$p.Id,[Text.Encoding]::ASCII)"`
     Pop $1
+    Pop $2
+    StrCmp $1 "0" 0 octop_pyc_return
+    IfFileExists "$PLUGINSDIR\octop-compile.pid" 0 octop_pyc_return
     StrCpy $5 "0"
     StrCpy $3 ""
+    StrCpy $8 "0"
+    StrCpy $9 "0"
 octop_pyc_loop:
-    IntCmp $5 ${OCTOP_EXTRACT_TIMEOUT_SECONDS} octop_pyc_timeout
+    IntCmp $5 ${OCTOP_EXTRACT_TIMEOUT_SECONDS} octop_pyc_timeout octop_pyc_poll octop_pyc_timeout
+octop_pyc_poll:
     IntOp $4 $5 + 30
     IntOp $2 $5 * 9
     IntOp $2 $2 / $4
@@ -401,25 +699,59 @@ octop_pyc_loop:
     Push $2
     Call octopPrintCompilePercent
 octop_pyc_same:
-    IfFileExists "$PLUGINSDIR\octop-pyc.exit" octop_pyc_read
+    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\octop-progress.ps1" -ExitFile "$PLUGINSDIR\octop-pyc.exit" -TarPidFile "$PLUGINSDIR\octop-pyc.pid" -WrapPidFile "$PLUGINSDIR\octop-compile.pid" -Vol "" -Uncompressed "0" -Free0 "0" -Elapsed "$5" -StartTimeout ${OCTOP_EXTRACT_START_TIMEOUT_SECONDS}`
+    Pop $1
+    Pop $2
+    StrCmp $1 "0" 0 octop_pyc_probe_err
+    Push $2
+    Call octopStripLine
+    Pop $2
+    StrCpy $7 $2 1 3
+    StrCmp $7 " " 0 octop_pyc_probe_err
+    StrCpy $7 $2 3
+    StrCmp $7 "don" octop_pyc_read
+    StrCmp $7 "err" octop_pyc_kill_and_return
+    StrCmp $7 "ini" octop_pyc_reset_fin
+    StrCmp $7 "run" octop_pyc_reset_fin
+    StrCmp $7 "fin" octop_pyc_fin
+    Goto octop_pyc_probe_err
+octop_pyc_reset_fin:
+    StrCpy $8 "0"
+    StrCpy $9 "0"
+    Goto octop_pyc_sleep
+octop_pyc_fin:
+    StrCpy $8 "0"
+    IntOp $9 $9 + 1
+    IntCmp $9 ${OCTOP_EXTRACT_FINISH_GRACE_SECONDS} octop_pyc_sleep octop_pyc_sleep octop_pyc_kill_and_return
+octop_pyc_probe_err:
+    IntOp $8 $8 + 1
+    IntCmp $8 ${OCTOP_PROBE_ERROR_LIMIT} octop_pyc_kill_and_return octop_pyc_sleep octop_pyc_kill_and_return
+octop_pyc_sleep:
     IntOp $5 $5 + 1
     Sleep 1000
     Goto octop_pyc_loop
 octop_pyc_read:
-    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "(Get-Content -LiteralPath $$env:OCTOP_PYC_EXIT -Raw).Trim()"`
-    Pop $1
-    Pop $2
-    Push $2
+    StrCpy $6 $2 "" 8
+    Push $6
     Call octopStripLine
-    Pop $2
-    StrCmp $2 "" octop_pyc_return
-    StrCpy $OctopStepResult $2
+    Pop $6
+    StrCmp $6 "" octop_pyc_return
+    StrCpy $OctopStepResult $6
     Goto octop_pyc_return
 octop_pyc_timeout:
-    nsExec::Exec `"$0" -NoProfile -NonInteractive -Command "if (Test-Path -LiteralPath $$env:OCTOP_PYC_PID) { Stop-Process -Id ([int](Get-Content -LiteralPath $$env:OCTOP_PYC_PID -Raw).Trim()) -Force -ErrorAction SilentlyContinue }"`
-    Pop $1
+octop_pyc_kill_and_return:
+    Push "$PLUGINSDIR\octop-pyc.pid"
+    Push $0
+    Call octopStopByPidFile
+    Push "$PLUGINSDIR\octop-compile.pid"
+    Push $0
+    Call octopStopByPidFile
 octop_pyc_return:
     !insertmacro octopDetailsOn
+    Pop $9
+    Pop $8
+    Pop $7
+    Pop $6
     Pop $5
     Pop $4
     Pop $3
@@ -585,12 +917,17 @@ octop_rt_log_zh:
 octop_rt_log_en:
   DetailPrint "Extracting the Python runtime…"
 octop_rt_log_done:
+  StrCpy $OctopFailReason ""
   StrCpy $0 "$INSTDIR\resources\portable"
-  IfFileExists "$0\portable-version.json" octop_rt_find octop_rt_fail
+  IfFileExists "$0\portable-version.json" octop_rt_find
+  StrCpy $OctopFailReason "portable-version.json missing"
+  Goto octop_rt_fail
 octop_rt_find:
   ClearErrors
   FindFirst $1 $2 "$0\Octop-portable-*.zip"
-  IfErrors octop_rt_fail
+  IfErrors 0 +3
+  StrCpy $OctopFailReason "Octop-portable-*.zip missing"
+  Goto octop_rt_fail
   StrCpy $3 "$INSTDIR\resources\sidecar"
   RMDir /r "$3"
   CreateDirectory "$3"
@@ -615,10 +952,14 @@ octop_rt_tar_run:
   Call octopRunExtract
   StrCmp $OctopStepResult "0" octop_rt_check octop_rt_fail_closed
 octop_rt_check:
-  IfFileExists "$3\launch.py" 0 octop_rt_fail_closed
-  IfFileExists "$3\runtime\python.exe" octop_rt_ok octop_rt_fail_closed
+  IfFileExists "$3\launch.py" 0 octop_rt_incomplete
+  IfFileExists "$3\runtime\python.exe" octop_rt_ok octop_rt_incomplete
+octop_rt_incomplete:
+  StrCpy $OctopFailReason "extracted runtime incomplete"
+  Goto octop_rt_fail_closed
 octop_rt_close_fail:
   FindClose $1
+  StrCpy $OctopFailReason "tar.exe not found"
   Goto octop_rt_fail_closed
 octop_rt_ok:
   ; Same directory the desktop shell passes as PYTHONPYCACHEPREFIX. Compile
@@ -675,7 +1016,19 @@ octop_rt_ok_done:
   Goto octop_rt_end
 octop_rt_fail:
 octop_rt_fail_closed:
-  MessageBox MB_ICONSTOP "未能展开 Python 运行时（resources\sidecar）。$\r$\n安装已中止。"
+  IntCmp $LANGUAGE 2052 octop_rt_msg_zh octop_rt_msg_en octop_rt_msg_en
+octop_rt_msg_zh:
+  StrCmp $OctopFailReason "" 0 +3
+  MessageBox MB_ICONSTOP "未能展开 Python 运行时（resources\sidecar）。$\r$\n安装已中止。" /SD IDOK
+  Goto octop_rt_abort
+  MessageBox MB_ICONSTOP "未能展开 Python 运行时（resources\sidecar）。$\r$\n原因：$OctopFailReason$\r$\n安装已中止。" /SD IDOK
+  Goto octop_rt_abort
+octop_rt_msg_en:
+  StrCmp $OctopFailReason "" 0 +3
+  MessageBox MB_ICONSTOP "Failed to extract Python runtime (resources\sidecar).$\r$\nInstallation aborted." /SD IDOK
+  Goto octop_rt_abort
+  MessageBox MB_ICONSTOP "Failed to extract Python runtime (resources\sidecar).$\r$\nReason: $OctopFailReason$\r$\nInstallation aborted." /SD IDOK
+octop_rt_abort:
   Pop $5
   Pop $4
   Pop $3
