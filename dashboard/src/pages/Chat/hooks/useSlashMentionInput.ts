@@ -500,10 +500,9 @@ export function useSlashMentionInput({
 
       if (e.key === "Enter" && !e.shiftKey) {
         const withModifier = e.ctrlKey || e.metaKey;
-        if (
-          (modifierEnterToSend && withModifier) ||
-          (enterToSend && !withModifier)
-        ) {
+        // ``ctrl_enter`` sends on the modifier only; the default mode keeps
+        // sending on plain Enter and on Ctrl/Cmd+Enter, as it always has.
+        if (modifierEnterToSend ? withModifier : enterToSend) {
           e.preventDefault();
           // During streaming, submit queues the message instead of sending.
           onSubmitRef.current();
