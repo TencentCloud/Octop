@@ -87,11 +87,7 @@ describe("ChatTitleBar", () => {
     const toggle = screen.getByRole("button", { name: "展开侧栏" });
     const heading = screen.getByRole("heading", { name: "Weekly recap" });
 
-    expect(titleBar).toHaveClass(
-      "flex",
-      "ps-[var(--chat-title-pad-x)]",
-      "pe-[12px]",
-    );
+    expect(titleBar).toHaveClass("flex", "px-[12px]");
     expect(toggle.parentElement).toHaveClass(
       "me-[max(0px,calc(var(--window-controls-inset-end,0px)-12px))]",
     );

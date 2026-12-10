@@ -236,7 +236,7 @@ export default function ChatTitleBar({
   return (
     <div
       data-slot="chat-title-bar"
-      className="chat-title-bar relative z-[2] box-border flex h-[52px] max-h-[52px] min-h-[52px] flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background py-0 ps-[var(--chat-title-pad-x)] pe-[12px] text-foreground [--chat-title-pad-x:var(--chat-column-pad-x)] max-md:[--chat-title-pad-x:var(--chat-column-pad-x-narrow)] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
+      className="chat-title-bar relative z-[2] box-border flex h-[52px] max-h-[52px] min-h-[52px] flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background px-[12px] py-0 text-foreground after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
     >
       <div
         data-slot="chat-title-left"
