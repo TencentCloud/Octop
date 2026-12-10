@@ -583,3 +583,167 @@ async def test_sharing_audience_counts_enabled_users_and_groups(env):
     assert group.status_code == 201, group.text
     body = (await c.get("/api/user-groups/audience", headers=auth)).json()
     assert body == {"user_count": 1, "group_count": 1}
+
+
+async def test_admin_can_create_user_with_token_period(env):
+    """token_quota + token_period stored and returned on create."""
+    c, _srv, auth = env
+
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_create",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 5000,
+            "token_period": "daily",
+        },
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["token_quota"] == 5000
+    assert body["token_period"] == "daily"
+
+    listed = {u["username"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    assert listed["period_create"]["token_quota"] == 5000
+    assert listed["period_create"]["token_period"] == "daily"
+
+
+async def test_patch_token_period_changes_window(env):
+    """Patching token_period alone (no token_quota) keeps the existing limit."""
+    c, _srv, auth = env
+
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_patch",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 3000,
+        },
+    )
+    assert r.status_code == 201, r.text
+    uid = r.json()["id"]
+    assert r.json()["token_period"] is None
+
+    r = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"token_period": "monthly"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["token_quota"] == 3000
+    assert r.json()["token_period"] == "monthly"
+
+    # Clear back to lifetime.
+    r = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"token_period": None},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["token_period"] is None
+    assert r.json()["token_quota"] == 3000
+
+
+async def test_patch_token_quota_alone_keeps_period(env):
+    """Patching token_quota alone preserves the existing period."""
+    c, _srv, auth = env
+
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_keep",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "daily",
+        },
+    )
+    assert r.status_code == 201, r.text
+    uid = r.json()["id"]
+
+    r = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"token_quota": 2000},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["token_quota"] == 2000
+    assert r.json()["token_period"] == "daily"
+
+
+async def test_patch_token_period_rejects_invalid_value(env):
+    c, _srv, auth = env
+
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_invalid",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+        },
+    )
+    assert r.status_code == 201, r.text
+    uid = r.json()["id"]
+
+    r = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"token_period": "weekly"},
+    )
+    assert r.status_code == 400, r.text
+    assert r.json()["error"]["code"] == "FORBIDDEN"
+
+
+async def test_batch_set_token_quota_with_period(env):
+    c, _srv, auth = env
+
+    created_ids: list[int] = []
+    for name in ("batch_period_a", "batch_period_b"):
+        r = await c.post(
+            "/api/users",
+            headers=auth,
+            json={"username": name, "password": "TestPass12", "role": "user"},
+        )
+        assert r.status_code == 201, r.text
+        created_ids.append(r.json()["id"])
+
+    r = await c.post(
+        "/api/users/batch",
+        headers=auth,
+        json={
+            "user_ids": created_ids,
+            "action": "set_token_quota",
+            "token_quota": 8000,
+            "token_period": "monthly",
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["succeeded"] == 2
+    listed = {u["id"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    for uid in created_ids:
+        assert listed[uid]["token_quota"] == 8000
+        assert listed[uid]["token_period"] == "monthly"
+
+    # Clear period back to lifetime via batch.
+    r = await c.post(
+        "/api/users/batch",
+        headers=auth,
+        json={
+            "user_ids": created_ids,
+            "action": "set_token_quota",
+            "token_quota": 8000,
+            "token_period": None,
+        },
+    )
+    assert r.status_code == 200, r.text
+    listed = {u["id"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    for uid in created_ids:
+        assert listed[uid]["token_quota"] == 8000
+        assert listed[uid]["token_period"] is None

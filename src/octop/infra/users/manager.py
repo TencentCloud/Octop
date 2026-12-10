@@ -624,6 +624,8 @@ class UserManager:
         *,
         workspace_root_dir: Any = UNSET,
         token_quota: Any = UNSET,
+        token_period: Any = UNSET,
+        existing_quota_value: str | None = None,
         max_agents: Any = UNSET,
         allowed_backend_types: Any = UNSET,
         default_backend_type: Any = UNSET,
@@ -634,11 +636,14 @@ class UserManager:
             POLICY_MAX_AGENTS,
             POLICY_TOKEN_QUOTA,
             POLICY_WORKSPACE_ROOT_DIR,
+            format_token_quota,
             normalize_allowed_backend_types,
             normalize_default_backend_type,
             normalize_max_agents,
+            normalize_token_period,
             normalize_token_quota,
             normalize_workspace_root_dir,
+            token_quota_rule_of,
         )
 
         updates: dict[str, str | None] = {}
@@ -647,10 +652,27 @@ class UserManager:
             root_arg = normalize_workspace_root_dir(workspace_root_dir)
             updates[POLICY_WORKSPACE_ROOT_DIR] = root_arg
             audits.append(("user.set_workspace_root_dir", root_arg or ""))
-        if token_quota is not UNSET:
-            quota_arg = normalize_token_quota(token_quota)
-            updates[POLICY_TOKEN_QUOTA] = None if quota_arg is None else str(quota_arg)
-            audits.append(("user.set_token_quota", str(quota_arg) if quota_arg is not None else ""))
+        if token_quota is not UNSET or token_period is not UNSET:
+            existing_rule = token_quota_rule_of(existing_quota_value)
+            if token_quota is not UNSET:
+                quota_arg = normalize_token_quota(token_quota)
+            else:
+                if existing_rule is None:
+                    raise OctopError(
+                        ErrorCode.FORBIDDEN,
+                        "cannot set token_period without an existing token_quota",
+                        status=400,
+                    )
+                quota_arg = existing_rule.limit
+            if token_period is not UNSET:
+                period_arg = normalize_token_period(token_period)
+            elif existing_rule is not None:
+                period_arg = existing_rule.period
+            else:
+                period_arg = None
+            quota_value = format_token_quota(quota_arg, period_arg)
+            updates[POLICY_TOKEN_QUOTA] = quota_value
+            audits.append(("user.set_token_quota", quota_value or ""))
         if max_agents is not UNSET:
             max_agents_arg = normalize_max_agents(max_agents)
             updates[POLICY_MAX_AGENTS] = None if max_agents_arg is None else str(max_agents_arg)
@@ -873,6 +895,7 @@ class UserManager:
         actor: str = ACTOR_ADMIN,
         workspace_root_dir: Any = UNSET,
         token_quota: Any = UNSET,
+        token_period: Any = UNSET,
         max_agents: Any = UNSET,
         allowed_backend_types: Any = UNSET,
         default_backend_type: Any = UNSET,
@@ -880,6 +903,7 @@ class UserManager:
         from octop.infra.users.resource_policy import (
             POLICY_ALLOWED_BACKEND_TYPES,
             POLICY_DEFAULT_BACKEND_TYPE,
+            POLICY_TOKEN_QUOTA,
             allowed_backend_types_of,
             assert_default_backend_allowed,
             default_backend_type_of,
@@ -888,9 +912,13 @@ class UserManager:
         row = self._services.user_repo.get_by_username(username)
         if row is None:
             raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+        existing_quota_row = self._services.user_policy_repo.get(row.id, POLICY_TOKEN_QUOTA)
+        existing_quota_value = existing_quota_row.value if existing_quota_row else None
         updates, audits = self._normalize_policy_updates(
             workspace_root_dir=workspace_root_dir,
             token_quota=token_quota,
+            token_period=token_period,
+            existing_quota_value=existing_quota_value,
             max_agents=max_agents,
             allowed_backend_types=allowed_backend_types,
             default_backend_type=default_backend_type,
@@ -927,8 +955,13 @@ class UserManager:
     async def set_workspace_root_dir(self, username: str, workspace_root_dir: str | None) -> None:
         await self.set_resource_policy(username, workspace_root_dir=workspace_root_dir)
 
-    async def set_token_quota(self, username: str, token_quota: int | None) -> None:
-        await self.set_resource_policy(username, token_quota=token_quota)
+    async def set_token_quota(
+        self,
+        username: str,
+        token_quota: int | None,
+        token_period: Any = UNSET,
+    ) -> None:
+        await self.set_resource_policy(username, token_quota=token_quota, token_period=token_period)
 
     async def set_max_agents(self, username: str, max_agents: int | None) -> None:
         await self.set_resource_policy(username, max_agents=max_agents)

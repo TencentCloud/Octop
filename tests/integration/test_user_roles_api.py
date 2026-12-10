@@ -558,3 +558,89 @@ async def test_allowed_backend_types_limit_expert_create(env):
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["allowed_backend_types"] is None
+
+
+async def test_create_role_with_daily_quota_via_policy_item(env):
+    """PolicyItem value 'N:daily' must round-trip and expose token_period."""
+    c, _srv, auth = env
+
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Daily Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "1000000:daily"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    role = resp.json()
+    assert role["token_quota"] == 1000000
+    assert role["token_period"] == "daily"
+    assert {"name": "token_quota", "value": "1000000:daily"} in role["policies"]
+
+
+async def test_create_role_with_monthly_quota_via_policy_item(env):
+    """PolicyItem value 'N:monthly' must round-trip and expose token_period."""
+    c, _srv, auth = env
+
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Monthly Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "500000:monthly"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    role = resp.json()
+    assert role["token_quota"] == 500000
+    assert role["token_period"] == "monthly"
+
+
+async def test_role_lifetime_quota_has_null_period(env):
+    """PolicyItem with plain number value keeps token_period=None."""
+    c, _srv, auth = env
+
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Lifetime Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "3000"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    role = resp.json()
+    assert role["token_quota"] == 3000
+    assert role["token_period"] is None
+
+
+async def test_role_patch_changes_period_via_policy_item(env):
+    """Patching policies can switch the period on an existing role."""
+    c, _srv, auth = env
+
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Switchable Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "1000"}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    role_id = created.json()["user_role_id"]
+
+    patched = await c.patch(
+        f"/api/users/roles/{role_id}",
+        headers=auth,
+        json={
+            "policies": [{"name": "token_quota", "value": "2000:monthly"}],
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["token_quota"] == 2000
+    assert patched.json()["token_period"] == "monthly"

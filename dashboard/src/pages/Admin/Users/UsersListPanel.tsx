@@ -158,6 +158,7 @@ interface UserRow {
   avatar_icon?: string | null;
   workspace_root_dir?: string | null;
   token_quota?: number | null;
+  token_period?: string | null;
   max_agents?: number | null;
   allowed_backend_types?: string[] | null;
   default_backend_type?: string | null;
@@ -183,6 +184,7 @@ export interface PolicyFormValues {
   workspace_root_dir?: string;
   limit_token_quota?: boolean;
   token_quota?: number | null;
+  token_period?: string | null;
   limit_max_agents?: boolean;
   max_agents?: number | null;
   limit_allowed_backend_types?: boolean;
@@ -248,7 +250,6 @@ function ExpertTemplatePicker({
       <div
         ref={listRef}
         className={styles.expertTemplateList}
-        role="listbox"
         aria-label={t("adminUsers.expertTemplate")}
       >
         {visible.length === 0 ? (
@@ -262,8 +263,7 @@ function ExpertTemplatePicker({
               <button
                 key={item.id}
                 type="button"
-                role="option"
-                aria-selected={selected}
+                aria-pressed={selected}
                 className={cx(
                   styles.expertTemplateRow,
                   selected && styles.expertTemplateRowSelected,
@@ -341,6 +341,7 @@ function policyFieldsFromRole(
     workspace_root_dir: role.workspace_root_dir ?? undefined,
     limit_token_quota: role.token_quota != null,
     token_quota: role.token_quota ?? undefined,
+    token_period: role.token_period ?? undefined,
     limit_max_agents: role.max_agents != null,
     max_agents: role.max_agents ?? undefined,
     limit_allowed_backend_types: (role.allowed_backend_types?.length ?? 0) > 0,
@@ -621,6 +622,7 @@ interface BatchResponse {
 interface BatchTokenFormValues {
   limit_token_quota?: boolean;
   token_quota?: number | null;
+  token_period?: string | null;
 }
 
 interface BatchMaxAgentsFormValues {
@@ -639,6 +641,7 @@ export function policyPayload(
 ): {
   workspace_root_dir: string | null;
   token_quota: number | null;
+  token_period: string | null;
   max_agents: number | null;
   allowed_backend_types: string[] | null;
   default_backend_type: string | null;
@@ -649,6 +652,7 @@ export function policyPayload(
         ? values.workspace_root_dir?.trim() || null
         : null,
     token_quota: values.limit_token_quota ? values.token_quota ?? null : null,
+    token_period: values.limit_token_quota ? values.token_period ?? null : null,
     max_agents: values.limit_max_agents ? values.max_agents ?? null : null,
     allowed_backend_types:
       values.limit_allowed_backend_types && values.allowed_backend_types?.length
@@ -671,7 +675,12 @@ export function rolePoliciesFromForm(
     });
   }
   if (flat.token_quota != null) {
-    policies.push({ name: "token_quota", value: String(flat.token_quota) });
+    const period = flat.token_period;
+    const value =
+      period === "daily" || period === "monthly"
+        ? `${flat.token_quota}:${period}`
+        : String(flat.token_quota);
+    policies.push({ name: "token_quota", value });
   }
   if (flat.max_agents != null) {
     policies.push({ name: "max_agents", value: String(flat.max_agents) });
@@ -736,7 +745,10 @@ function TokenQuotaInput({ value, onChange }: TokenQuotaInputProps) {
           return Number(cleaned);
         }}
       />
-      <div className={styles.tokenQuotaPresets} role="group">
+      <fieldset
+        className={styles.tokenQuotaPresets}
+        style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }}
+      >
         <span className={styles.tokenQuotaPresetsLabel}>
           {t("adminUsers.policyTokenQuotaPresets")}
         </span>
@@ -758,7 +770,20 @@ function TokenQuotaInput({ value, onChange }: TokenQuotaInputProps) {
             </button>
           );
         })}
-      </div>
+      </fieldset>
+      <Form.Item
+        name="token_period"
+        label={t("adminUsers.tokenPeriodLabel")}
+        style={{ marginBottom: 0, marginTop: 4 }}
+      >
+        <Select
+          options={[
+            { value: null, label: t("adminUsers.tokenPeriodLifetime") },
+            { value: "daily", label: t("adminUsers.tokenPeriodDaily") },
+            { value: "monthly", label: t("adminUsers.tokenPeriodMonthly") },
+          ]}
+        />
+      </Form.Item>
       {numeric != null && numeric > 0 ? (
         <div className={styles.tokenQuotaPreview}>
           {t("adminUsers.policyTokenQuotaPreview", {
@@ -791,7 +816,10 @@ function MaxAgentsInput({ value, onChange }: MaxAgentsInputProps) {
         style={{ width: "100%" }}
         placeholder={t("adminUsers.policyMaxAgentsPlaceholder")}
       />
-      <div className={styles.tokenQuotaPresets} role="group">
+      <fieldset
+        className={styles.tokenQuotaPresets}
+        style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }}
+      >
         <span className={styles.tokenQuotaPresetsLabel}>
           {t("common.tokenCountPresets")}
         </span>
@@ -811,7 +839,7 @@ function MaxAgentsInput({ value, onChange }: MaxAgentsInputProps) {
             </button>
           );
         })}
-      </div>
+      </fieldset>
     </div>
   );
 }
@@ -1263,7 +1291,10 @@ export function PermissionCheckboxPicker({
             | { kind: "always"; key: string; label: string }
           )[],
         ) => (
-          <div className={styles.permGrid} role="group">
+          <fieldset
+            className={styles.permGrid}
+            style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }}
+          >
             {items.map((chip) => {
               if (chip.kind === "always") {
                 return (
@@ -1300,7 +1331,7 @@ export function PermissionCheckboxPicker({
                 </button>
               );
             })}
-          </div>
+          </fieldset>
         );
         const groupOpen = !collapsedIds.has(group.id);
         return (
@@ -1964,6 +1995,7 @@ export default function UsersListPanel() {
       action: BatchAction,
       options?: {
         token_quota?: number | null;
+        token_period?: string | null;
         max_agents?: number | null;
       },
     ) => {
@@ -1976,7 +2008,10 @@ export default function UsersListPanel() {
             user_ids: selectedIds,
             action,
             ...(action === "set_token_quota"
-              ? { token_quota: options?.token_quota ?? null }
+              ? {
+                  token_quota: options?.token_quota ?? null,
+                  token_period: options?.token_period ?? null,
+                }
               : {}),
             ...(action === "set_max_agents"
               ? { max_agents: options?.max_agents ?? null }
@@ -2040,6 +2075,7 @@ export default function UsersListPanel() {
     batchTokenForm.setFieldsValue({
       limit_token_quota: true,
       token_quota: 10_000_000,
+      token_period: null,
     });
     setBatchTokenOpen(true);
   };
@@ -2047,6 +2083,9 @@ export default function UsersListPanel() {
   const submitBatchToken = async (values: BatchTokenFormValues) => {
     await runBatch("set_token_quota", {
       token_quota: values.limit_token_quota ? values.token_quota ?? null : null,
+      token_period: values.limit_token_quota
+        ? values.token_period ?? null
+        : null,
     });
   };
 
@@ -2068,7 +2107,10 @@ export default function UsersListPanel() {
     const anyExpired = rows.some(
       (row) => row.login_locked && lockRemainingSeconds(row, nowSec) === 0,
     );
-    if (anyExpired) void refreshUsers();
+    if (anyExpired) {
+      const id = setTimeout(() => void refreshUsers(), 0);
+      return () => clearTimeout(id);
+    }
   }, [hasLockedUser, nowSec, rows, refreshUsers]);
 
   const refreshAgents = useCallback(async () => {
@@ -2131,7 +2173,7 @@ export default function UsersListPanel() {
   }, [refreshUsers, refreshAgents]);
 
   useEffect(() => {
-    void refreshAll();
+    const id = setTimeout(() => void refreshAll(), 0);
     authApi
       .me()
       .then((u) => {
@@ -2166,6 +2208,7 @@ export default function UsersListPanel() {
         setFsTreeRoots([HOST_FS_ROOT]);
         setWorkspaceRootAllowed(true);
       });
+    return () => clearTimeout(id);
   }, [refreshAll]);
 
   useEffect(() => {
@@ -2286,6 +2329,7 @@ export default function UsersListPanel() {
       workspace_root_dir: undefined,
       limit_token_quota: false,
       token_quota: undefined,
+      token_period: undefined,
       limit_max_agents: false,
       max_agents: undefined,
       limit_allowed_backend_types: false,
@@ -2321,6 +2365,7 @@ export default function UsersListPanel() {
         : undefined,
       limit_token_quota: row.token_quota != null,
       token_quota: row.token_quota ?? undefined,
+      token_period: row.token_period ?? undefined,
       limit_max_agents: row.max_agents != null,
       max_agents: row.max_agents ?? undefined,
       limit_allowed_backend_types: (row.allowed_backend_types?.length ?? 0) > 0,
@@ -2969,7 +3014,7 @@ export default function UsersListPanel() {
                 },
               ]}
             >
-              <Input prefix={<User {...FIELD_ICON_PROPS} />} autoFocus />
+              <Input prefix={<User {...FIELD_ICON_PROPS} />} />
             </Form.Item>
             <Form.Item
               label={t("adminUsers.formDisplayName")}
