@@ -124,3 +124,18 @@ test("NSIS avoids octal IntOp on percentages, verifies launch, and stops both pr
   assert.match(nsh, /Push "\$PLUGINSDIR\\octop-compile\.pid"\s+Push \$0\s+Call octopStopByPidFile/);
   assert.match(nsh, /!ifndef BUILD_UNINSTALLER[\s\S]*?Var OctopFailReason[\s\S]*?!endif/);
 });
+
+test("64-bit PowerShell launchers and tar path never depend on WOW64 Sysnative", () => {
+  assert.match(
+    nsh,
+    /System::Call 'Kernel32::SetEnvironmentVariable\(t "OCTOP_PS", t "\$WINDIR\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe"\)'/,
+  );
+  assert.doesNotMatch(nsh, /SetEnvironmentVariable\(t "OCTOP_PS", t "\$0"\)/);
+  const psHomeMatches = nsh.match(/Join-Path \$\$PSHOME 'powershell\.exe'/g) ?? [];
+  assert.equal(psHomeMatches.length, 2, "both extract and compile launchers should resolve powershell.exe from $PSHOME");
+  assert.doesNotMatch(nsh, /Start-Process -FilePath \$\$env:OCTOP_PS/);
+
+  assert.match(nsh, /octop_rt_tar_native:[\s\S]*?StrCpy \$4 "\$WINDIR\\System32\\tar\.exe"/);
+  const [extract] = scriptsFrom(nsh);
+  assert.match(extract.body, /\\Sysnative\\.*\\System32\\/);
+});

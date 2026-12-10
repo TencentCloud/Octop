@@ -304,6 +304,7 @@ octop_grace_done:
     FileWrite $1 "try {$\r$\n"
     FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$ExitFile)) { throw 'missing exit path' }$\r$\n"
     FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$PidFile)) { throw 'missing pid path' }$\r$\n"
+    FileWrite $1 "  if (-not [string]::IsNullOrWhiteSpace($$Tar) -and -not (Test-Path -LiteralPath $$Tar)) { $$alt=$$Tar -replace '(?i)\\Sysnative\\','\System32\'; if (Test-Path -LiteralPath $$alt) { $$Tar=$$alt } else { $$alt=$$Tar -replace '(?i)\\System32\\','\Sysnative\'; if (Test-Path -LiteralPath $$alt) { $$Tar=$$alt } } }$\r$\n"
     FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Tar) -or -not (Test-Path -LiteralPath $$Tar)) { throw 'tar not found' }$\r$\n"
     FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Zip) -or -not (Test-Path -LiteralPath $$Zip)) { throw 'zip not found' }$\r$\n"
     FileWrite $1 "  if ([string]::IsNullOrWhiteSpace($$Dest)) { throw 'missing dest path' }$\r$\n"
@@ -447,7 +448,9 @@ octop_ex_has_ps:
     StrCpy $OctopFailReason "missing OCTOP_DEST"
     Goto octop_ex_return
     ReadEnvStr $R0 "OCTOP_VOL"
-    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_PS", t "$0")'
+    ; 32-bit NSIS uses $0 (Sysnative) for nsExec, while child 64-bit PowerShell
+    ; cannot see Sysnative and resolves System32 directly.
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_PS", t "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_EXTRACT_PS1", t "$PLUGINSDIR\octop-extract.ps1")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_EXTRACT_PID", t "$PLUGINSDIR\octop-extract.pid")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_TAR_EXIT", t "$PLUGINSDIR\octop-tar.exit")'
@@ -501,7 +504,7 @@ octop_ex_start:
     Push "0"
     Call octopSetOwnedPercent
     Call octopPrintExtractStarting
-    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; function q([string]$$s){ $$q=[string][char]34; $$q+($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1')+$$q }; foreach($$k in 'OCTOP_PS','OCTOP_EXTRACT_PS1','OCTOP_EXTRACT_PID','OCTOP_TAR','OCTOP_ZIP','OCTOP_DEST','OCTOP_TAR_PID','OCTOP_TAR_EXIT','OCTOP_TAR_ERR'){ if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($$k))){ throw ('missing '+$$k) } }; $$a=(@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$$env:OCTOP_EXTRACT_PS1,'-Tar',$$env:OCTOP_TAR,'-Zip',$$env:OCTOP_ZIP,'-Dest',$$env:OCTOP_DEST,'-PidFile',$$env:OCTOP_TAR_PID,'-ExitFile',$$env:OCTOP_TAR_EXIT,'-ErrFile',$$env:OCTOP_TAR_ERR)|ForEach-Object{q $$_})-join ' '; $$p=Start-Process -FilePath $$env:OCTOP_PS -ArgumentList $$a -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($$env:OCTOP_EXTRACT_PID,[string]$$p.Id,[Text.Encoding]::ASCII)"`
+    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; function q([string]$$s){ $$q=[string][char]34; $$q+($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1')+$$q }; foreach($$k in 'OCTOP_PS','OCTOP_EXTRACT_PS1','OCTOP_EXTRACT_PID','OCTOP_TAR','OCTOP_ZIP','OCTOP_DEST','OCTOP_TAR_PID','OCTOP_TAR_EXIT','OCTOP_TAR_ERR'){ if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($$k))){ throw ('missing '+$$k) } }; $$ps=Join-Path $$PSHOME 'powershell.exe'; if(-not (Test-Path -LiteralPath $$ps)){ $$ps=$$env:OCTOP_PS }; $$a=(@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$$env:OCTOP_EXTRACT_PS1,'-Tar',$$env:OCTOP_TAR,'-Zip',$$env:OCTOP_ZIP,'-Dest',$$env:OCTOP_DEST,'-PidFile',$$env:OCTOP_TAR_PID,'-ExitFile',$$env:OCTOP_TAR_EXIT,'-ErrFile',$$env:OCTOP_TAR_ERR)|ForEach-Object{q $$_})-join ' '; $$p=Start-Process -FilePath $$ps -ArgumentList $$a -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($$env:OCTOP_EXTRACT_PID,[string]$$p.Id,[Text.Encoding]::ASCII)"`
     Pop $1
     Pop $2
     StrCmp $1 "0" octop_ex_launch_ok
@@ -676,7 +679,7 @@ octop_pyc_textonly:
 octop_pyc_start:
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_COMPILE_PS1", t "$PLUGINSDIR\octop-compile.ps1")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "OCTOP_COMPILE_PID", t "$PLUGINSDIR\octop-compile.pid")'
-    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; function q([string]$$s){ $$q=[string][char]34; $$q+($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1')+$$q }; foreach($$k in 'OCTOP_PS','OCTOP_COMPILE_PS1','OCTOP_COMPILE_PID','OCTOP_PY','OCTOP_PACKAGES','OCTOP_PYC_PID','OCTOP_PYC_EXIT'){ if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($$k))){ throw ('missing '+$$k) } }; $$a=(@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$$env:OCTOP_COMPILE_PS1,'-Py',$$env:OCTOP_PY,'-Packages',$$env:OCTOP_PACKAGES,'-PidFile',$$env:OCTOP_PYC_PID,'-ExitFile',$$env:OCTOP_PYC_EXIT)|ForEach-Object{q $$_})-join ' '; $$p=Start-Process -FilePath $$env:OCTOP_PS -ArgumentList $$a -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($$env:OCTOP_COMPILE_PID,[string]$$p.Id,[Text.Encoding]::ASCII)"`
+    nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; function q([string]$$s){ $$q=[string][char]34; $$q+($$s -replace ('(\\*)'+$$q),('$$1$$1\'+$$q) -replace '(\\+)$$','$$1$$1')+$$q }; foreach($$k in 'OCTOP_PS','OCTOP_COMPILE_PS1','OCTOP_COMPILE_PID','OCTOP_PY','OCTOP_PACKAGES','OCTOP_PYC_PID','OCTOP_PYC_EXIT'){ if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($$k))){ throw ('missing '+$$k) } }; $$ps=Join-Path $$PSHOME 'powershell.exe'; if(-not (Test-Path -LiteralPath $$ps)){ $$ps=$$env:OCTOP_PS }; $$a=(@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$$env:OCTOP_COMPILE_PS1,'-Py',$$env:OCTOP_PY,'-Packages',$$env:OCTOP_PACKAGES,'-PidFile',$$env:OCTOP_PYC_PID,'-ExitFile',$$env:OCTOP_PYC_EXIT)|ForEach-Object{q $$_})-join ' '; $$p=Start-Process -FilePath $$ps -ArgumentList $$a -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($$env:OCTOP_COMPILE_PID,[string]$$p.Id,[Text.Encoding]::ASCII)"`
     Pop $1
     Pop $2
     StrCmp $1 "0" 0 octop_pyc_return
@@ -932,9 +935,12 @@ octop_rt_find:
   RMDir /r "$3"
   CreateDirectory "$3"
   StrCpy $4 "$WINDIR\Sysnative\tar.exe"
-  IfFileExists "$4" octop_rt_extract 0
+  IfFileExists "$4" octop_rt_tar_native 0
   StrCpy $4 "$WINDIR\System32\tar.exe"
   IfFileExists "$4" octop_rt_extract octop_rt_close_fail
+octop_rt_tar_native:
+  ; Child 64-bit PowerShell does not see WOW64 Sysnative; pass System32\tar.exe.
+  StrCpy $4 "$WINDIR\System32\tar.exe"
 octop_rt_extract:
   IntCmp $LANGUAGE 2052 octop_rt_tar_zh octop_rt_tar_en octop_rt_tar_en
 octop_rt_tar_zh:
