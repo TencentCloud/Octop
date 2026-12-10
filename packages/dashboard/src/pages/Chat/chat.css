@@ -142,45 +142,6 @@
     pointer-events: none;
   }
 
-  /* Settled closed track. Open/close itself is a pixel resize; flex-grow
-     transitions fight the panel library and squash the card on the way open. */
-  .chat-page [data-group] > [data-panel][data-dock-collapsed] {
-    flex-grow: 0 !important;
-    overflow: hidden !important;
-    pointer-events: none !important;
-  }
-
-  .chat-page [data-group][data-dock-motion] > [data-panel]#chat-dock {
-    overflow: hidden !important;
-  }
-
-  .chat-page [data-group][data-dock-motion] > [data-panel]#chat-dock > div {
-    position: relative !important;
-    overflow: hidden !important;
-  }
-
-  /* Keep the card at its open size and pin it to the outer edge, so the
-     track reveals it instead of reflowing the toolbar on the way open. */
-  .chat-page [data-group][data-dock-motion="horizontal"] [data-dock-panel] {
-    position: absolute !important;
-    top: 0 !important;
-    right: 0 !important;
-    left: auto !important;
-    width: var(--chat-dock-motion-size) !important;
-    max-width: none !important;
-    height: 100% !important;
-  }
-
-  .chat-page [data-group][data-dock-motion="vertical"] [data-dock-panel] {
-    position: absolute !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    width: 100% !important;
-    height: var(--chat-dock-motion-size) !important;
-    max-height: none !important;
-  }
-
   .chat-page[data-right-dock="true"] .chat-side-toggle-wrap {
     margin-inline-end: 0;
   }
