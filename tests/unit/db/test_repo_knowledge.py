@@ -382,3 +382,29 @@ def test_delete_folder_is_case_sensitive(repo: KnowledgeRepo, owner_id: int) -> 
 
     assert {row.path for row in removed} == {"Docs", "Docs/upper.txt"}
     assert repo.get_document(survivor) is not None
+
+
+def test_list_children_root_returns_top_level_only(repo: KnowledgeRepo, owner_id: int) -> None:
+    """Opening a base must not pull nested rows: the root level is one query."""
+    kb = repo.create_base(owner_user_id=owner_id, name="Deep")
+    repo.ensure_folder(kb.id, "notes/law")
+    repo.create_document(
+        kb_id=kb.id,
+        filename="readme.md",
+        path="readme.md",
+        content_type="text/markdown",
+        byte_size=1,
+    )
+
+    assert {row.path for row in repo.list_children(kb.id)} == {"notes", "readme.md"}
+
+
+def test_list_children_ignores_like_wildcards_and_case(repo: KnowledgeRepo, owner_id: int) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Branch")
+    _folder_with_doc(repo, kb.id, "a_b", "a_b/keep.txt")
+    _folder_with_doc(repo, kb.id, "axb", "axb/other.txt")
+    _folder_with_doc(repo, kb.id, "Docs", "Docs/upper.txt")
+    _folder_with_doc(repo, kb.id, "docs", "docs/lower.txt")
+
+    assert [row.path for row in repo.list_children(kb.id, "a_b")] == ["a_b/keep.txt"]
+    assert [row.path for row in repo.list_children(kb.id, "Docs")] == ["Docs/upper.txt"]

@@ -108,6 +108,25 @@ describe("knowledgeBasesApi", () => {
     );
   });
 
+  it("lists the base root when the folder path is empty", () => {
+    knowledgeBasesApi.listDocuments("kb-1");
+    knowledgeBasesApi.listDocuments("kb-1", "");
+    knowledgeBasesApi.listDocuments("kb-1", "docs/a b");
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/knowledge-bases/kb-1/documents",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/knowledge-bases/kb-1/documents?prefix=",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/knowledge-bases/kb-1/documents?prefix=docs%2Fa%20b",
+    );
+  });
+
   it("forwards the upload progress handler", () => {
     const file = new File(["document"], "notes.md", { type: "text/markdown" });
     const onProgress = vi.fn();

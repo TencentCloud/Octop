@@ -350,8 +350,27 @@ class KnowledgeRepo:
         return map_rows(rows, KnowledgeDocumentRow)
 
     def list_children(self, kb_id: str, prefix: str = "") -> list[KnowledgeDocumentRow]:
+        """Immediate children of *prefix* ("" = root), read from just that branch."""
         parent = normalize_kb_path(prefix)
-        return [row for row in self.list_documents(kb_id) if path_is_direct_child(row.path, parent)]
+        if parent:
+            # ``substr`` prefix match instead of ``path LIKE '<dir>/%'``: folder names may hold
+            # LIKE wildcards and SQLite's LIKE is case-insensitive (see ``delete_document``).
+            branch = f"{parent}/"
+            sql = (
+                "SELECT * FROM knowledge_documents WHERE kb_id = ? "
+                "AND substr(path, 1, ?) = ? ORDER BY is_dir DESC, path"
+            )
+            args: tuple[object, ...] = (kb_id, len(branch), branch)
+        else:
+            sql = (
+                "SELECT * FROM knowledge_documents WHERE kb_id = ? "
+                "AND path NOT LIKE '%/%' ORDER BY is_dir DESC, path"
+            )
+            args = (kb_id,)
+        with self._db.connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        children = map_rows(rows, KnowledgeDocumentRow)
+        return [row for row in children if path_is_direct_child(row.path, parent)]
 
     def get_document(self, doc_id: str) -> KnowledgeDocumentRow | None:
         with self._db.connect() as conn:
