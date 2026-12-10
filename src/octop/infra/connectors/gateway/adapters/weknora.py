@@ -1,17 +1,22 @@
-"""Read-only WeKnora knowledge-base gateway adapter."""
+"""WeKnora tools: search a knowledge base and archive text into it."""
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
+from octop.i18n import tr
 from octop.infra.connectors.builder import normalize_weknora_base_url
 
 _MAX_RESULTS = 8
 _MAX_CHUNK_CHARS = 1200
+_MAX_INGEST_CHARS = 200_000
+_MAX_TITLE_CHARS = 200
+_KB_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -62,11 +67,50 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["knowledge_id"],
         },
     },
+    {
+        "name": "ingest_text",
+        "description": (
+            "Archive Markdown or plain text as a new WeKnora document and start indexing. "
+            "Creates a new document every time; it does not update or delete existing documents. "
+            "Pass knowledge_base_id unless the connector has exactly one default knowledge-base ID. "
+            "When default knowledge-base IDs are configured, only those IDs can be written. "
+            "Search will not see the document until WeKnora finishes parsing."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": _MAX_TITLE_CHARS,
+                    "description": "Document title",
+                },
+                "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": _MAX_INGEST_CHARS,
+                    "description": "Full Markdown or plain text to archive",
+                },
+                "knowledge_base_id": {
+                    "type": "string",
+                    "description": (
+                        "Target knowledge base. Required unless exactly one default "
+                        "knowledge-base ID is configured."
+                    ),
+                },
+            },
+            "required": ["title", "content"],
+        },
+    },
 ]
 
 
 def list_tools() -> list[dict[str, Any]]:
     return TOOLS
+
+
+def _text(creds: dict[str, Any], key: str, **kwargs: object) -> str:
+    return tr(f"weknora.{key}", str(creds.get("_locale") or "en"), **kwargs)
 
 
 def _headers(creds: dict[str, Any]) -> dict[str, str]:
@@ -223,6 +267,70 @@ def _read_document(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any
     }
 
 
+def _ingest_title(creds: dict[str, Any], args: dict[str, Any]) -> str:
+    title = str(args.get("title") or "").strip()
+    if not title:
+        raise ValueError(_text(creds, "title_required"))
+    return title[:_MAX_TITLE_CHARS]
+
+
+def _ingest_content(creds: dict[str, Any], args: dict[str, Any]) -> str:
+    content = str(args.get("content") or "")
+    if not content.strip():
+        raise ValueError(_text(creds, "content_required"))
+    if len(content) > _MAX_INGEST_CHARS:
+        raise ValueError(_text(creds, "content_too_large", max=_MAX_INGEST_CHARS))
+    return content
+
+
+def _kb_id(creds: dict[str, Any], value: str) -> str:
+    text = value.strip()
+    if not _KB_ID.fullmatch(text):
+        raise ValueError(_text(creds, "invalid_id", field="knowledge_base_id"))
+    return text
+
+
+def _ingest_knowledge_base_id(creds: dict[str, Any], raw: Any) -> str:
+    configured = _configured_ids(creds)
+    requested = str(raw or "").strip()
+    if requested:
+        chosen = _kb_id(creds, requested)
+    elif len(configured) == 1:
+        chosen = _kb_id(creds, configured[0])
+    elif configured:
+        raise ValueError(_text(creds, "knowledge_base_choice_required"))
+    else:
+        raise ValueError(_text(creds, "knowledge_base_required"))
+    if configured and chosen not in configured:
+        raise ValueError(_text(creds, "knowledge_base_not_allowed"))
+    return chosen
+
+
+def _ingest_text(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+    title = _ingest_title(creds, args)
+    content = _ingest_content(creds, args)
+    knowledge_base_id = _ingest_knowledge_base_id(creds, args.get("knowledge_base_id"))
+    payload = _request(
+        creds,
+        "POST",
+        f"/knowledge-bases/{quote(knowledge_base_id, safe='')}/knowledge/manual",
+        body={"title": title, "content": content, "status": "publish"},
+    )
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise ValueError(_text(creds, "invalid_response"))
+    knowledge_id = str(data.get("id") or "").strip()
+    if not knowledge_id:
+        raise ValueError(_text(creds, "invalid_response"))
+    return {
+        "knowledge_base_id": knowledge_base_id,
+        "knowledge_id": knowledge_id,
+        "title": data.get("title") or title,
+        "parse_status": data.get("parse_status"),
+        "indexing": "asynchronous",
+    }
+
+
 def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
     if name == "list_knowledge_bases":
         result = _list_knowledge_bases(creds)
@@ -230,6 +338,8 @@ def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
         result = _search(creds, args)
     elif name == "read_document":
         result = _read_document(creds, args)
+    elif name == "ingest_text":
+        result = _ingest_text(creds, args)
     else:
         raise ValueError(f"unknown tool: {name}")
     return json.dumps(result, ensure_ascii=False)

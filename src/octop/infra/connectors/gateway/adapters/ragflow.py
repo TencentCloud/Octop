@@ -1,9 +1,10 @@
-"""Read-only RAGFlow tools using the public datasets/retrieval HTTP API."""
+"""RAGFlow tools: search existing datasets and archive text into them."""
 
 from __future__ import annotations
 
 import json
 import re
+import secrets
 from typing import Any
 
 import httpx
@@ -17,6 +18,8 @@ from octop.infra.connectors.builder import (
 _MAX_RESULTS = 8
 _SEARCH_CHARS = 1200
 _DOCUMENT_CHARS = 4000
+_MAX_INGEST_CHARS = 200_000
+_MAX_TITLE_CHARS = 200
 _PAGE_SIZE = {"type": "integer", "minimum": 1, "maximum": 50}
 _PAGING = {
     "page": {"type": "integer", "minimum": 1, "description": "Page number; default 1"},
@@ -66,6 +69,41 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["dataset_id", "document_id"],
         },
     },
+    {
+        "name": "ingest_text",
+        "description": (
+            "Archive text as a new RAGFlow document and start asynchronous parsing. "
+            "Creates a new document every time; it does not update or delete existing documents. "
+            "Pass dataset_id unless the connector has exactly one default dataset ID. "
+            "When default dataset IDs are configured, only those IDs can be written. "
+            "Search will not see the document until RAGFlow finishes parsing."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": _MAX_TITLE_CHARS,
+                    "description": "Document title",
+                },
+                "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": _MAX_INGEST_CHARS,
+                    "description": "Full Markdown or plain text to archive",
+                },
+                "dataset_id": {
+                    "type": "string",
+                    "description": (
+                        "Target dataset. Required unless exactly one default dataset ID "
+                        "is configured."
+                    ),
+                },
+            },
+            "required": ["title", "content"],
+        },
+    },
 ]
 
 
@@ -84,6 +122,7 @@ def _request(
     *,
     params: dict[str, Any] | None = None,
     body: dict[str, Any] | None = None,
+    files: dict[str, Any] | None = None,
 ) -> Any:
     base_url = normalize_ragflow_base_url(str(creds.get("base_url") or ""))
     api_key = str(creds.get("api_key") or "").strip()
@@ -91,13 +130,15 @@ def _request(
         raise ValueError(_text(creds, "api_key_required"))
     try:
         with httpx.Client(timeout=30.0, follow_redirects=False) as client:
-            response = client.request(
-                method,
-                f"{base_url}{path}",
-                headers={"Accept": "application/json", "Authorization": f"Bearer {api_key}"},
-                params=params,
-                json=body,
-            )
+            request_kwargs: dict[str, Any] = {
+                "headers": {"Accept": "application/json", "Authorization": f"Bearer {api_key}"},
+                "params": params,
+            }
+            if files is not None:
+                request_kwargs["files"] = files
+            elif body is not None:
+                request_kwargs["json"] = body
+            response = client.request(method, f"{base_url}{path}", **request_kwargs)
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         raise ValueError(_text(creds, "http_error", status=exc.response.status_code)) from exc
@@ -226,6 +267,120 @@ def _read_document(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any
     }
 
 
+def _ingest_title(creds: dict[str, Any], args: dict[str, Any]) -> str:
+    title = str(args.get("title") or "").strip()
+    if not title:
+        raise ValueError(_text(creds, "title_required"))
+    return title[:_MAX_TITLE_CHARS]
+
+
+def _ingest_content(creds: dict[str, Any], args: dict[str, Any]) -> str:
+    content = str(args.get("content") or "")
+    if not content.strip():
+        raise ValueError(_text(creds, "content_required"))
+    if len(content) > _MAX_INGEST_CHARS:
+        raise ValueError(_text(creds, "content_too_large", max=_MAX_INGEST_CHARS))
+    return content
+
+
+def _ingest_dataset_id(creds: dict[str, Any], raw: Any) -> str:
+    configured = normalize_ragflow_dataset_ids(creds.get("dataset_ids"))
+    requested = str(raw or "").strip()
+    if requested:
+        chosen = normalize_ragflow_dataset_ids([requested])[0]
+    elif len(configured) == 1:
+        chosen = configured[0]
+    elif configured:
+        raise ValueError(_text(creds, "dataset_choice_required"))
+    else:
+        raise ValueError(_text(creds, "dataset_required"))
+    if configured and chosen not in configured:
+        raise ValueError(_text(creds, "dataset_not_allowed"))
+    return chosen
+
+
+def _markdown_filename(title: str) -> str:
+    stem = re.sub(r"[^\w.\- \u4e00-\u9fff]+", "_", title, flags=re.UNICODE)
+    stem = re.sub(r"\s+", " ", stem).strip(" ._")[:80].strip(" ._")
+    return f"{stem or 'note'}-{secrets.token_hex(3)}.md"
+
+
+def _uploaded_document(creds: dict[str, Any], data: Any) -> dict[str, Any]:
+    if isinstance(data, list):
+        rows = _rows(creds, data)
+        if not rows:
+            raise ValueError(_text(creds, "invalid_response"))
+        return rows[0]
+    return _object(creds, data)
+
+
+def _parse_error_is_terminal(creds: dict[str, Any], exc: ValueError) -> bool:
+    """Auth and transport failures will fail the same way on the other endpoint."""
+    message = str(exc)
+    if message == _text(creds, "network_error"):
+        return True
+    prefix, suffix = _text(creds, "http_error", status="__STATUS__").split("__STATUS__", 1)
+    return message.startswith(prefix) and message.endswith(suffix)
+
+
+def _start_parse(creds: dict[str, Any], dataset_id: str, document_id: str) -> str | None:
+    """Start parsing. Return an error string when parsing does not start."""
+    try:
+        _request(
+            creds,
+            "POST",
+            f"/datasets/{dataset_id}/chunks",
+            body={"document_ids": [document_id]},
+        )
+        return None
+    except ValueError as exc:
+        if _parse_error_is_terminal(creds, exc):
+            return str(exc)
+        chunk_error = str(exc)
+    try:
+        # Datasets on an ingestion pipeline reject the built-in chunk endpoint.
+        _request(
+            creds,
+            "POST",
+            "/documents/ingest",
+            body={"doc_ids": [document_id], "run": "1", "delete": False},
+        )
+    except ValueError as exc:
+        return f"{chunk_error}; {exc}"
+    return None
+
+
+def _ingest_text(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+    title = _ingest_title(creds, args)
+    content = _ingest_content(creds, args)
+    dataset_id = _ingest_dataset_id(creds, args.get("dataset_id"))
+    filename = _markdown_filename(title)
+    document = _uploaded_document(
+        creds,
+        _request(
+            creds,
+            "POST",
+            f"/datasets/{dataset_id}/documents",
+            files={"file": (filename, content.encode("utf-8"), "text/markdown")},
+        ),
+    )
+    document_id = str(document.get("id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", document_id):
+        raise ValueError(_text(creds, "invalid_response"))
+    parse_error = _start_parse(creds, dataset_id, document_id)
+    result: dict[str, Any] = {
+        "dataset_id": dataset_id,
+        "document_id": document_id,
+        "name": document.get("name") or filename,
+        "run": document.get("run"),
+        "parse_started": parse_error is None,
+        "indexing": "asynchronous",
+    }
+    if parse_error is not None:
+        result["parse_error"] = parse_error
+    return result
+
+
 def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
     if name == "list_datasets":
         result = _list_datasets(creds, args)
@@ -233,6 +388,8 @@ def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
         result = _search(creds, args)
     elif name == "read_document":
         result = _read_document(creds, args)
+    elif name == "ingest_text":
+        result = _ingest_text(creds, args)
     else:
         raise ValueError(_text(creds, "unknown_tool", name=name))
     return json.dumps(result, ensure_ascii=False)

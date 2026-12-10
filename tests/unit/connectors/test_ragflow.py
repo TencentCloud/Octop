@@ -109,7 +109,7 @@ def test_catalog_localizes_fields_and_marks_key_secret() -> None:
     assert fields["api_key"]["secret"] is True
     assert fields["api_key"]["required"] is True
     assert fields["dataset_ids"]["required"] is False
-    assert en["description"].startswith("Search and read")
+    assert en["description"].startswith("Search, read, and archive")
 
 
 def test_list_datasets_is_paginated_and_sends_bearer_key(mock_http: Callable[..., Any]) -> None:
@@ -310,6 +310,7 @@ async def test_gateway_probe_validates_auth_before_listing_tools(
         "list_datasets",
         "search",
         "read_document",
+        "ingest_text",
     }
 
 
@@ -339,3 +340,175 @@ def test_gateway_mcp_routes_calls_and_errors(mock_http: Callable[..., Any]) -> N
     )
     assert error["result"]["isError"] is True
     assert "未知的 RAGFlow 工具" in error["result"]["content"][0]["text"]
+
+
+def test_ingest_text_uploads_markdown_and_starts_parse(mock_http: Callable[..., Any]) -> None:
+    calls = mock_http({"code": 0, "data": [{"id": "doc-1", "name": "note.md", "run": "UNSTART"}]})
+    result = json.loads(
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1"]},
+            "ingest_text",
+            {"title": "体检结论", "content": "# 结论\n血压正常"},
+        )
+    )
+    assert result["dataset_id"] == "ds-1"
+    assert result["document_id"] == "doc-1"
+    assert result["parse_started"] is True
+    assert result["indexing"] == "asynchronous"
+    assert "parse_error" not in result
+    assert calls[0].method == "POST"
+    assert calls[0].url.path == "/api/v1/datasets/ds-1/documents"
+    assert calls[0].headers["authorization"] == "Bearer ragflow-test-key"
+    assert "multipart/form-data" in calls[0].headers["content-type"]
+    assert "血压正常".encode() in calls[0].content
+    assert calls[1].url.path == "/api/v1/datasets/ds-1/chunks"
+    assert json.loads(calls[1].content) == {"document_ids": ["doc-1"]}
+
+
+def test_ingest_text_rejects_dataset_outside_defaults(mock_http: Callable[..., Any]) -> None:
+    calls = mock_http({"code": 0, "data": []})
+    with pytest.raises(ValueError, match="outside"):
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1"]},
+            "ingest_text",
+            {"title": "t", "content": "body", "dataset_id": "other"},
+        )
+    assert calls == []
+
+
+def test_ingest_text_requires_a_choice_among_defaults(mock_http: Callable[..., Any]) -> None:
+    calls = mock_http({"code": 0, "data": []})
+    with pytest.raises(ValueError, match="默认知识库"):
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1", "ds-2"], "_locale": "zh"},
+            "ingest_text",
+            {"title": "t", "content": "body"},
+        )
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("dataset_ids", "args"),
+    [
+        (None, {"title": "t", "content": "body"}),
+        (["ds-1"], {"title": " ", "content": "body"}),
+        (["ds-1"], {"title": "t", "content": "  "}),
+        (["ds-1"], {"title": "t", "content": "body", "dataset_id": "../x"}),
+    ],
+)
+def test_ingest_text_rejects_before_upload(
+    dataset_ids: list[str] | None,
+    args: dict[str, Any],
+    mock_http: Callable[..., Any],
+) -> None:
+    calls = mock_http({"code": 0, "data": []})
+    creds = dict(CREDS)
+    if dataset_ids is not None:
+        creds["dataset_ids"] = dataset_ids
+    with pytest.raises(ValueError):
+        ragflow.call_tool(creds, "ingest_text", args)
+    assert calls == []
+
+
+def test_ingest_text_rejects_oversized_content(
+    mock_http: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = mock_http({"code": 0, "data": []})
+    monkeypatch.setattr(ragflow, "_MAX_INGEST_CHARS", 4)
+    with pytest.raises(ValueError, match="4"):
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1"]},
+            "ingest_text",
+            {"title": "t", "content": "12345"},
+        )
+    assert calls == []
+
+
+def _install_ragflow_transport(
+    monkeypatch: pytest.MonkeyPatch,
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> None:
+    original = httpx.Client
+
+    def client(**kwargs: Any) -> httpx.Client:
+        assert kwargs["follow_redirects"] is False
+        return original(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(ragflow.httpx, "Client", client)
+
+
+def test_ingest_text_falls_back_to_pipeline_ingest(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path.endswith("/documents"):
+            return httpx.Response(
+                200,
+                json={"code": 0, "data": [{"id": "doc-9", "name": "n.md", "run": "UNSTART"}]},
+            )
+        if request.url.path.endswith("/chunks"):
+            return httpx.Response(200, json={"code": 102, "message": "use ingestion pipeline"})
+        if request.url.path.endswith("/documents/ingest"):
+            return httpx.Response(200, json={"code": 0, "data": True})
+        raise AssertionError(request.url.path)
+
+    _install_ragflow_transport(monkeypatch, handler)
+    result = json.loads(
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1"]},
+            "ingest_text",
+            {"title": "note", "content": "hello"},
+        )
+    )
+    assert result["parse_started"] is True
+    assert result["document_id"] == "doc-9"
+    assert json.loads(calls[2].content) == {
+        "doc_ids": ["doc-9"],
+        "run": "1",
+        "delete": False,
+    }
+
+
+def test_ingest_text_does_not_retry_parse_after_http_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("/documents"):
+            return httpx.Response(200, json={"code": 0, "data": [{"id": "doc-9", "name": "n.md"}]})
+        return httpx.Response(401)
+
+    _install_ragflow_transport(monkeypatch, handler)
+    result = json.loads(
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1"]},
+            "ingest_text",
+            {"title": "note", "content": "hello"},
+        )
+    )
+    assert calls == ["/api/v1/datasets/ds-1/documents", "/api/v1/datasets/ds-1/chunks"]
+    assert result["document_id"] == "doc-9"
+    assert result["parse_started"] is False
+    assert "HTTP 401" in result["parse_error"]
+
+
+def test_ingest_text_keeps_document_when_parse_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/documents"):
+            return httpx.Response(200, json={"code": 0, "data": [{"id": "doc-9", "name": "n.md"}]})
+        return httpx.Response(200, json={"code": 102, "message": "parser unavailable"})
+
+    _install_ragflow_transport(monkeypatch, handler)
+    result = json.loads(
+        ragflow.call_tool(
+            {**CREDS, "dataset_ids": ["ds-1"]},
+            "ingest_text",
+            {"title": "note", "content": "hello"},
+        )
+    )
+    assert result["document_id"] == "doc-9"
+    assert result["parse_started"] is False
+    assert "parser unavailable" in result["parse_error"]
