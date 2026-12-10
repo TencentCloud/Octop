@@ -35,18 +35,11 @@ import {
   Trash2,
   MoreHorizontal,
   ChevronLeft,
-  ChevronRight,
   FolderPlus,
   FilePlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  cn,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@octop/ui";
+import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { request, requestBlob, requestUpload } from "../../../../api/request";
 import { withFromWorkspace } from "../../../../utils/fromWorkspace";
 import { workspaceApi } from "../../../../api/modules/workspace";
@@ -294,7 +287,10 @@ function gitTreeBadge(
       return null;
     }
     return (
-      <span className={cn(TREE_GIT_BADGE_CLASS, "text-[8px] text-[#1a7f37]")} aria-hidden>
+      <span
+        className={cn(TREE_GIT_BADGE_CLASS, "text-[8px] text-[#1a7f37]")}
+        aria-hidden
+      >
         ●
       </span>
     );
@@ -373,7 +369,11 @@ export default function WorkspaceDrawer({
 
   const rootLabel = t("workspace.root", "工作区");
 
-  const { size: treeWidth, onResizeStart } = useHorizontalResize({
+  const {
+    size: treeWidth,
+    isResizing: treeResizing,
+    onResizeStart,
+  } = useHorizontalResize({
     min: 180,
     max: 420,
     defaultSize: 240,
@@ -916,7 +916,7 @@ export default function WorkspaceDrawer({
     <div
       data-split-divider=""
       className={cn(
-        "relative z-[2] shrink-0 self-stretch",
+        "relative z-[2] shrink-0 self-stretch transition-[width] duration-[360ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
         treeCollapsed
           ? "m-0 w-0 bg-transparent"
           : "-mx-px w-2 bg-[var(--border)]",
@@ -941,7 +941,7 @@ export default function WorkspaceDrawer({
         <button
           type="button"
           className={cn(
-            "absolute top-1/2 z-[3] inline-flex h-11 w-5 max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[color,border-color,background,box-shadow] duration-150 hover:border-border hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
+            "absolute top-1/2 z-[3] inline-flex h-11 w-5 max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[color,border-color,background-color,box-shadow] duration-150 hover:border-border hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
             treeCollapsed
               ? "left-1 translate-x-0"
               : "left-1/2 -translate-x-1/2",
@@ -957,11 +957,14 @@ export default function WorkspaceDrawer({
               : t("workspace.hideTree", "收起目录树")
           }
         >
-          {treeCollapsed ? (
-            <ChevronRight size={14} strokeWidth={2} />
-          ) : (
-            <ChevronLeft size={14} strokeWidth={2} />
-          )}
+          <ChevronLeft
+            size={14}
+            strokeWidth={2}
+            className={cn(
+              "transition-transform duration-[360ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
+              treeCollapsed && "rotate-180",
+            )}
+          />
         </button>
       </Tooltip>
     </div>
@@ -1315,44 +1318,60 @@ export default function WorkspaceDrawer({
           className={cn("flex min-h-0 flex-1 gap-0", isMobile && "flex-col")}
           style={{ flex: 1, minHeight: 0 }}
         >
-          {((!isMobile && !treeCollapsed) ||
-            (isMobile && mobilePane === "tree")) && (
+          {(!isMobile || mobilePane === "tree") && (
             <div
               className={cn(
                 "flex min-h-0 shrink-0 flex-col overflow-hidden",
+                !isMobile &&
+                  "min-w-0 transition-[width] duration-[360ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
+                treeResizing && "!transition-none",
                 embedded && !isMobile
                   ? "rounded-none border-y-0 border-l-0 border-r border-border bg-background"
                   : "rounded-l-lg rounded-r-none border border-border bg-muted",
                 isMobile && "w-full flex-1 rounded-none border-x-0",
+                !isMobile && treeCollapsed && "border-0",
               )}
-              style={isMobile ? undefined : { width: treeWidth }}
+              style={
+                isMobile ? undefined : { width: treeCollapsed ? 0 : treeWidth }
+              }
+              aria-hidden={!isMobile && treeCollapsed ? true : undefined}
+              inert={!isMobile && treeCollapsed ? true : undefined}
+              data-slot="workspace-tree"
             >
-              <div className="min-h-0 flex-1 overflow-auto px-2.5 py-2">
-                {treeLoading ? (
-                  <div className={VIEWER_LOADING_CLASS}>
-                    <Spin />
-                  </div>
-                ) : (
-                  <Tree
-                    treeData={treeData}
-                    loadData={onLoadData}
-                    onSelect={(keys) => void onSelect(keys)}
-                    selectedKeys={selectedKey ? [selectedKey] : []}
-                    expandedKeys={expandedKeys}
-                    onExpand={(keys) => setExpandedKeys(keys as string[])}
-                    blockNode
-                    draggable={{
-                      icon: false,
-                      nodeDraggable: (node) => {
-                        const target = pathFromKey(String(node.key));
-                        return canDeletePath(target.path);
-                      },
-                    }}
-                    allowDrop={allowDrop}
-                    onDrop={(info) => void onDrop(info)}
-                    titleRender={renderTreeTitle}
-                  />
+              <div
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-1 flex-col",
+                  isMobile && "w-full",
                 )}
+                style={isMobile ? undefined : { width: treeWidth }}
+              >
+                <div className="min-h-0 flex-1 overflow-auto px-2.5 py-2">
+                  {treeLoading ? (
+                    <div className={VIEWER_LOADING_CLASS}>
+                      <Spin />
+                    </div>
+                  ) : (
+                    <Tree
+                      treeData={treeData}
+                      loadData={onLoadData}
+                      onSelect={(keys) => void onSelect(keys)}
+                      selectedKeys={selectedKey ? [selectedKey] : []}
+                      expandedKeys={expandedKeys}
+                      onExpand={(keys) => setExpandedKeys(keys as string[])}
+                      blockNode
+                      draggable={{
+                        icon: false,
+                        nodeDraggable: (node) => {
+                          const target = pathFromKey(String(node.key));
+                          return canDeletePath(target.path);
+                        },
+                      }}
+                      allowDrop={allowDrop}
+                      onDrop={(info) => void onDrop(info)}
+                      titleRender={renderTreeTitle}
+                    />
+                  )}
+                </div>
               </div>
             </div>
           )}

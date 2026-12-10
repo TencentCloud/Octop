@@ -14,8 +14,8 @@ interface BrandLoadingProps {
 
 /**
  * Full-page wait: the horizontal lockup above the shared arc and a status
- * line. Same composition as the shell splash and the first-paint boot
- * screen in index.html.
+ * line. The top wash is only on the viewport cover (auth / first paint).
+ * Route fallbacks sit inside the shell tabs and stay flat.
  */
 export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
   const { t } = useTranslation();
@@ -28,9 +28,10 @@ export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
   return (
     <div
       className={cn(
-        "box-border flex h-full min-h-0 w-full flex-1 items-center justify-center px-6 py-8",
-        "bg-[radial-gradient(720px_380px_at_50%_-8%,color-mix(in_srgb,var(--primary)_11%,transparent),transparent_68%)] bg-sidebar",
-        viewport && "min-h-dvh",
+        "box-border flex w-full items-center justify-center bg-sidebar px-6 py-8",
+        viewport
+          ? "fixed inset-0 z-30 min-h-dvh bg-[radial-gradient(ellipse_360%_420px_at_50%_0,color-mix(in_srgb,var(--primary)_11%,transparent),transparent_72%)]"
+          : "absolute inset-0",
       )}
       role="status"
       aria-live="polite"

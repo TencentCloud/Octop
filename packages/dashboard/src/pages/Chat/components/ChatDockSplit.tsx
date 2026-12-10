@@ -1,6 +1,8 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -16,6 +18,29 @@ import {
 const DOCK_MIN_PX = 280;
 const CHAT_MIN_PX = 320;
 
+/** Matches the dock slide in chat.css. */
+export const CHAT_DOCK_MOTION_MS = 360;
+
+/** Same curve as `--octop-ease`: cubic-bezier(0.22, 1, 0.36, 1). */
+function dockEase(x: number): number {
+  const cx = 3 * 0.22;
+  const bx = 3 * (0.36 - 0.22) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * 1;
+  const by = 3 * (1 - 1) - cy;
+  const ay = 1 - cy - by;
+  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t;
+  const sampleY = (t: number) => ((ay * t + by) * t + cy) * t;
+  const slopeX = (t: number) => (3 * ax * t + 2 * bx) * t + cx;
+  let t = x;
+  for (let i = 0; i < 6; i += 1) {
+    const dx = slopeX(t);
+    if (Math.abs(dx) < 1e-6) break;
+    t = Math.min(1, Math.max(0, t - (sampleX(t) - x) / dx));
+  }
+  return sampleY(t);
+}
+
 type SplitAxis = "horizontal" | "vertical";
 
 interface ChatDockSplitProps {
@@ -28,6 +53,8 @@ interface ChatDockSplitProps {
   dockMounted: boolean;
   /** Let card shadows and the floating popup paint outside the track. */
   overflowVisible: boolean;
+  /** Popup (and mobile right-as-popup) snaps; in-flow right/bottom eases. */
+  instant?: boolean;
   isMobile: boolean;
   onCommitSize: (axis: SplitAxis, size: number) => void;
   dock: ReactNode;
@@ -60,6 +87,7 @@ export default function ChatDockSplit({
   dockSize,
   dockMounted,
   overflowVisible,
+  instant = false,
   isMobile,
   onCommitSize,
   dock,
@@ -76,40 +104,131 @@ export default function ChatDockSplit({
   orientationRef.current = orientation;
   const onCommitSizeRef = useRef(onCommitSize);
   onCommitSizeRef.current = onCommitSize;
-  // Captured the first time the dock panel mounts. Later opens resize
-  // imperatively; changing defaultSize would re-register the panel.
+  // Always mount at 0 so the first open can ease out of an empty track.
+  // Later opens call resize(); changing defaultSize would re-register the panel.
   const defaultDockSize = useRef<number | null>(null);
   if (dockMounted && defaultDockSize.current == null) {
-    defaultDockSize.current = active ? dockSize : 0;
+    defaultDockSize.current = 0;
   }
+
+  const [seenActive, setSeenActive] = useState(active);
+  const [animating, setAnimating] = useState(false);
+  if (active !== seenActive) {
+    setSeenActive(active);
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (!instant && !reduce) setAnimating(true);
+  }
+
+  // Opening restores the saved pixel size inside the panel library before
+  // paint. Pin the track at 0 first so the ease grows out of the edge
+  // instead of starting from that restored width.
+  useLayoutEffect(() => {
+    if (!animating || !active || instant) return;
+    const panel = dockPanelRef.current;
+    if (!panel) return;
+    try {
+      panel.resize(0);
+    } catch (error) {
+      if (!panelLayoutPending(error)) throw error;
+    }
+  }, [animating, active, instant, dockPanelRef]);
 
   useEffect(() => {
     if (!dockMounted) return;
     const root = groupElRef.current;
     if (!root) return;
-    let pending = true;
-    const apply = () => {
-      if (!pending) return;
+    let cancelled = false;
+    let raf = 0;
+
+    const resizeTo = (px: number) => {
       const panel = dockPanelRef.current;
-      if (!panel) return;
+      if (!panel) return false;
       try {
-        // The group has no pixel constraints until its ResizeObserver runs.
-        // resize() throws before that, and the chat error boundary would
-        // replace the page.
-        panel.resize(activeRef.current ? dockSizeRef.current : 0);
-        pending = false;
+        panel.resize(px);
+        return true;
       } catch (error) {
         if (!panelLayoutPending(error)) throw error;
+        return false;
       }
     };
-    apply();
-    const observer = new ResizeObserver(apply);
-    observer.observe(root);
-    return () => {
-      pending = false;
-      observer.disconnect();
+
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const target = active ? dockSizeRef.current : 0;
+    const shouldSlide = animating && !instant && !reduce;
+
+    const stopSlide = () => {
+      if (animating) setAnimating(false);
     };
-  }, [active, orientation, dockMounted, dockPanelRef]);
+
+    const start = () => {
+      if (cancelled) return false;
+      if (!shouldSlide) {
+        return resizeTo(target);
+      }
+      // Open always starts at the edge. A restored offsetWidth here is the
+      // size we just cleared, and easing from it would skip the slide.
+      let from = 0;
+      if (!active) {
+        from = dockSizeRef.current;
+        try {
+          const current = dockPanelRef.current?.getSize().inPixels;
+          if (current != null && Number.isFinite(current)) from = current;
+        } catch (error) {
+          if (!panelLayoutPending(error)) throw error;
+        }
+      }
+      if (Math.abs(from - target) < 1) {
+        if (!resizeTo(target)) return false;
+        stopSlide();
+        return true;
+      }
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (cancelled) return;
+        const t = Math.min(1, (now - t0) / CHAT_DOCK_MOTION_MS);
+        const px = from + (target - from) * dockEase(t);
+        if (!resizeTo(t >= 1 ? target : px)) {
+          raf = requestAnimationFrame(step);
+          return;
+        }
+        if (t >= 1) {
+          stopSlide();
+          return;
+        }
+        raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+      return true;
+    };
+
+    if (!start()) {
+      const observer = new ResizeObserver(() => {
+        if (start()) observer.disconnect();
+      });
+      observer.observe(root);
+      return () => {
+        cancelled = true;
+        cancelAnimationFrame(raf);
+        observer.disconnect();
+      };
+    }
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [
+    active,
+    animating,
+    dockMounted,
+    dockSize,
+    instant,
+    orientation,
+    dockPanelRef,
+  ]);
 
   useEffect(() => {
     const root = groupElRef.current;
@@ -140,8 +259,17 @@ export default function ChatDockSplit({
       elementRef={groupElRef}
       orientation={orientation}
       resizePreviewMode="panel"
+      disableCursor={!active}
       className="min-h-0 min-w-0 flex-1"
-      style={{ overflow: chatOverflow }}
+      data-dock-motion={
+        animating ? (horizontal ? "horizontal" : "vertical") : undefined
+      }
+      style={{
+        overflow: chatOverflow,
+        ...(animating
+          ? { "--chat-dock-motion-size": `${Math.max(dockSize, 1)}px` }
+          : null),
+      }}
       onLayoutChanged={(_layout, meta) => {
         if (!meta.isUserInteraction || !activeRef.current) return;
         const panel = dockPanelRef.current;
@@ -165,7 +293,7 @@ export default function ChatDockSplit({
       >
         {children}
       </ResizablePanel>
-      {active && dockMounted ? (
+      {(active || animating) && dockMounted ? (
         <ResizableHandle
           id="chat-dock-separator"
           disableDoubleClick
@@ -196,12 +324,14 @@ export default function ChatDockSplit({
           id="chat-dock"
           panelRef={dockPanelRef}
           defaultSize={defaultDockSize.current ?? 0}
-          minSize={active ? DOCK_MIN_PX : 0}
-          maxSize={active ? (horizontal ? "70%" : "75%") : 0}
+          minSize={active && !animating ? DOCK_MIN_PX : 0}
+          maxSize={!active && !animating ? 0 : horizontal ? "70%" : "75%"}
           groupResizeBehavior="preserve-pixel-size"
           className="h-full min-h-0 w-full min-w-0"
           style={{ overflow: splitOverflow }}
-          data-dock-collapsed={active || overflowVisible ? undefined : ""}
+          data-dock-collapsed={
+            !active && !animating && !overflowVisible ? "" : undefined
+          }
         >
           {dock}
         </ResizablePanel>

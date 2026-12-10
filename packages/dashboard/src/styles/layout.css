@@ -344,12 +344,14 @@ html.octop-chat-open .page-container {
     transition: margin 380ms var(--octop-ease, cubic-bezier(0.22, 1, 0.36, 1));
   }
 
-  /* Chat keeps an 8px gutter on the card's left in both rail states.
-     Open: the history resize bar sits in the middle of that gutter.
-     Closed: the card does not sit against the nav tabs. */
+  /* Open: 4px between the history rail and the card.
+     Closed: 8px, same as the card's other sides, so it does not touch the nav. */
   html.octop-chat-open
     .octop-window-shell[data-chat-rail="open"]
-    .octop-inset-frame,
+    .octop-inset-frame {
+    margin-left: 4px;
+  }
+
   html.octop-chat-open
     .octop-window-shell[data-chat-rail="closed"]
     .octop-inset-frame {
