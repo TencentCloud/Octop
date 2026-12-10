@@ -179,8 +179,7 @@
   }
 
   .chat-main[data-turn-rail="true"] .chat-title-bar {
-    padding-inline-start: var(--chat-turn-rail-gutter);
-    padding-inline-end: 12px;
+    padding-inline: 12px;
     padding-block: 0;
   }
 
@@ -229,10 +228,6 @@
   }
 
   @container chat-main (max-width: 560px) {
-    .chat-title-bar {
-      --chat-title-pad-x: var(--chat-column-pad-x-narrow);
-    }
-
     .chat-input {
       padding-inline: 12px;
     }
