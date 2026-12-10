@@ -50,7 +50,7 @@ function renderSidebar(opts: {
 
 /**
  * Desktop fold control sits in the brand row: always visible when expanded,
- * and revealed on hover when the rail is collapsed.
+ * and revealed over the logo on hover when the rail is collapsed.
  */
 describe("nav rail fold control", () => {
   beforeEach(() => {
@@ -103,8 +103,10 @@ describe("nav rail fold control", () => {
     const row = container.querySelector('[data-slot="sidebar-brand-row"]');
     expect(row).toContainElement(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button.className).toContain("absolute");
     expect(button.className).toContain("opacity-0");
     expect(button.className).toContain("group-hover/brand:opacity-100");
+    expect(button.parentElement?.className).toContain("group/brand");
     expect(button.querySelector("svg")?.getAttribute("class")).toContain(
       "panel-left-open",
     );
