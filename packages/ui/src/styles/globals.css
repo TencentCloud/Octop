@@ -382,44 +382,6 @@ html[data-theme="dark"] {
     filter: brightness(1.06);
   }
 
-  :root:not([data-palette]) .octop-btn-primary,
-  html[data-palette="rose"] .octop-btn-primary {
-    background:
-      linear-gradient(#323137, #201e25) padding-box,
-      linear-gradient(#4b4951, #31303a, #18171b) border-box;
-    color: #fafafa;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 1px 2px rgba(0, 0, 0, 0.12);
-  }
-
-  :root:not([data-palette]) .octop-btn-primary:hover:not(:disabled),
-  html[data-palette="rose"] .octop-btn-primary:hover:not(:disabled) {
-    filter: none;
-    background:
-      linear-gradient(#3c3b42, #29272f) padding-box,
-      linear-gradient(#56545d, #3a3944, #201f24) border-box;
-  }
-
-  html[data-theme="dark"]:not([data-palette]) .octop-btn-primary,
-  html[data-theme="dark"][data-palette="rose"] .octop-btn-primary {
-    background:
-      linear-gradient(#f4f4f5, #e4e4e7) padding-box,
-      linear-gradient(#ffffff, #ececef, #d4d4d8) border-box;
-    color: #121213;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.45),
-      0 1px 2px rgba(0, 0, 0, 0.36);
-  }
-
-  html[data-theme="dark"]:not([data-palette]) .octop-btn-primary:hover:not(:disabled),
-  html[data-theme="dark"][data-palette="rose"] .octop-btn-primary:hover:not(:disabled) {
-    filter: none;
-    background:
-      linear-gradient(#ffffff, #ececef) padding-box,
-      linear-gradient(#ffffff, #f4f4f5, #dedee3) border-box;
-  }
-
   .octop-btn-shimmer {
     position: relative;
   }
