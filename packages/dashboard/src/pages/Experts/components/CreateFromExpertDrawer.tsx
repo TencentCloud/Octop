@@ -24,10 +24,7 @@ import {
 import { skillPackagesApi } from "../../../api/modules/skillPackages";
 import type { SkillPackage } from "../../../api/types/skillPackage";
 import { AgentAdvancedConfigFields } from "../../../components/AgentAdvancedConfigFields";
-import {
-  avatarPickerStyles,
-  expertPresetSrc,
-} from "../../../components/AvatarPicker";
+import { expertPresetSrc } from "../../../components/AvatarPicker";
 import ExpertColorPicker from "../../../components/ExpertColorPicker";
 import AgentTrajectoryField from "./AgentTrajectoryField";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -775,11 +772,12 @@ export default function CreateFromExpertDrawer({
             {title}
           </SheetTitle>
         </SheetHeader>
-        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
           {hasNoModels && (
         <Alert
           type="warning"
           showIcon
+          className="mx-6"
           message={t("experts.noModelsWarning")}
           action={
             <a href="/admin/models" style={{ whiteSpace: "nowrap" }}>
@@ -801,7 +799,6 @@ export default function CreateFromExpertDrawer({
           <Form.Item
             label={t("experts.avatar")}
             tooltip={t("experts.avatarHint")}
-            className={avatarPickerStyles.formItem}
           >
             <ExpertAvatarPicker
               iconUrl={

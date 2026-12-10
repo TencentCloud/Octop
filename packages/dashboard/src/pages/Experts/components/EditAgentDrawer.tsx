@@ -32,7 +32,6 @@ import { useAcpSessionModes } from "../../../hooks/useAcpSessionModes";
 import { request } from "../../../api/request";
 import { AgentAdvancedConfigFields } from "../../../components/AgentAdvancedConfigFields";
 import {
-  avatarPickerStyles,
   expertPresetSrc,
   isUploadedAvatarUrl,
 } from "../../../components/AvatarPicker";
@@ -929,6 +928,7 @@ function EditAgentDrawerBody({
             <Alert
               type="info"
               showIcon
+              className="mx-6"
               message={t("chat.remoteExpert.editBanner")}
               style={{ marginBottom: 16 }}
             />
@@ -944,7 +944,6 @@ function EditAgentDrawerBody({
               <Form.Item
                 label={t("experts.avatar")}
                 tooltip={t("experts.avatarHint")}
-                className={avatarPickerStyles.formItem}
               >
                 <ExpertAvatarPicker
                   iconUrl={iconUrl}
@@ -1538,7 +1537,7 @@ export default function EditAgentDrawer({
             <EditExpertDrawerTitle agent={agent} />
           </SheetTitle>
         </SheetHeader>
-        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
           {open && agent ? (
             <EditAgentDrawerBody
               agent={agent}

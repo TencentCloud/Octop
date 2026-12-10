@@ -71,7 +71,12 @@ export function ResourceAvatarPicker({
   };
 
   return (
-    <div className="mb-0 flex flex-col gap-3 rounded-[14px] border border-border bg-background p-3">
+    <div
+      className={cn(
+        "mb-0 flex flex-col rounded-[14px] border border-border bg-background",
+        compact ? "gap-2 p-2" : "gap-3 p-3",
+      )}
+    >
       <div className="flex items-center gap-3">
         {renderPreview ? (
           renderPreview({

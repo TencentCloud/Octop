@@ -154,7 +154,7 @@ export const libraryStyles = {
   topicMatches:
     "my-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--mem-muted)] [&_.octop-select]:min-w-[110px]",
   atomEntry:
-    "grid grid-cols-[fit-content(12rem)_minmax(0,1fr)_auto] grid-areas-['body_body_date','context_quote_.'] items-baseline gap-x-2 gap-y-1 @max-[841px]/memory:grid-cols-[minmax(0,1fr)_auto] @max-[841px]/memory:grid-areas-['body_body','quote_quote','context_date']",
+    "grid grid-cols-[fit-content(12rem)_minmax(0,1fr)_auto] [grid-template-areas:'body_body_date'_'context_quote_.'] items-baseline gap-x-2 gap-y-1 @max-[841px]/memory:grid-cols-[minmax(0,1fr)_auto] @max-[841px]/memory:[grid-template-areas:'body_body'_'quote_quote'_'context_date']",
   atomText:
     "line-clamp-4 min-w-0 [overflow-wrap:anywhere] font-[Georgia,'Songti_SC',serif] text-base leading-[1.55] text-[var(--mem-ink)] [grid-area:body]",
   atomContext:
