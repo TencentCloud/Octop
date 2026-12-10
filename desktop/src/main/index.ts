@@ -87,6 +87,7 @@ import {
   windowsMenuModel,
   type WindowsMenuCommandId,
 } from "./windows/app-menu";
+import { installEditContextMenus } from "./windows/edit-context-menu-host";
 import { createEarlyWindow } from "./windows/early-window";
 import { createMainWindow, installDashboardGuards } from "./windows/main-window";
 import type { EarlyWindow } from "./windows/early-window";
@@ -1034,6 +1035,7 @@ async function boot(): Promise<void> {
 
   appVersion = await resolveProductVersion();
   installWindowsAppMenu(appVersion);
+  installEditContextMenus();
 
   settingsStore = new ClientSettingsStore(defaultClientSettingsPath(app.getPath("userData")));
   const settings = settingsStore.load();
