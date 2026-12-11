@@ -305,12 +305,17 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 | `PUT`    | `/settings/webauthn` | `captcha` | merge `{rp_id?, origins?, passwordless_login?}`; omitted fields keep the stored value |
 | `GET`    | `/cron/settings` | user | compat alias of `/settings/timezone` |
 | `GET`    | `/agents/{aid}/cron/examples` | agent access | `{task_examples}` from workspace `.octop/manifest.json` (`{zh,en}` string arrays, display-normalized to 3 or 6); `null` if the field is absent (dashboard keeps default cards). Prefer `GET /agents/{aid}/chat/welcome` which includes the same field. |
-| `GET`    | `/agents/{aid}/cron` | owner only | list cron rows; non-owners (including admin) get `[]` |
-| `POST`   | `/agents/{aid}/cron` | owner only | body `{name?, trigger, prompt, session_key?, fresh_thread?, enabled?, model?, task_type?}` → `201` |
-| `GET`    | `/agents/{aid}/cron/{cid}` | owner only | cron row |
-| `PATCH`  | `/agents/{aid}/cron/{cid}` | owner only | body subset → updated row |
-| `DELETE` | `/agents/{aid}/cron/{cid}` | owner only | `204` |
-| `POST`   | `/agents/{aid}/cron/{cid}/run-now` | owner only | `204` (fire immediately, off-schedule) |
+| `GET`    | `/agents/{aid}/cron` | agent access | list the caller's cron rows |
+| `POST`   | `/agents/{aid}/cron` | agent access | body `{name?, trigger, prompt, session_key?, fresh_thread?, enabled?, model?, task_type?, allow_all?}` → `201` |
+| `GET`    | `/agents/{aid}/cron/{cid}` | job owner | cron row |
+| `PATCH`  | `/agents/{aid}/cron/{cid}` | job owner | body subset → updated row |
+| `DELETE` | `/agents/{aid}/cron/{cid}` | job owner | `204` |
+| `GET`    | `/agents/{aid}/cron/{cid}/runs` | job owner | paginated run history |
+| `POST`   | `/agents/{aid}/cron/{cid}/run-now` | job owner | `204` (fire immediately, off-schedule) |
+
+Users with access to a shared expert can schedule their own `agent` jobs with
+tool approval in their Dashboard conversations. Jobs and run history are scoped
+to the creating user. Access to the expert is checked again before each run.
 
 `task_type` is `"text"` (push prompt directly to the session) or
 `"agent"` (run the prompt through the LLM and push the reply).

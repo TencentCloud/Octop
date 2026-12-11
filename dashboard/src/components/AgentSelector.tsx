@@ -6,7 +6,11 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import cx from "classnames";
 import { useAgent, type OctopAgent } from "../context/AgentContext";
-import { ownedSoloExperts, ownedTeamAgents } from "../utils/sharedExpert";
+import {
+  isSharedAutomationExpert,
+  ownedSoloExperts,
+  ownedTeamAgents,
+} from "../utils/sharedExpert";
 import {
   labelSelectorGroups,
   nextPickerSelection,
@@ -35,6 +39,7 @@ interface AgentSelectorProps {
    * expert-only.
    */
   showTeams?: boolean;
+  showSharedExperts?: boolean;
   /** Tools / plugins / MBTI pages do not list managed experts. */
   hideManaged?: boolean;
   /**
@@ -179,6 +184,7 @@ export default function AgentSelector({
   variant = "auto",
   showLabel = true,
   showTeams = false,
+  showSharedExperts = false,
   hideManaged = false,
   value,
   onChange,
@@ -193,10 +199,11 @@ export default function AgentSelector({
   };
   const soloSelectable = useMemo(
     () =>
-      ownedSoloExperts(agents).filter(
-        (agent) => !hideManaged || agent.kind !== "managed",
-      ),
-    [agents, hideManaged],
+      [
+        ...ownedSoloExperts(agents),
+        ...(showSharedExperts ? agents.filter(isSharedAutomationExpert) : []),
+      ].filter((agent) => !hideManaged || agent.kind !== "managed"),
+    [agents, hideManaged, showSharedExperts],
   );
   const allTeams = useMemo(() => ownedTeamAgents(agents), [agents]);
   const teamSelectable = useMemo(

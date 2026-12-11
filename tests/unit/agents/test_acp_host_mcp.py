@@ -19,8 +19,11 @@ class _Cron:
             agent_repo=SimpleNamespace(get=lambda _agent_id: SimpleNamespace(user_id=7))
         )
 
-    def list_by_agent(self, agent_id: str, include_disabled: bool = True) -> list[Any]:
+    def list_by_agent(
+        self, agent_id: str, *, include_disabled: bool = True, user_id: int | None = None
+    ) -> list[Any]:
         assert agent_id == "GWN"
+        assert user_id == 7
         assert include_disabled is True
         return [SimpleNamespace(to_public_dict=lambda: {"cron_id": "c1", "name": "喝水"})]
 

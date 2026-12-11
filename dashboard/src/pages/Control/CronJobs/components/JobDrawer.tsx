@@ -48,6 +48,7 @@ interface JobDrawerProps {
   editingJob: CronJobFormValues | null;
   activeAgentId: string | null;
   scriptSupported?: boolean;
+  sharedScope?: boolean;
   cronTimezone: string;
   form: FormInstance<CronJobFormValues>;
   onClose: () => void;
@@ -102,6 +103,7 @@ export function JobDrawer({
   editingJob,
   activeAgentId,
   scriptSupported = true,
+  sharedScope = false,
   cronTimezone,
   form,
   onClose,
@@ -500,12 +502,16 @@ export function JobDrawer({
             <Select.Option value="agent">
               {t("cronJobs.form.taskTypeAgent")}
             </Select.Option>
-            <Select.Option value="text">
-              {t("cronJobs.form.taskTypeText")}
-            </Select.Option>
-            <Select.Option value="script" disabled={!scriptSupported}>
-              {t("cronJobs.form.taskTypeScript")}
-            </Select.Option>
+            {!sharedScope && (
+              <Select.Option value="text">
+                {t("cronJobs.form.taskTypeText")}
+              </Select.Option>
+            )}
+            {!sharedScope && (
+              <Select.Option value="script" disabled={!scriptSupported}>
+                {t("cronJobs.form.taskTypeScript")}
+              </Select.Option>
+            )}
           </Select>
         </Form.Item>
 
@@ -518,7 +524,7 @@ export function JobDrawer({
           />
         ) : null}
 
-        {taskType === "agent" ? (
+        {taskType === "agent" && !sharedScope ? (
           <Form.Item
             name="allow_all"
             label={t("cronJobs.form.allowAll")}
