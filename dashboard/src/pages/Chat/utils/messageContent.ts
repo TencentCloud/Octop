@@ -63,6 +63,10 @@ export interface ThinkingProcessItem {
 
 export type ProcessStep =
   | { kind: "thinking"; item: ThinkingProcessItem }
+  // Carry the text the fold should print, not the raw message: streamed turns
+  // keep their text in `contentBlocks` and leave `content` empty, so rendering
+  // `message.content` would show a blank row.
+  | { kind: "text"; messageId: string; content: string }
   | { kind: "tool"; message: ChatMessage }
   | { kind: "decision"; notice: DecisionNotice };
 
@@ -161,6 +165,7 @@ export function splitAssistantTurn(
     }
     if (textContent.trim()) {
       textParts.push(textContent);
+      processSteps.push({ kind: "text", messageId: msg.id, content: textContent });
       answerTemplate = msg;
       answerStreaming = msg.status === "streaming";
     }
@@ -178,6 +183,18 @@ export function splitAssistantTurn(
       teamStamped ||
       messages.some((item) => item.teamWrapup) ||
       !hasCompletedToolBetweenTexts(messages));
+  // Text that does not reach the answer bubble must not disappear: keep it in
+  // the process fold, in its original position. A settled 1:1 ReAct turn uses
+  // the last text part as the answer, so earlier parts stay readable here
+  // (#3402); when the fragments are joined, the answer already carries them.
+  const textStepCount = processSteps.reduce(
+    (count, step) => (step.kind === "text" ? count + 1 : count),
+    0,
+  );
+  const foldSteps = dropTrailingTextSteps(
+    processSteps,
+    joinFragments ? textStepCount : Math.min(1, textStepCount),
+  );
   const answerMessage =
     answerTemplate && textParts.length > 0
       ? {
@@ -192,7 +209,31 @@ export function splitAssistantTurn(
         }
       : null;
 
-  return { tools, thinkings, processSteps, answerMessage, errorMessages };
+  return {
+    tools,
+    thinkings,
+    processSteps: foldSteps,
+    answerMessage,
+    errorMessages,
+  };
+}
+
+/** Drop the last *count* text steps — those texts are shown as the answer. */
+function dropTrailingTextSteps(
+  steps: ProcessStep[],
+  count: number,
+): ProcessStep[] {
+  let remaining = count;
+  const kept: ProcessStep[] = [];
+  for (let idx = steps.length - 1; idx >= 0; idx -= 1) {
+    const step = steps[idx];
+    if (step.kind === "text" && remaining > 0) {
+      remaining -= 1;
+      continue;
+    }
+    kept.push(step);
+  }
+  return kept.reverse();
 }
 
 export function toAnswerOnlyMessage(message: ChatMessage): ChatMessage {
