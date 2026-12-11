@@ -110,6 +110,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         git \
         postgresql-client \
         ripgrep \
+        unzip \
     && rm -rf /var/lib/apt/lists/*
 
 # 技能和专家 shell 会调用 node / npm / npx。从前端构建阶段复用 Node 20。
