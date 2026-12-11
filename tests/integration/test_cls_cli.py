@@ -11,6 +11,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import AsyncIterator, Awaitable, Callable
+from io import StringIO
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -84,7 +85,7 @@ async def test_local_config_is_loaded_at_startup(
 
 
 def test_local_wizard_lists_and_reuses_provisioned_application(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     monkeypatch.delenv("OCTOP_ACCESS_TOKEN", raising=False)
@@ -106,9 +107,10 @@ def test_local_wizard_lists_and_reuses_provisioned_application(
         result = runner.invoke(cli, flags)
         assert result.exit_code == 0, result.output
         assert json.loads(result.output)["action"] == action
-    result = runner.invoke(cli, ["--json", "cls", "configure"], input="existing\n\nlist\n1\n")
-    assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout)["application_id"] == "app-demo"
+    # Use piped input semantics. CliRunner echoes prompt answers to stdout on Windows.
+    monkeypatch.setattr(sys, "stdin", StringIO("existing\n\nlist\n1\n"))
+    cli.main(args=["--json", "cls", "configure"], standalone_mode=False)
+    assert json.loads(capsys.readouterr().out)["application_id"] == "app-demo"
 
 
 @pytest.fixture
