@@ -151,13 +151,15 @@ def clear_stale_pins_for_provider(
     settings_repo: Any,
     provider_name: str,
     models: list[dict[str, Any]],
+    provider_enabled: bool = True,
 ) -> list[str]:
     """Clear agent / active-model pins for *provider_name* missing from *models*.
 
     One pass over agents. Returns cleared agent ids. Covers models removed in the
-    current patch and pins left stale by earlier deletes.
+    current patch and pins left stale by earlier deletes. When the provider itself
+    is disabled, every pin that references it is stale.
     """
-    valid = enabled_model_refs(provider_name, models)
+    valid = enabled_model_refs(provider_name, models) if provider_enabled else set()
     prefix = f"{provider_name}/"
     cleared: list[str] = []
     for row in agent_repo.list_all():

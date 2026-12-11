@@ -369,12 +369,16 @@ async def admin_patch_provider(
         provider_id,
         **_provider_patch_updates(body, current_extra_json=row.extra_json),
     )
-    if body.models is not None:
+    provider_enabled = (
+        bool(body.enabled) if "enabled" in body.model_fields_set else bool(row.enabled)
+    )
+    if body.models is not None or ("enabled" in body.model_fields_set and not provider_enabled):
         clear_stale_pins_for_provider(
             agent_repo=server.services.agent_repo,
             settings_repo=server.services.settings_repo,
             provider_name=row.name,
-            models=body.models,
+            models=body.models if body.models is not None else [],
+            provider_enabled=provider_enabled,
         )
     if server.app_runtime and _patch_requires_provider_rehydrate(body):
         await server.app_runtime.agent_registry.on_provider_changed(provider_name=row.name)
