@@ -18,7 +18,8 @@ export function collectTurnToolMedia(
 ): TurnToolMedia {
   const images: ToolMediaItem[] = [];
   const videos: ToolMediaItem[] = [];
-  const files: Array<{ url: string; filename?: string }> = [];
+  const files: TurnToolMedia["files"] = [];
+  const seenFileUrls = new Set<string>();
 
   for (const msg of split?.tools ?? []) {
     const owner = msg.speakerAgentId?.trim() || agentId;
@@ -33,7 +34,13 @@ export function collectTurnToolMedia(
     );
     images.push(...batch.images);
     videos.push(...batch.videos);
-    files.push(...batch.files);
+    // Parallel deliveries can put the live attachment and tool result on
+    // different tool messages. Each batch already canonicalizes file URLs.
+    for (const file of batch.files) {
+      if (seenFileUrls.has(file.url)) continue;
+      seenFileUrls.add(file.url);
+      files.push(file);
+    }
   }
 
   return { images, videos, files };
