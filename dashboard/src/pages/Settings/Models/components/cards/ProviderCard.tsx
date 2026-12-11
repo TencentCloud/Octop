@@ -12,7 +12,6 @@ import cx from "classnames";
 import { request } from "../../../../../api/request";
 import { parseApiError } from "../../../../../utils/apiError";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
-import { onnxModelApi } from "../../../../../api/modules/onnxModel";
 import {
   CODEX_PROVIDER_NAME,
   isOllamaProviderRow,
@@ -224,22 +223,14 @@ export function ProviderCard({
   const models = provider.models ?? [];
 
   useEffect(() => {
-    if (!isLocalRuntime) return;
+    if (!isOllama) return;
     let cancelled = false;
     void (async () => {
       try {
-        if (isOllama) {
-          const st = await ollamaModelApi.getService();
-          if (!cancelled) {
-            setServiceEnabled(st.enabled);
-            setServiceRunning(st.running);
-          }
-        } else if (isOnnx) {
-          const st = await onnxModelApi.getStatus();
-          if (!cancelled) {
-            setServiceEnabled(st.enabled);
-            setServiceRunning(st.ready || st.enabled);
-          }
+        const st = await ollamaModelApi.getService();
+        if (!cancelled) {
+          setServiceEnabled(st.enabled);
+          setServiceRunning(st.running);
         }
       } catch {
         if (!cancelled) {
@@ -251,20 +242,15 @@ export function ProviderCard({
     return () => {
       cancelled = true;
     };
-  }, [isLocalRuntime, isOllama, isOnnx, provider.id]);
+  }, [isOllama, provider.id]);
 
   const handleServiceToggle = async (next: boolean) => {
+    if (!isOllama) return;
     setServiceBusy(true);
     try {
-      if (isOllama) {
-        const st = await ollamaModelApi.setService(next);
-        setServiceEnabled(st.enabled);
-        setServiceRunning(st.running);
-      } else if (isOnnx) {
-        const st = await onnxModelApi.setService(next);
-        setServiceEnabled(st.enabled);
-        setServiceRunning(st.ready || st.enabled);
-      }
+      const st = await ollamaModelApi.setService(next);
+      setServiceEnabled(st.enabled);
+      setServiceRunning(st.running);
       message.success(
         next
           ? t("models.localServiceStarted")
@@ -378,7 +364,7 @@ export function ProviderCard({
           {facts}
           <OctopCardFooter>
             <OctopCardFooterStart>
-              {isLocalRuntime ? (
+              {isOllama ? (
                 <>
                   <Tooltip title={t("models.localServiceHint")}>
                     <Switch
@@ -512,7 +498,7 @@ export function ProviderCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            {isLocalRuntime && (
+            {isOllama && (
               <>
                 <Tooltip title={t("models.localServiceHint")}>
                   <Switch
