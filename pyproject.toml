@@ -141,8 +141,19 @@ src = ["src", "tests"]
 include = ["*.py", "*.pyi", "*.pyw", "*.ipynb", "**/pyproject.toml", "**/ruff.toml", "**/.ruff.toml"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "TID251"]
 ignore = ["E501"]
+
+# Legacy top-level modules were moved under octop.infra (AGENTS.md §7).
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"octop.agents".msg = "Moved: use octop.infra.agents"
+"octop.channels".msg = "Moved: use octop.infra.gateway"
+"octop.db".msg = "Moved: use octop.infra.db"
+"octop.users".msg = "Moved: use octop.infra.users"
+"octop.utils".msg = "Moved: use octop.infra.utils (or octop.infra.metrics)"
+"octop.errors".msg = "Moved: use octop.infra.errors"
+"octop.server".msg = "Moved: use octop.infra.server"
+"octop.shared".msg = "Moved: use octop.infra.db.services"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B011"]
