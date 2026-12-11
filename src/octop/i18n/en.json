@@ -641,7 +641,7 @@
     "INVITE_RATE_LIMITED": "Too many invite attempts. Try again later.",
     "WORKSPACE_ROOT_RESTRICTED": "The selected storage root is outside the allowed directory for this account.",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "Allowed storage root cannot be set while Octop is running in a container.",
-    "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
+    "TOKEN_QUOTA_EXCEEDED": "Token usage{period_scope} has reached the quota limit ({used}/{quota}){reset_hint}. Contact your administrator to adjust.",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
     "CRON_SCRIPT_BACKEND_UNSUPPORTED": "This expert's storage backend cannot run script scheduled tasks. Switch to a local shell or sandbox backend that supports command execution.",
@@ -735,6 +735,12 @@
       }
     },
     "preflight_failed_summary": "One or more preflight checks failed"
+  },
+  "tokenQuota": {
+    "scope_daily": " (today)",
+    "scope_monthly": " (this month)",
+    "reset_hint_daily": " (resets at midnight)",
+    "reset_hint_monthly": " (resets on the 1st of next month)"
   },
   "tools": {
     "unknown": "Unknown tool",

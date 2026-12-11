@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.host_dirs import (
@@ -50,6 +54,113 @@ BACKEND_POLICY_TYPES: tuple[str, ...] = (
 _BACKEND_POLICY_TYPE_SET = frozenset(BACKEND_POLICY_TYPES)
 _POLICY_TYPE_ALIASES = {"shell": "local_shell"}
 
+# ---------------------------------------------------------------------------
+# Token quota period types
+# ---------------------------------------------------------------------------
+
+TOKEN_QUOTA_PERIOD_DAILY = "daily"
+TOKEN_QUOTA_PERIOD_MONTHLY = "monthly"
+
+TokenQuotaPeriod = Literal["daily", "monthly"]
+
+_VALID_PERIODS: frozenset[str] = frozenset({TOKEN_QUOTA_PERIOD_DAILY, TOKEN_QUOTA_PERIOD_MONTHLY})
+
+
+@dataclass(frozen=True)
+class TokenQuotaRule:
+    """A parsed token-quota policy: numeric limit plus optional reset period."""
+
+    limit: int
+    period: TokenQuotaPeriod | None
+
+
+def _zoneinfo(timezone: str) -> ZoneInfo:
+    """Return ``ZoneInfo`` for *timezone*, falling back to UTC when unknown."""
+    try:
+        return ZoneInfo(timezone)
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("UTC")
+
+
+def parse_token_quota(raw: Any) -> TokenQuotaRule | None:
+    """Parse a stored ``token_quota`` value into a :class:`TokenQuotaRule`.
+
+    Accepts ``int``, ``"N"`` (lifetime), ``"N:daily"``, ``"N:monthly"``.
+    Returns ``None`` for missing or malformed input (silent, like
+    ``token_quota_of`` — protects against SSO/LDAP dirty writes).
+    """
+    if isinstance(raw, int):
+        return TokenQuotaRule(limit=raw, period=None) if raw >= 0 else None
+    text = active_policy_value(raw)
+    if text is None:
+        return None
+    if ":" in text:
+        limit_str, _, period_str = text.partition(":")
+        period_str = period_str.strip()
+        if period_str not in _VALID_PERIODS:
+            return None
+        try:
+            limit = int(limit_str)
+        except (TypeError, ValueError):
+            return None
+        if limit < 0:
+            return None
+        return TokenQuotaRule(limit=limit, period=period_str)  # type: ignore[arg-type]
+    try:
+        limit = int(text)
+    except (TypeError, ValueError):
+        return None
+    if limit < 0:
+        return None
+    return TokenQuotaRule(limit=limit, period=None)
+
+
+def format_token_quota(limit: int | None, period: TokenQuotaPeriod | None) -> str | None:
+    """Serialize a quota rule for storage. ``None`` limit clears the policy."""
+    if limit is None:
+        return None
+    if period is None:
+        return str(limit)
+    return f"{limit}:{period}"
+
+
+def normalize_token_period(raw: Any) -> TokenQuotaPeriod | None:
+    """Validate a period string. ``None`` / empty → ``None`` (lifetime)."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    if text not in _VALID_PERIODS:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            f"invalid token quota period: {raw!r}",
+            status=400,
+        )
+    return text  # type: ignore[return-value]
+
+
+def period_start_ts(period: TokenQuotaPeriod, timezone: str, *, now: int | None = None) -> int:
+    """Unix seconds at the start of the current natural period in *timezone*."""
+    tz = _zoneinfo(timezone)
+    now_dt = datetime.fromtimestamp(int(time.time() if now is None else now), tz=tz)
+    if period == TOKEN_QUOTA_PERIOD_DAILY:
+        start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    else:  # monthly
+        start = now_dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return int(start.timestamp())
+
+
+def token_quota_rule_of(raw: Any) -> TokenQuotaRule | None:
+    """Return the full parsed rule (limit + period), or ``None``."""
+    return parse_token_quota(raw)
+
+
+def token_period_of(raw: Any) -> TokenQuotaPeriod | None:
+    """Extract just the period from a stored value, or ``None``."""
+    rule = parse_token_quota(raw)
+    return rule.period if rule is not None else None
+
 
 def active_policy_value(row: Any) -> str | None:
     """Return ``value`` when the policy row exists and is enabled."""
@@ -93,17 +204,9 @@ def effective_workspace_root_dir(raw: Any) -> str | None:
 
 
 def token_quota_of(raw: Any) -> int | None:
-    if isinstance(raw, int):
-        return raw
-    if isinstance(raw, Mapping) and "value" not in raw:
-        raw = raw.get(POLICY_TOKEN_QUOTA)
-    text = active_policy_value(raw)
-    if text is None:
-        return None
-    try:
-        return int(text)
-    except (TypeError, ValueError):
-        return None
+    """Return the numeric limit (backward-compatible ``int | None``)."""
+    rule = parse_token_quota(raw)
+    return rule.limit if rule is not None else None
 
 
 def max_agents_of(raw: Any) -> int | None:
@@ -134,6 +237,7 @@ def public_policy_fields(rows: Sequence[Any] | Mapping[str, str] | None) -> dict
     return {
         "workspace_root_dir": workspace_root_dir_of(by_name),
         "token_quota": token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
+        "token_period": token_period_of(by_name.get(POLICY_TOKEN_QUOTA)),
         "max_agents": max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
         "allowed_backend_types": allowed_backend_types_of(
             by_name.get(POLICY_ALLOWED_BACKEND_TYPES)
@@ -618,17 +722,36 @@ def apply_workspace_root_to_config(
         raise OctopError(ErrorCode.WORKSPACE_ROOT_RESTRICTED, str(exc)) from exc
 
 
-def assert_token_quota_available(policy_repo: Any, usage_repo: Any, user_id: int) -> None:
-    """Raise when the user's lifetime ``total_tokens`` is at or above quota."""
-    quota = token_quota_of(policy_repo.get(user_id, POLICY_TOKEN_QUOTA))
-    if quota is None:
+def assert_token_quota_available(
+    policy_repo: Any,
+    usage_repo: Any,
+    user_id: int,
+    *,
+    timezone: str = "UTC",
+) -> None:
+    """Raise when the user's token usage is at or above quota.
+
+    Supports lifetime quotas (``"N"``) and fixed-window quotas
+    (``"N:daily"``, ``"N:monthly"``) aligned to *timezone*.
+    """
+    rule = token_quota_rule_of(policy_repo.get(user_id, POLICY_TOKEN_QUOTA))
+    if rule is None:
         return
-    used = int(usage_repo.total_tokens_for_user(user_id))
-    if used >= quota:
+    if rule.period is None:
+        used = int(usage_repo.total_tokens_for_user(user_id))
+    else:
+        since = period_start_ts(rule.period, timezone)
+        used = int(usage_repo.total_tokens_for_user(user_id, since=since))
+    if used >= rule.limit:
         raise OctopError(
             ErrorCode.TOKEN_QUOTA_EXCEEDED,
             "token quota exceeded",
-            details={"used": used, "quota": quota},
+            details={
+                "used": used,
+                "quota": rule.limit,
+                "period": rule.period,
+                "timezone": timezone,
+            },
         )
 
 
@@ -656,6 +779,7 @@ def policy_kwargs_replace_from_pairs(pairs: list[tuple[str, str]]) -> dict[str, 
     return {
         "workspace_root_dir": by_name.get(POLICY_WORKSPACE_ROOT_DIR),
         "token_quota": token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
+        "token_period": token_period_of(by_name.get(POLICY_TOKEN_QUOTA)),
         "max_agents": max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
         "allowed_backend_types": allowed_backend_types_of(
             by_name.get(POLICY_ALLOWED_BACKEND_TYPES)

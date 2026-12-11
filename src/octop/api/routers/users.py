@@ -24,6 +24,7 @@ from octop.infra.users.resource_policy import (
     normalize_allowed_backend_types,
     normalize_default_backend_type,
     normalize_max_agents,
+    normalize_token_period,
     normalize_token_quota,
     normalize_workspace_root_dir,
     public_policy_fields,
@@ -56,6 +57,10 @@ class UserCreateBody(BaseModel):
     role_name: str | None = Field(default=None, max_length=64)
     workspace_root_dir: str | None = None
     token_quota: int | None = Field(default=None, ge=0)
+    token_period: str | None = Field(
+        default=None,
+        description="Token quota window: 'daily', 'monthly', or null for lifetime.",
+    )
     max_agents: int | None = Field(default=None, ge=0)
     allowed_backend_types: list[str] | None = Field(
         default=None,
@@ -89,6 +94,10 @@ class UserPatchBody(BaseModel):
     avatar_icon: str | None = Field(default=None, max_length=32)
     workspace_root_dir: str | None = None
     token_quota: int | None = Field(default=None, ge=0)
+    token_period: str | None = Field(
+        default=None,
+        description="Token quota window: 'daily', 'monthly', or null for lifetime.",
+    )
     max_agents: int | None = Field(default=None, ge=0)
     allowed_backend_types: list[str] | None = Field(
         default=None,
@@ -111,6 +120,10 @@ class UserBatchBody(BaseModel):
         default=None,
         ge=0,
         description="Used by set_token_quota. null clears the limit (unlimited).",
+    )
+    token_period: str | None = Field(
+        default=None,
+        description="Used by set_token_quota. 'daily', 'monthly', or null for lifetime.",
     )
     max_agents: int | None = Field(
         default=None,
@@ -246,6 +259,8 @@ def _policy_kwargs_from_body(body: UserCreateBody | UserPatchBody) -> dict[str, 
         policy_kwargs["workspace_root_dir"] = body.workspace_root_dir
     if "token_quota" in body.model_fields_set:
         policy_kwargs["token_quota"] = body.token_quota
+    if "token_period" in body.model_fields_set:
+        policy_kwargs["token_period"] = body.token_period
     if "max_agents" in body.model_fields_set:
         policy_kwargs["max_agents"] = body.max_agents
     if "allowed_backend_types" in body.model_fields_set:
@@ -362,6 +377,8 @@ async def create_user(
         normalize_workspace_root_dir(policy_kwargs["workspace_root_dir"])
     if "token_quota" in policy_kwargs:
         normalize_token_quota(policy_kwargs["token_quota"])
+    if "token_period" in policy_kwargs:
+        normalize_token_period(policy_kwargs["token_period"])
     if "max_agents" in policy_kwargs:
         normalize_max_agents(policy_kwargs["max_agents"])
     if "allowed_backend_types" in policy_kwargs:
@@ -434,6 +451,7 @@ async def _batch_apply_one(
     user_id: int,
     action: UserBatchAction,
     token_quota: int | None,
+    token_period: str | None,
     max_agents: int | None,
 ) -> UserBatchItemResult:
     if action in ("disable", "delete") and user_id == actor.id:
@@ -461,6 +479,7 @@ async def _batch_apply_one(
             await server.user_manager.set_resource_policy(
                 row.username,
                 token_quota=token_quota,
+                token_period=token_period,
             )
         elif action == "set_max_agents":
             await server.user_manager.set_resource_policy(
@@ -499,6 +518,8 @@ async def batch_users(
 ) -> UserBatchResponse:
     if body.action == "set_token_quota":
         normalize_token_quota(body.token_quota)
+        if "token_period" in body.model_fields_set:
+            normalize_token_period(body.token_period)
     if body.action == "set_max_agents":
         normalize_max_agents(body.max_agents)
 
@@ -520,6 +541,7 @@ async def batch_users(
                 user_id=user_id,
                 action=body.action,
                 token_quota=body.token_quota,
+                token_period=body.token_period,
                 max_agents=body.max_agents,
             )
         )

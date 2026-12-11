@@ -641,7 +641,7 @@
     "INVITE_RATE_LIMITED": "邀请尝试次数过多，请稍后再试。",
     "WORKSPACE_ROOT_RESTRICTED": "所选存储根目录超出了该账号允许的范围。",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "容器环境下不能设置「允许的存储根目录」。",
-    "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{used}/{quota}）。",
+    "TOKEN_QUOTA_EXCEEDED": "该账号{period_scope} token 用量已达配额上限（{used}/{quota}）{reset_hint}，请联系管理员调整。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{used}/{quota}）。",
     "BACKEND_TYPE_NOT_ALLOWED": "该账号不能使用这些后端类型：{types}。",
     "CRON_SCRIPT_BACKEND_UNSUPPORTED": "当前专家的存储后端不支持执行脚本定时任务，请改用支持命令执行的本地命令行或沙箱后端。",
@@ -735,6 +735,12 @@
       }
     },
     "preflight_failed_summary": "一项或多项预检未通过"
+  },
+  "tokenQuota": {
+    "scope_daily": " 今日",
+    "scope_monthly": " 本月",
+    "reset_hint_daily": "，将在明日 0 点重置",
+    "reset_hint_monthly": "，将在下月 1 日重置"
   },
   "tools": {
     "unknown": "未知工具",
