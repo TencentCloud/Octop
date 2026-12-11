@@ -176,6 +176,8 @@ export interface ChatMessage {
   timestamp: number;
   /** Created in this running store; restored browser caches never set this. */
   localPending?: boolean;
+  /** Local evidence from the Stop control; history need not include it. */
+  turnCancelled?: boolean;
   /**
    * Team room speaker. When a member is fanned into the host thread, this is
    * that member's agent id so the bubble can render as a separate person.

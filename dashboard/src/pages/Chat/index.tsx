@@ -2045,6 +2045,7 @@ function ChatPageInner() {
                     key={activeThreadId ?? ""}
                     items={todoPlan.items}
                     isStreaming={todoPlanLive}
+                    interrupted={todoPlan.interrupted}
                   />
                 ) : null
               }
