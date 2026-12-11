@@ -8,7 +8,7 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { Spin, Tabs, Tooltip } from "antd";
-import { HardDrive, LayoutGrid, RefreshCw } from "lucide-react";
+import { HardDrive, LayoutGrid, Plus, RefreshCw } from "lucide-react";
 
 import { useTranslation } from "react-i18next";
 import PageShell from "../../../layouts/PageShell";
@@ -40,6 +40,11 @@ export default function AdminStoragePage() {
 
   const handleTypeCardClick = useCallback((typeDef: StorageTypeDef) => {
     setPresetKind(typeDef.kind);
+    setAddOpen(true);
+  }, []);
+
+  const handleAddCustomSandbox = useCallback(() => {
+    setPresetKind("e2b_compat");
     setAddOpen(true);
   }, []);
 
@@ -118,6 +123,12 @@ export default function AdminStoragePage() {
             onClick: () => setActiveTab("types"),
             icon: <LayoutGrid size={14} />,
           }}
+          secondaryAction={{
+            label: t("storage.addCustomSandbox"),
+            onClick: handleAddCustomSandbox,
+            type: "default",
+            icon: <Plus size={14} />,
+          }}
         />
       );
     }
@@ -127,12 +138,22 @@ export default function AdminStoragePage() {
           <span className={styles.gridCount}>
             {t("storage.totalBackends", { count: backends.length })}
           </span>
-          <button
-            className={styles.toolbarBtn}
-            onClick={() => setActiveTab("types")}
-          >
-            {t("storage.addFromTypes")}
-          </button>
+          <div className={styles.toolbarActions}>
+            <button
+              type="button"
+              className={styles.toolbarBtn}
+              onClick={handleAddCustomSandbox}
+            >
+              {t("storage.addCustomSandbox")}
+            </button>
+            <button
+              type="button"
+              className={styles.toolbarBtn}
+              onClick={() => setActiveTab("types")}
+            >
+              {t("storage.addFromTypes")}
+            </button>
+          </div>
         </div>
         <div className={styles.cardGrid}>
           {backends.map((b) => (
@@ -146,7 +167,15 @@ export default function AdminStoragePage() {
         </div>
       </>
     );
-  }, [backends, loading, error, fetchAll, newBackendName, t]);
+  }, [
+    backends,
+    loading,
+    error,
+    fetchAll,
+    handleAddCustomSandbox,
+    newBackendName,
+    t,
+  ]);
 
   // ── Tab: supported types ──────────────────────────────────────
 

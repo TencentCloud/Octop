@@ -27,7 +27,7 @@ import {
   OctopCardTitleBlock,
 } from "../../../components/OctopCard";
 import {
-  STORAGE_TYPE_DEFS,
+  findStorageTypeDef,
   storageKindGroup,
   type StorageBackendRow,
 } from "./useStorageBackends";
@@ -54,7 +54,7 @@ export function StorageBackendCard({
   const [toggling, setToggling] = useState(false);
   const [testing, setTesting] = useState(false);
 
-  const typeDef = STORAGE_TYPE_DEFS.find((d) => d.kind === backend.kind);
+  const typeDef = findStorageTypeDef(backend.kind);
   const accent = typeDef?.color ?? "#8c8c8c";
   const icon = typeDef?.icon ?? null;
   const group = storageKindGroup(backend.kind);
@@ -69,13 +69,17 @@ export function StorageBackendCard({
       await onSaved();
       if (
         next &&
-        (backend.kind === "docker" || backend.kind === "opensandbox")
+        (backend.kind === "docker" ||
+          backend.kind === "opensandbox" ||
+          backend.kind === "e2b_compat")
       ) {
         setTesting(true);
         const hide = message.loading(
           t(
             backend.kind === "opensandbox"
               ? "storage.opensandboxInstalling"
+              : backend.kind === "e2b_compat"
+              ? "storage.e2bCompatProbing"
               : "storage.dockerPulling",
           ),
           0,
@@ -153,9 +157,14 @@ export function StorageBackendCard({
   };
 
   const bucketField = typeDef?.fields.find((f) => f.key === "bucket");
+  const endpointField = typeDef?.fields.find((f) => f.key === "endpoint");
   const isConfigured =
     !!backend.access_key || !!backend.bucket || !!backend.endpoint;
-  const primaryInfo = backend.bucket ?? backend.endpoint ?? "—";
+  const primaryInfo = backend.bucket || backend.endpoint || "—";
+  const primaryLabelKey =
+    !backend.bucket && backend.endpoint
+      ? endpointField?.labelKey ?? "storage.endpointLabel"
+      : bucketField?.labelKey ?? "storage.bucketLabel";
   const kindLine = [
     typeDef ? t(typeDef.nameKey) : backend.kind,
     group ? t(group.titleKey) : null,
@@ -164,9 +173,7 @@ export function StorageBackendCard({
     .join(" · ");
   const descParts = [
     kindLine,
-    `${t(bucketField?.labelKey ?? "storage.bucketLabel")}: ${
-      primaryInfo !== "—" ? primaryInfo : "—"
-    }`,
+    `${t(primaryLabelKey)}: ${primaryInfo !== "—" ? primaryInfo : "—"}`,
     backend.region ? `${t("storage.regionLabel")}: ${backend.region}` : null,
     backend.note || null,
   ].filter(Boolean);
