@@ -85,7 +85,9 @@ def _build_uvicorn_server(
 
     import uvicorn.server as uvicorn_server_mod
 
-    handled_signals = getattr(uvicorn_server_mod, "HANDLED_SIGNALS", (signal.SIGINT, signal.SIGTERM))
+    handled_signals = getattr(
+        uvicorn_server_mod, "HANDLED_SIGNALS", (signal.SIGINT, signal.SIGTERM)
+    )
 
     class _CleanExitServer(base):  # type: ignore[misc, valid-type]
         @contextlib.contextmanager
