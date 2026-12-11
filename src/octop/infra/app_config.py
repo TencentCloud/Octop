@@ -34,6 +34,7 @@ _ENV_OVERRIDE_KEYS = (
     "OCTOP_CRON_TIMEZONE",
     "OCTOP_CORS_ORIGINS",
     "OCTOP_ENABLE_DASHBOARD",
+    "OCTOP_THEME",
     "OCTOP_ENABLE_API_DOCS",
     "OCTOP_REQUIRE_SETUP_PASSWORD",
     "OCTOP_MAX_UPLOAD_MB",
@@ -274,6 +275,7 @@ def _display_config(data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         "enable_dashboard": _coerce_display_bool(
             data.get("enable_dashboard"), base.enable_dashboard
         ),
+        "theme": str(data.get("theme", base.theme) or base.theme).strip() or base.theme,
         "enable_api_docs": _coerce_display_bool(data.get("enable_api_docs"), base.enable_api_docs),
         "require_setup_password": _coerce_display_bool(
             data.get("require_setup_password"),
@@ -343,6 +345,8 @@ def _apply_structured(existing: dict[str, Any], incoming: dict[str, Any]) -> dic
     out["cors_origins"] = [str(item).strip() for item in origins if str(item).strip()]
     out["default_timezone"] = str(incoming.get("default_timezone", "")).strip()
     out["enable_dashboard"] = bool(incoming.get("enable_dashboard"))
+    theme = str(incoming.get("theme") or "default").strip() or "default"
+    out["theme"] = theme
     out["enable_api_docs"] = bool(incoming.get("enable_api_docs"))
     out["require_setup_password"] = bool(incoming.get("require_setup_password"))
     out["max_upload_mb"] = int(incoming["max_upload_mb"])

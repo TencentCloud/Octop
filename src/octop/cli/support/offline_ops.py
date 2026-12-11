@@ -14,6 +14,11 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
+from octop.infra.agents.providers.references import (
+    clear_preferred_models_for_provider,
+    collect_provider_references,
+    provider_in_use_error,
+)
 from octop.infra.agents.providers.store import (
     merge_provider_display_name_extra,
     provider_display_name_from_row,
@@ -25,6 +30,7 @@ from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.users.password import hash_password
+from octop.infra.utils.locale import DEFAULT_LOCALE
 from octop.infra.utils.ulid import new_cron_id, new_ulid
 
 logger = logging.getLogger(__name__)
@@ -477,12 +483,17 @@ def delete_provider_offline(provider_id: int, *, home: Path | None = None) -> No
                 ErrorCode.PROVIDER_LOCAL_PROTECTED,
                 "local runtime providers cannot be deleted",
             )
-        refs = svc.provider_repo.find_referencing_agent_ids(svc.agent_repo, row.name)
+        refs = collect_provider_references(
+            agent_repo=svc.agent_repo,
+            settings_repo=svc.settings_repo,
+            thread_repo=svc.thread_repo,
+            care_repo=svc.proactive_care_config_repo,
+            provider_id=row.id,
+            provider_name=row.name,
+        )
         if refs:
-            raise OctopError(
-                ErrorCode.PROVIDER_REFERENCED,
-                f"provider {row.name!r} is referenced by {len(refs)} agent(s)",
-            )
+            raise provider_in_use_error(refs, locale=DEFAULT_LOCALE)
+        clear_preferred_models_for_provider(svc.user_repo, row.name)
         svc.provider_repo.delete(provider_id)
 
 

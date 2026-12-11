@@ -14,6 +14,7 @@ from octop.infra.desktop import (
     SHELL_OWNED_ENV_KEYS,
     desktop_shell_enabled,
     shell_owned_env_key,
+    shell_shutdown_stdin_enabled,
 )
 from octop.infra.utils.env_file import apply_env_file, apply_env_file_replace, save_env_file
 
@@ -41,9 +42,25 @@ def test_desktop_shell_enabled_detects_flag(monkeypatch: pytest.MonkeyPatch) -> 
     assert desktop_shell_enabled() is True
 
 
+def test_shell_shutdown_stdin_enabled_detects_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OCTOP_SHELL_SHUTDOWN_STDIN", raising=False)
+    assert shell_shutdown_stdin_enabled() is False
+    monkeypatch.setenv("OCTOP_SHELL_SHUTDOWN_STDIN", "1")
+    assert shell_shutdown_stdin_enabled() is True
+    monkeypatch.setenv("OCTOP_SHELL_SHUTDOWN_STDIN", "true")
+    assert shell_shutdown_stdin_enabled() is True
+
+
 def test_shell_owned_env_keys_covers_bind_and_identity() -> None:
-    for key in ("OCTOP_DESKTOP_SHELL", "OCTOP_GREEN_PACKAGES", "OCTOP_BIND_HOST", "OCTOP_PORT"):
+    for key in (
+        "OCTOP_DESKTOP_SHELL",
+        "OCTOP_SHELL_SHUTDOWN_STDIN",
+        "OCTOP_GREEN_PACKAGES",
+        "OCTOP_BIND_HOST",
+        "OCTOP_PORT",
+    ):
         assert key in SHELL_OWNED_ENV_KEYS
+    assert shell_owned_env_key("OCTOP_SHELL_SHUTDOWN_STDIN") is True
 
 
 def test_policy_keys_are_pinned_only_inside_the_desktop_shell(
