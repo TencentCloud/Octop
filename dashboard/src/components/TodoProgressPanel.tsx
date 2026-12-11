@@ -51,11 +51,14 @@ function StepGlyph({
 export function TodoListView({
   items,
   isStreaming = false,
+  interrupted = false,
   className,
 }: {
   items: readonly TodoListItem[];
   /** The turn is still running: the current step spins. */
   isStreaming?: boolean;
+  /** There is positive evidence that the plan’s turn failed or was stopped. */
+  interrupted?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -66,7 +69,8 @@ export function TodoListView({
   const total = items.length;
   const completed = countCompletedTodos(items);
   const allDone = items.every((item) => isSettled(item.status));
-  const stopped = !isStreaming && !allDone;
+  const unfinished = !isStreaming && !allDone;
+  const stopped = unfinished && interrupted;
   const progress = Math.round((completed / total) * 100);
   const current =
     items.find((item) => item.status === "in_progress") ??
@@ -78,7 +82,11 @@ export function TodoListView({
     total,
     defaultValue: "{{completed}}/{{total}} done",
   });
-  const stoppedLabel = stopped ? t("chatUsage.todoStopped", "Stopped") : "";
+  const endLabel = !unfinished
+    ? ""
+    : stopped
+    ? t("chatUsage.todoStopped", "Stopped")
+    : t("chatUsage.todoNotUpdated", "Progress not updated");
 
   return (
     <section
@@ -110,10 +118,10 @@ export function TodoListView({
         </span>
         <span
           className={styles.summary}
-          title={[summary, stoppedLabel].filter(Boolean).join(" · ")}
+          title={[summary, endLabel].filter(Boolean).join(" · ")}
         >
-          {stoppedLabel ? (
-            <span className={styles.endLabel}>{stoppedLabel}</span>
+          {endLabel ? (
+            <span className={styles.endLabel}>{endLabel}</span>
           ) : null}
           <span className={styles.fraction}>
             {completed}/{total}

@@ -2307,6 +2307,7 @@
     "todoListTitle": "Task progress",
     "todoListSummary": "{{completed}}/{{total}} done",
     "todoStopped": "Stopped",
+    "todoNotUpdated": "Progress not updated",
     "todoStatus": {
       "pending": "Pending",
       "in_progress": "In progress",

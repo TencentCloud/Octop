@@ -167,6 +167,8 @@ export function sortTodoItems(items: TodoListItem[]): TodoListItem[] {
 
 export interface TodoPlanMessageSource extends WriteTodosMessageSource {
   role?: string;
+  content?: string;
+  turnCancelled?: boolean;
   /** Optimistic mid-turn steer: it does not start a new turn. */
   steerPending?: boolean;
 }
@@ -175,6 +177,7 @@ export interface LatestTodoPlan {
   items: TodoListItem[];
   /** No user message came after the plan, so its turn is the latest one. */
   inLatestTurn: boolean;
+  interrupted: boolean;
 }
 
 function startsTurn(msg: TodoPlanMessageSource): boolean {
@@ -200,6 +203,24 @@ export function latestTodoPlan(
   while (start > 0 && !startsTurn(messages[start - 1])) start -= 1;
   const items = collectWriteTodosFromMessages(messages.slice(start, last + 1));
   if (items.length === 0) return null;
-  const inLatestTurn = !messages.slice(last + 1).some(startsTurn);
-  return { items, inLatestTurn };
+  let end = last + 1;
+  while (end < messages.length && !startsTurn(messages[end])) end += 1;
+
+  // A tool error can be recovered within the same turn. Only use actual
+  // cancellation or the last meaningful assistant outcome after this plan.
+  let interrupted = false;
+  for (let i = end - 1; i >= last; i -= 1) {
+    const message = messages[i];
+    if (message.turnCancelled) {
+      interrupted = true;
+      break;
+    }
+    if (message.role !== "assistant" || message.toolData) continue;
+    if (message.status === "error") {
+      interrupted = true;
+      break;
+    }
+    if (message.status === "done" && message.content?.trim()) break;
+  }
+  return { items, inLatestTurn: end === messages.length, interrupted };
 }
