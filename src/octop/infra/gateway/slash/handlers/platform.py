@@ -76,7 +76,7 @@ async def cmd_cron(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: S
     if sub != "list":
         await sink.text(tr("cron.usage", lang))
         return
-    jobs = ctx.cron_manager.list_by_agent(ctx.agent_id, include_disabled=False)
+    jobs = ctx.cron_manager.list_by_agent(ctx.agent_id, user_id=ctx.user_id, include_disabled=False)
     if not jobs:
         await sink.text(tr("cron.empty", lang))
         return

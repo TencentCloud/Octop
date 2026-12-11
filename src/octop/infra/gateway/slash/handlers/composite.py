@@ -303,7 +303,11 @@ async def cmd_status(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink:
             )
         )
     if ctx.cron_manager is not None:
-        cron_count = len(ctx.cron_manager.list_by_agent(ctx.agent_id, include_disabled=False))
+        cron_count = len(
+            ctx.cron_manager.list_by_agent(
+                ctx.agent_id, user_id=ctx.user_id, include_disabled=False
+            )
+        )
         rows.append(("cron_jobs", str(cron_count)))
     if agent_row is not None and agent_row.last_error:
         rows.append(

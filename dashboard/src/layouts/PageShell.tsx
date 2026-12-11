@@ -39,6 +39,7 @@ interface PageShellProps {
   agentScoped?: boolean;
   /** Include team hosts in the agent picker (memory / channels). */
   showTeams?: boolean;
+  showSharedExperts?: boolean;
   /** Omit managed experts from the agent picker (tools / plugins / MBTI). */
   hideManaged?: boolean;
   /** When true, the content area does not scroll; children fill remaining height. */
@@ -110,6 +111,7 @@ function PageShell({
   pathTabs,
   agentScoped,
   showTeams,
+  showSharedExperts,
   hideManaged,
   fill,
   titleGap,
@@ -194,7 +196,11 @@ function PageShell({
 
       {agentScoped && (
         <div className={styles.agentBar}>
-          <AgentSelector showTeams={showTeams} hideManaged={hideManaged} />
+          <AgentSelector
+            showTeams={showTeams}
+            showSharedExperts={showSharedExperts}
+            hideManaged={hideManaged}
+          />
         </div>
       )}
 

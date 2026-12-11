@@ -111,7 +111,7 @@ export function splitBarOverflow(
 }
 
 /**
- * Keep a still-owned selection when this page hides teams.
+ * Keep selectable experts and owned agents that this page hides.
  * ``undefined`` means do not call ``setActiveAgent``.
  */
 export function nextPickerSelection(
@@ -120,6 +120,9 @@ export function nextPickerSelection(
   selectable: Array<{ agent_id: string }>,
 ): string | null | undefined {
   if (activeAgentId) {
+    if (selectable.some((agent) => agent.agent_id === activeAgentId)) {
+      return undefined;
+    }
     const current = agents.find((agent) => agent.agent_id === activeAgentId);
     if (current && isOwnedExpert(current)) return undefined;
   }
