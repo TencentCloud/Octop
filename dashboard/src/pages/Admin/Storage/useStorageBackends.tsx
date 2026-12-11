@@ -3,7 +3,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Terminal } from "lucide-react";
 import { getStorageLogo } from "../../../assets/storage";
 import { request } from "../../../api/request";
 
@@ -23,7 +22,9 @@ function storageBrandIcon(kind: string): ReactNode {
         display: "block",
         borderRadius: "inherit",
         objectFit:
-          kind === "opensandbox" || kind === "cubesandbox"
+          kind === "opensandbox" ||
+          kind === "cubesandbox" ||
+          kind === "e2b_compat"
             ? "contain"
             : "cover",
       }}
@@ -474,6 +475,39 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     ],
   },
   {
+    kind: "e2b_compat",
+    nameKey: "storage.kindE2bCompat",
+    descKey: "storage.descE2bCompat",
+    color: "#ff3001",
+    icon: storageBrandIcon("e2b_compat"),
+    fields: [
+      {
+        key: "endpoint",
+        labelKey: "storage.e2bCompatApiUrlLabel",
+        requiredMessageKey: "storage.pleaseEnterEndpoint",
+        required: true,
+        placeholder: "https://api.example.com",
+      },
+      {
+        key: "secret_key",
+        labelKey: "storage.e2bCompatApiKeyLabel",
+        secret: true,
+        placeholder: "e2b_…",
+      },
+      {
+        key: "bucket",
+        labelKey: "storage.e2bCompatTemplateLabel",
+        required: false,
+        placeholder: "base",
+      },
+      {
+        key: "region",
+        labelKey: "storage.e2bCompatDomainLabel",
+        placeholder: "sandbox.example.com",
+      },
+    ],
+  },
+  {
     kind: "webdav",
     nameKey: "storage.kindWebdav",
     descKey: "storage.descWebdav",
@@ -507,53 +541,10 @@ export const STORAGE_KINDS = STORAGE_TYPE_DEFS.map((t) => ({
   labelKey: t.nameKey,
 }));
 
-/**
- * Custom backend types configured from dedicated actions rather than the
- * preset-types catalog tab.
- */
-export const CUSTOM_STORAGE_TYPE_DEFS: StorageTypeDef[] = [
-  {
-    kind: "e2b_compat",
-    nameKey: "storage.kindE2bCompat",
-    descKey: "storage.descE2bCompat",
-    color: "#1f2937",
-    icon: <Terminal size={22} />,
-    fields: [
-      {
-        key: "endpoint",
-        labelKey: "storage.e2bCompatApiUrlLabel",
-        requiredMessageKey: "storage.pleaseEnterEndpoint",
-        required: true,
-        placeholder: "https://api.example.com",
-      },
-      {
-        key: "secret_key",
-        labelKey: "storage.e2bCompatApiKeyLabel",
-        secret: true,
-        placeholder: "e2b_…",
-      },
-      {
-        key: "bucket",
-        labelKey: "storage.e2bCompatTemplateLabel",
-        required: false,
-        placeholder: "base",
-      },
-      {
-        key: "region",
-        labelKey: "storage.e2bCompatDomainLabel",
-        placeholder: "sandbox.example.com",
-      },
-    ],
-  },
-];
-
-/** Look up metadata across preset and custom storage backend types. */
+/** Look up metadata across preset storage backend types. */
 export function findStorageTypeDef(kind: string): StorageTypeDef | undefined {
   const normalized = kind.toLowerCase();
-  return (
-    STORAGE_TYPE_DEFS.find((d) => d.kind === normalized) ??
-    CUSTOM_STORAGE_TYPE_DEFS.find((d) => d.kind === normalized)
-  );
+  return STORAGE_TYPE_DEFS.find((d) => d.kind === normalized);
 }
 
 export interface StorageTypeGroup {

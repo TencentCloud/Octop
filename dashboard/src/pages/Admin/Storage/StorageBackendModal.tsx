@@ -24,7 +24,6 @@ import {
   saveFormDraft,
 } from "../../../utils/formDraft";
 import {
-  CUSTOM_STORAGE_TYPE_DEFS,
   findStorageTypeDef,
   STORAGE_KINDS,
   type StorageBackendRow,
@@ -348,18 +347,10 @@ export function StorageBackendDrawer({
     }
   };
 
-  const customKindDef = CUSTOM_STORAGE_TYPE_DEFS.find(
-    (d) => d.kind === activeKind,
-  );
-  const kindOptions = [
-    ...STORAGE_KINDS.map((k) => ({
-      value: k.value,
-      label: t(k.labelKey),
-    })),
-    ...(customKindDef
-      ? [{ value: customKindDef.kind, label: t(customKindDef.nameKey) }]
-      : []),
-  ];
+  const kindOptions = STORAGE_KINDS.map((k) => ({
+    value: k.value,
+    label: t(k.labelKey),
+  }));
 
   // Build field label from typeDef field defs if available, else fallback to generic labels
   const fieldLabel = (key: string, fallbackKey: string) => {

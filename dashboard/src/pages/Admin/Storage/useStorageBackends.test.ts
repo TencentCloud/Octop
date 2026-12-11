@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { getStorageLogo } from "../../../assets/storage";
 import {
-  CUSTOM_STORAGE_TYPE_DEFS,
   STORAGE_KINDS,
   STORAGE_TYPE_DEFS,
   findStorageTypeDef,
@@ -8,16 +8,14 @@ import {
   storageKindGroup,
 } from "./useStorageBackends";
 
-describe("useStorageBackends custom sandbox catalog separation", () => {
-  it("keeps e2b_compat out of preset STORAGE_TYPE_DEFS and STORAGE_KINDS", () => {
-    expect(STORAGE_TYPE_DEFS.some((d) => d.kind === "e2b_compat")).toBe(false);
-    expect(STORAGE_KINDS.some((k) => k.value === "e2b_compat")).toBe(false);
+describe("useStorageBackends custom sandbox type card", () => {
+  it("registers e2b_compat as a type card alongside custom S3", () => {
+    expect(STORAGE_TYPE_DEFS.some((d) => d.kind === "e2b_compat")).toBe(true);
+    expect(STORAGE_KINDS.some((k) => k.value === "e2b_compat")).toBe(true);
+    expect(getStorageLogo("e2b_compat")).toBeTruthy();
   });
 
-  it("exposes e2b_compat in custom defs, lookup, sandbox group, and agent-resolvable kinds", () => {
-    expect(CUSTOM_STORAGE_TYPE_DEFS.some((d) => d.kind === "e2b_compat")).toBe(
-      true,
-    );
+  it("exposes e2b_compat in lookup, sandbox group, and agent-resolvable kinds", () => {
     expect(findStorageTypeDef("e2b_compat")?.kind).toBe("e2b_compat");
     expect(isAgentResolvableStorageKind("e2b_compat")).toBe(true);
     expect(storageKindGroup("e2b_compat")?.id).toBe("sandbox");
