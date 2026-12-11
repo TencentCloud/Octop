@@ -1,0 +1,56 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 18rem);
+  padding: 3px 7px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: color-mix(
+    in srgb,
+    var(--reference-color, #1677ff) 10%,
+    transparent
+  );
+  color: var(--reference-color, var(--fn-text-link));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+
+  > svg {
+    flex: none;
+  }
+}
+
+.expert {
+  --reference-color: light-dark(#087c68, #68ddc0);
+}
+
+.file {
+  --reference-color: light-dark(#8c5a10, #efbd70);
+}
+
+.title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remove {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+}

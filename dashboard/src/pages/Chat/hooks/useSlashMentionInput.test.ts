@@ -180,3 +180,64 @@ describe("useSlashMentionInput workspace files", () => {
     expect(setText).toHaveBeenCalledWith("@docs/api.md @notes/my file.md ");
   });
 });
+
+describe("useSlashMentionInput categories", () => {
+  it("shows category links first and inserts only the expert chosen inside", () => {
+    const setText = vi.fn();
+    const { result } = renderHook(() =>
+      useSlashMentionInput({
+        text: "@",
+        setText,
+        textareaRef: { current: null },
+        slashCommands: [],
+        labelFor: (spec) => spec.label_en,
+        locale: "en",
+        availableExperts: [{ agent_id: "A2", name: "Researcher" }],
+        availableSubagents: [
+          {
+            slug: "researcher",
+            name: "Researcher",
+            path: "agents/researcher.md",
+          },
+        ],
+        selectedConnectors: [],
+        mentionActions: [
+          { kind: "action", action: "history", label: "Choose chat history" },
+        ],
+        mentionCategories: [
+          { kind: "category", category: "agent", label: "Choose expert" },
+        ],
+        onSend: vi.fn(),
+        onNewChat: vi.fn(),
+        onCancel: vi.fn(),
+        isStreaming: false,
+        onSubmitRef: { current: vi.fn() },
+      }),
+    );
+    act(() => result.current.handleTextChange("@"));
+    expect(result.current.mentionItems.map((item) => item.kind)).toEqual([
+      "action",
+      "category",
+    ]);
+    act(() =>
+      result.current.handleMentionSelect(result.current.mentionItems[1]),
+    );
+    expect(result.current.mentionMenuOpen).toBe(true);
+    expect(result.current.mentionItems.map((item) => item.kind)).toEqual([
+      "agent",
+    ]);
+    act(() => result.current.showMentionCategory(null));
+    expect(result.current.mentionItems.map((item) => item.kind)).toEqual([
+      "action",
+      "category",
+    ]);
+    act(() =>
+      result.current.handleMentionSelect(result.current.mentionItems[1]),
+    );
+    act(() =>
+      result.current.handleMentionSelect(result.current.mentionItems[0]),
+    );
+    expect(setText).toHaveBeenLastCalledWith("@Researcher ");
+    expect(result.current.mentionMenuOpen).toBe(false);
+  });
+});

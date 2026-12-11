@@ -1,5 +1,14 @@
 import { useTranslation } from "react-i18next";
-import { FileText, Plug } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Globe,
+  History,
+  Plug,
+  GraduationCap,
+  Share2,
+} from "lucide-react";
 import cx from "classnames";
 import {
   ConnectorFace,
@@ -19,13 +28,36 @@ import styles from "../index.module.less";
 
 export type MentionAgentOption = ChatAgentOption;
 
+export type MentionAction = "history" | "browser" | "collaborate";
+export type MentionActionPick = {
+  kind: "action";
+  action: MentionAction;
+  label: string;
+};
+const actionIcons = {
+  history: History,
+  browser: Globe,
+  collaborate: Share2,
+};
+
+export type MentionCategory = "agent" | "file";
+export type MentionCategoryPick = {
+  kind: "category";
+  category: MentionCategory;
+  label: string;
+};
+
 export type MentionPick =
+  | MentionCategoryPick
+  | MentionActionPick
   | { kind: "connector"; name: string; label: string }
   | { kind: "agent"; agent_id: string; label: string }
   | { kind: "subagent"; slug: string; label: string }
   | { kind: "file"; path: string; label: string };
 
 export function mentionPickKey(item: MentionPick): string {
+  if (item.kind === "category") return `category:${item.category}`;
+  if (item.kind === "action") return `action:${item.action}`;
   if (item.kind === "file") return `file:${item.path}`;
   if (item.kind === "subagent") return `subagent:${item.slug}`;
   if (item.kind === "connector") return `connector:${item.name}`;
@@ -42,7 +74,11 @@ export function buildMentionItems(
   agents: MentionAgentOption[] = [],
   subagents: AgentSubagentSummary[] = [],
   files: WorkspaceMentionFile[] = [],
-  options: { filesFirst?: boolean } = {},
+  options: {
+    filesFirst?: boolean;
+    actions?: MentionActionPick[];
+    browseFiles?: boolean;
+  } = {},
 ): MentionPick[] {
   const q = query.trim().toLowerCase();
   const people: MentionPick[] = [];
@@ -78,14 +114,20 @@ export function buildMentionItems(
   }
 
   const filePicks: MentionPick[] = [];
-  if (q) {
+  if (q || options.browseFiles) {
     for (const file of files) {
       filePicks.push({ kind: "file", path: file.path, label: file.label });
     }
   }
 
   const filesFirst = options.filesFirst ?? isPathLikeMentionQuery(query);
-  return filesFirst ? [...filePicks, ...people] : [...people, ...filePicks];
+  const actions = (options.actions ?? []).filter(
+    (item) =>
+      !q || item.label.toLowerCase().includes(q) || item.action.includes(q),
+  );
+  return filesFirst
+    ? [...filePicks, ...people, ...actions]
+    : [...actions, ...people, ...filePicks];
 }
 
 const HINT_KEYS: Record<WorkspaceMentionHint, string> = {
@@ -112,12 +154,15 @@ const HINT_FALLBACK: Record<WorkspaceMentionHint, string> = {
 interface MentionPickerMenuProps {
   items: MentionPick[];
   query: string;
-  connectors?: ChatConnectorOption[];
   agents?: MentionAgentOption[];
+  connectors?: ChatConnectorOption[];
   subagents?: AgentSubagentSummary[];
   filesLoading?: boolean;
   filesError?: "need_agent" | "failed" | null;
   filesTruncated?: boolean;
+  showFileHint?: boolean;
+  browseFiles?: boolean;
+  onBack?: () => void;
   activeIndex: number;
   onSelect: (pick: MentionPick) => void;
   onHover: (index: number) => void;
@@ -126,12 +171,15 @@ interface MentionPickerMenuProps {
 export default function MentionPickerMenu({
   items,
   query,
-  connectors = [],
   agents = [],
+  connectors = [],
   subagents = [],
   filesLoading = false,
   filesError = null,
   filesTruncated = false,
+  showFileHint: fileHintsEnabled = true,
+  browseFiles = false,
+  onBack,
   activeIndex,
   onSelect,
   onHover,
@@ -144,6 +192,8 @@ export default function MentionPickerMenu({
   const fileSection = t("mention.files", "Workspace files");
 
   const sectionFor = (item: MentionPick) => {
+    if (item.kind === "category" || item.kind === "action")
+      return t("mention.actions");
     if (item.kind === "connector") return connSection;
     if (item.kind === "subagent") return subagentSection;
     if (item.kind === "file") return fileSection;
@@ -157,11 +207,13 @@ export default function MentionPickerMenu({
     error: filesError,
     fileCount,
     truncated: filesTruncated,
+    browseFiles,
   });
-  const fileHint = hint ? t(HINT_KEYS[hint], HINT_FALLBACK[hint]) : "";
+  const fileHint =
+    hint && fileHintsEnabled ? t(HINT_KEYS[hint], HINT_FALLBACK[hint]) : "";
   const hasFilePick = fileCount > 0;
 
-  if (items.length === 0 && !fileHint) {
+  if (items.length === 0 && !fileHint && !onBack) {
     return (
       <div className={styles.mentionMenu}>
         <div className={styles.mentionEmpty}>
@@ -186,6 +238,19 @@ export default function MentionPickerMenu({
   let flatIndex = -1;
   return (
     <div className={styles.mentionMenu}>
+      {onBack && (
+        <button type="button" className={styles.mentionItem} onClick={onBack}>
+          <span className={styles.mentionIcon}>
+            <ChevronLeft size={14} />
+          </span>
+          <span className={styles.mentionLabel}>{t("mention.back")}</span>
+        </button>
+      )}
+      {items.length === 0 && !fileHint && (
+        <div className={styles.mentionEmpty}>
+          {t("mention.empty", "No matches")}
+        </div>
+      )}
       {sections.map((section) => (
         <div key={section.title}>
           <div className={styles.mentionCategory}>{section.title}</div>
@@ -194,7 +259,13 @@ export default function MentionPickerMenu({
             const idx = flatIndex;
             const active = idx === activeIndex;
             let icon;
-            if (item.kind === "connector") {
+            if (item.kind === "category") {
+              const Icon = item.category === "file" ? FileText : GraduationCap;
+              icon = <Icon size={14} />;
+            } else if (item.kind === "action") {
+              const Icon = actionIcons[item.action];
+              icon = <Icon size={14} />;
+            } else if (item.kind === "connector") {
               const connector = connectors.find(
                 (entry) => entry.mcp_server_name === item.name,
               );
@@ -247,6 +318,9 @@ export default function MentionPickerMenu({
                     <span className={styles.mentionPath}>{pathHint}</span>
                   ) : null}
                 </span>
+                {item.kind === "category" && (
+                  <ChevronRight size={14} aria-hidden />
+                )}
               </button>
             );
           })}
