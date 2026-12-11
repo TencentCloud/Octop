@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from typing import Any
@@ -26,8 +27,54 @@ router = APIRouter(prefix="/envs", tags=["envs"])
 logger = logging.getLogger(__name__)
 
 _KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# Descriptions sit next to the values in the settings KV, keyed by env name, so
+# the sourced ``~/.octop/env`` file keeps its plain ``KEY=VALUE`` shape.
+_DESCRIPTIONS_SETTING = "env_descriptions"
 _CAPTCHA_SECRET_KEYS = frozenset({"OCTOP_CAPTCHA_SECRET", "OCTOP_CAPTCHA_CAM_SECRET_KEY"})
 _SECRET_SENTINEL = "********"
+
+
+def _settings_repo(server: Any) -> Any:
+    return getattr(getattr(server, "services", None), "settings_repo", None)
+
+
+def _load_descriptions(server: Any) -> dict[str, str]:
+    repo = _settings_repo(server)
+    if repo is None:
+        return {}
+    raw = repo.get(_DESCRIPTIONS_SETTING)
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        logger.warning("ignoring corrupt %s payload", _DESCRIPTIONS_SETTING)
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in data.items() if str(v).strip()}
+
+
+def _save_descriptions(server: Any, descriptions: dict[str, str]) -> None:
+    repo = _settings_repo(server)
+    if repo is None:
+        return
+    repo.set(_DESCRIPTIONS_SETTING, json.dumps(descriptions, ensure_ascii=False))
+
+
+def _prune_descriptions(server: Any, keys: set[str]) -> dict[str, str]:
+    """Drop descriptions whose env key no longer exists."""
+    current = _load_descriptions(server)
+    kept = {k: v for k, v in current.items() if k in keys}
+    if kept != current:
+        _save_descriptions(server, kept)
+    return kept
+
+
+def _with_descriptions(
+    items: list[dict[str, str]], descriptions: dict[str, str]
+) -> list[dict[str, str]]:
+    return [{**item, "description": descriptions.get(item["key"], "")} for item in items]
 
 
 def _redact_env_items(items: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -79,7 +126,8 @@ async def list_envs(
     server: Any = Depends(get_server),
 ) -> list[dict[str, str]]:
     path = env_file_path(server.paths.root)
-    return _redact_env_items(list_env_items(path))
+    items = _redact_env_items(list_env_items(path))
+    return _with_descriptions(items, _prune_descriptions(server, {item["key"] for item in items}))
 
 
 @router.put(
@@ -116,7 +164,8 @@ async def batch_save_envs(
     save_env_file(path, cleaned)
     apply_env_file_replace(path, previous=previous)
     _after_env_sync(server, previous, cleaned)
-    return _redact_env_items(list_env_items(path))
+    items = _redact_env_items(list_env_items(path))
+    return _with_descriptions(items, _prune_descriptions(server, {item["key"] for item in items}))
 
 
 @router.delete(
@@ -141,4 +190,32 @@ async def delete_env(
     save_env_file(path, values)
     apply_env_file_replace(path, previous=previous)
     _after_env_sync(server, previous, values)
-    return _redact_env_items(list_env_items(path))
+    items = _redact_env_items(list_env_items(path))
+    return _with_descriptions(items, _prune_descriptions(server, {item["key"] for item in items}))
+
+
+@router.put(
+    "/descriptions",
+    summary="Replace environment variable descriptions",
+    description=(
+        "Store a human description per env key so a long list stays readable. "
+        "Descriptions are kept in the settings KV (not in ``~/.octop/env``) and "
+        "are dropped automatically when the key disappears. Keys missing from "
+        "the current env file are ignored."
+    ),
+)
+async def batch_save_env_descriptions(
+    body: dict[str, str] = Body(...),
+    _: Any = Depends(require_permission("envs")),
+    server: Any = Depends(get_server),
+) -> list[dict[str, str]]:
+    path = env_file_path(server.paths.root)
+    existing = load_env_file(path)
+    cleaned = {
+        key.strip(): str(description).strip()
+        for key, description in body.items()
+        if key.strip() in existing and str(description).strip()
+    }
+    _save_descriptions(server, cleaned)
+    items = _redact_env_items(list_env_items(path))
+    return _with_descriptions(items, cleaned)
