@@ -68,10 +68,11 @@
     "mode": "Create an application (new) or bind a topic (existing)",
     "binding": "Enter a Topic ID (topic) or select an application (list)",
     "topic_required": "Supply --topic-id to bind an existing Trace Topic.",
+    "restart_required": "Restart Octop to apply the saved configuration.",
     "switch_backend": "Saving this configuration switches the active tracing backend from Langfuse to CLS.",
-    "bound": "Bound Trace Topic {topic} in {region}. CLS tracing is enabled.",
-    "created": "Created {name} in {region}. CLS tracing is enabled for Topic {topic}.",
-    "reused": "Reused {name} in {region}. CLS tracing is enabled for Topic {topic}."
+    "bound": "Bound Trace Topic {topic} in {region}.",
+    "created": "Created {name} in {region} with Trace Topic {topic}.",
+    "reused": "Reused {name} in {region} with Trace Topic {topic}."
   },
   "slash": {
     "error": {

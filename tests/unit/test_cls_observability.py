@@ -154,6 +154,21 @@ def test_cls_settings_roundtrip_and_existing_topic_id(
     assert cls_store.resolve_credentials() == ("AKID_CUSTOMER_9999", "SK_CUSTOMER_SECRET")
 
 
+def test_cls_save_rolls_back_if_secret_write_fails(
+    cls_store: ClsObservabilitySettingsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    previous = cls_store.save(enabled=True, region="ap-shanghai", topic_id="old", api_key="old-key")
+
+    def fail_write(*args: object) -> None:
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr("octop.infra.db.repos.settings.put_secret", fail_write)
+    with pytest.raises(OSError, match="simulated write failure"):
+        cls_store.save(enabled=True, region="ap-guangzhou", topic_id="new", api_key="new-key")
+    assert cls_store.load() == previous
+    assert cls_store.resolve_api_key() == "old-key"
+
+
 def test_cls_settings_validation(cls_store: ClsObservabilitySettingsStore) -> None:
     with pytest.raises(OctopError, match="topic_id"):
         cls_store.save(

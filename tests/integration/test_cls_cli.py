@@ -1,4 +1,4 @@
-"""Exercise the installed CLI over HTTP; replace only the Tencent Cloud calls."""
+"""Exercise CLS configuration through the local CLI and authenticated HTTP paths."""
 
 from __future__ import annotations
 
@@ -11,18 +11,104 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import httpx
 import pytest
 import uvicorn
+from click.testing import CliRunner
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
 
+from octop.cli.main import cli
 from octop.infra.agents.settings import cls_observability as cls
 from octop.infra.server import OctopServer
+from tests.support.app import octop_client
 
 RunCLI = Callable[..., Awaitable[dict[str, Any]]]
+
+
+async def test_local_config_is_loaded_at_startup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.delenv("OCTOP_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("OCTOP_SERVER_URL", "http://127.0.0.1:1")
+    register_tracer = MagicMock()
+    monkeypatch.setattr(cls, "register_cls_langfuse_client", register_tracer)
+    key = "cls_ik_local_test_1234"
+    endpoint = "https://cls-proxy.example:4318/v1/traces"
+    result = await asyncio.to_thread(
+        CliRunner().invoke,
+        cli,
+        [
+            "--json",
+            "cls",
+            "config",
+            "--cls-endpoint",
+            endpoint,
+            "--topic-id",
+            "first",
+            "--cls-api-key",
+            key,
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert key not in result.output
+    assert json.loads(result.output)["restart_required"] is True
+
+    # The instance env fallback must not replace the saved endpoint/key on a retry.
+    (tmp_path / "env").write_text(
+        "CLS_ENDPOINT=ap-beijing.cls.tencentcs.com\nCLS_API_KEY=unused-fallback\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("CLS_ENDPOINT", "")
+    monkeypatch.setenv("CLS_API_KEY", "")
+    result = await asyncio.to_thread(
+        CliRunner().invoke,
+        cli,
+        ["--json", "cls", "configure", "--existing", "--topic-id", "second"],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["api_key_masked"] == "cls_ik_****1234"
+    register_tracer.assert_not_called()
+
+    async with octop_client(tmp_path) as (_, server):
+        assert server.app_runtime.agent_registry.active_observability_backend() == "cls"
+        options = register_tracer.call_args.kwargs
+        assert (options["endpoint"], options["topic_id"], options["api_key"]) == (
+            endpoint,
+            "second",
+            key,
+        )
+
+
+def test_local_wizard_lists_and_reuses_provisioned_application(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.delenv("OCTOP_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_ID", "test-id")
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_KEY", "test-secret")
+    application = {
+        "ApplicationId": "app-demo",
+        "ApplicationName": "demo",
+        "AccessType": "Agent",
+        "LogTopics": [{"Flag": "trace", "TopicId": "topic-demo"}],
+    }
+    cloud = MagicMock(
+        side_effect=[{"Infos": []}, application, {"Infos": [application]}, {"Infos": [application]}]
+    )
+    monkeypatch.setattr(cls, "_call_cls_action", cloud)
+    flags = ["--json", "cls", "config", "--new", "--app-name", "demo", "--access-type", "Agent"]
+    runner = CliRunner()
+    for action in ("created", "reused"):
+        result = runner.invoke(cli, flags)
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.output)["action"] == action
+    result = runner.invoke(cli, ["--json", "cls", "configure"], input="existing\n\nlist\n1\n")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["application_id"] == "app-demo"
 
 
 @pytest.fixture
@@ -69,6 +155,8 @@ async def run_cls(
                     "octop.cli.main",
                     *(["--json"] if as_json else []),
                     "cls",
+                    "--server-url",
+                    address,
                     *args,
                     env={**child_env, **(variables or {})},
                     stdin=asyncio.subprocess.PIPE,

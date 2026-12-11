@@ -3714,8 +3714,6 @@ class AgentManager:
             secret_id=secret_id,
             secret_key=secret_key,
         )
-        if enabled and self._langfuse.load().enabled:
-            self._repos.settings_repo.set("observability_langfuse_enabled", "false")
         self._sync_observability_to_harness()
         return view, provisioned_app
 
