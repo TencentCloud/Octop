@@ -13,6 +13,13 @@ import { useNativeWindowChrome } from "./hooks/useNativeWindowChrome";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { routerBasename } from "./utils/publicUrl";
 import { useTranslation } from "react-i18next";
+import MainLayout from "./layouts/MainLayout";
+import LoginPage from "./pages/Login";
+import OidcComplete from "./pages/Login/OidcComplete";
+import ExternalComplete from "./pages/Login/ExternalComplete";
+import SetupPage from "./pages/Setup";
+import InvitePage from "./pages/Invite";
+import SharePage from "./pages/Share";
 import AuthGuard from "./components/AuthGuard";
 import BrandLoading from "./components/BrandLoading";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
@@ -243,7 +250,8 @@ function ThemedApp() {
           <Suspense fallback={<BrandLoading viewport />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/login/oidc/complete" element={<OidcComplete />} />
+              <Route path="/login/oidc/complete" element={<OidcComplete />} />              
+              <Route path="/login/external" element={<ExternalComplete />} />
               <Route path="/setup" element={<SetupPage />} />
               <Route path="/invite" element={<InvitePage />} />
               <Route path="/share/:shareId" element={<SharePage />} />
