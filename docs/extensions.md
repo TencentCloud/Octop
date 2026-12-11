@@ -18,11 +18,12 @@ only if the object defines it.
 | `async on_shutdown(server)` | First step of `OctopServer.stop`, database still open | Stop background tasks |
 | `configure_app(app, server)` | In `build_app`, before the dashboard catch-all route | `app.include_router(...)`, exception handlers, static mounts |
 | `public_paths() -> PublicPaths` | First request | Name `/api/...` paths that skip the Octop JWT (`exact`, `prefixes`) and that stay reachable before setup creates the first user (`setup_exact`, `setup_prefixes`) |
+| `nav_items(server, user) -> Iterable[ExtensionNavItem]` (sync or async) | `GET /api/extensions/nav` | Contribute dashboard sidebar entries (`key="ext:<slug>"`, `path`, `label`/`labels`, `icon`, `group`, `full_page`, optional `permission`) |
 
 ```python
 # my_product/extension.py
 from fastapi import APIRouter
-from octop.infra.extensions import PublicPaths
+from octop.infra.extensions import ExtensionNavItem, PublicPaths
 
 router = APIRouter(prefix="/api/my-product")
 
@@ -36,6 +37,19 @@ class Extension:
 
     def public_paths(self):
         return PublicPaths(exact=("/api/my-product/status",))
+
+    def nav_items(self, server, user):
+        return [
+            ExtensionNavItem(
+                key="ext:my-product",
+                path="/my-product",
+                label="My Product",
+                labels={"zh": "我的产品", "en": "My Product"},
+                icon="blocks",
+                group="top",
+                full_page=False,  # False embeds in Dashboard at /ext/<slug>; True navigates full-page
+            )
+        ]
 
 
 extension = Extension()

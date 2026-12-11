@@ -32,6 +32,7 @@ const AdminPluginsPage = lazy(() => import("../pages/Admin/Plugins"));
 const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
 
 // Misc
+const ExtensionPage = lazy(() => import("../pages/ExtensionPage"));
 const PwaDebugPage = lazy(() => import("../pages/PwaDebug"));
 const NotFoundPage = lazy(() => import("../components/NotFoundPage"));
 
@@ -111,6 +112,7 @@ export const pathToKey: Record<string, string> = {
  * Pages that should fill the entire content area without padding/scroll wrapper.
  */
 export const FULLSCREEN_PATHS = new Set([
+  "/ext",
   "/workbench",
   "/workbench/terminal",
   "/workbench/browser",
@@ -150,6 +152,10 @@ export function isPersonalizationPath(pathname: string): boolean {
 
 export function resolveSelectedKey(pathname: string): string {
   if (pathToKey[pathname]) return pathToKey[pathname];
+  if (pathname.startsWith("/ext/")) {
+    const slug = pathname.slice("/ext/".length).split("/")[0];
+    if (slug) return `ext:${slug}`;
+  }
   if (pathname.startsWith("/chat/")) return "chat";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
@@ -311,6 +317,7 @@ export const routeConfigs: RouteConfig[] = [
   },
   { path: "/environments", element: <Navigate to="/admin/advanced" replace /> },
   { path: "/agent-config", element: <AgentConfigPage /> },
+  { path: "/ext/:slug", element: <ExtensionPage /> },
   {
     path: "/updates",
     element: <Navigate to="/admin/advanced?tab=updates" replace />,

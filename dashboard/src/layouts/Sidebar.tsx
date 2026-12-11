@@ -40,11 +40,17 @@ import {
   railShortcutLabel,
 } from "../utils/railShortcuts";
 import { preferencesApi } from "../api/modules/preferences";
+import {
+  EXTENSION_NAV_UPDATED_EVENT,
+  extensionsApi,
+  type ExtensionNavItem,
+} from "../api/modules/extensions";
 import { publicUrl } from "../utils/publicUrl";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
   buildNavSections,
+  navItemLabel,
   navSectionLabel,
   type NavItem,
   type NavSection,
@@ -166,7 +172,7 @@ function NavItemButton({
   item: NavItem;
   active: boolean;
   isMobile?: boolean;
-  onNavigate: (path: string) => void;
+  onNavigate: (path: string, fullPage?: boolean) => void;
   onToggleChatRail?: () => void;
   showChatRailToggle?: boolean;
   chatRailOpen?: boolean;
@@ -190,7 +196,7 @@ function NavItemButton({
         background: active ? "var(--fn-sidebar-item-active-bg)" : "transparent",
       }}
       onMouseEnter={(e) => {
-        prefetchRoute(item.path);
+        if (!item.fullPage) prefetchRoute(item.path);
         if (!active) {
           e.currentTarget.style.background = "var(--fn-sidebar-item-hover)";
         }
@@ -204,7 +210,9 @@ function NavItemButton({
       <button
         type="button"
         className={styles.navItemMain}
-        onClick={() => onNavigate(item.path)}
+        onClick={() =>
+          item.fullPage ? onNavigate(item.path, true) : onNavigate(item.path)
+        }
         style={{
           color: active
             ? "var(--fn-sidebar-item-active-text)"
@@ -237,7 +245,7 @@ function NavItemButton({
             minWidth: 0,
           }}
         >
-          {t(item.labelKey)}
+          {navItemLabel(item, t)}
           {item.key === "admin-advanced" && role === "admin" && hasUpdate ? (
             <span className={styles.navUpdateBadge}>
               {t("nav.newVersionBadge", "有新版本")}
@@ -299,7 +307,7 @@ function NavList({
 }: {
   sections: NavSection[];
   selectedKey: string;
-  onNavigate: (path: string) => void;
+  onNavigate: (path: string, fullPage?: boolean) => void;
   onToggleChatRail?: () => void;
   showChatRailToggle?: boolean;
   chatRailOpen?: boolean;
@@ -428,7 +436,7 @@ export default function Sidebar({
 }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isDark } = useTheme();
   const role = useUserRole();
   const user = useCurrentUser();
@@ -441,9 +449,13 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
+  const [extensionNavItems, setExtensionNavItems] = useState<
+    ExtensionNavItem[]
+  >([]);
+  const locale = i18n.resolvedLanguage || i18n.language;
   const catalog = useMemo(
-    () => buildNavSections(user, { mobileEnabled }),
-    [user, mobileEnabled],
+    () => buildNavSections(user, { mobileEnabled, extensionNavItems, locale }),
+    [user, mobileEnabled, extensionNavItems, locale],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
@@ -457,6 +469,30 @@ export default function Sidebar({
     navSections,
     selectedKey,
   );
+
+  useEffect(() => {
+    if (!user) {
+      setExtensionNavItems([]);
+      return;
+    }
+    let cancelled = false;
+    const loadExtensionNav = () => {
+      void extensionsApi
+        .getNavItems()
+        .then((items) => {
+          if (!cancelled) setExtensionNavItems(items);
+        })
+        .catch(() => {
+          /* extension nav is optional */
+        });
+    };
+    loadExtensionNav();
+    window.addEventListener(EXTENSION_NAV_UPDATED_EVENT, loadExtensionNav);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(EXTENSION_NAV_UPDATED_EVENT, loadExtensionNav);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -514,7 +550,12 @@ export default function Sidebar({
     };
   }, [isMinimal, selectMinimalPane]);
 
-  const handleNavigate = (path: string) => {
+  const handleNavigate = (path: string, fullPage?: boolean) => {
+    if (fullPage) {
+      if (isMobile) onToggle();
+      window.location.assign(path);
+      return;
+    }
     // When navigating to /chat, preserve the current chatId in the URL so the
     // Chat component is not remounted (key stays the same) and the user stays
     // on their most recent conversation instead of seeing a blank welcome screen.

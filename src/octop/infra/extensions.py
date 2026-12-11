@@ -18,6 +18,10 @@ Every hook is optional; Octop calls only the ones the object defines:
 ``public_paths()``
     A :class:`PublicPaths` of API paths that skip JWT (the route must
     authenticate on its own) and that stay open before the first user exists.
+``nav_items(server, user)`` (sync or async)
+    An iterable of :class:`ExtensionNavItem` entries to expose in the dashboard
+    sidebar via ``GET /api/extensions/nav``. Items with ``permission`` set are
+    filtered per caller.
 
 Harness-level tools, skills, and channels keep using ``octop_harness.plugins``;
 this group is for what lives in the Octop server itself.
@@ -25,16 +29,41 @@ this group is for what lives in the Octop server itself.
 
 from __future__ import annotations
 
+import inspect
 import logging
-from collections.abc import Sequence
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.metadata import entry_points
 from typing import Any
 
+from octop.infra.users.permissions import user_has_permission
+
 logger = logging.getLogger(__name__)
 
 EXTENSION_GROUP = "octop.extensions"
+EXTENSION_NAV_KEY_RE = re.compile(r"^ext:[a-z0-9][a-z0-9_-]{0,47}$")
+EXTENSION_NAV_GROUPS = frozenset({"top", "settings", "control", "admin"})
+_MAX_NAV_LABEL_LEN = 64
+_MAX_NAV_ICON_LEN = 32
+_MAX_NAV_BADGE_LEN = 16
+
+
+@dataclass(frozen=True)
+class ExtensionNavItem:
+    """Sidebar navigation entry contributed by a server extension."""
+
+    key: str
+    path: str
+    label: str
+    labels: Mapping[str, str] = field(default_factory=dict)
+    icon: str = "blocks"
+    group: str = "top"
+    full_page: bool = False
+    permission: str | None = None
+    order: int = 100
+    badge: str | None = None
 
 
 @dataclass(frozen=True)
@@ -143,3 +172,98 @@ async def run_shutdown_hooks(server: Any, started: Sequence[str]) -> None:
             await hook(server)
         except Exception:
             logger.exception("octop extension %r: on_shutdown failed", ext_name)
+
+
+def _is_safe_nav_path(path: str) -> bool:
+    if not path or any(ch.isspace() or ord(ch) < 32 for ch in path):
+        return False
+    if path.startswith("/"):
+        return not path.startswith("//")
+    return path.startswith(("http://", "https://"))
+
+
+def _normalize_nav_item(ext_name: str, raw: Any, user: Any) -> ExtensionNavItem | None:
+    if not isinstance(raw, ExtensionNavItem):
+        logger.error("octop extension %r: nav_items() entries must be ExtensionNavItem", ext_name)
+        return None
+    key = raw.key.strip() if isinstance(raw.key, str) else ""
+    if EXTENSION_NAV_KEY_RE.fullmatch(key) is None:
+        logger.error("octop extension %r: invalid nav item key %r", ext_name, raw.key)
+        return None
+    path = raw.path.strip() if isinstance(raw.path, str) else ""
+    if not _is_safe_nav_path(path):
+        logger.error("octop extension %r: invalid nav item path %r", ext_name, raw.path)
+        return None
+    label = raw.label.strip() if isinstance(raw.label, str) else ""
+    if not label:
+        logger.error("octop extension %r: nav item %r requires non-empty label", ext_name, key)
+        return None
+    label = label[:_MAX_NAV_LABEL_LEN]
+    if raw.permission and (
+        not isinstance(raw.permission, str) or not user_has_permission(user, raw.permission)
+    ):
+        return None
+    labels: dict[str, str] = {}
+    if isinstance(raw.labels, Mapping):
+        for loc, text in raw.labels.items():
+            if not isinstance(loc, str) or not isinstance(text, str):
+                continue
+            loc_clean = loc.strip()
+            text_clean = text.strip()
+            if loc_clean and text_clean:
+                labels[loc_clean] = text_clean[:_MAX_NAV_LABEL_LEN]
+    group = raw.group.strip() if isinstance(raw.group, str) else "top"
+    if group not in EXTENSION_NAV_GROUPS:
+        group = "top"
+    icon = raw.icon.strip()[:_MAX_NAV_ICON_LEN] if isinstance(raw.icon, str) else ""
+    badge: str | None = None
+    if isinstance(raw.badge, str) and raw.badge.strip():
+        badge = raw.badge.strip()[:_MAX_NAV_BADGE_LEN]
+    order = raw.order if isinstance(raw.order, int) and not isinstance(raw.order, bool) else 100
+    return ExtensionNavItem(
+        key=key,
+        path=path,
+        label=label,
+        labels=labels,
+        icon=icon or "blocks",
+        group=group,
+        full_page=bool(raw.full_page),
+        permission=raw.permission if isinstance(raw.permission, str) else None,
+        order=order,
+        badge=badge,
+    )
+
+
+async def extension_nav_items(server: Any, user: Any) -> list[ExtensionNavItem]:
+    """Collect validated sidebar nav items from loaded extensions for ``user``."""
+    collected: list[ExtensionNavItem] = []
+    seen_keys: set[str] = set()
+    for ext_name, hook in extension_hooks("nav_items"):
+        try:
+            result = hook(server, user)
+            if inspect.isawaitable(result):
+                result = await result
+        except Exception:
+            logger.exception("octop extension %r: nav_items() failed; skipped", ext_name)
+            continue
+        if result is None:
+            continue
+        if not isinstance(result, Iterable) or isinstance(result, (str, bytes, Mapping)):
+            logger.error(
+                "octop extension %r: nav_items() must return an iterable of ExtensionNavItem",
+                ext_name,
+            )
+            continue
+        for raw in result:
+            item = _normalize_nav_item(ext_name, raw, user)
+            if item is None:
+                continue
+            if item.key in seen_keys:
+                logger.warning(
+                    "octop extension %r: duplicate nav item key %r ignored", ext_name, item.key
+                )
+                continue
+            seen_keys.add(item.key)
+            collected.append(item)
+    collected.sort(key=lambda item: (item.order, item.key))
+    return collected

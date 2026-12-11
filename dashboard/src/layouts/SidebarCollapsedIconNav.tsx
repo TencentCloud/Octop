@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { Tooltip } from "antd";
 import cx from "classnames";
 import { prefetchRoute } from "../routes/prefetch";
-import type { NavItem } from "./sidebarNav";
+import { navItemLabel, type NavItem } from "./sidebarNav";
 import styles from "./Sidebar.module.less";
 
 export default function SidebarCollapsedIconNav({
@@ -15,7 +15,7 @@ export default function SidebarCollapsedIconNav({
 }: {
   items: NavItem[];
   selectedKey: string;
-  onNavigate: (path: string) => void;
+  onNavigate: (path: string, fullPage?: boolean) => void;
   role: string | null;
   hasUpdate: boolean;
   t: TFunction<"translation", undefined>;
@@ -24,12 +24,13 @@ export default function SidebarCollapsedIconNav({
     <div className={styles.collapsedNav}>
       {items.map((item) => {
         const active = selectedKey === item.key;
+        const label = navItemLabel(item, t);
         const showUpdateBadge =
           item.key === "admin-advanced" && role === "admin" && hasUpdate;
         return (
           <Tooltip
             key={item.key}
-            title={`${t(item.labelKey)}${
+            title={`${label}${
               showUpdateBadge
                 ? ` (${t("nav.newVersionBadge", "有新版本")})`
                 : item.badge
@@ -47,9 +48,15 @@ export default function SidebarCollapsedIconNav({
                   ? `${styles.collapsedNavBtn} ${styles.collapsedNavBtnActive}`
                   : styles.collapsedNavBtn
               }
-              onClick={() => onNavigate(item.path)}
-              onMouseEnter={() => prefetchRoute(item.path)}
-              aria-label={t(item.labelKey)}
+              onClick={() =>
+                item.fullPage
+                  ? onNavigate(item.path, true)
+                  : onNavigate(item.path)
+              }
+              onMouseEnter={() => {
+                if (!item.fullPage) prefetchRoute(item.path);
+              }}
+              aria-label={label}
               aria-current={active ? "page" : undefined}
             >
               {item.icon}

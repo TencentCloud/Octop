@@ -14,7 +14,13 @@ from tests.support.app import ensure_control_plane_bound
 
 from octop.api.app import build_app
 from octop.infra import extensions
-from octop.infra.extensions import PublicPaths, extension_public_paths, load_extensions
+from octop.infra.extensions import (
+    ExtensionNavItem,
+    PublicPaths,
+    extension_nav_items,
+    extension_public_paths,
+    load_extensions,
+)
 from octop.infra.server import OctopServer
 
 
@@ -45,6 +51,27 @@ class _Demo:
 
     def public_paths(self) -> PublicPaths:
         return PublicPaths(exact=("/api/demo/ping",), setup_exact=("/api/demo/ping",))
+
+    def nav_items(self, server: Any, user: Any) -> list[ExtensionNavItem]:
+        return [
+            ExtensionNavItem(
+                key="ext:demo",
+                path="/demo",
+                label="Demo",
+                labels={"zh": "演示", "en": "Demo"},
+                icon="kanban",
+                group="top",
+                order=20,
+            ),
+            ExtensionNavItem(
+                key="ext:demo-admin",
+                path="/demo/admin",
+                label="Demo Admin",
+                group="admin",
+                permission="plugins",
+                order=30,
+            ),
+        ]
 
 
 def _entry(name: str, obj: Any = None, error: Exception | None = None) -> SimpleNamespace:
@@ -202,3 +229,74 @@ async def test_failed_startup_shuts_down_started_extensions(
 
     assert log == ["a.startup", "a.shutdown"]
     assert server.services is None and server.app_runtime is None
+
+
+@pytest.mark.asyncio
+async def test_extension_nav_items_validates_filters_and_sorts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _MixedExt:
+        def nav_items(self, server: Any, user: Any) -> list[Any]:
+            return [
+                ExtensionNavItem(key="ext:z", path="/z", label="Z", order=50),
+                ExtensionNavItem(key="ext:a", path="/a", label="A", order=10, group="invalid"),
+                ExtensionNavItem(key="ext:a", path="/dup", label="Dup", order=1),
+                ExtensionNavItem(key="bad-key", path="/bad", label="Bad"),
+                ExtensionNavItem(key="ext:xss", path="javascript:alert(1)", label="XSS"),
+                ExtensionNavItem(key="ext:proto", path="//evil.test", label="Proto"),
+                ExtensionNavItem(
+                    key="ext:secret",
+                    path="/secret",
+                    label="Secret",
+                    permission="plugins",
+                ),
+                "not-an-item",
+            ]
+
+    class _FailingExt:
+        def nav_items(self, server: Any, user: Any) -> list[Any]:
+            raise RuntimeError("boom")
+
+    entries = [_entry("bad", _FailingExt()), _entry("mixed", _MixedExt())]
+    monkeypatch.setattr(extensions, "entry_points", lambda group: entries)
+    load_extensions.cache_clear()
+    try:
+        regular_user = SimpleNamespace(is_admin=False, role="user", permissions=[])
+        admin_user = SimpleNamespace(is_admin=True, role="admin", permissions=["*"])
+
+        user_items = await extension_nav_items(None, regular_user)
+        assert [(i.key, i.group) for i in user_items] == [("ext:a", "top"), ("ext:z", "top")]
+
+        admin_items = await extension_nav_items(None, admin_user)
+        assert [i.key for i in admin_items] == ["ext:a", "ext:z", "ext:secret"]
+    finally:
+        load_extensions.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_extensions_nav_endpoint_requires_jwt_and_returns_items(
+    demo: _Demo, tmp_path: Path
+) -> None:
+    from tests.support.auth import bootstrap_admin
+
+    server = OctopServer(home=tmp_path)
+    await server.start()
+    await ensure_control_plane_bound(server)
+    app = build_app(server)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        resp = await bootstrap_admin(client, tmp_path)
+        token = resp.json()["access_token"]
+        unauth = await client.get("/api/extensions/nav")
+        authed = await client.get(
+            "/api/extensions/nav", headers={"Authorization": f"Bearer {token}"}
+        )
+    await server.stop()
+
+    assert unauth.status_code == 401
+    assert authed.status_code == 200
+    items = authed.json()["items"]
+    assert [i["key"] for i in items] == ["ext:demo", "ext:demo-admin"]
+    assert items[0]["labels"] == {"zh": "演示", "en": "Demo"}
+    assert items[0]["full_page"] is False

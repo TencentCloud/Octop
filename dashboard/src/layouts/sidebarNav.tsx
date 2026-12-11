@@ -20,8 +20,20 @@ import {
   GraduationCap,
   Shield,
   PanelsTopLeft,
+  Blocks,
+  Kanban,
+  LayoutGrid,
+  Compass,
+  Rocket,
+  Terminal,
+  Bot,
+  Layers,
+  Gauge,
+  Globe,
+  ClipboardList,
 } from "lucide-react";
 import type { OctopUser } from "../api/modules/auth";
+import type { ExtensionNavItem } from "../api/modules/extensions";
 import { navAllowed, userCan } from "../utils/permissions";
 
 export const EXPANDED_WIDTH = 220;
@@ -52,7 +64,103 @@ export interface NavItem {
   path: string;
   icon: ReactNode;
   labelKey: string;
+  /** Direct label for extension-contributed items; takes precedence over labelKey. */
+  label?: string;
+  /** Navigate with full page load instead of SPA router (for standalone extension pages). */
+  fullPage?: boolean;
   badge?: string;
+}
+
+const EXTENSION_NAV_KEY_RE = /^ext:[a-z0-9][a-z0-9_-]{0,47}$/;
+
+export function isExtensionNavKey(key: string): boolean {
+  return EXTENSION_NAV_KEY_RE.test(key);
+}
+
+export function navItemLabel(
+  item: NavItem,
+  translate: (key: string) => string,
+): string {
+  return item.label ?? translate(item.labelKey);
+}
+
+function resolveExtensionLabel(
+  item: ExtensionNavItem,
+  locale?: string,
+): string {
+  const labels = item.labels;
+  if (!labels) return item.label;
+  const normalized = (locale ?? "").trim();
+  if (normalized) {
+    if (labels[normalized]) return labels[normalized];
+    const lower = normalized.toLowerCase();
+    const base = lower.split(/[-_]/)[0];
+    for (const [k, v] of Object.entries(labels)) {
+      if (!v) continue;
+      const kl = k.toLowerCase();
+      if (kl === lower || kl === base || kl.split(/[-_]/)[0] === base) {
+        return v;
+      }
+    }
+  }
+  return item.label;
+}
+
+function renderExtensionIcon(name?: string): ReactNode {
+  const raw = (name ?? "").trim();
+  const props = { size: iconSize, strokeWidth: iconStroke };
+  switch (raw.toLowerCase()) {
+    case "kanban":
+      return <Kanban {...props} />;
+    case "layout-grid":
+    case "grid":
+      return <LayoutGrid {...props} />;
+    case "compass":
+      return <Compass {...props} />;
+    case "rocket":
+      return <Rocket {...props} />;
+    case "terminal":
+      return <Terminal {...props} />;
+    case "bot":
+      return <Bot {...props} />;
+    case "activity":
+      return <Activity {...props} />;
+    case "puzzle":
+      return <Puzzle {...props} />;
+    case "sparkles":
+      return <Sparkles {...props} />;
+    case "layers":
+      return <Layers {...props} />;
+    case "gauge":
+      return <Gauge {...props} />;
+    case "globe":
+      return <Globe {...props} />;
+    case "clipboard-list":
+      return <ClipboardList {...props} />;
+    case "blocks":
+    case "":
+      return <Blocks {...props} />;
+    default:
+      if (/[^\u0020-\u007e]/.test(raw) && [...raw].length <= 4) {
+        return (
+          <span
+            aria-hidden
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: iconSize,
+              height: iconSize,
+              fontSize: 14,
+              lineHeight: 1,
+            }}
+          >
+            {raw}
+          </span>
+        );
+      }
+      return <Blocks {...props} />;
+  }
 }
 
 export interface NavSection {
@@ -151,7 +259,11 @@ export function isGroupedNavKey(key: string): boolean {
 
 export function buildNavSections(
   user: OctopUser | null,
-  opts?: { mobileEnabled?: boolean },
+  opts?: {
+    mobileEnabled?: boolean;
+    extensionNavItems?: ExtensionNavItem[];
+    locale?: string;
+  },
 ): NavSection[] {
   const topItems: NavItem[] = [
     {
@@ -185,6 +297,39 @@ export function buildNavSections(
       labelKey: "nav.tokenUsage",
     });
   }
+  const extItems = opts?.extensionNavItems ?? [];
+  const extByGroup: Record<
+    "top" | "settings" | "control" | "admin",
+    NavItem[]
+  > = {
+    top: [],
+    settings: [],
+    control: [],
+    admin: [],
+  };
+  for (const ext of extItems) {
+    if (!isExtensionNavKey(ext.key) || !ext.path || !ext.label) continue;
+    const group =
+      ext.group === "settings" ||
+      ext.group === "control" ||
+      ext.group === "admin"
+        ? ext.group
+        : "top";
+    const isExternal =
+      ext.path.startsWith("http://") || ext.path.startsWith("https://");
+    const fullPage = Boolean(ext.full_page) || isExternal;
+    const slug = ext.key.slice("ext:".length);
+    extByGroup[group].push({
+      key: ext.key,
+      path: fullPage ? ext.path : `/ext/${slug}`,
+      icon: renderExtensionIcon(ext.icon),
+      labelKey: ext.key,
+      label: resolveExtensionLabel(ext, opts?.locale),
+      fullPage,
+      badge: ext.badge,
+    });
+  }
+  topItems.push(...extByGroup.top);
   const sections: NavSection[] = [{ items: topItems }];
 
   const settingsItems: NavItem[] = [];
@@ -236,6 +381,7 @@ export function buildNavSections(
       labelKey: "nav.bridge",
     });
   }
+  settingsItems.push(...extByGroup.settings);
   if (settingsItems.length > 0) {
     sections.push({
       id: "settings",
@@ -274,6 +420,7 @@ export function buildNavSections(
       labelKey: "nav.acp",
     });
   }
+  controlItems.push(...extByGroup.control);
   if (controlItems.length > 0) {
     sections.push({
       id: "control",
@@ -331,6 +478,7 @@ export function buildNavSections(
       labelKey: "nav.adminAdvanced",
     });
   }
+  adminItems.push(...extByGroup.admin);
   if (adminItems.length > 0) {
     sections.push({ id: "admin", groupKey: "nav.admin", items: adminItems });
   }

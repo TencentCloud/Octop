@@ -3,6 +3,7 @@ import {
   SIDEBAR_NAV_KEYS,
   builtinNavGroupLabelKey,
   isBuiltinNavGroupId,
+  isExtensionNavKey,
 } from "./sidebarNav";
 
 export interface SidebarNavGroup {
@@ -113,8 +114,25 @@ export function editorFromCatalog(
       ungrouped.push(item.key);
     }
   }
+  const defaultGroupByKey = new Map<string, string | null>();
+  for (const key of base.ungrouped) defaultGroupByKey.set(key, null);
+  for (const group of base.groups) {
+    for (const key of base.itemsByGroup[group.id] ?? []) {
+      defaultGroupByKey.set(key, group.id);
+    }
+  }
   for (const key of defaultKeyOrder(base)) {
-    if (!seen.has(key)) hidden.push(key);
+    if (seen.has(key)) continue;
+    if (isExtensionNavKey(key)) {
+      const targetGroup = defaultGroupByKey.get(key) ?? null;
+      if (targetGroup && groupIds.has(targetGroup)) {
+        itemsByGroup[targetGroup].push(key);
+      } else {
+        ungrouped.push(key);
+      }
+    } else {
+      hidden.push(key);
+    }
   }
   return { groups, ungrouped, itemsByGroup, hidden };
 }
@@ -147,7 +165,9 @@ export function preservedPlacements(
   if (!layout) return [];
   const visible = new Set(catalogItems(sections).keys());
   return layout.items.filter(
-    (item) => NAV_KEY_SET.has(item.key) && !visible.has(item.key),
+    (item) =>
+      (NAV_KEY_SET.has(item.key) || isExtensionNavKey(item.key)) &&
+      !visible.has(item.key),
   );
 }
 

@@ -342,6 +342,7 @@ def build_app(server: OctopServer) -> FastAPI:
         workspace_git,
     )
     from octop.api.routers.decision import router as decision_router
+    from octop.api.routers.extensions import router as extensions_router
     from octop.api.routers.filesystem import router as filesystem_router
     from octop.api.routers.memory_defaults import router as memory_defaults_router
     from octop.api.routers.observability import router as observability_router
@@ -438,6 +439,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(ollama_models.router, "/api", ["ollama"]),
             _RouterMount(onnx_models.router, "/api", ["onnx"]),
             _RouterMount(plugins.router, "/api", ["plugins"]),
+            _RouterMount(extensions_router, "/api/extensions", ["extensions"]),
         ],
     )
 
