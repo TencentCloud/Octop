@@ -119,7 +119,6 @@ async def test_run_foreground_passes_graceful_shutdown_timeout(
 
 def test_build_uvicorn_server_does_not_reraise_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clean-exit server handles SIGTERM and exits capture_signals without raise_signal."""
-    import os
     import signal
 
     import uvicorn
@@ -137,7 +136,12 @@ def test_build_uvicorn_server_does_not_reraise_sigterm(monkeypatch: pytest.Monke
 
     prev_handler = signal.getsignal(signal.SIGTERM)
     with server.capture_signals():
-        os.kill(os.getpid(), signal.SIGTERM)
+        # Invoke the installed handler in-process. os.kill(pid, SIGTERM) is
+        # catchable on POSIX, but on Windows it calls TerminateProcess and
+        # kills the pytest-xdist worker before the handler runs.
+        handler = signal.getsignal(signal.SIGTERM)
+        assert callable(handler)
+        handler(signal.SIGTERM, None)
 
     assert server.should_exit is True
     assert notified == [True]
