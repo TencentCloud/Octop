@@ -10,6 +10,7 @@ import {
   turnUsedBrowserTool,
 } from "../utils/messageContent";
 import { layoutAssistantTurnHitl } from "../utils/layoutAssistantTurnHitl";
+import { shouldFreezeProcessSpinner } from "../utils/pendingHitl";
 import { useAgent } from "../../../context/AgentContext";
 import MessageBubble from "./MessageBubble";
 import { ToolMediaStrip } from "./ToolMediaStrip";
@@ -174,7 +175,7 @@ export default function AssistantTurnView({
     () => layoutAssistantTurnHitl(messages),
     [messages],
   );
-  const hasPendingHitl = messages.some((m) => m.hitlData?.status === "pending");
+  const hasPendingHitl = shouldFreezeProcessSpinner(messages);
 
   const splitOpts = useMemo(
     () => ({ joinAnswerFragments: turnStreaming }),
