@@ -16,6 +16,7 @@ from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_tur
 from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.script_run import ScriptRunError, run_cron_script
 from octop.infra.cron.session_target import pinned_thread_id
+from octop.infra.cron.stream_text import withhold_pretool_stream_chunks
 from octop.infra.cron.task_type import CronTaskType, normalize_cron_task_type
 from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.errors import OctopError
@@ -27,6 +28,7 @@ from octop.infra.history.projection import TurnHistoryTracker, message_inputs
 from octop.infra.users.preferences import get_preferred_model_from_json
 from octop.infra.utils.llm_text import strip_thinking
 from octop.infra.utils.locale import resolve_user_locale
+from octop.infra.utils.stream_close import close_event_stream
 from octop.infra.utils.turn_failure import log_failed_tool_results
 from octop.infra.utils.ulid import new_ulid
 
@@ -346,26 +348,38 @@ class CronDeliveryService:
                         session,
                         command,
                     )
-                    async for chunk in source:
-                        tracker.observe(chunk)
-                        usage.observe(chunk)
-                        if traj is not None:
-                            await traj.observe(chunk)
-                        kind = chunk.get("type")
-                        if kind == "tool_call_chunk":
-                            saw_tool_call = True
-                        elif kind == "tool_result":
-                            log_failed_tool_results(
-                                chunk,
-                                agent_id=command.agent_id,
-                                thread_id=session.thread_id,
-                                seen=emitted_tool_error_ids,
-                                live=saw_tool_call,
-                            )
-                        if kind in ("token", "delta"):
-                            parts.append(str(chunk.get("content") or chunk.get("text") or ""))
-                        elif kind == "hitl_required":
-                            interaction_required = True
+                    filtered = withhold_pretool_stream_chunks(source)
+                    try:
+                        async for chunk in filtered:
+                            tracker.observe(chunk)
+                            usage.observe(chunk)
+                            if traj is not None:
+                                await traj.observe(chunk)
+                            kind = chunk.get("type")
+                            if kind == "tool_call_chunk":
+                                saw_tool_call = True
+                            elif kind == "tool_result":
+                                log_failed_tool_results(
+                                    chunk,
+                                    agent_id=command.agent_id,
+                                    thread_id=session.thread_id,
+                                    seen=emitted_tool_error_ids,
+                                    live=saw_tool_call,
+                                )
+                            if kind in ("token", "delta"):
+                                parts.append(str(chunk.get("content") or chunk.get("text") or ""))
+                            elif kind == "hitl_required":
+                                interaction_required = True
+                            elif kind == "error":
+                                raise RuntimeError(
+                                    str(
+                                        chunk.get("message")
+                                        or chunk.get("content")
+                                        or "cron agent run failed"
+                                    )
+                                )
+                    finally:
+                        await close_event_stream(filtered)
                 if interaction_required:
                     raise RuntimeError("cron agent run requires user interaction")
                 outbound = strip_thinking("".join(parts)).strip()
