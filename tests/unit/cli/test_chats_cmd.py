@@ -26,6 +26,60 @@ def test_chats_send_help_lists_mode() -> None:
     assert "--mode" in result.output
 
 
+def test_chats_send_defaults_to_an_agent_scoped_session_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No default key: a shared alias leaks turns across agents."""
+    captured: dict = {}
+
+    def fake_run_turn(agent_id, prompt, **kwargs):
+        captured["agent_id"] = agent_id
+        captured.update(kwargs)
+
+    monkeypatch.setattr("octop.cli.commands.chats._run_turn", fake_run_turn)
+    monkeypatch.setattr("octop.cli.commands.chats.require_agent", lambda agent_id: "agent-1")
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["chats", "send", "hello"])
+    assert result.exit_code == 0, result.output
+    assert captured["agent_id"] == "agent-1"
+    assert captured["session_key"] is None
+
+
+def test_chats_send_passes_an_explicit_session_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict = {}
+
+    def fake_run_turn(agent_id, prompt, **kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr("octop.cli.commands.chats._run_turn", fake_run_turn)
+    monkeypatch.setattr("octop.cli.commands.chats.require_agent", lambda agent_id: "agent-1")
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["chats", "send", "hello", "--session-key", "my-key"])
+    assert result.exit_code == 0, result.output
+    assert captured["session_key"] == "my-key"
+
+
+def test_chats_send_reports_a_forbidden_session_key_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A foreign session key must surface as a clean error, not a stack trace."""
+    from octop.infra.errors import ErrorCode, OctopError
+
+    def boom(agent_id, prompt, **kwargs):
+        raise OctopError(ErrorCode.FORBIDDEN, "session key 'x' belongs to agent 'a1'")
+
+    monkeypatch.setattr("octop.cli.commands.chats._run_turn", boom)
+    monkeypatch.setattr("octop.cli.commands.chats.require_agent", lambda agent_id: "agent-2")
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["chats", "send", "hello"])
+    assert result.exit_code == 1
+    assert "belongs to agent 'a1'" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_chats_list_requires_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     import octop.cli.support.ctx as ctx_mod
 
