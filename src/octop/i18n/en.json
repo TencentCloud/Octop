@@ -1334,7 +1334,23 @@
     "query_required": "A search query is required.",
     "datasets_required": "Choose dataset_ids from list_datasets or configure default dataset IDs before searching.",
     "invalid_id": "A valid {field} is required.",
-    "unknown_tool": "Unknown RAGFlow tool: {name}"
+    "unknown_tool": "Unknown RAGFlow tool: {name}",
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "dataset_required": "Pass dataset_id, or configure exactly one default dataset ID.",
+    "dataset_choice_required": "This connector has more than one default dataset ID. Pass dataset_id and choose one of them.",
+    "dataset_not_allowed": "dataset_id is outside the default dataset IDs configured on this connector."
+  },
+  "weknora": {
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "knowledge_base_required": "Pass knowledge_base_id, or configure exactly one default knowledge-base ID.",
+    "knowledge_base_choice_required": "This connector has more than one default knowledge-base ID. Pass knowledge_base_id and choose one of them.",
+    "knowledge_base_not_allowed": "knowledge_base_id is outside the default knowledge-base IDs configured on this connector.",
+    "invalid_id": "A valid {field} is required.",
+    "invalid_response": "WeKnora returned an invalid API response."
   },
   "gitea": {
     "invalid_base_url": "Gitea instance URL must not contain credentials, a query string, or a fragment.",

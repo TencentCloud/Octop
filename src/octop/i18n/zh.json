@@ -1334,7 +1334,23 @@
     "query_required": "请提供检索问题。",
     "datasets_required": "请先通过 list_datasets 选择 dataset_ids，或配置默认知识库 ID，再进行检索。",
     "invalid_id": "请提供有效的 {field}。",
-    "unknown_tool": "未知的 RAGFlow 工具：{name}"
+    "unknown_tool": "未知的 RAGFlow 工具：{name}",
+    "title_required": "请提供文档标题。",
+    "content_required": "请提供要归档的正文。",
+    "content_too_large": "正文不能超过 {max} 个字符。",
+    "dataset_required": "请传入 dataset_id，或在连接器中只配置一个默认知识库 ID。",
+    "dataset_choice_required": "此连接器配置了多个默认知识库 ID，请传入 dataset_id 并选择其中一个。",
+    "dataset_not_allowed": "dataset_id 不在此连接器配置的默认知识库 ID 范围内。"
+  },
+  "weknora": {
+    "title_required": "请提供文档标题。",
+    "content_required": "请提供要归档的正文。",
+    "content_too_large": "正文不能超过 {max} 个字符。",
+    "knowledge_base_required": "请传入 knowledge_base_id，或在连接器中只配置一个默认知识库 ID。",
+    "knowledge_base_choice_required": "此连接器配置了多个默认知识库 ID，请传入 knowledge_base_id 并选择其中一个。",
+    "knowledge_base_not_allowed": "knowledge_base_id 不在此连接器配置的默认知识库 ID 范围内。",
+    "invalid_id": "请提供有效的 {field}。",
+    "invalid_response": "WeKnora 返回了无效的接口响应。"
   },
   "gitea": {
     "invalid_base_url": "Gitea 实例地址不能包含用户名、密码、查询参数或片段。",
