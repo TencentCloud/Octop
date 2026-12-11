@@ -41,6 +41,8 @@ interface PageShellProps {
   showTeams?: boolean;
   /** Omit managed experts from the agent picker (tools / plugins / MBTI). */
   hideManaged?: boolean;
+  /** Hide disabled agents from the agent picker. */
+  runningAgentsOnly?: boolean;
   /** When true, the content area does not scroll; children fill remaining height. */
   fill?: boolean;
   /**
@@ -111,6 +113,7 @@ function PageShell({
   agentScoped,
   showTeams,
   hideManaged,
+  runningAgentsOnly,
   fill,
   titleGap,
   bottomGap,
@@ -194,7 +197,11 @@ function PageShell({
 
       {agentScoped && (
         <div className={styles.agentBar}>
-          <AgentSelector showTeams={showTeams} hideManaged={hideManaged} />
+          <AgentSelector
+            showTeams={showTeams}
+            hideManaged={hideManaged}
+            runningOnly={runningAgentsOnly}
+          />
         </div>
       )}
 
