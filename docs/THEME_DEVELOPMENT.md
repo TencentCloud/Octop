@@ -122,3 +122,7 @@ cp -R examples/theme-starter ~/.octop/themes/theme-starter
 ```
 
 在 **应用设置 → 主题** 里选用 **Octop Theme Starter**，然后刷新 `http://127.0.0.1:8088/`。
+
+## 示例：Octop Bot
+
+`examples/theme-octop-bot/` 把 [Octop Bot](https://github.com/alison-xx/octop-bot) 的 Web 客户端（bot.lynxce.cn 的界面）打包成主题。用户用这台 Octop 的账号和专家私聊，也可以登录灵策智算账号或连接云端 Octop Bot 实例，使用群聊、Bot 市场和云电脑。它演示了怎样按固定版本拉取另一个项目的前端并构建成主题，构建步骤见该目录的 README。

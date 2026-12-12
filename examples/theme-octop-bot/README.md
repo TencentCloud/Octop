@@ -1,0 +1,53 @@
+# Octop Bot 主题
+
+[Octop Bot](https://github.com/alison-xx/octop-bot) 是基于 Octop 的 AI 团队客户端，网页版是 [bot.lynxce.cn](https://bot.lynxce.cn)。这个主题把 Octop Bot 的 Web 客户端装到 Octop 上，装好以后打开 Octop，看到的就是 bot.lynxce.cn 的界面。
+
+![Octop Bot 主题预览](preview.png)
+
+## 三种连接方式
+
+登录页先展示 Octop Bot 的演示工作区，点 **登录** 后选择连接哪里：
+
+| 入口 | 去向 | 能用什么 |
+|------|------|----------|
+| **灵策智算账号** | 跳转 bot.lynxce.cn 登录 | 云端 Bot、群聊、Bot 市场、云电脑，多端同步 |
+| **本机账号** | 这台 Octop 的用户名和密码（含滑块验证） | 和这台 Octop 上的专家私聊 |
+| **云端实例** | 输入自己部署的 Octop Bot 地址，跳转过去登录 | 该实例的全部功能 |
+
+用本机账号登录后：
+
+- 侧栏列出你在这台 Octop 上的专家，名为 Chief 的专家排在最前，和每位专家的私聊走 Octop 原有的对话接口。侧栏分组和置顶保存在浏览器里。
+- 群聊、Bot 市场、好友、用量、语音通话、手机 App 和 API Token 需要 Octop Bot 服务器，主题里先不显示。账号菜单会提示登录灵策智算或连接云端实例。
+- 账号菜单里可以 **连接云端实例**。管理员还可以 **切回 Octop 默认界面**，效果和在主题页选用 Octop Default 一样。
+
+## 构建
+
+需要 Git、Node.js 20+ 和 npm。脚本按 `build.py` 里固定的提交（`OCTOP_BOT_REF`）拉取 Octop Bot 源码，以 `VITE_OCTOP_THEME=1` 构建 Web 客户端，再打包：
+
+```bash
+uv run python examples/theme-octop-bot/build.py
+```
+
+已经有 Octop Bot 源码时，可以直接用它构建：
+
+```bash
+uv run python examples/theme-octop-bot/build.py --source ~/octop-bot
+```
+
+产物在 `examples/theme-octop-bot/build/`：
+
+```text
+build/
+├── src/                    # 拉取的 Octop Bot 源码
+├── octop-bot/              # 主题根目录，可直接拷到 ~/.octop/themes/octop-bot/
+│   ├── theme.json
+│   ├── preview.png
+│   └── dist/
+└── octop-bot-1.0.0.zip     # 在主题页上传
+```
+
+要跟进 Octop Bot 客户端的更新，把 `OCTOP_BOT_REF` 改成新的提交后重新构建。
+
+## 安装
+
+打开 **应用设置 → 主题**，点 **上传主题** 选择 ZIP，再点 **使用** 并刷新页面。要切回默认界面，在主题页选用 **Octop Default**，或在 Octop Bot 的账号菜单里点 **切回 Octop 默认界面**。

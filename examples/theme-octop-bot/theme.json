@@ -1,0 +1,10 @@
+{
+  "id": "octop-bot",
+  "name": "Octop Bot",
+  "version": "1.0.0",
+  "entry": "dist",
+  "author": "Octop Bot",
+  "description": "Octop Bot 客户端，界面与 bot.lynxce.cn 一致。用这台 Octop 的账号和专家私聊，也可以登录灵策智算账号或连接云端 Octop Bot 实例，使用群聊、Bot 市场和云电脑。",
+  "min_octop_version": "1.0.3b12",
+  "preview": "preview.png"
+}
