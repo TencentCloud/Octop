@@ -31,6 +31,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     deps_available: boolean;
     provider_ready: boolean;
   };
+  stale_reason?: "provider_not_found";
   ocr: {
     enabled: boolean;
     backend: "onnx" | "remote";
@@ -42,6 +43,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
       deps_available: boolean;
       provider_ready: boolean;
     };
+    stale_reason?: "provider_not_found";
   };
   /** Second-stage ranking of retrieved chunks; absent on servers without it. */
   rerank?: {
@@ -50,6 +52,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     model: string;
     ready: boolean;
     usable: boolean;
+    stale_reason?: "provider_not_found";
   };
   /** Absent on servers older than the knowledge-graph feature. */
   graph?: {
@@ -58,6 +61,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     model: string;
     ready: boolean;
     usable: boolean;
+    stale_reason?: "provider_not_found";
   };
   limits?: KnowledgeLimits;
 }

@@ -157,6 +157,91 @@ export function clearPendingThread(threadId: string) {
   _pendingThreadIds.delete(threadId);
 }
 
+export interface SessionComposerSettings {
+  modelRef?: string | null;
+  reasoningMode?: "auto" | "enabled" | "disabled" | null;
+  reasoningEffort?: string | null;
+  conversationMode?: "ask" | "plan" | "craft" | null;
+  hitlPolicy?: HitlSessionPolicy | null;
+  sessionMode?: string | null;
+}
+
+/** Patch composer settings for one thread in the module session store. */
+export function syncSessionComposerSettings(
+  threadId: string,
+  settings: SessionComposerSettings,
+) {
+  if (!threadId) return;
+  setModuleSessions((prev) => {
+    const idx = prev.findIndex((s) => s.id === threadId);
+    if (idx < 0) return prev;
+    const current = prev[idx];
+    const nextModel =
+      settings.modelRef !== undefined
+        ? (settings.modelRef || "").trim() || null
+        : current.modelRef ?? null;
+    const nextReasoningMode =
+      settings.reasoningMode !== undefined
+        ? settings.reasoningMode ?? null
+        : current.reasoningMode ?? null;
+    const nextReasoningEffort =
+      settings.reasoningEffort !== undefined
+        ? settings.reasoningEffort?.trim() || null
+        : current.reasoningEffort ?? null;
+    const nextConversationMode =
+      settings.conversationMode !== undefined
+        ? settings.conversationMode ?? null
+        : current.conversationMode ?? null;
+    const nextHitlPolicy =
+      settings.hitlPolicy !== undefined
+        ? settings.hitlPolicy
+          ? parseHitlSessionPolicy(settings.hitlPolicy)
+          : null
+        : current.hitlPolicy ?? null;
+    const nextSessionMode =
+      settings.sessionMode !== undefined
+        ? settings.sessionMode?.trim() || null
+        : current.sessionMode ?? null;
+    if (
+      (current.modelRef ?? null) === nextModel &&
+      (current.reasoningMode ?? null) === nextReasoningMode &&
+      (current.reasoningEffort ?? null) === nextReasoningEffort &&
+      (current.conversationMode ?? null) === nextConversationMode &&
+      (current.sessionMode ?? null) === nextSessionMode &&
+      (current.hitlPolicy?.mode ?? "ask") === (nextHitlPolicy?.mode ?? "ask") &&
+      JSON.stringify(current.hitlPolicy?.tools ?? []) ===
+        JSON.stringify(nextHitlPolicy?.tools ?? [])
+    ) {
+      return prev;
+    }
+    const next = [...prev];
+    next[idx] = {
+      ...current,
+      modelRef: nextModel,
+      reasoningMode: nextReasoningMode,
+      reasoningEffort: nextReasoningEffort,
+      conversationMode: nextConversationMode,
+      hitlPolicy: nextHitlPolicy,
+      sessionMode: nextSessionMode,
+    };
+    return next;
+  });
+}
+
+/** Patch model & reasoning fields for one thread in the module session store. */
+export function syncSessionModel(
+  threadId: string,
+  modelRef: string | null | undefined,
+  reasoningMode?: "auto" | "enabled" | "disabled" | null,
+  reasoningEffort?: string | null,
+) {
+  syncSessionComposerSettings(threadId, {
+    modelRef,
+    ...(reasoningMode !== undefined ? { reasoningMode } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+  });
+}
+
 /** Patch HITL bypass for one thread in the module session store. */
 export function syncSessionHitlPolicy(
   threadId: string,
@@ -643,12 +728,26 @@ export function useSessions(agentId: string | null) {
           channel_type: "dashboard",
           agent_id: agentId,
         });
-        setModuleSessions((prev) =>
-          sortSessions([
-            session,
+        setModuleSessions((prev) => {
+          const pending = prev.find((s) => s.id === "__pending__");
+          const merged: Session = pending
+            ? {
+                ...session,
+                modelRef: pending.modelRef ?? session.modelRef,
+                reasoningMode: pending.reasoningMode ?? session.reasoningMode,
+                reasoningEffort:
+                  pending.reasoningEffort ?? session.reasoningEffort,
+                conversationMode:
+                  pending.conversationMode ?? session.conversationMode,
+                hitlPolicy: pending.hitlPolicy ?? session.hitlPolicy,
+                sessionMode: pending.sessionMode ?? session.sessionMode,
+              }
+            : session;
+          return sortSessions([
+            merged,
             ...prev.filter((s) => s.id !== "__pending__"),
-          ]),
-        );
+          ]);
+        });
         return created.thread_id;
       })
       .catch(() => {

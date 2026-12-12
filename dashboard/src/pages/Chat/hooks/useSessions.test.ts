@@ -4,6 +4,7 @@ import { emitSessionEvent } from "./chatStore";
 import {
   resetSessionStoreForTests,
   sortSessions,
+  syncSessionComposerSettings,
   toSession,
   useSessions,
   type Session,
@@ -236,5 +237,58 @@ describe("useSessions agent switch", () => {
       });
     });
     expect(result.current.sessions[0]?.name).toBe("本会话");
+  });
+
+  it("preserves synced composer settings when __pending__ resolves to a real thread", async () => {
+    listMock.mockResolvedValue([]);
+    let resolveCreate!: (value: { thread_id: string }) => void;
+    createMock.mockReturnValue(
+      new Promise<{ thread_id: string }>((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() => useSessions("agent-a"));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    let resolvedId!: Promise<string>;
+    act(() => {
+      ({ resolvedId } = result.current.createSession());
+      syncSessionComposerSettings("__pending__", {
+        modelRef: "prov/picked",
+        reasoningMode: "enabled",
+        reasoningEffort: "high",
+        conversationMode: "plan",
+        hitlPolicy: { mode: "allow_all" },
+        sessionMode: "auto",
+      });
+    });
+
+    expect(result.current.sessions[0]).toMatchObject({
+      id: "__pending__",
+      modelRef: "prov/picked",
+      reasoningMode: "enabled",
+      reasoningEffort: "high",
+      conversationMode: "plan",
+      hitlPolicy: { mode: "allow_all" },
+      sessionMode: "auto",
+    });
+
+    await act(async () => {
+      resolveCreate({ thread_id: "thr_new" });
+      await resolvedId;
+    });
+
+    expect(result.current.sessions[0]).toMatchObject({
+      id: "thr_new",
+      modelRef: "prov/picked",
+      reasoningMode: "enabled",
+      reasoningEffort: "high",
+      conversationMode: "plan",
+      hitlPolicy: { mode: "allow_all" },
+      sessionMode: "auto",
+    });
   });
 });

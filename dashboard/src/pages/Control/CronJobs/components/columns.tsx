@@ -2,7 +2,7 @@ import { Button, Dropdown, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
 import type { CronJobSpecOutput } from "../../../../api/types";
-import { MoreHorizontal } from "lucide-react";
+import { History, MessageSquare, MoreHorizontal, Play } from "lucide-react";
 import { TFunction } from "i18next";
 import {
   CHANNEL_ICONS,
@@ -84,7 +84,17 @@ export const createColumns = (
               onClick={() => handlers.onDetail(record)}
             >
               <Tooltip title={label}>
-                {icon ? (
+                {channel === "dashboard" ? (
+                  <MessageSquare
+                    size={12}
+                    strokeWidth={1.75}
+                    style={{
+                      flexShrink: 0,
+                      color: "var(--fn-text-secondary)",
+                    }}
+                    aria-label={label}
+                  />
+                ) : icon ? (
                   <img
                     src={icon}
                     alt={label}
@@ -304,7 +314,7 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.action"),
       key: "action",
-      width: 248,
+      width: 120,
       fixed: sticky ? "right" : undefined,
       className: styles.actionCell,
       render: (_: unknown, record: CronJob) => {
@@ -333,20 +343,24 @@ export const createColumns = (
 
         return (
           <div className={styles.tableActionGroup}>
-            <Button
-              type="link"
-              size="small"
-              onClick={() => handlers.onOpenRuns(record)}
-            >
-              {handlers.t("cronJobs.runs.open")}
-            </Button>
-            <Button
-              type="link"
-              size="small"
-              onClick={() => handlers.onExecuteNow(record)}
-            >
-              {handlers.t("cronJobs.executeNow")}
-            </Button>
+            <Tooltip title={handlers.t("cronJobs.runs.open")}>
+              <Button
+                type="text"
+                size="small"
+                icon={<History size={14} />}
+                aria-label={handlers.t("cronJobs.runs.open")}
+                onClick={() => handlers.onOpenRuns(record)}
+              />
+            </Tooltip>
+            <Tooltip title={handlers.t("cronJobs.executeNow")}>
+              <Button
+                type="text"
+                size="small"
+                icon={<Play size={14} />}
+                aria-label={handlers.t("cronJobs.executeNow")}
+                onClick={() => handlers.onExecuteNow(record)}
+              />
+            </Tooltip>
             <Dropdown menu={{ items: menuItems }} placement="bottomRight">
               <Button
                 type="text"

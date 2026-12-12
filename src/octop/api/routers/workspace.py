@@ -75,12 +75,53 @@ def _assert_workspace_mutable(path: str) -> str:
     return rel
 
 
+def _workspace_virtual_roots(ws: Any) -> tuple[str, ...]:
+    """Return sandbox/remote virtual workspace roots (empty for local backends)."""
+    backend = getattr(ws, "backend", None)
+    if backend is None:
+        return ()
+    default = getattr(backend, "default", None)
+    candidates: list[str] = []
+    if getattr(backend, "sandbox_fs", False) or (
+        default is not None and getattr(default, "sandbox_fs", False)
+    ):
+        for obj in (backend, default):
+            if obj is None:
+                continue
+            for attr in ("sandbox_workspace_dir", "_workspace_root"):
+                val = getattr(obj, attr, None)
+                if isinstance(val, str):
+                    cleaned = val.strip().replace("\\", "/")
+                    if cleaned.startswith("/") and cleaned != "/":
+                        candidates.append(cleaned)
+    try:
+        from octop_harness.backends.workspace import (  # noqa: PLC0415
+            is_cloud_storage_backend,
+            remote_workspace_virtual_root,
+        )
+
+        target = default if default is not None else backend
+        ws_dir = getattr(ws, "workspace_dir", None)
+        if is_cloud_storage_backend(target) and ws_dir is not None:
+            virt = remote_workspace_virtual_root(Path(ws_dir))
+            if isinstance(virt, str) and virt.startswith("/") and virt != "/":
+                candidates.append(virt)
+    except Exception:
+        pass
+    seen: list[str] = []
+    for item in candidates:
+        if item not in seen:
+            seen.append(item)
+    return tuple(seen)
+
+
 def _guard_workspace_read(
     io_path: str,
     workspace: Path,
     *,
     control_plane_roots_extra: tuple[Path, ...] = (),
     agent_id: str | None = None,
+    extra_allowed_virtual_roots: tuple[str, ...] = (),
 ) -> None:
     """Allow this workspace, temp, and non-home tool outputs. Deny the control plane."""
     if not is_allowed_workspace_path(
@@ -88,6 +129,7 @@ def _guard_workspace_read(
         workspace=workspace,
         control_plane_roots_extra=control_plane_roots_extra,
         agent_id=agent_id,
+        extra_allowed_virtual_roots=extra_allowed_virtual_roots,
     ):
         raise OctopError(ErrorCode.FORBIDDEN, "path not allowed")
 
@@ -186,6 +228,7 @@ def _guard_workspace_target(io_path: str, *, server: Any, agent_id: str, ws: Any
         host_ws,
         control_plane_roots_extra=_server_control_plane_roots(server),
         agent_id=agent_id,
+        extra_allowed_virtual_roots=_workspace_virtual_roots(ws),
     )
 
 
@@ -733,6 +776,7 @@ async def preview_media(
         host_workspace=host_ws,
         control_plane_roots_extra=_server_control_plane_roots(server),
         agent_id=effective_agent,
+        extra_allowed_virtual_roots=_workspace_virtual_roots(ws),
     )
     if payload is None:
         raise OctopError(ErrorCode.NOT_FOUND, "preview not available for this source")
