@@ -358,6 +358,27 @@ class ClsObservabilitySettings:
             use_internal_endpoint=self.use_internal_endpoint,
         )
 
+    def to_dict(self) -> dict[str, Any]:
+        """Public settings shared by the CLI and HTTP API, with credentials masked."""
+        return {
+            "enabled": self.enabled,
+            "auth_mode": self.auth_mode,
+            "region": self.region,
+            "topic_id": self.topic_id,
+            "application_id": self.application_id,
+            "application_name": self.application_name,
+            "access_type": self.access_type,
+            "use_internal_endpoint": self.use_internal_endpoint,
+            "mask_content": self.mask_content,
+            "secret_id_masked": self.secret_id_masked,
+            "secret_id_set": self.secret_id_set,
+            "secret_key_set": self.secret_key_set,
+            "api_key_masked": self.api_key_masked,
+            "api_key_set": self.api_key_set,
+            "configured": self.configured,
+            "endpoint": self.endpoint,
+        }
+
 
 def _extract_log_topics(raw_topics: Any) -> tuple[tuple[dict[str, str], ...], str]:
     """Normalize LogTopics from SDK models or raw dicts and extract the trace TopicId."""
@@ -1135,14 +1156,6 @@ class ClsObservabilitySettingsStore:
             custom_endpoint=custom_endpoint,
         )
 
-    def _seal_secret(self, name: str, value: str) -> None:
-        encoded = seal_secret_bytes(self._secrets, PURPOSE_SETTINGS, value.encode("utf-8"))
-        existing = self._secrets.get(name)
-        if existing is not None:
-            self._secrets.rotate(name, encoded)
-        else:
-            self._secrets.get_or_create(name, lambda: encoded)
-
     def _read_secret(self, name: str) -> str | None:
         raw = self._secrets.get(name)
         if raw is None:
@@ -1270,24 +1283,34 @@ class ClsObservabilitySettingsStore:
         elif cleaned_region:
             validate_cls_region(cleaned_region)
 
-        self._settings.set(_KEY_ENABLED, "true" if enabled else "false")
-        self._settings.set(_KEY_AUTH_MODE, resolved_auth_mode)
-        self._settings.set(_KEY_REGION, cleaned_region)
-        self._settings.set(_KEY_ENDPOINT, resolved_custom_endpoint)
-        self._settings.set(_KEY_TOPIC_ID, cleaned_topic)
-        self._settings.set(_KEY_APP_ID, cleaned_app_id)
-        self._settings.set(_KEY_APP_NAME, cleaned_app_name)
-        self._settings.set(_KEY_ACCESS_TYPE, cleaned_access)
-        self._settings.set(_KEY_INTERNAL, "true" if resolved_internal else "false")
-        self._settings.set(_KEY_MASK_CONTENT, "true" if mask_content else "false")
+        values = {
+            _KEY_ENABLED: "true" if enabled else "false",
+            _KEY_AUTH_MODE: resolved_auth_mode,
+            _KEY_REGION: cleaned_region,
+            _KEY_ENDPOINT: resolved_custom_endpoint,
+            _KEY_TOPIC_ID: cleaned_topic,
+            _KEY_APP_ID: cleaned_app_id,
+            _KEY_APP_NAME: cleaned_app_name,
+            _KEY_ACCESS_TYPE: cleaned_access,
+            _KEY_INTERNAL: "true" if resolved_internal else "false",
+            _KEY_MASK_CONTENT: "true" if mask_content else "false",
+        }
+        if enabled:
+            values["observability_langfuse_enabled"] = "false"
         if cleaned_api_key:
-            self._seal_secret(_API_KEY_KEY, cleaned_api_key)
-            self._settings.set(_KEY_API_KEY_MASKED, mask_api_key(cleaned_api_key))
+            values[_KEY_API_KEY_MASKED] = mask_api_key(cleaned_api_key)
         if cleaned_sid:
-            self._seal_secret(_SECRET_ID_KEY, cleaned_sid)
-            self._settings.set(_KEY_SECRET_ID_MASKED, mask_secret_id(cleaned_sid))
-        if cleaned_skey:
-            self._seal_secret(_SECRET_KEY_KEY, cleaned_skey)
+            values[_KEY_SECRET_ID_MASKED] = mask_secret_id(cleaned_sid)
+        sealed_secrets = {
+            name: seal_secret_bytes(self._secrets, PURPOSE_SETTINGS, value.encode("utf-8"))
+            for name, value in (
+                (_API_KEY_KEY, cleaned_api_key),
+                (_SECRET_ID_KEY, cleaned_sid),
+                (_SECRET_KEY_KEY, cleaned_skey),
+            )
+            if value
+        }
+        self._settings.set_many(values, sealed_secrets=sealed_secrets)
         return self.load()
 
     async def list_applications(

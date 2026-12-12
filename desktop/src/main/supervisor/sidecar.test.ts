@@ -81,6 +81,33 @@ test("stop() reports a clean exit when the child exits 0 on SIGTERM", posixOnly,
   });
 });
 
+test("stop() reports clean exit 0 when the child exits on stdin EOF", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "octop-sidecar-"));
+  const marker = join(dir, "ready");
+  const script = [
+    "const fs = require('node:fs');",
+    "process.on('SIGTERM', () => {});",
+    "process.stdin.resume();",
+    "process.stdin.on('end', () => process.exit(0));",
+    "fs.writeFileSync(process.argv[1], 'ready');",
+  ].join("");
+  const supervisor = new SidecarSupervisor({
+    executable: process.execPath,
+    args: ["-e", script, marker],
+    env: process.env,
+    cwd: dir,
+    port: 1,
+  });
+  try {
+    supervisor.start();
+    await waitForFile(marker);
+    const exit = await supervisor.stop(5_000);
+    assert.deepEqual(exit, { clean: true, exitCode: 0 });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("stop() reports unclean when the child ignores SIGTERM", posixOnly, async () => {
   await withSupervisor("/* keep running */", async (supervisor) => {
     const exit = await supervisor.stop(300);

@@ -451,6 +451,9 @@ async function handOffToInstaller(kind: InstallerKind, path: string): Promise<vo
   if (failure) throw new Error(failure);
 }
 
+/** Upgrade wait. Same window as OCTOP_UPDATE_GRACE_SECONDS in installer.nsh. */
+const UPDATE_STOP_GRACE_MS = 5 * 60 * 1000;
+
 /** Stop Python cleanly and restart it when the installer never took over. */
 async function restartBackend(win: BrowserWindow | null): Promise<void> {
   apiAdmissionClosed = false;
@@ -471,7 +474,7 @@ async function runShellUpdate(
     await fs.rm(dir, { recursive: true, force: true });
     await fs.mkdir(dir, { recursive: true });
     let lastDownloadPercent = 0;
-    return await installUpdate(selected, {
+    const outcome = await installUpdate(selected, {
       download: async (plan) => {
         const dest = join(dir, plan.filename);
         await downloadToFile(plan.url, dest, net.fetch, {
@@ -496,6 +499,7 @@ async function runShellUpdate(
         // process, so a busy sidecar can still exit 0. The settings page
         // advances by elapsed time; Windows pulses the taskbar.
         apiAdmissionClosed = true;
+        wsRelay?.closeConnections();
         if (!supervisor) return { clean: true, exitCode: null };
         win?.setProgressBar(process.platform === "win32" ? 2 : 1);
         sendUpdateProgress(win, "stopping", 0);
@@ -503,13 +507,13 @@ async function runShellUpdate(
         let lastPercent = 0;
         const ticker = setInterval(() => {
           const elapsed = Date.now() - started;
-          const percent = Math.min(99, Math.round((elapsed / 60_000) * 100));
+          const percent = Math.min(99, Math.round((elapsed / UPDATE_STOP_GRACE_MS) * 100));
           if (percent === lastPercent) return;
           lastPercent = percent;
           sendUpdateProgress(win, "stopping", percent);
         }, 250);
         try {
-          return await supervisor.stop(60_000);
+          return await supervisor.stop(UPDATE_STOP_GRACE_MS);
         } finally {
           clearInterval(ticker);
         }
@@ -522,6 +526,10 @@ async function runShellUpdate(
         await restartBackend(win);
       },
     });
+    if (!outcome.ok && outcome.reason === "unclean-exit") {
+      await restartBackend(win);
+    }
+    return outcome;
   } finally {
     win?.setProgressBar(-1);
     updateInFlight = false;
