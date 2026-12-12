@@ -54,10 +54,11 @@ export class SidecarSupervisor {
     const options: import("node:child_process").SpawnOptions = {
       cwd,
       env,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     };
     if (process.platform !== "win32") options.detached = true;
     this.child = spawn(executable, args, options);
+    this.child.stdin?.on("error", () => {});
     this.child.stdout?.on("data", (chunk: unknown) => this.note(chunk));
     this.child.stderr?.on("data", (chunk: unknown) => this.note(chunk));
     // An unhandled 'error' (EACCES, ENOENT) becomes an uncaught exception and
@@ -129,6 +130,11 @@ export class SidecarSupervisor {
   async stop(graceMs = 5_000): Promise<SidecarExit> {
     const child = this.child;
     if (!child || !this.isRunning()) return { clean: true, exitCode: null };
+    try {
+      child.stdin?.end();
+    } catch {
+      // Pipe already closed.
+    }
     signalTree(child, "SIGTERM");
     const exit = await new Promise<{ exited: boolean; code: number | null }>((resolvePromise) => {
       const timer = setTimeout(() => resolvePromise({ exited: false, code: null }), graceMs);

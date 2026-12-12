@@ -3516,3 +3516,132 @@ async def test_delete_destroys_named_cube_sandbox_only_for_agent_scope(
     if destroyed:
         assert created[0]["octop_agent"] == agent_id
         assert created[0]["octop_scope"] == "agent"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("lifecycle", "scope", "destroyed"),
+    [
+        ("ephemeral", "agent", False),
+        ("persistent", "agent", True),
+        ("persistent", "user", False),
+    ],
+)
+async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agent_scope(
+    manager: AgentManager,
+    monkeypatch: Any,
+    lifecycle: str,
+    scope: str,
+    destroyed: bool,
+) -> None:
+    """Only persistent agent-scoped e2b_compat sandboxes are destroyed on expert delete."""
+    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+
+    monkeypatch.setattr(
+        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
+    )
+    user_id = manager._repos.user_repo.create(username="bob", password_hash="x", role="admin")
+    manager._repos.storage_backend_repo.create(
+        name="e2b-custom",
+        kind="e2b_compat",
+        endpoint="https://api.example.com",
+        secret_key="e2b-key",
+        bucket="tpl-custom",
+        config_json=json.dumps({"lifecycle": lifecycle, "sandbox_scope": scope}),
+    )
+    agent_id = "AGT_E2B_DEL"
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=user_id,
+        name="e2b-del",
+        config_json=json.dumps({"backend": {"type": "named", "name": "e2b-custom"}}),
+    )
+    created: list[dict[str, Any]] = []
+
+    class _FakeSandbox:
+        def __init__(self, **kwargs: Any) -> None:
+            created.append(kwargs)
+
+        def destroy(self) -> None:
+            created[-1]["destroyed"] = True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _FakeSandbox)
+    harness_manager = MagicMock()
+    harness_manager.aremove_agent = AsyncMock()
+    manager._harness_manager = harness_manager
+
+    await manager.delete(agent_id)
+
+    assert bool(created and created[0].get("destroyed")) is destroyed
+    if destroyed:
+        assert created[0]["octop_agent"] == agent_id
+        assert created[0]["octop_scope"] == "agent"
+        assert created[0]["octop_backend"] == "e2b-custom"
+        assert created[0]["reuse_only"] is True
+
+
+def test_build_harness_config_reuses_e2b_compat_backend_instance(
+    manager: AgentManager,
+    monkeypatch: Any,
+) -> None:
+    """Starting an expert reuses ws.backend so e2b_compat does not spawn two sandboxes."""
+    from deepagents.backends.protocol import LsResult, ReadResult, WriteResult
+
+    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+
+    monkeypatch.setattr(
+        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
+    )
+    instantiated: list[dict[str, Any]] = []
+
+    class _FakeLiveSandbox:
+        sandbox_fs = True
+        virtual_mode = True
+        sandbox_workspace_dir = "/workspace"
+
+        def __init__(self, **kwargs: Any) -> None:
+            instantiated.append(kwargs)
+
+        def read(self, *args: Any, **kwargs: Any) -> Any:
+            return ReadResult(error="file_not_found")
+
+        def write(self, *args: Any, **kwargs: Any) -> Any:
+            return WriteResult(path=args[0] if args else "")
+
+        def ls(self, *args: Any, **kwargs: Any) -> Any:
+            return LsResult(entries=[])
+
+        def edit(self, *args: Any, **kwargs: Any) -> Any:
+            return None
+
+        def glob(self, *args: Any, **kwargs: Any) -> Any:
+            return None
+
+        def grep(self, *args: Any, **kwargs: Any) -> Any:
+            return None
+
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _FakeLiveSandbox)
+    user_id = manager._repos.user_repo.create(username="carol", password_hash="x", role="admin")
+    manager._repos.storage_backend_repo.create(
+        name="e2b-live",
+        kind="e2b_compat",
+        endpoint="https://api.example.com",
+        secret_key="e2b-key",
+        bucket="tpl",
+        config_json=json.dumps({"lifecycle": "ephemeral"}),
+    )
+    manager._repos.agent_repo.create(
+        agent_id="AGT_E2B_LIVE",
+        user_id=user_id,
+        name="e2b-live",
+        config_json=json.dumps({"backend": {"type": "named", "name": "e2b-live"}}),
+    )
+    row = manager._repos.agent_repo.get("AGT_E2B_LIVE")
+    assert row is not None
+
+    cfg = manager._build_harness_config(row)
+    assert len(instantiated) == 1
+    assert isinstance(cfg.backend, _FakeLiveSandbox)
