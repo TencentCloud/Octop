@@ -1,0 +1,10 @@
+{
+  "id": "octop-bot",
+  "name": "Octop Bot",
+  "version": "1.0.0",
+  "entry": "dist",
+  "author": "Octop Bot",
+  "description": "把 Octop 变成 AI 团队工作台：每位专家都是一个有形象的 Bot，一对一私聊、实时流式回复，用角色模板几秒就能新建 Bot；跟 Chief 说一句就能拉几位 Bot 建群协作。模型、连接器、IM 渠道、技能、知识库、记忆和定时任务都在同一个设置中心管理，支持深浅色与手机浏览。登录灵策智算账号后，还能从 Bot 市场添加 Bot、和好友一起群聊、让 Bot 用云电脑干活，也可以连接自己部署的云端 Octop Bot。",
+  "min_octop_version": "1.0.3b12",
+  "preview": "preview.png"
+}
