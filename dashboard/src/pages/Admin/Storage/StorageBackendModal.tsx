@@ -24,8 +24,8 @@ import {
   saveFormDraft,
 } from "../../../utils/formDraft";
 import {
+  findStorageTypeDef,
   STORAGE_KINDS,
-  STORAGE_TYPE_DEFS,
   type StorageBackendRow,
 } from "./useStorageBackends";
 import CodeEditor from "../../Agent/Workspace/components/CodeEditor";
@@ -35,6 +35,10 @@ import styles from "./storage.module.less";
 
 function cubeSandboxScope(raw: unknown): "agent" | "user" {
   return raw === "user" ? "user" : "agent";
+}
+
+function e2bCompatLifecycle(raw: unknown): "ephemeral" | "persistent" {
+  return raw === "persistent" ? "persistent" : "ephemeral";
 }
 
 function parseConfigObject(raw: string | undefined): Record<string, unknown> {
@@ -89,6 +93,7 @@ interface StorageForm {
   endpoint?: string;
   config_json?: string;
   note?: string;
+  sandbox_lifecycle?: "ephemeral" | "persistent";
   sandbox_scope?: string;
   sandbox_prefix?: string;
   sandbox_id?: string;
@@ -118,8 +123,10 @@ export function StorageBackendDrawer({
   const [activeKind, setActiveKind] = useState<string>(
     editing?.kind ?? presetKind ?? "cos",
   );
-  const typeDef = STORAGE_TYPE_DEFS.find((d) => d.kind === activeKind);
+  const typeDef = findStorageTypeDef(activeKind);
   const sandboxScope = Form.useWatch("sandbox_scope", form) ?? "agent";
+  const sandboxLifecycle =
+    Form.useWatch("sandbox_lifecycle", form) ?? "ephemeral";
 
   useEffect(() => {
     if (open) {
@@ -146,8 +153,9 @@ export function StorageBackendDrawer({
           endpoint: editing.endpoint ?? "",
           config_json: editing.config_json ?? "",
           note: editing.note ?? "",
+          sandbox_lifecycle: e2bCompatLifecycle(cfg.lifecycle),
           sandbox_scope:
-            editing.kind === "cubesandbox"
+            editing.kind === "cubesandbox" || editing.kind === "e2b_compat"
               ? cubeSandboxScope(cfg.sandbox_scope ?? cfg.octop_scope)
               : typeof cfg.sandbox_scope === "string"
               ? cfg.sandbox_scope
@@ -172,6 +180,10 @@ export function StorageBackendDrawer({
           form.setFieldValue("sandbox_prefix", "octop_sandbox");
         }
         if (kind === "cubesandbox") {
+          form.setFieldValue("sandbox_scope", "agent");
+        }
+        if (kind === "e2b_compat") {
+          form.setFieldValue("sandbox_lifecycle", "ephemeral");
           form.setFieldValue("sandbox_scope", "agent");
         }
         if (kind === "opensandbox") {
@@ -237,6 +249,19 @@ export function StorageBackendDrawer({
         delete cfg.sandbox_id;
         delete cfg.username;
         body.config_json = JSON.stringify(cfg);
+      } else if (values.kind === "e2b_compat") {
+        const cfg = parseConfigObject(values.config_json);
+        const lifecycle = e2bCompatLifecycle(values.sandbox_lifecycle);
+        cfg.lifecycle = lifecycle;
+        if (lifecycle === "persistent") {
+          const scope = cubeSandboxScope(values.sandbox_scope);
+          cfg.sandbox_scope = scope;
+          cfg.octop_scope = scope;
+        } else {
+          delete cfg.sandbox_scope;
+          delete cfg.octop_scope;
+        }
+        body.config_json = JSON.stringify(cfg);
       }
 
       const backendName = values.name.trim();
@@ -270,7 +295,8 @@ export function StorageBackendDrawer({
       if (
         (values.kind === "docker" ||
           values.kind === "opensandbox" ||
-          values.kind === "cubesandbox") &&
+          values.kind === "cubesandbox" ||
+          values.kind === "e2b_compat") &&
         backendId != null
       ) {
         const hide = message.loading(
@@ -279,6 +305,8 @@ export function StorageBackendDrawer({
               ? "storage.opensandboxInstalling"
               : values.kind === "cubesandbox"
               ? "storage.cubesandboxProbing"
+              : values.kind === "e2b_compat"
+              ? "storage.e2bCompatProbing"
               : "storage.dockerPulling",
           ),
           0,
@@ -644,13 +672,40 @@ export function StorageBackendDrawer({
           </Form.Item>
         )}
 
-        {(activeKind === "docker" || activeKind === "cubesandbox") && (
+        {activeKind === "e2b_compat" && (
+          <Form.Item
+            name="sandbox_lifecycle"
+            label={t("storage.sandboxLifecycleLabel")}
+            extra={t("storage.sandboxLifecycleExtra")}
+            initialValue="ephemeral"
+          >
+            <Select
+              options={[
+                {
+                  value: "ephemeral",
+                  label: t("storage.sandboxLifecycleEphemeral"),
+                },
+                {
+                  value: "persistent",
+                  label: t("storage.sandboxLifecyclePersistent"),
+                },
+              ]}
+            />
+          </Form.Item>
+        )}
+
+        {(activeKind === "docker" ||
+          activeKind === "cubesandbox" ||
+          (activeKind === "e2b_compat" &&
+            sandboxLifecycle === "persistent")) && (
           <Form.Item
             name="sandbox_scope"
             label={t("storage.sandboxScopeLabel")}
             extra={
               activeKind === "cubesandbox"
                 ? t("storage.cubeScopeExtra")
+                : activeKind === "e2b_compat"
+                ? t("storage.e2bCompatScopeExtra")
                 : t("storage.sandboxScopeExtra")
             }
             initialValue="agent"
