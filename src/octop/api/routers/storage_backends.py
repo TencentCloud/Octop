@@ -39,6 +39,17 @@ def _ensure_opensandbox_sdk(kind: str) -> None:
         raise OctopError(ErrorCode.STORAGE_BACKEND_DEPS_FAILED, str(exc)) from exc
 
 
+def _ensure_e2b_compat_sdk(kind: str) -> None:
+    if kind != "e2b_compat":
+        return
+    from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps
+
+    try:
+        ensure_e2b_compat_deps(allow_install=True)
+    except RuntimeError as exc:
+        raise OctopError(ErrorCode.STORAGE_BACKEND_DEPS_FAILED, str(exc)) from exc
+
+
 class StorageBackendCreateBody(BaseModel):
     name: str
     kind: str
@@ -189,6 +200,7 @@ async def create_storage_backend(
         server=server,
     )
     _ensure_opensandbox_sdk((body.kind or "").lower())
+    _ensure_e2b_compat_sdk((body.kind or "").lower())
     bid = server.services.storage_backend_repo.create(
         name=body.name,
         kind=body.kind,
@@ -256,6 +268,7 @@ async def patch_storage_backend(
     next_kind = (body.kind or row.kind or "").lower()
     if body.enabled is True:
         _ensure_opensandbox_sdk(next_kind)
+        _ensure_e2b_compat_sdk(next_kind)
 
     old_name = row.name
     if new_name is not None:

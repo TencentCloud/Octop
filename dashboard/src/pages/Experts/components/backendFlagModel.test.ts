@@ -83,6 +83,13 @@ describe("resolveBackendFlag", () => {
     ).toBe("sandbox");
     expect(
       backendFlagIcon(
+        resolveBackendFlag({ type: "named", name: "my-e2b" }, [
+          { name: "my-e2b", kind: "e2b_compat" },
+        ])!,
+      ),
+    ).toBe("sandbox");
+    expect(
+      backendFlagIcon(
         resolveBackendFlag({ type: "named", name: "db" }, [
           { name: "db", kind: "postgres" },
         ])!,
