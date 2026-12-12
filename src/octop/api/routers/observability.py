@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from octop.api.deps import get_server, require_permission
+from octop.infra.agents.settings.cls_observability import ClsObservabilitySettings
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
@@ -203,28 +204,13 @@ def _to_response(cfg: Any) -> LangfuseConfigResponse:
 
 
 def _to_cls_response(
-    cfg: Any,
+    cfg: ClsObservabilitySettings,
     *,
     active_backend: str,
     application_created: bool = False,
 ) -> ClsConfigResponse:
     return ClsConfigResponse(
-        enabled=cfg.enabled,
-        auth_mode=cfg.auth_mode,
-        region=cfg.region,
-        topic_id=cfg.topic_id,
-        application_id=cfg.application_id,
-        application_name=cfg.application_name,
-        access_type=cfg.access_type,
-        use_internal_endpoint=cfg.use_internal_endpoint,
-        mask_content=cfg.mask_content,
-        secret_id_masked=cfg.secret_id_masked,
-        secret_id_set=cfg.secret_id_set,
-        secret_key_set=cfg.secret_key_set,
-        api_key_masked=cfg.api_key_masked,
-        api_key_set=cfg.api_key_set,
-        configured=cfg.configured,
-        endpoint=cfg.endpoint,
+        **cfg.to_dict(),
         active_backend=active_backend,
         application_created=application_created,
     )

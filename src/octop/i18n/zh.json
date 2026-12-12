@@ -68,10 +68,11 @@
     "mode": "新建应用（new）或绑定已有 Topic（existing）",
     "binding": "输入 Topic ID（topic）或选择已有应用（list）",
     "topic_required": "请通过 --topic-id 指定已有 Trace Topic。",
+    "restart_required": "请重启 Octop 服务使已保存的配置生效。",
     "switch_backend": "保存此次配置会把当前追踪后端从 Langfuse 切换为 CLS。",
-    "bound": "已绑定 {region} 的 Trace Topic {topic}，CLS 上报已启用。",
-    "created": "已在 {region} 新建应用 {name}，CLS 已开始向 Topic {topic} 上报。",
-    "reused": "已复用 {region} 的同名应用 {name}，CLS 已启用向 Topic {topic} 上报。"
+    "bound": "已绑定 {region} 的 Trace Topic {topic}。",
+    "created": "已在 {region} 新建应用 {name}，Trace Topic 为 {topic}。",
+    "reused": "已复用 {region} 的同名应用 {name}，Trace Topic 为 {topic}。"
   },
   "slash": {
     "error": {

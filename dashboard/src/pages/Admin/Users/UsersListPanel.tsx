@@ -828,7 +828,7 @@ const BACKEND_POLICY_GROUPS: { labelKey: string; types: readonly string[] }[] =
     },
     {
       labelKey: "storage.groupSandbox",
-      types: ["docker", "opensandbox", "cubesandbox"],
+      types: ["docker", "opensandbox", "cubesandbox", "e2b_compat"],
     },
     {
       labelKey: "storage.groupDatabase",
