@@ -2,15 +2,33 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, JsonValue, field_validator
 
 # Decision types understood by langchain's HumanInTheLoopMiddleware.
 _DECISION_TYPES: frozenset[str] = frozenset({"approve", "edit", "reject", "respond"})
 # One decision per interrupted tool call; the model cannot fan out further.
 _MAX_DECISIONS = 16
 _MAX_DECISION_MESSAGE_CHARS = 8000
+_MAX_EXTENSIONS_BYTES = 64 * 1024
+
+
+def _validate_extensions_json(value: JsonValue) -> JsonValue:
+    """校验扩展快照是合法 JSON，且紧凑 UTF-8 编码不超过 64 KiB。"""
+    try:
+        encoded = json.dumps(
+            value,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("extensions must contain only valid JSON values") from exc
+    if len(encoded) > _MAX_EXTENSIONS_BYTES:
+        raise ValueError("extensions must be at most 64 KiB as compact UTF-8 JSON")
+    return value
 
 
 class HitlSessionPolicyBody(BaseModel):
@@ -26,6 +44,10 @@ class ChatTurnBody(BaseModel):
     messages: list[dict[str, Any]] = Field(
         default_factory=list,
         description="OpenAI-style message list for the turn.",
+    )
+    extensions: JsonValue = Field(
+        default=None,
+        description="请求级只读扩展快照；支持任意合法 JSON，紧凑 UTF-8 编码最大 64 KiB。",
     )
     thread_id: str | None = Field(
         default=None,
@@ -88,6 +110,11 @@ class ChatTurnBody(BaseModel):
         description="Active turn_id from turn.started / turn.resumed (required while busy).",
     )
 
+    @field_validator("extensions")
+    @classmethod
+    def _validate_extensions(cls, value: JsonValue) -> JsonValue:
+        return _validate_extensions_json(value)
+
     @classmethod
     def from_ws_payload(cls, payload: dict[str, Any]) -> ChatTurnBody:
         """Normalize a WebSocket ``user_turn`` frame into :class:`ChatTurnBody`."""
@@ -145,6 +172,7 @@ class ChatTurnBody(BaseModel):
             if isinstance(payload.get("expected_turn_id"), str)
             and str(payload["expected_turn_id"]).strip()
             else None,
+            **({"extensions": payload["extensions"]} if "extensions" in payload else {}),
         )
 
 
@@ -166,13 +194,29 @@ class UserTurnWsFrame(BaseModel):
     knowledge_base_ids: list[str] | None = None
     skills: list[str] | None = None
     messages: list[dict[str, Any]] | None = None
+    extensions: JsonValue = Field(
+        default=None,
+        description="请求级只读扩展快照；支持任意合法 JSON，紧凑 UTF-8 编码最大 64 KiB。",
+    )
     target_agent_ids: list[str] | None = None
     delivery: Literal["auto", "steer", "follow_up"] | None = None
     client_pending_id: str | None = None
     expected_turn_id: str | None = None
 
+    @field_validator("extensions")
+    @classmethod
+    def _validate_extensions(cls, value: JsonValue) -> JsonValue:
+        return _validate_extensions_json(value)
+
+    def to_ws_payload(self) -> dict[str, Any]:
+        """序列化 ``user_turn``，保留嵌套 JSON 及 ``extensions`` 的缺省/显式 null 语义。"""
+        payload = self.model_dump(exclude_none=True)
+        if "extensions" in self.model_fields_set:
+            payload["extensions"] = self.extensions
+        return payload
+
     def to_turn_body(self) -> ChatTurnBody:
-        return ChatTurnBody.from_ws_payload(self.model_dump(exclude_none=True))
+        return ChatTurnBody.from_ws_payload(self.to_ws_payload())
 
 
 class PolishBody(BaseModel):

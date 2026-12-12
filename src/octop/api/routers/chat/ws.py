@@ -537,7 +537,7 @@ async def _bridge_chat_ws(
                 await send_frame({"type": "error", "message": "empty message"})
                 await send_frame({"type": "done"})
                 continue
-            turn_payload = frame.model_dump(exclude_none=True)
+            turn_payload = frame.to_ws_payload()
             turn_payload.pop("type", None)
             local_directory = payload.get("local_directory")
             if isinstance(local_directory, str) and local_directory.strip():
