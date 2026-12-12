@@ -225,11 +225,11 @@ def backend_spec_supports_execution(spec: Any) -> bool:
     if spec is None:
         return True
     if isinstance(spec, str):
-        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox"}
+        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}
     if not isinstance(spec, dict):
         return False
     kind = spec.get("type")
-    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox"}:
+    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}:
         return True
     if kind == "composite":
         if backend_spec_supports_execution(spec.get("default")):
@@ -249,11 +249,11 @@ def backend_spec_can_execute_script(spec: Any) -> bool:
     if spec is None:
         return True
     if isinstance(spec, str):
-        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox"}
+        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}
     if not isinstance(spec, dict):
         return False
     kind = spec.get("type")
-    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox"}:
+    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}:
         return True
     if kind == "composite":
         return backend_spec_can_execute_script(spec.get("default"))

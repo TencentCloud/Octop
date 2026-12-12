@@ -14,7 +14,7 @@ import {
   type WebContents,
 } from "electron";
 import { execFileSync, spawn } from "node:child_process";
-import { constants as fsConstants, existsSync, promises as fs } from "node:fs";
+import { constants as fsConstants, existsSync, promises as fs, readFileSync, statSync } from "node:fs";
 import { type as osType, release as osRelease } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -48,7 +48,15 @@ import { compareVersions } from "./supervisor/version";
 import { sha256File } from "./supervisor/sha256";
 import { buildSidecarEnv } from "./supervisor/process-tree";
 import { SidecarSupervisor } from "./supervisor/sidecar";
-import { contentTypeFor, isExternalLink, resolveDashboardFile, resolveStaticPath } from "./protocol/static-handler";
+import {
+  contentTypeFor,
+  isExternalLink,
+  renderThemeErrorHtml,
+  resolveActiveThemeRoot,
+  resolveDashboardFile,
+  resolveStaticPath,
+  SERVICE_WORKER_RESET_JS,
+} from "./protocol/static-handler";
 import { isApiPath, sanitizeForwardHeaders, toBackendUrl } from "./protocol/stream-proxy";
 import { WsRelay } from "./protocol/ws-relay";
 import {
@@ -247,7 +255,58 @@ async function writeLocalVersion(octopHome: string, version: string): Promise<vo
   await fs.writeFile(join(dir, "version.json"), JSON.stringify({ version, sha256: "" }, null, 2), "utf8");
 }
 
-function registerProtocol(staticRootDir: string): void {
+function registerProtocol(staticRootDir: string, octopHome: string): void {
+  let cachedStamp = "";
+  let cachedTheme: ReturnType<typeof resolveActiveThemeRoot> | null = null;
+
+  const fileMtime = (path: string): string => {
+    try {
+      return String(statSync(path).mtimeMs);
+    } catch {
+      return "";
+    }
+  };
+
+  const resolveTheme = (): ReturnType<typeof resolveActiveThemeRoot> => {
+    const envTheme = (process.env.OCTOP_THEME ?? "").trim();
+    const configMtime = fileMtime(join(octopHome, "config.json"));
+    const configUnchanged = cachedTheme !== null && cachedStamp.startsWith(`${envTheme}\0${configMtime}\0`);
+    const probeId = envTheme || (configUnchanged ? cachedTheme?.themeId ?? "" : "");
+    let manifestMtime = "";
+    let indexMtime = "";
+    if (probeId && probeId !== "default" && cachedTheme?.ok && cachedTheme.themeId === probeId) {
+      manifestMtime = fileMtime(join(octopHome, "themes", probeId, "theme.json"));
+      indexMtime = fileMtime(join(cachedTheme.root, "index.html"));
+    }
+    const stamp = [envTheme, configMtime, probeId, manifestMtime, indexMtime].join("\0");
+    if (cachedTheme && cachedStamp === stamp && probeId) {
+      return cachedTheme;
+    }
+    const resolved = resolveActiveThemeRoot({
+      octopHome,
+      builtinRoot: staticRootDir,
+      envTheme: process.env.OCTOP_THEME,
+      currentVersion: appVersion,
+      readText: (abs) => {
+        try {
+          return readFileSync(abs, "utf8");
+        } catch {
+          return null;
+        }
+      },
+      exists: existsSync,
+    });
+    let resolvedManifest = "";
+    let resolvedIndex = "";
+    if (resolved.ok && resolved.themeId !== "default") {
+      resolvedManifest = fileMtime(join(octopHome, "themes", resolved.themeId, "theme.json"));
+      resolvedIndex = fileMtime(join(resolved.root, "index.html"));
+    }
+    cachedTheme = resolved;
+    cachedStamp = [envTheme, configMtime, resolved.themeId, resolvedManifest, resolvedIndex].join("\0");
+    return resolved;
+  };
+
   protocol.handle("octop", async (request) => {
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -266,12 +325,37 @@ function registerProtocol(staticRootDir: string): void {
       });
     }
 
+    // Re-read config.json only when it, the manifest, or index.html changes.
+    const theme = resolveTheme();
+    const swRequest = pathname === "/sw.js" || pathname === "sw.js";
+    if (swRequest && theme.themeId !== "default") {
+      const customSw = theme.ok ? join(theme.root, "sw.js") : "";
+      if (!customSw || !existsSync(customSw)) {
+        return new Response(SERVICE_WORKER_RESET_JS, {
+          headers: {
+            "content-type": "application/javascript",
+            "cache-control": "no-store",
+            "service-worker-allowed": "/",
+          },
+        });
+      }
+    }
+    if (!theme.ok) {
+      return new Response(
+        renderThemeErrorHtml(theme.themeId, theme.error, join(octopHome, "config.json")),
+        {
+          status: 503,
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        },
+      );
+    }
+
     // Escape stays forbidden. A client route with no file falls back to
     // index.html; otherwise View → Reload of /chat returns an empty page.
-    if (!resolveStaticPath(staticRootDir, pathname)) {
+    if (!resolveStaticPath(theme.root, pathname)) {
       return new Response("forbidden", { status: 403 });
     }
-    const filePath = resolveDashboardFile(staticRootDir, pathname, existsSync);
+    const filePath = resolveDashboardFile(theme.root, pathname, existsSync);
     if (!filePath) return new Response("not found", { status: 404 });
     // Serve via file URL so large assets stream instead of buffering in memory.
     return net.fetch(pathToFileURL(filePath).toString()).then((res) => {
@@ -367,6 +451,9 @@ async function handOffToInstaller(kind: InstallerKind, path: string): Promise<vo
   if (failure) throw new Error(failure);
 }
 
+/** Upgrade wait. Same window as OCTOP_UPDATE_GRACE_SECONDS in installer.nsh. */
+const UPDATE_STOP_GRACE_MS = 5 * 60 * 1000;
+
 /** Stop Python cleanly and restart it when the installer never took over. */
 async function restartBackend(win: BrowserWindow | null): Promise<void> {
   apiAdmissionClosed = false;
@@ -387,7 +474,7 @@ async function runShellUpdate(
     await fs.rm(dir, { recursive: true, force: true });
     await fs.mkdir(dir, { recursive: true });
     let lastDownloadPercent = 0;
-    return await installUpdate(selected, {
+    const outcome = await installUpdate(selected, {
       download: async (plan) => {
         const dest = join(dir, plan.filename);
         await downloadToFile(plan.url, dest, net.fetch, {
@@ -412,6 +499,7 @@ async function runShellUpdate(
         // process, so a busy sidecar can still exit 0. The settings page
         // advances by elapsed time; Windows pulses the taskbar.
         apiAdmissionClosed = true;
+        wsRelay?.closeConnections();
         if (!supervisor) return { clean: true, exitCode: null };
         win?.setProgressBar(process.platform === "win32" ? 2 : 1);
         sendUpdateProgress(win, "stopping", 0);
@@ -419,13 +507,13 @@ async function runShellUpdate(
         let lastPercent = 0;
         const ticker = setInterval(() => {
           const elapsed = Date.now() - started;
-          const percent = Math.min(99, Math.round((elapsed / 60_000) * 100));
+          const percent = Math.min(99, Math.round((elapsed / UPDATE_STOP_GRACE_MS) * 100));
           if (percent === lastPercent) return;
           lastPercent = percent;
           sendUpdateProgress(win, "stopping", percent);
         }, 250);
         try {
-          return await supervisor.stop(60_000);
+          return await supervisor.stop(UPDATE_STOP_GRACE_MS);
         } finally {
           clearInterval(ticker);
         }
@@ -438,6 +526,10 @@ async function runShellUpdate(
         await restartBackend(win);
       },
     });
+    if (!outcome.ok && outcome.reason === "unclean-exit") {
+      await restartBackend(win);
+    }
+    return outcome;
   } finally {
     win?.setProgressBar(-1);
     updateInFlight = false;
@@ -1060,7 +1152,7 @@ async function boot(): Promise<void> {
     label: `${process.platform}-${process.arch}`,
   });
 
-  registerProtocol(dashboardRoot(portableDir));
+  registerProtocol(dashboardRoot(portableDir), octopHome);
   registerIpcHandlers();
 
   // §5.2: the page learns only this relay's ephemeral port, never the sidecar's.

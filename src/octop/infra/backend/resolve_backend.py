@@ -12,17 +12,20 @@ from pathlib import Path
 from typing import Any
 
 from octop.infra.backend.docker_spec import omit_docker_volumes
+from octop.infra.backend.e2b_compat_sandbox import e2b_compat_backend_from_spec
 from octop.infra.backend.opensandbox_mkdir import install_opensandbox_fs
 from octop.infra.backend.tos_backend import tos_backend_from_spec
 
 
 def materialize_octop_specs(spec: Any) -> Any:
-    """Replace ``type=tos`` nodes with live backends. Other specs pass through."""
+    """Replace Octop-owned spec nodes with live backends. Other specs pass through."""
     if not isinstance(spec, dict):
         return spec
     kind = str(spec.get("type") or "").lower()
     if kind == "tos":
         return tos_backend_from_spec(spec)
+    if kind == "e2b_compat":
+        return e2b_compat_backend_from_spec(spec)
     if kind != "composite":
         return spec
     out = dict(spec)

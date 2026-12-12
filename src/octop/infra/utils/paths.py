@@ -113,6 +113,16 @@ class PathLayout:
         return self.root / "plugins"
 
     @property
+    def themes_dir(self) -> Path:
+        """User-installed frontend themes: ``~/.octop/themes/``."""
+        return self.root / "themes"
+
+    def ensure_themes_dir(self) -> Path:
+        out = self.themes_dir
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+
+    @property
     def tool_guard_rules_dir(self) -> Path:
         """User-editable command guard rules: ``~/.octop/security/tool_guard/``."""
         return self.root / "security" / "tool_guard"

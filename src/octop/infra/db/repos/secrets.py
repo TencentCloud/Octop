@@ -3,9 +3,22 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import now_ts
+
+
+def put_secret(conn: Any, k: str, value: bytes) -> None:
+    """Upsert a secret using the caller's transaction."""
+    now = now_ts()
+    conn.execute(
+        """
+        INSERT INTO secrets(k, v, created_at) VALUES (?, ?, ?)
+        ON CONFLICT(k) DO UPDATE SET v = excluded.v, rotated_at = ?
+        """,
+        (k, value, now, now),
+    )
 
 
 class SecretRepo:
@@ -34,15 +47,8 @@ class SecretRepo:
         return value
 
     def put(self, k: str, value: bytes) -> None:
-        now = now_ts()
         with self._db.transaction() as conn:
-            conn.execute(
-                """
-                INSERT INTO secrets(k, v, created_at) VALUES (?, ?, ?)
-                ON CONFLICT(k) DO UPDATE SET v = excluded.v, rotated_at = ?
-                """,
-                (k, value, now, now),
-            )
+            put_secret(conn, k, value)
 
     def put_if_absent(self, k: str, value: bytes) -> bool:
         """Insert ``value`` when ``k`` is missing. Return whether this call inserted it."""
