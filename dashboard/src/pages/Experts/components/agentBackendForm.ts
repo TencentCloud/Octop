@@ -19,6 +19,7 @@ export const BACKEND_POLICY_TYPES = [
   "docker",
   "opensandbox",
   "cubesandbox",
+  "e2b_compat",
 ] as const;
 
 /** Storage kind ``shell`` is the same policy type as builtin ``local_shell``. */
@@ -47,6 +48,7 @@ const BACKEND_POLICY_LABEL_KEYS: Record<
   docker: "storage.kindDocker",
   opensandbox: "storage.kindOpensandbox",
   cubesandbox: "storage.kindCubesandbox",
+  e2b_compat: "storage.kindE2bCompat",
 };
 
 export function backendPolicyTypeLabel(
