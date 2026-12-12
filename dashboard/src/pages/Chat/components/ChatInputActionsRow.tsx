@@ -1480,6 +1480,7 @@ export default function ChatInputActionsRow({
             selectedConnectors={selectedConnectors}
             isMobile={isMobile}
             decisionSaved={decisionSaved}
+            isStreaming={isStreaming}
           />
         )}
         {/* Desktop: dedicated newChatBtn; mobile: replace polish with new-chat */}
