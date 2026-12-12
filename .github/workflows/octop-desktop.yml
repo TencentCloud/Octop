@@ -264,6 +264,7 @@ jobs:
             cp -a "$inner"/. desktop/src/resources/portable/
             shopt -u dotglob
             test -x desktop/src/resources/portable/runtime/bin/python3
+            test -x desktop/src/resources/portable/tools/bin/open-computer-use
             test ! -e desktop/src/resources/portable/*.zip
           fi
           if [[ "$plat" == windows-* ]]; then py=python; else py=python3; fi

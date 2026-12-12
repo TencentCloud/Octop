@@ -129,6 +129,7 @@ include = [
     "src/octop/infra/agents/subagents/library/**/*",
     "src/octop/infra/agents/subagents/divisions.json",
     "src/octop/infra/control/desktop/scripts/**/*",
+    "src/octop/infra/agents/builtin_skills/**/*",
 ]
 artifacts = [
     "src/octop/dashboard/**/*",
