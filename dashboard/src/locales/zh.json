@@ -752,6 +752,7 @@
     "graphEntities": "{{count}} 个实体",
     "graphRelationsTotal": "{{count}} 条关系",
     "graphDocuments": "已处理文档 {{ready}}/{{total}}",
+    "graphPassagesFailed": "{{count}} 个片段抽取失败",
     "graphDocumentsFailed": "{{count}} 个文档抽取失败",
     "graphBuildingNotice": "正在抽取，还有 {{count}} 个文档未完成，图谱会自动刷新。",
     "graphWaitingNotice": "有 {{count}} 个文档等待抽取。需要管理员先在知识库设置中为知识图谱选择可用的对话模型，然后更新图谱。",

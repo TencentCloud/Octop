@@ -481,6 +481,8 @@ def test_graph_stats_count_document_states(env: SimpleNamespace) -> None:
         "passages_total": 15,
         # a is complete (1), b and c have one stored passage each, d and new none.
         "passages_extracted": 3,
+        # b finished with one of two missing and d failed outright; c is still running.
+        "passages_failed": 5,
     }
 
 
