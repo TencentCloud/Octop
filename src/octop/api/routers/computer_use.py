@@ -1,0 +1,155 @@
+"""Computer use: host runtime status, macOS permissions, and the per-expert switch.
+
+Computer use operates the desktop of the machine running Octop, so every route
+needs the ``desktop`` permission (same trust level as the remote desktop).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from octop.api.common.agent import assert_agent_owner
+from octop.api.deps import get_server, require_permission
+from octop.infra.agents.computer_use import agent_computer_use, set_agent_computer_use
+from octop.infra.agents.teams import is_team_agent
+from octop.infra.control.computer_use import (
+    computer_use_status,
+    open_mac_privacy_pane,
+    request_mac_permissions,
+)
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.server import OctopServer
+from octop.infra.utils.locale import resolve_request_locale
+
+router = APIRouter()
+
+
+class ComputerUseStatusResponse(BaseModel):
+    platform: Literal["macos", "windows", "linux"]
+    installed: bool = Field(description="The open-computer-use runtime is on PATH.")
+    ready: bool = Field(description="Installed, permissions granted, and the probe succeeded.")
+    binary: str | None = None
+    version: str | None = None
+    accessibility: bool | None = Field(
+        default=None, description="macOS Accessibility granted to the app running Octop."
+    )
+    screen_recording: bool | None = Field(
+        default=None, description="macOS Screen Recording granted to the app running Octop."
+    )
+    missing_permissions: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class OpenPermissionBody(BaseModel):
+    permission: Literal["accessibility", "screenRecording"]
+
+
+class AgentComputerUseResponse(BaseModel):
+    enabled: bool = Field(description="Skill on and the connector attached to the expert.")
+    skill_enabled: bool
+    connector: str | None = Field(default=None, description="Attached MCP server name.")
+
+
+class AgentComputerUseBody(BaseModel):
+    enabled: bool
+
+
+@router.get(
+    "/computer-use/status",
+    summary="Computer use runtime and permission status",
+    description=(
+        "Probes the bundled `open-computer-use` runtime. On macOS it also reports "
+        "Accessibility and Screen Recording for the app that runs Octop."
+    ),
+    response_model=ComputerUseStatusResponse,
+)
+async def get_status(
+    _user: Any = Depends(require_permission("desktop")),
+) -> ComputerUseStatusResponse:
+    status = await asyncio.to_thread(computer_use_status)
+    return ComputerUseStatusResponse(**status.to_dict())
+
+
+@router.post(
+    "/computer-use/permissions/request",
+    summary="Ask macOS for computer use permissions",
+    description=(
+        "Shows the system prompts and adds the app running Octop to the Accessibility "
+        "and Screen Recording lists. No-op off macOS."
+    ),
+    status_code=204,
+)
+async def request_permissions(_user: Any = Depends(require_permission("desktop"))) -> None:
+    await asyncio.to_thread(request_mac_permissions)
+
+
+@router.post(
+    "/computer-use/permissions/open",
+    summary="Open the macOS privacy pane for a permission",
+    status_code=204,
+)
+async def open_permission_pane(
+    body: OpenPermissionBody,
+    _user: Any = Depends(require_permission("desktop")),
+) -> None:
+    await asyncio.to_thread(open_mac_privacy_pane, body.permission)
+
+
+def _owned_agent(server: OctopServer, agent_id: str, user: Any) -> Any:
+    assert server.app_runtime is not None
+    row = server.app_runtime.agent_registry.get_row(agent_id)
+    if row is None:
+        raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+    assert_agent_owner(row, user)
+    if is_team_agent(row):
+        raise HTTPException(status_code=400, detail="teams use their members' computer use")
+    return row
+
+
+@router.get(
+    "/agents/{agent_id}/computer-use",
+    summary="Whether computer use is on for an expert",
+    response_model=AgentComputerUseResponse,
+)
+async def get_agent_computer_use(
+    agent_id: str,
+    server: OctopServer = Depends(get_server),
+    user: Any = Depends(require_permission("desktop")),
+) -> AgentComputerUseResponse:
+    _owned_agent(server, agent_id, user)
+    assert server.app_runtime is not None
+    state = agent_computer_use(server.app_runtime.agent_registry, agent_id)
+    return AgentComputerUseResponse(**state.to_dict())
+
+
+@router.put(
+    "/agents/{agent_id}/computer-use",
+    summary="Turn computer use on or off for an expert",
+    description=(
+        "On: enables the `open-computer-use` built-in skill and attaches the user's "
+        "computer use connector (created the first time) to the expert's default "
+        "MCP servers. Off: removes both."
+    ),
+    response_model=AgentComputerUseResponse,
+)
+async def put_agent_computer_use(
+    agent_id: str,
+    body: AgentComputerUseBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: Any = Depends(require_permission("desktop")),
+) -> AgentComputerUseResponse:
+    _owned_agent(server, agent_id, user)
+    assert server.app_runtime is not None
+    state = await set_agent_computer_use(
+        server.app_runtime.agent_registry,
+        agent_id,
+        user_id=user.id,
+        enabled=body.enabled,
+        locale=resolve_request_locale(request),
+    )
+    return AgentComputerUseResponse(**state.to_dict())

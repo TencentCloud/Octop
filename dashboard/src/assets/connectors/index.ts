@@ -16,6 +16,7 @@ import kdocs from "./kdocs.svg";
 import meituanTravel from "./meituan-travel.png";
 import notion from "./notion.png";
 import obsidianCli from "./obsidian-cli.svg";
+import openComputerUse from "./open-computer-use.png";
 import openalex from "./openalex.svg";
 import qcc from "./qcc.png";
 import ragflow from "./ragflow.svg";
@@ -58,6 +59,7 @@ export const CONNECTOR_LOGOS: Record<string, string> = {
   "tencent-meeting": tencentMeeting,
   notion,
   "obsidian-cli": obsidianCli,
+  "open-computer-use": openComputerUse,
   openalex,
   qcc,
   ragflow,

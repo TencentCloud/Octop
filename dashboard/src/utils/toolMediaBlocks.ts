@@ -677,9 +677,16 @@ export function parseStructuredToolOutput(
       }
 
       if (type === "image") {
-        if (source?.type === "base64" && source.data) {
+        // MCP images arrive as LangChain blocks with top-level ``base64``.
+        const inline =
+          source?.type === "base64" && source.data
+            ? source.data
+            : typeof typedBlock.base64 === "string"
+            ? typedBlock.base64
+            : "";
+        if (inline) {
           images.push({
-            url: `data:${mimeType || "image/png"};base64,${source.data}`,
+            url: `data:${mimeType || "image/png"};base64,${inline}`,
             filename,
             kind: "image",
             mimeType,

@@ -957,7 +957,14 @@ def _serialize_history_message(
 
     if role == "tool":
         content = _msg_attr(msg, "content", "")
-        output = _message_content(msg) if isinstance(content, list) else str(content or "")
+        if _has_inline_image(content):
+            # MCP screenshots (computer use, …): keep the blocks, as the live
+            # stream sends them, so the tool card still shows the image.
+            output = json.dumps(content, ensure_ascii=False, default=str)
+        elif isinstance(content, list):
+            output = _message_content(msg)
+        else:
+            output = str(content or "")
         call_id = str(_msg_attr(msg, "tool_call_id") or "")
         # A finished tool with no text still has to stay in history. Dropping it
         # leaves the card looking like it is still running after a reload.
@@ -1094,6 +1101,15 @@ def _append_history_attachments(blocks: list[dict[str, Any]], attachments: list[
         if isinstance(mime, str) and mime.strip():
             block["media_type"] = mime.strip()
         blocks.append(block)
+
+
+def _has_inline_image(content: Any) -> bool:
+    return isinstance(content, list) and any(
+        isinstance(block, dict)
+        and block.get("type") == "image"
+        and isinstance(block.get("base64"), str)
+        for block in content
+    )
 
 
 def _message_content(msg: Any) -> str:
