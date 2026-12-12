@@ -18,10 +18,13 @@ from octop.infra.knowledge.graph_extract import (
 )
 
 
-def _provider(*, enabled: bool = True, api_key: str = "key") -> SimpleNamespace:
+def _provider(
+    *, enabled: bool = True, api_key: str = "key", kind: str = "openai"
+) -> SimpleNamespace:
     return SimpleNamespace(
         id=7,
         name="acme",
+        kind=kind,
         enabled=enabled,
         api_key=api_key,
         base_url="https://llm.example/v1",
@@ -214,11 +217,37 @@ def test_extractor_sends_the_passage_and_parses_the_reply(
     graph = GraphExtractor(services)(filename="plan.md", ordinal=2, text="Apollo ships in May.")
 
     assert built == [(provider, "chat-1")]
-    assert bound == [{"max_tokens": graph_extract.MAX_OUTPUT_TOKENS}]
+    assert bound == [
+        {"max_tokens": graph_extract.MAX_OUTPUT_TOKENS, "timeout": graph_extract.CALL_TIMEOUT_S}
+    ]
     assert "Document: plan.md" in prompts[0]
     assert "Apollo ships in May." in prompts[0]
     assert graph.ordinal == 2
     assert [item.name for item in graph.entities] == ["Apollo"]
+
+
+def test_extractor_sends_no_timeout_to_bedrock(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "7",
+        "knowledge_graph_model": "chat-1",
+    }
+    bound: list[dict[str, object]] = []
+
+    class _Model:
+        def bind(self, **options: object) -> _Model:
+            bound.append(options)
+            return self
+
+    monkeypatch.setattr(graph_extract, "build_probe_chat_model", lambda *_a, **_k: _Model())
+    services = SimpleNamespace(
+        settings_repo=SimpleNamespace(get=settings.get),
+        provider_repo=_repo(_provider(kind="bedrock")),
+    )
+
+    GraphExtractor(services)
+
+    assert bound == [{"max_tokens": graph_extract.MAX_OUTPUT_TOKENS}]
 
 
 def _reasoning_provider(model: dict[str, object]) -> SimpleNamespace:

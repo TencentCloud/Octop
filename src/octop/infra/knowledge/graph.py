@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -35,10 +36,13 @@ from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 
 logger = logging.getLogger(__name__)
 
-# One document at a time; its chunks are extracted by a few parallel model calls.
-GRAPH_CONCURRENCY = 1
+# Two documents in flight share one pool of model calls, so the next document's
+# passages fill the workers while the last passages of the previous one finish.
+GRAPH_CONCURRENCY = 2
 _CHUNK_WORKERS = 4
 _graph_semaphore: asyncio.Semaphore | None = None
+_chunk_pool: ThreadPoolExecutor | None = None
+_chunk_pool_lock = threading.Lock()
 # Documents queued in this process, so a second build click does not queue them twice.
 _queued: set[tuple[str, str]] = set()
 
@@ -64,6 +68,16 @@ def _get_graph_semaphore() -> asyncio.Semaphore:
     if _graph_semaphore is None:
         _graph_semaphore = asyncio.Semaphore(GRAPH_CONCURRENCY)
     return _graph_semaphore
+
+
+def _get_chunk_pool() -> ThreadPoolExecutor:
+    global _chunk_pool
+    with _chunk_pool_lock:
+        if _chunk_pool is None:
+            _chunk_pool = ThreadPoolExecutor(
+                max_workers=_CHUNK_WORKERS, thread_name_prefix="kb-graph"
+            )
+        return _chunk_pool
 
 
 def open_knowledge_graph(services: Any, kb_id: str) -> KnowledgeGraphStore:
@@ -135,9 +149,9 @@ def build_document_graph(
                 store.save_chunk(doc_id, found)
                 return found
 
-            with ThreadPoolExecutor(max_workers=_CHUNK_WORKERS) as pool:
-                for (ordinal, _text), result in zip(missing, pool.map(run, missing), strict=True):
-                    results[ordinal] = result
+            pool = _get_chunk_pool()
+            for (ordinal, _text), result in zip(missing, pool.map(run, missing), strict=True):
+                results[ordinal] = result
         extracted = [result for _ordinal, result in sorted(results.items()) if result is not None]
         failed = len(results) - len(extracted)
         if chunks and not extracted:
@@ -325,18 +339,22 @@ def graph_stats(store: KnowledgeGraphStore, documents: Mapping[str, int]) -> dic
     tally = {STATUS_PENDING: 0, STATUS_PROCESSING: 0, STATUS_READY: 0, STATUS_FAILED: 0}
     partial = 0
     extracted = 0
+    failed = 0
     for doc_id, passages in documents.items():
         state = states.get(doc_id)
-        if not needs_extraction(state):
+        stored = passages
+        if needs_extraction(state):
             # Documents built before passages were cached have no cached rows.
-            extracted += passages
-        else:
-            extracted += min(cached.get(doc_id, 0), passages)
+            stored = min(cached.get(doc_id, 0), passages)
+        extracted += stored
         if state is None:
             continue
         tally[state.status] = tally.get(state.status, 0) + 1
         if state.status == STATUS_READY and state.error:
             partial += 1
+        if state.status == STATUS_FAILED or (state.status == STATUS_READY and state.error):
+            # The last attempt on this document finished; what it did not store failed.
+            failed += passages - stored
     return {
         "built": bool(states),
         "entities": entities,
@@ -348,6 +366,7 @@ def graph_stats(store: KnowledgeGraphStore, documents: Mapping[str, int]) -> dic
         "documents_failed": tally[STATUS_FAILED],
         "passages_total": sum(documents.values()),
         "passages_extracted": extracted,
+        "passages_failed": failed,
     }
 
 

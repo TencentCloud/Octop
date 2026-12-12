@@ -71,6 +71,18 @@ describe("KnowledgeGraphModal build", () => {
     await waitFor(() => expect(api.buildGraph).toHaveBeenCalledWith("kb1"));
   });
 
+  it("shows how many passages could not be extracted", async () => {
+    api.getGraph.mockResolvedValue({
+      ...graphWith(4),
+      stats: { ...graphWith(4).stats, passages_failed: 6 },
+    });
+    renderModal();
+
+    expect(
+      await screen.findByText("knowledgeBases.graphPassagesFailed"),
+    ).toBeInTheDocument();
+  });
+
   it("builds without asking when every passage is already extracted", async () => {
     api.getGraph.mockResolvedValue(graphWith(10));
     api.buildGraph.mockResolvedValue({ enqueued: 0 });

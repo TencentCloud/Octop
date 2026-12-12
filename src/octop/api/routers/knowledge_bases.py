@@ -162,6 +162,13 @@ class GraphStats(BaseModel):
             "to the model."
         ),
     )
+    passages_failed: int = Field(
+        default=0,
+        description=(
+            "Passages that the last finished attempt on their document could not extract. "
+            "Building again retries them."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
