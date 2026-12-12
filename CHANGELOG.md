@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 修复
+- 技能市场导入技能包时，包内清单文件名为小写 `skill.md`（如 nurse、bio-reabilita-z、chef-dialog-recipe）不再返回 502「专家市场暂时不可用」，改为规范化为 `SKILL.md` 后正常导入；包内同时存在精确大小写 `SKILL.md` 与变体时以 `SKILL.md` 为准，只有多个非精确大小写变体并存才报错（#2201）。
+
 ## [1.0.3b12] - 2026-12-11
 
 ### 新增
