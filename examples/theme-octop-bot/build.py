@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OCTOP_BOT_REPO = "https://github.com/alison-xx/octop-bot.git"
 # The Octop Bot commit this theme is built from. Bump it to pick up client changes.
-OCTOP_BOT_REF = "db59000d84bb923f515d1cc593df0bb593464b9d"
+OCTOP_BOT_REF = "7b1eb8c932aff45ebb9c59ddc2c60c10561f929d"
 
 
 def run(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
