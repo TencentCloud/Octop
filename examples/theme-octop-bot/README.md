@@ -1,6 +1,6 @@
 # Octop Bot 主题
 
-[Octop Bot](https://github.com/alison-xx/octop-bot) 是基于 Octop 的 AI 团队客户端，网页版是 [bot.lynxce.cn](https://bot.lynxce.cn)。这个主题把 Octop Bot 的 Web 客户端装到 Octop 上，装好以后打开 Octop，看到的就是 bot.lynxce.cn 的界面。
+[Octop Bot](https://github.com/alison-xx/octop-bot) 是基于 Octop 的 AI 团队客户端。这个主题把它的 Web 客户端装到 Octop 上：每位专家都是一个有形象的 Bot，可以一对一私聊、看流式回复，用角色模板新建 Bot；模型、连接器、IM 渠道、技能、知识库、记忆和定时任务都在同一个设置中心里管理，支持深浅色和手机浏览。登录灵策智算账号后，还能用群聊、Bot 市场和云电脑。
 
 ![Octop Bot 主题预览](preview.png)
 
@@ -17,8 +17,8 @@
 用本机账号登录后：
 
 - 侧栏列出你在这台 Octop 上的专家，名为 Chief 的专家排在最前，和每位专家的私聊走 Octop 原有的对话接口。侧栏分组和置顶保存在浏览器里。
-- 群聊、Bot 市场、好友、用量、语音通话、手机 App 和 API Token 需要 Octop Bot 服务器，主题里先不显示。账号菜单会提示登录灵策智算或连接云端实例。
-- 账号菜单里可以 **连接云端实例**。管理员还可以 **切回 Octop 默认界面**，效果和在主题页选用 Octop Default 一样。
+- 群聊和 Bot 市场需要 Octop Bot 服务器。入口照常显示，点开会提示登录灵策智算账号；侧栏也有一张可以关掉的提示卡。好友、用量、语音通话、手机 App 和 API Token 先不显示。
+- 账号菜单里可以 **登录灵策智算** 或 **连接云端实例**。管理员还可以 **切回 Octop 默认界面**，效果和在主题页选用 Octop Default 一样。
 
 ## 构建
 

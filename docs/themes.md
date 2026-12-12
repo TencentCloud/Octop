@@ -125,4 +125,4 @@ On **Application Settings → Themes**, choose **Octop Theme Starter** and reloa
 
 ## Example: Octop Bot
 
-`examples/theme-octop-bot/` packs the [Octop Bot](https://github.com/alison-xx/octop-bot) web client (the bot.lynxce.cn interface) as a theme. Users chat with this server's experts from their Octop account, or sign in to a Lynxce account or a cloud Octop Bot instance for group chat, the Bot market and cloud computers. It shows a theme built from another project's frontend at a pinned commit; see its README for the build steps.
+`examples/theme-octop-bot/` packs the [Octop Bot](https://github.com/alison-xx/octop-bot) web client as a theme: each expert appears as a Bot you can chat with one to one, new Bots start from role templates, and models, connectors, skills, knowledge and scheduled tasks share one settings centre. Signing in to a Lynxce account or a cloud Octop Bot instance adds group chat, the Bot market and cloud computers. It shows a theme built from another project's frontend at a pinned commit; see its README for the build steps.

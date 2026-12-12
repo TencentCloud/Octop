@@ -95,7 +95,7 @@ def test_packages_an_installable_theme(tmp_path: Path) -> None:
     assert archive == tmp_path / "build" / "octop-bot-1.0.0.zip"
     manifest, _entry = parse_theme_dir(out, expected_id="octop-bot", current_version="1.0.3b12")
     assert manifest.name == "Octop Bot"
-    assert "bot.lynxce.cn" in manifest.description
+    assert "灵策智算" in manifest.description
     with zipfile.ZipFile(archive) as zf:
         assert {"theme.json", "preview.png", "dist/index.html", "dist/assets/app.js"} <= set(
             zf.namelist()

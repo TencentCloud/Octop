@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "entry": "dist",
   "author": "Octop Bot",
-  "description": "Octop Bot 客户端，界面与 bot.lynxce.cn 一致。用这台 Octop 的账号和专家私聊，也可以登录灵策智算账号或连接云端 Octop Bot 实例，使用群聊、Bot 市场和云电脑。",
+  "description": "把 Octop 变成 AI 团队工作台：每位专家都是一个有形象的 Bot，一对一私聊、实时流式回复，用角色模板几秒就能新建 Bot。模型、连接器、IM 渠道、技能、知识库、记忆和定时任务都在同一个设置中心管理，支持深浅色与手机浏览。登录灵策智算账号后，还能拉 Bot 进群协作、从 Bot 市场添加 Bot、让 Bot 用云电脑干活，也可以连接自己部署的云端 Octop Bot。",
   "min_octop_version": "1.0.3b12",
   "preview": "preview.png"
 }
