@@ -104,6 +104,21 @@ class ProactiveCareConfigRepo:
                 ),
             )
 
+    def list_pinned_model_refs(self) -> list[tuple[str, bool, str]]:
+        """Return ``(agent_id, enabled, model_ref)`` for rows that pin a model."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT agent_id, enabled, model_ref FROM proactive_care_config "
+                "WHERE model_ref IS NOT NULL AND TRIM(model_ref) != ''"
+            ).fetchall()
+        found: list[tuple[str, bool, str]] = []
+        for row in rows:
+            agent_id = str(row["agent_id"] or "")
+            model_ref = str(row["model_ref"] or "").strip()
+            if agent_id and model_ref:
+                found.append((agent_id, bool(row["enabled"]), model_ref))
+        return found
+
     def list_enabled(self) -> list[ProactiveCareConfig]:
         """List proactive-care configs for every enabled agent that should be scheduled.
 

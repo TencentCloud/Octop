@@ -33,6 +33,7 @@ export interface AppConfigInput {
   cors_origins: string[];
   default_timezone: string;
   enable_dashboard: boolean;
+  theme: string;
   enable_api_docs: boolean;
   require_setup_password: boolean;
   max_upload_mb: number;

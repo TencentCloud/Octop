@@ -10,6 +10,7 @@ import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { request } from "../../../../../api/request";
+import { parseApiError } from "../../../../../utils/apiError";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
 import {
@@ -150,6 +151,31 @@ export function ProviderCard({
           message.success(t("models.providerDeletedSimple", { name: label }));
           await onSaved();
         } catch (err) {
+          const parsed = parseApiError(err);
+          const references = parsed?.details?.references;
+          if (Array.isArray(references) && references.length > 0) {
+            modal.error({
+              title: t("models.deleteProviderBlockedTitle"),
+              content: (
+                <div>
+                  <p>{t("apiErrors.PROVIDER_REFERENCED")}</p>
+                  <ul>
+                    {references.map((item, index) => {
+                      const text =
+                        item &&
+                        typeof item === "object" &&
+                        "text" in item &&
+                        typeof item.text === "string"
+                          ? item.text
+                          : "";
+                      return <li key={`${text}-${index}`}>{text}</li>;
+                    })}
+                  </ul>
+                </div>
+              ),
+            });
+            return;
+          }
           message.error(
             err instanceof Error
               ? err.message

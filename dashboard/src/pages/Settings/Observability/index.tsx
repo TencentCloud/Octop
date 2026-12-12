@@ -27,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import {
   observabilityApi,
   type ClsApplicationItem,
+  type ClsAuthMode,
 } from "../../../api/modules/observability";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import tabStyles from "../AdvancedSettings/tabContent.module.less";
@@ -73,9 +74,12 @@ export function ObservabilitySettingsPanel() {
   const [testingCls, setTestingCls] = useState(false);
   const [creatingClsApp, setCreatingClsApp] = useState(false);
   const [fetchingClsApps, setFetchingClsApps] = useState(false);
+  const [clsAuthMode, setClsAuthMode] = useState<ClsAuthMode>("aksk");
   const [clsSecretIdSet, setClsSecretIdSet] = useState(false);
   const [clsSecretIdMasked, setClsSecretIdMasked] = useState("");
   const [clsSecretKeySet, setClsSecretKeySet] = useState(false);
+  const [clsApiKeySet, setClsApiKeySet] = useState(false);
+  const [clsApiKeyMasked, setClsApiKeyMasked] = useState("");
   const [clsAppMode, setClsAppMode] = useState<ClsAppMode>("create");
   const [clsApps, setClsApps] = useState<ClsApplicationItem[]>([]);
 
@@ -95,9 +99,12 @@ export function ObservabilitySettingsPanel() {
         secret_key: "",
       });
 
+      setClsAuthMode(clsCfg.auth_mode === "api_key" ? "api_key" : "aksk");
       setClsSecretIdSet(clsCfg.secret_id_set);
       setClsSecretIdMasked(clsCfg.secret_id_masked);
       setClsSecretKeySet(clsCfg.secret_key_set);
+      setClsApiKeySet(Boolean(clsCfg.api_key_set));
+      setClsApiKeyMasked(clsCfg.api_key_masked || "");
       setActiveBackend(clsCfg.active_backend || "none");
       clsForm.setFieldsValue({
         enabled: clsCfg.enabled,
@@ -109,6 +116,7 @@ export function ObservabilitySettingsPanel() {
         use_internal_endpoint: clsCfg.use_internal_endpoint,
         mask_content: clsCfg.mask_content,
         logset_id: "",
+        api_key: "",
         secret_id: "",
         secret_key: "",
       });
@@ -271,10 +279,14 @@ export function ObservabilitySettingsPanel() {
       const values = await clsForm.validateFields();
       const topicId = String(values.topic_id || "").trim();
       const autoCreate =
-        Boolean(values.enabled) && clsAppMode === "create" && !topicId;
+        Boolean(values.enabled) &&
+        clsAuthMode === "aksk" &&
+        clsAppMode === "create" &&
+        !topicId;
 
       const cfg = await observabilityApi.saveCls({
         enabled: Boolean(values.enabled),
+        auth_mode: clsAuthMode,
         region: String(values.region || "").trim(),
         topic_id: topicId,
         application_id: String(values.application_id || "").trim(),
@@ -283,19 +295,33 @@ export function ObservabilitySettingsPanel() {
         access_type: String(values.access_type || "Langfuse"),
         use_internal_endpoint: Boolean(values.use_internal_endpoint),
         mask_content: Boolean(values.mask_content),
-        secret_id: values.secret_id ? String(values.secret_id).trim() : null,
-        secret_key: values.secret_key ? String(values.secret_key).trim() : null,
+        api_key:
+          clsAuthMode === "api_key" && values.api_key
+            ? String(values.api_key).trim()
+            : null,
+        secret_id:
+          clsAuthMode === "aksk" && values.secret_id
+            ? String(values.secret_id).trim()
+            : null,
+        secret_key:
+          clsAuthMode === "aksk" && values.secret_key
+            ? String(values.secret_key).trim()
+            : null,
         auto_create_app: autoCreate,
         logset_id: values.logset_id ? String(values.logset_id).trim() : null,
         reuse_existing: true,
       });
+      setClsAuthMode(cfg.auth_mode === "api_key" ? "api_key" : "aksk");
       setClsSecretIdSet(cfg.secret_id_set);
       setClsSecretIdMasked(cfg.secret_id_masked);
       setClsSecretKeySet(cfg.secret_key_set);
+      setClsApiKeySet(Boolean(cfg.api_key_set));
+      setClsApiKeyMasked(cfg.api_key_masked || "");
       setActiveBackend(cfg.active_backend || "none");
       clsForm.setFieldsValue({
         topic_id: cfg.topic_id,
         application_id: cfg.application_id,
+        api_key: "",
         secret_id: "",
         secret_key: "",
       });
@@ -325,11 +351,24 @@ export function ObservabilitySettingsPanel() {
         region: String(values.region || "").trim() || null,
         topic_id: values.topic_id ? String(values.topic_id).trim() : "",
         use_internal_endpoint: Boolean(values.use_internal_endpoint),
-        secret_id: values.secret_id ? String(values.secret_id).trim() : null,
-        secret_key: values.secret_key ? String(values.secret_key).trim() : null,
+        auth_mode: clsAuthMode,
+        api_key:
+          clsAuthMode === "api_key" && values.api_key
+            ? String(values.api_key).trim()
+            : null,
+        secret_id:
+          clsAuthMode === "aksk" && values.secret_id
+            ? String(values.secret_id).trim()
+            : null,
+        secret_key:
+          clsAuthMode === "aksk" && values.secret_key
+            ? String(values.secret_key).trim()
+            : null,
       });
       if (result.ok) {
-        if (result.api_ok === null && result.otlp_ok) {
+        if (clsAuthMode === "api_key") {
+          message.success(t("observability.clsTestSuccessApiKey"));
+        } else if (result.api_ok === null && result.otlp_ok) {
           message.success(t("observability.clsTestSuccessPushOnly"));
         } else {
           message.success(t("observability.clsTestSuccess"));
@@ -429,12 +468,26 @@ export function ObservabilitySettingsPanel() {
 
               {clsEnabled && (
                 <>
-                  <Alert
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 16 }}
-                    message={t("observability.clsHint")}
-                  />
+                  <Form.Item label={t("observability.clsAuthMode")}>
+                    <Radio.Group
+                      value={clsAuthMode}
+                      onChange={(e) =>
+                        setClsAuthMode(e.target.value as ClsAuthMode)
+                      }
+                      optionType="button"
+                      buttonStyle="solid"
+                      options={[
+                        {
+                          value: "api_key",
+                          label: t("observability.clsAuthModeApiKey"),
+                        },
+                        {
+                          value: "aksk",
+                          label: t("observability.clsAuthModeAksk"),
+                        },
+                      ]}
+                    />
+                  </Form.Item>
 
                   <Form.Item
                     name="region"
@@ -460,79 +513,131 @@ export function ObservabilitySettingsPanel() {
                     />
                   </Form.Item>
 
-                  <Form.Item
-                    name="secret_id"
-                    label={t("observability.clsSecretId")}
-                    extra={
-                      clsSecretIdSet ? (
-                        <Text type="secondary">
-                          <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-                          {t("observability.clsSecretIdSet", {
-                            masked: clsSecretIdMasked || "****",
-                          })}
-                        </Text>
-                      ) : null
-                    }
-                    rules={
-                      clsSecretIdSet
-                        ? []
-                        : [
-                            {
-                              required: true,
-                              message: t("observability.clsSecretIdRequired"),
-                            },
-                          ]
-                    }
-                  >
-                    <Input placeholder="AKID..." autoComplete="off" />
-                  </Form.Item>
+                  {clsAuthMode === "api_key" ? (
+                    <Form.Item
+                      name="api_key"
+                      label={t("observability.clsApiKey")}
+                      extra={
+                        <Space direction="vertical" size={2}>
+                          {clsApiKeySet && (
+                            <Text type="secondary">
+                              <CheckCircle2
+                                size={12}
+                                style={{ marginRight: 4 }}
+                              />
+                              {t("observability.clsApiKeySet", {
+                                masked: clsApiKeyMasked || "****",
+                              })}
+                            </Text>
+                          )}
+                          <Text type="secondary">
+                            {t("observability.clsApiKeyExtra")}
+                          </Text>
+                        </Space>
+                      }
+                      rules={
+                        clsApiKeySet
+                          ? []
+                          : [
+                              {
+                                required: true,
+                                message: t("observability.clsApiKeyRequired"),
+                              },
+                            ]
+                      }
+                    >
+                      <Input.Password
+                        placeholder="cls_ik_..."
+                        autoComplete="new-password"
+                      />
+                    </Form.Item>
+                  ) : (
+                    <>
+                      <Form.Item
+                        name="secret_id"
+                        label={t("observability.clsSecretId")}
+                        extra={
+                          clsSecretIdSet ? (
+                            <Text type="secondary">
+                              <CheckCircle2
+                                size={12}
+                                style={{ marginRight: 4 }}
+                              />
+                              {t("observability.clsSecretIdSet", {
+                                masked: clsSecretIdMasked || "****",
+                              })}
+                            </Text>
+                          ) : null
+                        }
+                        rules={
+                          clsSecretIdSet
+                            ? []
+                            : [
+                                {
+                                  required: true,
+                                  message: t(
+                                    "observability.clsSecretIdRequired",
+                                  ),
+                                },
+                              ]
+                        }
+                      >
+                        <Input placeholder="AKID..." autoComplete="off" />
+                      </Form.Item>
 
-                  <Form.Item
-                    name="secret_key"
-                    label={t("observability.clsSecretKey")}
-                    extra={
-                      clsSecretKeySet ? (
-                        <Text type="secondary">
-                          <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-                          {t("observability.clsSecretKeySet")}
-                        </Text>
-                      ) : null
-                    }
-                    rules={
-                      clsSecretKeySet
-                        ? []
-                        : [
-                            {
-                              required: true,
-                              message: t("observability.clsSecretKeyRequired"),
-                            },
-                          ]
-                    }
-                  >
-                    <Input.Password
-                      placeholder="SecretKey"
-                      autoComplete="new-password"
-                    />
-                  </Form.Item>
+                      <Form.Item
+                        name="secret_key"
+                        label={t("observability.clsSecretKey")}
+                        extra={
+                          clsSecretKeySet ? (
+                            <Text type="secondary">
+                              <CheckCircle2
+                                size={12}
+                                style={{ marginRight: 4 }}
+                              />
+                              {t("observability.clsSecretKeySet")}
+                            </Text>
+                          ) : null
+                        }
+                        rules={
+                          clsSecretKeySet
+                            ? []
+                            : [
+                                {
+                                  required: true,
+                                  message: t(
+                                    "observability.clsSecretKeyRequired",
+                                  ),
+                                },
+                              ]
+                        }
+                      >
+                        <Input.Password
+                          placeholder="SecretKey"
+                          autoComplete="new-password"
+                        />
+                      </Form.Item>
 
-                  <Form.Item label={t("observability.clsMode")}>
-                    <Radio.Group
-                      value={clsAppMode}
-                      onChange={(e) => setClsAppMode(e.target.value)}
-                      optionType="button"
-                      buttonStyle="solid"
-                      options={[
-                        {
-                          value: "create",
-                          label: t("observability.clsModeCreate"),
-                        },
-                        {
-                          value: "existing",
-                          label: t("observability.clsModeExisting"),
-                        },
-                      ]}
-                    />
-                  </Form.Item>
+                      <Form.Item label={t("observability.clsMode")}>
+                        <Radio.Group
+                          value={clsAppMode}
+                          onChange={(e) => setClsAppMode(e.target.value)}
+                          optionType="button"
+                          buttonStyle="solid"
+                          options={[
+                            {
+                              value: "create",
+                              label: t("observability.clsModeCreate"),
+                            },
+                            {
+                              value: "existing",
+                              label: t("observability.clsModeExisting"),
+                            },
+                          ]}
+                        />
+                      </Form.Item>
+                    </>
+                  )}
 
                   <Form.Item
                     name="application_name"
@@ -576,54 +681,57 @@ export function ObservabilitySettingsPanel() {
                     />
                   </Form.Item>
 
-                  {clsAppMode === "create" ? (
-                    <>
+                  {clsAuthMode === "aksk" &&
+                    (clsAppMode === "create" ? (
+                      <>
+                        <Form.Item
+                          name="logset_id"
+                          label={t("observability.clsLogsetId")}
+                        >
+                          <Input
+                            placeholder={t(
+                              "observability.clsLogsetIdPlaceholder",
+                            )}
+                          />
+                        </Form.Item>
+                        <Form.Item>
+                          <Button
+                            icon={<Plus size={14} />}
+                            loading={creatingClsApp}
+                            onClick={() => void handleCreateClsApp()}
+                          >
+                            {t("observability.clsCreateApp")}
+                          </Button>
+                        </Form.Item>
+                      </>
+                    ) : (
                       <Form.Item
-                        name="logset_id"
-                        label={t("observability.clsLogsetId")}
+                        label={t("observability.clsSelectExistingApp")}
                       >
-                        <Input
-                          placeholder={t(
-                            "observability.clsLogsetIdPlaceholder",
-                          )}
-                        />
+                        <Space.Compact style={{ width: "100%" }}>
+                          <Select
+                            style={{ width: "100%" }}
+                            placeholder={t(
+                              "observability.clsSelectExistingPlaceholder",
+                            )}
+                            value={clsBoundAppId || undefined}
+                            onChange={handleSelectExistingClsApp}
+                            allowClear
+                            options={clsApps.map((app) => ({
+                              value: app.application_id,
+                              label: `${app.application_name} (${app.access_type}) — ${app.topic_id}`,
+                            }))}
+                          />
+                          <Button
+                            icon={<Search size={14} />}
+                            loading={fetchingClsApps}
+                            onClick={() => void handleFetchClsApps()}
+                          >
+                            {t("observability.clsFetchApps")}
+                          </Button>
+                        </Space.Compact>
                       </Form.Item>
-                      <Form.Item>
-                        <Button
-                          icon={<Plus size={14} />}
-                          loading={creatingClsApp}
-                          onClick={() => void handleCreateClsApp()}
-                        >
-                          {t("observability.clsCreateApp")}
-                        </Button>
-                      </Form.Item>
-                    </>
-                  ) : (
-                    <Form.Item label={t("observability.clsSelectExistingApp")}>
-                      <Space.Compact style={{ width: "100%" }}>
-                        <Select
-                          style={{ width: "100%" }}
-                          placeholder={t(
-                            "observability.clsSelectExistingPlaceholder",
-                          )}
-                          value={clsBoundAppId || undefined}
-                          onChange={handleSelectExistingClsApp}
-                          allowClear
-                          options={clsApps.map((app) => ({
-                            value: app.application_id,
-                            label: `${app.application_name} (${app.access_type}) — ${app.topic_id}`,
-                          }))}
-                        />
-                        <Button
-                          icon={<Search size={14} />}
-                          loading={fetchingClsApps}
-                          onClick={() => void handleFetchClsApps()}
-                        >
-                          {t("observability.clsFetchApps")}
-                        </Button>
-                      </Space.Compact>
-                    </Form.Item>
-                  )}
+                    ))}
 
                   <Form.Item
                     name="topic_id"
@@ -631,7 +739,9 @@ export function ObservabilitySettingsPanel() {
                     extra={
                       <Space direction="vertical" size={2}>
                         <Text type="secondary">
-                          {t("observability.clsTopicIdExtra")}
+                          {clsAuthMode === "api_key"
+                            ? t("observability.clsTopicIdExtraApiKey")
+                            : t("observability.clsTopicIdExtra")}
                         </Text>
                         {clsBoundAppId && (
                           <Text type="secondary">
@@ -646,7 +756,7 @@ export function ObservabilitySettingsPanel() {
                       </Space>
                     }
                     rules={
-                      clsAppMode === "existing"
+                      clsAuthMode === "api_key" || clsAppMode === "existing"
                         ? [
                             {
                               required: true,

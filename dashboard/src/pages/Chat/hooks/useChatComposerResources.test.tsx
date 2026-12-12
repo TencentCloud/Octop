@@ -804,4 +804,131 @@ describe("useChatComposerResources — connectorsReady & new-chat promotion (#32
     act(() => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(result.current.selectedConnectors).toEqual([]));
   });
+
+  it("keeps all composer selections (model, MCP, knowledge base, mode, HITL) through new-chat promotion", async () => {
+    agentState.agents = [
+      {
+        agent_id: "expertA",
+        default_model: null,
+        mcp_servers: [],
+        knowledge_base_ids: [],
+      },
+    ];
+    vi.mocked(providerApi.listResolvedModels).mockResolvedValue([
+      model("picked"),
+      model("other"),
+    ]);
+    vi.mocked(connectorsApi.listInstances).mockResolvedValue([
+      {
+        status: "active",
+        has_credentials: true,
+        mcp_server_name: "c1",
+        display_name: "C1",
+        owner_user_id: 7,
+        kind: "mcp",
+      },
+      {
+        status: "active",
+        has_credentials: true,
+        mcp_server_name: "c2",
+        display_name: "C2",
+        owner_user_id: 7,
+        kind: "mcp",
+      },
+    ] as never);
+
+    const { result, rerender } = renderHook(
+      ({
+        threadId,
+        stickyModel,
+        stickyMode,
+        stickyHitl,
+      }: {
+        threadId: string | null;
+        stickyModel?: string | null;
+        stickyMode?: "ask" | "plan" | "craft" | null;
+        stickyHitl?: { mode: "ask" | "allow_all" | "allow_tools" } | null;
+      }) =>
+        useChatComposerResources(
+          "expertA",
+          threadId,
+          stickyModel,
+          null,
+          null,
+          stickyMode,
+          stickyHitl,
+        ),
+      {
+        initialProps: {
+          threadId: null as string | null,
+          stickyModel: null as string | null | undefined,
+          stickyMode: null as "ask" | "plan" | "craft" | null | undefined,
+          stickyHitl: null as
+            | { mode: "ask" | "allow_all" | "allow_tools" }
+            | null
+            | undefined,
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.modelsReady).toBe(true);
+      expect(result.current.connectorsReady).toBe(true);
+      expect(result.current.chatKnowledgeBases).toBeDefined();
+    });
+
+    act(() => {
+      result.current.setSelectedModel("prov/picked");
+      result.current.handleConnectorsChange(["c1", "c2"]);
+      result.current.handleKnowledgeBaseIdsChange(["k1"]);
+      result.current.handleConversationModeChange("plan");
+      result.current.handleHitlPolicyChange({ mode: "allow_all" });
+    });
+
+    expect(result.current.selectedModel).toBe("prov/picked");
+    expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+    expect(result.current.conversationMode).toBe("plan");
+    expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+
+    // Re-rendering while still on the new-chat screen keeps every draft pick.
+    rerender({
+      threadId: null,
+      stickyModel: null,
+      stickyMode: null,
+      stickyHitl: null,
+    });
+    expect(result.current.selectedModel).toBe("prov/picked");
+    expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+    expect(result.current.conversationMode).toBe("plan");
+    expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+
+    // First turn promotes null -> __pending__ -> thr_new with synced session settings.
+    rerender({
+      threadId: "__pending__",
+      stickyModel: "prov/picked",
+      stickyMode: "plan",
+      stickyHitl: { mode: "allow_all" },
+    });
+    expect(result.current.selectedModel).toBe("prov/picked");
+    expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+    expect(result.current.conversationMode).toBe("plan");
+    expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+
+    rerender({
+      threadId: "thr_new",
+      stickyModel: "prov/picked",
+      stickyMode: "plan",
+      stickyHitl: { mode: "allow_all" },
+    });
+    await waitFor(() => {
+      expect(result.current.selectedModel).toBe("prov/picked");
+      expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+      expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+      expect(result.current.conversationMode).toBe("plan");
+      expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+    });
+  });
 });
