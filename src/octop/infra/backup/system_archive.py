@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import shutil
+import sqlite3
 import tarfile
 import tempfile
 from datetime import UTC, datetime
@@ -83,8 +84,21 @@ _SKIP_DIR_NAMES = frozenset(
         ".turbo",
         "dist",
         "build",
+        # Workspace runtime caches (harness media offload / tool-result spill).
+        ".media-cache",
+        "large_tool_results",
     }
 )
+
+# ``octop memory slim`` leaves full pre-slim copies next to the database; they
+# are transient and would otherwise double that agent's backed-up bytes.
+_SLIM_BACKUP_SUFFIX = ".bak"
+_SLIM_BACKUP_MARKER = ".before-slim."
+
+# Live SQLite databases are archived through the online backup API: a raw copy
+# of ``-wal``/``-shm`` can be torn, and a restored ``-shm`` is at best ignored.
+_SQLITE_SNAPSHOT_NAMES = frozenset({"memory.sqlite"})
+_SQLITE_SIDECAR_SUFFIXES = ("-wal", "-shm")
 
 
 def _timestamp() -> str:
@@ -96,6 +110,32 @@ def suggested_backup_filename() -> str:
     return f"octop-backup-{_timestamp()}.tar.gz"
 
 
+def _is_slim_backup(rel: Path) -> bool:
+    name = rel.name
+    return name.endswith(_SLIM_BACKUP_SUFFIX) and _SLIM_BACKUP_MARKER in name
+
+
+def _is_snapshot_sidecar(rel: Path) -> bool:
+    name = rel.name
+    return any(
+        name.endswith(suffix) and name[: -len(suffix)] in _SQLITE_SNAPSHOT_NAMES
+        for suffix in _SQLITE_SIDECAR_SUFFIXES
+    )
+
+
+def _add_sqlite_snapshot(tf: tarfile.TarFile, path: Path, arcname: str) -> None:
+    """Archive a consistent copy of a live database instead of its files."""
+    with tempfile.TemporaryDirectory() as tmp:
+        snap = Path(tmp) / path.name
+        try:
+            snapshot_sqlite_file(path, snap)
+        except (OSError, sqlite3.Error):
+            logger.warning("sqlite snapshot failed, archiving %s as-is", path, exc_info=True)
+            tf.add(path, arcname=arcname)
+            return
+        tf.add(snap, arcname=arcname)
+
+
 def _should_skip_path(
     rel: Path,
     *,
@@ -103,6 +143,8 @@ def _should_skip_path(
     system_files_path: str = "",
 ) -> bool:
     if any(part in _SKIP_DIR_NAMES for part in rel.parts):
+        return True
+    if _is_slim_backup(rel) or _is_snapshot_sidecar(rel):
         return True
     return skip_chats and is_chat_workspace_rel(
         rel,
@@ -130,7 +172,11 @@ def _add_dir(
             system_files_path=system_files_path,
         ):
             continue
-        tf.add(path, arcname=f"{arc_root}/{rel.as_posix()}")
+        arcname = f"{arc_root}/{rel.as_posix()}"
+        if rel.name in _SQLITE_SNAPSHOT_NAMES:
+            _add_sqlite_snapshot(tf, path, arcname)
+            continue
+        tf.add(path, arcname=arcname)
 
 
 def _system_files_path_from_row(row: Any) -> str:

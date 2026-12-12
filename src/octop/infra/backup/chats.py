@@ -22,14 +22,13 @@ CHAT_TABLES_CHILD_FIRST = (
 CHAT_TABLES_PARENT_FIRST = tuple(reversed(CHAT_TABLES_CHILD_FIRST))
 
 _CHAT_DIR_NAMES = frozenset({"sessions", "conversation_history"})
+# ``memory.sqlite`` is deliberately absent: it holds long-term memory (atoms,
+# entities, episodes), which survives ``include_chats=false``.
 _CHAT_FILE_NAMES = frozenset(
     {
         "checkpoints.sqlite",
         "checkpoints.sqlite-wal",
         "checkpoints.sqlite-shm",
-        "memory.sqlite",
-        "memory.sqlite-wal",
-        "memory.sqlite-shm",
     }
 )
 _USERS_SPOOL_TABLE = "_users"
