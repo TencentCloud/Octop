@@ -145,9 +145,7 @@ import { setPendingAttachKnowledgeBaseId } from "../Chat/utils/pendingAttachKnow
 import skillStyles from "../Agent/Skills/index.module.less";
 import { KnowledgeBaseAvatar } from "./knowledgeIcons";
 import {
-  buildKnowledgeFileTree,
   buildKnowledgeMoveTree,
-  isDirectKnowledgeChild,
   joinKnowledgePath,
   KNOWLEDGE_DOC_TREE_ROOT,
   knowledgeBasename,
@@ -155,7 +153,6 @@ import {
   knowledgeFileNameParts,
   knowledgeMoveKey,
   shouldOpenKnowledgeFolder,
-  type KnowledgeFileTreeNode,
   type KnowledgeMoveTreeNode,
 } from "./knowledgeFolder";
 import { resolveKnowledgeDeepLink } from "./knowledgeDeepLink";
@@ -446,7 +443,17 @@ export default function KnowledgeBasesPage() {
   const [selected, setSelected] = useState<KnowledgeBase | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selected?.id ?? null;
-  const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
+  /** Direct children per folder path ("" is the base root); each folder loads on demand. */
+  const [documentsByFolder, setDocumentsByFolder] = useState<
+    Record<string, KnowledgeDocument[]>
+  >({});
+  const documentsByFolderRef = useRef<Record<string, KnowledgeDocument[]>>({});
+  documentsByFolderRef.current = documentsByFolder;
+  /** Every row loaded so far; preview lists and lookups read this. */
+  const documents = useMemo(
+    () => Object.values(documentsByFolder).flat(),
+    [documentsByFolder],
+  );
   const [currentFolder, setCurrentFolder] = useState("");
   const [docTreeExpanded, setDocTreeExpanded] = useState<string[]>([
     KNOWLEDGE_DOC_TREE_ROOT,
@@ -904,7 +911,7 @@ export default function KnowledgeBasesPage() {
     ? bases.filter((base) => base.owner_user_id === user.id).length
     : 0;
   const atBaseLimit = ownedBaseCount >= limits.max_bases_per_owner;
-  const fileCount = documents.filter((document) => !document.is_dir).length;
+  const fileCount = selected?.doc_count ?? 0;
   const documentCap = knowledgeDocumentCap(
     selected?.max_documents,
     limits.max_docs_per_kb,
@@ -913,17 +920,16 @@ export default function KnowledgeBasesPage() {
     fileCount,
     documentCap,
   );
-  const folderEntries = documents
-    .filter((document) =>
-      isDirectKnowledgeChild(document.path || document.filename, currentFolder),
-    )
-    .sort((a, b) => {
+  const folderEntries = useMemo(() => {
+    const rows = documentsByFolder[currentFolder] ?? [];
+    return [...rows].sort((a, b) => {
       const dirDelta = Number(Boolean(b.is_dir)) - Number(Boolean(a.is_dir));
       if (dirDelta !== 0) return dirDelta;
       return knowledgeBasename(a.path || a.filename).localeCompare(
         knowledgeBasename(b.path || b.filename),
       );
     });
+  }, [currentFolder, documentsByFolder]);
   const cardEntries = folderEntries.filter((document) => !document.is_dir);
   const folderCrumbs = knowledgeBreadcrumb(
     currentFolder,
@@ -940,21 +946,40 @@ export default function KnowledgeBasesPage() {
     );
   }, [baseNeedle, bases]);
   const docTreeData = useMemo(() => {
-    const toAntd = (node: KnowledgeFileTreeNode): DocTreeNode => ({
-      key: node.path,
-      path: node.path,
-      isDir: true,
-      isLeaf: !node.children?.length,
-      title: (
-        <span className={styles.docTreeNode}>
-          <Folder size={13} className={styles.docTreeFolderIcon} aria-hidden />
-          <span className={styles.docTreeName} title={node.name}>
-            {node.name}
+    const subFolders = (folder: string) =>
+      (documentsByFolder[folder] ?? [])
+        .filter((row) => row.is_dir)
+        .sort((a, b) =>
+          knowledgeBasename(a.path || a.filename).localeCompare(
+            knowledgeBasename(b.path || b.filename),
+          ),
+        );
+    const toAntd = (row: KnowledgeDocument): DocTreeNode => {
+      const path = row.path || row.filename;
+      const children = subFolders(path).map(toAntd);
+      return {
+        key: path,
+        path,
+        isDir: true,
+        isLeaf: path in documentsByFolder && children.length === 0,
+        title: (
+          <span className={styles.docTreeNode}>
+            <Folder
+              size={13}
+              className={styles.docTreeFolderIcon}
+              aria-hidden
+            />
+            <span
+              className={styles.docTreeName}
+              title={knowledgeBasename(path)}
+            >
+              {knowledgeBasename(path)}
+            </span>
           </span>
-        </span>
-      ),
-      children: node.children?.length ? node.children.map(toAntd) : undefined,
-    });
+        ),
+        children: children.length ? children : undefined,
+      };
+    };
     const root: DocTreeNode = {
       key: KNOWLEDGE_DOC_TREE_ROOT,
       path: "",
@@ -968,10 +993,10 @@ export default function KnowledgeBasesPage() {
           </span>
         </span>
       ),
-      children: buildKnowledgeFileTree(documents).map(toAntd),
+      children: subFolders("").map(toAntd),
     };
     return [root];
-  }, [documents, t]);
+  }, [documentsByFolder, t]);
 
   /** Bases the user can write to, in list order: the places an entry can move to. */
   const moveBases = useMemo(
@@ -984,11 +1009,11 @@ export default function KnowledgeBasesPage() {
     if (!moveTarget || !selected) return [];
     return buildKnowledgeMoveTree(
       moveBases,
-      { ...moveDocsByBase, [selected.id]: documents },
+      moveDocsByBase,
       moveTarget,
       selected.id,
     );
-  }, [documents, moveBases, moveDocsByBase, moveTarget, selected]);
+  }, [moveBases, moveDocsByBase, moveTarget, selected]);
 
   const moveTreeData = useMemo(() => {
     const iconFor = (node: KnowledgeMoveTreeNode) => {
@@ -1225,23 +1250,58 @@ export default function KnowledgeBasesPage() {
 
   useEffect(() => () => stopOnnxDownloadWatch(), [stopOnnxDownloadWatch]);
 
+  /** One in-flight fetch per folder: the tree, breadcrumbs and rows may ask together. */
+  const inflightFoldersRef = useRef(
+    new Map<string, Promise<KnowledgeDocument[]>>(),
+  );
+  const fetchFolder = useCallback((id: string, folder: string) => {
+    const key = `${id}\u0000${folder}`;
+    const pending = inflightFoldersRef.current.get(key);
+    if (pending) return pending;
+    const request = knowledgeBasesApi
+      .listDocuments(id, folder)
+      .finally(() => inflightFoldersRef.current.delete(key));
+    inflightFoldersRef.current.set(key, request);
+    return request;
+  }, []);
+
+  /** Fetch one folder's direct children into the cache the tree and folder view read. */
+  const loadFolder = useCallback(
+    async (id: string, folder: string) => {
+      const rows = await fetchFolder(id, folder);
+      if (selectedIdRef.current !== id) return rows;
+      setDocumentsByFolder((prev) => ({ ...prev, [folder]: rows }));
+      return rows;
+    },
+    [fetchFolder],
+  );
+
   const loadDetail = useCallback(
     async (id: string, options?: { silent?: boolean }) => {
       const requestId = detailRequestGate.current.begin();
       if (!options?.silent) setDetailLoading(true);
+      const openFolders =
+        selectedIdRef.current === id
+          ? Object.keys(documentsByFolderRef.current)
+          : [];
+      const folders = openFolders.length ? openFolders : [""];
       try {
-        const [base, nextDocuments] = await Promise.all([
+        const [base, levels] = await Promise.all([
           knowledgeBasesApi.get(id),
-          knowledgeBasesApi.listDocuments(id),
+          Promise.all(folders.map((folder) => fetchFolder(id, folder))),
         ]);
         if (!detailRequestGate.current.isCurrent(requestId)) return;
+        const loaded: Record<string, KnowledgeDocument[]> = {};
+        folders.forEach((folder, index) => {
+          loaded[folder] = levels[index] ?? [];
+        });
         setSelected(base);
-        setDocuments(nextDocuments);
+        setDocumentsByFolder(loaded);
       } catch (error) {
         if (!detailRequestGate.current.isCurrent(requestId)) return;
         if (isNotFoundApiError(error)) {
           setSelected(null);
-          setDocuments([]);
+          setDocumentsByFolder({});
           setInBase(false);
           return;
         }
@@ -1259,7 +1319,7 @@ export default function KnowledgeBasesPage() {
         }
       }
     },
-    [t],
+    [fetchFolder, t],
   );
 
   useEffect(() => {
@@ -1285,6 +1345,22 @@ export default function KnowledgeBasesPage() {
       return next;
     });
   }, [currentFolder]);
+
+  /** A folder opened from the tree, breadcrumb, or a row is fetched with its ancestors. */
+  useEffect(() => {
+    const baseId = selected?.id;
+    if (!baseId || detailLoading) return;
+    const folders = [""];
+    let acc = "";
+    for (const part of currentFolder.split("/").filter(Boolean)) {
+      acc = acc ? `${acc}/${part}` : part;
+      folders.push(acc);
+    }
+    for (const folder of folders) {
+      if (folder in documentsByFolderRef.current) continue;
+      void loadFolder(baseId, folder).catch(() => undefined);
+    }
+  }, [currentFolder, detailLoading, loadFolder, selected?.id]);
 
   useEffect(() => {
     void Promise.all([loadBases(), loadCapability()]).finally(() =>
@@ -1322,7 +1398,7 @@ export default function KnowledgeBasesPage() {
     setBaseView(view);
     if (base.id !== selected?.id) {
       setSelected(base);
-      setDocuments([]);
+      setDocumentsByFolder({});
       setCurrentFolder("");
       void loadDetail(base.id);
     }
@@ -1445,7 +1521,7 @@ export default function KnowledgeBasesPage() {
     if (deletingSelected) {
       detailRequestGate.current.begin();
       setSelected(null);
-      setDocuments([]);
+      setDocumentsByFolder({});
       setDetailLoading(false);
       setInBase(false);
       setBaseView("docs");
@@ -1951,19 +2027,19 @@ export default function KnowledgeBasesPage() {
   const openMoveEntry = async (document: KnowledgeDocument) => {
     setMoveTarget(document);
     setMoveDestination(null);
-    const others = moveBases.filter((base) => base.id !== selected?.id);
-    if (!others.length) {
+    if (!moveBases.length) {
       setMoveDocsByBase({});
       return;
     }
     setMoveLoading(true);
+    // Moving needs every folder of every writable base, so load them in full here.
     const loaded = await Promise.allSettled(
-      others.map((base) => knowledgeBasesApi.listDocuments(base.id)),
+      moveBases.map((base) => knowledgeBasesApi.listDocuments(base.id)),
     );
     const byBase: Record<string, KnowledgeDocument[]> = {};
     loaded.forEach((result, index) => {
       if (result.status === "fulfilled")
-        byBase[others[index].id] = result.value;
+        byBase[moveBases[index].id] = result.value;
     });
     setMoveDocsByBase(byBase);
     setMoveLoading(false);
@@ -2194,26 +2270,34 @@ export default function KnowledgeBasesPage() {
 
     if (detailLoading) return;
 
-    const resolved = resolveKnowledgeDeepLink({
-      kb,
-      doc,
-      bases,
-      documents,
-    });
-    if (!resolved) {
-      deepLinkConsumedRef.current = key;
-      message.error(t("chat.citationDeepLinkFailed"));
-      clearDeepLinkParams();
-      return;
-    }
+    const followDeepLink = async () => {
+      let rows = documents;
+      if (!rows.some((row) => row.id === doc)) {
+        // Folders load on demand, so the citation may not be in the tree yet.
+        rows = await knowledgeBasesApi.listDocuments(kb).catch(() => documents);
+      }
+      const resolved = resolveKnowledgeDeepLink({
+        kb,
+        doc,
+        bases,
+        documents: rows,
+      });
+      if (!resolved) {
+        deepLinkConsumedRef.current = key;
+        message.error(t("chat.citationDeepLinkFailed"));
+        clearDeepLinkParams();
+        return;
+      }
 
-    deepLinkConsumedRef.current = key;
-    setCurrentFolder(resolved.folder);
-    const full = documents.find((row) => row.id === resolved.document.id);
-    if (full) {
-      void openDocumentPreview(full);
-    }
-    clearDeepLinkParams();
+      deepLinkConsumedRef.current = key;
+      setCurrentFolder(resolved.folder);
+      const full = rows.find((row) => row.id === resolved.document.id);
+      if (full) {
+        void openDocumentPreview(full);
+      }
+      clearDeepLinkParams();
+    };
+    void followDeepLink();
     // selectBase / openDocumentPreview are stable-enough for this one-shot deep link;
     // including them would re-fire while loadDetail is in flight.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deep-link one-shot
@@ -2925,6 +3009,22 @@ export default function KnowledgeBasesPage() {
                                   <Tree
                                     blockNode
                                     treeData={docTreeData}
+                                    loadData={(node) => {
+                                      const baseId = selectedIdRef.current;
+                                      const folder = String(
+                                        (node as DocTreeNode).path ?? "",
+                                      );
+                                      if (
+                                        !baseId ||
+                                        folder in documentsByFolderRef.current
+                                      ) {
+                                        return Promise.resolve();
+                                      }
+                                      return loadFolder(baseId, folder).then(
+                                        () => undefined,
+                                        () => undefined,
+                                      );
+                                    }}
                                     selectedKeys={[
                                       currentFolder || KNOWLEDGE_DOC_TREE_ROOT,
                                     ]}
