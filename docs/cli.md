@@ -63,7 +63,7 @@ Octop commands pick one of these transports:
 
 | Layer | When | Login? | Examples |
 |-------|------|--------|----------|
-| **Offline** (local DB only) | Need to read/write `~/.octop` without a running server | No | `init`, `backup`, `plugin`, `agent list`, `chats list/get/create/update/delete`, `cron list`, `user *`, `admin overview/audit`, `models presets/list/active`, `bridge list/get` |
+| **Offline** (local DB only) | Need to read/write `~/.octop` without a running server | No | `init`, `backup`, `plugin`, `agent list`, `chats list/get/create/update/delete`, `cron list`, `user *`, `admin overview/audit`, `models presets/list/active`, `cls config`, `bridge list/get` |
 | **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `models ollama-*`, `skills enable/disable`, `provider test` |
 | **Live channel status** | Query the running gateway | `OCTOP_ACCESS_TOKEN` | `channel status` |
 | **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `channel test/probe`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
@@ -74,11 +74,21 @@ share `~/.octop/cli_state.json`.
 
 ## `octop cls`
 
-Use a running Octop server and an Octop access token with the `observability`
-permission (the `access_token` from `POST /api/auth/login`). Set
-`OCTOP_ACCESS_TOKEN` in scripts or enter the token at the hidden terminal prompt.
-The default server is `http://127.0.0.1:8088`. For another server, set
-`OCTOP_SERVER_URL` or use `octop cls --server-url https://octop.example.com show`.
+Run `octop cls config` on the target machine under the Octop service account, using
+the service's `OCTOP_HOME` (default `~/.octop`). It saves to the instance database
+without a running server or an `OCTOP_ACCESS_TOKEN`. Restart Octop to apply the settings.
+
+For a live update, explicitly pass `octop cls --server-url URL config ...`.
+The `show`, `test`, and `create-api-key` commands also use HTTP. These operations
+require an Octop access token with the `observability` permission. Set
+`OCTOP_ACCESS_TOKEN` in scripts or enter it at the terminal prompt.
+HTTP commands default to `http://127.0.0.1:8088` and support `OCTOP_SERVER_URL`.
+Setting this variable alone keeps `config` local.
+
+Deployments can also supply `OCTOP_AGENTOBS_ENABLED=1`, `CLS_ENDPOINT`,
+`CLS_TOPIC_ID`, and `CLS_API_KEY` in the service environment or in
+`$OCTOP_HOME/env` and restart Octop. This fallback takes effect when neither
+CLS nor Langfuse is configured and enabled in the database.
 
 ```bash
 octop cls config
@@ -94,8 +104,8 @@ The wizard offers a new application, an existing Trace Topic ID, or a selection
 from the region's applications. The new-application flow reuses a matching name
 and access type on a repeat run. Binding a known Topic ID works with either a
 CLS API Key (`x-cls-apikey`, no CAM policy required) or push-only AK/SK
-credentials. Saving enables CLS tracing immediately and switches an active
-Langfuse backend to CLS.
+credentials. Enabling CLS switches an active Langfuse backend to CLS when Octop applies
+the settings.
 
 For API Key authentication, pass `--cls-endpoint`, `--cls-topic-id`, and
 `--cls-api-key` (or set `CLS_ENDPOINT` and `CLS_API_KEY`, or pass
