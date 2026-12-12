@@ -19,7 +19,7 @@
   },
   "cls_cli": {
     "environment_incomplete": "请检查 Octop 服务环境中的地域、Trace Topic ID、接入类型和腾讯云凭证。",
-    "saved_incomplete": "请先用 octop cls configure 补全 CLS 配置，再测试连接。",
+    "saved_incomplete": "请先用 octop cls config 补全 CLS 配置，再测试连接。",
     "token_required": "请通过 OCTOP_ACCESS_TOKEN 提供具有可观测权限的 Octop 访问令牌。",
     "token": "Octop 访问令牌",
     "connection": "无法连接 Octop 服务（{reason}）。",
@@ -30,6 +30,7 @@
     "active_backend": "当前追踪后端",
     "source": "CLS 配置来源",
     "enabled": "已启用",
+    "auth_mode": "认证方式",
     "region": "地域",
     "topic_id": "Trace Topic ID",
     "application_id": "应用 ID",
@@ -40,15 +41,26 @@
     "secret_id_masked": "SecretId（已打码）",
     "secret_id_set": "已设置 SecretId",
     "secret_key_set": "已设置 SecretKey",
+    "api_key": "API Key",
+    "api_key_name": "API Key 名称",
+    "api_key_masked": "API Key（已打码）",
+    "api_key_set": "已设置 API Key",
     "configured": "配置完整且已启用",
     "endpoint": "上报地址",
     "ok": "连接测试通过",
     "api_ok": "管理 API 可访问",
     "otlp_ok": "上报端点接受探测",
     "error": "错误",
-    "pair_required": "请同时设置 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY，或交互输入凭证。",
-    "sts": "STS 临时凭证请配置在 Octop 服务环境中，并设置 TENCENTCLOUD_TOKEN。持久化配置需要长期密钥。",
+    "pair_required": "请设置 CLS_API_KEY，或同时设置 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY，或交互输入凭证。",
+    "api_key_required": "请设置 CLS_API_KEY 环境变量，或在交互模式下输入 API Key。",
+    "sts": "STS 临时凭证请配置在 Octop 服务环境中，并设置 TENCENTCLOUD_TOKEN。持久化配置需要长期密钥或 API Key。",
     "replace_keys": "替换已保存的腾讯云凭证（{masked}）？",
+    "replace_api_key": "替换已保存的 CLS API Key（{masked}）？",
+    "auth_mode_prompt": "认证方式（api_key 或 aksk）",
+    "new_requires_aksk": "--new 需要通过 SecretId / SecretKey 创建应用；使用 API Key 时请结合 --existing 与 --cls-topic-id。",
+    "api_key_mode_conflict": "--cls-api-key 不能与 --auth-mode aksk 同时使用。",
+    "endpoint_region_conflict": "--cls-endpoint 对应的地域与 --region 不一致。",
+    "endpoint_internal_conflict": "--cls-endpoint 对应的公/内网域名与 --internal/--public 选项冲突。",
     "no_apps": "该地域没有带 Trace Topic 的应用，可通过 --topic-id 直接绑定。",
     "select_app": "选择应用序号",
     "mode_conflict": "--new 和 --existing 只能选择一个。",
@@ -56,10 +68,11 @@
     "mode": "新建应用（new）或绑定已有 Topic（existing）",
     "binding": "输入 Topic ID（topic）或选择已有应用（list）",
     "topic_required": "请通过 --topic-id 指定已有 Trace Topic。",
+    "restart_required": "请重启 Octop 服务使已保存的配置生效。",
     "switch_backend": "保存此次配置会把当前追踪后端从 Langfuse 切换为 CLS。",
-    "bound": "已绑定 {region} 的 Trace Topic {topic}，CLS 上报已启用。",
-    "created": "已在 {region} 新建应用 {name}，CLS 已开始向 Topic {topic} 上报。",
-    "reused": "已复用 {region} 的同名应用 {name}，CLS 已启用向 Topic {topic} 上报。"
+    "bound": "已绑定 {region} 的 Trace Topic {topic}。",
+    "created": "已在 {region} 新建应用 {name}，Trace Topic 为 {topic}。",
+    "reused": "已复用 {region} 的同名应用 {name}，Trace Topic 为 {topic}。"
   },
   "slash": {
     "error": {
@@ -1433,5 +1446,22 @@
   },
   "workspace_archive": {
     "skipped_sqlite_shm": "已跳过 {count} 个 SQLite 共享内存文件，SQLite 会根据数据库和 WAL 重新生成。"
+  },
+  "providerReference": {
+    "agent_default_model": "专家「{name}」的默认模型正在使用它。请打开该专家，更换默认模型或改回自动。",
+    "agent_providers": "专家「{name}」的可用供应商包含它。请打开该专家，从可用供应商里移出。",
+    "active_model": "全局对话模型正在使用它。请先在模型设置里改成其他供应商。",
+    "aux_model_global": "全局记忆辅助模型正在使用它。请在记忆设置里更换，或改回跟随。",
+    "aux_model_agent": "专家「{name}」的记忆辅助模型正在使用它。请在该专家的记忆设置里更换，或改回跟随。",
+    "thread_model": "会话「{name}」记住的模型正在使用它。请打开该会话并更换模型。",
+    "care_model": "专家「{name}」的主动关心模型正在使用它（{model}）。请打开该专家的记忆设置，更换主动关心模型，或改回跟随记忆提取模型。",
+    "knowledge_embedding": "知识库的向量模型正在使用它（{model}）。请在知识库设置里改用其他供应商，或改用本地 ONNX。",
+    "knowledge_ocr": "知识库 OCR 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 OCR。",
+    "knowledge_rerank": "知识库 Rerank 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 Rerank。",
+    "knowledge_graph": "知识库图谱的抽取模型正在使用它（{model}）。请在知识库设置的「抽取模型」里改用其他供应商，或关掉知识图谱。",
+    "missing_embedding": "供应商 {provider_id} 已不存在，向量模型 {model} 无法使用。请在知识库设置里另选供应商，或改用本地 ONNX。",
+    "missing_ocr": "供应商 {provider_id} 已不存在，OCR 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 OCR。",
+    "missing_rerank": "供应商 {provider_id} 已不存在，Rerank 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 Rerank。",
+    "missing_graph": "供应商 {provider_id} 已不存在，抽取模型 {model} 无法使用。请在知识库设置的「抽取模型」里另选，或关掉知识图谱。"
   }
 }
