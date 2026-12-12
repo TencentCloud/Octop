@@ -37,6 +37,20 @@ def test_resolve_tool_display_name_mcp_connector_label():
     assert label == "腾讯文档 · Search"
 
 
+def test_computer_use_tools_show_their_action() -> None:
+    labels = {"open-computer-use__01ABC": "Octop 电脑操控"}
+    name = "open-computer-use__01ABC_get_app_state"
+    assert resolve_tool_display_name(name, "zh", mcp_server_labels=labels) == "查看应用界面"
+    assert resolve_tool_display_name(name, "en", mcp_server_labels=labels) == "Look at app"
+    # IM channels resolve without connector labels.
+    assert tool_display_name(name, "zh") == "查看应用界面"
+    unknown = "open-computer-use__01ABC_new_tool"
+    assert (
+        resolve_tool_display_name(unknown, "zh", mcp_server_labels=labels)
+        == "Octop 电脑操控 · New tool"
+    )
+
+
 def test_resolve_tool_display_name_plugin_original_label():
     label = resolve_tool_display_name(
         "tianqichaxun",

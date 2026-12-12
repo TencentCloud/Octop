@@ -2233,6 +2233,18 @@
     "acp_runner": "外部智能体协作",
     "external-agent": "托管智能体",
     "browser_use": "使用浏览器",
+    "computer_use_list_apps": "列出应用",
+    "computer_use_get_app_state": "查看应用界面",
+    "computer_use_click": "点击",
+    "computer_use_perform_secondary_action": "执行次要操作",
+    "computer_use_scroll": "滚动",
+    "computer_use_drag": "拖拽",
+    "computer_use_type_text": "输入文字",
+    "computer_use_press_key": "按键",
+    "computer_use_set_value": "填写内容",
+    "computer_use_select_text": "选中文字",
+    "computer_use_query": "查找界面元素",
+    "computer_use_list_windows": "列出窗口",
     "browser_control": "浏览器控制",
     "send_file_to_user": "发送文件",
     "mobile_screenshot": "手机截图",
@@ -2249,6 +2261,28 @@
     "generate_3d": "生成 3D 模型",
     "bilibili_search_anime": "搜索番剧",
     "search_arxiv": "查询 arXiv 论文"
+  },
+  "computerUse": {
+    "title": "电脑操控",
+    "desc": "让专家查看并操作这台电脑上的桌面应用：读取界面、截图、点击、输入和滚动。开启后自动启用对应的技能和连接器。",
+    "stateReady": "可用",
+    "stateNeedsSetup": "待设置",
+    "runtime": "运行时",
+    "runtimeReady": "已就绪 v{{version}}",
+    "runtimeMissing": "未检测到",
+    "runtimeUnknown": "检测中…",
+    "installHint": "Octop 桌面客户端已内置运行时。其他部署方式请在运行 Octop 的机器上执行 npm install -g open-computer-use 后重新检测。",
+    "permissions": {
+      "accessibility": "辅助功能",
+      "screenRecording": "屏幕录制"
+    },
+    "granted": "已授权",
+    "notGranted": "未授权",
+    "openSettings": "打开系统设置",
+    "permissionHint": "权限授予运行 Octop 的应用：桌面客户端是「Octop」，命令行启动时是对应的终端。点「请求授权」后在系统设置里打开「Octop」，再回来重新检测。",
+    "requestPermissions": "请求授权",
+    "recheck": "重新检测",
+    "recheckHint": "授权或安装后点这里刷新状态"
   },
   "toolSettings": {
     "title": "工具设置",
@@ -8185,6 +8219,7 @@
     }
   },
   "connectors": {
+    "platformId": "灵策智算",
     "tabMine": "我的连接",
     "loadFailed": "加载连接器失败",
     "tabCatalog": "服务目录",

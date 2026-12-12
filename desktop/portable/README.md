@@ -54,6 +54,7 @@ Octop-<plat>/
 - macOS：上游已公证的 `Open Computer Use.app` 原样保留（用 `ditto` 解压，签名不变），`tools/bin/open-computer-use` 是指向它的 shell 入口。darwin 包必须在 macOS 上组装。
 - Windows / Linux：单个 CLI 可执行文件放在 `tools/bin/`。
 - `ocu` 是 `open-computer-use` 的短别名，与上游 npm 包一致。
+- macOS 入口设置 `OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY=1`，让运行时在调用它的进程里执行（不再经 LaunchServices 拉起上游 app），辅助功能与屏幕录制因此授权给运行 Octop 的客户端「Octop」，而不是「Open Computer Use」。Octop 启动的 MCP 进程也带着这个变量。
 
 下载缓存在 `.cache/ocu/`。`OCTOP_GREEN_OFFLINE=1` 时要求缓存已存在；`OCU_BASE_URL` 可换成镜像地址。升级时同时改脚本里的 `OCU_VERSION` / SHA-256，以及 `src/octop/infra/agents/builtin_skills/open-computer-use/`（上游同版本 `open-computer-use-skill.zip` 的内容）。
 

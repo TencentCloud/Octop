@@ -777,6 +777,18 @@
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
+    "computer_use_list_apps": "List apps",
+    "computer_use_get_app_state": "Look at app",
+    "computer_use_click": "Click",
+    "computer_use_perform_secondary_action": "Secondary action",
+    "computer_use_scroll": "Scroll",
+    "computer_use_drag": "Drag",
+    "computer_use_type_text": "Type text",
+    "computer_use_press_key": "Press key",
+    "computer_use_set_value": "Set value",
+    "computer_use_select_text": "Select text",
+    "computer_use_query": "Find UI elements",
+    "computer_use_list_windows": "List windows",
     "browser_control": "Browser control",
     "send_file_to_user": "Send file",
     "mobile_screenshot": "Mobile screenshot",
@@ -1463,5 +1475,8 @@
     "missing_ocr": "Provider {provider_id} no longer exists, so OCR model {model} cannot be used. Choose another provider in knowledge-base settings, or turn OCR off.",
     "missing_rerank": "Provider {provider_id} no longer exists, so rerank model {model} cannot be used. Choose another provider in knowledge-base settings, or turn reranking off.",
     "missing_graph": "Provider {provider_id} no longer exists, so extraction model {model} cannot be used. Choose another provider under Extraction model, or turn the knowledge graph off."
+  },
+  "computer_use": {
+    "activity": "{action}…"
   }
 }

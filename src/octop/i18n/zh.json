@@ -777,6 +777,18 @@
     "acp_runner": "外部智能体协作",
     "external-agent": "托管智能体",
     "browser_use": "使用浏览器",
+    "computer_use_list_apps": "列出应用",
+    "computer_use_get_app_state": "查看应用界面",
+    "computer_use_click": "点击",
+    "computer_use_perform_secondary_action": "执行次要操作",
+    "computer_use_scroll": "滚动",
+    "computer_use_drag": "拖拽",
+    "computer_use_type_text": "输入文字",
+    "computer_use_press_key": "按键",
+    "computer_use_set_value": "填写内容",
+    "computer_use_select_text": "选中文字",
+    "computer_use_query": "查找界面元素",
+    "computer_use_list_windows": "列出窗口",
     "browser_control": "浏览器控制",
     "send_file_to_user": "发送文件",
     "mobile_screenshot": "手机截图",
@@ -1463,5 +1475,8 @@
     "missing_ocr": "供应商 {provider_id} 已不存在，OCR 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 OCR。",
     "missing_rerank": "供应商 {provider_id} 已不存在，Rerank 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 Rerank。",
     "missing_graph": "供应商 {provider_id} 已不存在，抽取模型 {model} 无法使用。请在知识库设置的「抽取模型」里另选，或关掉知识图谱。"
+  },
+  "computer_use": {
+    "activity": "正在{action}"
   }
 }

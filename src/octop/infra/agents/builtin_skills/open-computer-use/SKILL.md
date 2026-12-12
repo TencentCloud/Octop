@@ -8,8 +8,8 @@ metadata:
       zh: "电脑操控"
       en: "Computer use"
     summary:
-      zh: "通过开源 Open Computer Use 查看并操作本机桌面应用（需本机桌面会话）。"
-      en: "See and operate desktop apps on this computer through the open-source Open Computer Use (needs a local desktop session)."
+      zh: "查看并操作这台电脑上的桌面应用：读取界面、截图、点击、输入和滚动（需本机桌面会话）。"
+      en: "See and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll (needs a local desktop session)."
 ---
 
 # Open Computer Use

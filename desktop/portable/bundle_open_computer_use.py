@@ -8,6 +8,7 @@ and lays it out as:
     bin/open-computer-use[.exe]   (macOS: shell shim into the .app)
     bin/ocu[.cmd]                 short alias, like the upstream npm package
     Open Computer Use.app/        macOS only; notarized upstream bundle, kept intact
+                                  (run in-process, so permissions belong to the client)
     open-computer-use.LICENSE
 
 ``templates/launch.py`` prepends ``tools/bin`` to PATH, so agent shells and the
@@ -68,7 +69,11 @@ ASSETS: dict[str, tuple[str, str]] = {
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LICENSE_SRC = REPO_ROOT / "src/octop/infra/agents/builtin_skills/open-computer-use/LICENSE"
 
+# In-process (no LaunchServices app agent): macOS then grants Accessibility and
+# Screen Recording to the desktop client that runs Octop, not to "Open Computer Use".
 _MAC_SHIM = f"""#!/bin/sh
+OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY=1
+export OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY
 exec "$(cd "$(dirname "$0")/.." && pwd)/{MAC_APP}/Contents/MacOS/OpenComputerUse" "$@"
 """
 _POSIX_ALIAS = """#!/bin/sh

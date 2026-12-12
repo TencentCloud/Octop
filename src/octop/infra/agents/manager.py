@@ -1734,6 +1734,11 @@ class AgentManager:
         """Look up an agent row by its public agent_id (ULID). Returns None if absent."""
         return self._repos.agent_repo.get(agent_id)
 
+    @property
+    def connector_service(self) -> ConnectorService:
+        """The connector service agents load MCP specs from."""
+        return self._connector_svc
+
     def workspace_for_agent(self, agent_id: str) -> Any | None:
         """Return the agent's :class:`BackendWorkspace`.
 
@@ -5660,6 +5665,9 @@ class AgentManager:
 
         from octop.infra.agents.middleware.binary_read_guard import BinaryReadGuardMiddleware
         from octop.infra.agents.middleware.browser_profile import BrowserProfileMiddleware
+        from octop.infra.agents.middleware.computer_use_activity import (
+            ComputerUseActivityMiddleware,
+        )
         from octop.infra.agents.middleware.host_dispatch_guard import HostDispatchGuardMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
@@ -5703,6 +5711,7 @@ class AgentManager:
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
             BrowserProfileMiddleware(),
+            ComputerUseActivityMiddleware(agent_name=row.name or row.agent_id, locale=agent_locale),
             BinaryReadGuardMiddleware(),
             SharedAgentAssetGuardMiddleware(
                 owner_user_id=uid if isinstance(uid, int) else None,

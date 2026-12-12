@@ -6,7 +6,7 @@ import type {
   ConnectorCatalogEntry,
   ConnectorInstance,
 } from "../../../api/modules/connectors";
-import { connectorCardId } from "./connectorCardId";
+import { connectorCardId, isPlatformConnector } from "./connectorCardId";
 import {
   OctopCard,
   OctopCardDesc,
@@ -88,9 +88,14 @@ export const ConnectorCard = memo(function ConnectorCard({
           </OctopCardNameRow>
           <OctopCardId
             value={entry.kind}
-            display={connectorCardId(entry.kind)}
+            display={
+              isPlatformConnector(entry.kind)
+                ? t("connectors.platformId")
+                : connectorCardId(entry.kind)
+            }
             label={t("skills.idLabel")}
             copyTitle={
+              !isPlatformConnector(entry.kind) &&
               connectorCardId(entry.kind) === entry.kind
                 ? t("skills.copyId")
                 : entry.kind

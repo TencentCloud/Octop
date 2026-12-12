@@ -2233,6 +2233,18 @@
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
+    "computer_use_list_apps": "List apps",
+    "computer_use_get_app_state": "Look at app",
+    "computer_use_click": "Click",
+    "computer_use_perform_secondary_action": "Secondary action",
+    "computer_use_scroll": "Scroll",
+    "computer_use_drag": "Drag",
+    "computer_use_type_text": "Type text",
+    "computer_use_press_key": "Press key",
+    "computer_use_set_value": "Set value",
+    "computer_use_select_text": "Select text",
+    "computer_use_query": "Find UI elements",
+    "computer_use_list_windows": "List windows",
     "browser_control": "Browser control",
     "send_file_to_user": "Send file",
     "mobile_screenshot": "Mobile screenshot",
@@ -2249,6 +2261,28 @@
     "generate_3d": "Generate 3D model",
     "bilibili_search_anime": "Search Bilibili anime",
     "search_arxiv": "Search arXiv papers"
+  },
+  "computerUse": {
+    "title": "Computer use",
+    "desc": "Let this expert see and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll. Turning it on enables the matching skill and connector.",
+    "stateReady": "Ready",
+    "stateNeedsSetup": "Needs setup",
+    "runtime": "Runtime",
+    "runtimeReady": "Ready v{{version}}",
+    "runtimeMissing": "Not found",
+    "runtimeUnknown": "Checking…",
+    "installHint": "The Octop desktop app bundles the runtime. For other installs, run npm install -g open-computer-use on the machine running Octop, then check again.",
+    "permissions": {
+      "accessibility": "Accessibility",
+      "screenRecording": "Screen Recording"
+    },
+    "granted": "Granted",
+    "notGranted": "Not granted",
+    "openSettings": "Open System Settings",
+    "permissionHint": "Permissions go to the app running Octop: \"Octop\" for the desktop app, or your terminal when started from the command line. Click Request access, turn on \"Octop\" in System Settings, then check again.",
+    "requestPermissions": "Request access",
+    "recheck": "Check again",
+    "recheckHint": "Refresh after granting access or installing"
   },
   "toolSettings": {
     "title": "Tool settings",
@@ -8185,6 +8219,7 @@
     }
   },
   "connectors": {
+    "platformId": "Lynxce",
     "tabMine": "My connections",
     "loadFailed": "Failed to load connectors",
     "tabCatalog": "Catalog",

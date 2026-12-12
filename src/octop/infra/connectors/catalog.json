@@ -664,23 +664,21 @@
     },
     {
       "kind": "open-computer-use",
-      "name": { "en": "Open Computer Use", "zh": "Open Computer Use 电脑操控" },
+      "name": { "en": "Octop Computer use", "zh": "Octop 电脑操控" },
       "description": {
-        "en": "See and operate desktop apps on the computer running Octop through the open-source Open Computer Use MCP server (stdio; macOS 14+, Windows, Linux desktop)",
-        "zh": "通过开源 Open Computer Use MCP（本地进程 stdio）查看并操作运行 Octop 的这台电脑上的桌面应用（macOS 14+、Windows、Linux 桌面）"
+        "en": "See and operate desktop apps on the computer running Octop: read the UI, take screenshots, click, type and scroll (macOS 14+, Windows, Linux desktop)",
+        "zh": "查看并操作运行 Octop 的这台电脑上的桌面应用：读取界面、截图、点击、输入和滚动（macOS 14+、Windows、Linux 桌面）"
       },
       "auth_kind": "custom_fields",
-      "doc_url": "https://github.com/iFurySt/open-computer-use",
+      "doc_url": "https://github.com/TencentCloud/Octop/blob/main/docs/computer-use.md",
       "icon": "open-computer-use",
-      "color": "#111827",
+      "color": "#2563eb",
       "phase": "available",
       "mcp_mode": "stdio",
       "category": "productivity",
-      "guide_url": "https://github.com/iFurySt/open-computer-use#readme",
-      "manual_url": "https://github.com/iFurySt/open-computer-use/blob/main/skills/open-computer-use/SKILL.md",
       "auth_hint": {
-        "en": "No credentials needed. It controls the logged-in desktop of the computer running Octop. The Octop desktop app bundles the runtime; elsewhere install it with npm install -g open-computer-use. On macOS, run open-computer-use doctor once and grant Accessibility and Screen Recording.",
-        "zh": "无需凭证。它会操控运行 Octop 的这台电脑当前登录的桌面。Octop 桌面客户端已内置运行时；其他环境请先执行 npm install -g open-computer-use。macOS 需先运行一次 open-computer-use doctor，并授予辅助功能与屏幕录制权限。"
+        "en": "No credentials needed. It controls the logged-in desktop of the computer running Octop. The Octop desktop app bundles the runtime; elsewhere install it with npm install -g open-computer-use. On macOS, grant Accessibility and Screen Recording to the app running Octop (\"Octop\" for the desktop app); the expert's Computer use card in Tools shows the status and opens the right settings.",
+        "zh": "无需凭证。它会操控运行 Octop 的这台电脑当前登录的桌面。Octop 桌面客户端已内置运行时；其他环境请先执行 npm install -g open-computer-use。macOS 需把辅助功能与屏幕录制授权给运行 Octop 的应用（桌面客户端即「Octop」）；专家「工具」页的电脑操控卡片会显示状态并打开对应设置。"
       }
     },
     {
