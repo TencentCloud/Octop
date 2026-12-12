@@ -5382,7 +5382,11 @@
     "securityDisableMfaTitle": "关闭两步验证？",
     "securityDisableMfaHint": "这将移除你最后一个登录验证方式。关闭后仅需密码即可登录，直到你再次启用。恢复码也会一并清除。",
     "securityRecoveryCount": "剩余 {{count}} 个",
-    "securityPasskeyIpHost": "通行密钥无法在 IP 地址上使用。请改用 http://localhost:{{port}} 打开，不要用 {{host}}。"
+    "securityPasskeyIpHost": "通行密钥无法在 IP 地址上使用。请改用 http://localhost:{{port}} 打开，不要用 {{host}}。",
+    "sendKey": "发送快捷键",
+    "sendKeyHint": "选择输入框里用哪个组合键发送消息；另一个键保留为换行。",
+    "sendKeyEnter": "Enter 发送",
+    "sendKeyCtrlEnter": "Ctrl/⌘+Enter 发送"
   },
   "user": {
     "title": "用户设置",
