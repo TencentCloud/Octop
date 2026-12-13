@@ -68,10 +68,11 @@
     "mode": "新建应用（new）或绑定已有 Topic（existing）",
     "binding": "输入 Topic ID（topic）或选择已有应用（list）",
     "topic_required": "请通过 --topic-id 指定已有 Trace Topic。",
+    "restart_required": "请重启 Octop 服务使已保存的配置生效。",
     "switch_backend": "保存此次配置会把当前追踪后端从 Langfuse 切换为 CLS。",
-    "bound": "已绑定 {region} 的 Trace Topic {topic}，CLS 上报已启用。",
-    "created": "已在 {region} 新建应用 {name}，CLS 已开始向 Topic {topic} 上报。",
-    "reused": "已复用 {region} 的同名应用 {name}，CLS 已启用向 Topic {topic} 上报。"
+    "bound": "已绑定 {region} 的 Trace Topic {topic}。",
+    "created": "已在 {region} 新建应用 {name}，Trace Topic 为 {topic}。",
+    "reused": "已复用 {region} 的同名应用 {name}，Trace Topic 为 {topic}。"
   },
   "slash": {
     "error": {
@@ -1445,5 +1446,22 @@
   },
   "workspace_archive": {
     "skipped_sqlite_shm": "已跳过 {count} 个 SQLite 共享内存文件，SQLite 会根据数据库和 WAL 重新生成。"
+  },
+  "providerReference": {
+    "agent_default_model": "专家「{name}」的默认模型正在使用它。请打开该专家，更换默认模型或改回自动。",
+    "agent_providers": "专家「{name}」的可用供应商包含它。请打开该专家，从可用供应商里移出。",
+    "active_model": "全局对话模型正在使用它。请先在模型设置里改成其他供应商。",
+    "aux_model_global": "全局记忆辅助模型正在使用它。请在记忆设置里更换，或改回跟随。",
+    "aux_model_agent": "专家「{name}」的记忆辅助模型正在使用它。请在该专家的记忆设置里更换，或改回跟随。",
+    "thread_model": "会话「{name}」记住的模型正在使用它。请打开该会话并更换模型。",
+    "care_model": "专家「{name}」的主动关心模型正在使用它（{model}）。请打开该专家的记忆设置，更换主动关心模型，或改回跟随记忆提取模型。",
+    "knowledge_embedding": "知识库的向量模型正在使用它（{model}）。请在知识库设置里改用其他供应商，或改用本地 ONNX。",
+    "knowledge_ocr": "知识库 OCR 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 OCR。",
+    "knowledge_rerank": "知识库 Rerank 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 Rerank。",
+    "knowledge_graph": "知识库图谱的抽取模型正在使用它（{model}）。请在知识库设置的「抽取模型」里改用其他供应商，或关掉知识图谱。",
+    "missing_embedding": "供应商 {provider_id} 已不存在，向量模型 {model} 无法使用。请在知识库设置里另选供应商，或改用本地 ONNX。",
+    "missing_ocr": "供应商 {provider_id} 已不存在，OCR 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 OCR。",
+    "missing_rerank": "供应商 {provider_id} 已不存在，Rerank 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 Rerank。",
+    "missing_graph": "供应商 {provider_id} 已不存在，抽取模型 {model} 无法使用。请在知识库设置的「抽取模型」里另选，或关掉知识图谱。"
   }
 }

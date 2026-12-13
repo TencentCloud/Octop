@@ -57,7 +57,10 @@ def test_capability_is_usable_only_when_enabled_with_a_ready_model() -> None:
         "ready": True,
         "usable": True,
     }
-    assert get_graph_capability(settings.get, _repo(None))["usable"] is False
+    missing = get_graph_capability(settings.get, _repo(None))
+    assert missing["usable"] is False
+    assert missing["stale_reason"] == "provider_not_found"
+    assert "stale_reason" not in get_graph_capability(settings.get, _repo(_provider()))
     settings["knowledge_graph_model"] = "embed-1"
     assert get_graph_capability(settings.get, _repo(_provider()))["ready"] is False
     assert get_graph_capability({}.get)["enabled"] is False

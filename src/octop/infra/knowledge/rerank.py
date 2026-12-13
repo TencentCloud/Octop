@@ -19,6 +19,7 @@ import httpx
 from octop.infra.agents.providers.opencode_session import ensure_opencode_session_header
 from octop.infra.agents.providers.probe import provider_headers
 from octop.infra.knowledge.model_options import remote_models
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 
 _ENABLED_KEY = "knowledge_rerank_enabled"
 _PROVIDER_ID_KEY = "knowledge_rerank_provider_id"
@@ -59,13 +60,17 @@ def get_rerank_capability(settings_get: Any, provider_repo: Any = None) -> dict[
     model = (settings_get(_MODEL_KEY) or "").strip()
     enabled = _as_bool(settings_get(_ENABLED_KEY))
     ready = _ready(_provider(provider_repo, provider_id), model)
-    return {
+    payload = {
         "enabled": enabled,
         "provider_id": provider_id,
         "model": model,
         "ready": ready,
         "usable": enabled and ready,
     }
+    missing = stale_reason(provider_repo, provider_id)
+    if missing:
+        payload["stale_reason"] = missing
+    return payload
 
 
 def set_rerank_settings(
@@ -79,8 +84,12 @@ def set_rerank_settings(
     """Persist the rerank choice; enabling requires a provider that serves the model."""
     provider_id = (provider_id or "").strip()
     model = (model or "").strip()
-    if enabled and not _ready(_provider(provider_repo, provider_id), model):
-        raise ValueError("knowledge rerank model is not available on the selected provider")
+    if enabled:
+        provider = _provider(provider_repo, provider_id)
+        if provider is None:
+            raise KnowledgeProviderMissing("rerank", provider_id, model)
+        if not _ready(provider, model):
+            raise ValueError("knowledge rerank model is not available on the selected provider")
     settings_set(_ENABLED_KEY, "true" if enabled else "false")
     if provider_id or model or not enabled:
         settings_set(_PROVIDER_ID_KEY, provider_id)

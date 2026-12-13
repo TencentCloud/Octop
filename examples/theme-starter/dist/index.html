@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Octop Theme Starter</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1020;
+      --card: #131b33;
+      --border: #263253;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 24px auto;
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0; color: var(--muted); }
+    pre {
+      margin: 12px 0 0;
+      padding: 12px;
+      background: #070b16;
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 13px;
+      color: #bae6fd;
+    }
+    button {
+      margin-top: 12px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      color: #e0f2fe;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <h1>Octop Theme Starter</h1>
+      <p>Minimal standalone frontend theme loaded from <code>~/.octop/themes/theme-starter/</code>.</p>
+      <button id="refresh">Refresh Backend Status</button>
+    </section>
+
+    <section class="card">
+      <strong>GET /api/health</strong>
+      <pre id="health">Loading...</pre>
+    </section>
+
+    <section class="card">
+      <strong>GET /api/auth/me</strong>
+      <pre id="me">Loading...</pre>
+    </section>
+  </main>
+
+  <script>
+    async function loadStatus() {
+      const healthEl = document.getElementById("health");
+      const meEl = document.getElementById("me");
+      try {
+        const res = await fetch("/api/health");
+        healthEl.textContent = JSON.stringify(await res.json(), null, 2);
+      } catch (err) {
+        healthEl.textContent = String(err);
+      }
+
+      try {
+        const token = localStorage.getItem("auth_token") || sessionStorage.getItem("auth_token");
+        const headers = token ? { Authorization: "Bearer " + token } : {};
+        const res = await fetch("/api/auth/me", { headers });
+        meEl.textContent = res.status + " " + JSON.stringify(await res.json(), null, 2);
+      } catch (err) {
+        meEl.textContent = String(err);
+      }
+    }
+
+    document.getElementById("refresh").addEventListener("click", loadStatus);
+    loadStatus();
+  </script>
+</body>
+</html>
