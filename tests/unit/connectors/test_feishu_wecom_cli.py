@@ -338,6 +338,7 @@ def test_tool_counts() -> None:
         "base",
         "calendar",
         "im",
+        "sheets_create_workbook",
         "help",
     }
 

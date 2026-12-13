@@ -71,6 +71,15 @@ are updating `catalog.json` in the same change.
 | `cnb` | CNB | CNB 代码托管 | professional | custom_fields | gateway |
 | `wps-knowledgebase` | WPS Knowledge Base | WPS 知识库 | knowledge | custom_fields | gateway |
 
+### Feishu Sheets / 飞书普通电子表格
+
+Select **Feishu CLI** in a chat and ask it to create a blank spreadsheet with a title.
+This uses the configured user or bot identity and returns the spreadsheet URL. The host
+must have a version of `lark-cli` that supports `sheets +workbook-create` (for example,
+v1.0.89), and the configured identity needs Feishu Sheets permissions.
+
+在对话中选中「飞书 CLI」，要求创建指定标题的空白普通电子表格，即可获取表格链接。该操作沿用连接器配置的用户或机器人身份，需要支持建表命令的 CLI 版本及飞书电子表格权限，不涉及多维表格或填充单元格。
+
 ## MCP modes / MCP 模式
 
 | Mode | Meaning | 含义 |
