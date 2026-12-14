@@ -11,8 +11,10 @@ from octop.infra.knowledge.graph_segments import (
     graph_counts,
     graph_metadata,
     graph_passages,
+    paragraph_pairs,
     segments,
 )
+from octop.infra.knowledge.graph_semantics import semantic_breaks
 
 
 def test_sections_pack_paragraphs_and_respect_fenced_examples() -> None:
@@ -87,3 +89,38 @@ def test_long_line_after_heading_keeps_heading_with_first_sentence() -> None:
     first = "# Heading\n" + "甲" * 900 + "。"
     last = "乙" * 400
     assert [part for _, part in segments(first + last)] == [first, last]
+
+
+def test_only_missing_unique_paragraphs_are_embedded() -> None:
+    batches: list[list[str]] = []
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        batches.append(texts)
+        return [[0.0, 2.0], [1.0, 0.0]]
+
+    pairs = [("A", 7, "B"), ("B", 13, "A"), ("A", 20, "C")]
+    assert semantic_breaks(pairs, {"A": [2.0, 0.0]}, embed, "m") == [7, 13]
+    assert batches == [["B", "C"]]
+
+
+@pytest.mark.parametrize("bad", [[], [0.0, 0.0], [float("nan"), 1.0], [1.0]])
+def test_semantic_comparison_rejects_invalid_vectors(bad: list[float]) -> None:
+    with pytest.raises(ValueError, match="invalid paragraph embedding"):
+        semantic_breaks([("A", 5, "B")], {"A": [1.0, 1.0]}, lambda _: [bad], "m")
+
+
+def test_paragraph_pairs_skip_markup_and_respect_hard_boundaries() -> None:
+    text = "## A\n\nFirst\n\nSecond\n\n~~~py\n# title\n~~~\n\n---\n\n![logo](img.png)\n\n## B\n\nLabel:\n\n- item\n\n| a | b |"
+    p = graph_passages([(0, text, graph_metadata(text, 680, model="m"))])
+    assert list(paragraph_pairs(p)) == [("First", text.index("Second"), "Second")]
+
+
+def test_multiple_semantic_cuts_keep_document_offsets_and_counts() -> None:
+    text = "One\n\n  Two\n\nThree\n\n## End\n\nLast"
+    meta = graph_metadata(text, 680, model="m")
+    meta["graph_breaks"] = [text.index("  Two"), text.index("Three")]
+    p = graph_passages([(0, text, json.dumps(meta))])
+    assert p.pending is None
+    assert [part for _, part in p.chunks] == ["One", "  Two", "Three", "## End\n\nLast"]
+    assert all(text[p.starts[i] :].startswith(part) for i, part in p.chunks)
+    assert graph_counts([("doc", meta)]) == {"doc": 4}

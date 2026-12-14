@@ -18,6 +18,7 @@ from typing import Any
 
 from octop.infra.knowledge.graph_extract import GraphExtractor, get_graph_capability
 from octop.infra.knowledge.graph_segments import GraphPassages
+from octop.infra.knowledge.graph_semantics import refine_passages
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -105,7 +106,8 @@ def build_document_graph(
     try:
         if document.status != "ready":
             raise RuntimeError("knowledge document is not indexed yet")
-        passages = open_knowledge_index(services, kb_id).graph_passages(doc_id)
+        index = open_knowledge_index(services, kb_id)
+        passages = refine_passages(services, index, kb_id, doc_id, index.graph_passages(doc_id))
         chunks = passages.chunks
         digests = {ordinal: passage_digest(text) for ordinal, text in chunks}
         cached = store.cached_chunks(list(digests.values()))

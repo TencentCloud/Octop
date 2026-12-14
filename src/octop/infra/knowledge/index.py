@@ -115,6 +115,18 @@ class KnowledgeIndex:
             ).fetchall()
         return graph_passages(rows)
 
+    def save_graph_breaks(self, doc_id: str, revision: str, cuts: list[int]) -> bool:
+        """Attach the plan only to the exact index revision that was read."""
+        with self._connect() as conn:
+            result = conn.execute(
+                "UPDATE chunks SET meta_json = json_set(meta_json, '$.graph_breaks', json(?)) "
+                "WHERE doc_id = ? AND ordinal = 0 "
+                "AND json_extract(meta_json, '$.graph_revision') = ? "
+                "AND json_type(meta_json, '$.graph_breaks') IS NULL",
+                (json.dumps(cuts), doc_id, revision),
+            )
+        return result.rowcount == 1
+
     def graph_passage_counts(self) -> dict[str, int]:
         """Graph totals for the dashboard, without loading document text."""
         with self._connect() as conn:

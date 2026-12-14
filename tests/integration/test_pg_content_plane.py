@@ -254,6 +254,13 @@ def test_knowledge_bytes_and_pgvector_search(
     assert index.graph_passages("doc2").chunks == [(0, "abcdef")]
     assert index.graph_passage_counts() == {"doc2": 1}
     assert PgVectorKnowledgeIndex("kb2", database).graph_passage_counts() == {}
+    plan = graph_metadata("A\n\nB", 680, model="model")
+    index.replace_doc_chunks("doc2", ["A\n\nB"], [[1.0, 0.0, 0.0]], metadata=[plan])
+    assert not index.save_graph_breaks("doc2", "stale", [3])
+    assert index.save_graph_breaks("doc2", str(plan["graph_revision"]), [3])
+    assert not index.save_graph_breaks("doc2", str(plan["graph_revision"]), [])
+    assert index.graph_passages("doc2").chunks == [(0, "A"), (1, "B")]
+    assert index.graph_passage_counts() == {"doc2": 2}
     index.delete_doc("doc2")
 
     with pytest.raises(ValueError, match="finite"):

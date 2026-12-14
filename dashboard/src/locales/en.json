@@ -742,7 +742,7 @@
     "graphBuildQueued": "Extracting entities and relations (documents queued: {{count}})",
     "graphBuildFailed": "Could not start building the graph",
     "graphRebuildHint": "Extracts only documents that are not in the graph yet or failed. Passages already extracted are not sent to the model again. To start over, delete the graph first.",
-    "graphBuildConfirm": "About {{count}} passages will be sent to the extraction model, one paid model call each. Start?",
+    "graphBuildConfirm": "Expect about {{count}} passages, one paid extraction call each. Semantic splitting may add passages and incur embedding charges. Start?",
     "graphUpToDate": "The graph is up to date; no documents need extraction.",
     "graphPassagesExtracted": "Passages extracted {{done}}/{{total}}",
     "graphDelete": "Delete graph",

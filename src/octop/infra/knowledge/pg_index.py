@@ -143,6 +143,19 @@ class PgVectorKnowledgeIndex:
             ).fetchall()
         return graph_passages(rows)
 
+    def save_graph_breaks(self, doc_id: str, revision: str, cuts: list[int]) -> bool:
+        """Attach the plan only to the exact index revision that was read."""
+        from psycopg.types.json import Jsonb
+
+        with self._connect() as conn:
+            result = conn.execute(
+                f"UPDATE {_TABLE} SET meta_json = meta_json || %s "
+                "WHERE kb_id = %s AND doc_id = %s AND ordinal = 0 "
+                "AND meta_json->>'graph_revision' = %s AND NOT (meta_json ? 'graph_breaks')",
+                (Jsonb({"graph_breaks": cuts}), self._kb_id, doc_id, revision),
+            )
+            return bool(result.rowcount == 1)
+
     def graph_passage_counts(self) -> dict[str, int]:
         """Graph totals for the dashboard, without loading document text."""
         with self._connect() as conn:

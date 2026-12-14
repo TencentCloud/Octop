@@ -66,14 +66,25 @@ Graph extraction groups paragraphs within sections independently of the
 retrieval windows. Markdown H1/H2 headings and Chinese chapter markers start
 new sections. Short subsections within a section can share a passage. The
 splitter keeps short fenced examples together and prefers line or sentence
-boundaries for long passages (1,200 characters maximum). Splitting runs
-locally without a model call. Graph progress counts these passages. Vector
-search and source links still use the configured retrieval windows.
+boundaries for long passages (1,200 characters maximum).
 
-Newly indexed documents use this format. Existing documents retain their
-previous graph passages until reindexed. Reindexing a document in a base
-with graph extraction enabled can trigger new model calls for changed passages.
-Documents with many short sections may require more calls.
+When a graph is first built for an indexed document, Octop compares adjacent
+prose paragraphs within each passage using cosine similarity. It reuses the
+knowledge embedding backend and matching retrieval vectors. A window that mixes
+multiple paragraphs cannot represent each one separately. Only missing,
+distinct paragraph inputs are embedded, which may incur additional charges
+on a remote provider. Indexing alone does not request paragraph embeddings.
+The split threshold is 0.55 for BGE-small-zh-v1.5 and 0.25 otherwise.
+These are heuristics. Heading-heavy documents and abrupt topic changes can
+increase the number of extraction requests.
+
+Octop saves the split positions with the index revision. Retries, restarts
+and source previews reuse them. The same process also keeps a bounded cache
+of supplemental vectors per knowledge base and embedding configuration.
+If embedding fails, the structural boundaries are retained for that revision.
+Reindex to apply segmentation to older documents or retry after a fallback.
+Graph progress reflects additional passages as plans are saved. Vector search
+and source links keep their configured retrieval windows.
 
 On Linux, `octop service start` and `octop service restart` install/update
 `octop.service.d/15-resource-limits.conf` alongside the existing service unit.
