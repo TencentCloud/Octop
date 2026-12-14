@@ -29,6 +29,7 @@ export function buildSidecarEnv(
   env.OCTOP_BIND_HOST = options.bindHost;
   env.OCTOP_PORT = String(options.port);
   env.OCTOP_DESKTOP_SHELL = "1";
+  env.OCTOP_SHELL_SHUTDOWN_STDIN = "1";
   env.PYTHONNOUSERSITE = "1";
   // Bytecode must not be written next to the sources. On macOS those sources
   // live inside the app bundle; on Windows they live in the install dir.
@@ -54,18 +55,20 @@ function joinPortable(portableDir: string): string {
 }
 
 export function spawnSidecar(launch: SidecarLaunch): ChildProcess {
-  const options: SpawnOptions = { cwd: launch.cwd, env: launch.env, stdio: ["ignore", "pipe", "pipe"] };
+  const options: SpawnOptions = { cwd: launch.cwd, env: launch.env, stdio: ["pipe", "pipe", "pipe"] };
   if (process.platform !== "win32") {
     options.detached = true; // own process group → kill the whole tree with one signal
   }
   return spawn(launch.executable, launch.args, options);
 }
 
-/** Send SIGTERM to the whole process group (POSIX) or taskkill /T (Windows). */
+/** Send SIGTERM to the whole process group (POSIX) or taskkill /T /F on SIGKILL (Windows). */
 export function signalTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): void {
   if (process.platform === "win32") {
-    const flag = signal === "SIGKILL" ? "/F" : "";
-    spawn("taskkill", ["/pid", String(child.pid), "/T", flag].filter(Boolean), {
+    // Graceful shutdown on Windows uses stdin EOF; taskkill without /F cannot
+    // signal a consoleless Python process.
+    if (signal !== "SIGKILL" || child.pid === undefined) return;
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
       stdio: "ignore",
     });
     return;

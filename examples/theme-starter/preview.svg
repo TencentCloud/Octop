@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <rect width="640" height="400" fill="#0b1020"/>
+  <rect x="36" y="36" width="568" height="328" rx="16" fill="#131b33" stroke="#263253"/>
+  <text x="64" y="92" fill="#e2e8f0" font-family="sans-serif" font-size="28">Octop Theme Starter</text>
+  <text x="64" y="128" fill="#94a3b8" font-family="sans-serif" font-size="16">GET /api/health</text>
+  <rect x="64" y="148" width="512" height="72" rx="8" fill="#070b16"/>
+  <text x="80" y="190" fill="#bae6fd" font-family="monospace" font-size="16">{ "status": "ok" }</text>
+  <text x="64" y="256" fill="#94a3b8" font-family="sans-serif" font-size="16">GET /api/auth/me</text>
+  <rect x="64" y="276" width="512" height="56" rx="8" fill="#070b16"/>
+</svg>

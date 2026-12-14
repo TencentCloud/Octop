@@ -422,6 +422,23 @@ class ThreadRepo:
                 ),
             )
 
+    def list_persisted_model_refs(self) -> list[tuple[str, str | None, str]]:
+        """Return ``(thread_id, title, model_ref)`` for threads that pinned a model."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT thread_id, title, model_ref FROM threads "
+                "WHERE model_ref IS NOT NULL AND TRIM(model_ref) != ''"
+            ).fetchall()
+        found: list[tuple[str, str | None, str]] = []
+        for row in rows:
+            thread_id = str(row["thread_id"] or "")
+            model_ref = str(row["model_ref"] or "").strip()
+            if not thread_id or not model_ref:
+                continue
+            title = row["title"]
+            found.append((thread_id, title if isinstance(title, str) else None, model_ref))
+        return found
+
     def clear_model_ref(self, thread_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(
