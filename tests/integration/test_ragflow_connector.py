@@ -71,7 +71,7 @@ async def test_ragflow_credentials_edit_probe_and_authenticated_mcp(
     probe = await client.post(f"{path}/test", headers=auth)
     assert probe.status_code == 200
     assert probe.json()["ok"] is True
-    assert probe.json()["tool_count"] == 3
+    assert probe.json()["tool_count"] == 4
     mcp_path = f"/api/internal/mcp/ragflow/{instance_id}"
     token = stored["internal_token"]
     rpc = {
