@@ -7219,7 +7219,7 @@
     "cubesandboxTemplateRequired": "请输入 CubeSandbox 模板 ID",
     "cubesandbox_probe_ok": "CubeSandbox 命令执行与文件读写成功",
     "kindE2bCompat": "自定义（E2B 兼容）",
-    "descE2bCompat": "任意兼容 E2B SDK 的远程沙箱服务；可自定义名称配置多个独立实例，支持按需销毁或持久复用。",
+    "descE2bCompat": "兼容 E2B SDK 的远程沙箱。连接与锁由 Octop 进程环境变量配置（E2B_API_URL、E2B_API_KEY、E2B_DOMAIN、OCTOP_E2B_COMPAT_LOCK_DSN），支持按需销毁或持久复用。",
     "e2bCompatApiUrlLabel": "API URL",
     "e2bCompatApiKeyLabel": "API Key",
     "e2bCompatTemplateLabel": "模板 ID（可选）",

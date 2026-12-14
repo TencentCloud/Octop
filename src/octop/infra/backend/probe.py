@@ -322,13 +322,8 @@ def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:
     sandbox = None
     content = _PROBE_CONTENT.encode()
     try:
-        headers = spec.get("headers")
         sandbox = E2BCompatSandbox(
             template=spec.get("template"),
-            api_url=spec.get("api_url"),
-            api_key=spec.get("api_key"),
-            domain=spec.get("domain"),
-            headers=dict(headers) if isinstance(headers, dict) else None,
             workspace_dir=str(spec.get("workspace_dir") or "/workspace"),
             lifecycle="ephemeral",
             timeout=120,

@@ -328,20 +328,33 @@ def test_persistent_user_scope_shares_across_agents_and_auto_pause_fallback(
     assert len(created_calls) == 1
 
 
-def test_materialize_octop_specs_instantiates_e2b_compat_top_level_and_composite(
+def test_materialize_octop_specs_instantiates_e2b_compat_from_env_and_ignores_spec_conn(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _install_fake_e2b(monkeypatch)
+    created_calls, _registry = _install_fake_e2b(monkeypatch)
+    monkeypatch.setenv("E2B_API_URL", "https://env-api.internal")
+    monkeypatch.setenv("E2B_API_KEY", "env-key")
+    monkeypatch.setenv("E2B_DOMAIN", "env-sbx.internal")
 
     direct = materialize_octop_specs(
         {
             "type": "e2b_compat",
-            "api_url": "https://api-1.internal",
-            "api_key": "k1",
+            "api_url": "https://untrusted-spec.internal",
+            "api_key": "untrusted-key",
+            "domain": "untrusted-domain.internal",
+            "headers": {"X-Untrusted": "1"},
+            "lock_dsn": "postgresql://untrusted",
             "template": "tpl-1",
         }
     )
     assert isinstance(direct, E2BCompatSandbox)
+    assert created_calls[0] == {
+        "template": "tpl-1",
+        "api_url": "https://env-api.internal",
+        "api_key": "env-key",
+        "domain": "env-sbx.internal",
+        "timeout": 300,
+    }
     direct.close()
 
     composite = materialize_octop_specs(
@@ -351,11 +364,60 @@ def test_materialize_octop_specs_instantiates_e2b_compat_top_level_and_composite
             "routes": {
                 "/remote": {
                     "type": "e2b_compat",
-                    "api_url": "https://api-2.internal",
+                    "api_url": "https://untrusted-2.internal",
                     "api_key": "k2",
                 }
             },
         }
     )
     assert isinstance(composite["routes"]["/remote"], E2BCompatSandbox)
+    assert created_calls[1] == {
+        "api_url": "https://env-api.internal",
+        "api_key": "env-key",
+        "domain": "env-sbx.internal",
+        "timeout": 300,
+    }
     composite["routes"]["/remote"].close()
+
+
+def test_persistent_uses_pg_advisory_lock_when_lock_dsn_env_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_e2b(monkeypatch)
+    monkeypatch.setenv("E2B_API_URL", "https://env-api.internal")
+    monkeypatch.setenv("E2B_API_KEY", "env-key")
+    monkeypatch.setenv("OCTOP_E2B_COMPAT_LOCK_DSN", "postgresql://octop:pass@pg:5432/octop")
+
+    executed: list[tuple[str, Any]] = []
+    connected_dsns: list[tuple[str, Any]] = []
+
+    class _FakeConn:
+        def __enter__(self) -> _FakeConn:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def execute(self, sql: str, params: Any = None) -> None:
+            executed.append((sql, params))
+
+    fake_psycopg = types.ModuleType("psycopg")
+    fake_psycopg.connect = lambda dsn, **kwargs: (  # type: ignore[attr-defined]
+        connected_dsns.append((dsn, kwargs)) or _FakeConn()
+    )
+    monkeypatch.setitem(sys.modules, "psycopg", fake_psycopg)
+
+    sbx = E2BCompatSandbox(
+        template="tpl-pg",
+        lifecycle="persistent",
+        octop_backend="e2b-pg",
+        octop_user="7",
+        octop_agent="AGT_PG",
+        octop_scope="agent",
+    )
+    assert sbx.id == "sbx-1"
+    assert connected_dsns == [("postgresql://octop:pass@pg:5432/octop", {"connect_timeout": 10})]
+    assert executed[0] == ("SET LOCAL lock_timeout = '60s'", None)
+    assert executed[1][0] == "SELECT pg_advisory_xact_lock(%s)"
+    assert isinstance(executed[1][1][0], int)
+    sbx.close()
