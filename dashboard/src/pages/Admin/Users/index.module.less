@@ -4,16 +4,7 @@
    ================================================================ */
 
 .userCardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  row-gap: 16px;
-  column-gap: 12px;
-  padding: 4px 0 24px;
-
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
+  /* Extra hook class; OctopCardGrid owns columns / gaps / padding. */
 }
 
 .userGridLoading {
@@ -54,6 +45,11 @@
   }
 }
 
+/* Description field followed by TextAssistBar: tighter than default 16px, not flush. */
+.textAssistField {
+  margin-bottom: 4px !important;
+}
+
 .createSection {
   margin-bottom: 8px;
 
@@ -64,9 +60,15 @@
   }
 
   & + &.policySection {
-    margin-top: 20px;
-    padding-top: 20px;
+    margin-top: 32px;
+    padding-top: 28px;
   }
+}
+
+.policySection {
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--fn-border-primary);
 }
 
 .createSectionTitle {
@@ -80,6 +82,32 @@
 
 .createUserRoleItem {
   margin-bottom: 12px !important;
+}
+
+.backendTypeOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.backendTypeIconSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--fn-text-secondary);
+}
+
+.backendTypeIcon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+  display: block;
 }
 
 .tokenQuotaField {
@@ -138,6 +166,12 @@
   margin-bottom: 0 !important;
 }
 
+.permSectionFold {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .permSectionHint {
   margin-top: 0;
   margin-bottom: 12px;
@@ -188,12 +222,40 @@
   gap: 8px;
 }
 
-.permGroupHeader {
+.permFoldHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   min-height: 28px;
+}
+
+.permCollapseBtn {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+.permChevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--fn-text-tertiary);
 }
 
 .permGroupTitle {
@@ -217,11 +279,8 @@
   background: var(--fn-bg-secondary, var(--fn-bg-elevated));
 }
 
-.permPageHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.permPageCollapsed {
+  padding-bottom: 8px;
 }
 
 .permPageTitle {
@@ -298,6 +357,24 @@
 .permChipSelected .permChipCheck {
   border-color: var(--fn-color-brand);
   background: var(--fn-color-brand);
+}
+
+.permChipAlways {
+  cursor: default;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-secondary, var(--fn-bg-elevated));
+
+  &:hover {
+    border-color: var(--fn-border-primary);
+    background: var(--fn-bg-secondary, var(--fn-bg-elevated));
+  }
+}
+
+.permChipAlwaysTag {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--fn-text-tertiary);
 }
 
 .permChipLabel {
@@ -429,10 +506,11 @@
 /* ── Page header strip: toolbar + role note share left edge ─────── */
 
 .pageTop {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .roleToolbar {
@@ -456,56 +534,38 @@
 }
 
 .roleCardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  row-gap: 16px;
-  column-gap: 12px;
-  padding: 4px 0 24px;
-
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
+  /* Extra hook class; OctopCardGrid owns columns / gaps / padding. */
 }
 
 .roleCard {
   background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-card-border-normal);
-  border-radius: 14px;
-  box-shadow: var(--fn-card-shadow-normal, 0 1px 2px rgba(16, 24, 40, 0.04));
+  border: 1px solid var(--fn-card-border-subtle);
+  border-radius: var(--fn-radius-lg);
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  transition:
-    transform 0.25s ease,
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
+  overflow: hidden;
+  min-width: 320px;
+  min-height: 140px;
+  transition: transform 0.2s;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 22%,
-      var(--fn-card-border-normal)
-    );
+    transform: translateY(-1px);
 
     @media (max-width: 767px) {
       transform: none;
-      box-shadow: var(
-        --fn-card-shadow-normal,
-        0 1px 2px rgba(16, 24, 40, 0.04)
-      );
-      border-color: var(--fn-card-border-normal);
     }
+  }
+
+  @media (max-width: 767px) {
+    min-width: 0;
   }
 }
 
 .roleCardBody {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 16px 12px;
+  gap: 0;
+  padding: 0;
   flex: 1;
   min-width: 0;
 }
@@ -514,6 +574,8 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  padding: 16px 16px 0;
+  min-width: 0;
 }
 
 .roleCardTitle {
@@ -521,17 +583,25 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 2px;
 
   h3 {
     margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.35;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 24px;
     color: var(--fn-text-primary);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
+}
+
+.roleCardNameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .roleCardTags {
@@ -550,29 +620,81 @@
 }
 
 .roleCardDescription {
-  margin: 0;
+  margin: 12px 16px 14px;
+  height: 44px;
   font-size: 13px;
-  line-height: 1.5;
-  color: var(--fn-text-secondary);
+  line-height: 22px;
+  color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  word-break: break-word;
+}
+
+/* Mid-card body block between OctopCardDesc and footer. */
+.cardBodySection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 16px 12px;
+  min-width: 0;
+}
+
+.cardBodyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.cardBodyText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roleCardMembers {
+  /* Legacy hook — prefer .cardBodySection */
+  min-height: 22px;
+}
+
+.roleCardMembersSecondary {
+  min-height: 22px;
 }
 
 .roleCardFooter {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px 10px;
+  min-height: 52px;
+  padding: 10px 16px;
+  margin-top: auto;
+  background: var(--fn-bg-primary);
   border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 }
 
 .roleCardBuiltin {
-  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--fn-text-tertiary);
+  font-weight: 400;
+  letter-spacing: -0.45px;
+  line-height: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-tertiary);
 }
 
 .roleCardFootNote {
@@ -633,10 +755,8 @@
   align-items: baseline;
   column-gap: 12px;
   row-gap: 4px;
-  padding: 9px 12px 9px 11px;
+  padding: 9px 12px;
   border: 1px solid var(--fn-border-secondary);
-  border-left: 3px solid
-    color-mix(in srgb, var(--fn-color-brand) 55%, var(--fn-border-primary));
   border-radius: var(--fn-radius-md, 8px);
   background: var(--fn-bg-secondary, var(--fn-bg-elevated));
   box-sizing: border-box;
@@ -658,9 +778,21 @@
   color: var(--fn-text-tertiary);
 }
 
+.roleLegendNotes {
+  grid-column: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 @media (max-width: 560px) {
   .roleLegend {
     grid-template-columns: 1fr;
+  }
+
+  .roleLegendNotes {
+    grid-column: 1;
   }
 }
 
@@ -669,35 +801,30 @@
 .userCard {
   position: relative;
   background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-card-border-normal);
-  border-radius: 14px;
-  box-shadow: var(--fn-card-shadow-normal, 0 1px 2px rgba(16, 24, 40, 0.04));
+  border: 1px solid var(--fn-card-border-subtle);
+  border-radius: var(--fn-radius-lg);
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  transition:
-    transform 0.25s ease,
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
+  overflow: hidden;
+  min-width: 320px;
+  min-height: 140px;
+  transition: transform 0.2s;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 22%,
-      var(--fn-card-border-normal)
-    );
+    transform: translateY(-1px);
 
     @media (max-width: 767px) {
       transform: none;
-      box-shadow: var(
-        --fn-card-shadow-normal,
-        0 1px 2px rgba(16, 24, 40, 0.04)
-      );
-      border-color: var(--fn-card-border-normal);
     }
   }
+
+  @media (max-width: 767px) {
+    min-width: 0;
+  }
+}
+
+.userCard {
+  position: relative;
 }
 
 .userCardSelected {
@@ -707,8 +834,10 @@
 }
 
 .userCardSelect {
-  flex-shrink: 0;
-  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  line-height: 1;
 }
 
 .userCardLocked {
@@ -742,8 +871,8 @@
 .userCardBody {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 16px 12px;
+  gap: 0;
+  padding: 0;
   flex: 1;
   min-width: 0;
 }
@@ -752,6 +881,20 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  padding: 16px 16px 0;
+  min-width: 0;
+}
+
+.presetPortrait {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.presetPortraitImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .profileAvatarPicker {
@@ -790,6 +933,17 @@
   svg {
     width: 26px;
     height: 26px;
+  }
+}
+
+.profileAvatarPickerPreviewRole {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+
+  svg {
+    width: 30px;
+    height: 30px;
   }
 }
 
@@ -833,10 +987,23 @@
     height: 18px;
   }
 
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 8px;
+  }
+
   &:disabled {
     cursor: not-allowed;
     opacity: 0.5;
   }
+}
+
+.avatarPresetPortrait {
+  background: transparent;
+  overflow: hidden;
 }
 
 .avatarPresetActive {
@@ -846,8 +1013,16 @@
 }
 
 .avatarPresetPlain {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fn-text-secondary);
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
 
   &.avatarPresetActive {
     background: transparent;
@@ -892,10 +1067,121 @@
   text-overflow: ellipsis;
 }
 
+.expertTemplatePicker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.expertTemplateList {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: var(--fn-radius-md, 8px);
+  background: var(--fn-bg-primary);
+}
+
+.expertTemplateRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--fn-border-primary);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &:hover {
+    background: var(--fn-bg-secondary, var(--fn-bg-elevated));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
+  }
+}
+
+.expertTemplateRowSelected {
+  background: var(--fn-color-brand-bg);
+
+  &:hover {
+    background: var(--fn-color-brand-bg);
+  }
+}
+
+.expertTemplateAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-tertiary, var(--fn-bg-secondary));
+
+  img,
+  svg {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.expertTemplateMeta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.expertTemplateName {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fn-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expertTemplateDesc {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--fn-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expertTemplateCheck {
+  flex-shrink: 0;
+  color: var(--fn-color-brand);
+}
+
+.expertTemplateEmpty {
+  padding: 16px 12px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--fn-text-tertiary);
+}
+
 .roleCardAvatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -911,8 +1197,32 @@
   }
 
   svg {
-    width: 18px;
-    height: 18px;
+    width: 26px;
+    height: 26px;
+  }
+}
+
+.roleCellAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  color: var(--fn-text-secondary);
+  background: transparent;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  svg {
+    width: 22px;
+    height: 22px;
   }
 }
 
@@ -937,11 +1247,19 @@
 }
 
 .userCardYou {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.45px;
+  line-height: 20px;
+  white-space: nowrap;
   flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
   color: var(--fn-color-brand);
+  background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
 }
 
 .userCardSub,
@@ -951,21 +1269,22 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin: 0;
+  margin: 10px 16px 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--fn-text-tertiary, var(--fn-text-secondary));
 }
 
 .userCardAvatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  background: transparent;
 
   img {
     width: 100%;
@@ -974,8 +1293,8 @@
   }
 
   svg {
-    width: 18px;
-    height: 18px;
+    width: 26px;
+    height: 26px;
   }
 }
 
@@ -984,38 +1303,68 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 2px;
 }
 
 .userCardNameRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .userCardName {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--fn-text-primary);
-  line-height: 1.35;
+  line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
 
-.userCardDesc {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+.userCardStatus {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.45px;
+  line-height: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--fn-text-secondary);
+  background: var(--fn-bg-tertiary);
+}
+
+.userCardStatusOk {
+  color: #52c41a;
+  background: rgba(82, 196, 26, 0.12);
+}
+
+.userCardStatusWarn {
+  color: #fa8c16;
+  background: rgba(250, 140, 22, 0.12);
+}
+
+.userCardDesc {
+  margin: 12px 16px 14px;
+  height: 44px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  word-break: break-word;
+}
+
+.userCardRoleInline {
+  display: inline;
 }
 
 .userCardDetailLink {
@@ -1040,9 +1389,9 @@
 .userCardYouTag {
   flex-shrink: 0;
   margin: 0 !important;
-  font-size: 10px !important;
-  line-height: 16px !important;
-  padding: 0 5px !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+  padding: 0 6px !important;
   border-radius: 4px !important;
   border: none !important;
   color: var(--fn-color-brand) !important;
@@ -1101,7 +1450,7 @@
 }
 
 .userCardAuth {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-text-tertiary);
   padding: 1px 7px;
   border-radius: 999px;
@@ -1140,7 +1489,7 @@
   gap: 5px;
   padding: 2px 9px;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
@@ -1160,7 +1509,7 @@
     padding: 0 8px !important;
     height: 24px !important;
     border-radius: 20px !important;
-    font-size: 11px !important;
+    font-size: 12px !important;
     font-weight: 500 !important;
     border: none !important;
     box-shadow: none !important;
@@ -1173,7 +1522,7 @@
 
   :global(.ant-select-arrow) {
     inset-inline-end: 6px !important;
-    font-size: 10px !important;
+    font-size: 11px !important;
   }
 }
 
@@ -1234,6 +1583,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 10px 16px 0;
   padding: 8px 10px;
   border-radius: var(--fn-radius-md);
   background: rgba(255, 77, 79, 0.07);
@@ -1256,9 +1606,9 @@
 }
 
 .userCardFailedHint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-text-tertiary);
-  padding: 0 2px;
+  margin: 8px 16px 0;
 }
 
 /* ── Footer actions ─────────────────────────────────────────────── */
@@ -1267,7 +1617,10 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 12px;
+  min-height: 52px;
+  padding: 10px 16px;
+  margin-top: auto;
+  background: var(--fn-bg-primary);
   border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 }
 
@@ -1310,7 +1663,7 @@
 }
 
 .userCardIdBadge {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--fn-text-tertiary);
@@ -1346,6 +1699,169 @@
 }
 
 .userTableRowDisabled {
+  opacity: 0.72;
+}
+
+.groupMemberStack {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.groupMemberAvatar {
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--fn-bg-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--fn-bg-secondary);
+
+  img,
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.groupMemberAvatar:first-child {
+  margin-left: 0;
+}
+
+.groupMemberMore {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.groupAccessSummary {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.groupAccessSummary li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.groupAccessSummaryKind {
+  flex: 0 0 4.5em;
+  color: var(--fn-text-tertiary);
+}
+
+.groupAccessSummaryValue {
+  min-width: 0;
+  color: var(--fn-text-secondary);
+}
+
+/* Compact one-line access preview for catalog cards. */
+.groupAccessInline {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fn-text-tertiary);
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.groupAccessInlineItem + .groupAccessInlineItem::before {
+  content: " · ";
+  opacity: 0.45;
+}
+
+.groupAccessNote {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-tertiary);
+}
+
+.groupAccessTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.groupAccessTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fn-bg-secondary);
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.groupAccessAudience {
+  flex-shrink: 0;
+  color: var(--fn-text-tertiary);
+}
+
+.groupAccessTagMissing {
+  color: var(--fn-text-tertiary);
+  text-decoration: line-through;
+}
+
+.groupAccessMore {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--fn-text-tertiary);
+}
+
+.groupAccessDetail {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--fn-border-secondary);
+}
+
+.groupAccessDetailTitle {
+  font-weight: 600;
+}
+
+.groupAccessHint,
+.groupAccessEmpty {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+}
+
+.groupAccessSection {
+  margin-top: 12px;
+}
+
+.groupAccessSectionTitle {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.groupCardOff {
   opacity: 0.72;
 }
 
@@ -1432,6 +1948,11 @@
 .userCellMuted {
   font-size: 12px;
   color: var(--fn-text-tertiary);
+}
+
+.userCellNowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .userCellLink {
@@ -1531,6 +2052,14 @@
   display: block;
   margin-bottom: 6px;
   font-size: 13px;
+
+  > .roleSelectOption {
+    align-items: baseline;
+
+    > .roleSelectIcon {
+      align-self: center;
+    }
+  }
 }
 
 .inviteMeta {
@@ -1545,7 +2074,7 @@
 .ssoPanel {
   width: 100%;
   min-width: 0;
-  padding-bottom: 24px;
+  padding-bottom: 0;
 }
 
 .ssoProviders {
@@ -1673,12 +2202,12 @@
 .ssoKindBadge {
   display: inline-flex;
   align-items: center;
-  height: 20px;
+  height: 22px;
   padding: 0 8px;
   border-radius: 999px;
   background: var(--fn-bg-tertiary, rgba(0, 0, 0, 0.04));
   color: var(--fn-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1750,7 +2279,7 @@
   @media (min-width: 1100px) {
     order: 0;
     position: sticky;
-    top: 8px;
+    top: 0;
     /* Place aside in the second column */
     grid-column: 2;
     grid-row: 1;
@@ -1900,7 +2429,7 @@
 }
 
 .ssoGuideCurrent .ssoGuideIndex {
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   background: var(--fn-color-brand);
 }
 
@@ -2067,22 +2596,22 @@
 }
 
 .ssoRedirectCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin: 0;
-  padding: 14px 16px;
-  border: 1px solid
-    var(
-      --fn-color-brand-border,
-      color-mix(in srgb, var(--fn-color-brand) 28%, transparent)
-    );
+  padding: 16px;
+  border: 1px solid var(--fn-border-primary);
   border-radius: var(--fn-radius-lg, 12px);
-  background: var(
-    --fn-color-brand-bg,
-    color-mix(in srgb, var(--fn-color-brand) 6%, transparent)
-  );
+  background: var(--fn-bg-secondary, var(--fn-bg-elevated));
 }
 
 .ssoRedirectHeader {
-  margin-bottom: 12px;
+  margin-bottom: 0;
+}
+
+.ssoRedirectCard .ssoSectionHint {
+  margin: 2px 0 0;
 }
 
 .ssoRedirectRow {
@@ -2095,28 +2624,22 @@
 }
 
 .ssoRedirectDocs {
-  margin: 10px 0 0 !important;
+  margin: 0 !important;
   font-size: 12px !important;
   line-height: 1.5;
 }
 
 .ssoFooter {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  position: static;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
   margin-top: 8px;
-  padding: 14px 0 4px;
+  padding: 16px 0 0;
   border-top: 1px solid var(--fn-border-primary);
-  background: linear-gradient(
-    to top,
-    var(--fn-bg-primary) 70%,
-    color-mix(in srgb, var(--fn-bg-primary) 80%, transparent)
-  );
+  background: transparent;
 }
 
 .ssoFooterActions {

@@ -21,8 +21,7 @@ async def test_upload_get_delete_avatar(env):
     )
     assert r.status_code == 201, r.text
     icon_url = r.json()["icon_url"]
-    assert icon_url.startswith(f"/api/agents/{agent_id}/avatar?")
-    assert "v=" in icon_url
+    assert icon_url == f"/api/agents/{agent_id}/avatar"
 
     listed = (await c.get("/api/agents", headers=auth)).json()
     row = next(a for a in listed if a["agent_id"] == agent_id)
@@ -33,6 +32,11 @@ async def test_upload_get_delete_avatar(env):
     assert got.status_code == 200
     assert got.content == PNG
     assert got.headers["content-type"].startswith("image/png")
+    assert got.headers["cache-control"] == "private, no-cache"
+    etag = got.headers["etag"]
+    cached = await c.get(icon_url, headers={**auth, "If-None-Match": etag})
+    assert cached.status_code == 304
+    assert cached.headers["etag"] == etag
 
     workspace = srv.app_runtime.agent_registry.workspace_for_agent(agent_id)
     assert workspace is not None
@@ -46,7 +50,7 @@ async def test_upload_get_delete_avatar(env):
     cleared = next(
         a for a in (await c.get("/api/agents", headers=auth)).json() if a["agent_id"] == agent_id
     )
-    assert cleared["icon_url"] in (None, "")
+    assert cleared["icon_url"] == "/experts/avatars/default.svg"
 
 
 async def test_reject_non_image_avatar(env):

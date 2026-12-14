@@ -1,5 +1,6 @@
 import {
   DEFAULT_PALETTE,
+  PALETTE_HEX_ALIASES,
   PALETTE_SWATCH,
   VALID_PALETTES,
   normalizeHexColor,
@@ -41,6 +42,8 @@ export function resolveExpertPalette(
 ): ThemePalette {
   if (!color) return DEFAULT_PALETTE;
   const normalized = color.trim().toLowerCase();
+  const alias = PALETTE_HEX_ALIASES[normalized];
+  if (alias) return alias;
   for (const key of VALID_PALETTES) {
     if (PALETTE_SWATCH[key].toLowerCase() === normalized) {
       return key;
@@ -74,6 +77,8 @@ export function parseStoredColor(
   if (!color) return null;
   const normalized = normalizeHexColor(color);
   if (!normalized) return null;
+  const alias = PALETTE_HEX_ALIASES[normalized];
+  if (alias) return alias;
   for (const key of VALID_PALETTES) {
     if (PALETTE_SWATCH[key].toLowerCase() === normalized) return key;
   }
@@ -107,13 +112,15 @@ export function resolveSubagentAccent(
   return DEFAULT_SUBAGENT_ACCENT;
 }
 
-/** Icon chip background that works for both hex and named CSS colors. */
+/** Icon chrome for subagent cards — soft accent frame with subtle hairline border. */
 export function subagentAccentIconStyle(accent: string): {
   color: string;
   background: string;
+  boxShadow: string;
 } {
   return {
     color: accent,
-    background: `color-mix(in srgb, ${accent} 10%, transparent)`,
+    background: `color-mix(in srgb, ${accent} 10%, var(--fn-bg-secondary, #f7f8fa))`,
+    boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${accent} 18%, var(--fn-border-secondary, #e5e7eb))`,
   };
 }

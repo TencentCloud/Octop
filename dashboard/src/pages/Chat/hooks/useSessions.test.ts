@@ -1,24 +1,28 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emitSessionEvent } from "./chatStore";
 import {
   resetSessionStoreForTests,
   sortSessions,
+  syncSessionComposerSettings,
   toSession,
   useSessions,
   type Session,
 } from "./useSessions";
 
 const listMock = vi.fn();
+const createMock = vi.fn();
 
 vi.mock("../../../api/modules/octopThreads", () => ({
   octopThreadsApi: {
     list: (...args: unknown[]) => listMock(...args),
-    create: vi.fn(),
+    create: (...args: unknown[]) => createMock(...args),
     delete: vi.fn(),
     patch: vi.fn(),
     rename: vi.fn(),
     rebind: vi.fn(),
   },
+  normalizeThreadArtifacts: () => [],
 }));
 
 function threadRow(threadId: string, agentExtra?: Partial<{ title: string }>) {
@@ -74,16 +78,49 @@ describe("toSession / sortSessions ordering", () => {
       "thr_recent",
     ]);
   });
+
+  it("maps turn_active and awaiting_user onto the session", () => {
+    const session = toSession({
+      thread_id: "thr_work",
+      title: "busy",
+      last_active: 1,
+      turn_active: true,
+      awaiting_user: true,
+    });
+    expect(session.turnActive).toBe(true);
+    expect(session.awaitingUser).toBe(true);
+  });
 });
 
 describe("useSessions agent switch", () => {
   beforeEach(() => {
     resetSessionStoreForTests();
     listMock.mockReset();
+    createMock.mockReset();
   });
 
   afterEach(() => {
     resetSessionStoreForTests();
+  });
+
+  it("clears the sidebar working flag when the turn is stopped", async () => {
+    listMock.mockResolvedValue([
+      {
+        ...threadRow("thr_busy"),
+        turn_active: true,
+      },
+    ]);
+
+    const { result } = renderHook(() => useSessions("agent-new"));
+    await waitFor(() => {
+      expect(result.current.sessions[0]?.turnActive).toBe(true);
+    });
+
+    act(() => {
+      emitSessionEvent({ kind: "turnSettled", sessionId: "thr_busy" });
+    });
+
+    expect(result.current.sessions[0]?.turnActive).toBe(false);
   });
 
   it("clears previous-agent threads on the first render of a new agent", async () => {
@@ -165,5 +202,93 @@ describe("useSessions agent switch", () => {
     });
     expect(probe).toBe("found");
     expect(listMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps another agent's delayed title off the pending chat", async () => {
+    listMock.mockResolvedValue([]);
+    createMock.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useSessions("agent-b"));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    act(() => {
+      result.current.createSession();
+    });
+    expect(result.current.sessions[0]?.id).toBe("__pending__");
+
+    act(() => {
+      emitSessionEvent({
+        kind: "sessionRenamed",
+        sessionId: "thr_a",
+        agentId: "agent-a",
+        title: "来自 A",
+      });
+    });
+    expect(result.current.sessions[0]?.name).toBe("New Chat");
+
+    act(() => {
+      emitSessionEvent({
+        kind: "sessionRenamed",
+        sessionId: "thr_b",
+        agentId: "agent-b",
+        title: "本会话",
+        provisional: true,
+      });
+    });
+    expect(result.current.sessions[0]?.name).toBe("本会话");
+  });
+
+  it("preserves synced composer settings when __pending__ resolves to a real thread", async () => {
+    listMock.mockResolvedValue([]);
+    let resolveCreate!: (value: { thread_id: string }) => void;
+    createMock.mockReturnValue(
+      new Promise<{ thread_id: string }>((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() => useSessions("agent-a"));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    let resolvedId!: Promise<string>;
+    act(() => {
+      ({ resolvedId } = result.current.createSession());
+      syncSessionComposerSettings("__pending__", {
+        modelRef: "prov/picked",
+        reasoningMode: "enabled",
+        reasoningEffort: "high",
+        conversationMode: "plan",
+        hitlPolicy: { mode: "allow_all" },
+        sessionMode: "auto",
+      });
+    });
+
+    expect(result.current.sessions[0]).toMatchObject({
+      id: "__pending__",
+      modelRef: "prov/picked",
+      reasoningMode: "enabled",
+      reasoningEffort: "high",
+      conversationMode: "plan",
+      hitlPolicy: { mode: "allow_all" },
+      sessionMode: "auto",
+    });
+
+    await act(async () => {
+      resolveCreate({ thread_id: "thr_new" });
+      await resolvedId;
+    });
+
+    expect(result.current.sessions[0]).toMatchObject({
+      id: "thr_new",
+      modelRef: "prov/picked",
+      reasoningMode: "enabled",
+      reasoningEffort: "high",
+      conversationMode: "plan",
+      hitlPolicy: { mode: "allow_all" },
+      sessionMode: "auto",
+    });
   });
 });

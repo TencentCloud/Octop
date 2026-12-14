@@ -11,15 +11,20 @@ import {
   Terminal,
   FolderOpen,
   Activity,
+  Link2,
 } from "lucide-react";
 import { Alert, Button, Tooltip } from "antd";
+import cx from "classnames";
 import { message as antMessage } from "@/utils/antdMessage";
 import { showConfirmModal } from "../../utils/confirmModal";
 import PlanReadyCard from "./components/PlanReadyCard";
 import { useIsMobile } from "../../hooks/useIsMobile";
+import { useHitlEnabled } from "../../hooks/useHitlEnabled";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { userCan } from "../../utils/permissions";
+import { navAllowed, userCan } from "../../utils/permissions";
 import { useChat } from "./hooks/useChat";
+import { useThreadExecution } from "./hooks/useThreadExecution";
+import ScheduledRunBanner from "./components/ScheduledRunBanner";
 import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
 import * as chatStore from "./hooks/chatStore";
 import { formatRunUsage, assistantTurnsFromEnd } from "./utils/chatMessages";
@@ -39,6 +44,10 @@ import { useChatComposerResources } from "./hooks/useChatComposerResources";
 import type { HitlSessionPolicy } from "./utils/hitlSessionPolicy";
 import { mergeAllowTools } from "./utils/hitlSessionPolicy";
 import { useChatContextWindow } from "./hooks/useChatContextWindow";
+import {
+  disableProviderStreamUsage,
+  providerIdForTurn,
+} from "../../utils/disableProviderStreamUsage";
 import { useBrowserToolDetection } from "./hooks/useBrowserToolDetection";
 import { useSkillRecordingWorkflow } from "./hooks/useSkillRecordingWorkflow";
 import { listDockFilePathsForTree } from "./utils/dockFilePath";
@@ -54,9 +63,10 @@ import type { ChatAttachment } from "./hooks/useChat";
 import MessageList from "./components/MessageList";
 import ChatInput, { type ChatInputHandle } from "./components/ChatInput";
 import WelcomeScreen from "./components/WelcomeScreen";
+import LocalExecutionBar from "./components/LocalExecutionBar";
 import AgentNotReadyScreen from "./components/AgentNotReadyScreen";
+import ModelConfigEmpty from "./components/ModelConfigEmpty";
 import AgentProfileDrawer from "../../components/AgentProfileDrawer";
-import TrajectoryDrawer from "./components/TrajectoryDrawer";
 import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useSkills } from "../Agent/Skills/useSkills";
 import { useChatSubagents } from "./hooks/useChatSubagents";
@@ -69,10 +79,12 @@ import { useLayoutMode } from "../../context/LayoutModeContext";
 import { useBrowserSessionState } from "../../hooks/useBrowserSessionState";
 import { prefetchVoiceConfig } from "../../hooks/useVoiceConfig";
 import {
+  canReadAgentRuntimeStatus,
   chatSkillCatalogAgentId,
   isSharedExpertViewer,
 } from "../../utils/sharedExpert";
-import { isTeamAgent } from "../../utils/teamAgent";
+import { isRemoteShadowAgent } from "../../utils/remoteExpert";
+import { isTeamAgent, teamMemberChatOption } from "../../utils/teamAgent";
 import ChatDockPanels from "./components/ChatDockPanels";
 import type { ChatDockAddTabHandlers } from "./components/ChatDockPanel";
 import { ChatFilePreviewProvider } from "./ChatFilePreviewContext";
@@ -82,12 +94,17 @@ import {
   dockTabIdForToolCall,
 } from "./ChatToolDockContext";
 import ChatSidebarPanel from "./components/ChatSidebarPanel";
-import ChatTitleBar from "./components/ChatTitleBar";
+import ChatTitleBar, { ChatSidePanelToggle } from "./components/ChatTitleBar";
+import ShareConversationDialog from "./components/ShareConversationDialog";
+import { saveSessionShared } from "./utils/shareSession";
+import { publicShareAvailable } from "./utils/publicShareHost";
+import SessionShareMark from "./components/SessionShareMark";
 import TeamChatBadge from "./components/TeamChatBadge";
+import RemoteExpertHint from "./components/RemoteExpertHint";
 import ChatComposerChrome from "./components/ChatComposerChrome";
 import AskQuestionCard from "./components/AskQuestionCard";
 import {
-  findPendingApproval,
+  findAutoResumableApproval,
   findPendingAsk,
   hasPendingHitl,
 } from "./utils/pendingHitl";
@@ -98,6 +115,8 @@ import { useHistoryMigration } from "./hooks/useHistoryMigration";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import { apiErrorMessage } from "../../utils/apiError";
 import PwaInstallPrompt from "../../components/PwaInstallPrompt";
+import { TodoListView } from "../../components/TodoProgressPanel";
+import { latestTodoPlan } from "../../utils/parseWriteTodos";
 import { promptNeedsUserInput } from "../../utils/quickInputPrefill";
 import { OPEN_NAV_RECORDS_EVENT } from "../../layouts/chatHistoryRail";
 import {
@@ -128,7 +147,17 @@ function ChatPageInner() {
   const { layoutMode } = useLayoutMode();
   const isMinimalLayout = layoutMode === "minimal";
   const canTerminal = userCan(user, "terminal");
+  const canConfigureModels = navAllowed(user, "models");
   const chatHistoryRail = useChatHistoryRail();
+  const [shareTarget, setShareTarget] = useState<{
+    agentId: string;
+    threadId: string;
+  } | null>(null);
+  const openShare = useCallback((threadId: string, agentId?: string | null) => {
+    if (!publicShareAvailable() || !agentId || !threadId) return;
+    if (isRemoteShadowAgent({ agent_id: agentId })) return;
+    setShareTarget({ agentId, threadId });
+  }, []);
   const [browserRecording, setBrowserRecording] = useState(false);
   const [browserRecordingId, setBrowserRecordingId] = useState<string | null>(
     null,
@@ -192,15 +221,20 @@ function ChatPageInner() {
     loading: agentsLoading,
   } = useAgent();
   const resolvedAgentId = routeAgentId || activeAgentId;
+  const hitlEnabled = useHitlEnabled(resolvedAgentId);
   const activeAgent = useMemo(
     () => agents.find((a) => a.agent_id === resolvedAgentId) ?? null,
     [agents, resolvedAgentId],
   );
+  // Cloud/bridge shadows already live elsewhere — no local public share URL.
+  const shareLinks =
+    publicShareAvailable() && !isRemoteShadowAgent(activeAgent ?? {});
   const agentChatReady = isAgentChatReady(activeAgent?.state, activeAgent);
   const trajectoryEnabled =
     activeAgent !== null && activeAgent.config?.enable_trajectory !== false;
-  const sharedExpertViewer = isSharedExpertViewer(activeAgent ?? {});
+  const sharedExpertViewer = isSharedExpertViewer(activeAgent ?? {}, user);
   const isTeamChat = isTeamAgent(activeAgent);
+  const isManagedChat = activeAgent?.kind === "managed";
   const [agentProfileOpen, setAgentProfileOpen] = useState(false);
   const [profileAgentId, setProfileAgentId] = useState<string | null>(null);
   const profileAgent = useMemo(() => {
@@ -235,12 +269,24 @@ function ChatPageInner() {
     [agents, resolvedAgentId],
   );
 
+  /**
+   * Experts the user owns that are not chat-ready. The history rail only lists
+   * agents that can chat, so it needs this to tell "you have no experts" apart
+   * from "none of yours are running" before offering the create-expert nudge.
+   */
+  const unreadyExperts = Math.max(0, agents.length - sidebarAgents.length);
+
   const {
     status: memoryMaint,
     visible: memoryMaintVisible,
     blocking: memoryMaintBlocking,
     connectionLost: memoryMaintConnectionLost,
-  } = useMemoryMaintenance(resolvedAgentId, agentChatReady && !noAgents);
+  } = useMemoryMaintenance(
+    resolvedAgentId,
+    agentChatReady &&
+      !noAgents &&
+      canReadAgentRuntimeStatus(activeAgent ?? {}, user),
+  );
   const historyMigration = useHistoryMigration(
     resolvedAgentId,
     agentChatReady && !noAgents && !sharedExpertViewer,
@@ -258,7 +304,6 @@ function ChatPageInner() {
   const chatSubagents = useChatSubagents(
     chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),
   );
-  const [trajectoryDrawerOpen, setTrajectoryDrawerOpen] = useState(false);
   const [turnRailVisible, setTurnRailVisible] = useState(false);
   const {
     sessions,
@@ -283,6 +328,10 @@ function ChatPageInner() {
     void fetchAllSessions(activeThreadId ?? undefined);
   }, [fetchAllSessions, activeThreadId]);
 
+  const handleRefreshSessions = useCallback(() => {
+    return fetchSessions(activeThreadId ?? undefined);
+  }, [fetchSessions, activeThreadId]);
+
   useEffect(() => {
     if (routeAgentId && routeAgentId !== activeAgentId) {
       setActiveAgent(routeAgentId);
@@ -299,7 +348,6 @@ function ChatPageInner() {
     }
     setAgentProfileOpen(false);
     setProfileAgentId(null);
-    setTrajectoryDrawerOpen(false);
   }, [resolvedAgentId]);
 
   // Weak stream resume may skip intermediate tokens — hint once after rebind.
@@ -343,9 +391,11 @@ function ChatPageInner() {
     historyLoadingMore,
     historyRefreshing,
     historyHydrated,
+    runUsage,
     contextUsage,
     pendingPlanPath,
     liveSpeakers,
+    activeTurnId,
     sendMessage,
     editAndResend,
     cancelStream,
@@ -356,12 +406,43 @@ function ChatPageInner() {
     clearMessages,
     resumeHitl,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
+  const scheduledRun = useThreadExecution(resolvedAgentId, activeThreadId);
+  const scheduledLocksInput =
+    scheduledRun.phase === "running" || scheduledRun.phase === "queued";
+
+  // A scheduled run can start while the user is already viewing this
+  // conversation: re-subscribe so its tokens stream in instead of waiting
+  // for the next history refresh.
+  useEffect(() => {
+    if (!resolvedAgentId || !activeThreadId) return;
+    if (scheduledRun.phase === "idle" || isStreaming) return;
+    void chatStore.attachThread(
+      activeThreadId,
+      resolvedAgentId,
+      activeThreadId,
+    );
+  }, [scheduledRun.phase, activeThreadId, resolvedAgentId, isStreaming]);
+
+  const sawScheduledRun = useRef(false);
+  useEffect(() => {
+    if (!activeThreadId) return;
+    if (scheduledRun.phase !== "idle") {
+      sawScheduledRun.current = true;
+      return;
+    }
+    if (!sawScheduledRun.current) return;
+    sawScheduledRun.current = false;
+    chatStore.settleIdleCronTurn(activeThreadId);
+  }, [scheduledRun.phase, activeThreadId]);
 
   const hasPendingHitlPause = useMemo(
     () => hasPendingHitl(messages),
     [messages],
   );
   const pendingAsk = useMemo(() => findPendingAsk(messages), [messages]);
+  const todoPlan = useMemo(() => latestTodoPlan(messages), [messages]);
+  const todoPlanLive =
+    Boolean(todoPlan?.inLatestTurn) && (isStreaming || liveSpeakers.length > 0);
 
   const refreshBrowserRef = useRef<() => void>(() => {});
 
@@ -401,8 +482,14 @@ function ChatPageInner() {
     openWorkspaceTab,
     openBrowserTab,
     openTerminalTab,
+    openTrajectoryTab,
+    toggleTrajectoryPanel,
+    openGitTab,
+    openGitHistoryTab,
+    openTurnDiffTab,
     toggleBrowserPanel,
     toggleWorkspacePanel,
+    toggleSidePanel,
     toggleTerminalPanel,
     openToolUiTab,
     focusToolUiTab,
@@ -490,16 +577,33 @@ function ChatPageInner() {
     if (canTerminal) {
       handlers.onOpenTerminal = openTerminalTab;
     }
+    handlers.onOpenGit = openGitTab;
+    if (trajectoryEnabled) {
+      handlers.onOpenTrajectory = openTrajectoryTab;
+      handlers.trajectoryDisabled = !agentChatReady || !activeThreadId;
+      handlers.trajectoryDisabledHint = !agentChatReady
+        ? t("workspace.requiresRunning")
+        : !activeThreadId
+        ? t(
+            "chat.trajectorySelectSession",
+            "Select a session to view trajectory",
+          )
+        : undefined;
+    }
     return handlers;
   }, [
+    activeThreadId,
     agentChatReady,
     canTerminal,
     handleOpenBrowserTab,
     openFileList,
+    openGitTab,
     openTerminalTab,
+    openTrajectoryTab,
     openWorkspaceTab,
     sharedExpertViewer,
     t,
+    trajectoryEnabled,
   ]);
 
   const closeToolUiPanel = useCallback(
@@ -551,11 +655,14 @@ function ChatPageInner() {
     selectedModel,
     setSelectedModel,
     selectedConnectors,
+    connectorsReady,
     selectedKnowledgeBaseIds,
     chatConnectors,
     chatKnowledgeBases,
     availableModels,
+    modelsReady,
     activeModelRef,
+    preferredModel,
     reasoningMode,
     reasoningEffort,
     handleReasoningChange,
@@ -563,6 +670,9 @@ function ChatPageInner() {
     handleConversationModeChange,
     hitlPolicy,
     handleHitlPolicyChange,
+    sessionModes,
+    sessionMode,
+    handleSessionModeChange,
     handleConnectorsChange,
     handleKnowledgeBaseIdsChange,
   } = useChatComposerResources(
@@ -573,6 +683,8 @@ function ChatPageInner() {
     composerSession?.reasoningEffort,
     composerSession?.conversationMode,
     composerSession?.hitlPolicy,
+    composerSession?.sessionMode,
+    composerSession?.owned !== false,
   );
 
   const { contextMaxTokens, contextUsedTokens } = useChatContextWindow(
@@ -581,7 +693,7 @@ function ChatPageInner() {
     selectedModel,
     availableModels,
     activeAgent?.default_model,
-    activeModelRef,
+    preferredModel || activeModelRef,
     activeAgent,
   );
 
@@ -603,17 +715,29 @@ function ChatPageInner() {
       if (typeof u.total_tokens === "number") {
         acc.total_tokens = (acc.total_tokens || 0) + u.total_tokens;
       }
+      if (typeof u.decision_saved === "number") {
+        acc.decision_saved = (acc.decision_saved || 0) + u.decision_saved;
+      }
     }
-    if (!acc.input_tokens && !acc.output_tokens && !acc.total_tokens) {
+    if (
+      !acc.input_tokens &&
+      !acc.output_tokens &&
+      !acc.total_tokens &&
+      !acc.decision_saved
+    ) {
       return null;
     }
     return acc;
   }, [messages]);
+  const decisionSaved =
+    (sessionUsage?.decision_saved ?? 0) +
+    (isStreaming ? runUsage?.decision_saved ?? 0 : 0);
   const sessionUsageLabel = formatRunUsage(sessionUsage, {
     input: t("chatUsage.input"),
     output: t("chatUsage.output"),
     total: t("chatUsage.total"),
     cacheHit: t("chatUsage.cacheHit"),
+    decisionSaved: t("chatUsage.decisionSaved"),
   });
 
   const { resetNavForAgentSwitch, markInitialNavDone } = useChatNavigation({
@@ -661,10 +785,18 @@ function ChatPageInner() {
   const teamExpertOptions = useMemo(() => {
     if (!isTeamChat) return chatAgentOptionsPickable;
     const ids = new Set(activeAgent?.member_ids ?? []);
-    return chatAgentOptions.filter((item) => ids.has(item.agent_id));
+    const listed = chatAgentOptions.filter((item) => ids.has(item.agent_id));
+    const seen = new Set(listed.map((item) => item.agent_id));
+    const extras = (activeAgent?.members ?? [])
+      .filter(
+        (member) => ids.has(member.agent_id) && !seen.has(member.agent_id),
+      )
+      .map(teamMemberChatOption);
+    return [...listed, ...extras];
   }, [
     isTeamChat,
     activeAgent?.member_ids,
+    activeAgent?.members,
     chatAgentOptions,
     chatAgentOptionsPickable,
   ]);
@@ -675,26 +807,32 @@ function ChatPageInner() {
       connectors: chatConnectors,
       knowledgeBases: chatKnowledgeBases,
       agents: chatAgentOptions,
+      models: availableModels,
     }),
-    [chatSkills, chatConnectors, chatKnowledgeBases, chatAgentOptions],
+    [
+      chatSkills,
+      chatConnectors,
+      chatKnowledgeBases,
+      chatAgentOptions,
+      availableModels,
+    ],
   );
 
   const { handleSend } = useChatSend({
     resolvedAgentId,
     activeThreadId,
-    sessions,
-    messagesLength: messages.length,
     selectedModel,
     selectedConnectors,
+    connectorsReady,
     selectedKnowledgeBaseIds,
     reasoningMode,
     reasoningEffort,
     conversationMode,
+    sessionMode,
     hitlPolicy,
     defaultModel: activeAgent?.default_model ?? null,
     sendMessage,
     createSession,
-    renameSession,
     onAutoRecordingStarted: useCallback((recordingId: string) => {
       setBrowserRecording(true);
       setBrowserRecordingId(recordingId);
@@ -714,6 +852,33 @@ function ChatPageInner() {
     setBrowserLastRecordingId,
   });
 
+  const sharedTurnBusy = useCallback(
+    (threadId?: string | null) => {
+      const id = threadId || activeThreadId || "";
+      if (!id) return false;
+      const session =
+        id === activeThreadId
+          ? composerSession
+          : sessions.find((item) => item.id === id);
+      if (!session?.contributed) return false;
+      return chatStore.sharedTurnBlocksSender(id, user?.id, true);
+    },
+    [activeThreadId, composerSession, sessions, user?.id],
+  );
+
+  useEffect(() => {
+    return chatStore.onSharedTurnBusy((event) => {
+      if (
+        event.sessionId &&
+        activeThreadId &&
+        event.sessionId !== activeThreadId
+      ) {
+        return;
+      }
+      antMessage.warning(t("chat.sharedTurnBusy"));
+    });
+  }, [activeThreadId, t]);
+
   // Wrap handleSend: skill-recording keywords, then pending HITL routing.
   // An open ask pause must become respond-resume (not a new turn); any other
   // pending HITL must not start a turn that would cancel the interrupt.
@@ -723,11 +888,15 @@ function ChatPageInner() {
       attachments?: ChatAttachment[],
       overrides?: ChatSendOverrides,
     ) => {
+      const targetThreadId = overrides?.threadId ?? activeThreadId ?? undefined;
+      if (sharedTurnBusy(targetThreadId)) {
+        antMessage.warning(t("chat.sharedTurnBusy"));
+        return;
+      }
       if (interceptUserMessage(text)) {
         // The workflow intercepted the message — don't send it to the agent
         return;
       }
-      const targetThreadId = overrides?.threadId ?? activeThreadId ?? undefined;
       const ask =
         targetThreadId && targetThreadId === activeThreadId
           ? pendingAsk
@@ -766,6 +935,7 @@ function ChatPageInner() {
       hasPendingHitlPause,
       activeThreadId,
       resumeHitl,
+      sharedTurnBusy,
       t,
     ],
   );
@@ -797,9 +967,22 @@ function ChatPageInner() {
     [handleSend, t],
   );
 
-  const shouldDeferQueueFlush = useCallback((threadId: string) => {
-    return hasPendingHitl(chatStore.getSnapshot(threadId).messages);
-  }, []);
+  const membersStillTalking =
+    isTeamChat &&
+    liveSpeakers.some(
+      (id) => id.trim() && id !== (activeAgent?.agent_id ?? ""),
+    );
+
+  const shouldDeferQueueFlush = useCallback(
+    (threadId: string) => {
+      const snap = chatStore.getSnapshot(threadId);
+      if (hasPendingHitl(snap.messages)) return true;
+      if (!isTeamChat) return false;
+      const hostId = activeAgent?.agent_id ?? "";
+      return snap.liveSpeakers.some((id) => id.trim() && id !== hostId);
+    },
+    [activeAgent?.agent_id, isTeamChat],
+  );
 
   const {
     items: queuedItems,
@@ -810,10 +993,73 @@ function ChatPageInner() {
   } = useChatMessageQueue({
     agentId: resolvedAgentId,
     threadId: activeThreadId,
-    isStreaming,
+    isStreaming: isStreaming || membersStillTalking,
     onFlush: flushQueuedItem,
     shouldDeferFlush: shouldDeferQueueFlush,
   });
+
+  // While streaming, Enter/Send parks a local chip; ↑ Steer on the chip row
+  // commits sendSteerWhileBusy. The click always acts: the
+  // server routes delivery=auto (busy → steer queue, idle → new turn); a
+  // dead socket degrades to the normal send path — never a silent no-op.
+  const enqueueUnlessSharedBusy = useCallback<typeof enqueueQueued>(
+    (input) => {
+      if (sharedTurnBusy(activeThreadId)) {
+        antMessage.warning(t("chat.sharedTurnBusy"));
+        return "empty";
+      }
+      return enqueueQueued(input);
+    },
+    [activeThreadId, enqueueQueued, sharedTurnBusy, t],
+  );
+
+  const handleSteerQueued = useCallback(
+    (id: string) => {
+      const key = activeThreadId || "";
+      const item = queuedItems.find((q) => q.id === id);
+      if (!item || !key) return;
+      if (sharedTurnBusy(key)) {
+        antMessage.warning(t("chat.sharedTurnBusy"));
+        return;
+      }
+      const turnId = activeTurnId || chatStore.getActiveTurnId(key) || "";
+      const result = chatStore.sendSteerWhileBusy(key, item.text, {
+        expectedTurnId: turnId || undefined,
+        attachments: item.attachments,
+      });
+      if (result === "empty") return;
+      removeQueued(id);
+      if (result === "no_socket") {
+        wrappedHandleSend(item.text, item.attachments);
+      }
+    },
+    [
+      activeThreadId,
+      activeTurnId,
+      queuedItems,
+      removeQueued,
+      sharedTurnBusy,
+      t,
+      wrappedHandleSend,
+    ],
+  );
+
+  const handleWithdrawSteer = useCallback(
+    (messageId: string) => {
+      const key = activeThreadId || "";
+      if (!key) return;
+      const result = chatStore.withdrawCommittedSteer(key, messageId);
+      if (result === "pending_ack") {
+        antMessage.info(t("chat.steer.withdrawPending"));
+      }
+    },
+    [activeThreadId, t],
+  );
+
+  // Committed steers live in the transcript (optimistic row settled by
+  // server frames) — the chip panel holds only uncommitted local drafts
+  // (the queue row settles on commit).
+  const displayQueuedItems = queuedItems;
 
   const {
     handleNewChat: startNewChat,
@@ -880,25 +1126,38 @@ function ChatPageInner() {
     (
       decisions: Array<{ type: string; message?: string }>,
       policy?: HitlSessionPolicy,
+      pendingId?: string,
     ) => {
       if (policy) {
         const next =
           policy.mode === "allow_tools"
             ? mergeAllowTools(hitlPolicy, policy.tools ?? [])
             : policy;
+        const pending = findAutoResumableApproval(next, messages);
         handleHitlPolicyChange(next, { persist: false });
-        resumeHitl(decisions, activeThreadId ?? undefined, undefined, next);
+        resumeHitl(
+          decisions,
+          activeThreadId ?? undefined,
+          undefined,
+          next,
+          pendingId ?? pending?.pendingId,
+        );
         return;
       }
-      resumeHitl(decisions, activeThreadId ?? undefined);
+      resumeHitl(
+        decisions,
+        activeThreadId ?? undefined,
+        undefined,
+        undefined,
+        pendingId,
+      );
     },
-    [resumeHitl, activeThreadId, handleHitlPolicyChange, hitlPolicy],
+    [resumeHitl, activeThreadId, handleHitlPolicyChange, hitlPolicy, messages],
   );
 
   const handleComposerHitlPolicyChange = useCallback(
     (policy: HitlSessionPolicy) => {
-      const pending =
-        policy.mode === "allow_all" ? findPendingApproval(messages) : null;
+      const pending = findAutoResumableApproval(policy, messages);
       handleHitlPolicyChange(policy, { persist: !pending });
       if (!pending) return;
       resumeHitl(
@@ -906,6 +1165,7 @@ function ChatPageInner() {
         activeThreadId ?? undefined,
         undefined,
         policy,
+        pending.pendingId,
       );
     },
     [handleHitlPolicyChange, messages, resumeHitl, activeThreadId],
@@ -967,6 +1227,43 @@ function ChatPageInner() {
     },
     [messages, wrappedHandleSend, hasPendingHitlPause, t],
   );
+
+  const handleDisableStreamUsage = useCallback(async () => {
+    let lastUserModel: string | null = null;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === "user") {
+        lastUserModel = messages[i].composerContext?.model ?? null;
+        break;
+      }
+    }
+    const providerId = providerIdForTurn(availableModels, [
+      lastUserModel,
+      selectedModel,
+      activeAgent?.default_model,
+      preferredModel,
+      activeModelRef,
+    ]);
+    if (providerId == null) {
+      antMessage.error(t("chat.disableStreamUsageFailed"));
+      return false;
+    }
+    try {
+      await disableProviderStreamUsage(providerId);
+      antMessage.success(t("chat.disableStreamUsageSuccess"));
+      return true;
+    } catch {
+      antMessage.error(t("chat.disableStreamUsageFailed"));
+      return false;
+    }
+  }, [
+    availableModels,
+    selectedModel,
+    activeAgent?.default_model,
+    preferredModel,
+    activeModelRef,
+    messages,
+    t,
+  ]);
 
   // Edit user message: truncate history from that message onwards, replace
   // its content, and re-send — mirrors Claude / ChatGPT "edit message" behaviour.
@@ -1141,6 +1438,7 @@ function ChatPageInner() {
       isSidebarResizing={isSidebarResizing}
       sidebarElRef={sidebarElRef}
       agents={sidebarAgents}
+      unreadyExperts={unreadyExperts}
       sessions={sessions}
       activeThreadId={activeThreadId}
       resolvedAgentId={resolvedAgentId}
@@ -1148,6 +1446,7 @@ function ChatPageInner() {
       sessionsLoadingMore={sessionsLoadingMore}
       onLoadMoreSessions={handleLoadMoreSessions}
       onFetchAllSessions={handleFetchAllSessions}
+      onRefreshSessions={handleRefreshSessions}
       onSelectSession={(sessionId, agentId) => {
         setActiveAgent(agentId);
         if (agentId && agentId !== resolvedAgentId) {
@@ -1167,6 +1466,7 @@ function ChatPageInner() {
       onRenameSession={renameSession}
       onPinSession={pinSession}
       onForkSession={handleForkSession}
+      onShareSession={shareLinks ? openShare : undefined}
       forkDisabled={sessionForkDisabled}
       forkDisabledHint={sessionForkDisabledHint}
       onSidebarOpenChange={setSidebarOpen}
@@ -1176,10 +1476,22 @@ function ChatPageInner() {
     />
   );
 
+  const sidePanelToggle = !sharedExpertViewer ? (
+    <ChatSidePanelToggle
+      open={dockOpen}
+      disabled={!agentChatReady}
+      disabledHint={t("workspace.requiresRunning")}
+      onToggle={toggleSidePanel}
+    />
+  ) : null;
+
   return (
     <ChatFilePreviewProvider
       openFilePreview={openFileAt}
+      openGitChange={(path) => openGitTab(path)}
+      openTurnDiff={openTurnDiffTab}
       openKnowledgeCitation={openKnowledgeCitation}
+      threadId={activeThreadId}
     >
       <ChatToolDockProvider
         dockOpen={dockOpen}
@@ -1193,22 +1505,22 @@ function ChatPageInner() {
           ? createPortal(chatSidebarPanel, chatHistoryRail)
           : null}
         <div
-          className={`${styles.chatPage} ${
-            dockIsResizing ? styles.panelResizeActive : ""
-          } ${
-            dockOpen && dockMode === "bottom"
-              ? styles.chatPageWithBottomDock
-              : ""
-          }`}
+          className={cx(
+            styles.chatPage,
+            dockIsResizing && styles.panelResizeActive,
+            dockOpen && dockMode === "bottom" && styles.chatPageWithBottomDock,
+            dockOpen &&
+              dockMode === "right" &&
+              !isMobile &&
+              styles.chatPageWithRightDock,
+          )}
         >
           {/* Main chat area */}
           <div
-            className={[
+            className={cx(
               styles.chatMain,
-              turnRailVisible ? styles.chatMainWithTurnRail : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
+              turnRailVisible && styles.chatMainWithTurnRail,
+            )}
           >
             {/* Mobile toolbar — session list + optional title + agent profile */}
             {isMobile && (
@@ -1234,9 +1546,30 @@ function ChatPageInner() {
                     <span className={styles.mobileTitleText}>
                       {activeSessionTitle}
                     </span>
+                    <SessionShareMark
+                      contributed={activeSession?.contributed}
+                      owned={activeSession?.owned}
+                    />
                     <TeamChatBadge show={isTeamChat} />
+                    <RemoteExpertHint agent={activeAgent} />
                   </div>
                 )}
+                {shareLinks &&
+                activeSession &&
+                activeSession.owned !== false &&
+                resolvedAgentId ? (
+                  <button
+                    type="button"
+                    className={styles.menuBtn}
+                    onClick={() =>
+                      openShare(activeSession.threadId, resolvedAgentId)
+                    }
+                    title={t("chat.publicShare.action", "分享链接")}
+                    aria-label={t("chat.publicShare.action", "分享链接")}
+                  >
+                    <Link2 size={18} strokeWidth={1.8} />
+                  </button>
+                ) : null}
                 {resolvedAgentId && !sharedExpertViewer && (
                   <div className={styles.mobileToolbarRight}>
                     <button
@@ -1289,19 +1622,47 @@ function ChatPageInner() {
               </div>
             )}
 
-            {!isMobile && activeSession && activeSessionTitle && (
-              <ChatTitleBar
-                session={activeSession}
-                title={activeSessionTitle}
-                onRename={renameSession}
-                onPin={pinSession}
-                onFork={handleForkSession}
-                onDelete={handleDeleteSession}
-                forkDisabled={sessionForkDisabled}
-                forkDisabledHint={sessionForkDisabledHint}
-                isTeam={isTeamChat}
-              />
-            )}
+            {!isMobile &&
+              (activeSession && activeSessionTitle ? (
+                <ChatTitleBar
+                  session={activeSession}
+                  title={activeSessionTitle}
+                  onRename={renameSession}
+                  onPin={pinSession}
+                  onFork={handleForkSession}
+                  onDelete={handleDeleteSession}
+                  onShare={
+                    !shareLinks || activeSession.owned === false
+                      ? undefined
+                      : () => openShare(activeSession.threadId, resolvedAgentId)
+                  }
+                  onContribute={
+                    activeAgent?.is_shared && activeSession.owned !== false
+                      ? (contributed) => {
+                          if (!resolvedAgentId) return;
+                          void saveSessionShared(
+                            resolvedAgentId,
+                            activeSession.id,
+                            contributed,
+                            () => undefined,
+                            t("chat.shareFailed"),
+                          );
+                        }
+                      : undefined
+                  }
+                  forkDisabled={sessionForkDisabled}
+                  forkDisabledHint={sessionForkDisabledHint}
+                  isTeam={isTeamChat}
+                  agent={activeAgent}
+                  sideSlot={sidePanelToggle}
+                />
+              ) : (
+                /* Empty chat: same row, same bounds — the composer must not
+                   jump up before the first message exists. */
+                <div className={styles.chatTitleBarEmpty}>
+                  {sidePanelToggle}
+                </div>
+              ))}
 
             {memoryMaintVisible && memoryMaint && (
               <MemoryMaintenanceBanner
@@ -1344,7 +1705,10 @@ function ChatPageInner() {
                   agent={activeAgent}
                   noAgents={noAgents}
                   loading={agentsLoading}
+                  canConfigureModels={canConfigureModels}
                 />
+              ) : showWelcome && modelsReady && availableModels.length === 0 ? (
+                <ModelConfigEmpty canConfigure={canConfigureModels} />
               ) : showWelcome ? (
                 <WelcomeScreen
                   agentName={activeAgent?.name ?? null}
@@ -1355,184 +1719,171 @@ function ChatPageInner() {
                   isTeam={isTeamChat}
                 />
               ) : (
-                <ChatAgentProfileProvider
-                  canOpen={Boolean(resolvedAgentId) && !sharedExpertViewer}
-                  onOpen={(agentId) => {
-                    setProfileAgentId(
-                      agentId && agentId !== resolvedAgentId ? agentId : null,
-                    );
-                    setAgentProfileOpen(true);
-                  }}
-                  isTeam={isTeamChat}
-                >
-                  <MessageList
-                    messages={messages}
-                    agentId={resolvedAgentId}
-                    composerLookups={composerLookups}
-                    loading={awaitingThreadHistory}
-                    historyHasMore={historyHasMore}
-                    historyLoadingMore={historyLoadingMore}
-                    historyRefreshing={historyRefreshing}
-                    onLoadMoreHistory={loadMoreHistory}
-                    onRefreshHistory={refreshHistory}
-                    isStreaming={isStreaming}
-                    liveSpeakers={liveSpeakers}
-                    thinkingStartedAt={thinkingStartedAt}
-                    sessionKey={activeThreadId ?? undefined}
-                    onRegenerate={handleRegenerate}
-                    onEditUserMessage={handleEditUserMessage}
-                    onForkAssistantMessage={handleForkAssistantMessage}
-                    forkDisabled={forkDisabled}
-                    forkDisabledHint={forkDisabledHint}
-                    onAcpPermissionSelect={handleAcpPermissionSelect}
-                    onHitlDecision={handleHitlDecision}
-                    onTurnRailVisibilityChange={setTurnRailVisible}
-                    onOpenBrowser={hasBrowserTool ? openBrowserTab : undefined}
-                    onEditFile={
-                      !sharedExpertViewer && panelFilePaths.length > 0
-                        ? openFileList
-                        : undefined
-                    }
-                  />
-                </ChatAgentProfileProvider>
+                <>
+                  <ChatAgentProfileProvider
+                    canOpen={Boolean(resolvedAgentId) && !sharedExpertViewer}
+                    onOpen={(agentId) => {
+                      setProfileAgentId(
+                        agentId && agentId !== resolvedAgentId ? agentId : null,
+                      );
+                      setAgentProfileOpen(true);
+                    }}
+                    isTeam={isTeamChat}
+                  >
+                    <MessageList
+                      messages={messages}
+                      agentId={resolvedAgentId}
+                      composerLookups={composerLookups}
+                      loading={awaitingThreadHistory}
+                      historyHasMore={historyHasMore}
+                      historyLoadingMore={historyLoadingMore}
+                      historyRefreshing={historyRefreshing}
+                      onLoadMoreHistory={loadMoreHistory}
+                      onRefreshHistory={refreshHistory}
+                      isStreaming={isStreaming}
+                      liveSpeakers={liveSpeakers}
+                      thinkingStartedAt={thinkingStartedAt}
+                      sessionKey={activeThreadId ?? undefined}
+                      onRegenerate={handleRegenerate}
+                      onDisableStreamUsage={handleDisableStreamUsage}
+                      onEditUserMessage={handleEditUserMessage}
+                      onWithdrawSteer={handleWithdrawSteer}
+                      onForkAssistantMessage={handleForkAssistantMessage}
+                      forkDisabled={forkDisabled}
+                      forkDisabledHint={forkDisabledHint}
+                      onAcpPermissionSelect={handleAcpPermissionSelect}
+                      onHitlDecision={handleHitlDecision}
+                      onTurnRailVisibilityChange={setTurnRailVisible}
+                      onOpenBrowser={
+                        hasBrowserTool ? openBrowserTab : undefined
+                      }
+                      onEditFile={sharedExpertViewer ? undefined : openFileList}
+                    />
+                  </ChatAgentProfileProvider>
+                </>
               )}
             </div>
 
-            {!isMobile &&
-              !dockOpen &&
-              !agentProfileOpen &&
-              !trajectoryDrawerOpen && (
-                <div className={styles.chatFloatActions}>
-                  {/* PWA install first when available — same column as browser / experts. */}
-                  <PwaInstallPrompt appearance="chatFloat" />
-                  {resolvedAgentId && !sharedExpertViewer && (
-                    <>
-                      <Tooltip
-                        title={profileOpenLabel}
-                        mouseEnterDelay={0.35}
-                        placement="left"
-                      >
-                        <span className={styles.chatFloatBtnWrap}>
-                          <button
-                            type="button"
-                            className={styles.agentProfileBtn}
-                            onClick={() => setAgentProfileOpen(true)}
-                            aria-label={profileOpenLabel}
-                          >
-                            <ProfileIcon size={20} strokeWidth={2.1} />
-                          </button>
-                        </span>
-                      </Tooltip>
-                      <Tooltip
-                        title={
-                          agentChatReady
-                            ? t("chat.openWorkspace", "工作区")
-                            : t("workspace.requiresRunning")
-                        }
-                        mouseEnterDelay={0.35}
-                        placement="left"
-                      >
-                        <span className={styles.chatFloatBtnWrap}>
-                          <button
-                            type="button"
-                            className={styles.chatFloatBtn}
-                            disabled={!agentChatReady}
-                            onClick={toggleWorkspacePanel}
-                            aria-label={t("chat.openWorkspace", "工作区")}
-                          >
-                            <FolderOpen size={20} strokeWidth={2.1} />
-                          </button>
-                        </span>
-                      </Tooltip>
-                    </>
-                  )}
-                  {!sharedExpertViewer && panelFilePaths.length > 0 && (
+            {!isMobile && !dockOpen && !agentProfileOpen && (
+              <div className={styles.chatFloatActions}>
+                {/* PWA install first when available — same column as browser / experts. */}
+                <PwaInstallPrompt appearance="chatFloat" />
+                {resolvedAgentId && !sharedExpertViewer && (
+                  <>
                     <Tooltip
-                      title={t("chat.modifiedFiles", {
-                        count: panelFilePaths.length,
-                        defaultValue: "已修改文件（{{count}}）",
-                      })}
+                      title={profileOpenLabel}
                       mouseEnterDelay={0.35}
                       placement="left"
                     >
                       <span className={styles.chatFloatBtnWrap}>
                         <button
                           type="button"
-                          className={styles.chatFloatBtn}
-                          onClick={() => openFileList()}
-                          aria-label={t("chat.modifiedFiles", {
-                            count: panelFilePaths.length,
-                            defaultValue: "已修改文件（{{count}}）",
-                          })}
+                          className={styles.agentProfileBtn}
+                          onClick={() => setAgentProfileOpen(true)}
+                          aria-label={profileOpenLabel}
                         >
-                          <FilePen size={20} strokeWidth={2.1} />
-                        </button>
-                        {panelFilePaths.length > 1 && (
-                          <span className={styles.chatFloatBadge}>
-                            {panelFilePaths.length > 99
-                              ? "99+"
-                              : panelFilePaths.length}
-                          </span>
-                        )}
-                      </span>
-                    </Tooltip>
-                  )}
-                  {canTerminal && (
-                    <Tooltip
-                      title={t("chat.openTerminal", "打开终端")}
-                      mouseEnterDelay={0.35}
-                      placement="left"
-                    >
-                      <span className={styles.chatFloatBtnWrap}>
-                        <button
-                          type="button"
-                          className={styles.terminalFloatBtn}
-                          onClick={toggleTerminalPanel}
-                          aria-label={t("chat.openTerminal", "打开终端")}
-                        >
-                          <Terminal size={20} strokeWidth={2.1} />
+                          <ProfileIcon size={20} strokeWidth={2.1} />
                         </button>
                       </span>
                     </Tooltip>
-                  )}
-                  {trajectoryEnabled && (
                     <Tooltip
                       title={
-                        !agentChatReady
-                          ? t("workspace.requiresRunning")
-                          : !activeThreadId
-                          ? t(
-                              "chat.trajectorySelectSession",
-                              "Select a session to view trajectory",
-                            )
-                          : t("chat.openTrajectory", "运行轨迹")
+                        agentChatReady
+                          ? t("chat.openWorkspace", "工作区")
+                          : t("workspace.requiresRunning")
                       }
                       mouseEnterDelay={0.35}
                       placement="left"
                     >
-                      <span className={styles.chatFloatBtnWrap}>
+                      <span
+                        className={cx(
+                          styles.chatFloatBtnWrap,
+                          styles.chatFloatHideNarrow,
+                        )}
+                      >
                         <button
                           type="button"
                           className={styles.chatFloatBtn}
-                          disabled={!activeThreadId || !agentChatReady}
-                          onClick={() => setTrajectoryDrawerOpen(true)}
-                          aria-label={t("chat.openTrajectory", "运行轨迹")}
+                          disabled={!agentChatReady}
+                          onClick={toggleWorkspacePanel}
+                          aria-label={t("chat.openWorkspace", "工作区")}
                         >
-                          <Activity size={20} strokeWidth={2.1} />
+                          <FolderOpen size={20} strokeWidth={2.1} />
                         </button>
                       </span>
                     </Tooltip>
-                  )}
+                  </>
+                )}
+                {!sharedExpertViewer && panelFilePaths.length > 0 && (
+                  <Tooltip
+                    title={t("chat.modifiedFiles", {
+                      count: panelFilePaths.length,
+                      defaultValue: "已修改文件（{{count}}）",
+                    })}
+                    mouseEnterDelay={0.35}
+                    placement="left"
+                  >
+                    <span
+                      className={cx(
+                        styles.chatFloatBtnWrap,
+                        styles.chatFloatHideNarrow,
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className={styles.chatFloatBtn}
+                        onClick={() => openFileList()}
+                        aria-label={t("chat.modifiedFiles", {
+                          count: panelFilePaths.length,
+                          defaultValue: "已修改文件（{{count}}）",
+                        })}
+                      >
+                        <FilePen size={20} strokeWidth={2.1} />
+                      </button>
+                      {panelFilePaths.length > 1 && (
+                        <span className={styles.chatFloatBadge}>
+                          {panelFilePaths.length > 99
+                            ? "99+"
+                            : panelFilePaths.length}
+                        </span>
+                      )}
+                    </span>
+                  </Tooltip>
+                )}
+                {canTerminal && (
+                  <Tooltip
+                    title={t("chat.openTerminal", "打开终端")}
+                    mouseEnterDelay={0.35}
+                    placement="left"
+                  >
+                    <span
+                      className={cx(
+                        styles.chatFloatBtnWrap,
+                        styles.chatFloatHideNarrow,
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className={styles.terminalFloatBtn}
+                        onClick={toggleTerminalPanel}
+                        aria-label={t("chat.openTerminal", "打开终端")}
+                      >
+                        <Terminal size={20} strokeWidth={2.1} />
+                      </button>
+                    </span>
+                  </Tooltip>
+                )}
+                {trajectoryEnabled && (
                   <Tooltip
                     title={
-                      browserSessionId
-                        ? t("browserWorkspace.browserStatusActive", {
-                            owner:
-                              browserControlOwner === "agent"
-                                ? t("browserWorkspace.agentControl")
-                                : t("browserWorkspace.userTakeover"),
-                          })
-                        : t("browserWorkspace.browserStatusIdle")
+                      !agentChatReady
+                        ? t("workspace.requiresRunning")
+                        : !activeThreadId
+                        ? t(
+                            "chat.trajectorySelectSession",
+                            "Select a session to view trajectory",
+                          )
+                        : t("chat.openTrajectory", "运行轨迹")
                     }
                     mouseEnterDelay={0.35}
                     placement="left"
@@ -1540,36 +1891,61 @@ function ChatPageInner() {
                     <span className={styles.chatFloatBtnWrap}>
                       <button
                         type="button"
-                        className={[
-                          styles.browserStatusBtn,
-                          browserSessionId ? styles.browserStatusActive : "",
-                          browserSessionId &&
-                          (browserSessionState === "awaiting_user_auth" ||
-                            browserSessionState === "authenticating")
-                            ? styles.browserStatusAuth
-                            : "",
-                          browserSessionId && browserControlOwner === "user"
-                            ? styles.browserStatusTakeover
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => void handleToggleBrowserPanel()}
-                        aria-label={t("chat.openBrowser")}
+                        className={styles.chatFloatBtn}
+                        disabled={!activeThreadId || !agentChatReady}
+                        onClick={toggleTrajectoryPanel}
+                        aria-label={t("chat.openTrajectory", "运行轨迹")}
                       >
-                        <Globe size={20} strokeWidth={2.1} />
-                        {browserSessionId && (
-                          <span
-                            className={`${styles.browserStatusDot} ${
-                              styles[`browserStatus_${browserControlOwner}`]
-                            }`}
-                          />
-                        )}
+                        <Activity size={20} strokeWidth={2.1} />
                       </button>
                     </span>
                   </Tooltip>
-                </div>
-              )}
+                )}
+                <Tooltip
+                  title={
+                    browserSessionId
+                      ? t("browserWorkspace.browserStatusActive", {
+                          owner:
+                            browserControlOwner === "agent"
+                              ? t("browserWorkspace.agentControl")
+                              : t("browserWorkspace.userTakeover"),
+                        })
+                      : t("browserWorkspace.browserStatusIdle")
+                  }
+                  mouseEnterDelay={0.35}
+                  placement="left"
+                >
+                  <span className={styles.chatFloatBtnWrap}>
+                    <button
+                      type="button"
+                      className={cx(
+                        styles.browserStatusBtn,
+                        browserSessionId && styles.browserStatusActive,
+                        browserSessionId &&
+                          (browserSessionState === "awaiting_user_auth" ||
+                            browserSessionState === "authenticating") &&
+                          styles.browserStatusAuth,
+                        browserSessionId &&
+                          browserControlOwner === "user" &&
+                          styles.browserStatusTakeover,
+                      )}
+                      onClick={() => void handleToggleBrowserPanel()}
+                      aria-label={t("chat.openBrowser")}
+                    >
+                      <Globe size={20} strokeWidth={2.1} />
+                      {browserSessionId && (
+                        <span
+                          className={cx(
+                            styles.browserStatusDot,
+                            styles[`browserStatus_${browserControlOwner}`],
+                          )}
+                        />
+                      )}
+                    </button>
+                  </span>
+                </Tooltip>
+              </div>
+            )}
 
             <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             {pendingAsk ? (
@@ -1579,6 +1955,7 @@ function ChatPageInner() {
                     key={pendingAsk.messageId}
                     questions={pendingAsk.questions}
                     status="pending"
+                    docked
                     onSubmit={(answer) =>
                       handleHitlDecision(
                         pendingAsk.actions.map(() => ({
@@ -1614,18 +1991,82 @@ function ChatPageInner() {
                 </div>
               </div>
             ) : null}
+            {!showWelcome &&
+            !isManagedChat &&
+            modelsReady &&
+            availableModels.length === 0 ? (
+              <div className={styles.modelConfigDock}>
+                <div className={styles.modelConfigDockInner}>
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={t("modelConfig.promptTitle")}
+                    description={
+                      canConfigureModels
+                        ? t("modelConfig.promptMessage")
+                        : t("modelConfig.promptMessageNoPermission")
+                    }
+                    action={
+                      canConfigureModels ? (
+                        <Button
+                          type="primary"
+                          size="small"
+                          onClick={() => navigate("/admin/models")}
+                        >
+                          {t("modelConfig.configureButton")}
+                        </Button>
+                      ) : null
+                    }
+                  />
+                </div>
+              </div>
+            ) : null}
+            <ScheduledRunBanner
+              phase={scheduledRun.phase}
+              partialText={isStreaming ? "" : scheduledRun.partial_text}
+              actions={scheduledRun.action_requests ?? []}
+              pendingId={scheduledRun.pending_id}
+              showCard={!hasPendingHitlPause}
+              onDecision={handleHitlDecision}
+            />
             <ChatInput
               ref={chatInputRef}
+              leading={
+                activeAgent?.bridge && resolvedAgentId ? (
+                  <LocalExecutionBar
+                    agentId={resolvedAgentId}
+                    threadId={activeThreadId}
+                  />
+                ) : null
+              }
+              taskDock={
+                todoPlan ? (
+                  <TodoListView
+                    key={activeThreadId ?? ""}
+                    items={todoPlan.items}
+                    isStreaming={todoPlanLive}
+                  />
+                ) : null
+              }
               onSend={wrappedHandleSend}
-              onQueue={enqueueQueued}
-              queuedItems={queuedItems}
+              onQueue={enqueueUnlessSharedBusy}
+              queuedItems={displayQueuedItems}
               onRemoveQueued={removeQueued}
               onReclaimQueued={reclaimQueued}
+              onSteerQueued={handleSteerQueued}
               onCancel={cancelStream}
               onNewChat={handleNewChat}
               isStreaming={isStreaming}
+              holdSend={membersStillTalking}
               isTeam={isTeamChat}
-              disabled={!agentChatReady || noAgents || memoryMaintBlocking}
+              disabled={
+                !agentChatReady ||
+                noAgents ||
+                memoryMaintBlocking ||
+                scheduledLocksInput ||
+                (!isManagedChat &&
+                  (!modelsReady || availableModels.length === 0))
+              }
               initialText={prefillInputRef.current}
               onComposerCleared={() => {
                 prefillInputRef.current = "";
@@ -1638,8 +2079,16 @@ function ChatPageInner() {
               onReasoningChange={handleReasoningChange}
               conversationMode={conversationMode}
               onConversationModeChange={handleConversationModeChange}
+              sessionModes={sessionModes}
+              sessionMode={sessionMode}
+              onSessionModeChange={handleSessionModeChange}
               hitlPolicy={hitlPolicy}
-              onHitlPolicyChange={handleComposerHitlPolicyChange}
+              onHitlPolicyChange={
+                hitlEnabled || isManagedChat
+                  ? handleComposerHitlPolicyChange
+                  : undefined
+              }
+              lockThreadSettings={composerSession?.owned === false}
               availableConnectors={isTeamChat ? undefined : chatConnectors}
               selectedConnectors={isTeamChat ? [] : selectedConnectors}
               onConnectorsChange={
@@ -1662,9 +2111,11 @@ function ChatPageInner() {
               availableSubagents={isTeamChat ? undefined : chatSubagents}
               agentId={resolvedAgentId}
               threadId={activeThreadId}
+              managed={isManagedChat}
               defaultModel={activeAgent?.default_model ?? null}
               contextUsedTokens={contextUsedTokens}
               contextMaxTokens={contextMaxTokens}
+              decisionSaved={decisionSaved}
             />
           </div>
 
@@ -1682,6 +2133,7 @@ function ChatPageInner() {
             onSelectTab={setDockActiveTab}
             onCloseTab={closeDockTab}
             onOpenFile={openFileAt}
+            onOpenGitHistory={openGitHistoryTab}
             browserEnvironment={browserEnvironment}
             bridgeConnectionId={bridgeConnectionId}
             threadId={activeThreadId}
@@ -1703,14 +2155,14 @@ function ChatPageInner() {
               }}
             />
           )}
-          {trajectoryEnabled && (
-            <TrajectoryDrawer
-              agentId={resolvedAgentId ?? ""}
-              threadId={activeThreadId}
-              open={trajectoryDrawerOpen}
-              onClose={() => setTrajectoryDrawerOpen(false)}
+          {shareTarget ? (
+            <ShareConversationDialog
+              open
+              agentId={shareTarget.agentId}
+              threadId={shareTarget.threadId}
+              onClose={() => setShareTarget(null)}
             />
-          )}
+          ) : null}
         </div>
       </ChatToolDockProvider>
     </ChatFilePreviewProvider>

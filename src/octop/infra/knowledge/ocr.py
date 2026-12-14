@@ -17,6 +17,8 @@ from langchain_core.messages import HumanMessage
 
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model, is_vision_model
 from octop.infra.agents.providers.probe import build_probe_chat_model
+from octop.infra.knowledge.gate import docker_full_image_hint
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 from octop.infra.utils.llm_text import llm_text_content
 from octop.infra.utils.runtime_packages import PackageInstallSpec, install_packages
 
@@ -28,9 +30,14 @@ _ENABLED_KEY = "knowledge_ocr_enabled"
 _BACKEND_KEY = "knowledge_ocr_backend"
 _MODEL_KEY = "knowledge_ocr_model"
 _PROVIDER_ID_KEY = "knowledge_ocr_provider_id"
-_LOCAL_PACKAGES = ("rapidocr>=3.4,<4", "onnxruntime>=1.17", "pymupdf>=1.24")
-_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES, extra_fallback="knowledge-ocr")
-_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",), extra_fallback="knowledge-ocr")
+_LOCAL_PACKAGES = (
+    "rapidocr>=3.4,<4",
+    "onnxruntime>=1.17",
+    "pymupdf>=1.24",
+    "shapely>=2.2.0",
+)
+_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES)
+_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",))
 _OCR_PROMPT = (
     "Transcribe all visible text in this image exactly. Preserve reading order, headings, "
     "lists, and table rows. Return only the transcription, without commentary."
@@ -175,7 +182,7 @@ def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str
         if config.backend == "onnx"
         else _remote_ready(provider, config.model)
     )
-    return {
+    payload = {
         "enabled": config.enabled,
         "backend": config.backend,
         "model": config.model,
@@ -189,6 +196,26 @@ def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str
             "provider_ready": _remote_ready(provider, config.model),
         },
     }
+    if config.backend == "remote":
+        missing = stale_reason(provider_repo, config.provider_id)
+        if missing:
+            payload["stale_reason"] = missing
+    return payload
+
+
+def warn_if_local_ocr_deps_missing(settings_get: Any, provider_repo: Any = None) -> None:
+    """Log when persisted local OCR cannot import its runtime after a recreate."""
+    capability = get_ocr_capability(settings_get, provider_repo)
+    if not capability["enabled"] or capability["backend"] != "onnx":
+        return
+    if capability["checks"]["deps_available"]:
+        return
+    logger.warning(
+        "Knowledge OCR is enabled with the local backend, but its Python packages "
+        "are not importable. Use an image built with the knowledge-ocr extra; "
+        "packages installed into the container writable layer are discarded on recreate.%s",
+        docker_full_image_hint(),
+    )
 
 
 def set_ocr_settings(
@@ -230,7 +257,10 @@ def validate_ocr_settings(
         raise RuntimeError("knowledge local OCR prerequisites are not satisfied")
     if enabled and selected_backend == "remote":
         config = OcrConfig(True, selected_backend, selected_model, selected_provider_id)
-        if not _remote_ready(_provider_for_config(provider_repo, config), selected_model):
+        provider = _provider_for_config(provider_repo, config)
+        if provider is None:
+            raise KnowledgeProviderMissing("ocr", selected_provider_id, selected_model)
+        if not _remote_ready(provider, selected_model):
             raise ValueError("knowledge remote OCR provider is not ready")
     return OcrConfig(enabled, selected_backend, selected_model, selected_provider_id)
 

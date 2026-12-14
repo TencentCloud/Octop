@@ -10,11 +10,19 @@ import { Button, Empty, Popover, Segmented, Select, Tag, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { request } from "../../../../../api/request";
 import { preferencesApi } from "../../../../../api/modules/preferences";
-import type { ProviderRow, ResolvedModel } from "../../useProviders";
+import {
+  providerHasCredential,
+  type ProviderRow,
+  type ResolvedModel,
+} from "../../useProviders";
 import { ModelMetaTags } from "../../modelMeta";
-import { modelOptionLabel } from "../../../../../utils/modelOptions";
+import {
+  modelOptionLabel,
+  providerDisplayLabel,
+} from "../../../../../utils/modelOptions";
 import styles from "../../index.module.less";
 
 interface ActiveModel {
@@ -36,6 +44,7 @@ interface ActiveModelPoolProps {
 interface GroupedModels {
   providerId: number;
   providerName: string;
+  providerDisplayName: string;
   providerKind: string;
   models: ResolvedModel[];
 }
@@ -57,23 +66,26 @@ export function ActiveModelPool({
   const providerHasKey = useMemo(() => {
     const map = new Map<number, boolean>();
     for (const p of providers) {
-      map.set(p.id, !!p.api_key);
+      map.set(p.id, providerHasCredential(p));
     }
     return map;
   }, [providers]);
 
   const grouped = useMemo<GroupedModels[]>(() => {
-    const map = new Map<string, GroupedModels>();
+    // Key by provider_id rather than display_name so distinct providers sharing a
+    // display label stay separate groups.
+    const map = new Map<number, GroupedModels>();
     for (const m of resolvedModels) {
-      let group = map.get(m.provider_name);
+      let group = map.get(m.provider_id);
       if (!group) {
         group = {
           providerId: m.provider_id,
           providerName: m.provider_name,
+          providerDisplayName: providerDisplayLabel(m),
           providerKind: m.provider_kind,
           models: [],
         };
-        map.set(m.provider_name, group);
+        map.set(m.provider_id, group);
       }
       group.models.push(m);
     }
@@ -84,17 +96,20 @@ export function ActiveModelPool({
     const isAlready =
       m.provider_name === activeModel.provider_name &&
       m.model === activeModel.model;
-    if (isAlready) return;
-
     const key = `${m.provider_name}/${m.model}`;
     setSetting(key);
     try {
-      await preferencesApi.patch({ preferred_model: key });
-      message.success(
-        t("models.preferredModelSet", {
-          model: modelOptionLabel(m),
-        }),
-      );
+      if (isAlready) {
+        await preferencesApi.patch({ preferred_model: null });
+        message.success(t("models.preferredModelCleared"));
+      } else {
+        await preferencesApi.patch({ preferred_model: key });
+        message.success(
+          t("models.preferredModelSet", {
+            model: modelOptionLabel(m),
+          }),
+        );
+      }
       await onSaved();
     } catch (err) {
       message.error(
@@ -292,11 +307,11 @@ export function ActiveModelPool({
 
       <div className={styles.poolList}>
         {grouped.map((group) => (
-          <div key={group.providerName} className={styles.poolGroup}>
+          <div key={group.providerId} className={styles.poolGroup}>
             <div className={styles.poolGroupHeader}>
               <div className={styles.poolGroupHeaderLeft}>
                 <span className={styles.poolGroupName}>
-                  {group.providerName}
+                  {group.providerDisplayName}
                 </span>
                 <Tag className={styles.poolGroupKind}>{group.providerKind}</Tag>
               </div>
@@ -319,14 +334,15 @@ export function ActiveModelPool({
                 return (
                   <div
                     key={key}
-                    className={`${styles.poolModelRow} ${
-                      isPreferred ? styles.poolModelPreferred : ""
-                    }`}
+                    className={cx(
+                      styles.poolModelRow,
+                      isPreferred && styles.poolModelPreferred,
+                    )}
                   >
                     <Tooltip
                       title={
                         isPreferred
-                          ? t("models.currentPreferred")
+                          ? t("models.clearPreferred")
                           : t("models.setAsPreferred")
                       }
                     >
@@ -334,9 +350,10 @@ export function ActiveModelPool({
                         type="text"
                         size="small"
                         loading={isLoading}
-                        className={`${styles.preferredBtn} ${
-                          isPreferred ? styles.preferredActive : ""
-                        }`}
+                        className={cx(
+                          styles.preferredBtn,
+                          isPreferred && styles.preferredActive,
+                        )}
                         onClick={() => void handleSetPreferred(m)}
                         icon={
                           <Star
@@ -348,11 +365,18 @@ export function ActiveModelPool({
                     </Tooltip>
 
                     <div className={styles.poolModelInfo}>
-                      <span
-                        className={styles.poolModelName}
-                        title={modelOptionLabel(m)}
-                      >
-                        {modelOptionLabel(m)}
+                      <span className={styles.poolModelNameRow}>
+                        <span
+                          className={styles.poolModelName}
+                          title={modelOptionLabel(m)}
+                        >
+                          {modelOptionLabel(m)}
+                        </span>
+                        {isPreferred ? (
+                          <Tag className={styles.preferredBadge}>
+                            {t("models.preferredBadge")}
+                          </Tag>
+                        ) : null}
                       </span>
                     </div>
 

@@ -20,8 +20,22 @@ describe("hitlSessionPolicy", () => {
     expect(parseHitlSessionPolicy(undefined)).toEqual({ mode: "ask" });
   });
 
+  it("parses smart and keeps it after tool removal", () => {
+    expect(parseHitlSessionPolicy({ mode: "smart" })).toEqual({
+      mode: "smart",
+    });
+    expect(
+      withoutAllowTools({ mode: "smart", tools: ["execute"] }, "execute"),
+    ).toEqual({ mode: "smart" });
+    expect(mergeAllowTools({ mode: "smart" }, ["execute"])).toEqual({
+      mode: "smart",
+      tools: ["execute"],
+    });
+  });
+
   it("treats only bypass modes as visible policy chips", () => {
     expect(isHitlBypassPolicy({ mode: "ask" })).toBe(false);
+    expect(isHitlBypassPolicy({ mode: "smart" })).toBe(true);
     expect(isHitlBypassPolicy({ mode: "allow_all" })).toBe(true);
     expect(
       isHitlBypassPolicy({ mode: "allow_tools", tools: ["write_file"] }),

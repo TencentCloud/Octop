@@ -1,109 +1,298 @@
-.todoListBlock {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
-  border-radius: 10px;
-  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.02));
-}
-
-.todoProgressPanel {
-  margin-top: 0;
-  margin-bottom: 10px;
-  border-color: var(--fn-border-primary, rgba(22, 119, 255, 0.18));
+.todoCard {
+  --todo-accent: var(--fn-color-info, #3b82f6);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--fn-border-primary, rgba(0, 0, 0, 0.08));
+  border-radius: 12px;
   background: var(--fn-bg-elevated, #fff);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px
+    color-mix(in srgb, var(--fn-text-primary, #000) 6%, transparent);
+  font-size: 13px;
+  line-height: 20px;
+
+  &[data-tone="done"] {
+    --todo-accent: var(--fn-color-success, #10b981);
+  }
+
+  &[data-tone="alert"] {
+    --todo-accent: var(--fn-color-warning, #f59e0b);
+  }
 }
 
-.followingProcessSummary {
-  margin-top: 6px;
-}
-
-.todoListHeader {
+.header {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms;
+
+  &:hover {
+    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.04));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--todo-accent);
+    outline-offset: -2px;
+  }
+
+  /* Divider over the open list, inset 12px like the header content. */
+  &[aria-expanded="true"]::after {
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: 1px;
+    background: var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
+    content: "";
+  }
 }
 
-.todoListTitle {
+/* Ring meter: the arc is the share of completed steps. */
+.meter {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--todo-accent);
+  background: conic-gradient(
+    var(--todo-accent) var(--todo-progress, 0%),
+    color-mix(in srgb, var(--fn-text-secondary, #737373) 16%, transparent) 0
+  );
+  transition: background 240ms ease;
+
+  &::before {
+    position: absolute;
+    inset: 1.25px;
+    border-radius: 50%;
+    background: var(--fn-bg-elevated, #fff);
+    content: "";
+  }
+
+  > svg {
+    position: relative;
+  }
+}
+
+.title {
+  flex: none;
+  color: var(--fn-text-primary);
+  font-weight: 500;
+}
+
+.current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fn-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  flex: none;
   color: var(--fn-text-secondary);
   font-size: 12px;
-  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+
+  .todoCard[data-tone="done"] &,
+  .todoCard[data-tone="alert"] & {
+    color: color-mix(in srgb, var(--todo-accent) 56%, var(--fn-text-primary));
+    opacity: 1;
+  }
 }
 
-.todoListSummary {
-  color: var(--fn-text-tertiary);
-  font-size: 11px;
-  white-space: nowrap;
+.endLabel {
+  margin-right: 6px;
 }
 
-.todoListItems {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.fraction {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* The card sits above the composer: the chevron points up while collapsed. */
+.chevron {
+  flex: none;
+  color: var(--fn-text-secondary);
+  transform: rotate(180deg);
+  transition: transform 180ms ease;
+}
+
+.chevronOpen {
+  transform: rotate(0deg);
+}
+
+.list {
+  max-height: 200px;
   margin: 0;
-  padding: 0;
+  padding: 3px 12px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
+  animation: todoReveal 160ms ease-out;
 }
 
-.todoListItem {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: start;
+@keyframes todoReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.todoListIcon {
-  display: inline-flex;
-  margin-top: 1px;
+/* Timeline: a thin rail links each step's glyph to the one before it. */
+.step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin: 2px -6px 0;
+  padding: 5px 6px;
+  border-radius: 8px;
+  color: var(--fn-text-secondary);
+
+  /* Glyph column: 6px padding + 16px glyph, centre at 14px. The 2px rail
+     spans 13–15px so it sits on that centre. */
+  & + &::before {
+    position: absolute;
+    top: -8px;
+    left: 13px;
+    width: 2px;
+    height: 14px;
+    border-radius: 1px;
+    background: color-mix(
+      in srgb,
+      var(--fn-text-secondary, #737373) 22%,
+      transparent
+    );
+    content: "";
+  }
+
+  &[data-status="completed"] + &::before {
+    background: color-mix(
+      in srgb,
+      var(--fn-color-success, #10b981) 55%,
+      transparent
+    );
+  }
+
+  &[data-status="completed"] .text {
+    opacity: 0.72;
+  }
+
+  &[data-status="cancelled"] .text {
+    opacity: 0.72;
+    text-decoration: line-through;
+  }
+
+  &[data-status="in_progress"] {
+    color: var(--fn-text-primary);
+  }
+
+  &[data-running] {
+    background: color-mix(
+      in srgb,
+      var(--fn-color-info, #3b82f6) 11%,
+      transparent
+    );
+
+    .text {
+      font-weight: 500;
+    }
+  }
 }
 
-.todoListText {
-  color: var(--fn-text-primary);
-  font-size: 13px;
-  line-height: 1.45;
-  word-break: break-word;
-}
-
-.todoListTextCompleted,
-.todoListTextCancelled {
-  color: var(--fn-text-tertiary);
-  text-decoration: line-through;
-}
-
-.todoListStatus {
-  color: var(--fn-text-tertiary);
-  font-size: 11px;
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.todoStatusPending {
-  color: #8c8c8c;
+.glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 20px;
 }
 
-.todoStatusInProgress {
-  color: #1677ff;
+.check,
+.cancel {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: var(--fn-bg-elevated, #fff);
 }
 
-.todoStatusInProgressSpin {
-  color: #1677ff;
-  animation: todoSpin 1s linear infinite;
+.check {
+  background: var(--fn-color-success, #10b981);
+}
+
+.cancel {
+  background: var(--fn-text-tertiary, #9ca3af);
+}
+
+.ring {
+  display: block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--fn-color-info, #3b82f6);
+  border-radius: 50%;
+}
+
+.ringPending {
+  width: 8px;
+  height: 8px;
+  border-color: color-mix(
+    in srgb,
+    var(--fn-text-secondary, #737373) 45%,
+    transparent
+  );
+}
+
+.ringRunning {
+  border-right-color: transparent;
+  animation: todoSpin 0.9s linear infinite;
 }
 
 @keyframes todoSpin {
-  from {
-    transform: rotate(0deg);
-  }
   to {
     transform: rotate(360deg);
   }
 }
 
-.todoStatusCompleted {
-  color: #52c41a;
-}
+@media (prefers-reduced-motion: reduce) {
+  .ringRunning,
+  .list {
+    animation: none;
+  }
 
-.todoStatusCancelled {
-  color: #ff4d4f;
+  .header,
+  .meter,
+  .chevron {
+    transition: none;
+  }
 }

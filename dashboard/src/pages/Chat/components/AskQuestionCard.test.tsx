@@ -79,6 +79,21 @@ describe("AskQuestionCard", () => {
     expect(screen.queryByText("chat.ask.other")).not.toBeInTheDocument();
   });
 
+  it("falls back to an open prompt when a pending ask has no parsed questions", () => {
+    const onSubmit = vi.fn();
+    render(
+      <AskQuestionCard questions={[]} status="pending" onSubmit={onSubmit} />,
+    );
+
+    expect(screen.getByText("chat.ask.openPrompt")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("chat.ask.freeTextPlaceholder"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.ask.skip" }));
+    expect(onSubmit).toHaveBeenCalledWith("chat.ask.skipMessage");
+  });
+
   it("closes the card without answering", () => {
     const onSubmit = vi.fn();
     const onDismiss = vi.fn();

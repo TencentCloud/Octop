@@ -1,6 +1,7 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Empty } from "antd";
+import { useLocation, useMatch, useNavigate } from "react-router-dom";
+import { Alert, Button, Empty } from "antd";
 import {
   Bot,
   Brain,
@@ -15,7 +16,12 @@ import { useAgent } from "../../../context/AgentContext";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import { usePathTabs } from "../../../hooks/usePathTabs";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
+import {
+  PERSONALIZATION_TAB_PERMISSIONS,
+  userCanKey,
+} from "../../../utils/permissions";
+import { ownedExperts } from "../../../utils/sharedExpert";
+import { isTeamAgent } from "../../../utils/teamAgent";
 import SkillsTabs from "../Skills/components/SkillsTabs";
 import ToolsTabs from "../Tools/ToolsTabs";
 import SubagentManager from "../../Experts/components/SubagentManager";
@@ -56,25 +62,46 @@ const TAB_ICONS = {
 
 export default function PersonalizationPage() {
   const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const mcpAccessActive = Boolean(useMatch("/personalization/memory/mcp"));
   const isMobile = useIsMobile();
   const user = useCurrentUser();
-  const { activeAgentId, agents } = useAgent();
-  const activeAgent = agents.find((a) => a.agent_id === activeAgentId);
+  const { activeAgentId, agents, loading } = useAgent();
+  // Personalization edits the selected expert, so it must be one the user
+  // owns. The agent list puts other users' shared experts first, and the
+  // agent bar only corrects the selection when the user owns an expert, so a
+  // new account would otherwise browse and edit someone else's (#1097).
+  const ownedAgents = useMemo(() => ownedExperts(agents), [agents]);
+  const activeAgent = ownedAgents.find((a) => a.agent_id === activeAgentId);
+  const agentId = activeAgent?.agent_id ?? null;
   const isAllowed = useCallback(
-    (tab: PersonalizationTab) => {
-      if (tab === "channels") return userCan(user, "channels");
-      return true;
-    },
+    (tab: PersonalizationTab) =>
+      userCanKey(user, PERSONALIZATION_TAB_PERMISSIONS[tab]),
     [user],
   );
+  const defaultTab =
+    PERSONALIZATION_TABS.find((tab) => isAllowed(tab)) ?? "skills";
 
   const { activeTab, handleTabChange, isMounted } = usePathTabs({
     basePath: "/personalization",
     tabs: PERSONALIZATION_TABS,
     storageKey: "octop:personalization:tab",
-    defaultTab: "skills",
+    defaultTab,
     isAllowed,
   });
+
+  const mcpAccess = {
+    active: mcpAccessActive,
+    onChange: (active: boolean) =>
+      navigate({
+        pathname: active
+          ? "/personalization/memory/mcp"
+          : "/personalization/memory",
+        search: location.search,
+        hash: location.hash,
+      }),
+  };
 
   const pathTabs = useMemo(
     () => ({
@@ -97,12 +124,65 @@ export default function PersonalizationPage() {
   const pageTitle = `${t("personalization.title")} / ${t(
     `personalization.tabs.${activeTab}`,
   )}`;
+  const showTeams = activeTab === "memory" || activeTab === "channels";
+  const hideManaged = activeTab === "mbti";
+  const expertOnlyBlocked = isTeamAgent(activeAgent) && !showTeams;
+  const managedAgent = activeAgent?.kind === "managed";
+  const teamNeedsExpert = t("agentSelector.teamNeedsExpert", {
+    name: activeAgent?.name ?? "",
+    defaultValue: "当前是团队「{{name}}」，此页请选择专家",
+  });
+  const managedNeedsExpert = t("agentSelector.managedNeedsExpert", {
+    name: activeAgent?.name ?? "",
+    defaultValue: "当前是托管专家「{{name}}」，此页请选择其他专家",
+  });
+  const expertOnly = (node: ReactNode) =>
+    expertOnlyBlocked ? (
+      <Empty style={{ marginTop: 24 }} description={teamNeedsExpert} />
+    ) : (
+      node
+    );
+  const withoutManaged = (node: ReactNode) =>
+    expertOnlyBlocked ? (
+      <Empty style={{ marginTop: 24 }} description={teamNeedsExpert} />
+    ) : managedAgent ? (
+      <Empty style={{ marginTop: 24 }} description={managedNeedsExpert} />
+    ) : (
+      node
+    );
+
+  if (!loading && ownedAgents.length === 0 && activeTab !== "memory") {
+    return (
+      <PageShell
+        title={pageTitle}
+        subtitle={t("personalization.description")}
+        agentScoped
+        pathTabs={pathTabs}
+      >
+        <Empty
+          style={{ marginTop: isMobile ? 48 : 24 }}
+          description={
+            <>
+              <div>{t("chat.noAgentsTitle")}</div>
+              <div>{t("chat.noAgentsHint")}</div>
+            </>
+          }
+        >
+          <Button type="primary" onClick={() => navigate("/experts")}>
+            {t("chat.createExpert")}
+          </Button>
+        </Empty>
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell
       title={pageTitle}
       subtitle={t("personalization.description")}
       agentScoped
+      showTeams={showTeams}
+      hideManaged={hideManaged}
       fill={!isMobile}
       pathTabs={pathTabs}
     >
@@ -132,9 +212,11 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "skills" ? "flex" : "none" }}
             aria-hidden={activeTab !== "skills"}
           >
-            <div className={pageShellStyles.fillChild}>
-              <SkillsTabs agentId={activeAgentId} />
-            </div>
+            {expertOnly(
+              <div className={pageShellStyles.fillChild}>
+                <SkillsTabs agentId={agentId} />
+              </div>,
+            )}
           </div>
         )}
 
@@ -144,9 +226,11 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "tools" ? "flex" : "none" }}
             aria-hidden={activeTab !== "tools"}
           >
-            <div className={pageShellStyles.fillChild}>
-              <ToolsTabs agentId={activeAgentId} />
-            </div>
+            {expertOnly(
+              <div className={pageShellStyles.fillChild}>
+                <ToolsTabs agentId={agentId} managed={managedAgent} />
+              </div>,
+            )}
           </div>
         )}
 
@@ -156,9 +240,11 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "plugins" ? "flex" : "none" }}
             aria-hidden={activeTab !== "plugins"}
           >
-            <div className={pageShellStyles.fillChild}>
-              <AgentPluginsPanel agentId={activeAgentId} />
-            </div>
+            {expertOnly(
+              <div className={pageShellStyles.fillChild}>
+                <AgentPluginsPanel agentId={agentId} />
+              </div>,
+            )}
           </div>
         )}
 
@@ -168,15 +254,17 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "subagents" ? "flex" : "none" }}
             aria-hidden={activeTab !== "subagents"}
           >
-            {!activeAgentId ? (
+            {!agentId || expertOnlyBlocked ? (
               <Empty
                 style={{ marginTop: isMobile ? 48 : 24 }}
-                description={t("subagents.pickAgent")}
+                description={
+                  expertOnlyBlocked ? teamNeedsExpert : t("subagents.pickAgent")
+                }
               />
             ) : (
               <SubagentManager
-                key={activeAgentId}
-                agentId={activeAgentId}
+                key={agentId}
+                agentId={agentId}
                 agentState={activeAgent?.state ?? "stopped"}
                 fillHeight={isMobile}
               />
@@ -190,19 +278,22 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "mbti" ? "flex" : "none" }}
             aria-hidden={activeTab !== "mbti"}
           >
-            {!activeAgentId ? (
+            {!agentId ? (
               <Empty
                 style={{ marginTop: 24 }}
                 description={t("mbtiPage.pickAgent")}
               />
             ) : (
-              <div className={pageShellStyles.fillChild}>
-                <MBTISelector
-                  key={activeAgentId}
-                  showHeader={false}
-                  showTestAction
-                />
-              </div>
+              withoutManaged(
+                <div className={pageShellStyles.fillChild}>
+                  <MBTISelector
+                    key={agentId}
+                    agentId={agentId}
+                    showHeader={false}
+                    showTestAction
+                  />
+                </div>,
+              )
             )}
           </div>
         )}
@@ -214,10 +305,14 @@ export default function PersonalizationPage() {
             aria-hidden={activeTab !== "memory"}
           >
             {isMobile ? (
-              <MemoryPanel agentId={activeAgentId} fill={false} />
+              <MemoryPanel
+                agentId={agentId}
+                fill={false}
+                mcpAccess={mcpAccess}
+              />
             ) : (
               <div className={pageShellStyles.fillChild}>
-                <MemoryPanel agentId={activeAgentId} fill />
+                <MemoryPanel agentId={agentId} fill mcpAccess={mcpAccess} />
               </div>
             )}
           </div>
@@ -230,7 +325,7 @@ export default function PersonalizationPage() {
             aria-hidden={activeTab !== "channels"}
           >
             <div className={pageShellStyles.fillChild}>
-              <ChannelsPanel agentId={activeAgentId} />
+              <ChannelsPanel agentId={agentId} />
             </div>
           </div>
         )}

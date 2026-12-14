@@ -1,37 +1,24 @@
 /**
  * CodeEditor — Monaco-based IDE editor for workspace text/code files.
  *
- * Lazy-loads ``@monaco-editor/react`` so the heavy editor bundle only
- * ships when a user actually edits a file. Language is derived from the
- * file extension via ``getEditorLanguage``.
+ * Lazy-loads the editor so Monaco is fetched only when a user edits a
+ * file. The full ``min/vs`` tree, including workers, is served from this
+ * origin at ``/monaco/vs``. Language comes from ``getEditorLanguage``.
  *
  * While an ancestor dock panel has ``data-dock-resizing``, automaticLayout
  * is paused so popup/right-panel resize stays smooth; layout() runs once
  * when resizing ends.
  */
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Spin } from "antd";
 import type { OnMount } from "@monaco-editor/react";
+import { useTheme } from "../../../../context/ThemeContext";
 import { getEditorLanguage } from "../utils/editorLanguage";
 import styles from "../index.module.less";
 
-const MonacoEditor = lazy(() => import("@monaco-editor/react"));
-
-function useIsDark(): boolean {
-  const [dark, setDark] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = (e: MediaQueryListEvent) => setDark(e.matches);
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
-  return dark;
-}
+const MonacoEditor = lazy(() => import("@/components/monaco"));
 
 interface CodeEditorProps {
   path: string;
@@ -40,6 +27,8 @@ interface CodeEditorProps {
   readOnly?: boolean;
   /** Override the Monaco language derived from the file extension. */
   language?: string;
+  /** Explicit CSS height when hosted outside a flex-1 dock container. */
+  height?: string;
 }
 
 export default function CodeEditor({
@@ -48,9 +37,11 @@ export default function CodeEditor({
   onChange,
   readOnly = false,
   language,
+  height = "100%",
 }: CodeEditorProps) {
+  const { t } = useTranslation();
   const resolvedLanguage = language ?? getEditorLanguage(path);
-  const isDark = useIsDark();
+  const { isDark } = useTheme();
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<{
     updateOptions: (opts: { automaticLayout?: boolean }) => void;
@@ -98,7 +89,8 @@ export default function CodeEditor({
     <div ref={wrapRef} className={styles.codeEditor}>
       <Suspense fallback={fallback}>
         <MonacoEditor
-          height="100%"
+          height={height}
+          loading={t("common.loading")}
           language={resolvedLanguage}
           theme={isDark ? "vs-dark" : "light"}
           value={value}
@@ -115,6 +107,11 @@ export default function CodeEditor({
             tabSize: 2,
             renderWhitespace: "selection",
             fixedOverflowWidgets: true,
+            scrollbar: {
+              verticalScrollbarSize: 6,
+              horizontalScrollbarSize: 6,
+              useShadows: false,
+            },
           }}
         />
       </Suspense>

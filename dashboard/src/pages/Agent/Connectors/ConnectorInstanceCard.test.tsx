@@ -2,12 +2,10 @@
  * ConnectorInstanceCard.test.tsx — shared connector card layout (issue #626).
  *
  * What we cover:
- *   - long titles render via Typography ellipsis (tooltip shows the full
- *     title once the text actually truncates; jsdom cannot measure that,
- *     so we assert the ``*-typography-ellipsis`` hook class instead)
- *   - the "来自 X / 共享" tag sits on its own line inside the title column,
- *     NOT in the header-actions row next to the switch
- *   - non-shared instances render no tag
+ *   - long titles use OctopCardName with native `title` + CSS ellipsis
+ *     (jsdom cannot measure truncation)
+ *   - incoming shares mark the avatar instead of a title pill
+ *   - non-shared instances render no share mark
  */
 
 import { describe, it, expect } from "vitest";
@@ -59,29 +57,26 @@ describe("<ConnectorInstanceCard />", () => {
     renderCard(makeInstance());
 
     const title = screen.getByText(LONG_TITLE);
-    expect(title.className).toContain("typography-ellipsis");
+    expect(title.getAttribute("title")).toBe(LONG_TITLE);
+    expect(title.className).toMatch(/name/);
   });
 
-  it("places the shared-from tag on its own line with the title, not next to the switch", () => {
+  it("marks an incoming share on the avatar instead of a title pill", () => {
     renderCard(makeInstance({ can_manage: true }));
 
-    const title = screen.getByText(LONG_TITLE);
-    const tag = screen.getByText("来自 Admin");
-    const switchEl = document.querySelector("button.ant-switch");
-    expect(switchEl).not.toBeNull();
-
-    // Tag shares the title column wrapper (its own line under the title)…
-    expect(tag.parentElement).toBe(title.parentElement);
-    // …and is no longer grouped with the header actions (switch).
-    expect(switchEl!.parentElement).not.toContainElement(tag);
+    expect(screen.queryByTitle("来自 Admin")).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText("来自 Admin").querySelector("svg"),
+    ).not.toBeNull();
   });
 
   it("renders no tag for non-shared instances", () => {
     renderCard(makeInstance({ shared: false }));
 
     expect(screen.queryByText("来自 Admin")).not.toBeInTheDocument();
-    expect(screen.getByText(LONG_TITLE).className).toContain(
-      "typography-ellipsis",
-    );
+    expect(screen.queryByLabelText("来自 Admin")).not.toBeInTheDocument();
+    const title = screen.getByText(LONG_TITLE);
+    expect(title.getAttribute("title")).toBe(LONG_TITLE);
+    expect(title.className).toMatch(/name/);
   });
 });

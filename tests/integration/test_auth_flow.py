@@ -38,6 +38,32 @@ async def test_setup_again_410(client):
     assert r.status_code == 410
 
 
+async def test_login_rejects_unknown_user_and_wrong_password_the_same_way(client):
+    """A missing account and a bad password share one response (issue #3450)."""
+    c, _, home = client
+    await bootstrap_admin(c, home, username="alice", password="TestPass12")
+
+    async def _reject(username: str, password: str, language: str) -> dict:
+        response = await c.post(
+            "/api/auth/login",
+            json={"username": username, "password": password},
+            headers={"Accept-Language": language},
+        )
+        assert response.status_code == 401
+        return response.json()
+
+    wrong_zh = await _reject("alice", "NotThePassword1", "zh-CN")
+    missing_zh = await _reject("nobody", "NotThePassword1", "zh-CN")
+    assert wrong_zh == missing_zh
+    assert wrong_zh["error"]["code"] == "INVALID_CREDENTIALS"
+    assert wrong_zh["error"]["message"] == "用户名或密码错误。"
+
+    wrong_en = await _reject("alice", "NotThePassword1", "en")
+    missing_en = await _reject("ghost", "something-else", "en-US")
+    assert wrong_en == missing_en
+    assert wrong_en["error"]["message"] == "Incorrect username or password."
+
+
 async def test_change_password(client):
     c, _, home = client
     await bootstrap_admin(c, home, username="a", password="OldPass12")
@@ -50,6 +76,14 @@ async def test_change_password(client):
         json={"old_password": "OldPass12", "new_password": "NewPass12"},
     )
     assert r.status_code == 204
+    renewed = r.headers.get("X-Octop-Access-Token")
+    assert renewed
+    assert renewed != tok
+    stale = await c.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"})
+    assert stale.status_code == 401
+    assert stale.json()["error"]["code"] == "AUTH_FAILED"
+    current = await c.get("/api/auth/me", headers={"Authorization": f"Bearer {renewed}"})
+    assert current.status_code == 200
     assert (
         await c.post("/api/auth/login", json={"username": "a", "password": "OldPass12"})
     ).status_code == 401

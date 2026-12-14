@@ -111,6 +111,7 @@ export interface AddModelRequest {
 export interface ResolvedModel {
   provider_id: number;
   provider_name: string;
+  provider_display_name?: string | null;
   provider_kind: string;
   model: string;
   name: string;
@@ -170,7 +171,9 @@ export interface OllamaDownloadTaskResponse {
   result: OllamaModelResponse | null;
 }
 
-/* ---- Test search connectivity ---- */
+/* ---- Search provider settings & connectivity ---- */
+
+export type SearchProviderSettings = Record<string, string>;
 
 export interface TestSearchResponse {
   success: boolean;
@@ -179,5 +182,5 @@ export interface TestSearchResponse {
   result_count?: number;
   message?: string;
   error?: string;
-  error_type?: string; // "auth_error" | "timeout" | "network_error" | "invalid_config" | "unknown"
+  error_type?: string; // "auth_error" | "insufficient_balance" | "rate_limit" | "timeout" | "network_error" | "invalid_config" | "unknown"
 }

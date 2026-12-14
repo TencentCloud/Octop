@@ -1,0 +1,78 @@
+@import (reference) "../../Agent/Memory/visual-review/palette.less";
+@import (reference) "../../Agent/Memory/shared/headings.less";
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  padding-bottom: 24px;
+}
+
+.settingCard {
+  border-radius: 12px;
+
+  :global(.octop-card-body) {
+    padding: @memory-panel-inset;
+  }
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settingTitle {
+  .memory-subheading();
+}
+
+.settingDescription {
+  margin-top: 3px;
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 18px 0 0 46px;
+}
+
+.fieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  color: var(--fn-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fieldHint {
+  color: var(--fn-text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.drawerFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .fields {
+    margin-left: 0;
+  }
+}
+
+.subtitle {
+  margin: 0 0 16px;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}

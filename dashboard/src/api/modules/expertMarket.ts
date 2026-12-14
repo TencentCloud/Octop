@@ -1,4 +1,5 @@
 import { request } from "../request";
+import type { AgentRuntimeApiFields } from "../../utils/agentRuntimeConfig";
 
 export interface LocalizedText {
   zh?: string;
@@ -26,6 +27,8 @@ export interface MarketExpert {
   skill_slugs?: string[];
   skill_count?: number;
   source?: string;
+  /** True when this card is a template that ships with Octop. */
+  featured?: boolean;
   content?: LocalizedText;
   quick_prompts?: ExpertMarketQuickPrompt[];
   task_examples?: { zh?: string[]; en?: string[] } | null;
@@ -59,7 +62,7 @@ export interface CreateMarketExpertResponse {
   copy_skill_errors?: string[];
 }
 
-export interface CreateMarketExpertBody {
+export interface CreateMarketExpertBody extends AgentRuntimeApiFields {
   name?: string;
   description?: string;
   providers?: string[];
@@ -70,11 +73,12 @@ export interface CreateMarketExpertBody {
   mcp_servers?: string[];
   color?: string;
   welcome_message?: string;
-  max_iters?: number | null;
-  max_input_length?: number | null;
-  temperature?: number | null;
-  top_p?: number | null;
-  max_tokens?: number | null;
+  compaction?: {
+    enabled?: boolean | null;
+    trigger_fraction?: number | null;
+    keep_fraction?: number | null;
+    trim_tokens?: number | null;
+  } | null;
   enable_trajectory?: boolean;
   file_overrides?: { name: string; content: string }[];
   omit_files?: string[];
@@ -86,22 +90,27 @@ export interface CreateMarketExpertBody {
     summary?: { zh?: string; en?: string };
   }[];
   copy_skills?: { agent_id: string; slug: string }[];
+  visibility?: "owner" | "all" | "groups";
+  group_ids?: string[];
   quick_prompts?: ExpertMarketQuickPrompt[];
 }
 
-function hubListPath(query: string, scene: string): string {
+function hubListPath(query: string, scene: string, skillset = false): string {
   const params = new URLSearchParams();
   const q = query.trim();
   const s = scene.trim();
   if (q) params.set("q", q);
   if (s) params.set("scene", s);
+  if (skillset) params.set("skillset", "1");
   const qs = params.toString();
   return qs ? `/experts/hub?${qs}` : "/experts/hub";
 }
 
 export const expertMarketApi = {
-  list: (query: string, scene = "") =>
-    request<ExpertHubListResponse>(hubListPath(query, scene)),
+  list: (query: string, scene = "", options?: { skillset?: boolean }) =>
+    request<ExpertHubListResponse>(
+      hubListPath(query, scene, Boolean(options?.skillset)),
+    ),
 
   get: (slug: string) =>
     request<MarketExpert>(`/experts/hub/${encodeURIComponent(slug)}`),

@@ -10,6 +10,7 @@ import type {
   ResolvedModel,
   TestModelResponse,
   TestModelDirectRequest,
+  SearchProviderSettings,
   TestSearchResponse,
 } from "../types";
 
@@ -116,14 +117,42 @@ export const providerApi = {
       body: JSON.stringify(params),
     }),
 
-  /* ---- Test search connectivity ---- */
+  /* ---- Search provider settings & connectivity ---- */
 
-  testSearch: (providerId: string, envVars: Record<string, string>) =>
+  getSearchSettings: (providerId: string) =>
+    request<SearchProviderSettings>(
+      `/search/${encodeURIComponent(providerId)}/settings`,
+    ),
+
+  saveSearchSettings: (providerId: string, body: SearchProviderSettings) =>
+    request<SearchProviderSettings>(
+      `/search/${encodeURIComponent(providerId)}/settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
+
+  deleteSearchSettings: (providerId: string) =>
+    request<SearchProviderSettings>(
+      `/search/${encodeURIComponent(providerId)}/settings`,
+      {
+        method: "DELETE",
+      },
+    ),
+
+  testSearch: (
+    providerId: string,
+    envVars: Record<string, string>,
+    settings?: Record<string, unknown>,
+  ) =>
     request<TestSearchResponse>(
       `/search/${encodeURIComponent(providerId)}/test`,
       {
         method: "POST",
-        body: JSON.stringify({ env_vars: envVars }),
+        body: JSON.stringify(
+          settings ? { env_vars: envVars, settings } : { env_vars: envVars },
+        ),
       },
     ),
 };

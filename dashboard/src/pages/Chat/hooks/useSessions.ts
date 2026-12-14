@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import { deleteConversation } from "../utils/deleteConversation";
 import {
   normalizeThreadArtifacts,
   octopThreadsApi,
@@ -23,9 +25,16 @@ export interface Session {
   reasoningMode?: "auto" | "enabled" | "disabled" | null;
   reasoningEffort?: string | null;
   conversationMode?: "ask" | "plan" | "craft" | null;
+  sessionMode?: string | null;
   pendingPlanPath?: string | null;
   hitlPolicy?: HitlSessionPolicy | null;
   artifacts?: ThreadArtifact[];
+  turnActive?: boolean;
+  awaitingUser?: boolean;
+  unreadCount?: number;
+  contributed?: boolean;
+  /** False when another user contributed this conversation. */
+  owned?: boolean;
 }
 
 /** Result of probing whether a thread exists for the current agent. */
@@ -44,11 +53,17 @@ export function toSession(row: {
   reasoning_mode?: "auto" | "enabled" | "disabled" | null;
   reasoning_effort?: string | null;
   conversation_mode?: "ask" | "plan" | "craft" | null;
+  session_mode?: string | null;
   pending_plan_path?: string | null;
   hitl_policy?: HitlSessionPolicy | null;
   artifacts?: Array<string | ThreadArtifact> | null;
   artifact_refs?: ThreadArtifact[] | null;
   agent_id?: string | null;
+  turn_active?: boolean;
+  awaiting_user?: boolean;
+  unread_count?: number;
+  contributed?: boolean;
+  owned?: boolean;
 }): Session {
   const hasActivity =
     Boolean(row.has_messages) || Boolean(row.title) || row.last_active > 0;
@@ -72,6 +87,7 @@ export function toSession(row: {
     reasoningMode: row.reasoning_mode ?? null,
     reasoningEffort: row.reasoning_effort ?? null,
     conversationMode: row.conversation_mode ?? null,
+    sessionMode: row.session_mode ?? null,
     pendingPlanPath: row.pending_plan_path ?? null,
     hitlPolicy: row.hitl_policy
       ? parseHitlSessionPolicy(row.hitl_policy)
@@ -81,7 +97,21 @@ export function toSession(row: {
       row.agent_id,
       row.artifact_refs,
     ),
+    turnActive: Boolean(row.turn_active),
+    awaitingUser: Boolean(row.awaiting_user),
+    unreadCount: row.unread_count ?? 0,
+    contributed: Boolean(row.contributed),
+    owned: row.owned !== false,
   };
+}
+
+/** Update one thread already held in the chat session store. */
+export function patchStoredSession(id: string, patch: Partial<Session>) {
+  setModuleSessions((prev) =>
+    prev.map((session) =>
+      session.id === id ? { ...session, ...patch } : session,
+    ),
+  );
 }
 
 /** Mirror server order: pinned first, then recency (empty chats use created_at). */
@@ -127,6 +157,91 @@ export function clearPendingThread(threadId: string) {
   _pendingThreadIds.delete(threadId);
 }
 
+export interface SessionComposerSettings {
+  modelRef?: string | null;
+  reasoningMode?: "auto" | "enabled" | "disabled" | null;
+  reasoningEffort?: string | null;
+  conversationMode?: "ask" | "plan" | "craft" | null;
+  hitlPolicy?: HitlSessionPolicy | null;
+  sessionMode?: string | null;
+}
+
+/** Patch composer settings for one thread in the module session store. */
+export function syncSessionComposerSettings(
+  threadId: string,
+  settings: SessionComposerSettings,
+) {
+  if (!threadId) return;
+  setModuleSessions((prev) => {
+    const idx = prev.findIndex((s) => s.id === threadId);
+    if (idx < 0) return prev;
+    const current = prev[idx];
+    const nextModel =
+      settings.modelRef !== undefined
+        ? (settings.modelRef || "").trim() || null
+        : current.modelRef ?? null;
+    const nextReasoningMode =
+      settings.reasoningMode !== undefined
+        ? settings.reasoningMode ?? null
+        : current.reasoningMode ?? null;
+    const nextReasoningEffort =
+      settings.reasoningEffort !== undefined
+        ? settings.reasoningEffort?.trim() || null
+        : current.reasoningEffort ?? null;
+    const nextConversationMode =
+      settings.conversationMode !== undefined
+        ? settings.conversationMode ?? null
+        : current.conversationMode ?? null;
+    const nextHitlPolicy =
+      settings.hitlPolicy !== undefined
+        ? settings.hitlPolicy
+          ? parseHitlSessionPolicy(settings.hitlPolicy)
+          : null
+        : current.hitlPolicy ?? null;
+    const nextSessionMode =
+      settings.sessionMode !== undefined
+        ? settings.sessionMode?.trim() || null
+        : current.sessionMode ?? null;
+    if (
+      (current.modelRef ?? null) === nextModel &&
+      (current.reasoningMode ?? null) === nextReasoningMode &&
+      (current.reasoningEffort ?? null) === nextReasoningEffort &&
+      (current.conversationMode ?? null) === nextConversationMode &&
+      (current.sessionMode ?? null) === nextSessionMode &&
+      (current.hitlPolicy?.mode ?? "ask") === (nextHitlPolicy?.mode ?? "ask") &&
+      JSON.stringify(current.hitlPolicy?.tools ?? []) ===
+        JSON.stringify(nextHitlPolicy?.tools ?? [])
+    ) {
+      return prev;
+    }
+    const next = [...prev];
+    next[idx] = {
+      ...current,
+      modelRef: nextModel,
+      reasoningMode: nextReasoningMode,
+      reasoningEffort: nextReasoningEffort,
+      conversationMode: nextConversationMode,
+      hitlPolicy: nextHitlPolicy,
+      sessionMode: nextSessionMode,
+    };
+    return next;
+  });
+}
+
+/** Patch model & reasoning fields for one thread in the module session store. */
+export function syncSessionModel(
+  threadId: string,
+  modelRef: string | null | undefined,
+  reasoningMode?: "auto" | "enabled" | "disabled" | null,
+  reasoningEffort?: string | null,
+) {
+  syncSessionComposerSettings(threadId, {
+    modelRef,
+    ...(reasoningMode !== undefined ? { reasoningMode } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+  });
+}
+
 /** Patch HITL bypass for one thread in the module session store. */
 export function syncSessionHitlPolicy(
   threadId: string,
@@ -148,6 +263,23 @@ export function syncSessionHitlPolicy(
     }
     const next = [...prev];
     next[idx] = { ...current, hitlPolicy: nextPolicy };
+    return next;
+  });
+}
+
+/** Patch the managed agent's session mode for one thread. */
+export function syncSessionMode(
+  threadId: string,
+  mode: string | null | undefined,
+) {
+  if (!threadId) return;
+  const nextMode = mode?.trim() || null;
+  setModuleSessions((prev) => {
+    const idx = prev.findIndex((s) => s.id === threadId);
+    if (idx < 0) return prev;
+    if ((prev[idx].sessionMode ?? null) === nextMode) return prev;
+    const next = [...prev];
+    next[idx] = { ...prev[idx], sessionMode: nextMode };
     return next;
   });
 }
@@ -314,6 +446,10 @@ async function fetchSessionsPage(
   const hasMore = rows.length > limit;
   const sessions = sortSessions(
     rows.slice(0, limit).map((row) => toSession({ ...row, agent_id: agentId })),
+  ).map((session) =>
+    chatStore.hostWorkDelegated(session.id)
+      ? { ...session, turnActive: false }
+      : session,
   );
   return { sessions, hasMore };
 }
@@ -381,6 +517,7 @@ export function resetSessionStoreForTests() {
 }
 
 export function useSessions(agentId: string | null) {
+  const { t } = useTranslation();
   syncStoreToAgent(agentId);
   const { sessions, loading, hasMore, loadingMore } = useSyncExternalStore(
     subscribeSessionStore,
@@ -509,6 +646,46 @@ export function useSessions(agentId: string | null) {
 
   useEffect(() => {
     return onSessionEvent((event) => {
+      if (event.kind === "sessionRenamed") {
+        const title = formatThreadTitle(event.title);
+        if (!title) return;
+        if (event.agentId && event.agentId !== _storeAgentId) return;
+        setModuleSessions((prev) => {
+          const hasId = prev.some((session) => session.id === event.sessionId);
+          return prev.map((session) => {
+            const matches =
+              session.id === event.sessionId ||
+              (Boolean(event.agentId) &&
+                event.agentId === _storeAgentId &&
+                !hasId &&
+                session.id === "__pending__");
+            if (!matches) return session;
+            if (
+              event.provisional &&
+              session.name &&
+              session.name !== "New Chat"
+            ) {
+              return session;
+            }
+            return { ...session, name: title };
+          });
+        });
+        return;
+      }
+      if (event.kind === "turnSettled") {
+        setModuleSessions((prev) => {
+          let changed = false;
+          const next = prev.map((session) => {
+            if (session.id !== event.sessionId || !session.turnActive) {
+              return session;
+            }
+            changed = true;
+            return { ...session, turnActive: false };
+          });
+          return changed ? next : prev;
+        });
+        return;
+      }
       if (event.kind !== "sessionDeleted") return;
       const { sessionId } = event;
       setModuleSessions((prev) => prev.filter((s) => s.id !== sessionId));
@@ -551,12 +728,26 @@ export function useSessions(agentId: string | null) {
           channel_type: "dashboard",
           agent_id: agentId,
         });
-        setModuleSessions((prev) =>
-          sortSessions([
-            session,
+        setModuleSessions((prev) => {
+          const pending = prev.find((s) => s.id === "__pending__");
+          const merged: Session = pending
+            ? {
+                ...session,
+                modelRef: pending.modelRef ?? session.modelRef,
+                reasoningMode: pending.reasoningMode ?? session.reasoningMode,
+                reasoningEffort:
+                  pending.reasoningEffort ?? session.reasoningEffort,
+                conversationMode:
+                  pending.conversationMode ?? session.conversationMode,
+                hitlPolicy: pending.hitlPolicy ?? session.hitlPolicy,
+                sessionMode: pending.sessionMode ?? session.sessionMode,
+              }
+            : session;
+          return sortSessions([
+            merged,
             ...prev.filter((s) => s.id !== "__pending__"),
-          ]),
-        );
+          ]);
+        });
         return created.thread_id;
       })
       .catch(() => {
@@ -567,19 +758,16 @@ export function useSessions(agentId: string | null) {
   }, [agentId]);
 
   const deleteSession = useCallback(
-    async (id: string) => {
+    async (id: string, compact: boolean) => {
       if (!agentId || !id) return false;
-      try {
-        await octopThreadsApi.delete(agentId, id);
-        setModuleSessions((prev) => prev.filter((s) => s.id !== id));
-        chatStore.removeSession(id);
-        chatStore.emitSessionEvent({ kind: "sessionDeleted", sessionId: id });
-        return true;
-      } catch {
-        return false;
-      }
+      const deleted = await deleteConversation(agentId, id, compact, t);
+      if (deleted !== true) return deleted;
+      setModuleSessions((prev) => prev.filter((s) => s.id !== id));
+      chatStore.removeSession(id);
+      chatStore.emitSessionEvent({ kind: "sessionDeleted", sessionId: id });
+      return true;
     },
-    [agentId],
+    [agentId, t],
   );
 
   const pinSession = useCallback(

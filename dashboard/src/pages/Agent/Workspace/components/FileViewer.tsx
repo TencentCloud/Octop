@@ -21,8 +21,10 @@ import FilePreview, { getPreviewKind } from "./FilePreview";
 import MediaPreview from "./MediaPreview";
 import CodeEditor from "./CodeEditor";
 import DocumentPreview from "./DocumentPreview";
+import Model3DPreview from "./Model3DPreview";
 import DocumentPreviewLoading from "../../../../components/DocumentPreviewLoading";
 import { getMediaKind } from "../utils/mediaKind";
+import { getModelKind } from "../utils/modelKind";
 import {
   getDocKind,
   getEditableDocLanguage,
@@ -32,10 +34,12 @@ import { isProbablyText } from "../utils/fileKind";
 import styles from "../index.module.less";
 
 interface FileViewerProps {
-  agentId: string;
+  agentId?: string;
   path: string;
   /** Whether leading-slash paths come from the workspace UI. */
   fromWorkspace?: boolean;
+  /** Authenticated blob URL for media/docs (storage browse uses this). */
+  fetchUrl?: string;
   /** When true, text files render with the Monaco editor. */
   editMode: boolean;
   /** Current text content (for text/preview modes). */
@@ -53,6 +57,7 @@ export default function FileViewer({
   agentId,
   path,
   fromWorkspace = true,
+  fetchUrl,
   editMode,
   value,
   onChange,
@@ -64,6 +69,7 @@ export default function FileViewer({
 
   const mediaKind = getMediaKind(path);
   const docKind = getDocKind(path);
+  const modelKind = getModelKind(path);
   const previewKind = getPreviewKind(path);
   const editableDoc = isEditableDoc(path);
   const showEditButton = isProbablyText(path) || editableDoc;
@@ -77,6 +83,20 @@ export default function FileViewer({
         kind={mediaKind}
         refreshToken={refreshToken}
         fromWorkspace={fromWorkspace}
+        fetchUrl={fetchUrl}
+      />
+    );
+  }
+
+  if (modelKind) {
+    return (
+      <Model3DPreview
+        key={`${path}:${refreshToken}`}
+        agentId={agentId}
+        path={path}
+        kind={modelKind}
+        fromWorkspace={fromWorkspace}
+        fetchUrl={fetchUrl}
       />
     );
   }
@@ -89,6 +109,7 @@ export default function FileViewer({
         path={path}
         kind={docKind}
         fromWorkspace={fromWorkspace}
+        fetchUrl={fetchUrl}
       />
     );
   }

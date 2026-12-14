@@ -42,7 +42,19 @@ def test_load_defaults_include_codebuddy(
     assert runners["cursor_cli"]["args"] == ["acp"]
     assert runners["pi"]["command"] == "npx"
     assert runners["pi"]["args"] == ["-y", "pi-acp"]
-    assert "qwen_code" not in runners
+    assert runners["qwen_code"]["command"] == "qwen"
+    assert runners["qwen_code"]["args"] == ["--acp"]
+
+
+def test_antigravity_builtin_defaults(
+    acp_store: tuple[ACPSettingsStore, AgentRepo, int],
+) -> None:
+    store, _, user_id = acp_store
+    runners = store.load_runners(user_id=user_id)
+    assert runners["antigravity"]["command"] == "agy"
+    assert runners["antigravity"]["args"] == ["acp"]
+    assert runners["antigravity"]["trusted"] is True
+    assert runners["antigravity"]["tool_parse_mode"] == "update_detail"
 
 
 def test_save_and_load_round_trip(acp_store: tuple[ACPSettingsStore, AgentRepo, int]) -> None:

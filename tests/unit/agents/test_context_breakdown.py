@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -224,6 +225,79 @@ async def test_empty_snapshot_uses_usage_ledger_without_checkpoint() -> None:
     assert result.used_tokens == 4200
     assert result.segments["conversation"] == 4200
     registry.get_agent.return_value.aget_history.assert_not_awaited()
+
+
+def _projected_ai(stamp: dict[str, object]) -> str:
+    return json.dumps(
+        {
+            "type": "ai",
+            "data": {
+                "content": "ok",
+                "additional_kwargs": {"context_usage": stamp},
+            },
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_projected_stamp_restores_segments_without_checkpoint() -> None:
+    empty = _usage(used=0, segments={}, source="empty")
+    registry = _registry(empty)
+    usage_repo = MagicMock()
+    usage_repo.last_thread_input_tokens.return_value = 44_000
+    message_repo = MagicMock()
+    message_repo.recent_json.return_value = [
+        json.dumps({"type": "ai", "data": {"additional_kwargs": {}}}),
+        _projected_ai(
+            {
+                "max_tokens": 128_000,
+                "used_tokens": 44_000,
+                "input_tokens": 44_000,
+                "segments": {
+                    "system_prompt": 1_000,
+                    "tool_definitions": 16_000,
+                    "mcp": 17_000,
+                    "conversation": 7_000,
+                },
+                "decision_saved": 12,
+            }
+        ),
+    ]
+    result = await compute_context_breakdown(
+        registry,
+        agent_id="agt",
+        thread_id="t1",
+        max_tokens=128_000,
+        input_tokens=44_000,
+        usage_repo=usage_repo,
+        message_repo=message_repo,
+    )
+    assert result.used_tokens == 44_000
+    assert result.segments["tool_definitions"] == 16_000
+    assert result.segments["mcp"] == 17_000
+    assert result.segments["conversation"] == 7_000
+    assert result.decision_saved == 12
+    usage_repo.last_thread_input_tokens.assert_not_called()
+    registry.get_agent.return_value.aget_history.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_snapshot_beats_projected_stamp() -> None:
+    usage = _usage(used=9_000, segments={"conversation": 9_000, "skills": 1_000})
+    message_repo = MagicMock()
+    message_repo.recent_json.return_value = [
+        _projected_ai({"used_tokens": 1, "segments": {"mcp": 50_000}}),
+    ]
+    result = await compute_context_breakdown(
+        _registry(usage),
+        agent_id="agt",
+        thread_id="t1",
+        max_tokens=128_000,
+        message_repo=message_repo,
+    )
+    assert result.segments["skills"] == 1_000
+    assert result.segments["mcp"] == 0
+    message_repo.recent_json.assert_not_called()
 
 
 @pytest.mark.asyncio

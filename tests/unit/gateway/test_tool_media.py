@@ -22,7 +22,9 @@ from octop.infra.gateway.media.tool_media import (
     attachment_frames_from_tool_result,
     enrich_media_block_preview,
     enrich_tool_result_with_backend,
+    history_attachments_from_chunk,
     iter_media_blocks,
+    merge_history_attachments,
 )
 
 
@@ -68,6 +70,51 @@ def test_iter_media_blocks_supports_workbuddy_generation_envelopes() -> None:
                 "media_type": "image/png",
             },
         }
+    ]
+
+
+def test_iter_media_blocks_supports_three_d_generation_envelopes() -> None:
+    content = json.dumps(
+        {
+            "type": "3d_gen_tool_result",
+            "previews": [
+                {
+                    "path": "generated/3d/preview.png",
+                    "mediaType": "image/png",
+                }
+            ],
+            "models": [
+                {
+                    "path": "generated/3d/model.glb",
+                    "mediaType": "model/gltf-binary",
+                }
+            ],
+        }
+    )
+
+    assert iter_media_blocks(content) == [
+        {
+            "type": "image",
+            "path": "generated/3d/preview.png",
+            "filename": "preview.png",
+            "media_type": "image/png",
+            "source": {
+                "type": "url",
+                "url": "generated/3d/preview.png",
+                "media_type": "image/png",
+            },
+        },
+        {
+            "type": "file",
+            "path": "generated/3d/model.glb",
+            "filename": "model.glb",
+            "media_type": "model/gltf-binary",
+            "source": {
+                "type": "url",
+                "url": "generated/3d/model.glb",
+                "media_type": "model/gltf-binary",
+            },
+        },
     ]
 
 
@@ -476,6 +523,15 @@ def test_plain_text_image_scan_handles_long_web_output() -> None:
     assert time.perf_counter() - started < 1.0
 
 
+@pytest.mark.parametrize("kind", [{"nested": "value"}, ["custom"]])
+def test_history_tool_output_preserves_non_media_type(kind: object) -> None:
+    from octop.infra.gateway.media.tool_media import enrich_tool_output_string_sync
+
+    payload = {"type": kind, "data": "ordinary tool result"}
+    output = enrich_tool_output_string_sync(json.dumps(payload), agent_id="A1")
+    assert json.loads(output) == payload
+
+
 def test_is_media_push_tool_allowlist() -> None:
     from octop.infra.gateway.media.tool_media import is_media_push_tool
 
@@ -483,6 +539,7 @@ def test_is_media_push_tool_allowlist() -> None:
     assert is_media_push_tool("namespace/desktop_screenshot")
     assert is_media_push_tool("mobile_screenshot")
     assert is_media_push_tool("generate_image")
+    assert is_media_push_tool("generate_3d")
     assert not is_media_push_tool("write_file")
     assert not is_media_push_tool("read_file")
     assert not is_media_push_tool("browser_use")
@@ -564,6 +621,46 @@ async def test_plain_text_media_invent_only_for_delivery_tools() -> None:
         assert frames[0]["kind"] == "image"
 
 
+def test_select_turn_tool_results_drops_history_after_a_live_call() -> None:
+    from octop.infra.gateway.media.tool_media import select_turn_tool_results
+
+    emitted: set[str] = set()
+    history = {
+        "type": "tool_result",
+        "messages": [
+            {"tool_call_id": "old-a", "name": "send_file_to_user", "content": "a"},
+            {"tool_call_id": "old-b", "name": "generate_image", "content": "b"},
+            {"tool_call_id": "live-d", "name": "send_file_to_user", "content": "d"},
+        ],
+    }
+    assert select_turn_tool_results(history, set(), emitted) is None
+    assert emitted == set()
+
+    kept = select_turn_tool_results(history, {"live-d"}, emitted)
+    assert kept is not None
+    assert [m["tool_call_id"] for m in kept["messages"]] == ["live-d"]
+
+    assert select_turn_tool_results(history, {"live-d"}, emitted) is None
+
+
+def test_select_turn_tool_results_reads_tool_message_objects() -> None:
+    from langchain_core.messages import ToolMessage
+
+    from octop.infra.gateway.media.tool_media import select_turn_tool_results
+
+    emitted: set[str] = set()
+    history = {
+        "type": "tool_result",
+        "messages": [
+            ToolMessage(content="old", name="send_file_to_user", tool_call_id="old-a"),
+            ToolMessage(content="new", name="send_file_to_user", tool_call_id="live-d"),
+        ],
+    }
+    kept = select_turn_tool_results(history, {"live-d"}, emitted)
+    assert kept is not None
+    assert [m.tool_call_id for m in kept["messages"]] == ["live-d"]
+
+
 def test_dedup_tool_result_messages_skips_replayed_ids() -> None:
     from octop.infra.gateway.media.tool_media import dedup_tool_result_messages
 
@@ -597,7 +694,7 @@ def test_dedup_tool_result_messages_skips_replayed_ids() -> None:
 
 @pytest.mark.asyncio
 async def test_iter_dashboard_attachment_frames_requires_live_tool_call() -> None:
-    """Historical Overwrite dumps before any tool_call_chunk must not push."""
+    """Historical tool results are pushed only when this turn opened their id."""
     from octop.infra.gateway.media.tool_media import iter_dashboard_attachment_frames
 
     with tempfile.TemporaryDirectory() as ws:
@@ -630,12 +727,26 @@ async def test_iter_dashboard_attachment_frames_requires_live_tool_call() -> Non
                 chunk,
                 agent_id="agent-1",
                 workspace=workspace,
-                saw_tool_call=False,
+                live_tool_call_ids=set(),
                 emitted_media_ids=emitted_ids,
                 emitted_attachment_keys=emitted_keys,
             )
         ]
         assert frames == []
+        assert emitted_ids == set()
+
+        frames_other_call = [
+            f
+            async for f in iter_dashboard_attachment_frames(
+                chunk,
+                agent_id="agent-1",
+                workspace=workspace,
+                live_tool_call_ids={"live-other"},
+                emitted_media_ids=emitted_ids,
+                emitted_attachment_keys=emitted_keys,
+            )
+        ]
+        assert frames_other_call == []
         assert emitted_ids == set()
 
         frames_live = [
@@ -644,7 +755,7 @@ async def test_iter_dashboard_attachment_frames_requires_live_tool_call() -> Non
                 chunk,
                 agent_id="agent-1",
                 workspace=workspace,
-                saw_tool_call=True,
+                live_tool_call_ids={"old-1"},
                 emitted_media_ids=emitted_ids,
                 emitted_attachment_keys=emitted_keys,
             )
@@ -678,7 +789,7 @@ async def test_iter_dashboard_attachment_frames_requires_live_tool_call() -> Non
                 replay,
                 agent_id="agent-1",
                 workspace=workspace,
-                saw_tool_call=True,
+                live_tool_call_ids={"old-1", "new-2"},
                 emitted_media_ids=emitted_ids,
                 emitted_attachment_keys=emitted_keys,
             )
@@ -696,3 +807,307 @@ def test_attachment_frame_dedup_key_prefers_path() -> None:
         == "path:outbound/a.png"
     )
     assert attachment_frame_dedup_key({"preview_url": "/api/x"}) == "url:/api/x"
+
+
+@pytest.mark.asyncio
+async def test_block_to_content_part_reads_workspace_relative_image() -> None:
+    import base64
+
+    from octop_gateway.models import ImageContent
+
+    from octop.infra.gateway.media.tool_media import block_to_content_part
+
+    with tempfile.TemporaryDirectory() as ws:
+        workspace = _workspace(ws)
+        payload = b"jpeg-bytes"
+        await workspace.aupload_bytes("generated/images/a.jpg", payload)
+        part = await block_to_content_part(
+            {
+                "type": "image",
+                "filename": "a.jpg",
+                "source": {
+                    "type": "url",
+                    "url": "generated/images/a.jpg",
+                    "media_type": "image/jpeg",
+                },
+            },
+            workspace=workspace,
+        )
+        assert isinstance(part, ImageContent)
+        assert part.url == ""
+        assert part.data == base64.b64encode(payload).decode("ascii")
+        assert part.mime_type == "image/jpeg"
+
+        leading = await block_to_content_part(
+            {
+                "type": "image",
+                "source": {"type": "url", "url": "/generated/images/a.jpg"},
+            },
+            workspace=workspace,
+        )
+        assert isinstance(leading, ImageContent)
+        assert leading.data == base64.b64encode(payload).decode("ascii")
+        assert leading.url == ""
+
+
+@pytest.mark.asyncio
+async def test_block_to_content_part_drops_unsafe_paths_and_keeps_http() -> None:
+    from octop_gateway.models import ImageContent
+
+    from octop.infra.gateway.media.tool_media import block_to_content_part
+
+    with tempfile.TemporaryDirectory() as ws:
+        workspace = _workspace(ws)
+        missing = await block_to_content_part(
+            {
+                "type": "image",
+                "source": {"type": "url", "url": "generated/images/missing.jpg"},
+            },
+            workspace=workspace,
+        )
+        assert missing is None
+        escaped = await block_to_content_part(
+            {"type": "image", "source": {"type": "url", "url": "../../etc/passwd"}},
+            workspace=workspace,
+        )
+        assert escaped is None
+        remote = await block_to_content_part(
+            {
+                "type": "image",
+                "source": {
+                    "type": "url",
+                    "url": "https://example.com/a.jpg",
+                    "media_type": "image/jpeg",
+                },
+            },
+            workspace=workspace,
+        )
+        assert isinstance(remote, ImageContent)
+        assert remote.url == "https://example.com/a.jpg"
+        assert not remote.data
+
+
+def _image_block(filename: str) -> list[dict[str, object]]:
+    return [
+        {
+            "type": "image",
+            "filename": filename,
+            "source": {
+                "type": "url",
+                "url": f"generated/images/{filename}",
+                "media_type": "image/jpeg",
+            },
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_project_stream_sends_only_this_turn_relative_image() -> None:
+    """Full-history tool results must not replay prior images onto IM."""
+    import base64
+    from types import SimpleNamespace
+
+    from langchain_core.messages import ToolMessage
+    from octop_gateway.models import ImageContent, MessageEventType
+
+    from octop.infra.gateway.process.stream_project import project_stream
+
+    with tempfile.TemporaryDirectory() as ws:
+        workspace = _default_virtual_workspace(ws)
+        old_bytes = b"old-image"
+        new_bytes = b"new-image"
+        await workspace.aupload_bytes("generated/images/old.jpg", old_bytes)
+        await workspace.aupload_bytes("generated/images/new.jpg", new_bytes)
+        old = ToolMessage(
+            content=_image_block("old.jpg"),
+            name="send_file_to_user",
+            tool_call_id="old-a",
+        )
+        live = ToolMessage(
+            content=_image_block("new.jpg"),
+            name="send_file_to_user",
+            tool_call_id="live-d",
+        )
+
+        async def _stream(*_args: object, **_kwargs: object):
+            yield {"type": "tool_result", "messages": [old]}
+            yield {
+                "type": "tool_call_chunk",
+                "id": "live-d",
+                "name": "send_file_to_user",
+                "args": "{}",
+                "index": 0,
+            }
+            yield {"type": "tool_result", "messages": [old, live]}
+
+        manager = SimpleNamespace(
+            stream=_stream,
+            get_agent=lambda _agent_id: SimpleNamespace(workspace=workspace),
+        )
+        events = [event async for event in project_stream(manager, "agent-1", {})]
+        images = [
+            part
+            for event in events
+            if event.type == MessageEventType.MESSAGE
+            for part in event.content
+            if isinstance(part, ImageContent)
+        ]
+        assert len(images) == 1
+        assert images[0].url == ""
+        assert images[0].data == base64.b64encode(new_bytes).decode("ascii")
+
+
+@pytest.mark.asyncio
+async def test_project_stream_drops_media_when_tool_call_has_no_id() -> None:
+    from types import SimpleNamespace
+
+    from langchain_core.messages import ToolMessage
+    from octop_gateway.models import ImageContent, MessageEventType
+
+    from octop.infra.gateway.process.stream_project import project_stream
+
+    with tempfile.TemporaryDirectory() as ws:
+        workspace = _workspace(ws)
+        await workspace.aupload_bytes("generated/images/new.jpg", b"new-image")
+        live = ToolMessage(
+            content=_image_block("new.jpg"),
+            name="send_file_to_user",
+            tool_call_id="live-d",
+        )
+
+        async def _stream(*_args: object, **_kwargs: object):
+            yield {
+                "type": "tool_call_chunk",
+                "id": "",
+                "name": "send_file_to_user",
+                "args": "{}",
+                "index": 0,
+            }
+            yield {"type": "tool_result", "messages": [live]}
+
+        manager = SimpleNamespace(
+            stream=_stream,
+            get_agent=lambda _agent_id: SimpleNamespace(workspace=workspace),
+        )
+        events = [event async for event in project_stream(manager, "agent-1", {})]
+        images = [
+            part
+            for event in events
+            if event.type == MessageEventType.MESSAGE
+            for part in event.content
+            if isinstance(part, ImageContent)
+        ]
+        assert images == []
+
+
+@pytest.mark.asyncio
+async def test_managed_send_file_marker_pushes_without_the_tool_name() -> None:
+    with tempfile.TemporaryDirectory() as ws:
+        report = Path(ws) / "report.txt"
+        report.write_text("hello", encoding="utf-8")
+        workspace = _workspace(ws)
+        payload = json.dumps(
+            {
+                "type": "file",
+                "path": "report.txt",
+                "filename": "report.txt",
+                "octop_delivery": "send_file_to_user",
+                "source": {"type": "url", "url": report.as_uri(), "media_type": "text/plain"},
+            }
+        )
+        frames = [
+            frame
+            async for frame in attachment_frames_from_tool_result(
+                {"messages": [{"name": "octop-files_send_file_to_user", "content": payload}]},
+                agent_id="agent-1",
+                workspace=workspace,
+            )
+        ]
+        assert len(frames) == 1
+        assert frames[0]["filename"] == "report.txt"
+
+        skipped = [
+            frame
+            async for frame in attachment_frames_from_tool_result(
+                {
+                    "messages": [
+                        {
+                            "name": "write_file",
+                            "content": payload.replace(
+                                '"octop_delivery": "send_file_to_user"', '"octop_delivery": "no"'
+                            ),
+                        }
+                    ]
+                },
+                agent_id="agent-1",
+                workspace=workspace,
+            )
+        ]
+        assert skipped == []
+
+
+def test_history_attachments_keep_the_live_delivery_path() -> None:
+    payload = json.dumps(
+        {
+            "type": "file",
+            "path": "/agents/host/deck.pptx",
+            "filename": "deck.pptx",
+            "source": {
+                "type": "url",
+                "url": "file:///agents/host/deck.pptx",
+                "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            },
+        }
+    )
+    live = history_attachments_from_chunk(
+        {
+            "messages": [
+                {"tool_call_id": "old", "name": "send_file_to_user", "content": payload},
+                {
+                    "tool_call_id": "live",
+                    "name": "write_file",
+                    "content": payload,
+                },
+            ]
+        }
+    )
+    assert live == [
+        {
+            "type": "file",
+            "filename": "deck.pptx",
+            "workspace_path": "/agents/host/deck.pptx",
+            "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        }
+    ]
+    assert merge_history_attachments(live, live) == live
+
+
+def test_enrich_history_tool_media_skips_plain_text_inference_for_non_delivery_tools() -> None:
+    """History reload must not turn ls / execute / read_file image paths into image blocks."""
+    from octop.api.routers.chat.serialize import _enrich_history_tool_media
+
+    ls_output = "/Users/alice/.octop/agents/A1/outbound/old_chart.png\nfile: /tmp/old_shot.png"
+    shot_output = "Screenshot saved to /Users/alice/.octop/agents/A1/outbound/screen.png"
+    messages = [
+        {
+            "role": "tool",
+            "content": [
+                {"type": "tool_result", "id": "c1", "name": "ls", "output": ls_output},
+                {"type": "tool_result", "id": "c2", "name": "execute", "output": ls_output},
+                {
+                    "type": "tool_result",
+                    "id": "c3",
+                    "name": "desktop_screenshot",
+                    "output": shot_output,
+                },
+            ],
+        }
+    ]
+
+    enriched = _enrich_history_tool_media(messages, agent_id="A1")
+    blocks = enriched[0]["content"]
+    assert blocks[0]["output"] == ls_output
+    assert blocks[1]["output"] == ls_output
+    parsed_shot = json.loads(blocks[2]["output"])
+    assert isinstance(parsed_shot, list)
+    assert parsed_shot[1]["type"] == "image"

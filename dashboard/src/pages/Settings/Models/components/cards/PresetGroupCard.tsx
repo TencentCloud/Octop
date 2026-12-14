@@ -7,6 +7,19 @@
 import { useMemo, useState } from "react";
 import { Card, Drawer, Tag } from "antd";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import type { ProviderPreset, ProviderRow } from "../../useProviders";
 import {
   findConfiguredProvider,
@@ -29,6 +42,8 @@ interface PresetGroupCardProps {
   isHover: boolean;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
+  /** Expert-style catalog card. */
+  catalog?: boolean;
 }
 
 function VariantPickerDrawer({
@@ -53,7 +68,7 @@ function VariantPickerDrawer({
       footer={null}
       onClose={onClose}
       destroyOnHidden
-      width={480}
+      width={520}
       placement="right"
     >
       <div className={styles.variantList}>
@@ -62,11 +77,10 @@ function VariantPickerDrawer({
           return (
             <div
               key={preset.id}
-              className={
-                configured
-                  ? `${styles.variantItem} ${styles.variantItemDisabled}`
-                  : styles.variantItem
-              }
+              className={cx(
+                styles.variantItem,
+                configured && styles.variantItemDisabled,
+              )}
               onClick={() => {
                 if (configured) return;
                 onClose();
@@ -97,6 +111,7 @@ export function PresetGroupCard({
   isHover,
   onMouseEnter,
   onMouseLeave,
+  catalog = false,
 }: PresetGroupCardProps) {
   const { t } = useTranslation();
   const [variantPickerOpen, setVariantPickerOpen] = useState(false);
@@ -153,7 +168,7 @@ export function PresetGroupCard({
             />
           )}
           <span className={styles.presetGroupTitle}>{group.groupName}</span>
-          <Tag color="default" style={{ fontSize: 11, marginLeft: "auto" }}>
+          <Tag color="default" style={{ fontSize: 12, marginLeft: "auto" }}>
             {configuredEntries.length}/{group.presets.length}
           </Tag>
         </div>
@@ -163,11 +178,10 @@ export function PresetGroupCard({
               <button
                 key={entry.preset.id}
                 type="button"
-                className={
-                  idx === activeIdx
-                    ? `${styles.presetGroupSegBtn} ${styles.presetGroupSegBtnActive}`
-                    : styles.presetGroupSegBtn
-                }
+                className={cx(
+                  styles.presetGroupSegBtn,
+                  idx === activeIdx && styles.presetGroupSegBtnActive,
+                )}
                 onClick={() => setActiveIdx(idx)}
               >
                 {presetVariantLabel(entry.preset)}
@@ -176,6 +190,7 @@ export function PresetGroupCard({
           </div>
         )}
         <ProviderCard
+          catalog={catalog}
           provider={activeEntry.provider}
           onSaved={onSaved}
           isHover={isHover}
@@ -197,6 +212,64 @@ export function PresetGroupCard({
     );
   }
 
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => setVariantPickerOpen(true)}
+        >
+          <OctopCardHeader centered>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={group.groupName}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{group.groupName}</OctopCardName>
+                <OctopCardState>
+                  {t("models.presetNotConfigured")}
+                </OctopCardState>
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+          </OctopCardHeader>
+          <div className={styles.catalogFacts}>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>
+                {group.presets[0]?.protocol}
+              </span>
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>{t("models.sites")}:</span>
+              <span className={styles.infoValue}>
+                {t("models.sitesCount", { count: group.presets.length })}
+              </span>
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>{t("models.model")}:</span>
+              <span className={styles.infoValue}>
+                {t("models.chooseSiteFirst")}
+              </span>
+            </div>
+          </div>
+          <OctopCardFooter>
+            <OctopCardFooterStart>
+              <OctopCardHint>
+                {t("models.setupPreset", { name: group.groupName })}
+              </OctopCardHint>
+            </OctopCardFooterStart>
+          </OctopCardFooter>
+        </OctopCard>
+        {variantDrawer}
+      </>
+    );
+  }
+
   return (
     <>
       <Card
@@ -204,11 +277,12 @@ export function PresetGroupCard({
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
         onClick={() => setVariantPickerOpen(true)}
-        className={
-          isHover
-            ? `${styles.providerCard} ${styles.hover} ${styles.presetCard}`
-            : `${styles.providerCard} ${styles.normal} ${styles.presetCard}`
-        }
+        className={cx(
+          styles.providerCard,
+          isHover && styles.hover,
+          !isHover && styles.normal,
+          styles.presetCard,
+        )}
       >
         <div className={styles.cardContent}>
           <div className={styles.cardHeader}>
@@ -223,8 +297,8 @@ export function PresetGroupCard({
               {group.groupName}
             </span>
             <div className={styles.statusContainer}>
-              <span className={`${styles.statusDot} ${styles.inactive}`} />
-              <span className={`${styles.statusText} ${styles.disabled}`}>
+              <span className={cx(styles.statusDot, styles.inactive)} />
+              <span className={cx(styles.statusText, styles.disabled)}>
                 {t("models.presetNotConfigured")}
               </span>
             </div>
@@ -248,7 +322,7 @@ export function PresetGroupCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {group.presets[0]?.protocol}
             </Tag>
           </div>

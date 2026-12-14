@@ -1,9 +1,33 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Divider, Drawer, Form, Input, Select, Typography } from "antd";
+import {
+  Button,
+  Divider,
+  Drawer,
+  Form,
+  Input,
+  Select,
+  Switch,
+  Typography,
+} from "antd";
 import { message } from "@/utils/antdMessage";
 
-import { Activity, Mic2, Check, Settings2 } from "lucide-react";
+import { Activity, Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardOutlineBtn,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 import {
   voiceApi,
   type VoicePreset,
@@ -12,7 +36,6 @@ import {
 } from "../../../api/modules/voice";
 import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
 import { invalidateVoiceConfigCache } from "../../../hooks/useVoiceConfig";
-import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import styles from "./index.module.less";
 
 const { Text } = Typography;
@@ -37,6 +60,8 @@ export function VoiceSettingsPanel() {
   const [apiKey, setApiKey] = useState("");
   const [secretId, setSecretId] = useState("");
   const [secretKey, setSecretKey] = useState("");
+  const [realtimeStt, setRealtimeStt] = useState(false);
+  const [appId, setAppId] = useState("");
   const [mimoEndpoint, setMimoEndpoint] = useState<"payg" | "tokenplan">(
     "payg",
   );
@@ -49,7 +74,7 @@ export function VoiceSettingsPanel() {
     try {
       const [presetList, rows, activeVoice] = await Promise.all([
         voiceApi.getPresets(),
-        voiceApi.getProviders(),
+        voiceApi.adminListProviders().catch(() => voiceApi.getProviders()),
         voiceApi.getActive(),
       ]);
       setPresets(presetList);
@@ -101,6 +126,8 @@ export function VoiceSettingsPanel() {
     const extra = existing?.extra ?? {};
     setSecretId(String(extra.secret_id ?? ""));
     setSecretKey(String(extra.secret_key ?? ""));
+    setRealtimeStt(extra.realtime_stt === true);
+    setAppId(String(extra.app_id ?? ""));
     setMimoEndpoint(extra.endpoint_type === "tokenplan" ? "tokenplan" : "payg");
     setMimoVoiceId(String(extra.voice_id ?? "冰糖"));
   };
@@ -115,6 +142,8 @@ export function VoiceSettingsPanel() {
         secret_id: secretId,
         secret_key: secretKey,
         region: "ap-guangzhou",
+        realtime_stt: realtimeStt,
+        app_id: appId.trim() || undefined,
       };
     } else if (preset.kind === "edge") {
       extra = { voice_id: "zh-CN-XiaoxiaoNeural" };
@@ -152,6 +181,10 @@ export function VoiceSettingsPanel() {
         ? Boolean(secretId.trim() && secretKey.trim())
         : Boolean(apiKey.trim());
     if (!complete) message.warning(t("voice.credentialsRequired"));
+    if (complete && realtimeStt && !appId.trim()) {
+      message.warning(t("voice.realtimeAppIdRequired"));
+      return false;
+    }
     return complete;
   };
 
@@ -192,6 +225,9 @@ export function VoiceSettingsPanel() {
       } else {
         await voiceApi.createProvider(payload);
       }
+      // The active payload carries `stt_realtime`, so drop the cache even when
+      // the active provider itself does not change (e.g. the switch was toggled).
+      invalidateVoiceConfigCache();
       if (
         preset.kind !== "browser" &&
         (preset.capability === "stt" || preset.capability === "both") &&
@@ -199,7 +235,6 @@ export function VoiceSettingsPanel() {
       ) {
         const next = await voiceApi.setActive({ stt: preset.id });
         setActive(next);
-        invalidateVoiceConfigCache();
       }
       if (
         preset.kind !== "browser" &&
@@ -208,7 +243,6 @@ export function VoiceSettingsPanel() {
       ) {
         const next = await voiceApi.setActive({ tts: preset.id });
         setActive(next);
-        invalidateVoiceConfigCache();
       }
       message.success(t("voice.saved"));
       setConfigure(null);
@@ -226,93 +260,60 @@ export function VoiceSettingsPanel() {
     const needsSetup =
       preset.requires_key && !configured && preset.kind !== "browser";
     const logo = voiceLogoForKind(preset.kind);
-
-    const cardClass = [
-      styles.card,
-      isActive ? styles.cardActive : "",
-      needsSetup ? styles.cardSetup : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const canEdit = Boolean(preset.requires_key && configured);
+    const canOpen = needsSetup || canEdit;
 
     return (
-      <div
+      <OctopCard
         key={`${kind}-${preset.id}`}
-        className={cardClass}
-        role={needsSetup ? "button" : undefined}
-        tabIndex={needsSetup ? 0 : undefined}
-        onClick={needsSetup ? () => openConfigure(preset) : undefined}
-        onKeyDown={
-          needsSetup
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openConfigure(preset);
-                }
-              }
-            : undefined
-        }
+        clickable={canOpen}
+        onClick={canOpen ? () => openConfigure(preset) : undefined}
       >
-        <div className={styles.cardHeader}>
-          <div className={styles.logoTile}>
+        <OctopCardHeader>
+          <OctopCardIcon style={{ background: "transparent" }}>
             <img
               src={logo}
               alt={preset.name}
-              className={styles.logo}
+              className={styles.catalogLogo}
               draggable={false}
             />
-          </div>
-          <div className={styles.titleBlock}>
-            <div className={styles.nameRow}>
-              <span className={styles.name}>{preset.name}</span>
-            </div>
-            <div className={styles.kind}>{preset.kind}</div>
-          </div>
-          <div className={styles.badges}>
-            {isActive && (
-              <span className={`${styles.badge} ${styles.badgeActive}`}>
-                <Check size={11} />
-                {t("voice.active")}
-              </span>
-            )}
-            {preset.free && (
-              <span className={`${styles.badge} ${styles.badgeFree}`}>
-                {t("voice.free")}
-              </span>
-            )}
-            {preset.limited_free && (
-              <span className={`${styles.badge} ${styles.badgeFree}`}>
-                {t("voice.limitedFree")}
-              </span>
-            )}
-            {needsSetup && (
-              <span className={`${styles.badge} ${styles.badgeSetup}`}>
-                {t("voice.notConfigured")}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <p className={styles.description}>{preset.description}</p>
-
-        <div className={styles.actions}>
-          {needsSetup ? (
-            <Button
-              size="small"
-              type="primary"
-              icon={<Settings2 size={14} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                openConfigure(preset);
-              }}
-            >
-              {t("voice.configure")}
-            </Button>
-          ) : (
-            <>
-              <Button
-                size="small"
-                type={isActive ? "default" : "primary"}
+          </OctopCardIcon>
+          <OctopCardTitleBlock>
+            <OctopCardNameRow>
+              <OctopCardName>{preset.name}</OctopCardName>
+              {isActive ? (
+                <OctopCardState tone="success">
+                  <Check size={12} />
+                  {t("voice.active")}
+                </OctopCardState>
+              ) : null}
+              {preset.free ? (
+                <OctopCardState>{t("voice.free")}</OctopCardState>
+              ) : null}
+              {preset.limited_free ? (
+                <OctopCardState>{t("voice.limitedFree")}</OctopCardState>
+              ) : null}
+              {needsSetup ? (
+                <OctopCardState tone="warning">
+                  {t("voice.notConfigured")}
+                </OctopCardState>
+              ) : null}
+            </OctopCardNameRow>
+            <div className={styles.kindLine}>{preset.kind}</div>
+          </OctopCardTitleBlock>
+        </OctopCardHeader>
+        <OctopCardDesc>{preset.description}</OctopCardDesc>
+        <OctopCardFooter>
+          <OctopCardFooterStart>
+            {needsSetup ? (
+              <OctopCardHint>{t("voice.clickToConfigure")}</OctopCardHint>
+            ) : canEdit ? (
+              <OctopCardHint>{t("voice.clickToEdit")}</OctopCardHint>
+            ) : null}
+          </OctopCardFooterStart>
+          {!needsSetup ? (
+            <OctopCardFooterRight>
+              <OctopCardOutlineBtn
                 disabled={isActive}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -320,33 +321,17 @@ export function VoiceSettingsPanel() {
                 }}
               >
                 {isActive ? t("voice.current") : t("voice.setActive")}
-              </Button>
-              {preset.requires_key && configured ? (
-                <Button
-                  size="small"
-                  icon={<Settings2 size={14} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openConfigure(preset);
-                  }}
-                >
-                  {t("common.edit")}
-                </Button>
-              ) : null}
-            </>
-          )}
-        </div>
-      </div>
+              </OctopCardOutlineBtn>
+            </OctopCardFooterRight>
+          ) : null}
+        </OctopCardFooter>
+      </OctopCard>
     );
   };
 
   return (
     <>
-      <TabPanelHeader
-        icon={<Mic2 size={22} />}
-        title={t("models.voiceModelsTab")}
-        description={t("voice.description")}
-      />
+      <p className={styles.intro}>{t("voice.description")}</p>
 
       {loading ? (
         <Text type="secondary">{t("voice.loading")}</Text>
@@ -376,7 +361,7 @@ export function VoiceSettingsPanel() {
         })}
         open={!!configure}
         onClose={() => setConfigure(null)}
-        width={440}
+        width={520}
         placement="right"
         destroyOnHidden
         footer={
@@ -419,6 +404,26 @@ export function VoiceSettingsPanel() {
                   onChange={(e) => setSecretKey(e.target.value)}
                 />
               </Form.Item>
+              <Form.Item
+                label={t("voice.realtimeStt")}
+                style={{ marginBottom: 8 }}
+              >
+                <Switch checked={realtimeStt} onChange={setRealtimeStt} />
+              </Form.Item>
+              <Form.Item label="AppID" required={realtimeStt}>
+                <Input
+                  placeholder="1300000000"
+                  value={appId}
+                  disabled={!realtimeStt}
+                  inputMode="numeric"
+                  onChange={(e) => setAppId(e.target.value)}
+                />
+              </Form.Item>
+              {realtimeStt && (
+                <div className={styles.drawerHint}>
+                  {t("voice.realtimeSttHint")}
+                </div>
+              )}
             </>
           )}
           {configure?.preset.kind === "openai" && (

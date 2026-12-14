@@ -5,10 +5,11 @@
  * Opening settings auto-provisions the provider row when missing, then opens config.
  */
 import { useEffect, useState } from "react";
-import { Button, Card, Switch, Tooltip } from "antd";
+import { Button, Card, Switch, Tag, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { request } from "../../../../../api/request";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
@@ -16,6 +17,19 @@ import {
   getProviderLogo,
   customProviderLogo,
 } from "../../../../../assets/providers";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import type {
   ProviderModel,
   ProviderPreset,
@@ -32,6 +46,8 @@ interface LocalServiceCardProps {
   isHover: boolean;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
+  /** Expert-style catalog card. Chat models keep the existing card. */
+  catalog?: boolean;
 }
 
 function presetModelsToRows(preset: ProviderPreset): ProviderModel[] {
@@ -53,6 +69,7 @@ export function LocalServiceCard({
   isHover,
   onMouseEnter,
   onMouseLeave,
+  catalog = false,
 }: LocalServiceCardProps) {
   const { t } = useTranslation();
   const isOnnx = preset.id === "onnx";
@@ -115,6 +132,7 @@ export function LocalServiceCard({
           api_key: preset.id,
           models: presetModelsToRows(preset),
           enabled: false,
+          ...(isOnnx ? { purpose: "embedding" as const } : {}),
         }),
       });
       setRow(created);
@@ -165,8 +183,8 @@ export function LocalServiceCard({
     }
   };
 
-  const handleOpenSettings = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleOpenSettings = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     try {
       await ensureProvider();
       setModalOpen(true);
@@ -181,19 +199,139 @@ export function LocalServiceCard({
   const models = row?.models ?? preset.models;
   const baseUrl = row?.base_url ?? preset.base_url;
 
+  const serviceLabel = serviceRunning
+    ? t("models.localServiceRunning")
+    : serviceEnabled
+    ? t("models.localServiceOn")
+    : t("models.localServiceOff");
+  const serviceTone = serviceRunning
+    ? "success"
+    : serviceEnabled
+    ? "info"
+    : "neutral";
+
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => void handleOpenSettings()}
+        >
+          <OctopCardHeader centered>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={preset.name}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{preset.name}</OctopCardName>
+                <OctopCardState tone={serviceTone}>
+                  {serviceLabel}
+                </OctopCardState>
+                {isOnnx ? (
+                  <OctopCardState>{t("models.laneLocal")}</OctopCardState>
+                ) : null}
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+            <OctopCardHeaderActions
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Tooltip title={t("models.localServiceHint")}>
+                <Switch
+                  size="small"
+                  checked={serviceEnabled}
+                  loading={serviceBusy || ensuring}
+                  onChange={(c) => void handleServiceToggle(c)}
+                />
+              </Tooltip>
+            </OctopCardHeaderActions>
+          </OctopCardHeader>
+          <div className={styles.catalogFacts}>
+            {!isOnnx && (
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Base URL:</span>
+                {baseUrl ? (
+                  <span className={styles.infoValue} title={baseUrl}>
+                    {baseUrl}
+                  </span>
+                ) : (
+                  <span className={styles.infoEmpty}>
+                    {t("models.localRuntime")}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className={styles.infoRowModels}>
+              <span className={styles.infoLabel}>{t("models.model")}:</span>
+              <span className={styles.infoValue}>
+                {models.length > 0
+                  ? t("models.modelsCount", { count: models.length })
+                  : t("models.noModels")}
+              </span>
+            </div>
+            {isOnnx && !depsAvailable ? (
+              <div className={styles.infoRow}>
+                <span
+                  className={styles.infoEmpty}
+                  style={{ whiteSpace: "normal" }}
+                >
+                  {depsInstallFailed
+                    ? t("models.onnxDepsInstallFailed")
+                    : t("models.onnxDepsPending")}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <OctopCardFooter>
+            <OctopCardFooterRight>
+              <Tooltip title={t("models.settings")}>
+                <OctopCardIconBtn
+                  aria-label={t("models.settings")}
+                  disabled={ensuring}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleOpenSettings(event);
+                  }}
+                >
+                  <Pencil size={14} />
+                </OctopCardIconBtn>
+              </Tooltip>
+            </OctopCardFooterRight>
+          </OctopCardFooter>
+        </OctopCard>
+        {row && (
+          <ProviderConfigModal
+            provider={row}
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            onSaved={async () => {
+              await onSaved();
+            }}
+            apiPrefix="/admin/providers"
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <Card
         hoverable
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
-        className={
-          isHover
-            ? `${styles.providerCard} ${styles.hover}`
-            : serviceEnabled
-            ? `${styles.providerCard} ${styles.enabled}`
-            : `${styles.providerCard} ${styles.normal}`
-        }
+        onClick={() => void handleOpenSettings()}
+        className={cx(
+          styles.providerCard,
+          isHover && styles.hover,
+          !isHover && serviceEnabled && styles.enabled,
+          !isHover && !serviceEnabled && styles.normal,
+        )}
       >
         <div className={styles.cardContent}>
           <div className={styles.cardHeader}>
@@ -206,22 +344,35 @@ export function LocalServiceCard({
                 />
               )}
               <span title={preset.name}>{preset.name}</span>
+              {isOnnx ? (
+                <Tag className={styles.laneTag}>{t("models.laneLocal")}</Tag>
+              ) : null}
             </span>
             <div className={styles.statusContainer}>
               <span
-                className={`${styles.statusDot} ${
-                  serviceRunning ? styles.active : styles.inactive
-                }`}
+                className={cx(
+                  styles.statusDot,
+                  serviceRunning
+                    ? styles.active
+                    : serviceEnabled
+                    ? styles.configured
+                    : styles.inactive,
+                )}
               />
               <span
-                className={`${styles.statusText} ${
-                  serviceEnabled ? styles.enabled : styles.disabled
-                }`}
+                className={cx(
+                  styles.statusText,
+                  serviceRunning
+                    ? styles.enabled
+                    : serviceEnabled
+                    ? styles.configured
+                    : styles.disabled,
+                )}
               >
-                {serviceEnabled
-                  ? serviceRunning
-                    ? t("models.localServiceRunning")
-                    : t("models.localServiceOn")
+                {serviceRunning
+                  ? t("models.localServiceRunning")
+                  : serviceEnabled
+                  ? t("models.localServiceOn")
                   : t("models.localServiceOff")}
               </span>
             </div>
@@ -276,9 +427,23 @@ export function LocalServiceCard({
                 onClick={(_, e) => e.stopPropagation()}
               />
             </Tooltip>
-            <span className={styles.cardActionsStatus}>
-              {t("models.localServiceLabel")}
-            </span>
+            {serviceEnabled ? (
+              <OctopCardState
+                tone={
+                  isOnnx && depsInstallFailed
+                    ? "danger"
+                    : serviceRunning
+                    ? "success"
+                    : "info"
+                }
+              >
+                {t("models.localServiceLabel")}
+              </OctopCardState>
+            ) : (
+              <span className={styles.cardActionsStatus}>
+                {t("models.localServiceLabel")}
+              </span>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             <Tooltip title={t("models.settings")}>
@@ -286,7 +451,10 @@ export function LocalServiceCard({
                 type="text"
                 size="small"
                 loading={ensuring}
-                onClick={(e) => void handleOpenSettings(e)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleOpenSettings(e);
+                }}
                 className={styles.cardActionBtn}
                 icon={<Pencil size={14} />}
               />

@@ -192,3 +192,33 @@ class TrajectoryEventRepo:
             ).fetchall()
         for row in rows:
             yield _event_from_row(row)
+
+    def list_for_threads(
+        self,
+        thread_ids: list[str],
+        *,
+        kinds: list[str] | None = None,
+    ) -> list[TrajectoryEvent]:
+        """Batch read trajectory events across *thread_ids* (single-table SQL)."""
+        unique_ids = [tid for tid in dict.fromkeys(thread_ids) if tid]
+        if not unique_ids:
+            return []
+        if kinds is not None and not kinds:
+            return []
+        events: list[TrajectoryEvent] = []
+        chunk_size = 400
+        with self._db.connect() as conn:
+            for offset in range(0, len(unique_ids), chunk_size):
+                chunk = unique_ids[offset : offset + chunk_size]
+                conditions = [f"thread_id IN ({sql_in_placeholders(len(chunk))})"]
+                params: list[object] = list(chunk)
+                if kinds is not None:
+                    conditions.append(f"kind IN ({sql_in_placeholders(len(kinds))})")
+                    params.extend(kinds)
+                rows = conn.execute(
+                    f"SELECT {_SELECT_COLS} FROM trajectory_events "
+                    f"WHERE {' AND '.join(conditions)} ORDER BY thread_id ASC, seq ASC",
+                    params,
+                ).fetchall()
+                events.extend(_event_from_row(row) for row in rows)
+        return events

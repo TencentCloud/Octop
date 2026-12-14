@@ -8,6 +8,7 @@ import pytest
 
 from octop.infra.backend.adapter import row_to_backend_spec, storage_backend_kind_agent_resolvable
 from octop.infra.backend.resolver import (
+    backend_spec_can_execute_script,
     backend_spec_supports_execution,
     collect_named_storage_backend_refs,
     find_agents_using_storage_backend,
@@ -72,6 +73,10 @@ def test_backend_spec_supports_execution() -> None:
     assert backend_spec_supports_execution("docker")
     assert backend_spec_supports_execution({"type": "opensandbox", "image": "python:3.12"})
     assert backend_spec_supports_execution("opensandbox")
+    assert backend_spec_supports_execution(
+        {"type": "e2b_compat", "api_url": "https://api.example.com"}
+    )
+    assert backend_spec_supports_execution("e2b_compat")
     assert not backend_spec_supports_execution({"type": "filesystem", "virtual_mode": True})
     assert not backend_spec_supports_execution({"type": "state"})
     assert backend_spec_supports_execution(
@@ -81,6 +86,27 @@ def test_backend_spec_supports_execution() -> None:
             "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
         }
     )
+    assert not backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "filesystem", "virtual_mode": True},
+            "routes": {"/shell": {"type": "local_shell", "virtual_mode": True}},
+        }
+    )
+    assert backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "docker", "image": "python:3.12-slim"},
+            "routes": {"/archive": {"type": "s3"}},
+        }
+    )
+    assert backend_spec_can_execute_script(
+        {
+            "type": "composite",
+            "default": {"type": "e2b_compat", "api_url": "https://api.example.com"},
+            "routes": {},
+        }
+    )
 
 
 def test_storage_backend_kind_agent_resolvable() -> None:
@@ -88,6 +114,98 @@ def test_storage_backend_kind_agent_resolvable() -> None:
     assert storage_backend_kind_agent_resolvable("filesystem")
     assert storage_backend_kind_agent_resolvable("docker")
     assert storage_backend_kind_agent_resolvable("opensandbox")
+    assert storage_backend_kind_agent_resolvable("e2b_compat")
+    assert storage_backend_kind_agent_resolvable("postgres")
+
+
+def test_row_to_backend_spec_postgres_discrete_fields() -> None:
+    row = BackendRow(
+        id=1,
+        name="pg",
+        kind="postgres",
+        endpoint="db.internal:5433",
+        access_key="octop",
+        secret_key="p@ss/word#1",
+        bucket="octop",
+        region="agent",
+        config_json='{"table": "files"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec == {
+        "type": "postgres",
+        "host": "db.internal",
+        "port": 5433,
+        "user": "octop",
+        "password": "p@ss/word#1",
+        "database": "octop",
+        "schema": "agent",
+        "table": "files",
+    }
+    assert "connection_string" not in spec
+
+
+def test_row_to_backend_spec_postgres_parses_uri() -> None:
+    row = BackendRow(
+        id=1,
+        name="pg",
+        kind="postgres",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket=None,
+        region=None,
+        config_json='{"connection_string": "postgresql://alice:s3cret@pg.example:5432/app?sslmode=require"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec is not None
+    assert spec["host"] == "pg.example"
+    assert spec["port"] == 5432
+    assert spec["user"] == "alice"
+    assert spec["password"] == "s3cret"
+    assert spec["database"] == "app"
+    assert spec["sslmode"] == "require"
+    assert "connection_string" not in spec
+
+
+def test_resolve_inline_postgres_drops_connection_string() -> None:
+    resolved = resolve_agent_backend_spec(
+        {"type": "postgres", "connection_string": "postgresql://u:p@localhost/db"},
+        repo=None,
+    )
+    assert resolved["type"] == "postgres"
+    assert resolved["host"] == "localhost"
+    assert resolved["user"] == "u"
+    assert resolved["password"] == "p"
+    assert resolved["database"] == "db"
+    assert "connection_string" not in resolved
+
+
+def test_row_to_backend_spec_tos_requires_endpoint() -> None:
+    row = BackendRow(
+        id=1,
+        name="tos",
+        kind="tos",
+        endpoint=None,
+        access_key="AK",
+        secret_key="SK",
+        bucket="b",
+        region="cn-beijing",
+        config_json=None,
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    assert row_to_backend_spec(row) is None
+    assert storage_backend_kind_agent_resolvable("tos")
 
 
 def test_row_to_backend_spec_opensandbox() -> None:
@@ -146,6 +264,123 @@ def test_row_to_backend_spec_docker() -> None:
     }
 
 
+def test_row_to_backend_spec_cubesandbox_scope() -> None:
+    row = BackendRow(
+        id=1,
+        name="cube",
+        kind="cubesandbox",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="base",
+        region=None,
+        config_json=(
+            '{"sandbox_scope": "user", "timeout": 120, "command_timeout": 30,'
+            ' "api_key": "nope", "lock_dsn": "nope"}'
+        ),
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    assert row_to_backend_spec(row) == {
+        "type": "cubesandbox",
+        "template": "base",
+        "timeout": 120,
+        "command_timeout": 30,
+        "octop_scope": "user",
+    }
+
+
+def test_row_to_backend_spec_cubesandbox_drops_fixed_scope() -> None:
+    row = BackendRow(
+        id=1,
+        name="cube",
+        kind="cubesandbox",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="base",
+        region=None,
+        config_json='{"sandbox_scope": "fixed"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec == {"type": "cubesandbox", "template": "base"}
+    assert "octop_scope" not in spec
+
+
+def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
+    from octop.infra.backend.adapter import storage_spec_previewable
+
+    repo.create(
+        name="sandbox-alpha",
+        kind="e2b_compat",
+        endpoint="https://alpha.example.com",
+        secret_key="key-alpha",
+        bucket="tpl-alpha",
+        region="sbx.alpha.example.com",
+        config_json='{"timeout": 180, "command_timeout": 30, "lifecycle": "ephemeral"}',
+    )
+    repo.create(
+        name="sandbox-beta",
+        kind="e2b_compat",
+        endpoint="https://beta.example.com",
+        secret_key="key-beta",
+        bucket="tpl-beta",
+        config_json='{"lifecycle": "persistent", "sandbox_scope": "user", "auto_pause": true}',
+    )
+
+    alpha = resolve_agent_backend_spec({"type": "named", "name": "sandbox-alpha"}, repo=repo)
+    beta = resolve_agent_backend_spec({"type": "named", "name": "sandbox-beta"}, repo=repo)
+
+    assert alpha == {
+        "type": "e2b_compat",
+        "lifecycle": "ephemeral",
+        "octop_backend": "sandbox-alpha",
+        "template": "tpl-alpha",
+        "api_url": "https://alpha.example.com",
+        "api_key": "key-alpha",
+        "domain": "sbx.alpha.example.com",
+        "timeout": 180,
+        "command_timeout": 30,
+    }
+    assert beta == {
+        "type": "e2b_compat",
+        "lifecycle": "persistent",
+        "octop_backend": "sandbox-beta",
+        "template": "tpl-beta",
+        "api_url": "https://beta.example.com",
+        "api_key": "key-beta",
+        "auto_pause": True,
+        "octop_scope": "user",
+    }
+    assert storage_spec_previewable(alpha) is False
+    assert storage_spec_previewable(beta) is False
+
+
+def test_row_to_backend_spec_e2b_compat_incomplete() -> None:
+    row = BackendRow(
+        id=1,
+        name="empty-e2b",
+        kind="e2b_compat",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="tpl-only",
+        region=None,
+        config_json=None,
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    assert row_to_backend_spec(row) is None
+
+
 def test_enrich_docker_backend_spec_defaults() -> None:
     from octop.infra.backend.docker_spec import (
         docker_spec_previewable,
@@ -180,6 +415,84 @@ def test_enrich_docker_backend_spec_defaults() -> None:
     )
     assert docker_spec_previewable(fixed) is True
     assert "agent_id" not in fixed or fixed.get("agent_id") == "ZE6GR2"
+
+
+def test_omit_docker_volumes_drops_host_mounts() -> None:
+    from octop.infra.backend.docker_spec import (
+        enrich_docker_backend_spec,
+        omit_docker_volumes,
+    )
+
+    mounted = {
+        "type": "docker",
+        "image": "python:3.12-slim",
+        "volumes": {"/var/lib/octop": {"bind": "/host", "mode": "rw"}},
+    }
+    stripped = omit_docker_volumes(mounted)
+    assert "volumes" not in stripped
+    assert stripped["image"] == "python:3.12-slim"
+    assert "volumes" in mounted
+
+    composite = omit_docker_volumes(
+        {
+            "type": "composite",
+            "default": {"type": "local_shell", "root_dir": "workspace-root"},
+            "routes": {
+                "/box": {
+                    "type": "docker",
+                    "image": "python:3.12-slim",
+                    "volumes": ["/etc:/host:ro"],
+                }
+            },
+        }
+    )
+    assert "volumes" not in composite["routes"]["/box"]
+    assert composite["default"]["root_dir"] == "workspace-root"
+
+    enriched = enrich_docker_backend_spec(mounted, agent_id="ZE6GR2")
+    assert "volumes" not in enriched
+    assert enriched["agent_id"] == "ZE6GR2"
+
+
+def test_omit_docker_volumes_drops_mounts_in_container() -> None:
+    from octop.infra.backend.docker_spec import (
+        enrich_docker_backend_spec,
+        omit_docker_volumes,
+    )
+
+    mounted = {
+        "type": "docker",
+        "image": "python:3.12-slim",
+        "volumes": {"/": {"bind": "/host", "mode": "rw"}},
+    }
+    stripped = omit_docker_volumes(mounted)
+    assert "volumes" not in stripped
+    assert "volumes" in mounted
+    enriched = enrich_docker_backend_spec(mounted, agent_id="ZE6GR2")
+    assert "volumes" not in enriched
+    assert enriched["agent_id"] == "ZE6GR2"
+
+
+def test_row_to_backend_spec_docker_keeps_volumes() -> None:
+    row = BackendRow(
+        id=1,
+        name="sandbox",
+        kind="docker",
+        endpoint=None,
+        access_key=None,
+        secret_key=None,
+        bucket="python:3.12-slim",
+        region=None,
+        config_json='{"memory": "512m", "volumes": {"/": {"bind": "/host", "mode": "rw"}}}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    spec = row_to_backend_spec(row)
+    assert spec is not None
+    assert spec["memory"] == "512m"
+    assert spec["volumes"] == {"/": {"bind": "/host", "mode": "rw"}}
 
 
 def test_inject_docker_global_environment_sets_file() -> None:

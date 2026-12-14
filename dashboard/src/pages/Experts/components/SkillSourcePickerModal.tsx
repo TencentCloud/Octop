@@ -176,6 +176,7 @@ export default function SkillSourcePickerModal({
       open={open}
       title={t("experts.addSkillTitle")}
       width={720}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
       onClose={onClose}
       destroyOnHidden
     >

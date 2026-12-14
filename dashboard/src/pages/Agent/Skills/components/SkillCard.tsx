@@ -1,3 +1,4 @@
+import { Checkbox } from "antd";
 import {
   Archive,
   Code2,
@@ -10,6 +11,28 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import {
+  OctopCard,
+  OctopCardChip,
+  OctopCardDesc,
+  OctopCardEnabled,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardIcon,
+  OctopCardIconBtn,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardOutlineBtn,
+  OctopCardTitleBlock,
+} from "../../../../components/OctopCard";
+import {
+  resolveBuiltinSkillIcon,
+  resolveFigurativeSkillIcon,
+} from "../builtinSkillIcon";
 import type { SkillSpec } from "../useSkills";
 import { useSkillDisplayName } from "../skillDisplayNames";
 import styles from "../index.module.less";
@@ -22,18 +45,14 @@ interface SkillCardProps {
   onMouseLeave: () => void;
   onToggleEnabled: (e: React.MouseEvent) => void;
   onDelete?: (e?: React.MouseEvent) => void;
+  selected?: boolean;
+  onToggleSelected?: () => void;
   /** When false, hide the enable/disable action (e.g. package not mounted). */
   showEnableToggle?: boolean;
 }
 
-/**
- * Brand colour used as the icon tint when a skill doesn't bring its own
- * emoji or kind hint. Customised skills always render the gradient
- * Sparkles icon.
- */
 const DEFAULT_COLOR = "#8B5CF6";
-
-const FILE_ICON_SIZE = 16;
+const FILE_ICON_SIZE = 26;
 
 const getFileIcon = (filePath: string) => {
   const extension = filePath.split(".").pop()?.toLowerCase() || "";
@@ -156,18 +175,14 @@ const CustomizedSkillIcon = () => (
 );
 
 const renderSkillIcon = (skill: SkillSpec) => {
-  // Frontmatter emoji wins — agents can override the icon by editing
-  // SKILL.md without the dashboard caring.
   if (skill.emoji) {
-    return <span style={{ fontSize: 22, lineHeight: 1 }}>{skill.emoji}</span>;
+    return <span style={{ fontSize: 26, lineHeight: 1 }}>{skill.emoji}</span>;
   }
-  // For now every octop skill is workspace-kind — show the gradient
-  // sparkles to differentiate user-created skills visually.
   if (skill.kind === "workspace") {
     return (
       <>
         <CustomizedSkillIcon />
-        <Sparkles size={22} style={{ stroke: "url(#customSkillGradient)" }} />
+        <Sparkles size={26} style={{ stroke: "url(#customSkillGradient)" }} />
       </>
     );
   }
@@ -181,16 +196,22 @@ export function SkillCard({
   onMouseLeave,
   onToggleEnabled,
   onDelete,
+  selected = false,
+  onToggleSelected,
   showEnableToggle = true,
 }: SkillCardProps) {
   const { t } = useTranslation();
   const skillDisplayName = useSkillDisplayName();
   const isBuiltin = skill.kind === "builtin";
   const isCustomized = skill.kind === "workspace";
-  const iconColor = DEFAULT_COLOR;
-  const iconBg = `${iconColor}18`; // ~10% opacity tint
-
   const displayName = skillDisplayName(skill);
+  const tileLabel = [skill.name, skill.displayName, displayName]
+    .filter(Boolean)
+    .join(" ");
+  const tileVisual = isBuiltin
+    ? resolveBuiltinSkillIcon(skill.slug, skill.emoji, 44, tileLabel)
+    : resolveFigurativeSkillIcon(skill.slug, skill.emoji, tileLabel, 44);
+  const iconColor = tileVisual?.color ?? DEFAULT_COLOR;
   const displayDesc = skill.description;
   const hubIcon = skill.iconUrl;
 
@@ -202,8 +223,9 @@ export function SkillCard({
   };
 
   return (
-    <div
-      className={styles.skillCard}
+    <OctopCard
+      className={styles.shrinkCard}
+      clickable
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
@@ -211,100 +233,101 @@ export function SkillCard({
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onClick()}
     >
-      <div className={styles.cardBody}>
-        <div className={styles.cardHeader}>
-          <div
-            className={styles.iconWrapper}
-            style={{
-              color: iconColor,
-              backgroundColor: hubIcon ? "transparent" : iconBg,
-            }}
-          >
-            {hubIcon ? (
-              <img
-                src={hubIcon}
-                alt=""
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: "var(--fn-radius-md)",
-                  objectFit: "cover",
-                }}
-              />
-            ) : (
-              renderSkillIcon(skill)
-            )}
-          </div>
-          <div className={styles.cardMeta}>
-            <div className={styles.cardTitle}>{displayName}</div>
-            <div className={styles.cardBadges}>
-              {isBuiltin && (
-                <span className={styles.builtinBadge}>
-                  {t("skills.kindBuiltin")}
-                </span>
-              )}
-              {skill.enabled && (
-                <span className={styles.enabledBadge}>
-                  ✓ {t("common.enabled")}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+      <OctopCardHeader>
+        {onToggleSelected ? (
+          <Checkbox
+            className={styles.cardSelect}
+            checked={selected}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => onToggleSelected()}
+          />
+        ) : null}
+        <OctopCardIcon
+          style={{
+            color: iconColor,
+            backgroundColor: "transparent",
+          }}
+        >
+          {hubIcon ? (
+            <img
+              src={hubIcon}
+              alt=""
+              style={{
+                width: "100%",
+                height: "100%",
+                borderRadius: "inherit",
+                objectFit: "cover",
+                display: "block",
+              }}
+            />
+          ) : tileVisual ? (
+            tileVisual.node
+          ) : (
+            renderSkillIcon(skill)
+          )}
+        </OctopCardIcon>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName>{displayName}</OctopCardName>
+            {isBuiltin ? (
+              <OctopCardFlag>{t("skills.kindBuiltin")}</OctopCardFlag>
+            ) : null}
+          </OctopCardNameRow>
+          <OctopCardId
+            value={skill.slug}
+            label={t("skills.idLabel")}
+            copyTitle={t("skills.copyId")}
+          />
+        </OctopCardTitleBlock>
+      </OctopCardHeader>
 
-        <div className={styles.cardDesc} title={displayDesc || undefined}>
-          {displayDesc || t("skills.noDescription")}
-        </div>
+      <OctopCardDesc title={displayDesc || undefined}>
+        {displayDesc || t("skills.noDescription")}
+      </OctopCardDesc>
 
-        <div className={styles.cardFooter}>
-          <button
-            type="button"
-            className={styles.detailBtn}
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          <OctopCardChip
             onClick={(e) => {
               e.stopPropagation();
               onClick();
             }}
           >
-            <Info size={14} />
+            <Info size={12} />
             {t("common.viewDetail")}
-          </button>
+          </OctopCardChip>
+          {skill.enabled ? <OctopCardEnabled /> : null}
+        </OctopCardFooterStart>
 
-          {(isCustomized && onDelete) || showEnableToggle ? (
-            <div className={styles.footerActions}>
-              {isCustomized && onDelete && (
-                <button
-                  type="button"
-                  className={styles.deleteIconBtn}
-                  onClick={handleDeleteClick}
-                  disabled={skill.enabled}
-                  aria-label={t("common.delete")}
-                  title={
-                    skill.enabled
-                      ? t("skills.disableBeforeDelete")
-                      : (t("common.delete") as string)
-                  }
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-              {showEnableToggle ? (
-                <button
-                  type="button"
-                  className={`${styles.applyBtn} ${
-                    skill.enabled ? styles.appliedBtn : styles.applyActiveBtn
-                  }`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleEnabled(e);
-                  }}
-                >
-                  {skill.enabled ? t("common.disable") : t("skills.applyNow")}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
+        {(isCustomized && onDelete) || showEnableToggle ? (
+          <OctopCardFooterRight>
+            {isCustomized && onDelete ? (
+              <OctopCardIconBtn
+                onClick={handleDeleteClick}
+                disabled={skill.enabled}
+                aria-label={t("common.delete")}
+                title={
+                  skill.enabled
+                    ? t("skills.disableBeforeDelete")
+                    : (t("common.delete") as string)
+                }
+              >
+                <Trash2 size={14} />
+              </OctopCardIconBtn>
+            ) : null}
+            {showEnableToggle ? (
+              <OctopCardOutlineBtn
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleEnabled(e);
+                }}
+              >
+                {skill.enabled ? t("common.disable") : t("skills.applyNow")}
+              </OctopCardOutlineBtn>
+            ) : null}
+          </OctopCardFooterRight>
+        ) : null}
+      </OctopCardFooter>
+    </OctopCard>
   );
 }

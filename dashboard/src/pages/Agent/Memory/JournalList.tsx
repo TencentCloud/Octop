@@ -1,3 +1,6 @@
+import SectionIcon from "./shared/SectionIcon";
+import ui from "./LibraryPage.module.less";
+import { useTranslation } from "react-i18next";
 /**
  * JournalList.tsx — story-style activity timeline.
  *
@@ -6,9 +9,15 @@
  * while key events such as promote/reject/deprecate remain standalone.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Card, Empty, Pagination, Select, Skeleton, Space, Tag } from "antd";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { History, ChevronDown, ChevronRight } from "lucide-react";
 
 import {
   memoryDashboardApi,
@@ -17,6 +26,7 @@ import {
   type ListJournalBody,
 } from "../../../api/modules/memoryDashboard";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import {
   calendarDaysAgo,
   formatServerHourMinute,
@@ -37,31 +47,13 @@ const ACTION_OPTIONS = [
 ];
 
 const ACTION_COLOR: Record<string, string> = {
-  extract_run: "cyan",
-  capture: "default",
-  extract: "blue",
-  promote: "purple",
-  reject: "red",
+  reject: "volcano",
   deprecate: "volcano",
-  page_regen: "geekblue",
-  create: "green",
-  update: "blue",
-  user_edit: "blue",
-  merge: "gold",
 };
-
 const ACTION_HEX: Record<string, string> = {
-  extract_run: "#13c2c2",
-  capture: "#8c8c8c",
-  extract: "#1677ff",
-  promote: "#722ed1",
-  reject: "#ff4d4f",
-  deprecate: "#fa541c",
-  page_regen: "#2f54eb",
-  create: "#52c41a",
-  update: "#1677ff",
-  user_edit: "#1677ff",
-  merge: "#faad14",
+  reject: "var(--mem-warn)",
+  deprecate: "var(--mem-warn)",
+  capture: "var(--mem-muted)",
 };
 
 /** Internal pipeline actions that should be aggregated into one story. */
@@ -71,18 +63,33 @@ const GROUP_GAP_MS = 60_000;
 
 interface Props {
   agentId: string;
+  embedded?: boolean;
 }
 
-export default function JournalList({ agentId }: Props) {
+export default function JournalList({ agentId, embedded }: Props) {
   const timeZone = useServerTimezone();
+  const { t } = useTranslation();
   const [items, setItems] = useState<JournalItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const listGate = useMemoryRequestGate(
+    JSON.stringify([agentId, page, action]),
+  );
+
+  useLayoutEffect(() => {
+    setItems([]);
+    setTotal(0);
+    setPage(1);
+    setLoading(Boolean(agentId));
+    setExpanded({});
+  }, [agentId]);
 
   const load = useCallback(async () => {
+    const isCurrent = listGate.begin();
+    if (!isCurrent) return;
     setLoading(true);
     const body: ListJournalBody = {
       offset: (page - 1) * PAGE_SIZE,
@@ -91,12 +98,15 @@ export default function JournalList({ agentId }: Props) {
     if (action) body.action = action;
     try {
       const r = await memoryDashboardApi.listJournal(agentId, body);
+      if (!isCurrent()) return;
       setItems(r.items);
       setTotal(r.total);
+    } catch (error) {
+      if (isCurrent()) throw error;
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [agentId, page, action]);
+  }, [agentId, page, action, listGate]);
 
   useEffect(() => {
     if (!agentId) return;
@@ -105,20 +115,34 @@ export default function JournalList({ agentId }: Props) {
 
   const days = useMemo(() => buildDays(items, timeZone), [items, timeZone]);
 
+  const countLabel = loading
+    ? null
+    : t("memory.catalog.total", "{{n}} 条", { n: total });
   return (
-    <Card size="small">
-      <Space style={{ marginBottom: 16 }} wrap>
-        <span style={{ color: "#595959" }}>筛选类型:</span>
-        <Select
-          style={{ width: 180 }}
-          value={action}
-          onChange={(v) => {
-            setAction(v);
-            setPage(1);
-          }}
-          options={ACTION_OPTIONS}
-        />
-      </Space>
+    <Card size="small" className={ui.surface}>
+      {embedded ? (
+        countLabel && <p className={ui.recordTotal}>{countLabel}</p>
+      ) : (
+        <h3 className={ui.pageTitle}>
+          <SectionIcon icon={History} />
+          {t("memory.tabs.journal", "整理记录")}{" "}
+          {countLabel && <small>{countLabel}</small>}
+        </h3>
+      )}
+      <div className={ui.toolbar}>
+        <label>
+          <span>{t("memory.catalog.action", "操作类型")}</span>
+          <Select
+            aria-label={t("memory.catalog.action", "操作类型")}
+            value={action}
+            onChange={(v) => {
+              setAction(v);
+              setPage(1);
+            }}
+            options={ACTION_OPTIONS}
+          />
+        </label>
+      </div>
 
       {loading && items.length === 0 ? (
         <Skeleton active />
@@ -186,12 +210,12 @@ function DaySection({
   onToggle: (key: string) => void;
 }) {
   return (
-    <div style={{ marginBottom: 20 }}>
+    <div className={ui.day}>
       <div
         style={{
           fontSize: 12,
           fontWeight: 600,
-          color: "#8c8c8c",
+          color: "var(--mem-muted)",
           margin: "4px 0 12px",
           letterSpacing: 0.3,
         }}
@@ -210,7 +234,7 @@ function DaySection({
             top: 4,
             bottom: 4,
             width: 1,
-            background: "#f0f0f0",
+            background: "var(--mem-line)",
           }}
         />
         {day.groups.map((g) => (
@@ -277,6 +301,7 @@ function PipelineStoryRow({
           padding: "6px 8px 6px 0",
           borderRadius: 4,
         }}
+        aria-expanded={isExpanded}
         onClick={onToggle}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -289,7 +314,7 @@ function PipelineStoryRow({
       >
         <span
           style={{
-            color: "#8c8c8c",
+            color: "var(--mem-muted)",
             fontSize: 12,
             minWidth: 44,
             paddingTop: 2,
@@ -307,14 +332,14 @@ function PipelineStoryRow({
             height: 10,
             borderRadius: "50%",
             background: dotColor,
-            border: "2px solid #fff",
-            boxShadow: "0 0 0 1px #d9d9d9",
+            border: "2px solid var(--fn-bg-primary)",
+            boxShadow: "0 0 0 1px var(--fn-border-primary)",
             flex: "0 0 10px",
           }}
         />
         <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
           <Space size={6} wrap>
-            <span style={{ color: "#262626" }}>📥 {summary.title}</span>
+            <span style={{ color: "var(--mem-ink)" }}>📥 {summary.title}</span>
             {summary.tags.map((t, idx) => (
               <Tag key={idx} color={t.color} style={{ margin: 0 }}>
                 {t.text}
@@ -322,7 +347,9 @@ function PipelineStoryRow({
             ))}
           </Space>
         </div>
-        <span style={{ color: "#bfbfbf", fontSize: 12, paddingTop: 2 }}>
+        <span
+          style={{ color: "var(--mem-muted)", fontSize: 12, paddingTop: 2 }}
+        >
           {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </span>
       </div>
@@ -352,7 +379,7 @@ function SingleEventRow({
   item: JournalItem;
   timeZone: string;
 }) {
-  const dotColor = ACTION_HEX[item.action] ?? "#bfbfbf";
+  const dotColor = ACTION_HEX[item.action] ?? "var(--fn-text-tertiary)";
   const story = singleEventStory(item);
   const isRun = item.action === "extract_run";
   const runText = isRun ? extractRunSummary(item.after) : "";
@@ -361,7 +388,7 @@ function SingleEventRow({
     <div style={{ marginBottom: 10, display: "flex", gap: 12 }}>
       <span
         style={{
-          color: "#8c8c8c",
+          color: "var(--mem-muted)",
           fontSize: 12,
           minWidth: 44,
           paddingTop: 2,
@@ -379,21 +406,21 @@ function SingleEventRow({
           height: 10,
           borderRadius: "50%",
           background: dotColor,
-          border: "2px solid #fff",
-          boxShadow: "0 0 0 1px #d9d9d9",
+          border: "2px solid var(--fn-bg-primary)",
+          boxShadow: "0 0 0 1px var(--fn-border-primary)",
           flex: "0 0 10px",
         }}
       />
       <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
         <Space size={6} wrap>
-          <span style={{ color: "#262626" }}>{story.icon}</span>
+          <span style={{ color: "var(--mem-ink)" }}>{story.icon}</span>
           <Tag
             color={ACTION_COLOR[item.action] ?? "default"}
             style={{ margin: 0 }}
           >
             {actionLabel(item.action)}
           </Tag>
-          <span style={{ color: "#595959" }}>
+          <span style={{ color: "var(--mem-muted)" }}>
             {isRun ? runText : targetText(item)}
           </span>
         </Space>
@@ -402,7 +429,7 @@ function SingleEventRow({
             style={{
               marginTop: 4,
               fontSize: 12,
-              color: "#8c8c8c",
+              color: "var(--mem-muted)",
               lineHeight: 1.5,
             }}
           >
@@ -451,7 +478,7 @@ function DetailLine({
         alignItems: "baseline",
         padding: "3px 0",
         fontSize: 12,
-        color: "#8c8c8c",
+        color: "var(--mem-muted)",
       }}
     >
       <span style={{ minWidth: 40 }}>
@@ -464,10 +491,12 @@ function DetailLine({
         {actionLabel(item.action)}
       </Tag>
       {targetText(item) ? (
-        <span style={{ color: "#8c8c8c" }}>{targetText(item)}</span>
+        <span style={{ color: "var(--mem-muted)" }}>{targetText(item)}</span>
       ) : null}
       {noteToChinese(item.note) ? (
-        <span style={{ color: "#bfbfbf" }}>— {noteToChinese(item.note)}</span>
+        <span style={{ color: "var(--mem-muted)" }}>
+          — {noteToChinese(item.note)}
+        </span>
       ) : null}
     </div>
   );

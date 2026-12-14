@@ -37,6 +37,7 @@ export default function EditDrawer({
   return (
     <Drawer
       width={560}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
       placement="right"
       open={open}
       onClose={onClose}

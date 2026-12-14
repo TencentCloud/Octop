@@ -50,6 +50,10 @@ vi.mock("./ChatDockToolUiContent", () => ({
   default: () => <div data-testid="tool-ui" />,
 }));
 
+vi.mock("./TrajectoryDrawer", () => ({
+  default: () => <div data-testid="trajectory-panel" />,
+}));
+
 vi.mock("../../Control/Terminal", () => ({
   default: () => <div data-testid="terminal-page" />,
 }));
@@ -74,6 +78,7 @@ describe("ChatDockPanel add-tab menu", () => {
     const onOpenBrowser = vi.fn();
     const onOpenFiles = vi.fn();
     const onOpenTerminal = vi.fn();
+    const onOpenTrajectory = vi.fn();
 
     render(
       <ChatDockPanel
@@ -83,6 +88,7 @@ describe("ChatDockPanel add-tab menu", () => {
           onOpenBrowser,
           onOpenFiles,
           onOpenTerminal,
+          onOpenTrajectory,
         }}
       />,
     );
@@ -95,8 +101,12 @@ describe("ChatDockPanel add-tab menu", () => {
     expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
 
     await user.click(addBtn);
-    await user.click(await screen.findByText("文件变更"));
+    await user.click(await screen.findByText("制品"));
     expect(onOpenFiles).toHaveBeenCalledTimes(1);
+
+    await user.click(addBtn);
+    await user.click(await screen.findByText("运行轨迹"));
+    expect(onOpenTrajectory).toHaveBeenCalledTimes(1);
 
     await user.click(addBtn);
     await user.click(await screen.findByText("远程浏览器"));
@@ -107,6 +117,18 @@ describe("ChatDockPanel add-tab menu", () => {
     const terminalItems = await screen.findAllByText("终端");
     await user.click(terminalItems[terminalItems.length - 1]!);
     expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders the trajectory panel in the dock tab", () => {
+    render(
+      <ChatDockPanel
+        {...baseProps}
+        openTabs={[{ id: "trajectory", kind: "trajectory" }]}
+        activeTabId="trajectory"
+      />,
+    );
+    expect(screen.getByTestId("trajectory-panel")).toBeInTheDocument();
+    expect(screen.getByText("运行轨迹")).toBeInTheDocument();
   });
 
   it("hides the + control when no add-tab handlers are provided", () => {

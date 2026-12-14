@@ -71,7 +71,7 @@
 
 .routeGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
@@ -131,9 +131,32 @@
 
 .providerGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
   min-width: 0;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+.catalogLogo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.footerStatus {
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .providerCard {
@@ -236,8 +259,8 @@
   overflow: hidden;
   color: var(--fn-text-tertiary);
   font-family: "SF Mono", Menlo, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: 12px;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -274,7 +297,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  margin: 10px 16px 14px;
 }
 
 .detailRow {
@@ -327,7 +351,7 @@
 .modalFooter {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .cardFooterLeft {
@@ -342,11 +366,21 @@
 
 .iconButton {
   display: inline-flex;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   align-items: center;
   justify-content: center;
   padding: 0 !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--fn-card-border-subtle) !important;
+  background: var(--fn-bg-primary) !important;
+  color: var(--fn-text-tertiary) !important;
+
+  &:not(:disabled):hover {
+    color: var(--fn-text-secondary) !important;
+    border-color: var(--fn-border-primary) !important;
+    box-shadow: var(--fn-shadow-sm);
+  }
 }
 
 .testActions {

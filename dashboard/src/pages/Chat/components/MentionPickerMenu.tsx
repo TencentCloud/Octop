@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { FileText, Plug } from "lucide-react";
-import type { ChatConnectorOption } from "./ConnectorPickerPopover";
+import cx from "classnames";
+import {
+  ConnectorFace,
+  type ChatConnectorOption,
+} from "./ConnectorPickerPopover";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import type { AgentSubagentSummary } from "../../../api/modules/subagents";
 import {
@@ -10,6 +14,7 @@ import {
   type WorkspaceMentionHint,
 } from "../utils/fileMention";
 import ExpertAgentAvatar from "./ExpertAgentAvatar";
+import { incomingShareProps } from "../../../components/SharedResourceBadge";
 import styles from "../index.module.less";
 
 export type MentionAgentOption = ChatAgentOption;
@@ -90,6 +95,7 @@ const HINT_KEYS: Record<WorkspaceMentionHint, string> = {
   typeToSearch: "mention.typeToSearch",
   typeMore: "mention.typeMore",
   filesEmpty: "mention.filesEmpty",
+  filesTruncated: "mention.filesTruncated",
 };
 
 const HINT_FALLBACK: Record<WorkspaceMentionHint, string> = {
@@ -99,15 +105,19 @@ const HINT_FALLBACK: Record<WorkspaceMentionHint, string> = {
   typeToSearch: "Type a file name to search",
   typeMore: "Type at least two characters to search files",
   filesEmpty: "No matching files",
+  filesTruncated:
+    "This workspace is large, so the file index is partial and matches may be missing",
 };
 
 interface MentionPickerMenuProps {
   items: MentionPick[];
   query: string;
+  connectors?: ChatConnectorOption[];
   agents?: MentionAgentOption[];
   subagents?: AgentSubagentSummary[];
   filesLoading?: boolean;
   filesError?: "need_agent" | "failed" | null;
+  filesTruncated?: boolean;
   activeIndex: number;
   onSelect: (pick: MentionPick) => void;
   onHover: (index: number) => void;
@@ -116,10 +126,12 @@ interface MentionPickerMenuProps {
 export default function MentionPickerMenu({
   items,
   query,
+  connectors = [],
   agents = [],
   subagents = [],
   filesLoading = false,
   filesError = null,
+  filesTruncated = false,
   activeIndex,
   onSelect,
   onHover,
@@ -144,6 +156,7 @@ export default function MentionPickerMenu({
     loading: filesLoading,
     error: filesError,
     fileCount,
+    truncated: filesTruncated,
   });
   const fileHint = hint ? t(HINT_KEYS[hint], HINT_FALLBACK[hint]) : "";
   const hasFilePick = fileCount > 0;
@@ -182,7 +195,19 @@ export default function MentionPickerMenu({
             const active = idx === activeIndex;
             let icon;
             if (item.kind === "connector") {
-              icon = <Plug size={14} />;
+              const connector = connectors.find(
+                (entry) => entry.mcp_server_name === item.name,
+              );
+              icon = connector ? (
+                <ConnectorFace
+                  kind={connector.kind}
+                  avatarIcon={connector.avatar_icon}
+                  avatarUrl={connector.avatar_url}
+                  size={16}
+                />
+              ) : (
+                <Plug size={14} />
+              );
             } else if (item.kind === "file") {
               icon = <FileText size={14} />;
             } else if (item.kind === "subagent") {
@@ -197,6 +222,8 @@ export default function MentionPickerMenu({
                   color={agent?.color}
                   size={20}
                   iconSize={11}
+                  managedRunner={agent?.managed_runner}
+                  {...incomingShareProps(agent)}
                 />
               );
             }
@@ -206,9 +233,10 @@ export default function MentionPickerMenu({
               <button
                 key={mentionPickKey(item)}
                 type="button"
-                className={`${styles.mentionItem} ${
-                  active ? styles.mentionItemActive : ""
-                }`}
+                className={cx(
+                  styles.mentionItem,
+                  active && styles.mentionItemActive,
+                )}
                 onMouseEnter={() => onHover(idx)}
                 onClick={() => onSelect(item)}
               >

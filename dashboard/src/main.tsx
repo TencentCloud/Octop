@@ -12,6 +12,9 @@ import {
   isChunkLoadError,
   tryReloadOnStaleChunk,
 } from "./utils/reloadOnStaleChunk";
+import { applyDayjsLocale, loadAntdLocale } from "./antdLocale";
+import { resolveInitialLocale } from "./utils/localePrefs";
+import { bootNativeWindowChrome } from "./utils/nativeWindowChrome";
 
 if (typeof window !== "undefined") {
   // Recover from post-deploy stale hashed chunks (white screen → soft reload).
@@ -56,10 +59,17 @@ if (typeof window !== "undefined") {
     }
     console.error("[UnhandledRejection]", reason);
   });
+
+  // Native window buttons are drawn by the OS, so paint them in the stored
+  // theme before React mounts (an effect would be one frame too late).
+  bootNativeWindowChrome();
 }
 
-void initI18n()
+const bootInChinese = resolveInitialLocale() === "zh";
+
+void Promise.all([initI18n(), loadAntdLocale(bootInChinese)])
   .then(() => {
+    applyDayjsLocale(bootInChinese);
     createRoot(document.getElementById("root")!).render(<App />);
     // Delay clearing the one-shot reload guard until after first paint / lazy
     // chunks settle. Clearing immediately let Firefox modulepreload noise and
@@ -68,12 +78,21 @@ void initI18n()
   })
   .catch((err: unknown) => {
     if (tryReloadOnStaleChunk(err)) return;
-    console.error("[initI18n]", err);
+    console.error("[boot]", err);
   });
 
-// Register SW as early as possible so beforeinstallprompt can fire before the
-// user clicks the header install button (deferring to "load" caused a race).
-// In DEV this only clears stale workers — it never registers (see sw-register).
-if (typeof window !== "undefined") {
-  void import("./sw-register").then(({ registerSW }) => registerSW());
+// Defer Service Worker registration until after initial load so precaching
+// does not compete with critical-path assets on constrained connections.
+// beforeinstallprompt is already captured synchronously by ./pwa-prompt above.
+// The desktop shell serves its own packaged Dashboard and must never register a
+// Service Worker that could cache a stale frontend independently of the shell.
+if (typeof window !== "undefined" && !window.octopDesktop) {
+  const startSW = () => {
+    void import("./sw-register").then(({ registerSW }) => registerSW());
+  };
+  if (document.readyState === "complete") {
+    window.setTimeout(startSW, 0);
+  } else {
+    window.addEventListener("load", startSW, { once: true });
+  }
 }

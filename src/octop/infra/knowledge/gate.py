@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from typing import Any
 
-from octop.infra.agents.providers.model_flags import is_embedding_model
+from octop import __version__
 from octop.infra.agents.providers.onnx_service import (
     embedding_prerequisites_ok_for_model,
     is_model_downloaded,
     local_embedding_deps_available,
     require_embedding_prerequisites_for_model,
 )
+from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
+from octop.infra.utils.host_dirs import running_in_container
+
+logger = logging.getLogger(__name__)
 
 _FEATURE_ENABLED_KEY = "knowledge_bases_enabled"
 _EMBEDDING_BACKEND_KEY = "knowledge_embedding_backend"
@@ -43,21 +49,24 @@ def _provider_for_settings(provider_repo: Any, provider_id: str) -> Any | None:
 
 
 def _remote_ready(provider: Any | None, model: str) -> bool:
-    return bool(
-        provider
-        and provider.enabled
-        and provider.api_key
-        and provider.base_url
-        and any(
-            str(candidate.get("id") or "").strip() == model
-            and is_embedding_model(
-                candidate,
-                provider_name=provider.name,
-                provider_api_key=getattr(provider, "api_key", None),
-            )
-            for candidate in provider.get_models()
-        )
+    return any(candidate["id"] == model for candidate in remote_models(provider, "embedding"))
+
+
+def _remote_embedding_error(provider: Any | None, provider_id: str, model: str) -> str:
+    """Return an actionable reason why a remote embedding model is not ready."""
+    if provider is None:
+        return f"knowledge remote embedding provider {provider_id!r} not found"
+    name = getattr(provider, "name", None) or provider_id
+    if not getattr(provider, "enabled", True):
+        return f"knowledge remote embedding provider {name!r} is disabled"
+    raw_models = provider.get_models() if hasattr(provider, "get_models") else []
+    matched = next(
+        (m for m in raw_models if isinstance(m, dict) and str(m.get("id") or "").strip() == model),
+        None,
     )
+    if matched is not None and not matched.get("enabled", True):
+        return f"knowledge remote embedding model {model!r} on provider {name!r} is disabled"
+    return f"knowledge remote embedding model {model!r} is not ready on provider {name!r}"
 
 
 def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict[str, Any]:
@@ -76,7 +85,7 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
         else embedding_prerequisites_ok_for_model(selected_model)
     )
     feature_enabled = _as_bool(settings_get(_FEATURE_ENABLED_KEY))
-    return {
+    payload: dict[str, Any] = {
         "feature_enabled": feature_enabled,
         "selected_model": selected_model,
         "backend": backend,
@@ -91,6 +100,46 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
         },
         **get_advanced_settings(settings_get),
     }
+    if backend == "remote":
+        missing = stale_reason(provider_repo, provider_id)
+        if missing:
+            payload["stale_reason"] = missing
+    return payload
+
+
+def docker_full_image_hint() -> str:
+    """Startup-warning suffix naming the full image when running in a container."""
+    if not running_in_container():
+        return ""
+    return (
+        f" In Docker, use ghcr.io/tencentcloud/octop:{__version__}-full (or :full); "
+        f"the default :{__version__} and :latest tags are the lite image without "
+        "local embedding and OCR packages."
+    )
+
+
+def warn_if_local_embedding_deps_missing(
+    settings_get: SettingsGet,
+    provider_repo: Any = None,
+) -> None:
+    """Log when a persisted local knowledge base cannot import its runtime.
+
+    Packages installed into a container writable layer disappear on recreate
+    while settings and indexes on the data volume remain. Startup should say
+    so instead of leaving the feature silently unusable.
+    """
+    capability = get_capability(settings_get, provider_repo)
+    if not capability["feature_enabled"] or capability["backend"] != "onnx":
+        return
+    if capability["checks"]["deps_available"]:
+        return
+    logger.warning(
+        "Knowledge base is enabled with local ONNX embeddings, but fastembed is not "
+        "importable. Settings, indexes, and downloaded models on the data volume are "
+        "unchanged. Use an image built with the local-embedding extra; packages "
+        "installed into the container writable layer are discarded on recreate.%s",
+        docker_full_image_hint(),
+    )
 
 
 def set_feature_enabled(
@@ -121,10 +170,13 @@ def set_feature_enabled(
         raise ValueError("enabling knowledge bases requires an embedding model")
     if selected_backend == "remote":
         selected_provider_id = (provider_id or "").strip()
-        if not _remote_ready(
-            _provider_for_settings(provider_repo, selected_provider_id), selected_model
-        ):
-            raise ValueError("knowledge remote embedding provider is not ready")
+        provider = _provider_for_settings(provider_repo, selected_provider_id)
+        if provider is None:
+            raise KnowledgeProviderMissing("embedding", selected_provider_id, selected_model)
+        if not _remote_ready(provider, selected_model):
+            raise ValueError(
+                _remote_embedding_error(provider, selected_provider_id, selected_model)
+            )
         verified_model = selected_model
     else:
         selected_provider_id = ""

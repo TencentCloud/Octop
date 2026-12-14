@@ -1,3 +1,4 @@
+@import (reference) "./shared/headings.less";
 .title {
   margin-bottom: 4px;
   font-size: 22px;
@@ -20,83 +21,140 @@
   }
 }
 
-.memoryTabs {
-  height: 100%;
-  min-height: 0;
+.memoryWorkspace {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
 
-  /* App uses ConfigProvider prefixCls="octop"; keep ant-* as fallback. */
-  :global(.octop-tabs-nav),
-  :global(.ant-tabs-nav) {
-    margin-bottom: 12px;
+.memoryNav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--fn-border-secondary);
+
+  a {
+    font-size: inherit;
+    margin-bottom: 0;
+    padding-bottom: 10px;
+    text-decoration: none;
+  }
+
+  a[aria-current="page"] {
+    font-weight: 400;
+    text-shadow: 0 0 0.25px currentColor;
+  }
+
+  a:focus-visible {
+    outline-offset: -2px;
+  }
+
+  a:last-child {
+    margin-right: 0;
+  }
+}
+
+.memoryScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.libraryViews {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.memoryBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 -1px var(--fn-border-secondary);
+
+  .memoryNav {
+    flex: 1;
+    margin: 0;
+    box-shadow: none;
+  }
+
+  > button {
     flex-shrink: 0;
   }
+}
 
-  :global(.octop-tabs-content-holder),
-  :global(.ant-tabs-content-holder) {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-  }
+@container memory (max-width: 540px) {
+  .memoryBar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    box-shadow: none;
 
-  /* Ant Design forces display:block; height:100% is required for fill. */
-  :global(.octop-tabs-content),
-  :global(.ant-tabs-content) {
-    height: 100% !important;
-  }
-
-  :global(.octop-tabs-tabpane),
-  :global(.ant-tabs-tabpane) {
-    height: 100% !important;
-  }
-
-  @media (max-width: 767px) {
-    height: auto;
-
-    :global(.octop-tabs-content-holder),
-    :global(.ant-tabs-content-holder),
-    :global(.octop-tabs-content),
-    :global(.ant-tabs-content),
-    :global(.octop-tabs-tabpane),
-    :global(.ant-tabs-tabpane) {
-      height: auto !important;
-      overflow: visible;
+    .memoryNav {
+      flex-basis: 100%;
+      box-shadow: inset 0 -1px var(--fn-border-secondary);
     }
   }
 }
 
-.tabBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #fff;
-  background: #ff4d4f;
-  border-radius: 9px;
-  line-height: 1;
+.settingsContent {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  > * {
+    min-width: 0;
+  }
+  > section:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
-/* Internal view switch row for the memory-library tab. */
-.librarySwitchRow {
+.defaultsRow {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 12px;
+  background: var(--fn-bg-elevated);
+  color: var(--fn-text-primary);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+
+  svg {
+    flex: none;
+    color: var(--fn-text-secondary);
+  }
+
+  small {
+    margin-inline-start: auto;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+    text-align: end;
+  }
+
+  &:active {
+    background: var(--fn-bg-selected);
+  }
 }
 
-.librarySwitchHint {
-  font-size: 12px;
-  color: var(--fn-text-tertiary);
+.defaultsHint {
+  color: var(--fn-text-secondary);
+}
 
-  @media (max-width: 767px) {
-    display: none;
-  }
+.browseButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .editorCard {
@@ -207,7 +265,7 @@
 
     .editHintBanner {
       background: var(--fn-color-brand);
-      color: #fff;
+      color: var(--fn-on-brand);
     }
   }
 }
@@ -329,9 +387,8 @@
 }
 
 .sectionTitle {
+  .memory-subheading();
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .sectionDesc {
@@ -438,14 +495,18 @@
 .conversationRecords {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .conversationHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+
+  h3 {
+    margin: 0;
+  }
 }
 
 .conversationTitle {
@@ -455,16 +516,10 @@
   letter-spacing: -0.01em;
 }
 
-.conversationDesc {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--fn-text-tertiary);
-}
-
 .conversationTableCard {
   :global(.ant-card-body),
   :global(.octop-card-body) {
-    padding: 20px 24px 8px;
+    padding: 0;
   }
 
   :global {
@@ -490,7 +545,8 @@
 
 .conversationThreadId {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -589,24 +645,33 @@
 
 .conversationCardHeader {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
 .conversationCardTitle {
-  flex: 1;
+  .memory-subheading();
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--fn-text-primary);
-  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.conversationTable :is(th, td).conversationChannelColumn {
+  text-align: center;
+  padding-inline: 4px;
+}
+
+.conversationTable :is(th, td).conversationTitleColumn {
+  padding-inline-start: 4px;
+}
+
+.conversationTable:has(th.conversationIdColumn) .conversationInlineId {
+  display: none;
 }
 
 .conversationCardThreadId {
@@ -659,10 +724,25 @@
   }
 }
 
-.channelTag {
-  margin: 0;
-  font-size: 11px;
-  line-height: 18px;
+.conversationChannel {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fn-radius-sm);
+  color: var(--fn-text-secondary);
+  background: transparent;
+  vertical-align: middle;
+  cursor: help;
+  img {
+    object-fit: contain;
+  }
+  &:is(:hover, :focus-visible) {
+    background: var(--fn-bg-secondary);
+  }
 }
 
 .conversationDrawer {
@@ -820,3 +900,5 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+@import "./visual-review/workspace.less";

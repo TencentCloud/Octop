@@ -7,9 +7,9 @@
   gap: 5px;
   flex-shrink: 0;
   max-width: 200px;
-  height: 28px;
-  padding: 0 26px 0 8px;
-  border-radius: 6px;
+  height: 26px;
+  padding: 0 24px 0 6px;
+  border-radius: 999px;
   border: 1px solid transparent;
 }
 
@@ -41,6 +41,7 @@
   width: 18px;
   height: 18px;
   line-height: 0;
+  overflow: hidden;
 }
 
 .contextChipCompact .contextChipIcon {
@@ -77,7 +78,7 @@
 .contextChipRemove {
   position: absolute;
   top: 50%;
-  right: 4px;
+  right: 3px;
   transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
@@ -103,7 +104,7 @@
 
 .contextChipSkill {
   border-color: rgba(124, 58, 237, 0.22);
-  background: rgba(124, 58, 237, 0.1);
+  background: rgba(124, 58, 237, 0.08);
 
   .contextChipIcon {
     border-radius: 50%;
@@ -129,10 +130,10 @@
 
 .contextChipConnector {
   border-color: rgba(37, 99, 235, 0.22);
-  background: rgba(37, 99, 235, 0.08);
+  background: rgba(37, 99, 235, 0.07);
 
   .contextChipIcon {
-    border-radius: 4px;
+    border-radius: 50%;
     overflow: hidden;
   }
 
@@ -152,7 +153,7 @@
 
 .contextChipKnowledge {
   border-color: rgba(14, 165, 233, 0.24);
-  background: rgba(14, 165, 233, 0.08);
+  background: rgba(14, 165, 233, 0.07);
 
   .contextChipIcon {
     border-radius: 50%;
@@ -176,7 +177,7 @@
 
 .contextChipExpert {
   border-color: rgba(99, 102, 241, 0.22);
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(99, 102, 241, 0.07);
 
   .contextChipLabel {
     color: #4338ca;
@@ -193,8 +194,8 @@
 }
 
 .contextChipModel {
-  border-color: color-mix(in srgb, var(--fn-color-brand) 28%, transparent);
-  background: color-mix(in srgb, var(--fn-color-brand) 10%, transparent);
+  border-color: color-mix(in srgb, var(--fn-color-brand) 24%, transparent);
+  background: color-mix(in srgb, var(--fn-color-brand) 8%, transparent);
 
   .contextChipIcon {
     border-radius: 50%;

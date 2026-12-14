@@ -177,6 +177,24 @@ def test_extract_screenshot_from_tool_result_text(tmp_path: Path) -> None:
     assert paths == [abs_path]
 
 
+def test_middleware_rewrites_plan_write_onto_workspace() -> None:
+    # POSIX-style so the container-root rewrite branch is exercised on Windows too.
+    ws = Path("/data/.octop/agents/ABC123")
+    mw = ThreadArtifactsMiddleware(thread_repo=_FakeThreads(), workspace_dir=ws)
+    seen: list[str] = []
+
+    def handler(req: Any) -> ToolMessage:
+        seen.append(str(req.tool_call["args"]["file_path"]))
+        return ToolMessage(content="ok", tool_call_id="tc1")
+
+    with patch(
+        "octop.infra.agents.middleware.thread_artifacts.current_thread_id",
+        return_value="thr_1",
+    ):
+        mw.wrap_tool_call(_request("write_file", {"file_path": "plans/foo.md"}), handler)
+    assert seen == [f"{ws.as_posix()}/plans/foo.md"]
+
+
 def test_middleware_records_successful_write(tmp_path: Path) -> None:
     ws = _ws(tmp_path)
     store = _FakeThreads()
@@ -305,3 +323,63 @@ def test_append_artifacts_dedupes_by_agent_and_path(tmp_path: Path) -> None:
         ThreadArtifact(path="outbound/a.md", agent_id="member-a"),
         ThreadArtifact(path="outbound/a.md", agent_id="member-b"),
     )
+
+
+def test_middleware_records_team_file_target_on_the_host(tmp_path: Path) -> None:
+    from octop.infra.agents.teams.file_target import DIR_KEY, HOST_KEY
+
+    member = _ws(tmp_path / "member")
+    host = _ws(tmp_path / "host")
+    store = _FakeThreads()
+    mw = ThreadArtifactsMiddleware(thread_repo=store, workspace_dir=member, agent_id="member-a")
+    request = _request("write_file", {"path": "docs/note.md"})
+    config = {"configurable": {HOST_KEY: "host-1", DIR_KEY: host.as_posix()}}
+    with (
+        patch(
+            "octop.infra.agents.middleware.thread_artifacts.current_thread_id",
+            return_value="room~member-a",
+        ),
+        patch(
+            "octop.infra.agents.middleware.thread_artifacts.get_config",
+            return_value=config,
+        ),
+    ):
+        mw.wrap_tool_call(
+            request,
+            lambda _req: ToolMessage(content="ok", tool_call_id="tc1"),
+        )
+    path = str((host / "docs/note.md").as_posix())
+    assert store.calls == [
+        ("room~member-a", [path], "host-1"),
+        ("room", [path], "host-1"),
+    ]
+
+
+def test_middleware_records_a_bridge_directory_on_the_member(tmp_path: Path) -> None:
+    from octop.infra.agents.teams.file_target import BRIDGE_TARGET_KEY, DIR_KEY
+
+    member = _ws(tmp_path / "member")
+    local = tmp_path / "local"
+    store = _FakeThreads()
+    mw = ThreadArtifactsMiddleware(thread_repo=store, workspace_dir=member, agent_id="member-a")
+    request = _request("write_file", {"path": "docs/note.md"})
+    config = {"configurable": {BRIDGE_TARGET_KEY: "tok", DIR_KEY: local.as_posix()}}
+    with (
+        patch(
+            "octop.infra.agents.middleware.thread_artifacts.current_thread_id",
+            return_value="room~member-a",
+        ),
+        patch(
+            "octop.infra.agents.middleware.thread_artifacts.get_config",
+            return_value=config,
+        ),
+    ):
+        mw.wrap_tool_call(
+            request,
+            lambda _req: ToolMessage(content="ok", tool_call_id="tc1"),
+        )
+    path = str((local / "docs/note.md").as_posix())
+    assert store.calls == [
+        ("room~member-a", [path], "member-a"),
+        ("room", [path], "member-a"),
+    ]

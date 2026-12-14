@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.workspace import require_running_workspace
-from octop.api.deps import current_user, get_server
+from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.subagents.catalog import SubagentDefinition
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.locale import (
@@ -173,7 +173,7 @@ async def install_subagent(
     body: InstallSubagentBody,
     request: Request,
     as_user: int | None = None,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("subagents")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Copy a bundled subagent definition into the agent workspace ``agents/`` directory.
@@ -190,7 +190,7 @@ async def install_subagent(
             detail="slug is required and must not contain / or start with .",
         )
 
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    agent_row = require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
     catalog = _require_catalog(server)
     item = catalog.get(slug)
     if item is None:
@@ -221,6 +221,22 @@ async def install_subagent(
             ",".join(available) or "none",
         )
 
+    assert server.app_runtime is not None
+    acting_user_id = (
+        int(agent_row.user_id)
+        if agent_row.user_id is not None and as_user is not None and user.is_admin
+        else user.id
+    )
+    from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+        validate_subagent_frontmatter_model,
+    )
+
+    validate_subagent_frontmatter_model(
+        content=content,
+        agent_manager=server.app_runtime.agent_registry,
+        user_id=acting_user_id,
+    )
+
     workspace = await require_running_workspace(
         agent_id,
         user=user,
@@ -231,7 +247,6 @@ async def install_subagent(
     dest = f"agents/{slug}.md"
     await workspace.aupload_bytes(dest, content.encode("utf-8"))
 
-    assert server.app_runtime is not None
     await server.app_runtime.agent_registry.reload(agent_id)
 
     return {

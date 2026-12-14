@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
+from octop.infra.db.lease import (
+    cell,
+    claim_lease_sql,
+    opt_int,
+    release_lease_sql,
+    renew_lease_sql,
+    unix_now_sql,
+)
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts, partial_updates
 
@@ -20,6 +29,10 @@ class ChannelRow:
     enabled: int
     created_at: int
     updated_at: int
+    runtime_lease_owner: str | None = None
+    runtime_lease_token: str | None = None
+    runtime_lease_until: int | None = None
+    runtime_generation: int = 0
 
     @classmethod
     def from_row(cls, r: DbRow) -> ChannelRow:
@@ -34,6 +47,10 @@ class ChannelRow:
             enabled=r["enabled"],
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            runtime_lease_owner=cell(r, "runtime_lease_owner") or None,
+            runtime_lease_token=cell(r, "runtime_lease_token") or None,
+            runtime_lease_until=opt_int(cell(r, "runtime_lease_until")),
+            runtime_generation=int(cell(r, "runtime_generation") or 0),
         )
 
 
@@ -50,13 +67,14 @@ class ChannelRepo:
         kind: str,
         name: str,
         config_json: str,
+        enabled: bool = True,
     ) -> str:
         ts = now_ts()
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO channels(channel_id, agent_id, user_id, kind, name, config_json, "
-                "enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
-                (channel_id, agent_id, user_id, kind, name, config_json, ts, ts),
+                "enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (channel_id, agent_id, user_id, kind, name, config_json, bool_int(enabled), ts, ts),
             )
         return channel_id
 
@@ -110,11 +128,70 @@ class ChannelRepo:
             params.append(bool_int(enabled))
         if not fields:
             return
+        # Config or enabled changes invalidate a connection held by any instance.
+        fields.append("runtime_generation = runtime_generation + 1")
         fields.append("updated_at = ?")
         params.append(now_ts())
         params.append(channel_id)
         with self._db.transaction() as conn:
             conn.execute(f"UPDATE channels SET {', '.join(fields)} WHERE channel_id = ?", params)
+
+    def _now_sql(self) -> str:
+        return unix_now_sql(self._db.dialect)
+
+    def claim_runtime_lease(
+        self,
+        channel_id: str,
+        *,
+        owner: str,
+        lease_seconds: int,
+    ) -> ChannelRow | None:
+        """Connect only when the channel is enabled and its lease is free or expired."""
+        token = uuid.uuid4().hex
+        sql = claim_lease_sql(
+            self._db.dialect,
+            table="channels",
+            id_column="channel_id",
+            owner_column="runtime_lease_owner",
+            token_column="runtime_lease_token",
+            until_column="runtime_lease_until",
+            predicate="AND enabled = 1",
+        )
+        with self._db.transaction() as conn:
+            row = conn.execute(sql, (owner, token, int(lease_seconds), channel_id)).fetchone()
+        return ChannelRow.from_row(row) if row else None
+
+    def renew_runtime_lease(
+        self,
+        channel_id: str,
+        *,
+        token: str,
+        generation: int,
+        lease_seconds: int,
+    ) -> bool:
+        sql = renew_lease_sql(
+            self._db.dialect,
+            table="channels",
+            id_column="channel_id",
+            token_column="runtime_lease_token",
+            until_column="runtime_lease_until",
+            predicate="AND runtime_generation = ? AND enabled = 1",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (int(lease_seconds), channel_id, token, int(generation)))
+            return int(cur.rowcount or 0) > 0
+
+    def release_runtime_lease(self, channel_id: str, *, token: str) -> bool:
+        sql = release_lease_sql(
+            table="channels",
+            id_column="channel_id",
+            owner_column="runtime_lease_owner",
+            token_column="runtime_lease_token",
+            until_column="runtime_lease_until",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (channel_id, token))
+            return int(cur.rowcount or 0) > 0
 
     def delete(self, channel_id: str) -> None:
         with self._db.transaction() as conn:

@@ -12,7 +12,13 @@ from typing import Any
 import httpx
 
 from octop.infra.agents.providers import KIND_TO_PROTOCOL
-from octop.infra.agents.providers.opencode_session import ensure_opencode_session_header
+from octop.infra.agents.providers.headers import assemble_provider_headers
+from octop.infra.agents.providers.model_discovery import (
+    ModelDiscoveryContext,
+    ModelDiscoveryError,
+    discover_provider_models,
+)
+from octop.infra.agents.providers.presets import load_provider_presets
 
 logger = logging.getLogger(__name__)
 
@@ -21,60 +27,96 @@ _FETCH_MODELS_TIMEOUT_S = 30.0
 _EMBEDDING_PROBE_TEXT = "ping"
 
 
-def provider_headers(row: Any) -> dict[str, str]:
+def parse_provider_extra(row: Any) -> dict[str, Any]:
+    """Return the provider ``extra_json`` object, or ``{}`` when missing / invalid."""
     raw = getattr(row, "extra_json", None)
-    if not raw:
+    if not isinstance(raw, str) or not raw.strip():
         return {}
     try:
         extra = json.loads(raw)
     except json.JSONDecodeError:
         return {}
-    if not isinstance(extra, dict):
-        return {}
-    headers = extra.get("headers")
+    return extra if isinstance(extra, dict) else {}
+
+
+def provider_headers(row: Any) -> dict[str, str]:
+    headers = parse_provider_extra(row).get("headers")
     return dict(headers) if isinstance(headers, dict) else {}
 
 
-def _is_codex_base_url(base_url: str | None) -> bool:
-    return bool(base_url and "chatgpt.com/backend-api/codex" in base_url)
-
-
-def build_probe_chat_model(row: Any, *, model_id: str | None = None) -> Any:
+def build_probe_chat_model(
+    row: Any,
+    *,
+    model_id: str | None = None,
+    api_mode: str | None = None,
+    api_fallback: str | None = None,
+) -> Any:
     """Construct a chat model from a provider row for probing."""
     from octop_harness.config import ModelConfig, ProviderConfig
     from octop_harness.llm.factory import build_chat_model
 
     protocol = KIND_TO_PROTOCOL.get(row.kind, row.kind)
     base_url = row.base_url or "https://api.openai.com/v1"
-    headers = ensure_opencode_session_header(row.name, provider_headers(row), base_url=base_url)
-    models = row.get_models() if hasattr(row, "get_models") else []
-    mid = model_id or (models[0]["id"] if models else "gpt-4o-mini")
-    entry = next((m for m in models if m.get("id") == mid), None)
-    display_name = (entry or {}).get("name") or mid
-    model = ModelConfig(id=mid, name=display_name)
-
-    if _is_codex_base_url(base_url):
-        from langchain_openai import ChatOpenAI
-
-        kwargs: dict[str, Any] = {
-            "model": model.id,
-            "base_url": base_url,
-            "api_key": row.api_key or "",
-            "use_responses_api": True,
-        }
-        if headers:
-            kwargs["default_headers"] = dict(headers)
-        return ChatOpenAI(**kwargs)
-
-    provider = ProviderConfig(
-        id=row.name,
-        name=row.name,
-        protocol=protocol,
+    extra = parse_provider_extra(row)
+    headers = assemble_provider_headers(
+        row.name,
+        provider_headers(row),
         base_url=base_url,
-        api_key=row.api_key or "",
-        headers=headers,
+        extra=extra,
+        probe=True,
     )
-    return build_chat_model(provider, model)
+    models = row.get_models() if hasattr(row, "get_models") else []
+    mid = _probe_model_id(row, model_id)
+    entry = next((m for m in models if m.get("id") == mid), None)
+    model_data = dict(entry) if isinstance(entry, dict) else {}
+    model_data["id"] = mid
+    model_data.setdefault("name", mid)
+    if api_mode is not None:
+        model_data["api_mode"] = api_mode
+    if api_fallback is not None:
+        model_data["api_fallback"] = api_fallback
+    elif api_mode is not None and api_mode != "responses":
+        model_data["api_fallback"] = "none"
+    from octop.infra.agents.providers.codex_apply import is_chatgpt_plan_row
+    from octop.infra.agents.providers.store import (
+        chatgpt_oauth_config_kwargs,
+        resolve_provider_stream_usage,
+    )
+
+    chatgpt_oauth = is_chatgpt_plan_row(name=row.name, base_url=base_url, extra=extra)
+    if chatgpt_oauth and api_mode is None:
+        model_data["api_mode"] = "responses"
+        model_data["api_fallback"] = "none"
+    model = ModelConfig.from_dict(model_data)
+
+    provider_kwargs: dict[str, Any] = {
+        "id": row.name,
+        "name": row.name,
+        "protocol": protocol,
+        "base_url": base_url,
+        "api_key": row.api_key or "",
+        "headers": headers,
+        "stream_usage": resolve_provider_stream_usage(
+            provider_name=row.name,
+            extra=extra,
+        ),
+    }
+    oauth_kwargs = chatgpt_oauth_config_kwargs(enabled=chatgpt_oauth)
+    provider_kwargs.update(oauth_kwargs)
+    provider = ProviderConfig(**provider_kwargs)
+    chat = build_chat_model(provider, model)
+    if chatgpt_oauth and not oauth_kwargs:
+        # Graceful fallback when running against an octop-harness version that
+        # predates stateless_responses.
+        for attr, val in (
+            ("store", False),
+            ("streaming", True),
+            ("use_previous_response_id", False),
+            ("output_version", "responses/v1"),
+        ):
+            if hasattr(chat, attr):
+                setattr(chat, attr, val)
+    return chat
 
 
 def make_probe_provider_row(
@@ -84,11 +126,18 @@ def make_probe_provider_row(
     api_key: str | None,
     base_url: str | None,
     model_id: str,
+    api_mode: str = "chat_completions",
+    api_fallback: str = "none",
     extra_json: str | None = None,
     embedding: bool = False,
 ) -> Any:
     """Build a ProviderRow-like object for connectivity probes."""
-    model: dict[str, Any] = {"id": model_id, "name": model_id}
+    model: dict[str, Any] = {
+        "id": model_id,
+        "name": model_id,
+        "api_mode": api_mode,
+        "api_fallback": api_fallback,
+    }
     if embedding:
         model["embedding"] = True
         model["task"] = "embedding"
@@ -103,12 +152,15 @@ def make_probe_provider_row(
 
 
 def _probe_model_id(row: Any, model_id: str | None) -> str:
-    models = row.get_models() if hasattr(row, "get_models") else []
+    """Explicit request wins, then the first enabled model, then the first entry."""
     if model_id:
         return model_id
-    if models:
-        return str(models[0].get("id") or "gpt-4o-mini")
-    return "gpt-4o-mini"
+    models = row.get_models() if hasattr(row, "get_models") else []
+    entries = [m for m in models if isinstance(m, dict) and str(m.get("id") or "").strip()]
+    chosen = next((m for m in entries if m.get("enabled", True)), None) or (
+        entries[0] if entries else None
+    )
+    return str(chosen["id"]) if chosen else "gpt-4o-mini"
 
 
 def _onnx_probe_model_id(row: Any, model_id: str | None) -> str:
@@ -165,10 +217,12 @@ async def _probe_embedding_endpoint(
     started = time.perf_counter()
     url = _embeddings_url(getattr(row, "base_url", None))
     headers: dict[str, str] = {"Authorization": f"Bearer {getattr(row, 'api_key', None) or ''}"}
-    extra = ensure_opencode_session_header(
+    extra = assemble_provider_headers(
         getattr(row, "name", None),
         provider_headers(row),
         base_url=getattr(row, "base_url", None),
+        extra=parse_provider_extra(row),
+        probe=True,
     )
     headers.update(extra)
     try:
@@ -220,6 +274,8 @@ async def probe_provider_row(
     row: Any,
     *,
     model_id: str | None = None,
+    api_mode: str | None = None,
+    api_fallback: str | None = None,
     embedding: bool | None = None,
     locale: str = "en",
 ) -> dict[str, Any]:
@@ -245,7 +301,12 @@ async def probe_provider_row(
         return await _probe_embedding_endpoint(row, model_id=mid, locale=locale)
     started = time.perf_counter()
     try:
-        chat = build_probe_chat_model(row, model_id=mid)
+        chat = build_probe_chat_model(
+            row,
+            model_id=mid,
+            api_mode=api_mode,
+            api_fallback=api_fallback,
+        )
         result = await asyncio.wait_for(chat.ainvoke("ping"), timeout=30.0)
     except Exception as exc:
         logger.info(
@@ -254,15 +315,25 @@ async def probe_provider_row(
             exc,
             type(exc).__name__,
         )
-        return {"ok": False, "error": _friendly_probe_error(exc, locale=locale)}
+        return {
+            "ok": False,
+            "error": _friendly_probe_error(exc, locale=locale),
+            "model_id": mid,
+        }
     latency_ms = int((time.perf_counter() - started) * 1000)
     _ = getattr(result, "content", None)
-    return {"ok": True, "latency_ms": latency_ms}
-
-
-def _models_list_url(base_url: str | None) -> str:
-    root = (base_url or "").strip().rstrip("/") or _DEFAULT_OPENAI_BASE_URL
-    return f"{root}/models"
+    metadata = getattr(result, "response_metadata", None)
+    fallback_used = bool(
+        isinstance(metadata, dict) and metadata.get("api_fallback") == "chat_completions"
+    )
+    entry = _probe_model_entry(row, mid)
+    selected_mode = api_mode or str(entry.get("api_mode") or "chat_completions")
+    return {
+        "ok": True,
+        "latency_ms": latency_ms,
+        "fallback_used": fallback_used,
+        "api_mode_used": "chat_completions" if fallback_used else selected_mode,
+    }
 
 
 async def fetch_openai_compatible_models(
@@ -272,61 +343,28 @@ async def fetch_openai_compatible_models(
     extra_headers: dict[str, str] | None = None,
     locale: str = "en",
     provider_name: str | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """List models via OpenAI-compatible ``GET {base}/models``."""
-    url = _models_list_url(base_url)
-    headers: dict[str, str] = {"Authorization": f"Bearer {api_key}"}
-    extra_headers = ensure_opencode_session_header(provider_name, extra_headers, base_url=base_url)
-    if extra_headers:
-        headers.update(extra_headers)
+    """List provider models; endpoint and mapping are chosen by the discovery adapters."""
     try:
-        async with httpx.AsyncClient(timeout=_FETCH_MODELS_TIMEOUT_S) as client:
-            response = await client.get(url, headers=headers)
+        models = await discover_provider_models(
+            ModelDiscoveryContext(
+                base_url=base_url,
+                api_key=api_key,
+                provider_name=provider_name,
+                extra=extra or {},
+                extra_headers=extra_headers or {},
+                presets=load_provider_presets(),
+            )
+        )
+    except ModelDiscoveryError as exc:
+        return {"ok": False, "error": _friendly_probe_error(str(exc), locale=locale)}
     except Exception as exc:
         logger.info(
             "provider fetch-models failed for %s: %r (%s)",
-            url,
+            provider_name or base_url,
             exc,
             type(exc).__name__,
         )
         return {"ok": False, "error": _friendly_probe_error(exc, locale=locale)}
-
-    if response.status_code >= 400:
-        detail = response.text.strip()
-        if len(detail) > 300:
-            detail = detail[:300] + "…"
-        error = f"HTTP {response.status_code}"
-        if detail:
-            error = f"{error}: {detail}"
-        return {"ok": False, "error": _friendly_probe_error(error, locale=locale)}
-
-    try:
-        payload = response.json()
-    except Exception:
-        return {
-            "ok": False,
-            "error": "response is not valid JSON (expected OpenAI-compatible /models)",
-        }
-
-    data = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(data, list):
-        return {
-            "ok": False,
-            "error": "response is not OpenAI-compatible (expected {data: [{id, …}]})",
-        }
-
-    models: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        mid = item.get("id")
-        if not isinstance(mid, str) or not mid.strip():
-            continue
-        mid = mid.strip()
-        if mid in seen:
-            continue
-        seen.add(mid)
-        models.append({"id": mid, "name": mid})
-    models.sort(key=lambda m: m["id"])
     return {"ok": True, "models": models}

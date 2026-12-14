@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { dockFileTabId } from "../utils/dockFilePath";
 import { dockKnowledgeTabId } from "../utils/dockKnowledgeTabId";
-import { ensureNoTrajectoryTab, useChatDockPanel } from "./useChatDockPanel";
+import { useChatDockPanel } from "./useChatDockPanel";
 
 describe("useChatDockPanel tabs", () => {
   it("openFileList focuses the pinned files tab", () => {
@@ -33,6 +33,21 @@ describe("useChatDockPanel tabs", () => {
     expect(result.current.openTabs.map((t) => t.id)).toEqual([fileId]);
   });
 
+  it("openFileAt prefers the agent id embedded in a host workspace path", () => {
+    const { result } = renderHook(() => useChatDockPanel(false, "ETYE0Z"));
+    const hostPath = "/home/wally/.octop/agents/50VTYY/cat_article.md";
+    act(() => {
+      result.current.openFileAt(hostPath, "ETYE0Z");
+    });
+    const fileId = dockFileTabId(hostPath, "50VTYY");
+    expect(result.current.activeTabId).toBe(fileId);
+    expect(result.current.openTabs[0]).toMatchObject({
+      kind: "file",
+      path: hostPath,
+      agentId: "50VTYY",
+    });
+  });
+
   it("openKnowledgeCitation opens a dock tab and dedupes by kb/doc id", () => {
     const { result } = renderHook(() => useChatDockPanel(false));
     const citation = {
@@ -60,6 +75,23 @@ describe("useChatDockPanel tabs", () => {
       kind: "knowledge",
       citation: { filename: "renamed.md" },
     });
+  });
+
+  it("toggleSidePanel opens workspace, then closes the dock from any tab", () => {
+    const { result } = renderHook(() => useChatDockPanel(false));
+    act(() => {
+      result.current.toggleSidePanel();
+    });
+    expect(result.current.dockOpen).toBe(true);
+    expect(result.current.activeTabId).toBe("workspace");
+    act(() => {
+      result.current.openFileList();
+    });
+    expect(result.current.activeTabId).toBe("files");
+    act(() => {
+      result.current.toggleSidePanel();
+    });
+    expect(result.current.dockOpen).toBe(false);
   });
 
   it("toggleWorkspacePanel opens workspace tab then closes dock when active", () => {
@@ -105,16 +137,25 @@ describe("useChatDockPanel tabs", () => {
     expect(result.current.openTabs.map((t) => t.id)).toEqual(["terminal"]);
   });
 
-  it("ensureNoTrajectoryTab strips leftover trajectory tabs", () => {
-    expect(
-      ensureNoTrajectoryTab([
-        { id: "files", kind: "files" },
-        { id: "trajectory", kind: "trajectory" },
-        { id: "browser", kind: "browser" },
-      ]),
-    ).toEqual([
-      { id: "files", kind: "files" },
-      { id: "browser", kind: "browser" },
+  it("toggleTrajectoryPanel opens the trajectory tab in the shared dock", () => {
+    const { result } = renderHook(() => useChatDockPanel(false));
+    act(() => {
+      result.current.openWorkspaceTab();
+      result.current.toggleTrajectoryPanel();
+    });
+    expect(result.current.dockOpen).toBe(true);
+    expect(result.current.activeTabId).toBe("trajectory");
+    expect(result.current.openTabs.map((t) => t.id)).toEqual([
+      "workspace",
+      "trajectory",
+    ]);
+    act(() => {
+      result.current.toggleTrajectoryPanel();
+    });
+    expect(result.current.dockOpen).toBe(false);
+    expect(result.current.openTabs.map((t) => t.id)).toEqual([
+      "workspace",
+      "trajectory",
     ]);
   });
 
@@ -237,7 +278,6 @@ describe("useChatDockPanel tabs", () => {
     expect(result.current).not.toHaveProperty("openFilePanel");
     expect(result.current).not.toHaveProperty("openBrowserPanel");
     expect(result.current).not.toHaveProperty("resetDismissOnSessionGone");
-    expect(result.current).not.toHaveProperty("toggleTrajectoryPanel");
   });
 
   it("closes the dock and clears tabs when agentId changes", () => {

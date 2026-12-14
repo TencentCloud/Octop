@@ -9,6 +9,19 @@
 import { useState } from "react";
 import { Card, Tag } from "antd";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import type { ProviderRow, ProviderPreset } from "../../useProviders";
 import {
   findConfiguredProvider,
@@ -32,6 +45,8 @@ interface PresetProviderCardProps {
   isHover: boolean;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
+  /** Expert-style catalog card. Chat models keep the existing card. */
+  catalog?: boolean;
 }
 
 export function PresetProviderCard({
@@ -41,6 +56,7 @@ export function PresetProviderCard({
   isHover,
   onMouseEnter,
   onMouseLeave,
+  catalog = false,
 }: PresetProviderCardProps) {
   const { t } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
@@ -57,6 +73,7 @@ export function PresetProviderCard({
         isHover={isHover}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
+        catalog={catalog}
       />
     );
   }
@@ -70,7 +87,80 @@ export function PresetProviderCard({
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
         apiPrefix="/admin/providers"
+        catalog={catalog}
       />
+    );
+  }
+
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => setModalOpen(true)}
+        >
+          <OctopCardHeader centered>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={preset.name}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{preset.name}</OctopCardName>
+                <OctopCardState
+                  style={{
+                    color: "#fa8c16",
+                    background: "rgba(250, 140, 22, 0.12)",
+                  }}
+                >
+                  {t("models.presetPendingSetup")}
+                </OctopCardState>
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+          </OctopCardHeader>
+          <div className={styles.catalogFacts}>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>{preset.protocol}</span>
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>Base URL:</span>
+              {preset.base_url ? (
+                <span className={styles.infoValue} title={preset.base_url}>
+                  {preset.base_url}
+                </span>
+              ) : (
+                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+              )}
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>{t("models.model")}:</span>
+              <span className={styles.infoValue}>
+                {preset.models.length > 0
+                  ? t("models.modelsCount", { count: preset.models.length })
+                  : t("models.noModels")}
+              </span>
+            </div>
+          </div>
+          <OctopCardFooter>
+            <OctopCardFooterStart>
+              <OctopCardHint>
+                {t("models.clickToSetupPreset", { name: preset.name })}
+              </OctopCardHint>
+            </OctopCardFooterStart>
+          </OctopCardFooter>
+        </OctopCard>
+        <PresetProviderModal
+          preset={preset}
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={onSaved}
+        />
+      </>
     );
   }
 
@@ -81,11 +171,11 @@ export function PresetProviderCard({
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
         onClick={() => setModalOpen(true)}
-        className={
-          isHover
-            ? `${styles.providerCard} ${styles.hover} ${styles.presetCard}`
-            : `${styles.providerCard} ${styles.normal} ${styles.presetCard}`
-        }
+        className={cx(
+          styles.providerCard,
+          isHover && styles.hover,
+          styles.presetCard,
+        )}
       >
         <div className={styles.cardContent}>
           <div className={styles.cardHeader}>
@@ -99,12 +189,9 @@ export function PresetProviderCard({
               )}
               {preset.name}
             </span>
-            <div className={styles.statusContainer}>
-              <span className={`${styles.statusDot} ${styles.inactive}`} />
-              <span className={`${styles.statusText} ${styles.disabled}`}>
-                {t("models.presetNotConfigured")}
-              </span>
-            </div>
+            <Tag className={styles.statusPendingPill}>
+              {t("models.presetPendingSetup")}
+            </Tag>
           </div>
 
           <div className={styles.cardInfo}>
@@ -131,7 +218,7 @@ export function PresetProviderCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {preset.protocol}
             </Tag>
           </div>

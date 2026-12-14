@@ -10,6 +10,7 @@ import re
 import shutil
 import sqlite3
 import time
+from pathlib import Path
 from typing import Any
 
 try:
@@ -31,6 +32,7 @@ from octop.infra.users.preferences import (
     RemoteBrowserBookmark,
     get_remote_browser_bookmarks_from_json,
     merge_model_preferences_json,
+    merge_onboarding_completed_json,
     merge_preferences_json,
     validate_remote_browser_bookmarks,
 )
@@ -123,18 +125,37 @@ class UserManager:
         self,
         *,
         username: str,
-        password: str,
+        password: str | None = None,
         role: Role | str,
         display_name: str | None = None,
         locale: str | None = None,
         permissions: builtins.list[str] | None = None,
         email: str | None = None,
         role_name: str | None = None,
+        directory_provider_id: int | None = None,
     ) -> User:
         if not username:
             raise OctopError(ErrorCode.USERNAME_TAKEN, "username must not be empty")
+        from octop.infra.utils.paths import is_single_path_segment
+
+        if not is_single_path_segment(username):
+            raise OctopError(
+                ErrorCode.SLASH_BAD_ARGS,
+                "username must be a single directory name",
+                status=400,
+            )
         loc = normalize_locale(locale)
-        validate_password_policy(password)
+        if directory_provider_id is not None:
+            # A directory reservation has no local secret. The directory bind is
+            # the only way in, so a password sent alongside it is ignored.
+            password_hash = None
+            sso_provider_id: int | None = directory_provider_id
+        else:
+            if not password:
+                raise OctopError(ErrorCode.PASSWORD_TOO_WEAK, "password is required")
+            validate_password_policy(password)
+            password_hash = hash_password(password)
+            sso_provider_id = None
         try:
             keys = validate_permission_keys(permissions or [])
         except ValueError as exc:
@@ -158,11 +179,12 @@ class UserManager:
             try:
                 uid = self._services.user_repo.create(
                     username=username,
-                    password_hash=hash_password(password),
+                    password_hash=password_hash,
                     role=role_id,
                     display_name=display_name,
                     locale=loc,
                     email=normalized_email,
+                    sso_provider_id=sso_provider_id,
                     permissions=keys,
                     role_name=role_name,
                 )
@@ -504,12 +526,22 @@ class UserManager:
                 permissions=list(row.permissions),
             )
             self._users[row.username] = user
+        self._services.user_repo.touch_last_login(row.id)
         self._services.audit_repo.write(actor=row.username, action="auth.login")
         return user
 
     async def change_password(self, username: str, old: str, new: str) -> None:
         row = self._services.user_repo.get_by_username(username)
-        if row is None or not row.password_hash or not verify_password(old, row.password_hash):
+        if row is None:
+            raise OctopError(ErrorCode.AUTH_FAILED, "current password incorrect")
+        if not row.password_hash:
+            # Accounts provisioned from a directory (or SSO) never hold a local
+            # password, so "current password incorrect" would be misleading.
+            raise OctopError(
+                ErrorCode.PASSWORD_NOT_SET,
+                "this account has no local password to change",
+            )
+        if not verify_password(old, row.password_hash):
             raise OctopError(ErrorCode.AUTH_FAILED, "current password incorrect")
         validate_password_policy(new, old_password=old)
         self._services.user_repo.set_password_hash(row.id, hash_password(new))
@@ -550,62 +582,346 @@ class UserManager:
             payload=",".join(keys),
         )
 
-    async def set_resource_policy(
+    def _assert_role_permission_sync_safe_rows(
         self,
-        username: str,
+        role_id: str,
+        new_permissions: builtins.list[str],
+        active_users: builtins.list[Any],
+    ) -> None:
+        if role_id == Role.ADMIN or "users" in new_permissions:
+            return
+        role_had_manager = any(
+            str(u.role) == role_id and "users" in (u.permissions or []) for u in active_users
+        )
+        if not role_had_manager:
+            return
+        remaining = [
+            u
+            for u in active_users
+            if str(u.role) != role_id
+            and (str(u.role) == Role.ADMIN or "users" in (u.permissions or []))
+        ]
+        if not remaining:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "cannot remove last user management permission",
+            )
+
+    def assert_role_permission_sync_safe(
+        self,
+        role_id: str,
+        new_permissions: builtins.list[str],
+    ) -> None:
+        """Refuse stripping ``users`` from a role if no active user manager would remain."""
+        self._assert_role_permission_sync_safe_rows(
+            role_id,
+            new_permissions,
+            self.list_all(include_disabled=False),
+        )
+
+    def _normalize_policy_updates(
+        self,
         *,
         workspace_root_dir: Any = UNSET,
         token_quota: Any = UNSET,
         max_agents: Any = UNSET,
-    ) -> None:
+        allowed_backend_types: Any = UNSET,
+        default_backend_type: Any = UNSET,
+    ) -> tuple[dict[str, str | None], builtins.list[tuple[str, str]]]:
         from octop.infra.users.resource_policy import (
+            POLICY_ALLOWED_BACKEND_TYPES,
+            POLICY_DEFAULT_BACKEND_TYPE,
             POLICY_MAX_AGENTS,
             POLICY_TOKEN_QUOTA,
             POLICY_WORKSPACE_ROOT_DIR,
+            normalize_allowed_backend_types,
+            normalize_default_backend_type,
             normalize_max_agents,
             normalize_token_quota,
             normalize_workspace_root_dir,
         )
 
-        row = self._services.user_repo.get_by_username(username)
-        if row is None:
-            raise OctopError(ErrorCode.NOT_FOUND, "user not found")
         updates: dict[str, str | None] = {}
-        root_arg: Any = UNSET
-        quota_arg: Any = UNSET
-        max_agents_arg: Any = UNSET
+        audits: builtins.list[tuple[str, str]] = []
         if workspace_root_dir is not UNSET:
             root_arg = normalize_workspace_root_dir(workspace_root_dir)
             updates[POLICY_WORKSPACE_ROOT_DIR] = root_arg
+            audits.append(("user.set_workspace_root_dir", root_arg or ""))
         if token_quota is not UNSET:
             quota_arg = normalize_token_quota(token_quota)
             updates[POLICY_TOKEN_QUOTA] = None if quota_arg is None else str(quota_arg)
+            audits.append(("user.set_token_quota", str(quota_arg) if quota_arg is not None else ""))
         if max_agents is not UNSET:
             max_agents_arg = normalize_max_agents(max_agents)
             updates[POLICY_MAX_AGENTS] = None if max_agents_arg is None else str(max_agents_arg)
+            audits.append(
+                (
+                    "user.set_max_agents",
+                    str(max_agents_arg) if max_agents_arg is not None else "",
+                )
+            )
+        if allowed_backend_types is not UNSET:
+            backend_types_arg = normalize_allowed_backend_types(allowed_backend_types)
+            updates[POLICY_ALLOWED_BACKEND_TYPES] = backend_types_arg
+            audits.append(("user.set_allowed_backend_types", backend_types_arg or ""))
+        if default_backend_type is not UNSET:
+            default_backend_arg = normalize_default_backend_type(default_backend_type)
+            updates[POLICY_DEFAULT_BACKEND_TYPE] = default_backend_arg
+            audits.append(("user.set_default_backend_type", default_backend_arg or ""))
+        return updates, audits
+
+    def _prepare_role_policy_updates(
+        self,
+        policies: builtins.list[tuple[str, str]] | None,
+    ) -> tuple[dict[str, str | None] | None, builtins.list[tuple[str, str]]]:
+        if policies is None:
+            return None, []
+        from octop.infra.users.resource_policy import (
+            POLICY_ALLOWED_BACKEND_TYPES,
+            POLICY_DEFAULT_BACKEND_TYPE,
+            assert_default_backend_allowed,
+            policy_kwargs_replace_from_pairs,
+        )
+
+        policy_kwargs = policy_kwargs_replace_from_pairs(policies)
+        updates, audits = self._normalize_policy_updates(**policy_kwargs)
+        default_val = updates.get(POLICY_DEFAULT_BACKEND_TYPE)
+        allowed_val = updates.get(POLICY_ALLOWED_BACKEND_TYPES)
+        assert_default_backend_allowed(
+            default_val if isinstance(default_val, str) else None,
+            allowed_val if isinstance(allowed_val, str) else None,
+        )
+        return updates, audits
+
+    async def update_role_template_and_sync(
+        self,
+        role_id: str,
+        *,
+        actor: str = ACTOR_ADMIN,
+        user_role_name: str | None = None,
+        description: str | None | object = ...,
+        permissions: builtins.list[str] | None = None,
+        policies: builtins.list[tuple[str, str]] | None = None,
+        avatar_icon: str | None | object = ...,
+    ) -> Any:
+        """Atomically update ``user_role`` and propagate changes to all users holding ``role_id``.
+
+        Holds ``self._lock`` across safety validation, DB writes (one single
+        transaction), and in-memory ``self._users`` refresh so concurrent user
+        edits cannot race and a mid-sync error rolls back the entire update (#3149).
+        """
+        from octop.infra.db.repos.user_roles import UserRoleRepo
+
+        is_admin_role = role_id == Role.ADMIN
+        keys: builtins.list[str] | None = None
+        if permissions is not None and not is_admin_role:
+            try:
+                keys = validate_permission_keys(permissions)
+            except ValueError as exc:
+                raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
+
+        policy_updates: dict[str, str | None] | None = None
+        policy_audits: builtins.list[tuple[str, str]] = []
+        if policies is not None and not is_admin_role:
+            policy_updates, policy_audits = self._prepare_role_policy_updates(policies)
+
+        role_repo = UserRoleRepo(self._services.db)
+        async with self._lock:
+            affected: builtins.list[Any] = []
+            with self._services.db.transaction() as conn:
+                current = role_repo.get(role_id, conn=conn)
+                if current is None:
+                    raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+
+                all_users = self._services.user_repo.list(include_disabled=True, conn=conn)
+                if keys is not None:
+                    self._assert_role_permission_sync_safe_rows(
+                        role_id,
+                        keys,
+                        [u for u in all_users if not u.disabled],
+                    )
+
+                updated = role_repo.update(
+                    role_id,
+                    user_role_name=user_role_name,
+                    description=description,
+                    permissions=None if is_admin_role else keys,
+                    policies=None if is_admin_role else policies,
+                    avatar_icon=avatar_icon,
+                    conn=conn,
+                )
+                assert updated is not None
+
+                should_sync = user_role_name is not None or (
+                    not is_admin_role and (keys is not None or policy_updates is not None)
+                )
+                if should_sync:
+                    affected = [row for row in all_users if str(row.role) == role_id]
+                    for row in affected:
+                        if user_role_name is not None:
+                            self._services.user_repo.set_role_name(
+                                row.id, user_role_name, conn=conn
+                            )
+                        if not is_admin_role and keys is not None:
+                            self._services.user_repo.set_permissions(row.id, keys, conn=conn)
+                        if not is_admin_role and policy_updates is not None:
+                            self._services.user_policy_repo.merge(row.id, policy_updates, conn=conn)
+
+            # Mutate in-memory cache ONLY after the DB transaction commits.
+            if not is_admin_role and keys is not None:
+                for row in affected:
+                    cached = self._users.get(row.username)
+                    if cached is not None:
+                        cached.permissions = list(keys)
+
+        if affected and policy_audits:
+            for row in affected:
+                for action, payload in policy_audits:
+                    self._services.audit_repo.write(
+                        actor=actor,
+                        action=action,
+                        target=row.username,
+                        payload=payload,
+                    )
+        if affected:
+            self._services.audit_repo.write(
+                actor=actor,
+                action="user_role.sync_users",
+                target=role_id,
+                payload=str(len(affected)),
+            )
+        return updated
+
+    async def sync_role_template_to_users(
+        self,
+        role_id: str,
+        *,
+        actor: str = ACTOR_ADMIN,
+        user_role_name: str | None = None,
+        permissions: builtins.list[str] | None = None,
+        policies: builtins.list[tuple[str, str]] | None = None,
+    ) -> int:
+        """Propagate updated role template fields to all existing users with ``users.role == role_id``.
+
+        Runs in a single DB transaction under ``self._lock`` and refreshes
+        ``self._users`` only after commit (#3149).
+        """
+        is_admin_role = role_id == Role.ADMIN
+        if is_admin_role and user_role_name is None:
+            return 0
+        if user_role_name is None and permissions is None and policies is None:
+            return 0
+        keys: builtins.list[str] | None = None
+        if permissions is not None and not is_admin_role:
+            try:
+                keys = validate_permission_keys(permissions)
+            except ValueError as exc:
+                raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
+
+        policy_updates: dict[str, str | None] | None = None
+        policy_audits: builtins.list[tuple[str, str]] = []
+        if policies is not None and not is_admin_role:
+            policy_updates, policy_audits = self._prepare_role_policy_updates(policies)
+
+        async with self._lock:
+            with self._services.db.transaction() as conn:
+                all_users = self._services.user_repo.list(include_disabled=True, conn=conn)
+                if keys is not None:
+                    self._assert_role_permission_sync_safe_rows(
+                        role_id,
+                        keys,
+                        [u for u in all_users if not u.disabled],
+                    )
+                affected = [row for row in all_users if str(row.role) == role_id]
+                if not affected:
+                    return 0
+                for row in affected:
+                    if user_role_name is not None:
+                        self._services.user_repo.set_role_name(row.id, user_role_name, conn=conn)
+                    if not is_admin_role and keys is not None:
+                        self._services.user_repo.set_permissions(row.id, keys, conn=conn)
+                    if not is_admin_role and policy_updates is not None:
+                        self._services.user_policy_repo.merge(row.id, policy_updates, conn=conn)
+
+            if not is_admin_role and keys is not None:
+                for row in affected:
+                    cached = self._users.get(row.username)
+                    if cached is not None:
+                        cached.permissions = list(keys)
+
+        if policy_audits:
+            for row in affected:
+                for action, payload in policy_audits:
+                    self._services.audit_repo.write(
+                        actor=actor,
+                        action=action,
+                        target=row.username,
+                        payload=payload,
+                    )
+        self._services.audit_repo.write(
+            actor=actor,
+            action="user_role.sync_users",
+            target=role_id,
+            payload=str(len(affected)),
+        )
+        return len(affected)
+
+    async def set_resource_policy(
+        self,
+        username: str,
+        *,
+        actor: str = ACTOR_ADMIN,
+        workspace_root_dir: Any = UNSET,
+        token_quota: Any = UNSET,
+        max_agents: Any = UNSET,
+        allowed_backend_types: Any = UNSET,
+        default_backend_type: Any = UNSET,
+    ) -> None:
+        from octop.infra.users.resource_policy import (
+            POLICY_ALLOWED_BACKEND_TYPES,
+            POLICY_DEFAULT_BACKEND_TYPE,
+            allowed_backend_types_of,
+            assert_default_backend_allowed,
+            default_backend_type_of,
+        )
+
+        row = self._services.user_repo.get_by_username(username)
+        if row is None:
+            raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+        updates, audits = self._normalize_policy_updates(
+            workspace_root_dir=workspace_root_dir,
+            token_quota=token_quota,
+            max_agents=max_agents,
+            allowed_backend_types=allowed_backend_types,
+            default_backend_type=default_backend_type,
+        )
         if not updates:
             return
+        if POLICY_DEFAULT_BACKEND_TYPE in updates or POLICY_ALLOWED_BACKEND_TYPES in updates:
+            if POLICY_DEFAULT_BACKEND_TYPE in updates:
+                default_value = updates[POLICY_DEFAULT_BACKEND_TYPE]
+            else:
+                default_value = default_backend_type_of(
+                    self._services.user_policy_repo.get(row.id, POLICY_DEFAULT_BACKEND_TYPE)
+                )
+            if POLICY_ALLOWED_BACKEND_TYPES in updates:
+                allowed_value = updates[POLICY_ALLOWED_BACKEND_TYPES]
+            else:
+                stored_allowed = allowed_backend_types_of(
+                    self._services.user_policy_repo.get(row.id, POLICY_ALLOWED_BACKEND_TYPES)
+                )
+                allowed_value = ",".join(stored_allowed) if stored_allowed else None
+            assert_default_backend_allowed(
+                default_value if isinstance(default_value, str) else None,
+                allowed_value if isinstance(allowed_value, str) else None,
+            )
         self._services.user_policy_repo.merge(row.id, updates)
-        if workspace_root_dir is not UNSET:
+        for action, payload in audits:
             self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_workspace_root_dir",
+                actor=actor,
+                action=action,
                 target=username,
-                payload=root_arg or "",
-            )
-        if token_quota is not UNSET:
-            self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_token_quota",
-                target=username,
-                payload=str(quota_arg) if quota_arg is not None else "",
-            )
-        if max_agents is not UNSET:
-            self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_max_agents",
-                target=username,
-                payload=str(max_agents_arg) if max_agents_arg is not None else "",
+                payload=payload,
             )
 
     async def set_workspace_root_dir(self, username: str, workspace_root_dir: str | None) -> None:
@@ -718,6 +1034,13 @@ class UserManager:
         )
         self._services.user_repo.set_preferences_json(row.id, merged)
 
+    async def set_onboarding_completed(self, username: str, completed: bool) -> None:
+        row = self._services.user_repo.get_by_username(username)
+        if row is None:
+            raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+        merged = merge_onboarding_completed_json(row.preferences_json, completed)
+        self._services.user_repo.set_preferences_json(row.id, merged)
+
     async def disable(self, username: str) -> None:
         row = self._services.user_repo.get_by_username(username)
         if row is None:
@@ -753,17 +1076,139 @@ class UserManager:
             actor=ACTOR_ADMIN, action="user.unlock_login", target=username
         )
 
-    async def remove(self, username: str) -> None:
+    async def remove(self, username: str, *, agent_manager: Any | None = None) -> None:
+        """Delete the user, their agents' workspaces, and checkpoint data.
+
+        Owned agent directories are removed before the user row, so a
+        filesystem failure leaves the account in place and retryable.
+        Threads this user opened on someone else's agent lose their
+        checkpoints first; the thread rows then follow the user delete.
+        ``agent_manager`` unloads a running harness before the workspace
+        is removed. Without it (CLI), only the on-disk store is cleaned.
+        """
         row = self._services.user_repo.get_by_username(username)
         if row is None:
             raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+        owned = self._services.agent_repo.list_by_user(row.id)
+        owned_ids = {agent.agent_id for agent in owned}
+        if agent_manager is not None:
+            agent_manager.assert_agents_deletable([agent.agent_id for agent in owned])
+        await self._delete_foreign_checkpoints(row.id, owned_ids, agent_manager)
+        if agent_manager is not None:
+            for agent in owned:
+                await agent_manager.delete(agent.agent_id)
+        else:
+            await asyncio.to_thread(self._purge_owned_stores, owned)
+            await asyncio.to_thread(self._remove_owned_dirs, owned)
+        await asyncio.to_thread(self._remove_paths, self._managed_agent_dirs(owned))
         async with self._lock:
             self._users.pop(username, None)
-        user_dir = self._services.paths.user_dir(row.username)
-        try:
-            if user_dir.exists():
-                shutil.rmtree(user_dir)
-        except OSError:
-            logger.exception("rmtree failed for %s; user removed from DB anyway", user_dir)
+        await asyncio.to_thread(self._remove_user_files, row.id, row.username)
         self._services.user_repo.delete(row.id)
         self._services.audit_repo.write(actor=ACTOR_ADMIN, action="user.delete", target=username)
+
+    def _purge_owned_stores(self, owned: builtins.list[Any]) -> None:
+        """CLI user delete has no harness. Still drop each agent's memory store."""
+        from octop.infra.agents.memory.thread_cleanup import (
+            agent_config_from_row,
+            delete_agent_memory_and_checkpoints,
+            runtime_memory_namespace_for,
+            workspace_for_agent_row,
+        )
+
+        for agent in owned:
+            delete_agent_memory_and_checkpoints(
+                agent_id=agent.agent_id,
+                thread_ids=self._services.thread_repo.list_ids_for_agent(agent.agent_id),
+                cfg=agent_config_from_row(agent),
+                octop_config=self._services.config,
+                workspace_dir=workspace_for_agent_row(agent, paths=self._services.paths),
+                paths=self._services.paths,
+                namespace=runtime_memory_namespace_for(
+                    agent.agent_id,
+                    self._services.agent_repo.list_all(include_disabled=True),
+                ),
+            )
+
+    def _remove_owned_dirs(self, owned: builtins.list[Any]) -> None:
+        from octop.infra.agents.memory.thread_cleanup import agent_config_from_row
+        from octop.infra.agents.workspace.dir import remove_agent_host_dirs
+
+        for agent in owned:
+            remove_agent_host_dirs(
+                agent_config_from_row(agent),
+                paths=self._services.paths,
+                agent_id=agent.agent_id,
+            )
+
+    def _managed_agent_dirs(self, owned: builtins.list[Any]) -> builtins.list[Path]:
+        from octop.infra.agents.memory.thread_cleanup import agent_config_from_row
+        from octop.infra.agents.workspace.dir import agent_host_data_dirs
+
+        found: builtins.list[Path] = []
+        for agent in owned:
+            found.extend(
+                agent_host_data_dirs(
+                    agent_config_from_row(agent),
+                    paths=self._services.paths,
+                    agent_id=agent.agent_id,
+                )
+            )
+        return found
+
+    async def _delete_foreign_checkpoints(
+        self,
+        user_id: int,
+        owned_ids: set[str],
+        agent_manager: Any | None,
+    ) -> None:
+        foreign = [
+            pair
+            for pair in self._services.thread_repo.list_for_user(user_id)
+            if pair[0] not in owned_ids
+        ]
+        if not foreign:
+            return
+        if agent_manager is not None:
+            for agent_id, thread_id in foreign:
+                await agent_manager.delete_thread_checkpoint(agent_id, thread_id)
+            return
+        await asyncio.to_thread(self._delete_foreign_checkpoints_offline, foreign)
+
+    def _delete_foreign_checkpoints_offline(self, foreign: builtins.list[tuple[str, str]]) -> None:
+        from octop.infra.agents.memory.thread_cleanup import (
+            agent_config_from_row,
+            delete_stored_thread,
+            workspace_for_agent_row,
+        )
+
+        for agent_id, thread_id in foreign:
+            agent = self._services.agent_repo.get(agent_id)
+            if agent is None:
+                continue
+            delete_stored_thread(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                cfg=agent_config_from_row(agent),
+                octop_config=self._services.config,
+                workspace_dir=workspace_for_agent_row(agent, paths=self._services.paths),
+            )
+
+    def _remove_paths(self, paths: builtins.list[Path]) -> None:
+        for path in paths:
+            if not path.exists():
+                continue
+            try:
+                shutil.rmtree(path)
+            except OSError as exc:
+                logger.exception("rmtree failed for %s", path)
+                raise OctopError(
+                    ErrorCode.CHECKPOINT_DELETE_FAILED,
+                    f"could not remove {path}",
+                ) from exc
+
+    def _remove_user_files(self, user_id: int, username: str) -> None:
+        from octop.infra.users.profile_avatar import delete_profile_avatar
+
+        self._remove_paths([self._services.paths.user_dir(username)])
+        delete_profile_avatar(self._services.avatars("user"), str(user_id))

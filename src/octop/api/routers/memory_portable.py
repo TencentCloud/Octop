@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -22,13 +22,13 @@ from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.memory_client import memory_db_path_for_cfg, memory_namespace
-from octop.api.deps import current_user, get_server
+from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.memory.backend import open_memory_kwargs
 from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_permission("memory"))])
 
 
 def _agent_config_dict(server: Any, agent_id: str) -> dict[str, Any]:
@@ -201,8 +201,8 @@ async def adopt_agent_memory(
     pkg_file: UploadFile = File(..., description=".hmpkg 文件"),
     target_host: str = Form(default="agent", description="目标宿主"),
     target_namespace: str | None = Form(default=None),
-    on_conflict: str = Form(default="skip"),
-    host_rewrite: str = Form(default="keep"),
+    on_conflict: Literal["skip", "replace", "raise"] = Form(default="skip"),
+    host_rewrite: Literal["keep", "target"] = Form(default="keep"),
     dry_run: bool = Form(default=False),
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),

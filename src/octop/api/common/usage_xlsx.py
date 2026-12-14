@@ -336,6 +336,7 @@ def build_usage_xlsx(
     usernames: dict[int, str],
     timezone: str,
     locale: str,
+    total_detail_rows: int | None = None,
 ) -> bytes:
     """Build a multi-sheet workbook: detail + by-day/agent/model with charts."""
     from openpyxl import Workbook
@@ -372,9 +373,9 @@ def build_usage_xlsx(
             [
                 _format_local_time(row.ts, tz=tz),
                 row.user_id,
-                usernames.get(row.user_id, ""),
+                usernames.get(row.user_id) or row.username or "",
                 row.agent_id,
-                agent_names.get(row.agent_id, row.agent_id),
+                agent_names.get(row.agent_id) or row.agent_name or row.agent_id,
                 row.thread_id,
                 row.model,
                 row.input_tokens,
@@ -398,7 +399,7 @@ def build_usage_xlsx(
             ncols=ncols,
             int_cols=detail_int_cols,
         )
-        _append_total_row(
+        total_row = _append_total_row(
             detail,
             locale=loc,
             label_col=1,
@@ -407,6 +408,15 @@ def build_usage_xlsx(
             data_end=1 + len(rows),
             ncols=ncols,
         )
+        if total_detail_rows is not None and total_detail_rows > len(rows):
+            note_cell = detail.cell(total_row + 2, 1)
+            note_cell.value = tr(
+                "usage_export.truncated_notice",
+                loc,
+                exported=len(rows),
+                total=total_detail_rows,
+            )
+            note_cell.font = _font(bold=True, color="B45309")
     from openpyxl.utils import get_column_letter
 
     last_data_row = max(1, 1 + len(rows))
@@ -510,7 +520,8 @@ def build_usage_xlsx(
         ],
         records=[
             [
-                agent_names.get(str(bucket.get("key") or ""), str(bucket.get("key") or "")),
+                agent_names.get(str(bucket.get("key") or ""))
+                or str(bucket.get("label") or bucket.get("key") or ""),
                 str(bucket.get("key") or ""),
                 int(bucket.get("input_tokens") or 0),
                 int(bucket.get("output_tokens") or 0),

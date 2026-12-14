@@ -2,9 +2,11 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle } from "lucide-react";
+import cx from "classnames";
 import { pickLocale } from "../../../utils/localizedText";
 import { ExpertIcon, resolveExpertAvatarUrl } from "./iconForName";
 import type { QuickPrompt } from "./welcomeManifest";
+import { interactiveDivProps } from "@/utils/a11y";
 import styles from "../index.module.less";
 
 export interface ExpertSummary {
@@ -16,6 +18,7 @@ export interface ExpertSummary {
   icon_name?: string | null;
   icon_url?: string | null;
   color?: string | null;
+  scene?: string | null;
   files?: string[];
   task_examples?: { zh?: string[]; en?: string[] } | null;
 }
@@ -36,6 +39,10 @@ export const ExpertCard = memo(function ExpertCard({
   const { t } = useTranslation();
   const label = pickLocale(expert.label, lang) || expert.id;
   const desc = pickLocale(expert.description, lang);
+  const scene = (expert.scene || "").trim();
+  const sceneName = scene
+    ? t(`experts.scenes.${scene}`, { defaultValue: scene })
+    : "";
   const accent = expert.color || "var(--fn-color-brand)";
   const portraitUrl = resolveExpertAvatarUrl(expert.icon_url);
   const hasPortrait = Boolean(portraitUrl);
@@ -43,53 +50,47 @@ export const ExpertCard = memo(function ExpertCard({
   return (
     <div
       className={styles.expertTemplateCard}
-      onClick={() => onCreate(expert)}
+      {...interactiveDivProps(() => onCreate(expert))}
       style={
         {
           "--expert-accent": accent,
         } as React.CSSProperties
       }
     >
-      {/* Icon + title */}
-      <div className={styles.expertTemplateHeader}>
-        <div
-          className={`${styles.agentCardIcon} ${
-            hasPortrait ? styles.agentCardPortrait : ""
-          }`}
-          style={
-            hasPortrait
-              ? undefined
-              : {
-                  color: accent,
-                  background: `${accent}18`,
-                }
-          }
-        >
+      <div
+        className={cx(
+          styles.agentCard2Header,
+          !sceneName && styles.agentCard2HeaderCentered,
+        )}
+      >
+        <div className={styles.agentCard2Icon} style={{ color: accent }}>
           <ExpertIcon
             iconUrl={portraitUrl}
             iconName={expert.icon_name}
-            size={hasPortrait ? 44 : 20}
+            size={hasPortrait ? 44 : 26}
+            className={hasPortrait ? styles.agentCard2IconFill : undefined}
           />
         </div>
-        <div className={styles.agentCardTitleBlock}>
-          <div className={styles.agentCardName}>{label}</div>
+        <div className={styles.agentCard2TitleBlock}>
+          <div className={styles.agentCard2Name}>{label}</div>
+          {sceneName ? (
+            <span className={styles.expertSceneBadge}>{sceneName}</span>
+          ) : null}
         </div>
       </div>
 
-      {/* Description */}
-      <div className={styles.agentCardDesc}>{desc || "\u00a0"}</div>
+      <div className={styles.agentCard2Desc}>{desc || "\u00a0"}</div>
 
-      {/* Footer */}
-      <div className={styles.expertCardFooter}>
+      <div className={styles.agentCard2Footer}>
         <div className={styles.expertCardHint}>
           {t("experts.createFromTemplate")}
         </div>
-        {isInstalled && (
+        {isInstalled ? (
           <div className={styles.expertInstalledLabel}>
             <CheckCircle size={12} />
             {t("experts.installedBadge")}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

@@ -9,15 +9,26 @@
  * widths in one layout tree — avoids the classic antd scroll/ellipsis drift.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button, Image, Tabs } from "antd";
 import { ArrowDownToLine } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { isNotFoundApiError } from "../utils/apiError";
 import type { DocKind } from "../utils/docKind";
 import styles from "./DocumentPreviewCore.module.less";
 import DocumentPreviewLoading from "./DocumentPreviewLoading";
-import PdfDocumentPreview, { PdfViewerSkeleton } from "./PdfDocumentPreview";
+import { PdfViewerSkeleton } from "./PdfViewerSkeleton";
+
+const PdfDocumentPreview = lazy(() => import("./PdfDocumentPreview"));
 
 export interface DocumentPreviewCoreProps {
   kind: DocKind;
@@ -26,8 +37,13 @@ export interface DocumentPreviewCoreProps {
     onProgress?: (loaded: number, total: number) => void,
     signal?: AbortSignal,
   ) => Promise<Blob>;
-  /** Optional download when the kind cannot be rendered (e.g. legacy ``.ppt``). */
+  /** Optional download when the kind cannot be rendered (legacy ``.ppt`` / ``.doc``). */
   onDownload?: () => void | Promise<void>;
+}
+
+/** Office binaries with no in-browser renderer (legacy ``.ppt`` / ``.doc``). */
+function isDownloadOnlyKind(kind: DocKind): boolean {
+  return kind === "ppt" || kind === "doc";
 }
 
 function isAbortError(err: unknown): boolean {
@@ -131,6 +147,16 @@ async function extractXlsxMediaDataUrls(
   }
   return items;
 }
+
+/** docx-preview options; the narrow-layout CSS targets the DOM they produce. */
+export const DOCX_RENDER_OPTIONS = {
+  className: "docx-doc",
+  inWrapper: true,
+  breakPages: true,
+  ignoreWidth: false,
+  ignoreHeight: false,
+  useBase64URL: true,
+};
 
 /** Absolute lengths beyond this (≈ 27″) are treated as corrupt DOCX metrics. */
 const DOCX_MAX_LENGTH_PT = 2000;
@@ -398,7 +424,7 @@ export default function DocumentPreviewCore({
     pptxViewerRef.current?.destroy();
     pptxViewerRef.current = null;
     if (containerRef.current) containerRef.current.innerHTML = "";
-    if (kind === "ppt") {
+    if (isDownloadOnlyKind(kind)) {
       setLoading(false);
       return;
     }
@@ -435,14 +461,12 @@ export default function DocumentPreviewCore({
           }
           const { renderAsync } = await import("docx-preview");
           if (containerRef.current && !cancelled) {
-            await renderAsync(buf, containerRef.current, undefined, {
-              className: "docx-doc",
-              inWrapper: true,
-              breakPages: true,
-              ignoreWidth: false,
-              ignoreHeight: false,
-              useBase64URL: true,
-            });
+            await renderAsync(
+              buf,
+              containerRef.current,
+              undefined,
+              DOCX_RENDER_OPTIONS,
+            );
             if (!cancelled && containerRef.current) {
               neutralizeDocxPreviewChrome(containerRef.current);
               sanitizeDocxPreviewLayout(containerRef.current);
@@ -567,7 +591,7 @@ export default function DocumentPreviewCore({
     );
   }
 
-  if (kind === "ppt") {
+  if (isDownloadOnlyKind(kind)) {
     return (
       <div className={styles.viewerEmpty}>
         <p
@@ -606,7 +630,9 @@ export default function DocumentPreviewCore({
     }
     return (
       <div className={styles.documentPreview}>
-        <PdfDocumentPreview fileUrl={src} filename={filename} />
+        <Suspense fallback={<PdfViewerSkeleton percent={downloadPercent} />}>
+          <PdfDocumentPreview fileUrl={src} filename={filename} />
+        </Suspense>
       </div>
     );
   }
@@ -723,9 +749,10 @@ export default function DocumentPreviewCore({
           ) : null}
         </div>
         <div
-          className={`${styles.documentLoading}${
-            loading ? "" : ` ${styles.documentLoadingHidden}`
-          }`}
+          className={cx(
+            styles.documentLoading,
+            !loading && styles.documentLoadingHidden,
+          )}
           aria-hidden={!loading}
         >
           <DocumentPreviewLoading
@@ -744,9 +771,10 @@ export default function DocumentPreviewCore({
         ref={containerRef}
       />
       <div
-        className={`${styles.documentLoading}${
-          loading ? "" : ` ${styles.documentLoadingHidden}`
-        }`}
+        className={cx(
+          styles.documentLoading,
+          !loading && styles.documentLoadingHidden,
+        )}
         aria-hidden={!loading}
       >
         <DocumentPreviewLoading

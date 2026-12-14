@@ -290,7 +290,7 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 | `sandbox_id` | `fixed` 必填 |
 | `username` | `user` 用；缺省时 Octop 注入专家所有者用户名 |
 | `previewable` | 仅影响 Admin「我的存储」浏览按钮；默认仅 `fixed` 为 true。专家工作区始终可预览 |
-| `volumes` | 用户自行配置的挂载，原样透传；**不**自动 named volume |
+| `volumes` | Octop 跑在容器里时原样透传，供 Docker 专家挂载宿主机目录。Octop 直接跑在宿主机上时忽略，避免把任意宿主路径挂进沙箱 |
 
 容器命名：
 
@@ -304,7 +304,7 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 
 - `bucket` 或 `config_json.image`：镜像名（必填）
 - Admin 表单可配 `sandbox_scope` / `sandbox_prefix` / `sandbox_id` / `username`，写入 `config_json`
-- 其余可选：`allow_network`、`memory`、`cpus`、`pids_limit`、`command_timeout`、`volumes` 等
+- 其余可选：`allow_network`、`memory`、`cpus`、`pids_limit`、`command_timeout`、`volumes` 等。Octop 直接跑在宿主机上时 `volumes` 会被忽略 |
 
 ```json
 { "type": "named", "name": "my-docker-sandbox" }
@@ -323,4 +323,11 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 - Admin 启用 Docker 存储后端或点「测试可用性」时会自动拉取镜像
 - storage backend 浏览 API 支持 docker kind（`previewable` 时）；探测走 test id 沙箱
 - Admin「支持类型」页的 Docker 卡片可配置沙箱镜像；打开配置抽屉后可探测本机 Docker，并提供一键安装 / 复制脚本 / 安装提示词
+
+### CubeSandbox（`kind=cubesandbox`）
+
+- `bucket`：模板 ID
+- `config_json.sandbox_scope`：`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用，身份是用户 ID）。保存时同步写入 `octop_scope`。`fixed` 只属于 Docker，Cube 会退回 `agent`
+- 启动专家时 Octop 覆盖 `octop_user` / `octop_agent`，并丢掉配置里的 `api_url`、`api_key`、`lock_dsn`
+- 连接只来自 Octop 进程环境：`CUBE_API_URL`（或 `E2B_API_URL`）、`CUBE_API_KEY`、托管锁 `OCTOP_CUBESANDBOX_LOCK_DSN`。可选工作区备份 `OCTOP_CUBE_WORKSPACE_BACKUP`。Cube 是远程服务，抽屉不检测本机环境
 

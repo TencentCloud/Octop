@@ -7,25 +7,23 @@ shape matches production exactly.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 
-async def test_list_experts_returns_bundled_library(env: Any) -> None:
+async def test_list_experts_hides_blank_template(env: Any) -> None:
     c, _srv, auth = env
     r = await c.get("/api/experts", headers=auth)
     assert r.status_code == 200
     rows = r.json()
     ids = {row["id"] for row in rows}
-    # The bundled library lists ``general-assistant``; ``default`` is hidden from the list API.
-    assert "general-assistant" in ids
-    assert len(rows) >= 1
-    sample = next(r for r in rows if r["id"] == "general-assistant")
-    assert "label" in sample and "zh" in sample["label"] and "en" in sample["label"]
-    assert sample["task_examples"]["zh"]
-    assert len(sample["task_examples"]["zh"]) == 3
+    # Product templates live in the expert market. The blank ``default`` scaffold
+    # stays on disk for one-click create, and the list API hides it.
+    assert "default" not in ids
+    assert "general-assistant" not in ids
 
 
 async def test_get_expert_includes_prompt_files(env: Any) -> None:
@@ -363,9 +361,19 @@ async def test_get_expert_includes_file_contents(env: Any) -> None:
     assert isinstance(first["content"], str) and first["content"]
 
 
+async def test_get_default_prompt_files_returns_workspace_seed_content(env: Any) -> None:
+    c, _srv, auth = env
+    response = await c.get("/api/experts/default-prompt-files", headers=auth)
+    assert response.status_code == 200
+    files = {file["name"]: file["content"] for file in response.json()}
+    assert all(files.get(name) for name in ("AGENTS.md", "USER.md", "BOOTSTRAP.md", "MEMORY.md"))
+    assert "{{BOOTSTRAP_MARKER}}" not in files["BOOTSTRAP.md"]
+    assert ".octop/.bootstrapped" in files["BOOTSTRAP.md"]
+
+
 async def test_get_expert_file_contents_limited_to_preview_paths(env: Any) -> None:
     c, _srv, auth = env
-    r = await c.get("/api/experts/stock-assistant", headers=auth)
+    r = await c.get("/api/experts/general-assistant", headers=auth)
     assert r.status_code == 200
     body = r.json()
     names = {item["name"] for item in body["file_contents"]}
@@ -410,12 +418,32 @@ async def test_create_from_expert_default_name_uses_expert_label(env: Any) -> No
     """Omitting ``name`` should use the expert template's localized label."""
     c, _srv, auth = env
     r = await c.post(
-        "/api/agents/from-expert/ops-engineer",
+        "/api/agents/from-expert/default",
         headers={**auth, "Accept-Language": "zh"},
         json={},
     )
     assert r.status_code == 201, r.text
-    assert r.json()["name"] == "运维工程师 Ops"
+    assert r.json()["name"] == "通用专家"
+
+
+async def test_create_from_expert_without_name_reuses_existing(env: Any) -> None:
+    """Unnamed create is the ensure path used by the cloud console."""
+    c, _srv, auth = env
+    first = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={},
+    )
+    assert first.status_code == 201, first.text
+
+    second = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={},
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["agent_id"] == first.json()["agent_id"]
+    assert second.json()["reused"] is True
 
 
 async def test_create_from_expert_stores_backend(env: Any) -> None:
@@ -545,3 +573,88 @@ async def test_patch_agent_composer_defaults(env: Any) -> None:
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["knowledge_base_ids"] == []
     assert cleared.json()["mcp_servers"] == []
+
+
+async def test_from_expert_workspace_dir_follows_storage_root(
+    env: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without workspace_root_dir policy, chosen workspace_dir is ignored; with policy, host-root keeps it while scoped roots ignore it."""
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    c, srv, auth = env
+    assert srv.app_runtime is not None
+    home = srv.app_runtime.agent_registry.paths.root
+
+    # 1) No workspace_root_dir policy: request workspace_dir is ignored and server assigns default.
+    ignored = tmp_path / "ignored-ws"
+    unassigned = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={
+            "name": "no-policy-ws-bot",
+            "backend": {"type": "local_shell", "virtual_mode": True, "root_dir": "/"},
+            "workspace_dir": str(ignored),
+        },
+    )
+    assert unassigned.status_code == 201, unassigned.text
+    unassigned_id = unassigned.json()["agent_id"]
+    unassigned_detail = (await c.get(f"/api/agents/{unassigned_id}", headers=auth)).json()
+    assert unassigned_detail["config"]["workspace_dir"] == str(
+        (home / "agents" / unassigned_id).resolve()
+    )
+    assert not ignored.exists()
+
+    # 2) Admin assigns workspace_root_dir policy: chosen path inside root is kept on host-root backend.
+    me = (await c.get("/api/auth/me", headers=auth)).json()
+    set_root = await c.patch(
+        f"/api/users/{me['id']}",
+        headers=auth,
+        json={"workspace_root_dir": tmp_path.as_posix()},
+    )
+    assert set_root.status_code == 200, set_root.text
+
+    picked = tmp_path / "picked-ws"
+    created = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={
+            "name": "host-ws-bot",
+            "backend": {"type": "local_shell", "virtual_mode": True, "root_dir": "/"},
+            "workspace_dir": str(picked),
+        },
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+    detail = (await c.get(f"/api/agents/{agent_id}", headers=auth)).json()
+    assert detail["config"]["workspace_dir"] == str(picked)
+    assert picked.is_dir()
+
+    jail = tmp_path / "jail"
+    jail.mkdir()
+    outside = tmp_path / "outside-ws"
+    scoped = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={
+            "name": "scoped-ws-bot",
+            "backend": {
+                "type": "filesystem",
+                "virtual_mode": True,
+                "root_dir": str(jail),
+            },
+            "workspace_dir": str(outside),
+        },
+    )
+    assert scoped.status_code == 201, scoped.text
+    scoped_id = scoped.json()["agent_id"]
+    scoped_detail = (await c.get(f"/api/agents/{scoped_id}", headers=auth)).json()
+    assert scoped_detail["config"]["workspace_dir"] == f"/.octop/workspaces/{scoped_id}"
+    assert not outside.exists()
+
+    patched = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=auth,
+        json={"config": {**detail["config"], "workspace_dir": str(tmp_path / "moved-ws")}},
+    )
+    assert patched.status_code == 200, patched.text
+    again = (await c.get(f"/api/agents/{agent_id}", headers=auth)).json()
+    assert again["config"]["workspace_dir"] == str(picked)

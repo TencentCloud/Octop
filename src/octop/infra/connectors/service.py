@@ -5,14 +5,27 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from weakref import WeakKeyDictionary
 
 from octop.config import OctopConfig
 from octop.infra.connectors import qcc
+from octop.infra.connectors.auth_status import (
+    AUTH_EXPIRED,
+    AUTH_OK,
+    NEEDS_AUTH,
+    custom_auth_status,
+)
 from octop.infra.connectors.builder import build_http_mcp_spec, mcp_server_name, new_internal_token
-from octop.infra.connectors.catalog import get_catalog_entry, uses_internal_http_mcp
+from octop.infra.connectors.catalog import (
+    ConnectorCatalogEntry,
+    get_catalog_entry,
+    is_inprocess_gateway,
+    uses_internal_http_mcp,
+)
 from octop.infra.connectors.crypto import decrypt_credentials, encrypt_credentials
 from octop.infra.connectors.custom_mcp import (
     CUSTOM_MCP_DISPLAY_NAME,
@@ -21,19 +34,25 @@ from octop.infra.connectors.custom_mcp import (
     enabled_harness_configs,
     expand_custom_instances,
     extract_servers,
+    harness_spec_for_server,
     is_custom_mcp_kind,
+    is_masked_secret_placeholder,
     mark_oauth_reauth_required,
+    merge_preserved_env_and_headers,
     merge_preserved_oauth,
     oauth_configured,
     oauth_tokens_from_spec,
     redact_servers_for_api,
+    server_display_name,
     server_enabled,
     set_oauth_required_in_spec,
     shared_mcp_server_name,
+    shared_server_visible,
     validate_servers_map,
     wrap_servers,
 )
 from octop.infra.connectors.default_open import merge_mcp_servers_with_defaults, read_default_open
+from octop.infra.connectors.gateway import agently_auth
 from octop.infra.connectors.gateway.cli_dirs import resolve_cli_config_key
 from octop.infra.connectors.gateway.feishu_user_auth import (
     complete_user_device_login,
@@ -41,6 +60,8 @@ from octop.infra.connectors.gateway.feishu_user_auth import (
 )
 from octop.infra.connectors.oauth import refresh_oauth_credentials
 from octop.infra.connectors.oauth.registry import refresh_custom_mcp_oauth
+from octop.infra.connectors.wps_auth import refresh_cnb_oauth_token_async
+from octop.infra.db.lease import LEASE_SECONDS
 from octop.infra.db.repos.connectors import ConnectorRepo, ConnectorRow
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -53,6 +74,7 @@ _OAUTH_REFRESH_SKEW_SEC = 120
 
 # Shared only within one process and application repository.
 _QCC_LOCKS: WeakKeyDictionary[ConnectorRepo, dict[str, asyncio.Lock]] = WeakKeyDictionary()
+_AGENTLY_LOCKS: WeakKeyDictionary[ConnectorRepo, dict[str, asyncio.Lock]] = WeakKeyDictionary()
 
 
 class ConnectorNameTakenError(ValueError):
@@ -88,6 +110,7 @@ class ConnectorService:
         self._secret_repo = secret_repo
         self._settings_repo = settings_repo
         self._config = config
+        self._instance_id = uuid.uuid4().hex
 
     def list_user_instances(
         self,
@@ -119,7 +142,7 @@ class ConnectorService:
         row = self._repo.get(instance_id)
         if row is not None:
             entry = get_catalog_entry(row.kind)
-            if entry is not None and uses_internal_http_mcp(entry):
+            if entry is not None and (uses_internal_http_mcp(entry) or is_inprocess_gateway(entry)):
                 existing = (
                     decrypt_credentials(self._secret_repo, row.credential_blob)
                     if row.credential_blob
@@ -130,11 +153,71 @@ class ConnectorService:
                     or stored.get("internal_token")
                     or new_internal_token()
                 )
+            if row.kind == "agently-cli" and row.credential_blob:
+                # Editing a connector must never switch to another instance's grant.
+                existing = decrypt_credentials(self._secret_repo, row.credential_blob)
+                stored["cli_config_key"] = resolve_cli_config_key(existing)
         stored["instance_id"] = instance_id
         expires_at = stored.get("expires_at")
         exp = int(expires_at) if expires_at is not None else None
         blob = encrypt_credentials(self._secret_repo, stored)
         self._repo.upsert_credentials(instance_id=instance_id, blob=blob, expires_at=exp)
+
+    def _backfill_internal_token(
+        self,
+        instance_id: str,
+        entry: ConnectorCatalogEntry | None,
+        creds: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Backfill internal_token when a connector migrates from remote to gateway/internal."""
+        if not _needs_internal_token(entry, creds):
+            return creds
+        claimed = self._repo.claim_credential_lease(
+            instance_id,
+            owner=self._instance_id,
+            lease_seconds=LEASE_SECONDS,
+        )
+        if claimed is None or not claimed.cred_lease_token:
+            return self.decrypt(instance_id)
+        try:
+            current = self.decrypt(instance_id)
+            if str(current.get("internal_token") or "").strip():
+                return current
+            updated = {**current, "internal_token": new_internal_token()}
+            self.encrypt_and_store(instance_id=instance_id, payload=updated)
+            return updated
+        finally:
+            self._repo.release_credential_lease(instance_id, token=claimed.cred_lease_token)
+
+    async def _rotate_under_lease(
+        self,
+        instance_id: str,
+        refresh: Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]],
+    ) -> dict[str, Any]:
+        """Refresh one connector while this process holds its credential lease.
+
+        ``refresh`` returns fields to merge, or ``None`` when the re-read copy
+        is already fresh. A lost claim returns the stored credentials and does
+        not call the provider. The lease is the same claim/release used by
+        channel runtime and cron runs; it is released when the call returns.
+        Provider errors propagate so the caller can keep the previous copy.
+        """
+        claimed = self._repo.claim_credential_lease(
+            instance_id,
+            owner=self._instance_id,
+            lease_seconds=LEASE_SECONDS,
+        )
+        if claimed is None or not claimed.cred_lease_token:
+            return self.decrypt(instance_id)
+        try:
+            creds = self.decrypt(instance_id)
+            update = await refresh(creds)
+            if update:
+                creds.update(update)
+                self.encrypt_and_store(instance_id=instance_id, payload=creds)
+            return creds
+        finally:
+            self._repo.release_credential_lease(instance_id, token=claimed.cred_lease_token)
 
     async def ensure_fresh_credentials(
         self,
@@ -143,27 +226,43 @@ class ConnectorService:
     ) -> dict[str, Any]:
         if kind == "qcc":
             return await self._fresh_qcc(instance_id)
-        creds = self.decrypt(instance_id)
         entry = get_catalog_entry(kind)
+        creds = self._backfill_internal_token(instance_id, entry, self.decrypt(instance_id))
+        if kind == "cnb":
+            if not _cnb_refresh_due(creds):
+                return creds
+
+            async def _refresh_cnb(current: dict[str, Any]) -> dict[str, Any] | None:
+                if not _cnb_refresh_due(current):
+                    return None
+                return await refresh_cnb_oauth_token_async(
+                    base_url=str(current.get("base_url") or ""),
+                    refresh_token=str(current.get("refresh_token") or ""),
+                    client_id=str(current.get("oauth_client_id") or "cnb_cli"),
+                )
+
+            try:
+                return await self._rotate_under_lease(instance_id, _refresh_cnb)
+            except Exception:
+                return creds
         if entry is None or entry.auth_kind != "oauth2":
             return creds
-        expires_at = creds.get("expires_at")
-        if expires_at and int(expires_at) > int(time.time()) + 120:
+        if not _oauth2_refresh_due(creds):
             return creds
-        refresh = str(creds.get("refresh_token") or "")
-        if not refresh:
-            return creds
-        try:
-            refreshed = await refresh_oauth_credentials(
+
+        async def _refresh_oauth(current: dict[str, Any]) -> dict[str, Any] | None:
+            if not _oauth2_refresh_due(current):
+                return None
+            return await refresh_oauth_credentials(
                 kind=kind,
-                creds=creds,
+                creds=current,
                 settings_repo=self._settings_repo,
             )
+
+        try:
+            return await self._rotate_under_lease(instance_id, _refresh_oauth)
         except Exception:
             return creds
-        creds.update(refreshed)
-        self.encrypt_and_store(instance_id=instance_id, payload=creds)
-        return creds
 
     def _qcc_lock(self, instance_id: str) -> asyncio.Lock:
         locks = _QCC_LOCKS.setdefault(self._repo, {})
@@ -191,12 +290,22 @@ class ConnectorService:
                 return creds
             if not creds.get("oauth_client_id"):
                 raise ValueError("QCC client registration missing; please authorize again")
-            refreshed = await refresh_oauth_credentials(
-                kind="qcc", creds=creds, settings_repo=self._settings_repo
-            )
-            creds.update(refreshed)
-            self.encrypt_and_store(instance_id=instance_id, payload=creds)
-            return creds
+
+            async def _refresh_qcc(current: dict[str, Any]) -> dict[str, Any] | None:
+                token = qcc.bearer_token(current)
+                still_rejected = rejected_token is not None and rejected_token == token
+                expires = int(current.get("expires_at") or 0)
+                if not still_rejected and expires > int(time.time()) + _OAUTH_REFRESH_SKEW_SEC:
+                    return None
+                if not current.get("refresh_token") or not current.get("oauth_client_id"):
+                    return None
+                return await refresh_oauth_credentials(
+                    kind="qcc",
+                    creds=current,
+                    settings_repo=self._settings_repo,
+                )
+
+            return await self._rotate_under_lease(instance_id, _refresh_qcc)
 
     async def _qcc_request(
         self, instance_id: str, resource: str, method: str, params: dict[str, Any]
@@ -294,7 +403,10 @@ class ConnectorService:
 
     def put_custom_servers(self, user_id: int, servers: dict[str, Any]) -> dict[str, Any]:
         existing = self.get_custom_servers(user_id)
-        merged = merge_preserved_oauth(servers, existing)
+        merged = merge_preserved_env_and_headers(
+            merge_preserved_oauth(servers, existing),
+            existing,
+        )
         return self._save_custom_servers(user_id, merged)
 
     def _save_custom_servers(self, user_id: int, servers: dict[str, Any]) -> dict[str, Any]:
@@ -355,6 +467,25 @@ class ConnectorService:
 
     async def ensure_fresh_custom_servers(self, user_id: int) -> dict[str, Any]:
         servers = dict(self.get_custom_servers(user_id))
+        if not any(_custom_server_needs_lease(raw) for raw in servers.values()):
+            return servers
+        row = self._repo.get_by_user_kind(user_id, CUSTOM_MCP_KIND)
+        if row is None:
+            return servers
+        claimed = self._repo.claim_credential_lease(
+            row.instance_id,
+            owner=self._instance_id,
+            lease_seconds=LEASE_SECONDS,
+        )
+        if claimed is None or not claimed.cred_lease_token:
+            return self.get_custom_servers(user_id)
+        try:
+            return await self._refresh_custom_servers_locked(user_id)
+        finally:
+            self._repo.release_credential_lease(row.instance_id, token=claimed.cred_lease_token)
+
+    async def _refresh_custom_servers_locked(self, user_id: int) -> dict[str, Any]:
+        servers = dict(self.get_custom_servers(user_id))
         changed = False
         now = int(time.time())
         for name, raw in list(servers.items()):
@@ -412,11 +543,120 @@ class ConnectorService:
         enabled: bool | None = None,
         default_open: bool | None = None,
         shared: bool | None = None,
+        visibility: str | None = None,
+        group_ids: list[str] | None = None,
+        env: dict[str, str | None] | None = None,
+        headers: dict[str, str | None] | None = None,
     ) -> dict[str, Any]:
         servers = dict(self.get_custom_servers(user_id))
         if server_name not in servers:
             raise KeyError(server_name)
         spec = dict(servers[server_name])
+        transport = str(spec.get("transport") or "").strip()
+        if env is not None:
+            if transport != "stdio":
+                from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                details = {"server": server_name, "field": "env", "transport": "stdio"}
+                raise OctopError(
+                    ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH,
+                    error_message(
+                        ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH.value, "en", **details
+                    ),
+                    details=details,
+                )
+            current_env = dict(spec.get("env") or {}) if isinstance(spec.get("env"), dict) else {}
+            for raw_key, raw_val in env.items():
+                key = str(raw_key).strip()
+                if not key:
+                    from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                    details = {"server": server_name, "field": "env"}
+                    raise OctopError(
+                        ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY,
+                        error_message(
+                            ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY.value, "en", **details
+                        ),
+                        details=details,
+                    )
+                if raw_val is None:
+                    current_env.pop(key, None)
+                elif is_masked_secret_placeholder(raw_val):
+                    if key not in current_env or not current_env[key]:
+                        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                        from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                        details = {"server": server_name, "field": f"env.{key}"}
+                        raise OctopError(
+                            ErrorCode.CONNECTOR_MCP_MASKED_SECRET,
+                            error_message(
+                                ErrorCode.CONNECTOR_MCP_MASKED_SECRET.value, "en", **details
+                            ),
+                            details=details,
+                        )
+                else:
+                    current_env[key] = str(raw_val)
+            if current_env:
+                spec["env"] = current_env
+            else:
+                spec.pop("env", None)
+        if headers is not None:
+            if transport not in ("streamable_http", "http"):
+                from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                details = {
+                    "server": server_name,
+                    "field": "headers",
+                    "transport": "streamable_http",
+                }
+                raise OctopError(
+                    ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH,
+                    error_message(
+                        ErrorCode.CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH.value, "en", **details
+                    ),
+                    details=details,
+                )
+            current_headers = (
+                dict(spec.get("headers") or {}) if isinstance(spec.get("headers"), dict) else {}
+            )
+            for raw_key, raw_val in headers.items():
+                key = str(raw_key).strip()
+                if not key:
+                    from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                    details = {"server": server_name, "field": "headers"}
+                    raise OctopError(
+                        ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY,
+                        error_message(
+                            ErrorCode.CONNECTOR_MCP_PATCH_KEY_EMPTY.value, "en", **details
+                        ),
+                        details=details,
+                    )
+                if raw_val is None:
+                    current_headers.pop(key, None)
+                elif is_masked_secret_placeholder(raw_val):
+                    if key not in current_headers or not current_headers[key]:
+                        from octop.i18n.domains.errors import error_message  # noqa: PLC0415
+                        from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+                        details = {"server": server_name, "field": f"headers.{key}"}
+                        raise OctopError(
+                            ErrorCode.CONNECTOR_MCP_MASKED_SECRET,
+                            error_message(
+                                ErrorCode.CONNECTOR_MCP_MASKED_SECRET.value, "en", **details
+                            ),
+                            details=details,
+                        )
+                else:
+                    current_headers[key] = str(raw_val)
+            if current_headers:
+                spec["headers"] = current_headers
+            else:
+                spec.pop("headers", None)
         if enabled is not None:
             spec["enabled"] = enabled
             if not enabled:
@@ -426,11 +666,23 @@ class ConnectorService:
                 spec["default_open"] = True
             else:
                 spec.pop("default_open", None)
-        if shared is not None:
+        if visibility is not None:
+            spec["visibility"] = visibility
+            if visibility == "groups":
+                spec["group_ids"] = list(group_ids or [])
+            else:
+                spec.pop("group_ids", None)
+            if visibility == "owner":
+                spec["shared"] = False
+        elif shared is not None:
             if shared:
                 spec["shared"] = True
+                spec["visibility"] = "all"
+                spec.pop("group_ids", None)
             else:
                 spec.pop("shared", None)
+                spec.pop("visibility", None)
+                spec.pop("group_ids", None)
         servers[server_name] = spec
         return self.put_custom_servers(user_id, servers)
 
@@ -457,11 +709,31 @@ class ConnectorService:
     ) -> dict[str, Any]:
         return self.patch_custom_server(user_id, server_name, default_open=default_open)
 
+    def _viewer_audience(self, user_id: int) -> tuple[bool, set[str]]:
+        """Whether *user_id* is an admin, and which enabled groups they belong to."""
+        with self._repo._db.connect() as conn:
+            role = conn.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+            is_admin = role is not None and str(role["role"]) == "admin"
+            rows = conn.execute(
+                """
+                SELECT m.user_group_id
+                FROM user_group_member m
+                JOIN user_group ug
+                  ON ug.user_group_id = m.user_group_id AND ug.enabled = 1
+                WHERE m.user_id = ?
+                """,
+                (user_id,),
+            ).fetchall()
+        return is_admin, {str(row["user_group_id"]) for row in rows}
+
     def list_instances_for_api(self, user_id: int) -> list[dict[str, Any]]:
         """Built-in rows + expanded custom servers (hide parent custom-mcp row)."""
+        is_admin, member_groups = self._viewer_audience(user_id)
         out: list[dict[str, Any]] = []
+        visible = self._repo.list_visible(user_id)
         custom_row = self._repo.get_by_user_kind(user_id, CUSTOM_MCP_KIND)
-        for inst in self._repo.list_visible(user_id):
+        custom_specs: dict[str, dict[str, Any]] = {}
+        for inst in visible:
             if is_custom_mcp_kind(inst.kind):
                 continue
             config = ConnectorRepo.parse_config_json(inst)
@@ -482,29 +754,210 @@ class ConnectorService:
                 }
             )
         if custom_row is not None and custom_row.has_credentials:
-            out.extend(
-                expand_custom_instances(
-                    parent=custom_row,
-                    servers=extract_servers(self.decrypt(custom_row.instance_id)),
-                )
-            )
+            own = extract_servers(self.decrypt(custom_row.instance_id))
+            custom_specs.update(own)
+            out.extend(expand_custom_instances(parent=custom_row, servers=own))
+        # Per-server ``shared`` lives in the encrypted bag, not on the parent row.
         for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
             if parent.user_id == user_id or not parent.has_credentials:
                 continue
+            servers = extract_servers(self.decrypt(parent.instance_id))
+            custom_specs.update(
+                {
+                    shared_mcp_server_name(parent.instance_id, name): spec
+                    for name, spec in servers.items()
+                    if isinstance(spec, dict)
+                }
+            )
             out.extend(
                 expand_custom_instances(
                     parent=parent,
-                    servers=extract_servers(self.decrypt(parent.instance_id)),
+                    servers=servers,
                     shared_view=True,
+                    viewer_is_admin=is_admin,
+                    member_group_ids=member_groups,
                 )
             )
         for item in out:
+            spec = custom_specs.get(str(item.get("mcp_server_name") or ""))
+            if is_custom_mcp_kind(str(item.get("kind") or "")) and isinstance(spec, dict):
+                status = custom_auth_status(spec)
+                if status:
+                    item["auth_status"] = status
             item.setdefault("owner_user_id", user_id)
             item.setdefault("shared", False)
+            # list_visible already applied the per-instance group layer.
+            item["usable"] = True
+        return out
+
+    async def auth_blocked_servers(
+        self, user_id: int, server_names: list[str], *, probe: bool = True
+    ) -> list[dict[str, Any]]:
+        """Which custom MCP servers in *server_names* need the user to authorize.
+
+        Called after MCP tools could not be loaded. A stored token whose status
+        still looks fine is probed once: a 401/403 from the MCP server means it
+        was revoked, and the server is marked so the dashboard prompts too.
+        """
+        wanted = set(server_names)
+        is_admin, member_groups = self._viewer_audience(user_id)
+        blocked: list[dict[str, Any]] = []
+        own = self.get_custom_servers(user_id)
+        candidates: list[tuple[str, int, str, dict[str, Any]]] = [
+            (name, user_id, name, spec)
+            for name, spec in own.items()
+            if name in wanted and isinstance(spec, dict)
+        ]
+        for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
+            if parent.user_id == user_id or not parent.has_credentials:
+                continue
+            for name, spec in extract_servers(self.decrypt(parent.instance_id)).items():
+                shown = shared_mcp_server_name(parent.instance_id, name)
+                if (
+                    shown in wanted
+                    and isinstance(spec, dict)
+                    and shared_server_visible(
+                        spec, is_admin=is_admin, member_group_ids=member_groups
+                    )
+                ):
+                    candidates.append((shown, parent.user_id, name, spec))
+        for shown, owner_id, name, spec in candidates:
+            status = custom_auth_status(spec)
+            if (
+                status == AUTH_OK
+                and probe
+                and str(spec.get("transport") or "") in ("streamable_http", "http")
+            ):
+                harness = harness_spec_for_server(spec)
+                if await _token_rejected(
+                    str(harness.get("url") or ""),
+                    dict(harness.get("headers") or {}),
+                    kind=CUSTOM_MCP_KIND,
+                ):
+                    servers = dict(self.get_custom_servers(owner_id))
+                    if isinstance(servers.get(name), dict):
+                        servers[name] = mark_oauth_reauth_required(dict(servers[name]))
+                        self._save_custom_servers(owner_id, servers)
+                    status = AUTH_EXPIRED
+            if status in NEEDS_AUTH:
+                blocked.append(
+                    {
+                        "server": shown,
+                        "display_name": server_display_name(name, spec),
+                        "auth_status": status,
+                        "can_authorize": owner_id == user_id,
+                        "target": {"type": "custom_mcp", "server_name": name},
+                    }
+                )
+        return blocked
+
+    def shared_custom_harness_aliases(self, owner_user_id: int) -> dict[str, str]:
+        """Map a viewer's collision-safe name to the owner's harness server name.
+
+        The owner's custom server is registered as ``doris``. Everyone else
+        addresses the same shared server as ``custom__{instance}__doris``.
+        A shared expert's harness only knows the short name.
+        """
+        if not self._repo.connector_feature_allows(owner_user_id):
+            return {}
+        parent = self._repo.get_by_user_kind(owner_user_id, CUSTOM_MCP_KIND)
+        if parent is None or not parent.has_credentials:
+            return {}
+        aliases: dict[str, str] = {}
+        for name, spec in extract_servers(self.decrypt(parent.instance_id)).items():
+            if (
+                not isinstance(spec, dict)
+                or spec.get("shared") is not True
+                or not server_enabled(spec)
+            ):
+                continue
+            aliases[shared_mcp_server_name(parent.instance_id, name)] = name
+        return aliases
+
+    def align_mcp_names_to_harness(
+        self,
+        *,
+        owner_user_id: int | None,
+        viewer_user_id: int,
+        names: list[str],
+    ) -> list[str]:
+        """Rewrite viewer-facing shared custom names onto the agent's harness.
+
+        Other names are left unchanged. The owner already speaks harness names.
+        """
+        if owner_user_id is None or owner_user_id == viewer_user_id or not names:
+            return list(names)
+        aliases = self.shared_custom_harness_aliases(owner_user_id)
+        if not aliases:
+            return list(names)
+        out: list[str] = []
+        for name in names:
+            mapped = aliases.get(name, name)
+            if mapped not in out:
+                out.append(mapped)
+        return out
+
+    def present_mcp_names_for_viewer(
+        self,
+        *,
+        owner_user_id: int | None,
+        viewer_user_id: int,
+        names: list[str],
+    ) -> list[str]:
+        """Show a non-owner the catalog names they can actually select.
+
+        Owner short names of shared custom servers become the collision-safe
+        name. Servers the viewer cannot use are omitted.
+        """
+        if owner_user_id is None or owner_user_id == viewer_user_id:
+            return list(names)
+        aliases = self.shared_custom_harness_aliases(owner_user_id)
+        reverse: dict[str, str] = {}
+        for long_name, short_name in aliases.items():
+            reverse.setdefault(short_name, long_name)
+        allowed = set(self.list_active_mcp_server_names(viewer_user_id))
+        out: list[str] = []
+        for name in names:
+            shown = reverse.get(name, name)
+            if shown in allowed and shown not in out:
+                out.append(shown)
+        return out
+
+    def mcp_names_for_chips(
+        self,
+        *,
+        owner_user_id: int | None,
+        viewer_user_id: int,
+        requested: list[str],
+        harness_names: list[str],
+    ) -> list[str]:
+        """Catalog names for the servers that will actually run this turn.
+
+        A viewer's own server keeps its short name. The owner's shared server
+        shows the collision-safe name when that is what was selected. Selecting
+        both collapses to the shared server, so only that chip is returned.
+        """
+        if owner_user_id is None or owner_user_id == viewer_user_id:
+            return list(requested)
+        aliases = self.shared_custom_harness_aliases(owner_user_id)
+        short_to_long = {short: long for long, short in aliases.items()}
+        active = set(harness_names)
+        out: list[str] = []
+        for name in requested:
+            mapped = aliases.get(name, name)
+            if mapped not in active:
+                continue
+            shared_label = short_to_long.get(mapped)
+            shown = shared_label if shared_label is not None and shared_label in requested else name
+            if shown not in out:
+                out.append(shown)
         return out
 
     def list_active_mcp_server_names(self, user_id: int) -> list[str]:
+        if not self._repo.connector_feature_allows(user_id):
+            return []
         names: list[str] = []
+        is_admin, member_groups = self._viewer_audience(user_id)
         for inst in self._repo.list_visible(user_id):
             if is_custom_mcp_kind(inst.kind):
                 continue
@@ -518,12 +971,20 @@ class ConnectorService:
             if parent.user_id == user_id or not parent.has_credentials:
                 continue
             for name, spec in extract_servers(self.decrypt(parent.instance_id)).items():
-                if isinstance(spec, dict) and spec.get("shared") is True and server_enabled(spec):
+                if (
+                    isinstance(spec, dict)
+                    and server_enabled(spec)
+                    and shared_server_visible(
+                        spec, is_admin=is_admin, member_group_ids=member_groups
+                    )
+                ):
                     names.append(shared_mcp_server_name(parent.instance_id, name))
         return sorted(names)
 
     def list_default_open_mcp_server_names(self, user_id: int) -> list[str]:
         """Active connectors marked default_open (dashboard + all IM channels)."""
+        if not self._repo.connector_feature_allows(user_id):
+            return []
         names: list[str] = []
         for inst in self._repo.list_by_user(user_id):
             if is_custom_mcp_kind(inst.kind):
@@ -546,6 +1007,7 @@ class ConnectorService:
         *,
         apply_defaults: bool | None = None,
         extra_defaults: list[str] | None = None,
+        agent_owner_id: int | None = None,
     ) -> list[str] | None:
         """Resolve turn MCP servers vs the user's default_open set.
 
@@ -554,13 +1016,30 @@ class ConnectorService:
         defaults when the job has no picks; explicit Cron picks win as-is.
         ``extra_defaults`` (expert composer picks) are unioned with default_open
         when defaults apply, but only names still available to *user_id*.
+
+        When ``agent_owner_id`` is another user, an expert pick stored under the
+        owner's short custom-MCP name is returned as the viewer's catalog name
+        (``custom__...``) when that server is shared. Callers translate to the
+        harness short name only when building the model request.
         """
+        aliases: dict[str, str] = {}
+        if agent_owner_id is not None and agent_owner_id != user_id:
+            aliases = self.shared_custom_harness_aliases(agent_owner_id)
         defaults = list(self.list_default_open_mcp_server_names(user_id))
         if extra_defaults:
             allowed = set(self.list_active_mcp_server_names(user_id))
+            short_to_long = {short: long for long, short in aliases.items()}
             for name in extra_defaults:
                 text = str(name).strip()
-                if text and text in allowed and text not in defaults:
+                if not text:
+                    continue
+                viewer_name = short_to_long.get(text)
+                # The viewer's own server can share the short name. Keep the
+                # shared server under its catalog name instead of skipping it.
+                if viewer_name is not None and viewer_name in allowed:
+                    if viewer_name not in defaults:
+                        defaults.append(viewer_name)
+                elif text in allowed and text not in defaults:
                     defaults.append(text)
         return merge_mcp_servers_with_defaults(
             explicit,
@@ -576,7 +1055,10 @@ class ConnectorService:
         return list(names)
 
     def custom_harness_configs(self, user_id: int) -> dict[str, Any]:
+        if not self._repo.connector_feature_allows(user_id):
+            return {}
         configs = enabled_harness_configs(self.get_custom_servers(user_id))
+        is_admin, member_groups = self._viewer_audience(user_id)
         for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
             if parent.user_id == user_id or not parent.has_credentials:
                 continue
@@ -584,8 +1066,10 @@ class ConnectorService:
             for name, spec in servers.items():
                 if (
                     not isinstance(spec, dict)
-                    or spec.get("shared") is not True
                     or not server_enabled(spec)
+                    or not shared_server_visible(
+                        spec, is_admin=is_admin, member_group_ids=member_groups
+                    )
                 ):
                     continue
                 built = enabled_harness_configs({name: spec}).get(name)
@@ -594,6 +1078,8 @@ class ConnectorService:
         return configs
 
     async def mcp_configs_for_user(self, user_id: int) -> dict[str, Any]:
+        if not self._repo.connector_feature_allows(user_id):
+            return {}
         configs: dict[str, Any] = {}
         for inst in self._repo.list_visible(user_id):
             if inst.status != "active":
@@ -613,12 +1099,15 @@ class ConnectorService:
                 config=self._config,
             )
         await self.ensure_fresh_custom_servers(user_id)
+        is_admin, member_groups = self._viewer_audience(user_id)
         for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
             if parent.user_id == user_id or not parent.has_credentials:
                 continue
             servers = extract_servers(self.decrypt(parent.instance_id))
             if any(
-                isinstance(spec, dict) and spec.get("shared") is True for spec in servers.values()
+                isinstance(spec, dict)
+                and shared_server_visible(spec, is_admin=is_admin, member_group_ids=member_groups)
+                for spec in servers.values()
             ):
                 await self.ensure_fresh_custom_servers(parent.user_id)
         configs.update(self.custom_harness_configs(user_id))
@@ -630,6 +1119,30 @@ class ConnectorService:
         if not expected or expected != token:
             return None
         return creds
+
+    async def agently_auth_for_instance(
+        self,
+        instance_id: str,
+        user_id: int,
+        action: agently_auth.AuthAction,
+        *,
+        locale: str = "en",
+    ) -> agently_auth.AuthResult:
+        locks = _AGENTLY_LOCKS.setdefault(self._repo, {})
+        async with locks.setdefault(instance_id, asyncio.Lock()):
+            inst = self._repo.get(instance_id)
+            if inst is None:
+                raise OctopError.localized(ErrorCode.CONNECTOR_NOT_FOUND, locale)
+            if inst.user_id != user_id:
+                raise OctopError.localized(ErrorCode.FORBIDDEN, locale)
+            if inst.kind not in ("agently-cli", "dingtalk-cli"):
+                raise OctopError.localized(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, locale)
+            creds = self.decrypt(instance_id)
+            creds.setdefault("instance_id", instance_id)
+            result = await agently_auth.authorize(creds, action, kind=inst.kind, locale=locale)
+            if action == "disconnect" and result["status"] == "idle":
+                self._repo.delete(instance_id)
+            return result
 
     # --- Feishu CLI device-code user auth (domain orchestration) ---
 
@@ -766,3 +1279,67 @@ class ConnectorService:
         creds["cli_config_key"] = cli_key
         self.encrypt_and_store(instance_id=instance_id, payload=creds)
         return {**result, "cli_config_key": cli_key, "default_as": "user"}
+
+
+async def _token_rejected(url: str, headers: dict[str, str], *, kind: str) -> bool:
+    """True only when the MCP server answers 401/403; anything else is not an auth problem."""
+    if not url:
+        return False
+    from octop.infra.connectors.probe import probe_streamable_http_mcp
+
+    try:
+        result = await asyncio.wait_for(
+            probe_streamable_http_mcp(url, headers, kind=kind), timeout=30
+        )
+    except Exception:
+        logger.warning("auth probe failed for %s", kind, exc_info=True)
+        return False
+    return result.get("error_type") == "auth"
+
+
+def _needs_internal_token(
+    entry: ConnectorCatalogEntry | None,
+    creds: dict[str, Any],
+) -> bool:
+    return bool(
+        creds
+        and entry is not None
+        and (uses_internal_http_mcp(entry) or is_inprocess_gateway(entry))
+        and not str(creds.get("internal_token") or "").strip()
+    )
+
+
+def _cnb_refresh_due(creds: dict[str, Any]) -> bool:
+    refresh = str(creds.get("refresh_token") or "").strip()
+    expires_at = creds.get("expires_at")
+    if not refresh or expires_at is None or isinstance(expires_at, bool):
+        return False
+    try:
+        exp = int(expires_at)
+    except (TypeError, ValueError):
+        return False
+    return exp <= int(time.time()) + _OAUTH_REFRESH_SKEW_SEC
+
+
+def _oauth2_refresh_due(creds: dict[str, Any]) -> bool:
+    refresh = str(creds.get("refresh_token") or "")
+    if not refresh:
+        return False
+    expires_at = creds.get("expires_at")
+    return not (expires_at and int(expires_at) > int(time.time()) + _OAUTH_REFRESH_SKEW_SEC)
+
+
+def _custom_server_needs_lease(raw: Any) -> bool:
+    """True when this custom MCP server would write tokens or a reauth flag."""
+    if not isinstance(raw, dict) or not oauth_configured(raw):
+        return False
+    oauth = oauth_tokens_from_spec(raw)
+    expires_at_raw = oauth.get("expires_at")
+    expires_at = int(expires_at_raw) if expires_at_raw is not None else None
+    refresh = str(oauth.get("refresh_token") or "").strip()
+    now = int(time.time())
+    if expires_at is not None and expires_at <= now and not refresh:
+        return True
+    if not refresh:
+        return False
+    return expires_at is None or expires_at <= now + _OAUTH_REFRESH_SKEW_SEC

@@ -1,6 +1,8 @@
 .root {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -19,6 +21,12 @@
   :global(.octop-tabs-nav) {
     flex: none;
     margin-bottom: 8px !important;
+    min-width: 0;
+  }
+
+  :global(.ant-tabs-nav-wrap),
+  :global(.octop-tabs-nav-wrap) {
+    min-width: 0;
   }
 
   :global(.ant-tabs-content-holder),
@@ -208,15 +216,17 @@
 
 .field {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: minmax(4.5em, 34%) minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
   margin: 0;
+  min-width: 0;
 
   dt {
     margin: 0;
     font-size: 12px;
     color: var(--fn-text-tertiary, var(--fn-text-secondary));
+    overflow-wrap: anywhere;
   }
 
   dd {

@@ -57,16 +57,17 @@
 | `infra/bridge/router.py` | 本机侧：目标为 `bridge:*`（或显式 connection 上下文）时改走隧道 |
 | `infra/bridge/chat_bridge.py` | 远程对话：本机 chat WS ↔ 桥上对端 turn 流 |
 | `api/routers/bridge.py` | 连接管理 HTTP（探测/添加/列表/删除/连接/改名）；Dashboard 入口在 **设置 → 远程桥接**（`/bridge`，知识库下方） |
+| `cli/commands/bridge.py` | 同一套管理面的 CLI：`octop bridge`（list/get/probe/create/patch/delete/connect/disconnect/agents） |
 
 ### 探测（probe，不落库）
 
 添加连接前可先 `POST /api/bridge/probe`：用填写的 `peer_base_url` + 用户名/密码对端 HTTP 登录，再拉 `GET /api/agents?scope=mine`，返回专家摘要列表（`agent_id` / `name` / `description` / 绝对 `icon_url` 等）。**不**写入 `bridge_connections`，**不**建立 Bridge WS。Dashboard 添加抽屉里的「探测」按钮走此接口。
 
-「保存并连接」仅在登录 + Bridge WS `hello_ack` 成功后落库；失败回滚。管理 API 按连接所有者鉴权（登录用户即可管理自己的桥）。入站隧道允许 agent 相关 path（含 `GET …/status`），以及只读的 `GET /api/providers/resolved`、`GET /api/providers/active-model`、`GET /api/knowledge-bases`、`GET /api/knowledge-bases/capability`（远端聊天 composer），以及 Chat dock 浏览器 viewer：`GET /api/browser/env-status`、`GET /api/browser/harness-sessions`、`POST /api/browser/sessions/{id}/handoff`。`history-migration` 仅本机处理，不入隧道。入站 hello 不得抢占他人 `connection_id`。旧入口 `/admin/advanced?tab=bridge` 会重定向到 `/bridge`。
+「保存并连接」仅在登录 + Bridge WS `hello_ack` 成功后落库；失败回滚。管理 API 按连接所有者鉴权（登录用户即可管理自己的桥）。入站隧道允许 **agent 范围内** 的读写（聊天、工作区、定时任务、状态，以及个性化里标记为 limited 的工具 / 插件 / 渠道，含 `PATCH …/tool-settings` 与 `POST …/reload`），外加只读 composer：`GET /api/providers/resolved`、`GET /api/providers/active-model`、`GET /api/knowledge-bases`、`GET /api/knowledge-bases/capability`，以及 Chat dock 浏览器 viewer：`GET /api/browser/env-status`、`GET /api/browser/harness-sessions`、`POST /api/browser/sessions/{id}/handoff`。技能包、全局 ACP、连接器管理、知识库管理在 Dashboard 标为 peer-only，应在对端操作。管理 / 认证 / Bridge 控制面不入隧道。`history-migration` 仅本机处理。入站 hello 不得抢占他人 `connection_id`。旧入口 `/admin/advanced?tab=bridge` 会重定向到 `/bridge`。
 
 
 依赖：`api` → `infra/bridge` → 现有 `infra`（对端登录、对端执行 agents/history/upload）。  
-禁止：`bridge` → `cli/` / `launch.py`；禁止用 Dashboard Hub 做机机通道。
+禁止：`bridge` → `api/` / `cli/` / `launch.py`（peer turn / browser runner 由 `build_app` 注入）；禁止用 Dashboard Hub 做机机通道。
 
 ## 4. 连接与身份
 
@@ -167,7 +168,11 @@
 - 对话列表与历史：本机 API → 隧道 → 对端现有 history API。
 - 对称：云端聊本地专家时，权威在本地。
 
-### 6.4 附件
+### 6.4 本地目录
+
+只有首次创建对端会话时，发起侧才能选择执行环境，选定后这条会话不再改。已有会话的输入框会一直显示当前执行位置：本地是完整目录，云端是对端工作区。忙时插话沿用同一个选择。云端保持现状：文件工具仍打在专家自己的工作区。本地则要在这台 Octop 上点选一个已有目录，不用手填路径。默认目录与创建专家时的 `default_agent_workspace_dir` 相同，按钮上显示路径的最后两级。之后每一轮专家的 `ls` / `read_file` / `write_file` / `edit_file` / `glob` / `grep` / `delete` / `execute` / `send_file_to_user` 都改绑到该目录，经 Bridge WebSocket 回调执行，工具名与团队派工覆盖相同。技能、记忆和连接器仍在专家侧。托管专家同样只加一个 `octop-team-workspace` MCP。运行器自带的写文件和 shell 会被拒绝；如果仍执行了，结果标成写在运行器自己的工作区。目录不存在或不是绝对路径时，这一轮直接失败。
+
+### 6.5 附件
 
 - 前端仍 `POST` 本机 `/api/agents/bridge:…/upload`。
 - 本机隧道转发对端同名 upload，文件落入对端 `inbound/`。
@@ -211,6 +216,7 @@
 |------|------|
 | 包 | `octop.infra.bridge` |
 | HTTP 管理 API | `/api/bridge/...` |
+| CLI | `octop bridge`（与 Dashboard 对端管理同一套 `BridgeManager`） |
 | 远程 agent id | `bridge:{connection_id}:{remote_agent_id}` |
 | 表 | `bridge_connections` |
 | 产品文案 | 「远程节点」/ Bridge（中英文另定） |

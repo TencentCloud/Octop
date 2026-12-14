@@ -22,13 +22,38 @@
 
   .sidebar {
     height: 100%;
-    /* Vertical line drawn by RailEdgeControl */
-    border-right: none;
+    /* Figma: 1px right stroke #000 8% (RailEdgeControl only draws on hover). */
+    border-right: 1px solid
+      color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+    transition: border-right-color 0.15s ease;
+
+    &:hover {
+      border-right-color: color-mix(
+        in srgb,
+        var(--fn-text-primary) 12%,
+        transparent
+      );
+    }
+  }
+
+  /* Edge control is a sibling of .sidebar — keep the stroke in sync on hover. */
+  &:has(.chatRailEdgeOpen:hover) .sidebar {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
   }
 }
 
 .chatRailEdgeOpen {
   right: -8px;
+  --rail-edge-line-hover: color-mix(
+    in srgb,
+    var(--fn-text-primary) 12%,
+    transparent
+  );
+  --rail-edge-line-hover-opacity: 1;
 }
 
 .chatRailEdgeClosed {
@@ -65,7 +90,17 @@
   background: var(--fn-bg-elevated, #fff);
   box-shadow: none;
   border: none;
-  border-right: none;
+  border-right: 1px solid
+    color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  transition: border-right-color 0.15s ease;
+
+  &:hover {
+    border-right-color: color-mix(
+      in srgb,
+      var(--fn-text-primary) 12%,
+      transparent
+    );
+  }
 
   @media (max-width: 767px) {
     left: 16px;
@@ -91,13 +126,29 @@
 }
 
 .sessionList {
-  padding: 22px 12px 10px;
+  /* No right padding — .sessionItems is the scrollport and must reach the rail edge. */
+  padding: 22px 0 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 0;
   flex: 1;
   min-height: 0;
   box-sizing: border-box;
+}
+
+/* Only the full-height history rail owns a window-top search row. Embedded
+   minimal navigation and mobile overlays keep their existing spacing. */
+@media (min-width: 768px) {
+  .sidebar > .sessionList {
+    padding-top: 0;
+
+    > .sessionHeaderRow {
+      box-sizing: border-box;
+      height: var(--fn-chat-chrome-height, 58px);
+      margin: 0 0 0 -12px;
+      padding: 0 12px;
+    }
+  }
 }
 
 /* Minimal layout: SessionList hosted inside the app nav records pane. */
@@ -119,6 +170,27 @@
   gap: 0;
   overflow-y: auto;
   padding-top: 2px;
+
+  .sessionSearchWrap {
+    margin: 0 4px 8px;
+  }
+
+  .sessionScopeRow {
+    margin: 0 4px 8px;
+  }
+
+  .sessionCreateRow {
+    margin: 0 4px 8px;
+
+    .sessionScopeCreate {
+      margin: 0;
+    }
+  }
+
+  .sessionSearchInput {
+    height: 30px;
+    border-radius: 8px;
+  }
 }
 
 .minimalAgentSection {
@@ -140,28 +212,25 @@
   }
 }
 
-/* Expert icon and the collapse chevron share one cell: hover swaps them. */
+/* Disclosure mark in front of each expert. Collapsed reads as >. */
 .minimalAgentIconSlot {
-  position: relative;
   width: 22px;
   height: 22px;
   flex-shrink: 0;
 }
 
 .minimalAgentChevronBtn {
-  position: absolute;
-  inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--fn-text-tertiary);
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
 
   &:hover {
     color: var(--fn-text-secondary);
@@ -170,7 +239,6 @@
 
 .minimalAgentChevron {
   transition: transform 0.15s ease;
-  opacity: 0.7;
 }
 
 .minimalAgentChevronOpen {
@@ -198,25 +266,19 @@
   color: var(--fn-text-tertiary);
 }
 
-.minimalAgentAvatar {
-  position: absolute;
-  inset: 0;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  transition: opacity var(--fn-transition-fast);
+.minimalAgentHeader .expertNavActions {
+  margin-right: 2px;
 }
 
-.minimalAgentNewChatBtn {
+.minimalAgentNewChatBtn,
+.minimalAgentMoreBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   width: 22px;
   height: 22px;
-  margin-right: 2px;
+  margin-right: 0;
   padding: 0;
   border: none;
   border-radius: 4px;
@@ -228,31 +290,24 @@
 
   &:hover {
     color: var(--fn-text-secondary);
-    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.06));
+    /* Neutral gray hover: #000 8% (same as default agent action buttons). */
+    background: color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
   }
 }
 
 .minimalAgentHeader:hover,
 .minimalAgentHeader:focus-within {
-  .minimalAgentAvatar {
-    opacity: 0;
-  }
-
-  .minimalAgentChevronBtn,
-  .minimalAgentNewChatBtn {
+  .minimalAgentNewChatBtn,
+  .minimalAgentMoreBtn {
     opacity: 1;
     pointer-events: auto;
   }
 }
 
-/* Touch devices never hover — keep both controls reachable. */
+/* Touch devices never hover — keep the row actions reachable. */
 @media (hover: none) {
-  .minimalAgentAvatar {
-    opacity: 0;
-  }
-
-  .minimalAgentChevronBtn,
-  .minimalAgentNewChatBtn {
+  .minimalAgentNewChatBtn,
+  .minimalAgentMoreBtn {
     opacity: 1;
     pointer-events: auto;
   }
@@ -275,6 +330,20 @@
   gap: 0;
   /* Align session title with agent name (8 + 22 + 6 − row pad 10). */
   padding: 1px 4px 4px 26px;
+
+  /* Status icon sits in the indent, not in the title flex track. */
+  .sessionRowCompact {
+    position: relative;
+  }
+
+  .sessionRowLead {
+    position: absolute;
+    left: -20px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 14px;
+  }
 }
 
 .minimalAgentEmpty {
@@ -284,29 +353,34 @@
   color: var(--fn-text-tertiary);
 }
 
-.sessionRowWorkingDot {
+.sessionRowWorkingSpinner,
+.sessionRowWaitingIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--fn-color-brand);
-  animation: sessionWorkingPulse 1.2s ease-in-out infinite;
+  width: 12px;
+  height: 12px;
+  color: var(--fn-color-brand);
 }
 
-@keyframes sessionWorkingPulse {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
+.sessionRowWorkingSpinner {
+  animation: sessionWorkingSpin 0.8s linear infinite;
+}
+
+.sessionRowWaitingIcon {
+  color: var(--fn-text-tertiary);
+}
+
+@keyframes sessionWorkingSpin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sessionRowWorkingDot {
+  .sessionRowWorkingSpinner {
     animation: none;
-    opacity: 1;
   }
 }
 
@@ -339,7 +413,149 @@
 .sessionSearchWrap {
   position: relative;
   flex-shrink: 0;
-  margin: 0 0 10px;
+  margin: 0 12px 10px 0;
+}
+
+/* The search field owns the header row now that the rail folds from its seam. */
+.sessionHeaderRow {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin: 0 12px 10px 0;
+
+  .sessionSearchWrap {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.sessionScopeRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: 0 12px 10px 0;
+
+  .sessionScopeTabs {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.expertSortBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.04));
+  color: var(--fn-text-tertiary);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--fn-text-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.65;
+  }
+}
+
+.sessionCreateRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: 0 12px 10px 0;
+
+  .sessionScopeCreate {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.sessionScopeCreate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 30px;
+  margin: 0 12px 10px 0;
+  padding: 0 10px;
+  border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
+  border-radius: 8px;
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.04));
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--fn-text-primary);
+    border-color: var(--fn-color-brand);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 1px;
+  }
+}
+
+.sessionScopeTabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin: 0 12px 10px 0;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.04));
+}
+
+.sessionScopeTab {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  line-height: 28px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--fn-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 1px;
+  }
+}
+
+.sessionScopeTabActive {
+  background: var(--fn-bg-elevated, #fff);
+  color: var(--fn-text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .sessionSearchIcon {
@@ -430,12 +646,18 @@
 }
 .sessionItems {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  scrollbar-gutter: stable;
+}
+
+/* Keep rows inset; width:auto so 100% children do not overflow the right margin. */
+.sessionItems > * {
+  margin-right: 12px;
+  width: auto;
 }
 
 .sessionItem {
@@ -572,7 +794,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-width: 320px;
+  min-width: var(--chat-main-min, 320px);
   overflow: hidden;
   background: var(--fn-bg-elevated, #fff);
 
@@ -623,11 +845,15 @@
 
 .messageList {
   position: relative;
-  padding: 8px 0 14px;
+  padding: 20px 0 16px;
   /* Restore flex + scroll so messages fill available space */
   flex: 1;
   overflow-y: auto;
   overflow-anchor: none;
+
+  @media (max-width: 767px) {
+    padding: 14px 0 14px;
+  }
 }
 
 .messageListInner {
@@ -647,7 +873,7 @@
 .chatInput {
   position: relative;
   z-index: 1;
-  padding-top: 10px;
+  padding-top: 6px;
   padding-inline: var(--chat-column-pad-x, 32px);
   padding-bottom: 18px;
   background: var(--fn-bg-elevated, #fff);
@@ -655,49 +881,67 @@
   @media (max-width: 767px) {
     padding-top: 6px;
     padding-inline: 12px;
-    padding-bottom: calc(
-      6px + max(env(safe-area-inset-bottom, 0px), var(--keyboard-offset, 0px))
+    padding-bottom: max(
+      env(safe-area-inset-bottom, 0px),
+      var(--keyboard-offset, 0px)
     );
   }
 }
 
-.runUsageBar {
+.runUsageDock {
   position: relative;
   z-index: 1;
-  max-width: 960px;
-  width: calc(100% - 2 * var(--chat-column-pad-x, 32px));
-  margin: 8px auto;
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px var(--chat-column-pad-x, 32px) 0;
+  background: var(--fn-bg-elevated, #fff);
+
+  @media (max-width: 767px) {
+    padding: 4px 12px 0;
+  }
+}
+
+.runUsageBar {
+  width: 100%;
+  max-width: 1000px;
+  min-width: 280px;
+  margin: 0 auto;
+  padding: 0 4px;
   font-size: 12px;
   box-sizing: border-box;
 }
 
 .inputWrapper {
-  max-width: 960px;
+  max-width: 1000px;
   min-width: 280px;
+  min-height: 84px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
-  border-radius: 24px;
-  padding: 10px 12px 10px 16px;
-  background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-assistant-bubble-border);
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+  border-radius: 16px;
+  padding: 10px 14px;
+  background: var(--fn-bg-elevated);
+  border: 0.5px solid var(--fn-card-border-subtle);
+  box-shadow: var(--fn-shadow-sm);
 
   @media (max-width: 767px) {
-    padding: 6px 10px 6px 14px;
-    border-radius: 20px;
+    min-height: 0;
+    padding: 10px 12px;
   }
 }
 
+.inputWrapper:hover,
 .inputWrapper:focus-within {
-  border-color: color-mix(in srgb, var(--fn-color-brand) 30%, transparent);
-  box-shadow:
-    0 0 0 4px var(--fn-color-brand-glow),
-    0 22px 46px var(--fn-color-brand-shadow);
+  /* Keep the idle shadow — bumping to md reads as a thick black rim in dark mode. */
+  border-color: var(--fn-border-input);
+  border-radius: 16px;
+  background: var(--fn-bg-elevated);
+  box-shadow: var(--fn-shadow-sm);
 }
 
 .textarea {
-  min-height: 64px;
+  min-height: 34px;
   font-size: 14px;
   line-height: 1.6;
 
@@ -707,9 +951,10 @@
 }
 
 .actionsRow {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--fn-color-brand-glow);
+  margin-top: 4px;
+  padding-top: 4px;
+  /* Figma: no divider line above the action bar. */
+  border-top: none;
 
   @media (max-width: 767px) {
     margin-top: 4px;
@@ -718,23 +963,32 @@
 }
 
 .secondaryBtn,
-.newChatBtn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--fn-color-brand-glow);
-  background: var(--fn-bg-secondary);
+.newChatBtn,
+.contextRingBtn {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 0;
+  /* Unify 1px 10% circular stroke across all outline toolbar buttons. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 10%, transparent);
+  background: transparent;
 }
 
-.secondaryBtn:hover,
-.newChatBtn:hover {
-  background: var(--fn-color-brand-bg);
+.secondaryBtn:hover:not(:disabled),
+.newChatBtn:hover,
+.contextRingBtn:hover {
+  background: var(--fn-bg-hover);
 }
 
 .sendBtn {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  box-shadow: var(--fn-shadow-brand);
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 0;
+  border-radius: var(--fn-radius-full);
+  box-shadow: none;
 }
 
 .shortcutPopover {
@@ -767,7 +1021,8 @@
   }
 
   .runUsageBar {
-    width: calc(100% - 24px);
+    width: 100%;
+    min-width: 0;
   }
 
   .aiDisclaimer {
@@ -779,7 +1034,8 @@
   }
 
   /* Same gutter as processSummaryRow / left inset — do not use a different
-     gap that would shift only the answer bubble. */
+     gap that would shift only the answer bubble. The answer itself spans
+     from the avatar's left edge in chatMessages.partial.less. */
   .assistantBubble {
     column-gap: var(--chat-msg-gutter);
     row-gap: 0;
@@ -956,6 +1212,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 22px;
   height: 22px;
   border: 1px solid var(--fn-border-secondary);
@@ -963,14 +1220,19 @@
   background: var(--fn-bg-primary);
   color: var(--fn-text-tertiary);
   cursor: pointer;
-  opacity: 0;
+  opacity: 1;
   transition:
     opacity var(--fn-transition-fast),
     color var(--fn-transition-fast),
     background var(--fn-transition-fast);
   padding: 0;
+  line-height: 0;
   flex-shrink: 0;
-  margin-left: 4px;
+
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
 
   &:hover {
     color: var(--fn-text-primary);

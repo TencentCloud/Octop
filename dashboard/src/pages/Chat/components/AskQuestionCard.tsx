@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Input } from "antd";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import type { AskQuestion } from "../../../api/types/hitl";
 import styles from "./AskQuestionCard.module.less";
 
@@ -18,6 +19,11 @@ export interface AskQuestionCardProps {
   onSubmit?: (message: string) => void;
   /** Close the card without answering, ending the pause. */
   onDismiss?: () => void;
+  /**
+   * Docked above the composer. Only the options scroll, so the action row
+   * stays on screen.
+   */
+  docked?: boolean;
 }
 
 /** What the user picked for one question. */
@@ -85,9 +91,7 @@ function QuestionCard({
       {done && confirmed !== null ? (
         <div className={styles.doneAnswer}>{confirmed}</div>
       ) : (
-        <div
-          className={`${styles.options} ${interactive ? "" : styles.locked}`}
-        >
+        <div className={cx(styles.options, !interactive && styles.locked)}>
           {options.map((option, optionIndex) => {
             const key = OPTION_KEYS[optionIndex] ?? String(optionIndex + 1);
             const selected = answer.picked.includes(option.label);
@@ -95,9 +99,7 @@ function QuestionCard({
               <button
                 key={option.label}
                 type="button"
-                className={`${styles.option} ${
-                  selected ? styles.selected : ""
-                }`}
+                className={cx(styles.option, selected && styles.selected)}
                 disabled={!interactive}
                 onClick={() => toggle(option.label)}
               >
@@ -116,7 +118,7 @@ function QuestionCard({
           {!openEnded ? (
             <button
               type="button"
-              className={`${styles.option} ${hasOther ? styles.selected : ""}`}
+              className={cx(styles.option, hasOther && styles.selected)}
               disabled={!interactive}
               onClick={() => toggle(OTHER)}
             >
@@ -154,17 +156,26 @@ function AskQuestionCard({
   status,
   onSubmit,
   onDismiss,
+  docked = false,
 }: AskQuestionCardProps) {
   const { t } = useTranslation();
   const interactive = status === "pending" && Boolean(onSubmit);
+  const effectiveQuestions =
+    questions.length > 0
+      ? questions
+      : interactive
+      ? [{ question: t("chat.ask.openPrompt") }]
+      : [];
   const [answers, setAnswers] = useState<Answer[]>(() =>
-    questions.map(() => ({ picked: [], other: "" })),
+    effectiveQuestions.map(() => ({ picked: [], other: "" })),
   );
   const [current, setCurrent] = useState(0);
   const [reviewing, setReviewing] = useState(false);
 
-  const total = questions.length;
-  const resolved = questions.map((q, i) => answerText(q, answers[i]));
+  const total = effectiveQuestions.length;
+  const resolved = effectiveQuestions.map((q, i) =>
+    answerText(q, answers[i] ?? { picked: [], other: "" }),
+  );
   const currentAnswer = resolved[current];
   const isLast = current === total - 1;
 
@@ -172,17 +183,21 @@ function AskQuestionCard({
 
   if (!interactive) {
     return (
-      <details className={`${styles.card} ${styles.completedCard}`}>
+      <details className={cx(styles.card, styles.completedCard)}>
         <summary className={styles.completedSummary}>
           <span className={styles.completedStatus}>
             {status === "approved"
-              ? t("chat.ask.answeredSummary", { count: questions.length })
-              : t("chat.ask.dismissedSummary", { count: questions.length })}
+              ? t("chat.ask.answeredSummary", {
+                  count: effectiveQuestions.length,
+                })
+              : t("chat.ask.dismissedSummary", {
+                  count: effectiveQuestions.length,
+                })}
           </span>
           <span className={styles.expandHint}>{t("chat.ask.expand")}</span>
         </summary>
         <div className={styles.completedQuestions}>
-          {questions.map((question, index) => (
+          {effectiveQuestions.map((question, index) => (
             <div key={index} className={styles.block}>
               <div className={styles.questionRow}>
                 <span className={styles.qIndex}>{index + 1}.</span>
@@ -205,7 +220,7 @@ function AskQuestionCard({
 
   const submit = () => {
     if (!onSubmit || resolved.some((text) => text === null)) return;
-    const body = questions
+    const body = effectiveQuestions
       .map((q, i) => {
         const head = q.header?.trim() || q.question;
         return `${head}: ${resolved[i]}`;
@@ -223,8 +238,8 @@ function AskQuestionCard({
     // Single-select: picking a preset option is a commitment, so advance
     // straight to the next question. Multi-select needs explicit confirmation
     // to know when the user is done toggling; "other" needs free text.
-    const question = questions[index];
-    if (!question.multi_select && changed !== OTHER) {
+    const question = effectiveQuestions[index];
+    if (question && !question.multi_select && changed !== OTHER) {
       if (index === total - 1) {
         setReviewing(true);
       } else {
@@ -234,7 +249,7 @@ function AskQuestionCard({
   };
 
   return (
-    <div className={styles.card}>
+    <div className={cx(styles.card, docked && styles.cardDocked)}>
       <div className={styles.titleRow}>
         <span className={styles.title}>{t("chat.ask.title")}</span>
         <span className={styles.titleActions}>
@@ -257,13 +272,13 @@ function AskQuestionCard({
 
       <div className={styles.steps}>
         {reviewing ? (
-          questions.map((question, index) => (
+          effectiveQuestions.map((question, index) => (
             <QuestionCard
               key={index}
               question={question}
               index={index}
               state="done"
-              answer={answers[index]}
+              answer={answers[index] ?? { picked: [], other: "" }}
               onAnswer={(answer, changed) =>
                 setAnswerAt(index, answer, changed)
               }
@@ -272,10 +287,10 @@ function AskQuestionCard({
         ) : (
           <QuestionCard
             key={current}
-            question={questions[current]}
+            question={effectiveQuestions[current]!}
             index={current}
             state="current"
-            answer={answers[current]}
+            answer={answers[current] ?? { picked: [], other: "" }}
             onAnswer={(answer, changed) =>
               setAnswerAt(current, answer, changed)
             }
@@ -288,14 +303,14 @@ function AskQuestionCard({
           <>
             <button
               type="button"
-              className={`${styles.actionButton} ${styles.primaryAction}`}
+              className={cx(styles.actionButton, styles.primaryAction)}
               onClick={submit}
             >
               {t("chat.ask.submit")}
             </button>
             <button
               type="button"
-              className={`${styles.actionButton} ${styles.secondaryAction}`}
+              className={cx(styles.actionButton, styles.secondaryAction)}
               onClick={() => setReviewing(false)}
             >
               {t("chat.ask.back")}
@@ -305,7 +320,7 @@ function AskQuestionCard({
           <>
             <button
               type="button"
-              className={`${styles.actionButton} ${styles.primaryAction}`}
+              className={cx(styles.actionButton, styles.primaryAction)}
               disabled={currentAnswer === null}
               onClick={advance}
             >
@@ -314,7 +329,7 @@ function AskQuestionCard({
             {current > 0 ? (
               <button
                 type="button"
-                className={`${styles.actionButton} ${styles.secondaryAction}`}
+                className={cx(styles.actionButton, styles.secondaryAction)}
                 onClick={() => setCurrent((value) => value - 1)}
               >
                 {t("chat.ask.back")}
@@ -322,7 +337,7 @@ function AskQuestionCard({
             ) : null}
             <button
               type="button"
-              className={`${styles.actionButton} ${styles.skipAction}`}
+              className={cx(styles.actionButton, styles.skipAction)}
               onClick={skip}
             >
               {t("chat.ask.skip")}

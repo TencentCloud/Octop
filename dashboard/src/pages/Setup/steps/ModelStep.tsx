@@ -19,6 +19,7 @@ import { message } from "@/utils/antdMessage";
 
 import { Plus, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import cx from "classnames";
 import { request } from "../../../api/request";
 import {
   wizardApi,
@@ -29,6 +30,7 @@ import type { ProviderDraft, WizardProviderModel } from "../wizardClient";
 import { getProviderLogo, customProviderLogo } from "../../../assets/providers";
 import { ModelMetaTags } from "../../Settings/Models/modelMeta";
 import modelStyles from "../../Settings/Models/index.module.less";
+import { interactiveDivProps } from "@/utils/a11y";
 import setupStyles from "../setup.module.less";
 import { enrichWizardModel } from "../../Settings/Models/wizardModelMeta";
 import {
@@ -804,10 +806,11 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
                 return (
                   <div
                     key={`group-${group.groupKey}`}
-                    className={`${setupStyles.wizardPresetCard}${
-                      active ? ` ${setupStyles.wizardPresetCardActive}` : ""
-                    }`}
-                    onClick={() => setVariantGroup(group)}
+                    className={cx(
+                      setupStyles.wizardPresetCard,
+                      active && setupStyles.wizardPresetCardActive,
+                    )}
+                    {...interactiveDivProps(() => setVariantGroup(group))}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
@@ -847,10 +850,11 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
               return (
                 <div
                   key={p.id}
-                  className={`${setupStyles.wizardPresetCard}${
-                    active ? ` ${setupStyles.wizardPresetCardActive}` : ""
-                  }`}
-                  onClick={() => applyPreset(p)}
+                  className={cx(
+                    setupStyles.wizardPresetCard,
+                    active && setupStyles.wizardPresetCardActive,
+                  )}
+                  {...interactiveDivProps(() => applyPreset(p))}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
@@ -907,10 +911,10 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
                   <div
                     key={p.id}
                     className={modelStyles.variantItem}
-                    onClick={() => {
+                    {...interactiveDivProps(() => {
                       applyPreset(p as ProviderPreset);
                       setVariantGroup(null);
-                    }}
+                    })}
                   >
                     <span className={modelStyles.variantItemName}>
                       {presetVariantLabel(p)}

@@ -9,17 +9,20 @@ import {
 } from "react";
 import { Input, Spin, TreeSelect } from "antd";
 import type { TreeSelectProps } from "antd";
-import { FolderPlus, Pencil } from "lucide-react";
+import { ChevronDown, FolderPlus, Pencil } from "lucide-react";
+import cx from "classnames";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
+import { isImeComposing } from "@/utils/ime";
 import { request } from "../../../api/request";
 import {
   HOST_FS_ROOT,
   ancestorDirPaths,
   appendChildren,
   insertChild,
-  makeRootNode,
-  normalizeTreeRoot,
+  isTreeRoot,
+  makeRootNodes,
+  normalizeTreeRoots,
   renameNode,
   sanitizeTree,
   type DirTreeNode,
@@ -34,14 +37,35 @@ interface DirEntry {
 interface RootDirSelectProps {
   value?: string;
   onChange?: (value: string) => void;
-  /** Tree browse root: host ``/`` (or drive root). Default value is still home. */
-  treeRoot?: string;
+  /**
+   * Browse-tree roots. A bare string is accepted for single-root callers;
+   * Windows hosts pass every ready drive so the picker is not confined to
+   * whichever drive holds the server's home directory.
+   */
+  treeRoots?: string | string[];
   /** When true, shows the current path but blocks picking / mkdir / rename. */
   disabled?: boolean;
+  /** Closed control placeholder. Defaults to the expert workspace hint. */
+  placeholder?: string;
+  /**
+   * ``chip`` sits in a toolbar: borderless, folder name only, dropdown opens
+   * upward. ``field`` is the form control.
+   */
+  appearance?: "field" | "chip";
+  /** Open the tree once on mount. Used when the user just chose local. */
+  autoOpen?: boolean;
+  /** Show mkdir and rename on each row. */
+  manage?: boolean;
+  /** Keep the tree dropdown inside this node so an outer popover stays open. */
+  getPopupContainer?: (node: HTMLElement) => HTMLElement;
+  /** Fires when the tree dropdown opens or closes. */
+  onDropdownOpenChange?: (open: boolean) => void;
 }
 
 type DisplayTreeNode = Omit<DirTreeNode, "title" | "children"> & {
   title: ReactNode;
+  /** Folder name shown on a chip. The form field still shows ``value``. */
+  name: string;
   children?: DisplayTreeNode[];
 };
 
@@ -56,6 +80,7 @@ function mapDisplayTitles(
 ): DisplayTreeNode[] {
   return nodes.map((node) => ({
     ...node,
+    name: node.title,
     title: renderTitle(node),
     children: node.children
       ? mapDisplayTitles(node.children, renderTitle)
@@ -74,14 +99,23 @@ function entriesToNodes(entries: DirEntry[]): DirTreeNode[] {
 export default function RootDirSelect({
   value,
   onChange,
-  treeRoot = HOST_FS_ROOT,
+  treeRoots = HOST_FS_ROOT,
   disabled = false,
+  placeholder,
+  appearance = "field",
+  autoOpen = false,
+  manage = true,
+  getPopupContainer,
+  onDropdownOpenChange,
 }: RootDirSelectProps) {
   const { t } = useTranslation();
-  const normalizedRoot = normalizeTreeRoot(treeRoot);
-  const [treeData, setTreeData] = useState<DirTreeNode[]>(() => [
-    makeRootNode(normalizedRoot),
-  ]);
+  const normalizedRoots = useMemo(
+    () => normalizeTreeRoots(treeRoots),
+    [treeRoots],
+  );
+  const [treeData, setTreeData] = useState<DirTreeNode[]>(() =>
+    makeRootNodes(normalizedRoots),
+  );
   const [expandedKeys, setExpandedKeys] = useState<string[] | undefined>(
     undefined,
   );
@@ -89,19 +123,21 @@ export default function RootDirSelect({
   const editingPathRef = useRef<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen && !disabled);
   /** Ant Design ``treeLoadedKeys`` (array); membership checks use the Set ref. */
   const [loadedKeys, setLoadedKeys] = useState<string[]>([]);
   const loadedKeysRef = useRef(new Set<string>());
   const loadingPathsRef = useRef(new Set<string>());
+  /** In-flight loads. A second caller must wait on this, not resolve early. */
+  const inflightRef = useRef(new Map<string, Promise<void>>());
 
   const withSanitizedTree = useCallback(
     (
       updater: (prev: DirTreeNode[]) => DirTreeNode[],
     ): ((prev: DirTreeNode[]) => DirTreeNode[]) => {
-      return (prev) => sanitizeTree(updater(prev), normalizedRoot);
+      return (prev) => sanitizeTree(updater(prev), normalizedRoots);
     },
-    [normalizedRoot],
+    [normalizedRoots],
   );
 
   const markLoaded = useCallback((paths: string[]) => {
@@ -118,12 +154,13 @@ export default function RootDirSelect({
   }, []);
 
   const resetTree = useCallback(() => {
-    setTreeData([makeRootNode(normalizedRoot)]);
+    setTreeData(makeRootNodes(normalizedRoots));
     loadedKeysRef.current.clear();
     setLoadedKeys([]);
     setExpandedKeys(undefined);
     loadingPathsRef.current.clear();
-  }, [normalizedRoot]);
+    inflightRef.current.clear();
+  }, [normalizedRoots]);
 
   useEffect(() => {
     resetTree();
@@ -133,32 +170,36 @@ export default function RootDirSelect({
   const loadDirChildren = useCallback(
     async (path: string, options?: { showError?: boolean }) => {
       const showError = options?.showError !== false;
-      if (
-        !path ||
-        loadedKeysRef.current.has(path) ||
-        loadingPathsRef.current.has(path)
-      ) {
-        return;
-      }
+      if (!path || loadedKeysRef.current.has(path)) return;
+      const pending = inflightRef.current.get(path);
+      // Resolving here while `treeLoadedKeys` still lacks `path` makes rc-tree
+      // call loadData again on the next render, which freezes the tab.
+      if (pending) return pending;
 
-      loadingPathsRef.current.add(path);
-      try {
-        const data = await request<{ entries: DirEntry[] }>(
-          `/filesystem/dirs?path=${encodeURIComponent(path)}`,
-        );
-        setTreeData(
-          withSanitizedTree((prev) =>
-            appendChildren(prev, path, entriesToNodes(data.entries)),
-          ),
-        );
-        markLoaded([path]);
-      } catch {
-        if (showError) {
-          message.error(t("experts.rootDirListFailed"));
+      const job = (async () => {
+        loadingPathsRef.current.add(path);
+        try {
+          const data = await request<{ entries: DirEntry[] }>(
+            `/filesystem/dirs?path=${encodeURIComponent(path)}`,
+          );
+          setTreeData(
+            withSanitizedTree((prev) =>
+              appendChildren(prev, path, entriesToNodes(data.entries)),
+            ),
+          );
+          markLoaded([path]);
+        } catch (err) {
+          if (showError) {
+            message.error(t("experts.rootDirListFailed"));
+          }
+          throw err;
+        } finally {
+          loadingPathsRef.current.delete(path);
+          inflightRef.current.delete(path);
         }
-      } finally {
-        loadingPathsRef.current.delete(path);
-      }
+      })();
+      inflightRef.current.set(path, job);
+      return job;
     },
     [markLoaded, t, withSanitizedTree],
   );
@@ -169,14 +210,18 @@ export default function RootDirSelect({
   // parents exist makes antd loadData miss child merges; no synthetic path chain.
   useEffect(() => {
     if (!value) return;
-    const ancestors = ancestorDirPaths(value, normalizedRoot);
+    const ancestors = ancestorDirPaths(value, normalizedRoots);
     if (ancestors.length === 0) return;
 
     let cancelled = false;
     void (async () => {
       for (const path of ancestors) {
         if (cancelled) return;
-        await loadDirChildrenRef.current(path, { showError: false });
+        try {
+          await loadDirChildrenRef.current(path, { showError: false });
+        } catch {
+          // A missing parent must not block the rest of the chain.
+        }
       }
       if (cancelled) return;
       setExpandedKeys((prev) => [...new Set([...(prev ?? []), ...ancestors])]);
@@ -185,7 +230,7 @@ export default function RootDirSelect({
     return () => {
       cancelled = true;
     };
-  }, [value, normalizedRoot]);
+  }, [value, normalizedRoots]);
 
   const loadData = useCallback<NonNullable<TreeSelectProps["loadData"]>>(
     async (node) => {
@@ -267,7 +312,7 @@ export default function RootDirSelect({
             }),
           ),
         );
-        const ancestors = ancestorDirPaths(result.path, normalizedRoot);
+        const ancestors = ancestorDirPaths(result.path, normalizedRoots);
         setExpandedKeys((prev) => [
           ...new Set([...(prev ?? []), ...ancestors]),
         ]);
@@ -278,7 +323,7 @@ export default function RootDirSelect({
         setBusy(false);
       }
     },
-    [beginEditing, busy, normalizedRoot, t, withSanitizedTree],
+    [beginEditing, busy, normalizedRoots, t, withSanitizedTree],
   );
 
   const renderTitle = useCallback(
@@ -303,8 +348,8 @@ export default function RootDirSelect({
               disabled={busy}
               data-testid="root-dir-rename-input"
               onChange={(e) => setEditingName(e.target.value)}
-              onPressEnter={() => {
-                void commitRename(path, editingName);
+              onPressEnter={(e) => {
+                if (!isImeComposing(e)) void commitRename(path, editingName);
               }}
               onBlur={() => {
                 void commitRename(path, editingName);
@@ -315,7 +360,7 @@ export default function RootDirSelect({
         );
       }
 
-      if (disabled) {
+      if (!manage || disabled) {
         return (
           <span className={styles.rootDirTitle}>
             <span className={styles.rootDirTitleLabel}>{name}</span>
@@ -334,7 +379,7 @@ export default function RootDirSelect({
               flexShrink: 0,
             }}
           >
-            {path !== normalizedRoot ? (
+            {isTreeRoot(path, normalizedRoots) ? null : (
               <button
                 type="button"
                 className={styles.rootDirActionBtn}
@@ -350,7 +395,7 @@ export default function RootDirSelect({
               >
                 <Pencil size={14} />
               </button>
-            ) : null}
+            )}
             <button
               type="button"
               className={styles.rootDirActionBtn}
@@ -373,28 +418,45 @@ export default function RootDirSelect({
     [
       beginEditing,
       busy,
+      manage,
       commitRename,
       disabled,
       editingName,
       editingPath,
       handleMkdir,
-      normalizedRoot,
+      normalizedRoots,
       t,
     ],
   );
 
-  // Bake row UI into `title`. Use treeNodeLabelProp=value so the input shows
-  // the absolute path and never the action buttons (treeTitleRender would).
+  // Bake row UI into `title`. The form field shows `value` (the absolute path)
+  // so the action buttons never land in the input. A chip shows `name`.
   const displayTreeData = useMemo(
     () => mapDisplayTitles(treeData, renderTitle),
     [treeData, renderTitle],
   );
 
+  const chip = appearance === "chip";
+  const onDropdownOpenChangeRef = useRef(onDropdownOpenChange);
+  onDropdownOpenChangeRef.current = onDropdownOpenChange;
+
+  useEffect(() => {
+    onDropdownOpenChangeRef.current?.(open);
+    return () => {
+      // Selecting a directory unmounts this tree while it is still open.
+      // Clear the flag or the parent popover ignores later outside clicks.
+      if (open) onDropdownOpenChangeRef.current?.(false);
+    };
+  }, [open]);
+
   return (
     <TreeSelect
-      className={styles.rootDirSelect}
+      className={cx(styles.rootDirSelect, chip && styles.rootDirChip)}
       classNames={{ popup: { root: styles.rootDirDropdown } }}
       disabled={disabled}
+      variant={chip ? "borderless" : undefined}
+      placement={chip ? "topLeft" : undefined}
+      suffixIcon={chip ? <ChevronDown size={14} /> : undefined}
       open={disabled ? false : open}
       onOpenChange={(next) => {
         if (disabled) return;
@@ -411,17 +473,18 @@ export default function RootDirSelect({
       loadData={loadData}
       treeLoadedKeys={loadedKeys}
       virtual={false}
-      treeNodeLabelProp="value"
+      treeNodeLabelProp={chip ? "name" : "value"}
       treeExpandedKeys={expandedKeys}
       onTreeExpand={(keys) => setExpandedKeys(keys.map(String))}
-      showSearch
+      showSearch={!chip}
       treeLine
       treeDefaultExpandAll={false}
-      placeholder={t("experts.backendRootDirPlaceholder")}
+      placeholder={placeholder ?? t("experts.backendRootDirPlaceholder")}
       notFoundContent={<Spin size="small" />}
-      style={{ width: "100%" }}
-      popupMatchSelectWidth
+      style={chip ? { width: "auto", maxWidth: 200 } : { width: "100%" }}
+      popupMatchSelectWidth={chip ? 360 : true}
       styles={{ popup: { root: { maxHeight: 360 } } }}
+      getPopupContainer={getPopupContainer}
       filterTreeNode={(input, node) => {
         const q = input.trim().toLowerCase();
         const path = String(node.value ?? "").toLowerCase();

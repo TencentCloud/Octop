@@ -4,13 +4,13 @@ import { useNavigate } from "react-router-dom";
 import type { ChatAttachment, UserComposerContext } from "./useChat";
 import {
   isPendingThread,
-  syncSessionHitlPolicy,
+  syncSessionComposerSettings,
   type Session,
 } from "./useSessions";
 import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
 import * as chatStore from "./chatStore";
 import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
-import { clipThreadTitle } from "../utils/threadTitle";
+import { localDirectoryMissing, pinLocalExecution } from "../localExecution";
 import { message } from "@/utils/antdMessage";
 
 import {
@@ -23,15 +23,16 @@ import { parseSkillSlugsInText } from "../utils/skillSlash";
 interface UseChatSendParams {
   resolvedAgentId: string | null | undefined;
   activeThreadId: string | null;
-  sessions: Session[];
-  messagesLength: number;
   selectedModel: string | null;
   selectedConnectors: string[];
+  /** False while the agent's connector catalog is still loading; omit mcp_servers on turn so backend applies agent defaults. */
+  connectorsReady?: boolean;
   selectedKnowledgeBaseIds: string[];
   selectedTargetAgents?: string[];
   reasoningMode: "auto" | "enabled" | "disabled";
   reasoningEffort: string | null;
   conversationMode?: "ask" | "plan" | "craft";
+  sessionMode?: string;
   hitlPolicy?: HitlSessionPolicy;
   defaultModel?: string | null;
   sendMessage: (
@@ -49,16 +50,12 @@ interface UseChatSendParams {
     reasoningEffort?: string | null,
     conversationMode?: "ask" | "plan" | "craft" | null,
     hitlPolicy?: HitlSessionPolicy | null,
+    sessionMode?: string | null,
   ) => void;
   createSession: () => { session: Session; resolvedId: Promise<string> };
-  renameSession: (id: string, name: string) => void;
   /** Called when auto-recording starts successfully from a pending message. */
   onAutoRecordingStarted?: (recordingId: string) => void;
   t: TFunction;
-}
-
-function deriveThreadTitle(msg: string): string {
-  return clipThreadTitle(msg);
 }
 
 /** Optional composer snapshot used when flushing a queued message. */
@@ -80,20 +77,19 @@ export type ChatSendOverrides = {
 export function useChatSend({
   resolvedAgentId,
   activeThreadId,
-  sessions,
-  messagesLength,
   selectedModel,
   selectedConnectors,
+  connectorsReady = true,
   selectedKnowledgeBaseIds,
   selectedTargetAgents = [],
   reasoningMode,
   reasoningEffort,
   conversationMode = "craft",
+  sessionMode,
   hitlPolicy,
   defaultModel,
   sendMessage,
   createSession,
-  renameSession,
   onAutoRecordingStarted,
   t,
 }: UseChatSendParams) {
@@ -115,19 +111,17 @@ export function useChatSend({
       const trimmed = text.trim();
       if (!trimmed && !(attachments && attachments.length > 0)) return false;
 
-      const maybeRenameNewThread = (tid: string, hadMessages: boolean) => {
-        const current = sessions.find((s) => s.id === tid);
-        if (current?.name === "New Chat" && !hadMessages) {
-          renameSession(tid, deriveThreadTitle(trimmed));
-        }
-      };
-
       const mode = overrides?.conversationMode ?? conversationMode;
       const policy = overrides?.hitlPolicy ?? hitlPolicy;
       const restricted = mode === "ask" || mode === "plan";
+      const connectorsResolved =
+        restricted ||
+        overrides?.selectedConnectors !== undefined ||
+        connectorsReady;
       const connectors = restricted
         ? []
         : overrides?.selectedConnectors ?? selectedConnectors;
+      const mcpServersForTurn = connectorsResolved ? connectors : undefined;
       const knowledgeBaseIds =
         overrides?.selectedKnowledgeBaseIds ?? selectedKnowledgeBaseIds;
       const targetAgents = restricted
@@ -157,8 +151,7 @@ export function useChatSend({
           ? overrides.modelRef
           : resolveTurnModelRef(modelSelection, defaultModel);
 
-      const runSend = (tid: string, hadMessages: boolean) => {
-        maybeRenameNewThread(tid, hadMessages);
+      const runSend = (tid: string) => {
         sendMessage(
           trimmed,
           "",
@@ -166,7 +159,7 @@ export function useChatSend({
           attachments,
           tid,
           modelOverride,
-          connectors,
+          mcpServersForTurn,
           knowledgeBaseIds,
           targetAgents,
           composerContext,
@@ -174,29 +167,42 @@ export function useChatSend({
           composerContext?.reasoningEffort ?? reasoningEffort,
           mode,
           policy,
+          sessionMode,
         );
       };
 
       const targetThreadId =
         overrides?.threadId !== undefined ? overrides.threadId : activeThreadId;
+      if (!targetThreadId && localDirectoryMissing(agent, null)) {
+        message.warning(t("chat.remoteExpert.localDirectoryRequired"));
+        return false;
+      }
 
       if (targetThreadId) {
         if (isPendingThread(targetThreadId)) {
           message.info(t("chat.creatingSession", "正在创建会话，请稍候"));
           return false;
         }
-        const hadMessages =
-          targetThreadId === activeThreadId
-            ? messagesLength > 0
-            : chatStore.getSnapshot(targetThreadId).messages.length > 0;
-        runSend(targetThreadId, hadMessages);
+        runSend(targetThreadId);
         return true;
       }
 
       const userMsg = buildUserMessage(trimmed, attachments, composerContext);
       chatStore.appendUserMessage(EMPTY_CHAT_SESSION_KEY, userMsg);
 
+      const turnReasoningMode = composerContext?.reasoningMode ?? reasoningMode;
+      const turnReasoningEffort =
+        composerContext?.reasoningEffort ?? reasoningEffort;
+      const initialComposerSettings = {
+        modelRef: modelOverride,
+        reasoningMode: turnReasoningMode,
+        reasoningEffort: turnReasoningEffort,
+        conversationMode: mode,
+        ...(policy ? { hitlPolicy: policy } : {}),
+        ...(sessionMode ? { sessionMode } : {}),
+      };
       const { resolvedId } = createSession();
+      syncSessionComposerSettings(PENDING_THREAD_ID, initialComposerSettings);
       const snap = chatStore.getSnapshot(EMPTY_CHAT_SESSION_KEY);
       // Break any leftover ``__pending__`` → previous thr_* alias so this new
       // chat cannot mutate / stream into an older thread's bucket.
@@ -212,14 +218,11 @@ export function useChatSend({
           message.error(t("chat.createSessionFailed", "创建会话失败，请重试"));
           return;
         }
-        const currentSnap = chatStore.getSnapshot(PENDING_THREAD_ID);
-        const hadMessages = currentSnap.messages.length > 1;
         chatStore.renameSessionKey(PENDING_THREAD_ID, tid);
-        // ``sessions`` in this closure predates the thread just created, so the
-        // name lookup in maybeRenameNewThread always misses here. A freshly
-        // created thread has no title yet — rename it straight away.
-        if (!hadMessages) renameSession(tid, deriveThreadTitle(trimmed));
-        if (policy) syncSessionHitlPolicy(tid, policy);
+        pinLocalExecution(agent, tid);
+        // Title is filled by the server from an AI summary of this first
+        // message. Do not lock the raw question in as the thread name.
+        syncSessionComposerSettings(tid, initialComposerSettings);
         chatStore.sendTurn(
           tid,
           trimmed,
@@ -229,13 +232,15 @@ export function useChatSend({
           undefined,
           modelOverride,
           tid,
-          connectors,
+          mcpServersForTurn,
           knowledgeBaseIds,
           targetAgents,
-          composerContext?.reasoningMode ?? reasoningMode,
-          composerContext?.reasoningEffort ?? reasoningEffort,
+          turnReasoningMode,
+          turnReasoningEffort,
           mode,
           policy,
+          userMsg.id,
+          sessionMode,
         );
         navigate(`/chat/${agent}/${tid}`, { replace: true });
       });
@@ -243,20 +248,19 @@ export function useChatSend({
     },
     [
       activeThreadId,
-      sessions,
-      messagesLength,
       sendMessage,
       createSession,
-      renameSession,
       navigate,
       resolvedAgentId,
       selectedModel,
       selectedConnectors,
+      connectorsReady,
       selectedKnowledgeBaseIds,
       selectedTargetAgents,
       reasoningMode,
       reasoningEffort,
       conversationMode,
+      sessionMode,
       hitlPolicy,
       defaultModel,
       t,
@@ -307,7 +311,7 @@ export function useChatSend({
               const pushMsg = {
                 id: generateId(),
                 role: "assistant" as const,
-                content: `🎬 录制已开始！请在浏览器中进行你想要自动化的操作。\n\n操作完成后，输入"结束"即可结束录制，系统将自动生成技能脚本。`,
+                content: t("skillRecord.recordingStartedMessage"),
                 timestamp: Date.now(),
                 status: "done" as const,
               };
@@ -328,7 +332,7 @@ export function useChatSend({
     window.addEventListener("octop:pending-chat-message", handler);
     return () =>
       window.removeEventListener("octop:pending-chat-message", handler);
-  }, [handleSend, activeThreadId, onAutoRecordingStarted]);
+  }, [handleSend, activeThreadId, onAutoRecordingStarted, t]);
 
   return { handleSend };
 }

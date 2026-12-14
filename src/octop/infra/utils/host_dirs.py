@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import uuid
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +22,42 @@ _MAX_LIST_ENTRIES = 1000
 
 # Host paths that must not be browsed or used as workspace roots (POSIX).
 _DENIED_PREFIXES_POSIX = ("/proc", "/sys", "/dev", "/etc", "/root")
+
+# Top-level system directories. Hidden only when listing the filesystem root,
+# so a project folder named ``opt`` under home still appears. ``user`` is the
+# name people use for ``usr``. The process home is never hidden.
+_ROOT_LISTING_HIDDEN = frozenset(
+    {
+        "bin",
+        "boot",
+        "cores",
+        "dev",
+        "etc",
+        "lib",
+        "lib32",
+        "lib64",
+        "libx32",
+        "library",
+        "lost+found",
+        "media",
+        "mnt",
+        "opt",
+        "private",
+        "proc",
+        "root",
+        "run",
+        "sbin",
+        "srv",
+        "sys",
+        "system",
+        "tmp",
+        "usr",
+        "user",
+        "var",
+        "cdrom",
+        "snap",
+    }
+)
 
 _OUTSIDE_HOME_MSG = "path outside home"
 _OUTSIDE_ROOT_MSG = "path outside allowed workspace root"
@@ -46,6 +83,69 @@ def host_fs_tree_root() -> str:
     if os.name == "posix":
         return "/"
     return host_path_text(Path(host_home_dir().anchor))
+
+
+def is_host_filesystem_root(root: Any) -> bool:
+    """True when *root* is missing or names the whole host filesystem.
+
+    POSIX uses ``/``. Windows uses a drive root such as ``C:/`` (what
+    :func:`host_fs_tree_root` returns). Empty and missing values are the same
+    sentinel: callers that omit ``root_dir`` mean the host root.
+    """
+    if root is None:
+        return True
+    text = str(root).strip()
+    if text in {"", "/", "\\"}:
+        return True
+    if os.name != "nt" or len(text) < 2 or len(text) > 3:
+        return False
+    if not text[0].isalpha() or text[1] != ":":
+        return False
+    return len(text) == 2 or text[2] in {"/", "\\"}
+
+
+def _ready_drive_roots() -> list[str]:
+    """Every ready Windows drive root, POSIX-serialized (``C:/``)."""
+    return [
+        f"{chr(ord('A') + index)}:/"
+        for index in range(26)
+        if os.path.isdir(f"{chr(ord('A') + index)}:\\")
+    ]
+
+
+def host_browse_roots() -> list[str]:
+    """Browse-tree roots for unrestricted users.
+
+    Host ``/`` on POSIX; every ready drive root on Windows. Enumerating drives
+    (rather than deriving a single root from :func:`host_fs_tree_root`) keeps a
+    user whose home lives on ``C:`` from being unable to browse ``D:``.
+
+    Drive probing uses ``os.path.isdir`` rather than ``GetLogicalDrives`` so it
+    also covers mapped network drives and stays correct without a ctypes call.
+    """
+    if os.name == "posix":
+        return ["/"]
+    roots = _ready_drive_roots()
+    # No ready drive (rare, e.g. a locked-down host) — fall back to the home
+    # anchor so the picker still has exactly one usable root.
+    return roots or [host_path_text(Path(host_home_dir().anchor))]
+
+
+def _bwrap_on_path() -> bool:
+    return shutil.which("bwrap") is not None
+
+
+def host_jail_enforced() -> bool:
+    """True when a non-root ``root_dir`` gets real OS-level confinement.
+
+    Only Linux + bubblewrap qualifies (see :mod:`octop.infra.utils.bwrap`).
+    Elsewhere ``root_dir`` bounds the agent's *tool* paths, but the agent
+    process still runs with the server user's own filesystem access — so the
+    UI must not describe it as a sandbox.
+    """
+    if os.name != "posix":
+        return False
+    return _bwrap_on_path()
 
 
 def running_in_container() -> bool:
@@ -167,6 +267,40 @@ def assert_safe_host_path(
     return resolved
 
 
+def assert_safe_host_file(
+    path: str,
+    *,
+    restrict_to_home: bool = False,
+    restrict_to_root: str | None = None,
+) -> str:
+    """Resolve *path* and require a regular file at the safe host location."""
+    safe = assert_safe_host_path(
+        path,
+        restrict_to_home=restrict_to_home,
+        restrict_to_root=restrict_to_root,
+    )
+    resolved = os.path.realpath(os.fspath(safe))
+    drive, _tail = os.path.splitdrive(resolved)
+    base = f"{drive}{os.sep}" if drive else os.sep
+    if not resolved.startswith(base) or not os.path.isfile(resolved):
+        raise ValueError("path must be an existing file")
+    return resolved
+
+
+def _hidden_root_listing(listed: Path, child: Path, resolved: Path) -> bool:
+    """True when *child* is a system directory directly under the filesystem root."""
+    if os.name != "posix":
+        return False
+    parent = listed.as_posix()
+    if parent == "/private":
+        parent = "/"
+    if parent != "/":
+        return False
+    if child.name.lower() not in _ROOT_LISTING_HIDDEN:
+        return False
+    return not is_within_host_home(resolved)
+
+
 def list_host_subdirs(
     path: str,
     *,
@@ -189,6 +323,8 @@ def list_host_subdirs(
     for child in children:
         if len(entries) >= _MAX_LIST_ENTRIES:
             break
+        if child.name.startswith("."):
+            continue
         if not child.is_dir():
             continue
         try:
@@ -196,6 +332,8 @@ def list_host_subdirs(
             if not resolved.is_dir():
                 continue
             if _is_denied_host_path(resolved):
+                continue
+            if _hidden_root_listing(root, child, resolved):
                 continue
             if restrict_to_home and not is_within_host_home(resolved):
                 continue

@@ -9,7 +9,9 @@ import {
   Divider,
   Typography,
   Alert,
+  DatePicker,
 } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import { providerApi } from "../../../../api/modules/provider";
@@ -22,8 +24,16 @@ import {
   cronToPreset,
   presetToCron,
 } from "./constants";
-import { CRON_NAME_MAX_LEN, CRON_PROMPT_MAX_LEN } from "../constants";
-import { channelFromSessionKey } from "../cronDisplay";
+import { ScriptPathSelect } from "./ScriptPathSelect";
+import {
+  CRON_NAME_MAX_LEN,
+  CRON_PROMPT_MAX_LEN,
+  CRON_SCRIPT_MAX_LEN,
+} from "../constants";
+import { CHANNEL_LABEL_KEYS } from "../../../Agent/Channels/components/constants";
+import ExpertComposerDefaultsFields from "../../../Experts/components/ExpertComposerDefaultsFields";
+import { LATEST_SESSION_TARGET, channelFromSessionKey } from "../cronDisplay";
+import { defaultOnceRunAt, isFutureWallClock } from "../onceSchedule";
 import type { CronJobFormValues } from "../useCronJobs";
 import {
   buildModelSelectOptions,
@@ -31,17 +41,27 @@ import {
   MODEL_AUTO_VALUE,
   type ModelPickerOption,
 } from "../../../../utils/modelOptions";
-
 const { Text } = Typography;
 
 interface JobDrawerProps {
   open: boolean;
   editingJob: CronJobFormValues | null;
   activeAgentId: string | null;
+  scriptSupported?: boolean;
   cronTimezone: string;
   form: FormInstance<CronJobFormValues>;
   onClose: () => void;
   onSubmit: (values: CronJobFormValues) => void;
+}
+
+const fieldHintStyle = {
+  fontSize: 12,
+  lineHeight: 1.5,
+  color: "var(--fn-text-tertiary)",
+} as const;
+
+function FieldHint({ children }: { children: string }) {
+  return <span style={fieldHintStyle}>{children}</span>;
 }
 
 function SectionHeader({
@@ -62,12 +82,12 @@ function SectionHeader({
       </Divider>
       {description && (
         <Text
-          type="secondary"
           style={{
             fontSize: 12,
             lineHeight: 1.5,
             display: "block",
             marginBottom: 4,
+            color: "var(--fn-text-tertiary)",
           }}
         >
           {description}
@@ -81,6 +101,7 @@ export function JobDrawer({
   open,
   editingJob,
   activeAgentId,
+  scriptSupported = true,
   cronTimezone,
   form,
   onClose,
@@ -90,17 +111,24 @@ export function JobDrawer({
   const remote = isBridgeAgentId(activeAgentId);
   const scheduleMode = Form.useWatch("_scheduleMode", form);
   const freshThread = Form.useWatch("fresh_thread", form);
+  const sessionTarget = Form.useWatch("session_target", form);
+  const taskType = Form.useWatch("task_type", form);
+  const scriptSource = Form.useWatch("script_source", form);
+  const scriptLang = Form.useWatch("script_lang", form);
+  const scriptFile = taskType === "script" && scriptSource === "file";
+  const promptMax =
+    taskType === "script" ? CRON_SCRIPT_MAX_LEN : CRON_PROMPT_MAX_LEN;
 
   const [models, setModels] = useState<ModelPickerOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
-  const [sessionOptions, setSessionOptions] = useState<
+  const [historyOptions, setHistoryOptions] = useState<
     Array<{ label: string; value: string }>
   >([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [connectorOptions, setConnectorOptions] = useState<
+  const [connectorsLoading, setConnectorsLoading] = useState(false);
+  const [mailOptions, setMailOptions] = useState<
     Array<{ label: string; value: string }>
   >([]);
-  const [connectorsLoading, setConnectorsLoading] = useState(false);
 
   const presetOptions = useMemo(
     () =>
@@ -111,15 +139,48 @@ export function JobDrawer({
     [t],
   );
 
+  const sessionSelectOptions = useMemo(() => {
+    const history = [...historyOptions];
+    if (
+      sessionTarget &&
+      sessionTarget !== LATEST_SESSION_TARGET &&
+      !history.some((option) => option.value === sessionTarget)
+    ) {
+      history.unshift({
+        value: sessionTarget,
+        label: `${t("cronJobs.form.sessionKeyHistory")} · ${sessionTarget.slice(
+          -6,
+        )}`,
+      });
+    }
+    const latest = {
+      value: LATEST_SESSION_TARGET,
+      label: t("cronJobs.form.sessionKeyLatest"),
+    };
+    if (history.length === 0) return [latest];
+    return [
+      latest,
+      { label: t("cronJobs.form.sessionKeyHistory"), options: history },
+    ];
+  }, [historyOptions, sessionTarget, t]);
+
   useEffect(() => {
     if (!open) return;
     if (editingJob) {
       const matchedPreset = cronToPreset(editingJob.schedule?.cron || "");
+      const mode =
+        editingJob._scheduleMode === "once" ||
+        editingJob._scheduleMode === "agently"
+          ? editingJob._scheduleMode
+          : matchedPreset
+          ? "preset"
+          : "custom";
       form.setFieldsValue({
         ...editingJob,
         model: defaultModelToForm(editingJob.model),
-        _scheduleMode: matchedPreset ? "preset" : "custom",
+        _scheduleMode: mode,
         _preset: matchedPreset || editingJob._preset || "daily_9am",
+        run_at: editingJob.run_at ? dayjs(editingJob.run_at) : undefined,
       });
     } else {
       form.resetFields();
@@ -139,58 +200,62 @@ export function JobDrawer({
 
   useEffect(() => {
     if (!open || !activeAgentId) {
-      setSessionOptions([]);
+      setHistoryOptions([]);
       return;
     }
     setSessionsLoading(true);
     octopThreadsApi
       .list(activeAgentId, 100)
       .then((threads) => {
-        const seen = new Set<string>();
         const options: Array<{ label: string; value: string }> = [];
         for (const th of threads || []) {
-          if (!th.session_key || seen.has(th.session_key)) continue;
-          seen.add(th.session_key);
-          const channel = channelFromSessionKey(th.session_key);
+          if (th.owned === false) continue;
           const title = th.title?.trim();
+          if (!title && !(th.last_active > 0)) continue;
+          const channel = channelFromSessionKey(th.session_key);
+          const labelKey =
+            CHANNEL_LABEL_KEYS[channel as keyof typeof CHANNEL_LABEL_KEYS];
+          const channelName = labelKey ? t(labelKey) : channel;
           options.push({
-            value: th.session_key,
+            value: th.thread_id,
             label: title
-              ? `${channel} · ${title}`
-              : `${channel} · ${th.session_key}`,
+              ? `${channelName} · ${title}`
+              : `${channelName} · ${th.thread_id.slice(-6)}`,
           });
         }
-        setSessionOptions(options);
+        setHistoryOptions(options);
       })
-      .catch(() => setSessionOptions([]))
+      .catch(() => setHistoryOptions([]))
       .finally(() => setSessionsLoading(false));
-  }, [open, activeAgentId]);
+  }, [open, activeAgentId, t]);
 
   useEffect(() => {
     if (!open) {
-      setConnectorOptions([]);
+      setMailOptions([]);
       return;
     }
     setConnectorsLoading(true);
     void connectorsApi
       .listInstances(remote ? activeAgentId : undefined)
       .then((instances) => {
-        setConnectorOptions(
+        setMailOptions(
           (instances || [])
-            .filter((i) => i.status === "active" && i.has_credentials)
+            .filter(
+              (i) =>
+                i.kind === "agently-cli" &&
+                i.status === "active" &&
+                i.has_credentials &&
+                i.usable !== false,
+            )
             .map((i) => ({
-              value: i.mcp_server_name,
-              label: i.display_name?.trim()
-                ? `${i.display_name}${
-                    i.shared && i.owner_display_name
-                      ? ` · ${i.owner_display_name}`
-                      : ""
-                  } (${i.mcp_server_name})`
-                : i.mcp_server_name,
+              value: i.instance_id,
+              label: i.display_name || i.instance_id,
             })),
         );
       })
-      .catch(() => setConnectorOptions([]))
+      .catch(() => {
+        setMailOptions([]);
+      })
       .finally(() => setConnectorsLoading(false));
   }, [open, activeAgentId, remote]);
 
@@ -207,6 +272,14 @@ export function JobDrawer({
       open={open}
       onClose={onClose}
       destroyOnHidden
+      footer={
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button type="primary" onClick={() => form.submit()}>
+            {t("common.save")}
+          </Button>
+        </div>
+      }
     >
       {remote ? (
         <Alert
@@ -282,17 +355,80 @@ export function JobDrawer({
           label={t("cronJobs.form.scheduleMode")}
           tooltip={t("cronJobs.form.scheduleModeTooltip")}
         >
-          <Select>
+          <Select
+            onChange={(mode) => {
+              if (mode === "once" && !form.getFieldValue("run_at")) {
+                form.setFieldValue(
+                  "run_at",
+                  dayjs(defaultOnceRunAt(cronTimezone)),
+                );
+              }
+            }}
+          >
+            <Select.Option value="once">
+              {t("cronJobs.form.scheduleModeOnce")}
+            </Select.Option>
             <Select.Option value="preset">
               {t("cronJobs.form.scheduleModePreset")}
             </Select.Option>
             <Select.Option value="custom">
               {t("cronJobs.form.scheduleModeCustom")}
             </Select.Option>
+            {(mailOptions.length > 0 || scheduleMode === "agently") && (
+              <Select.Option value="agently">
+                {t("cronJobs.form.agentlyNewMail")}
+              </Select.Option>
+            )}
           </Select>
         </Form.Item>
 
-        {scheduleMode === "preset" ? (
+        {scheduleMode === "once" ? (
+          <Form.Item
+            name="run_at"
+            label={t("cronJobs.form.onceAt")}
+            dependencies={["enabled"]}
+            rules={[
+              {
+                validator: (_, value: Dayjs | undefined) => {
+                  if (!value || !dayjs.isDayjs(value)) {
+                    return Promise.reject(
+                      new Error(t("cronJobs.form.pleaseSelectOnceTime")),
+                    );
+                  }
+                  const enabled = Boolean(form.getFieldValue("enabled"));
+                  const text = value.format("YYYY-MM-DDTHH:mm:ss");
+                  if (enabled && !isFutureWallClock(text, cronTimezone)) {
+                    return Promise.reject(
+                      new Error(t("cronJobs.form.onceMustBeFuture")),
+                    );
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+            extra={<FieldHint>{t("cronJobs.form.onceHint")}</FieldHint>}
+          >
+            <DatePicker
+              showTime={{ format: "HH:mm" }}
+              format="YYYY-MM-DD HH:mm"
+              style={{ width: "100%" }}
+            />
+          </Form.Item>
+        ) : scheduleMode === "agently" ? (
+          <Form.Item
+            name="mail_instance_id"
+            label={t("cronJobs.form.agentlyMailbox")}
+            rules={[
+              {
+                required: true,
+                message: t("cronJobs.form.agentlySelectMailbox"),
+              },
+            ]}
+            extra={<FieldHint>{t("cronJobs.form.agentlyHint")}</FieldHint>}
+          >
+            <Select options={mailOptions} loading={connectorsLoading} />
+          </Form.Item>
+        ) : scheduleMode === "preset" ? (
           <Form.Item
             name="_preset"
             label={t("cronJobs.form.preset")}
@@ -329,11 +465,7 @@ export function JobDrawer({
                 { required: true, message: t("cronJobs.pleaseInputCron") },
               ]}
               tooltip={t("cronJobs.form.cronTooltip")}
-              extra={
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {t("cronJobs.form.cronExamples")}
-                </Text>
-              }
+              extra={<FieldHint>{t("cronJobs.form.cronExamples")}</FieldHint>}
             >
               <Input
                 placeholder="0 9 * * *"
@@ -371,69 +503,162 @@ export function JobDrawer({
             <Select.Option value="text">
               {t("cronJobs.form.taskTypeText")}
             </Select.Option>
+            <Select.Option value="script" disabled={!scriptSupported}>
+              {t("cronJobs.form.taskTypeScript")}
+            </Select.Option>
           </Select>
         </Form.Item>
 
+        {!scriptSupported && taskType === "script" ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={t("cronJobs.form.scriptBackendUnsupported")}
+          />
+        ) : null}
+
+        {taskType === "agent" ? (
+          <Form.Item
+            name="allow_all"
+            label={t("cronJobs.form.allowAll")}
+            valuePropName="checked"
+            tooltip={t("cronJobs.form.allowAllTooltip")}
+          >
+            <Switch />
+          </Form.Item>
+        ) : null}
+
+        {taskType === "script" ? (
+          <>
+            <Form.Item
+              name="script_lang"
+              label={t("cronJobs.form.scriptLang")}
+              rules={[
+                {
+                  required: true,
+                  message: t("cronJobs.form.scriptLangRequired"),
+                },
+              ]}
+            >
+              <Select>
+                <Select.Option value="python">
+                  {t("cronJobs.form.scriptLangPython")}
+                </Select.Option>
+                <Select.Option value="bash">
+                  {t("cronJobs.form.scriptLangBash")}
+                </Select.Option>
+                <Select.Option value="powershell">
+                  {t("cronJobs.form.scriptLangPowershell")}
+                </Select.Option>
+              </Select>
+            </Form.Item>
+            <Form.Item
+              name="script_source"
+              label={t("cronJobs.form.scriptSource")}
+              initialValue="inline"
+            >
+              <Select>
+                <Select.Option value="inline">
+                  {t("cronJobs.form.scriptSourceInline")}
+                </Select.Option>
+                <Select.Option value="file">
+                  {t("cronJobs.form.scriptSourceFile")}
+                </Select.Option>
+              </Select>
+            </Form.Item>
+            {scriptFile ? (
+              <Form.Item
+                name="script_path"
+                label={t("cronJobs.form.scriptPath")}
+                tooltip={t("cronJobs.form.scriptPathTooltip")}
+                rules={[
+                  {
+                    required: true,
+                    message: t("cronJobs.form.scriptPathRequired"),
+                  },
+                ]}
+              >
+                <ScriptPathSelect
+                  agentId={activeAgentId}
+                  lang={scriptLang || "python"}
+                />
+              </Form.Item>
+            ) : null}
+          </>
+        ) : null}
+
         <Form.Item
           name="prompt"
-          label={t("cronJobs.form.agentPrompt")}
-          rules={[
-            { required: true, message: t("cronJobs.form.agentPromptRequired") },
-            {
-              max: CRON_PROMPT_MAX_LEN,
-              message: t("cronJobs.form.agentPromptTooLong", {
-                max: CRON_PROMPT_MAX_LEN,
-              }),
-            },
-          ]}
-          tooltip={t("cronJobs.form.agentPromptTooltip")}
+          hidden={scriptFile}
+          label={
+            taskType === "script"
+              ? t("cronJobs.form.scriptBody")
+              : t("cronJobs.form.agentPrompt")
+          }
+          rules={
+            scriptFile
+              ? []
+              : [
+                  {
+                    required: true,
+                    message:
+                      taskType === "script"
+                        ? t("cronJobs.form.scriptBodyRequired")
+                        : t("cronJobs.form.agentPromptRequired"),
+                  },
+                  {
+                    max: promptMax,
+                    message: t(
+                      taskType === "script"
+                        ? "cronJobs.form.scriptBodyTooLong"
+                        : "cronJobs.form.agentPromptTooLong",
+                      { max: promptMax },
+                    ),
+                  },
+                ]
+          }
+          tooltip={
+            taskType === "script"
+              ? t("cronJobs.form.scriptBodyTooltip")
+              : t("cronJobs.form.agentPromptTooltip")
+          }
         >
           <Input.TextArea
-            rows={4}
-            maxLength={CRON_PROMPT_MAX_LEN}
+            rows={taskType === "script" ? 10 : 4}
+            maxLength={promptMax}
             showCount
             placeholder={t("cronJobs.form.agentPromptPlaceholder")}
           />
         </Form.Item>
 
-        <Form.Item
-          name="model"
-          label={t("cronJobs.form.model")}
-          tooltip={t("cronJobs.form.modelTooltip")}
-          initialValue={MODEL_AUTO_VALUE}
-        >
-          <Select
-            showSearch
-            loading={modelsLoading}
-            options={modelOptions}
-            filterOption={(input, option) =>
-              (option?.label?.toString() || "")
-                .toLowerCase()
-                .includes(input.toLowerCase())
-            }
-          />
-        </Form.Item>
+        {taskType !== "script" ? (
+          <>
+            <Form.Item
+              name="model"
+              label={t("cronJobs.form.model")}
+              tooltip={t("cronJobs.form.modelTooltip")}
+              initialValue={MODEL_AUTO_VALUE}
+            >
+              <Select
+                showSearch
+                loading={modelsLoading}
+                options={modelOptions}
+                filterOption={(input, option) =>
+                  (option?.label?.toString() || "")
+                    .toLowerCase()
+                    .includes(input.toLowerCase())
+                }
+              />
+            </Form.Item>
 
-        <Form.Item
-          name="mcp_servers"
-          label={t("cronJobs.form.connectors")}
-          tooltip={t("cronJobs.form.connectorsTooltip")}
-          extra={
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {t("cronJobs.form.connectorsHint")}
-            </Text>
-          }
-        >
-          <Select
-            mode="multiple"
-            allowClear
-            showSearch
-            loading={connectorsLoading}
-            placeholder={t("cronJobs.form.connectorsPlaceholder")}
-            options={connectorOptions}
-            optionFilterProp="label"
-          />
-        </Form.Item>
+            <ExpertComposerDefaultsFields
+              agentId={remote ? activeAgentId : undefined}
+              knowledgeTooltip={t("cronJobs.form.knowledgeBasesTooltip")}
+              connectorsTooltip={t("cronJobs.form.connectorsTooltip")}
+            />
+          </>
+        ) : null}
 
         <Form.Item
           name="fresh_thread"
@@ -441,13 +666,7 @@ export function JobDrawer({
           valuePropName="checked"
           tooltip={t("cronJobs.form.freshThreadTooltip")}
         >
-          <Switch
-            onChange={(checked) => {
-              if (checked) {
-                form.setFieldValue("session_key", undefined);
-              }
-            }}
-          />
+          <Switch />
         </Form.Item>
 
         {!freshThread && (
@@ -458,46 +677,23 @@ export function JobDrawer({
             />
 
             <Form.Item
-              name="session_key"
+              name="session_target"
               label={t("cronJobs.form.sessionKey")}
               tooltip={t("cronJobs.form.sessionKeyTooltip")}
+              initialValue={LATEST_SESSION_TARGET}
               extra={
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {t("cronJobs.form.sessionKeyDefault")}
-                </Text>
+                <FieldHint>{t("cronJobs.form.sessionKeyDefault")}</FieldHint>
               }
             >
               <Select
-                allowClear
                 showSearch
                 loading={sessionsLoading}
-                placeholder={t("cronJobs.form.sessionKeyPlaceholder")}
-                options={sessionOptions}
-                filterOption={(input, option) =>
-                  (option?.label?.toString() || "")
-                    .toLowerCase()
-                    .includes(input.toLowerCase())
-                }
+                options={sessionSelectOptions}
+                optionFilterProp="label"
               />
             </Form.Item>
           </>
         )}
-
-        <Form.Item>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              gap: 8,
-              marginTop: 16,
-            }}
-          >
-            <Button onClick={onClose}>{t("common.cancel")}</Button>
-            <Button type="primary" htmlType="submit">
-              {t("common.save")}
-            </Button>
-          </div>
-        </Form.Item>
       </Form>
     </Drawer>
   );

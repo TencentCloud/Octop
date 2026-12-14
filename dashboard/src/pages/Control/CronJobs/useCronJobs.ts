@@ -1,10 +1,23 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import type { Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
 import { octopCronApi } from "../../../api/modules/cronjob";
+import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { useAgent } from "../../../context/AgentContext";
 import type { CronJobSpecOutput, OctopCronRow } from "../../../api/types";
-import { channelFromSessionKey } from "./cronDisplay";
+import {
+  LATEST_SESSION_TARGET,
+  THREAD_TARGET_PREFIX,
+  channelFromSessionKey,
+  cronDisplayChannel,
+  pinnedThreadId,
+} from "./cronDisplay";
 import { presetToCron, cronToPreset } from "./components/constants";
+import {
+  isOnceTrigger,
+  onceRunAtFromTrigger,
+  scheduleFieldFromTrigger,
+} from "./onceSchedule";
 import { message } from "@/utils/antdMessage";
 
 import {
@@ -24,14 +37,25 @@ export interface CronJobFormValues {
     cron?: string;
     timezone: string;
   };
-  _scheduleMode?: "preset" | "custom";
+  _scheduleMode?: "preset" | "custom" | "agently" | "once";
+  mail_instance_id?: string;
+  /** Server-timezone wall clock (`YYYY-MM-DDTHH:mm:ss`) or a DatePicker value. */
+  run_at?: string | Dayjs;
   _preset?: string;
   prompt: string;
-  task_type: "text" | "agent";
+  task_type: "text" | "agent" | "script";
+  allow_all: boolean;
+  script_lang?: "python" | "bash" | "powershell";
+  script_source?: "inline" | "file";
+  script_path?: string;
   model?: string;
   fresh_thread: boolean;
+  /** ``latest`` or a historical thread id. Ignored while ``fresh_thread`` is on. */
+  session_target?: string;
+  /** Preserved channel key when the choice is "latest". */
   session_key?: string | null;
   mcp_servers?: string[];
+  knowledge_base_ids?: string[];
 }
 
 function promptLabel(prompt: string, id: string): string {
@@ -40,12 +64,13 @@ function promptLabel(prompt: string, id: string): string {
   return text.length > 40 ? `${text.slice(0, 40)}…` : text;
 }
 
-function fromOctop(row: OctopCronRow, timezone: string): CronJob {
-  const idx = row.trigger.indexOf(":");
-  const kind = idx >= 0 ? row.trigger.slice(0, idx) : "";
-  const value = idx >= 0 ? row.trigger.slice(idx + 1) : row.trigger;
-  const cron = kind === "cron" ? value : row.trigger;
-  const channel = channelFromSessionKey(row.session_key);
+function fromOctop(
+  row: OctopCronRow,
+  timezone: string,
+  threadChannels?: ReadonlyMap<string, string>,
+): CronJob {
+  const cron = scheduleFieldFromTrigger(row.trigger);
+  const channel = cronDisplayChannel(row.session_key, threadChannels);
 
   return {
     id: row.id,
@@ -56,7 +81,10 @@ function fromOctop(row: OctopCronRow, timezone: string): CronJob {
       cron,
       timezone,
     },
-    task_type: row.task_type === "text" ? "text" : "agent",
+    task_type:
+      row.task_type === "text" || row.task_type === "script"
+        ? row.task_type
+        : "agent",
     model: row.model ?? undefined,
     request: {
       input: [
@@ -81,7 +109,12 @@ function fromOctop(row: OctopCronRow, timezone: string): CronJob {
       octop_session_key: row.session_key,
       octop_model: row.model,
       octop_task_type: row.task_type,
+      octop_allow_all: Boolean(row.allow_all),
+      octop_script_lang: row.script_lang,
+      octop_script_source: row.script_source,
+      octop_script_path: row.script_path,
       octop_mcp_servers: row.mcp_servers ?? [],
+      octop_knowledge_base_ids: row.knowledge_base_ids ?? [],
       octop_last_run_at: row.last_run_at,
       octop_last_status: row.last_status,
       octop_last_error: row.last_error,
@@ -103,12 +136,10 @@ export function jobToFormValues(
     const part = last?.content?.find?.((c) => c.type === "text");
     if (part?.text) prompt = part.text;
   }
-  const idx = (job.schedule?.cron || "").indexOf(":");
-  const cronExpr =
-    idx >= 0 && job.schedule?.cron?.startsWith("cron:")
-      ? job.schedule.cron.slice(idx + 1)
-      : job.schedule?.cron || "";
-
+  const rawTrigger = job.schedule?.cron || "";
+  const once = isOnceTrigger(rawTrigger);
+  const mail = rawTrigger.startsWith("agently:");
+  const cronExpr = once || mail ? "" : rawTrigger;
   const matchedPreset = cronToPreset(cronExpr);
   return {
     id: job.id,
@@ -119,45 +150,121 @@ export function jobToFormValues(
       cron: cronExpr,
       timezone,
     },
+    run_at: once ? onceRunAtFromTrigger(rawTrigger) : undefined,
     prompt,
-    task_type: job.task_type === "text" ? "text" : "agent",
+    task_type:
+      job.task_type === "text" || job.task_type === "script"
+        ? job.task_type
+        : "agent",
+    allow_all: Boolean(meta.octop_allow_all),
+    script_lang:
+      meta.octop_script_lang === "bash" ||
+      meta.octop_script_lang === "powershell"
+        ? meta.octop_script_lang
+        : "python",
+    script_source: meta.octop_script_source === "file" ? "file" : "inline",
+    script_path:
+      typeof meta.octop_script_path === "string" ? meta.octop_script_path : "",
     model: defaultModelToForm(
       job.model ??
         (typeof meta.octop_model === "string" ? meta.octop_model : undefined),
     ),
     fresh_thread: Boolean(meta.octop_fresh_thread),
+    session_target: sessionTargetFromKey(
+      typeof meta.octop_session_key === "string" ? meta.octop_session_key : "",
+    ),
     session_key:
-      typeof meta.octop_session_key === "string"
+      typeof meta.octop_session_key === "string" &&
+      !pinnedThreadId(meta.octop_session_key)
         ? meta.octop_session_key
         : null,
     mcp_servers: Array.isArray(meta.octop_mcp_servers)
       ? (meta.octop_mcp_servers as string[])
       : [],
-    _scheduleMode: matchedPreset ? "preset" : "custom",
+    knowledge_base_ids: Array.isArray(meta.octop_knowledge_base_ids)
+      ? (meta.octop_knowledge_base_ids as string[])
+      : [],
+    _scheduleMode: once
+      ? "once"
+      : mail
+      ? "agently"
+      : matchedPreset
+      ? "preset"
+      : "custom",
+    mail_instance_id: mail ? rawTrigger.slice("agently:".length) : undefined,
     _preset: matchedPreset || "daily_9am",
   };
 }
 
+function onceTriggerFromForm(values: CronJobFormValues): string {
+  const raw = values.run_at;
+  const text =
+    typeof raw === "string"
+      ? raw.trim()
+      : raw?.format("YYYY-MM-DDTHH:mm:ss") ?? "";
+  return `date:${text.replace(" ", "T")}`;
+}
+
 function resolveCronExpression(values: CronJobFormValues): string {
+  if (values._scheduleMode === "once") {
+    return onceTriggerFromForm(values);
+  }
+  if (values._scheduleMode === "agently") {
+    return `agently:${values.mail_instance_id || ""}`;
+  }
   if (values._scheduleMode === "preset" && values._preset) {
     const presetCron = presetToCron(values._preset);
     if (presetCron) return `cron:${presetCron}`;
   }
   const cron = values.schedule?.cron || "";
-  return /^(cron|interval|date):/.test(cron) ? cron : `cron:${cron}`;
+  return /^(cron|interval|date|agently):/.test(cron) ? cron : `cron:${cron}`;
 }
 
-function toOctopCreateBody(values: CronJobFormValues) {
+function sessionTargetFromKey(sessionKey: string): string {
+  return pinnedThreadId(sessionKey) || LATEST_SESSION_TARGET;
+}
+
+/** Channel key, ``latest``, or ``thread:{id}``. Fresh runs drop a history pin. */
+function sessionKeyFromForm(values: CronJobFormValues): string | null {
+  const kept =
+    typeof values.session_key === "string" &&
+    values.session_key &&
+    !values.session_key.startsWith(THREAD_TARGET_PREFIX)
+      ? values.session_key
+      : "";
+  if (values.fresh_thread) {
+    return kept || LATEST_SESSION_TARGET;
+  }
+  const target = values.session_target || LATEST_SESSION_TARGET;
+  if (target === LATEST_SESSION_TARGET) {
+    return kept || LATEST_SESSION_TARGET;
+  }
+  return `${THREAD_TARGET_PREFIX}${target}`;
+}
+
+export function toOctopCreateBody(values: CronJobFormValues) {
+  const scriptFile =
+    values.task_type === "script" && values.script_source === "file";
+  const scriptPath = (values.script_path || "").trim();
   return {
     name: (values.name || "").trim(),
     trigger: resolveCronExpression(values),
-    prompt: values.prompt.trim(),
+    prompt: scriptFile ? scriptPath : values.prompt.trim(),
     task_type: values.task_type,
-    session_key: values.fresh_thread ? null : values.session_key || null,
+    session_key: sessionKeyFromForm(values),
     fresh_thread: Boolean(values.fresh_thread),
     enabled: Boolean(values.enabled),
-    model: defaultModelFromForm(values.model),
-    mcp_servers: values.mcp_servers ?? [],
+    model:
+      values.task_type === "script" ? null : defaultModelFromForm(values.model),
+    mcp_servers: values.task_type === "script" ? [] : values.mcp_servers ?? [],
+    knowledge_base_ids:
+      values.task_type === "script" ? [] : values.knowledge_base_ids ?? [],
+    allow_all: values.task_type === "agent" && Boolean(values.allow_all),
+    script_lang:
+      values.task_type === "script" ? values.script_lang || "python" : null,
+    script_source:
+      values.task_type === "script" ? values.script_source || "inline" : null,
+    script_path: scriptFile ? scriptPath : null,
   };
 }
 
@@ -194,6 +301,32 @@ export function useCronJobs() {
   jobsOwnerRef.current = jobsOwnerId;
   /** Per-agent list cache — instant paint when hopping back to an expert. */
   const jobsCacheRef = useRef(new Map<string, CronJob[]>());
+  const threadChannelsRef = useRef(new Map<string, string>());
+
+  const resolveThreadChannels = useCallback(
+    async (agentId: string, sessionKeys: string[]) => {
+      const missing = sessionKeys.some((key) => {
+        const threadId = pinnedThreadId(key);
+        return Boolean(threadId) && !threadChannelsRef.current.has(threadId);
+      });
+      if (!missing) return threadChannelsRef.current;
+      try {
+        const threads = await octopThreadsApi.list(agentId, 200);
+        const next = new Map(threadChannelsRef.current);
+        for (const thread of threads) {
+          const channel =
+            thread.channel_type ||
+            channelFromSessionKey(thread.session_key || "");
+          if (thread.thread_id && channel) next.set(thread.thread_id, channel);
+        }
+        threadChannelsRef.current = next;
+      } catch (error) {
+        console.error("Failed to resolve task thread channels", error);
+      }
+      return threadChannelsRef.current;
+    },
+    [],
+  );
 
   const writeJobs = useCallback((agentId: string, next: CronJob[]) => {
     jobsCacheRef.current.set(agentId, next);
@@ -301,8 +434,13 @@ export function useCronJobs() {
       try {
         const data = await octopCronApi.list(agentId);
         if (gen !== fetchGenRef.current) return;
+        const channels = await resolveThreadChannels(
+          agentId,
+          (data || []).map((row) => row.session_key),
+        );
+        if (gen !== fetchGenRef.current) return;
         const mapped = (data || []).map((row) =>
-          fromOctop(row, timezoneRef.current),
+          fromOctop(row, timezoneRef.current, channels),
         );
         writeJobs(agentId, mapped);
       } catch (error) {
@@ -321,7 +459,7 @@ export function useCronJobs() {
         }
       }
     },
-    [t, writeJobs],
+    [resolveThreadChannels, t, writeJobs],
   );
 
   // Expert switch: paint cache immediately, revalidate in background.
@@ -336,9 +474,16 @@ export function useCronJobs() {
         activeAgentId,
         toOctopCreateBody(values),
       );
-      const row = fromOctop(created, cronTimezone);
+      const channels = await resolveThreadChannels(activeAgentId, [
+        created.session_key,
+      ]);
+      const row = fromOctop(created, cronTimezone, channels);
       patchJobs(activeAgentId, (prev) => [row, ...prev]);
-      message.success(t("cronJobs.createdSuccess"));
+      if (values.enabled && !row.enabled && isOnceTrigger(row.schedule?.cron)) {
+        message.warning(t("cronJobs.oneShotEnableBlocked"));
+      } else {
+        message.success(t("cronJobs.createdSuccess"));
+      }
       return true;
     } catch (error) {
       console.error("Failed to create cron job", error);
@@ -350,13 +495,17 @@ export function useCronJobs() {
   const updateJob = async (jobId: string, values: CronJobFormValues) => {
     if (!activeAgentId) return false;
     const original = jobs.find((j) => j.id === jobId);
+    const body = toOctopPatchBody(values);
     const optimistic = {
       ...original,
       name: (values.name || "").trim(),
       enabled: values.enabled,
       task_type: values.task_type,
       model: values.model ?? undefined,
-      schedule: { ...original?.schedule, cron: values.schedule?.cron },
+      schedule: {
+        ...original?.schedule,
+        cron: scheduleFieldFromTrigger(body.trigger),
+      },
       request: {
         input: [
           { role: "user", content: [{ text: values.prompt, type: "text" }] },
@@ -367,6 +516,10 @@ export function useCronJobs() {
         octop_fresh_thread: values.fresh_thread,
         octop_session_key: values.session_key,
         octop_model: values.model,
+        octop_allow_all: values.task_type === "agent" && values.allow_all,
+        octop_script_lang: values.script_lang,
+        octop_script_source: values.script_source,
+        octop_script_path: values.script_path,
       },
     } as CronJob;
     patchJobs(activeAgentId, (prev) =>
@@ -374,16 +527,19 @@ export function useCronJobs() {
     );
 
     try {
-      const updated = await octopCronApi.patch(
-        activeAgentId,
-        jobId,
-        toOctopPatchBody(values),
-      );
-      const row = fromOctop(updated, cronTimezone);
+      const updated = await octopCronApi.patch(activeAgentId, jobId, body);
+      const channels = await resolveThreadChannels(activeAgentId, [
+        updated.session_key,
+      ]);
+      const row = fromOctop(updated, cronTimezone, channels);
       patchJobs(activeAgentId, (prev) =>
         prev.map((j) => (j.id === jobId ? row : j)),
       );
-      message.success(t("cronJobs.updatedSuccess"));
+      if (values.enabled && !row.enabled && isOnceTrigger(row.schedule?.cron)) {
+        message.warning(t("cronJobs.oneShotEnableBlocked"));
+      } else {
+        message.success(t("cronJobs.updatedSuccess"));
+      }
       return true;
     } catch (error) {
       console.error("Failed to update cron job", error);
@@ -428,11 +584,20 @@ export function useCronJobs() {
       const returned = await octopCronApi.patch(activeAgentId, job.id, {
         enabled: nextEnabled,
       });
-      const row = fromOctop(returned, cronTimezone);
+      const channels = await resolveThreadChannels(activeAgentId, [
+        returned.session_key,
+      ]);
+      const row = fromOctop(returned, cronTimezone, channels);
       patchJobs(activeAgentId, (prev) =>
         prev.map((j) => (j.id === job.id ? row : j)),
       );
-      message.success(nextEnabled ? t("common.enabled") : t("common.disabled"));
+      if (nextEnabled && !row.enabled && isOnceTrigger(row.schedule?.cron)) {
+        message.warning(t("cronJobs.oneShotEnableBlocked"));
+      } else {
+        message.success(
+          nextEnabled ? t("common.enabled") : t("common.disabled"),
+        );
+      }
       return true;
     } catch (error) {
       console.error("Failed to toggle cron job", error);

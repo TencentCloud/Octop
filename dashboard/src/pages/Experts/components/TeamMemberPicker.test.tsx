@@ -23,6 +23,10 @@ const experts = [
   },
 ];
 
+function openMembers() {
+  fireEvent.mouseDown(screen.getByRole("combobox"));
+}
+
 describe("TeamMemberPicker", () => {
   it("adds and removes members like create", () => {
     const onChange = vi.fn();
@@ -34,10 +38,11 @@ describe("TeamMemberPicker", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Gamma/ }));
+    openMembers();
+    fireEvent.click(screen.getByRole("option", { name: "Gamma" }));
     expect(onChange).toHaveBeenCalledWith(["a", "b", "c"]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Alpha/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Alpha" }));
     expect(onChange).toHaveBeenCalledWith(["b"]);
 
     rerender(
@@ -47,7 +52,8 @@ describe("TeamMemberPicker", () => {
         experts={experts}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Gamma/ }));
+    openMembers();
+    fireEvent.click(screen.getByRole("option", { name: "Gamma" }));
     expect(onChange).toHaveBeenLastCalledWith(["b", "c"]);
   });
 
@@ -86,24 +92,25 @@ describe("TeamMemberPicker", () => {
     ).toEqual(["a", "b"]);
   });
 
-  it("keeps the first-load order when toggling selection", () => {
-    const onChange = vi.fn();
-    const { rerender } = render(
-      <TeamMemberPicker value={["c"]} onChange={onChange} experts={experts} />,
-    );
-    const names = () =>
-      screen.getAllByRole("button").map((el) => el.textContent ?? "");
-    expect(names()[0]).toMatch(/Gamma/);
-
-    fireEvent.click(screen.getByRole("button", { name: /Alpha/ }));
-    expect(onChange).toHaveBeenCalledWith(["c", "a"]);
-    rerender(
+  it("offers only pickable experts", () => {
+    render(
       <TeamMemberPicker
-        value={["c", "a"]}
-        onChange={onChange}
-        experts={experts}
+        value={[]}
+        experts={[
+          ...experts,
+          {
+            agent_id: "team",
+            name: "Nested",
+            kind: "team",
+            is_owner: true,
+          },
+        ]}
       />,
     );
-    expect(names()[0]).toMatch(/Gamma/);
+    openMembers();
+    expect(screen.getByRole("option", { name: "Alpha" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "Nested" }),
+    ).not.toBeInTheDocument();
   });
 });

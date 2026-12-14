@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import httpx
@@ -53,6 +54,8 @@ def _embed_remote_batched(
     if not texts:
         return []
     out: list[list[float]] = []
+    # Every vector in one operation must share the first vector's dimension.
+    width: int | None = None
     for start in range(0, len(texts), _KNOWLEDGE_EMBEDDING_BATCH_LIMIT):
         batch = texts[start : start + _KNOWLEDGE_EMBEDDING_BATCH_LIMIT]
         response = client.post(
@@ -64,7 +67,29 @@ def _embed_remote_batched(
         data = response.json().get("data")
         if not isinstance(data, list):
             raise RuntimeError("knowledge embedding response has no data")
-        out.extend(list(item["embedding"]) for item in data)
+        ordered: list[list[float] | None] = [None] * len(batch)
+        for item in data:
+            if not isinstance(item, dict):
+                raise RuntimeError("knowledge embedding response has invalid data item")
+            index = item.get("index")
+            if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(batch):
+                raise RuntimeError("knowledge embedding response has invalid index")
+            if ordered[index] is not None:
+                raise RuntimeError("knowledge embedding response has duplicate index")
+            embedding = item.get("embedding")
+            if not isinstance(embedding, list):
+                raise RuntimeError("knowledge embedding response has invalid embedding")
+            if not embedding or (width is not None and len(embedding) != width):
+                raise RuntimeError("knowledge embedding response has inconsistent dimensions")
+            if not all(
+                isinstance(value, int | float) and math.isfinite(value) for value in embedding
+            ):
+                raise RuntimeError("knowledge embedding response has non-finite values")
+            width = len(embedding)
+            ordered[index] = list(embedding)
+        if any(embedding is None for embedding in ordered):
+            raise RuntimeError("knowledge embedding response has missing index")
+        out.extend(embedding for embedding in ordered if embedding is not None)
     if len(out) != len(texts):
         raise RuntimeError("knowledge embedding count mismatch")
     return out
