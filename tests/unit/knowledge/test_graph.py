@@ -14,10 +14,8 @@ from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.db.repos.users import UserRepo
-from octop.infra.knowledge import graph, graph_semantics, jobs
-from octop.infra.knowledge.chunk import chunk_text
+from octop.infra.knowledge import graph, jobs
 from octop.infra.knowledge.files import write_document
-from octop.infra.knowledge.graph_segments import graph_metadata
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -539,7 +537,6 @@ def test_graph_reuses_unchanged_sections_and_reanchors_evidence_after_edits(
         write_document(env.kb_id, doc_id, "plan.md", text.encode())
         jobs.process_document(env.services, env.kb_id, doc_id)
         graph.mark_document_reindexed(env.services, env.kb_id, doc_id)
-        assert index.list_doc_chunks(doc_id) == list(enumerate(chunk_text(text)))
 
     def extract(*, filename: str, ordinal: int, text: str) -> ChunkGraph:
         calls.append(text)
@@ -566,7 +563,7 @@ def test_graph_reuses_unchanged_sections_and_reanchors_evidence_after_edits(
     calls.clear()
     intro = "# Preface\n" + "丙" * 680
     reindex(intro + "\n\n" + text)
-    # A subsequent settings change must not change the stride of existing documents.
+    # A subsequent settings change must not change the boundaries of existing documents.
     env.services.settings_repo.set("knowledge_chunk_overlap", "0")
     graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
     assert calls == [intro]
@@ -577,33 +574,7 @@ def test_graph_reuses_unchanged_sections_and_reanchors_evidence_after_edits(
     assert "Alice leads Apollo." in source["text"]
 
 
-def test_graph_retries_only_failed_sections_sharing_one_vector_window(env: SimpleNamespace) -> None:
-    text = "# A\nAlice\n\n# B\nBob"
-    doc_id = _document(env, "test.md", [text])
-    index = KnowledgeIndex(env.kb_id)
-    index.replace_doc_chunks(doc_id, [text], [[1.0]], metadata=[graph_metadata(text, 680)])
-    calls: list[str] = []
-
-    def extract(*, filename: str, ordinal: int, text: str) -> ChunkGraph:
-        calls.append(text)
-        if ordinal == 1 and calls.count(text) == 1:
-            raise RuntimeError("unavailable")
-        return ChunkGraph(ordinal, (ChunkEntity(text.splitlines()[-1]),))
-
-    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
-    store = SqliteKnowledgeGraphStore(env.kb_id)
-    counts = index.graph_passage_counts()
-    assert counts == {doc_id: 2}
-    assert graph.graph_stats(store, counts)["passages_extracted"] == 1
-    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
-    assert calls.count("# A\nAlice") == 1
-    assert calls.count("# B\nBob") == 2
-    assert store.entity_chunks("bob") == [(doc_id, 0)]
-    assert store.cached_counts()[doc_id] == 2
-    assert not store.document_states()[doc_id].error
-
-
-def test_semantic_breaks_inside_one_window_are_persisted_before_graph_retry(
+def test_ingestion_groups_vectors_and_graph_retries_without_embedding(
     env: SimpleNamespace,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -619,150 +590,57 @@ def test_semantic_breaks_inside_one_window_are_persisted_before_graph_retry(
 
     monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
     monkeypatch.setattr(jobs, "embed_knowledge_texts", embed)
-    monkeypatch.setattr(graph_semantics, "embed_knowledge_texts", embed)
     jobs.process_document(env.services, env.kb_id, doc_id)
-    assert embedded == [[text]]
+    assert embedded == [text.split("\n\n")]
     index = KnowledgeIndex(env.kb_id)
-    before = index.read_doc_chunks(doc_id)[0][:2]
-    assert index.graph_passage_counts() == {doc_id: 1}
+    original = index.read_doc_chunks(doc_id)
+    assert [row[2]["semantic_group"] for row in original] == [0, 0, 2]
+    assert index.graph_passage_counts() == {doc_id: 2}
+    expected = [(0, "Alice 负责登录。\n\n登录需要密码。"), (2, "火星有两颗卫星。")]
+    assert index.graph_passages(doc_id).chunks == expected
+    assert [(h.ordinal, h.text) for h in index.search([1, 0], 2)] == expected
     calls: list[str] = []
 
     def extract(*, filename: str, ordinal: int, text: str) -> ChunkGraph:
         calls.append(text)
-        if ordinal == 1 and calls.count(text) == 1:
+        if ordinal == 2 and calls.count(text) == 1:
             raise RuntimeError("provider busy")
-        return ChunkGraph(ordinal, (ChunkEntity("火星" if ordinal else "Alice"),))
+        return ChunkGraph(ordinal, (ChunkEntity("火星" if ordinal else "密码"),))
 
+    # Building on another worker with different settings cannot change the plan.
+    env.services.settings_repo.set("knowledge_embedding_model", "other")
     graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
-    assert embedded == [[text], text.split("\n\n")]
-    assert index.graph_passage_counts() == {doc_id: 2}
-    assert index.graph_passages(doc_id).chunks == [
-        (0, "Alice 负责登录。\n\n登录需要密码。"),
-        (1, "火星有两颗卫星。"),
-    ]
     store = SqliteKnowledgeGraphStore(env.kb_id)
     assert graph.graph_stats(store, index.graph_passage_counts())["passages_extracted"] == 1
     graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
     assert calls.count("火星有两颗卫星。") == 2
     assert len(calls) == 3
-    assert index.read_doc_chunks(doc_id)[0][:2] == before
-    assert graph.entity_view(env.services, env.kb_id, "火星")["passages"][0]["ordinal"] == 0
-    assert len(embedded) == 2
+    assert index.read_doc_chunks(doc_id) == original
+    assert graph.entity_view(env.services, env.kb_id, "火星")["passages"][0]["ordinal"] == 2
+    assert graph.entity_view(env.services, env.kb_id, "密码")["passages"][0]["ordinal"] == 1
+    assert len(embedded) == 1
 
 
-def test_exact_windows_reuse_stored_vectors_and_keep_source_ordinals(
-    env: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
+def test_identical_paragraphs_share_a_vector_but_retain_all_offsets(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    text = "a" * 100 + "\n\n" + "b" * 100
-    env.services.settings_repo.set("knowledge_embedding_model", "model")
-    meta = graph_metadata(text, 100, model=graph_semantics.embedding_space(env.services))
-    windows = chunk_text(text, size=102, overlap=2)
-    doc_id = _document(env, "aligned.md", windows)
-    index = KnowledgeIndex(env.kb_id)
-    index.replace_doc_chunks(doc_id, windows, [[1.0, 0.0], [0.0, 1.0]], metadata=[meta, {}])
-    monkeypatch.setattr(
-        graph_semantics, "embed_knowledge_texts", lambda *_: pytest.fail("already indexed")
-    )
-    calls: list[str] = []
-    graph.build_document_graph(
-        env.services, env.kb_id, doc_id, extractor=_recording_extractor(calls)
-    )
-    assert sorted(calls) == ["a" * 100, "b" * 100]
-    assert index.graph_passages(doc_id).source_ordinal(1, "bbb") == 1
-    assert index.graph_passage_counts() == {doc_id: 2}
-    assert not index.save_graph_breaks(doc_id, str(meta["graph_revision"]), [])
-
-
-def test_embedding_failure_and_changed_space_keep_structure(
-    env: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    settings = env.services.settings_repo
-    settings.set("knowledge_embedding_model", "model-a")
-    meta = graph_metadata(
-        "First\n\nSecond", 680, model=graph_semantics.embedding_space(env.services)
-    )
-    index = KnowledgeIndex(env.kb_id)
-    index.replace_doc_chunks("doc", ["First\n\nSecond"], [[1.0]], metadata=[meta])
-    attempts: list[list[str]] = []
-
-    def unavailable(_services: object, texts: list[str]) -> list[list[float]]:
-        attempts.append(texts)
-        raise RuntimeError("embedding unavailable")
-
-    monkeypatch.setattr(graph_semantics, "embed_knowledge_texts", unavailable)
-    settings.set("knowledge_embedding_model", "model-b")
-    passages = index.graph_passages("doc")
-    assert (
-        graph_semantics.refine_passages(env.services, index, env.kb_id, "doc", passages) == passages
-    )
-    assert not attempts
-    settings.set("knowledge_embedding_model", "model-a")
-    fallback = graph_semantics.refine_passages(env.services, index, env.kb_id, "doc", passages)
-    assert fallback.chunks == [(0, "First\n\nSecond")]
-    assert index.graph_passages("doc").pending is None
-    assert attempts == [["First", "Second"]]
-
-
-def test_semantic_plan_cannot_overwrite_reindexed_document(
-    env: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    env.services.settings_repo.set("knowledge_embedding_model", "model")
-    space = graph_semantics.embedding_space(env.services)
-    index = KnowledgeIndex(env.kb_id)
-
-    def write(text: str) -> None:
-        index.replace_doc_chunks(
-            "doc", [text], [[1.0, 1.0]], metadata=[graph_metadata(text, 680, model=space)]
-        )
-
-    def reindex_during_embedding(*args: object) -> list[list[float]]:
-        write("New\n\nVersion")
-        return [[1.0, 0.0], [0.0, 1.0]]
-
-    write("Old\n\nVersion")
-    monkeypatch.setattr(graph_semantics, "embed_knowledge_texts", reindex_during_embedding)
-    with pytest.raises(RuntimeError, match="document changed"):
-        graph_semantics.refine_passages(
-            env.services, index, env.kb_id, "doc", index.graph_passages("doc")
-        )
-    assert index.graph_passages("doc").chunks == [(0, "New\n\nVersion")]
-    assert index.graph_passages("doc").pending is not None
-
-
-def test_edits_only_embed_new_paragraphs_and_cache_stays_in_one_kb_and_model(
-    env: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[list[str]] = []
-    settings = env.services.settings_repo
-    settings.set("knowledge_embedding_model", "m1")
+    doc_id = _document(env, "dup.md", ["old"])
+    text = "One.\n\nTwo.\n\nOne."
+    write_document(env.kb_id, doc_id, "dup.md", text.encode())
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    batches = []
 
     def embed(_services: object, texts: list[str]) -> list[list[float]]:
-        calls.append(texts)
-        return [[1.0, 0.0] for _ in texts]
+        batches.append(texts)
+        return [[1.0, 0.0], [0.0, 1.0]]
 
-    monkeypatch.setattr(graph_semantics, "embed_knowledge_texts", embed)
-
-    def build(kb_id: str, paragraphs: list[str]) -> None:
-        index = KnowledgeIndex(kb_id)
-        text = "\n\n".join(paragraphs)
-        space = graph_semantics.embedding_space(env.services)
-        meta = graph_metadata(text, 680, model=space)
-        index.replace_doc_chunks("doc", [text], [[1.0, 1.0]], metadata=[meta])
-        graph_semantics.refine_passages(
-            env.services, index, kb_id, "doc", index.graph_passages("doc")
-        )
-        assert index.graph_passages("doc").pending is None
-
-    build(env.kb_id, ["Alice", "Bob", "Alice"])
-    build(env.kb_id, ["Alice", "Bob", "Carol"])
-    build(env.kb_id + "-other", ["Alice", "Bob"])
-    settings.set("knowledge_embedding_model", "m2")
-    build(env.kb_id, ["Alice", "Bob"])
-    assert calls == [["Alice", "Bob"], ["Carol"], ["Alice", "Bob"], ["Alice", "Bob"]]
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", embed)
+    jobs.process_document(env.services, env.kb_id, doc_id)
+    rows = KnowledgeIndex(env.kb_id).read_doc_chunks(doc_id)
+    assert batches == [["One.", "Two."]]
+    assert [meta["offset"] for _, _, meta in rows] == [0, 6, 12]
+    assert rows[0][1] == rows[2][1]
+    assert [meta["semantic_group"] for _, _, meta in rows] == [0, 1, 2]
 
 
 def test_duplicate_index_windows_only_embed_once(

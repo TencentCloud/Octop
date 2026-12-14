@@ -17,8 +17,6 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from octop.infra.knowledge.graph_extract import GraphExtractor, get_graph_capability
-from octop.infra.knowledge.graph_segments import GraphPassages
-from octop.infra.knowledge.graph_semantics import refine_passages
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -34,6 +32,7 @@ from octop.infra.knowledge.graph_store import (
     passage_digest,
 )
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
+from octop.infra.knowledge.segments import GraphPassages
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +106,7 @@ def build_document_graph(
         if document.status != "ready":
             raise RuntimeError("knowledge document is not indexed yet")
         index = open_knowledge_index(services, kb_id)
-        passages = refine_passages(services, index, kb_id, doc_id, index.graph_passages(doc_id))
+        passages = index.graph_passages(doc_id)
         chunks = passages.chunks
         digests = {ordinal: passage_digest(text) for ordinal, text in chunks}
         cached = store.cached_chunks(list(digests.values()))

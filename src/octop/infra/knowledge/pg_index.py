@@ -14,8 +14,8 @@ from typing import Any
 
 from octop.config import DatabaseConfig
 from octop.infra.db.file_store import KNOWLEDGE_CHUNKS, adopt_legacy_content_tables
-from octop.infra.knowledge.graph_segments import GraphPassages, graph_counts, graph_passages
-from octop.infra.knowledge.index import Hit
+from octop.infra.knowledge.index import Hit, rank_groups
+from octop.infra.knowledge.segments import GraphPassages, graph_counts, graph_passages
 
 _TABLE = f"public.{KNOWLEDGE_CHUNKS}"
 
@@ -134,7 +134,7 @@ class PgVectorKnowledgeIndex:
         return [(int(ordinal), str(text)) for ordinal, text in rows]
 
     def graph_passages(self, doc_id: str) -> GraphPassages:
-        """Load the original windows and their plan in a single read, without vectors."""
+        """Load the indexed groups in a single read, without vectors."""
         with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT ordinal, text, meta_json FROM {_TABLE} "
@@ -142,19 +142,6 @@ class PgVectorKnowledgeIndex:
                 (self._kb_id, doc_id),
             ).fetchall()
         return graph_passages(rows)
-
-    def save_graph_breaks(self, doc_id: str, revision: str, cuts: list[int]) -> bool:
-        """Attach the plan only to the exact index revision that was read."""
-        from psycopg.types.json import Jsonb
-
-        with self._connect() as conn:
-            result = conn.execute(
-                f"UPDATE {_TABLE} SET meta_json = meta_json || %s "
-                "WHERE kb_id = %s AND doc_id = %s AND ordinal = 0 "
-                "AND meta_json->>'graph_revision' = %s AND NOT (meta_json ? 'graph_breaks')",
-                (Jsonb({"graph_breaks": cuts}), self._kb_id, doc_id, revision),
-            )
-            return bool(result.rowcount == 1)
 
     def graph_passage_counts(self) -> dict[str, int]:
         """Graph totals for the dashboard, without loading document text."""
@@ -231,16 +218,27 @@ class PgVectorKnowledgeIndex:
         params: list[object] = [literal, self._kb_id]
         if doc_ids is not None:
             params.append(list(doc_ids))
-        params.extend([literal, k])
+        params.extend([k, literal, self._kb_id])
+        # Apply LIMIT to groups, not individual chunks. Read all winning members
+        # in one snapshot and never transfer vectors to the application.
         with self._connect() as conn:
             rows = conn.execute(
                 f"""
-                SELECT chunk_id, doc_id, ordinal, text, meta_json,
-                       1 - (embedding <=> %s::vector) AS score
-                FROM {_TABLE}
-                WHERE kb_id = %s {doc_filter}
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s
+                WITH nearest AS (
+                    SELECT doc_id, COALESCE(meta_json->>'semantic_group', ordinal::text) AS grp,
+                           MIN(embedding <=> %s::vector) AS distance
+                    FROM {_TABLE}
+                    WHERE kb_id = %s {doc_filter}
+                    GROUP BY doc_id, grp
+                    ORDER BY distance, doc_id, MIN(ordinal)
+                    LIMIT %s
+                )
+                SELECT c.chunk_id, c.doc_id, c.ordinal, c.text, c.meta_json,
+                       1 - (c.embedding <=> %s::vector) AS score
+                FROM {_TABLE} c JOIN nearest n
+                  ON c.doc_id = n.doc_id
+                 AND COALESCE(c.meta_json->>'semantic_group', c.ordinal::text) = n.grp
+                WHERE c.kb_id = %s
                 """,
                 params,
             ).fetchall()
@@ -259,4 +257,4 @@ class PgVectorKnowledgeIndex:
                     metadata=decoded if isinstance(decoded, dict) else {},
                 )
             )
-        return hits
+        return rank_groups(hits, k)

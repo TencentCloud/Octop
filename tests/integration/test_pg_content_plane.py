@@ -17,8 +17,9 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.skill_packages import SkillPackageRepo
 from octop.infra.knowledge.blobs import KnowledgeBlobs
-from octop.infra.knowledge.graph_segments import graph_metadata
+from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
+from octop.infra.knowledge.segments import group_metadata
 from octop.infra.skills.skill_package_store import SkillPackageStore
 from tests.support.postgresql import requires_postgresql
 
@@ -245,22 +246,16 @@ def test_knowledge_bytes_and_pgvector_search(
     filtered = index.search([1.0, 0.0, 0.0], k=1, doc_ids={"doc1"})
     assert [hit.text for hit in filtered] == ["honey bees"]
     assert index.search([1.0, 0.0, 0.0], k=1, doc_ids=set()) == []
-    index.replace_doc_chunks(
-        "doc2",
-        ["abcd", "cdef"],
-        [[1.0, 0.0, 0.0]] * 2,
-        metadata=[graph_metadata("abcdef", 2), {}],
-    )
-    assert index.graph_passages("doc2").chunks == [(0, "abcdef")]
-    assert index.graph_passage_counts() == {"doc2": 1}
-    assert PgVectorKnowledgeIndex("kb2", database).graph_passage_counts() == {}
-    plan = graph_metadata("A\n\nB", 680, model="model")
-    index.replace_doc_chunks("doc2", ["A\n\nB"], [[1.0, 0.0, 0.0]], metadata=[plan])
-    assert not index.save_graph_breaks("doc2", "stale", [3])
-    assert index.save_graph_breaks("doc2", str(plan["graph_revision"]), [3])
-    assert not index.save_graph_breaks("doc2", str(plan["graph_revision"]), [])
-    assert index.graph_passages("doc2").chunks == [(0, "A"), (1, "B")]
+    content = "intro\n\nhoney bees\n\ntax"
+    parts = units(content, size=800, overlap=120)
+    vectors = [[0.9, 0.1, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    meta = group_metadata(content, parts, vectors, "model")
+    index.replace_doc_chunks("doc2", [p.text for p in parts], vectors, metadata=meta)
+    assert index.graph_passages("doc2").chunks == [(0, "intro\n\nhoney bees"), (2, "tax")]
     assert index.graph_passage_counts() == {"doc2": 2}
+    assert PgVectorKnowledgeIndex("kb2", database).graph_passage_counts() == {}
+    hits = index.search([1.0, 0.0, 0.0], k=2, doc_ids={"doc2"})
+    assert [(h.ordinal, h.text) for h in hits] == [(1, "intro\n\nhoney bees"), (2, "tax")]
     index.delete_doc("doc2")
 
     with pytest.raises(ValueError, match="finite"):

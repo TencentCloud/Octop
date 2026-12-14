@@ -7,10 +7,16 @@ import math
 import sqlite3
 import struct
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from octop.infra.knowledge.graph_segments import GraphPassages, graph_counts, graph_passages
+from octop.infra.knowledge.segments import (
+    GraphPassages,
+    graph_counts,
+    graph_passages,
+    group_start,
+    join_group,
+)
 from octop.infra.utils.paths import PathLayout
 
 
@@ -22,6 +28,26 @@ class Hit:
     text: str
     score: float
     metadata: dict[str, object]
+    matched_text: str = ""
+
+
+def rank_groups(hits: list[Hit], k: int) -> list[Hit]:
+    """Score a group by its best member and return it once with that member's citation."""
+    groups: dict[tuple[str, int], list[Hit]] = {}
+    for hit in hits:
+        key = (hit.doc_id, group_start(hit.ordinal, hit.metadata))
+        groups.setdefault(key, []).append(hit)
+    winners = [max(members, key=lambda h: (h.score, -h.ordinal)) for members in groups.values()]
+    winners.sort(key=lambda h: (-h.score, h.doc_id, group_start(h.ordinal, h.metadata)))
+    result = []
+    for hit in winners[:k]:
+        members = groups[hit.doc_id, group_start(hit.ordinal, hit.metadata)]
+        if len(members) > 1:
+            members.sort(key=lambda h: h.ordinal)
+            text = join_group([(h.ordinal, h.text, h.metadata) for h in members])
+            hit = replace(hit, text=text, matched_text=hit.text)
+        result.append(hit)
+    return result
 
 
 class KnowledgeIndex:
@@ -107,25 +133,13 @@ class KnowledgeIndex:
         return [(int(ordinal), str(text)) for ordinal, text in rows]
 
     def graph_passages(self, doc_id: str) -> GraphPassages:
-        """Load the original windows and their plan in a single read, without vectors."""
+        """Load the indexed groups in a single read, without vectors."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT ordinal, text, meta_json FROM chunks WHERE doc_id = ? ORDER BY ordinal",
                 (doc_id,),
             ).fetchall()
         return graph_passages(rows)
-
-    def save_graph_breaks(self, doc_id: str, revision: str, cuts: list[int]) -> bool:
-        """Attach the plan only to the exact index revision that was read."""
-        with self._connect() as conn:
-            result = conn.execute(
-                "UPDATE chunks SET meta_json = json_set(meta_json, '$.graph_breaks', json(?)) "
-                "WHERE doc_id = ? AND ordinal = 0 "
-                "AND json_extract(meta_json, '$.graph_revision') = ? "
-                "AND json_type(meta_json, '$.graph_breaks') IS NULL",
-                (json.dumps(cuts), doc_id, revision),
-            )
-        return result.rowcount == 1
 
     def graph_passage_counts(self) -> dict[str, int]:
         """Graph totals for the dashboard, without loading document text."""
@@ -165,7 +179,7 @@ class KnowledgeIndex:
     def search(
         self, query_vec: Sequence[float], k: int, *, doc_ids: Collection[str] | None = None
     ) -> list[Hit]:
-        """Return the ``k`` best chunk hits using in-process cosine similarity.
+        """Return the ``k`` best semantic groups using in-process cosine similarity.
 
         When ``doc_ids`` is given, only chunks of those documents compete for the top ``k``.
         """
@@ -212,4 +226,4 @@ class KnowledgeIndex:
                     metadata=decoded if isinstance(decoded, dict) else {},
                 )
             )
-        return sorted(hits, key=lambda hit: hit.score, reverse=True)[:k]
+        return rank_groups(hits, k)
