@@ -295,10 +295,6 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     assert result == {"ok": True, "message_key": "e2b_compat_probe_ok"}
     create.assert_called_once_with(
         template="tpl-custom",
-        api_url="https://api.example.com",
-        api_key="e2b_secret",
-        domain="sbx.example.com",
-        headers=None,
         workspace_dir="/workspace",
         lifecycle="ephemeral",
         timeout=120,
@@ -313,7 +309,7 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     sandbox.close.assert_called_once()
 
 
-def test_e2b_compat_probe_reports_install_failure_and_incomplete(
+def test_e2b_compat_probe_reports_install_failure_and_missing_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from octop.infra.backend import e2b_compat_deps
@@ -322,13 +318,19 @@ def test_e2b_compat_probe_reports_install_failure_and_incomplete(
         raise RuntimeError("Could not install e2b SDK automatically.")
 
     monkeypatch.setattr(e2b_compat_deps, "ensure_e2b_compat_deps", _boom)
-    result = probe_storage_backend(_row(kind="e2b_compat", endpoint="https://api.example.com"))
+    result = probe_storage_backend(_row(kind="e2b_compat"))
     assert result["ok"] is False
     assert "e2b" in result["message"].lower()
 
     monkeypatch.setattr(
         e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
     )
-    incomplete = probe_storage_backend(_row(kind="e2b_compat"))
-    assert incomplete["ok"] is False
-    assert "incomplete" in incomplete["message"].lower()
+    monkeypatch.delenv("E2B_API_URL", raising=False)
+    monkeypatch.delenv("E2B_API_KEY", raising=False)
+    monkeypatch.delenv("E2B_DOMAIN", raising=False)
+    from octop.infra.backend import e2b_compat_sandbox
+
+    monkeypatch.setattr(e2b_compat_sandbox, "_load_e2b_sdk", lambda: object())
+    missing_env = probe_storage_backend(_row(kind="e2b_compat"))
+    assert missing_env["ok"] is False
+    assert "e2b_api_url" in missing_env["message"].lower()

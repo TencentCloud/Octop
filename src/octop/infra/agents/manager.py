@@ -4880,7 +4880,7 @@ class AgentManager:
         return False
 
     def _prepare_e2b_compat_backend(self, backend: Any, row: AgentRow) -> Any:
-        """Bind persistent e2b_compat ownership while preserving per-instance connection fields."""
+        """Strip untrusted connection fields and bind persistent e2b_compat ownership."""
         if isinstance(backend, dict) and backend.get("type") == "composite":
             return {
                 **backend,
@@ -4893,18 +4893,32 @@ class AgentManager:
         if not self._spec_is_e2b_compat(backend):
             return backend
         spec = backend if isinstance(backend, dict) else {"type": "e2b_compat"}
-        if e2b_compat_spec_lifecycle(spec) != "persistent":
-            return backend
+        allowed = {
+            "template",
+            "timeout",
+            "command_timeout",
+            "workspace_dir",
+            "auto_pause",
+            "octop_backend",
+        }
+        lifecycle = e2b_compat_spec_lifecycle(spec)
+        prepared: dict[str, Any] = {
+            "type": "e2b_compat",
+            "lifecycle": lifecycle,
+            **{key: value for key, value in spec.items() if key in allowed},
+        }
+        if lifecycle != "persistent":
+            return prepared
         if row.user_id is None:
             raise ValueError("Persistent e2b_compat sandbox requires an agent with an owner")
-        return {
-            **spec,
-            "type": "e2b_compat",
-            "lifecycle": "persistent",
-            "octop_scope": e2b_compat_spec_scope(spec),
-            "octop_user": str(row.user_id),
-            "octop_agent": row.agent_id,
-        }
+        prepared.update(
+            {
+                "octop_scope": e2b_compat_spec_scope(spec),
+                "octop_user": str(row.user_id),
+                "octop_agent": row.agent_id,
+            }
+        )
+        return prepared
 
     @classmethod
     def _agent_persistent_e2b_compat_spec(cls, backend: Any) -> dict[str, Any] | None:

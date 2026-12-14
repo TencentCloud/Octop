@@ -7219,7 +7219,7 @@
     "cubesandboxTemplateRequired": "Enter a CubeSandbox template ID",
     "cubesandbox_probe_ok": "CubeSandbox command and file round trip succeeded",
     "kindE2bCompat": "Custom (E2B-compatible)",
-    "descE2bCompat": "Any E2B SDK-compatible remote sandbox service; configure multiple named instances with independent endpoints, keys, and lifecycle modes.",
+    "descE2bCompat": "E2B SDK-compatible remote sandbox. Connection and lock come from the Octop process environment (E2B_API_URL, E2B_API_KEY, E2B_DOMAIN, OCTOP_E2B_COMPAT_LOCK_DSN); supports ephemeral or persistent lifecycle.",
     "e2bCompatApiUrlLabel": "API URL",
     "e2bCompatApiKeyLabel": "API Key",
     "e2bCompatTemplateLabel": "Template ID (optional)",

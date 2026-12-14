@@ -3577,10 +3577,42 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
 
     assert bool(created and created[0].get("destroyed")) is destroyed
     if destroyed:
+        assert "api_url" not in created[0]
+        assert "api_key" not in created[0]
         assert created[0]["octop_agent"] == agent_id
         assert created[0]["octop_scope"] == "agent"
         assert created[0]["octop_backend"] == "e2b-custom"
         assert created[0]["reuse_only"] is True
+
+
+def test_e2b_compat_spec_strips_connection_fields_and_binds_owner(manager: AgentManager) -> None:
+    row = _row(agent_id="e2b-agent")
+    spec = {
+        "type": "e2b_compat",
+        "template": "base",
+        "lifecycle": "persistent",
+        "octop_user": "another-user",
+        "octop_agent": "another-agent",
+        "api_url": "https://untrusted.example",
+        "api_key": "untrusted",
+        "domain": "untrusted.example",
+        "headers": {"X-Untrusted": "1"},
+        "lock_dsn": "postgresql://untrusted",
+    }
+    assert manager._prepare_e2b_compat_backend(spec, row) == {
+        "type": "e2b_compat",
+        "lifecycle": "persistent",
+        "template": "base",
+        "octop_scope": "agent",
+        "octop_user": "1",
+        "octop_agent": "e2b-agent",
+    }
+    ephemeral = {**spec, "lifecycle": "ephemeral"}
+    assert manager._prepare_e2b_compat_backend(ephemeral, row) == {
+        "type": "e2b_compat",
+        "lifecycle": "ephemeral",
+        "template": "base",
+    }
 
 
 def test_build_harness_config_reuses_e2b_compat_backend_instance(
