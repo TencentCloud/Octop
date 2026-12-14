@@ -3,16 +3,33 @@
   min-width: 0;
 }
 
-/* ── Page layout: upgrade left, guide right ── */
+/* ── Page layout: fixed left upgrade card, scrolling right guide ── */
 
 .layout {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
+  overflow: hidden;
+  padding-right: 12px;
+  padding-bottom: 12px;
 
   @media (max-width: 960px) {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  @media (max-width: 767px) {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+    padding-bottom: 0;
   }
 }
 
@@ -25,6 +42,18 @@
     var(--fn-bg-secondary, rgba(0, 0, 0, 0.02))
   );
   padding: 18px 20px;
+}
+
+.serverPanel {
+  align-self: start;
+  max-height: 100%;
+  overflow-y: auto;
+
+  @media (max-width: 960px) {
+    align-self: stretch;
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 .panelConstrained {
@@ -101,7 +130,7 @@
   color: #92400e;
   width: fit-content;
 
-  @media (prefers-color-scheme: dark) {
+  :global(html[data-theme="dark"]) & {
     color: #fcd34d;
   }
 }
@@ -189,7 +218,7 @@
   color: #92400e;
   border: 1px solid color-mix(in srgb, #f59e0b 30%, transparent);
 
-  @media (prefers-color-scheme: dark) {
+  :global(html[data-theme="dark"]) & {
     color: #fcd34d;
   }
 }
@@ -199,7 +228,7 @@
   color: #991b1b;
   border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
 
-  @media (prefers-color-scheme: dark) {
+  :global(html[data-theme="dark"]) & {
     color: #fca5a5;
   }
 }
@@ -209,7 +238,7 @@
   color: #166534;
   border: 1px solid color-mix(in srgb, #22c55e 30%, transparent);
 
-  @media (prefers-color-scheme: dark) {
+  :global(html[data-theme="dark"]) & {
     color: #86efac;
   }
 }
@@ -397,12 +426,36 @@ code {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+
+  > .panelTitleRow,
+  > .panelDesc,
+  > .guideNote {
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 960px) {
+    height: auto;
+    overflow: visible;
+  }
 }
 
 .guideMethods {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+
+  @media (max-width: 960px) {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+  }
 }
 
 .guideNote {

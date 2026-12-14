@@ -611,6 +611,8 @@ html[data-theme="dark"] .octop-ant-modal-header {
 /* Form */
 .octop-form-item-extra,
 .ant-form-item-extra {
+  margin-top: 6px;
+  min-height: unset;
   font-size: 12px;
   color: var(--fn-text-tertiary);
   line-height: 1.5;
@@ -875,4 +877,36 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
 }
 html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
+}
+
+/* Match Monaco editor scrollbars to the dashboard 6px rounded thumb. */
+.monaco-editor .monaco-scrollable-element > .scrollbar {
+  background: transparent !important;
+}
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: var(--fn-radius-full, 9999px) !important;
+  background: var(--fn-text-quaternary) !important;
+}
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
+  background: var(--fn-text-tertiary) !important;
+}
+html[data-theme="dark"]
+  .monaco-editor
+  .monaco-scrollable-element
+  > .scrollbar
+  > .slider {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+html[data-theme="dark"]
+  .monaco-editor
+  .monaco-scrollable-element
+  > .scrollbar
+  > .slider:hover,
+html[data-theme="dark"]
+  .monaco-editor
+  .monaco-scrollable-element
+  > .scrollbar
+  > .slider.active {
+  background: rgba(255, 255, 255, 0.24) !important;
 }

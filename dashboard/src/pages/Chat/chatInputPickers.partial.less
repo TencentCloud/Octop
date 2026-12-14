@@ -1,26 +1,38 @@
 /* Chat input model/skill/connector/shortcut pickers */
 
 /* ── Model picker in chat input ──────────────────────────────────────── */
-.modelPopover :global(.ant-popover-inner) {
-  padding: 6px;
-  border-radius: 10px;
+.modelPopover {
+  :global(.ant-popover-inner),
+  :global(.octop-popover-inner) {
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
+    background: var(--fn-bg-elevated, #fff);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  }
+
+  :global(.ant-popover-arrow)::before,
+  :global(.octop-popover-arrow)::before {
+    background: var(--fn-bg-elevated, #fff);
+  }
 }
 
 .modelMenuColumn {
   display: flex;
   flex-direction: column;
   min-width: 280px;
-  max-width: min(440px, calc(100vw - 32px));
+  max-width: min(336px, calc(100vw - 32px));
 }
 
 .modelMenu {
   min-width: 280px;
-  max-width: min(440px, calc(100vw - 32px));
+  max-width: min(336px, calc(100vw - 32px));
   max-height: 280px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 6px 0 2px;
 }
 
 .modelMenuDivider {
@@ -47,9 +59,15 @@
     background 0.15s ease,
     color 0.15s ease;
 
-  &:hover {
-    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.04));
+  &:hover,
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
     color: var(--fn-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
   }
 }
 
@@ -88,8 +106,14 @@
   text-align: left;
   transition: background 0.15s;
 
-  &:hover {
-    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.04));
+  &:hover,
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
   }
 }
 
@@ -129,8 +153,9 @@
   border-radius: 8px;
   transition: background 0.15s;
 
-  &:hover {
-    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.04));
+  &:hover,
+  &:focus-within {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
   }
 }
 
@@ -142,9 +167,15 @@
   gap: 8px;
   padding: 8px 6px 8px 10px;
   border: none;
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
   text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
+  }
 }
 
 .modelMenuTitle {
@@ -195,6 +226,11 @@
 .modelMenuItemActive {
   background: color-mix(in srgb, var(--fn-color-brand) 8%, transparent);
   color: var(--fn-color-brand);
+
+  &:hover,
+  &:focus-within {
+    background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
+  }
 }
 
 .modelMenuLabel {
@@ -391,13 +427,24 @@
   text-align: left;
   transition: background 0.15s;
 
-  &:hover {
-    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.04));
+  &:hover,
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
   }
 }
 
 .modeMenuItemActive {
   background: color-mix(in srgb, var(--fn-color-brand) 8%, transparent);
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
+  }
 }
 
 .modeMenuTitle {
@@ -547,8 +594,14 @@
 .reasoningMenuChoice {
   cursor: pointer;
 
-  &:hover {
-    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.04));
+  &:hover,
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
   }
 }
 
@@ -573,16 +626,26 @@
 }
 
 /* ── Skill / connector / shortcut picker (chat input) ─────────────────── */
-.skillPickerPopover :global(.ant-popover-inner) {
-  padding: 0;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  width: max-content;
-}
+.skillPickerPopover {
+  :global(.ant-popover-inner),
+  :global(.octop-popover-inner) {
+    padding: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
+    background: var(--fn-bg-elevated, #fff);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    width: max-content;
+  }
 
-.skillPickerPopover :global(.ant-popover-arrow)::before {
-  background: var(--fn-bg-elevated, #fff);
+  :global(.ant-popover-arrow)::before,
+  :global(.octop-popover-arrow)::before {
+    background: var(--fn-bg-elevated, #fff);
+  }
+
+  .mobileOverflowMenu {
+    min-width: 168px;
+  }
 }
 
 .skillPickerPanel {
@@ -610,19 +673,28 @@
 
 .slashPickerItem {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  padding: 5px 6px;
+  padding: 6px 8px;
   border: none;
-  border-radius: var(--fn-radius-sm);
+  border-radius: 8px;
   background: transparent;
+  color: var(--fn-text-primary);
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 
-  &:hover {
-    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.04));
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
   }
 
   &:disabled {
@@ -648,37 +720,62 @@
 }
 
 .shortcutPickerPanel .skillPickerList {
-  padding: 6px 8px;
+  padding: 6px 8px 8px;
   max-height: 300px;
 }
 
 .skillPickerSearch {
   position: relative;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 }
 
 .skillPickerSearchInput {
   width: 100%;
-  border: none;
-  outline: none;
-  background: transparent;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--fn-border-primary, #e5e7eb);
+  border-radius: 8px;
+  background: var(--fn-bg-elevated, #fff);
   font-size: 13px;
+  line-height: 1.4;
   color: var(--fn-text-primary);
-  padding-right: 26px;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:hover:not(:focus) {
+    border-color: var(--fn-border-strong, #d1d5db);
+  }
+
+  &:focus,
+  &:focus-visible {
+    border-color: color-mix(
+      in srgb,
+      var(--fn-color-brand, #000000) 40%,
+      var(--fn-border-primary, #e5e7eb)
+    );
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--fn-color-brand, #000000) 12%, transparent);
+  }
 
   &::placeholder {
-    color: var(--fn-text-quaternary);
+    color: var(--fn-text-tertiary);
   }
 }
 
 .skillPickerSearchIcon {
   position: absolute;
-  right: 14px;
+  left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--fn-text-quaternary);
+  color: var(--fn-text-tertiary);
   pointer-events: none;
+  transition: color 0.15s ease;
+}
+
+.skillPickerSearch:focus-within .skillPickerSearchIcon {
+  color: var(--fn-text-secondary);
 }
 
 .skillPickerList {
@@ -699,15 +796,22 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border: none;
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
   text-align: left;
   transition: background 0.15s ease;
 
-  &:hover {
-    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.04));
+  &:hover,
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
   }
 }
 
@@ -766,12 +870,18 @@
   gap: 10px;
   flex: 1;
   min-width: 0;
-  padding: 8px 4px 8px 12px;
+  padding: 8px 4px 8px 10px;
   border: none;
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
   text-align: left;
   color: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
+  }
 }
 
 .expertHideBtn {
@@ -862,13 +972,14 @@
   gap: 10px;
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
   background: transparent;
   text-align: left;
   transition: background 0.15s ease;
 
   &:hover {
-    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.04));
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
   }
 }
 
@@ -1030,17 +1141,20 @@
 }
 
 .mobilePickerDrawer {
-  :global(.ant-drawer-content) {
+  :global(.ant-drawer-content),
+  :global(.octop-drawer-content) {
     border-radius: 16px 16px 0 0;
     background: var(--fn-bg-elevated, #fff);
   }
 
-  :global(.ant-drawer-header) {
+  :global(.ant-drawer-header),
+  :global(.octop-drawer-header) {
     background: var(--fn-bg-elevated, #fff);
     border-bottom: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
   }
 
-  :global(.ant-drawer-body) {
+  :global(.ant-drawer-body),
+  :global(.octop-drawer-body) {
     max-height: min(72vh, 560px);
     overflow-y: auto;
     padding: 0;
@@ -1054,6 +1168,11 @@
   .reasoningMenuPanel {
     width: 100%;
     max-width: none;
+  }
+
+  .modelPickerPanel {
+    padding: 6px;
+    box-sizing: border-box;
   }
 
   .modelPickerPanelExpanded .modelMenu {
@@ -1077,13 +1196,17 @@
 
 .plusMenuPopover {
   :global(.ant-popover-content),
+  :global(.octop-popover-content),
   :global(.ant-popover-inner),
-  :global(.ant-popover-inner-content) {
+  :global(.octop-popover-inner),
+  :global(.ant-popover-inner-content),
+  :global(.octop-popover-inner-content) {
     overflow: visible;
     height: auto;
   }
 
-  :global(.ant-popover-inner) {
+  :global(.ant-popover-inner),
+  :global(.octop-popover-inner) {
     padding: 0;
     background: transparent;
     box-shadow: none;
@@ -1101,8 +1224,9 @@
 .plusFlyoutPanel,
 .plusFlyoutPanelInPlace {
   background: var(--fn-bg-elevated, #fff);
+  border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   overflow: hidden;
 }
 
@@ -1123,14 +1247,14 @@
 
   .modeMenu {
     box-sizing: border-box;
-    padding: 4px;
+    padding: 6px;
   }
 
   .modelPickerPanel {
     display: flex;
     flex-direction: column;
     min-width: 280px;
-    max-width: min(440px, calc(100vw - 48px));
+    max-width: min(336px, calc(100vw - 48px));
     padding: 6px;
     box-sizing: border-box;
   }
@@ -1195,7 +1319,7 @@
 .plusFlyoutPanel {
   position: absolute;
   top: 0;
-  left: calc(100% + 16px);
+  left: calc(100% + 6px);
   max-width: calc(100vw - 48px);
 }
 
@@ -1245,8 +1369,10 @@
 .mobileOverflowMenu {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   width: 100%;
-  padding: 4px 0;
+  box-sizing: border-box;
+  padding: 6px;
 }
 
 .mobileOverflowItem {
@@ -1255,30 +1381,49 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: 36px;
+  padding: 8px 10px;
   border: none;
+  border-radius: 8px;
   background: transparent;
   color: color-mix(
     in srgb,
-    var(--fn-text-primary) 35%,
+    var(--fn-text-primary) 72%,
     var(--fn-text-secondary)
   );
   cursor: pointer;
   text-align: left;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 
-  &:hover,
-  &:active {
-    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.04));
+  &:hover:not(:disabled),
+  &:active:not(:disabled),
+  &:focus-visible {
+    background: var(--fn-sidebar-item-hover, rgba(0, 0, 0, 0.05));
+    color: var(--fn-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 }
 
 .mobileOverflowItemActive {
   background: color-mix(in srgb, var(--fn-color-brand) 8%, transparent);
+  color: var(--fn-color-brand);
 
-  &:hover,
-  &:active {
+  &:hover:not(:disabled),
+  &:active:not(:disabled),
+  &:focus-visible {
     background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
+    color: var(--fn-color-brand);
   }
 }
 
@@ -1302,11 +1447,15 @@
   justify-content: flex-end;
   gap: 8px;
   flex-shrink: 0;
-  color: var(--fn-text-quaternary);
+  color: var(--fn-text-tertiary);
 
   svg {
     flex-shrink: 0;
   }
+}
+
+.mobileOverflowItemActive .mobileOverflowItemMeta {
+  color: color-mix(in srgb, var(--fn-color-brand) 72%, transparent);
 }
 
 .mobileOverflowItemMetaLabel {

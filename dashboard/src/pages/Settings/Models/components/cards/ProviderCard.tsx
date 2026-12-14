@@ -350,7 +350,7 @@ export function ProviderCard({
           onClick={() => setModalOpen(true)}
           style={provider.enabled ? undefined : { opacity: 0.85 }}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -389,19 +389,25 @@ export function ProviderCard({
                       onClick={(_, e) => e.stopPropagation()}
                     />
                   </Tooltip>
-                  <span className={styles.cardActionsStatus}>
-                    {serviceEnabled
-                      ? serviceRunning
+                  {serviceEnabled ? (
+                    <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                      {serviceRunning
                         ? t("models.localServiceRunning")
-                        : t("models.localServiceOn")
-                      : t("models.localServiceOff")}
-                  </span>
+                        : t("models.localServiceOn")}
+                    </OctopCardState>
+                  ) : (
+                    <span className={styles.cardActionsStatus}>
+                      {t("models.localServiceOff")}
+                    </span>
+                  )}
                 </>
+              ) : provider.enabled ? (
+                <OctopCardState tone="success">
+                  {t("common.enabled")}
+                </OctopCardState>
               ) : (
                 <span className={styles.cardActionsStatus}>
-                  {provider.enabled
-                    ? t("common.enabled")
-                    : t("common.disabled")}
+                  {t("common.disabled")}
                 </span>
               )}
             </OctopCardFooterStart>
@@ -523,13 +529,17 @@ export function ProviderCard({
                     onClick={(_, e) => e.stopPropagation()}
                   />
                 </Tooltip>
-                <span className={styles.cardActionsStatus}>
-                  {serviceEnabled
-                    ? serviceRunning
+                {serviceEnabled ? (
+                  <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                    {serviceRunning
                       ? t("models.localServiceRunning")
-                      : t("models.localServiceOn")
-                    : t("models.localServiceOff")}
-                </span>
+                      : t("models.localServiceOn")}
+                  </OctopCardState>
+                ) : (
+                  <span className={styles.cardActionsStatus}>
+                    {t("models.localServiceOff")}
+                  </span>
+                )}
                 <span style={{ width: 8 }} />
               </>
             )}
@@ -540,9 +550,15 @@ export function ProviderCard({
               onChange={(c) => void handleToggle(c)}
               onClick={(_, e) => e.stopPropagation()}
             />
-            <span className={styles.cardActionsStatus}>
-              {provider.enabled ? t("common.enabled") : t("common.disabled")}
-            </span>
+            {provider.enabled ? (
+              <OctopCardState tone="success">
+                {t("common.enabled")}
+              </OctopCardState>
+            ) : (
+              <span className={styles.cardActionsStatus}>
+                {t("common.disabled")}
+              </span>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             {hasApiKey && !isOnnx && (

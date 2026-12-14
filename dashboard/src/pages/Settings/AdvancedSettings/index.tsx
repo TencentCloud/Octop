@@ -100,6 +100,7 @@ export default function AdvancedSettingsPage() {
 
   return (
     <PageShell.Tabbed
+      pinBody
       title={t("pageShell.adminAdvanced.title")}
       subtitle={t("pageShell.adminAdvanced.subtitle")}
       tabBar={

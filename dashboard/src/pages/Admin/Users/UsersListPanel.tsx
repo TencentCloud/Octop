@@ -93,6 +93,7 @@ import {
   formatServerYmd,
 } from "../../../utils/formatMessageTime";
 import type { OctopAgent } from "../../../context/AgentContext";
+import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import { AgentCard } from "../../Experts/components/AgentCard";
 import EditAgentDrawer from "../../Experts/components/EditAgentDrawer";
 import InviteDrawer from "./InviteDrawer";
@@ -1600,9 +1601,11 @@ function UserCardGrid({
               </OctopCardHeaderActions>
             </OctopCardHeader>
 
-            <OctopCardDesc compact title={facts}>
-              {facts || "\u00a0"}
-            </OctopCardDesc>
+            {facts ? (
+              <OctopCardDesc compact title={facts}>
+                {facts}
+              </OctopCardDesc>
+            ) : null}
 
             <div className={styles.cardBodySection}>
               <div className={styles.cardBodyRow}>
@@ -1686,6 +1689,7 @@ function UserCardGrid({
                     mouseEnterDelay={0.5}
                   >
                     <OctopCardIconBtn
+                      danger
                       disabled={isSelf}
                       aria-label={t("common.delete")}
                     >
@@ -1745,7 +1749,7 @@ function UserLoginLock({
     >
       <Tag
         color="error"
-        style={{ margin: 0, fontSize: 11, lineHeight: "18px" }}
+        style={{ margin: 0, fontSize: 12, lineHeight: "18px" }}
       >
         {t("adminUsers.loginLockActive", { minutes })}
       </Tag>
@@ -2431,409 +2435,427 @@ export default function UsersListPanel() {
 
   return (
     <>
-      <div className={styles.pageTop}>
-        <RoleLegend />
-        <div className={expertStyles.gridToolbar}>
-          <div className={styles.userSearchRow}>
-            {showCardView ? (
-              <Checkbox
-                checked={
-                  filteredRows.length > 0 &&
-                  selectedVisibleCount === filteredRows.length
-                }
-                indeterminate={
-                  selectedVisibleCount > 0 &&
-                  selectedVisibleCount < filteredRows.length
-                }
-                disabled={filteredRows.length === 0}
-                onChange={(e) => setSelectAllVisible(e.target.checked)}
+      <div className={tabStyles.panelShell}>
+        <div className={styles.pageTop}>
+          <RoleLegend />
+          <div className={expertStyles.gridToolbar}>
+            <div className={styles.userSearchRow}>
+              {showCardView ? (
+                <Checkbox
+                  checked={
+                    filteredRows.length > 0 &&
+                    selectedVisibleCount === filteredRows.length
+                  }
+                  indeterminate={
+                    selectedVisibleCount > 0 &&
+                    selectedVisibleCount < filteredRows.length
+                  }
+                  disabled={filteredRows.length === 0}
+                  onChange={(e) => setSelectAllVisible(e.target.checked)}
+                >
+                  {t("adminUsers.batchSelectAll")}
+                </Checkbox>
+              ) : null}
+              <Input
+                allowClear
+                prefix={<Search size={14} />}
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder={t("adminUsers.searchPlaceholder")}
+                className={styles.userSearch}
+              />
+            </div>
+            <div className={expertStyles.gridToolbarRight}>
+              <Segmented
+                size="small"
+                value={viewMode}
+                onChange={(v) => setViewMode(v as "table" | "card")}
+                options={[
+                  {
+                    value: "card",
+                    label: (
+                      <span className={expertStyles.viewModeLabel}>
+                        <LayoutGrid size={14} />
+                        {t("adminUsers.viewCard", "卡片")}
+                      </span>
+                    ),
+                  },
+                  {
+                    value: "table",
+                    label: (
+                      <span className={expertStyles.viewModeLabel}>
+                        <List size={14} />
+                        {t("adminUsers.viewTable", "表格")}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+              <Button
+                icon={<RefreshCw size={14} />}
+                onClick={() => void refreshAll()}
               >
-                {t("adminUsers.batchSelectAll")}
-              </Checkbox>
-            ) : null}
-            <Input
-              allowClear
-              prefix={<Search size={14} />}
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={t("adminUsers.searchPlaceholder")}
-              className={styles.userSearch}
+                {t("common.refresh")}
+              </Button>
+              <Button
+                icon={<Link2 size={14} />}
+                onClick={() => setInviteOpen(true)}
+              >
+                {t("adminUsers.inviteUsers")}
+              </Button>
+              <Button
+                type="primary"
+                icon={<Plus size={14} />}
+                onClick={openCreate}
+              >
+                {t("adminUsers.newUser")}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {selectedIds.length > 0 ? (
+          <div className={styles.batchBar} role="toolbar">
+            <span className={styles.batchBarCount}>
+              {t("adminUsers.batchSelected", { count: selectedIds.length })}
+            </span>
+            <div className={styles.batchBarActions}>
+              <Button
+                size="small"
+                icon={<Power size={14} />}
+                loading={batchSubmitting}
+                onClick={() => confirmBatchAction("enable")}
+              >
+                {t("adminUsers.batchEnable")}
+              </Button>
+              <Button
+                size="small"
+                icon={<PowerOff size={14} />}
+                loading={batchSubmitting}
+                onClick={() => confirmBatchAction("disable")}
+              >
+                {t("adminUsers.batchDisable")}
+              </Button>
+              <Button
+                size="small"
+                icon={<Coins size={14} />}
+                loading={batchSubmitting}
+                onClick={openBatchToken}
+              >
+                {t("adminUsers.batchSetToken")}
+              </Button>
+              <Button
+                size="small"
+                icon={<Bot size={14} />}
+                loading={batchSubmitting}
+                onClick={openBatchMaxAgents}
+              >
+                {t("adminUsers.batchSetMaxAgents")}
+              </Button>
+              <Button
+                size="small"
+                danger
+                icon={<Trash2 size={14} />}
+                loading={batchSubmitting}
+                onClick={() => confirmBatchAction("delete")}
+              >
+                {t("common.delete")}
+              </Button>
+              <Button
+                size="small"
+                type="text"
+                icon={<X size={14} />}
+                onClick={clearSelection}
+                aria-label={t("adminUsers.batchClear")}
+              >
+                {t("adminUsers.batchClear")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {showCardView ? (
+          <div className={tabStyles.panelBody}>
+            <UserCardGrid
+              rows={filteredRows}
+              loading={loading}
+              agentsByUserId={agentsByUserId}
+              agentsLoading={agentsLoading}
+              currentUserId={currentUserId}
+              permLabelByKey={permLabelByKey}
+              selectedIds={selectedIds}
+              onToggleSelect={toggleSelectOne}
+              onTogglePatch={togglePatch}
+              onEdit={openEdit}
+              onShowAgents={setAgentDrawerUser}
+              onResetPassword={(row) => {
+                setResetTarget(row);
+                resetForm.resetFields();
+              }}
+              onResetMfa={onResetMfa}
+              onDelete={onDelete}
+              onUnlockLogin={onUnlockLogin}
+              nowSec={nowSec}
+              userRoles={userRoles}
             />
           </div>
-          <div className={expertStyles.gridToolbarRight}>
-            <Segmented
-              size="small"
-              value={viewMode}
-              onChange={(v) => setViewMode(v as "table" | "card")}
-              options={[
+        ) : (
+          <div className={tabStyles.panelBody}>
+            <ResizableTable
+              storageKey="admin-users"
+              rowKey="id"
+              size="middle"
+              className={styles.userTable}
+              loading={loading}
+              dataSource={filteredRows}
+              pagination={false}
+              scroll={{ x: 1540 }}
+              rowSelection={{
+                selectedRowKeys: selectedIds,
+                onChange: (keys) =>
+                  setSelectedIds(keys.map((key) => Number(key))),
+                preserveSelectedRowKeys: true,
+              }}
+              rowClassName={(row) =>
+                cx(
+                  row.disabled && styles.userTableRowDisabled,
+                  row.login_locked && styles.userTableRowLocked,
+                )
+              }
+              columns={[
                 {
-                  value: "card",
-                  label: (
-                    <span className={expertStyles.viewModeLabel}>
-                      <LayoutGrid size={14} />
-                      {t("adminUsers.viewCard", "卡片")}
+                  title: t("adminUsers.colUsername"),
+                  width: 240,
+                  fixed: isMobile ? undefined : "left",
+                  render: (_, row) => {
+                    const displayName =
+                      row.display_name?.trim() || row.username;
+                    return (
+                      <div className={styles.userCell}>
+                        <ProfileAvatar
+                          url={row.avatar_url}
+                          icon={row.avatar_icon}
+                          kind="user"
+                          className={styles.userCellAvatar}
+                        />
+                        <span className={styles.userCellText}>
+                          <span className={styles.userCellName}>
+                            {displayName}
+                            {row.id === currentUserId && (
+                              <span className={styles.userCellYou}>
+                                {t("adminUsers.you")}
+                              </span>
+                            )}
+                          </span>
+                          <span className={styles.userCellHandle}>
+                            @{row.username}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  title: t("adminUsers.colEmail"),
+                  width: 180,
+                  ellipsis: true,
+                  render: (_, row) => (
+                    <span className={styles.userCellMuted}>
+                      {row.email?.trim() || "—"}
                     </span>
                   ),
                 },
                 {
-                  value: "table",
-                  label: (
-                    <span className={expertStyles.viewModeLabel}>
-                      <List size={14} />
-                      {t("adminUsers.viewTable", "表格")}
+                  title: t("adminUsers.colAuth"),
+                  width: 120,
+                  render: (_, row) => {
+                    const parts = [
+                      row.directory
+                        ? t("adminUsers.directoryBadge")
+                        : row.sso_linked
+                        ? t("adminUsers.ssoBadge")
+                        : null,
+                      row.has_password ? t("adminUsers.passwordBadge") : null,
+                      row.mfa_active ? t("adminUsers.mfaBadge") : null,
+                    ].filter(Boolean);
+                    return (
+                      <span className={styles.userCellMuted}>
+                        {parts.length ? parts.join(" · ") : "—"}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  title: t("adminUsers.colAgents"),
+                  width: 80,
+                  render: (_, row) => {
+                    const count = agentsByUserId.get(row.id)?.length ?? 0;
+                    return (
+                      <button
+                        type="button"
+                        className={styles.userCellLink}
+                        onClick={() => setAgentDrawerUser(row)}
+                      >
+                        <Bot size={13} />
+                        {agentsLoading ? "…" : count}
+                      </button>
+                    );
+                  },
+                },
+                {
+                  title: t("adminUsers.colRoleName"),
+                  width: 220,
+                  render: (_, row) => (
+                    <RoleNameMark
+                      row={row}
+                      roles={userRoles}
+                      className={styles.userCellMuted}
+                    />
+                  ),
+                },
+                {
+                  title: t("adminUsers.colPermissions"),
+                  width: 120,
+                  render: (_, row) => (
+                    <PermissionSummary
+                      row={row}
+                      permLabelByKey={permLabelByKey}
+                    />
+                  ),
+                },
+                {
+                  title: t("common.enabled"),
+                  width: 72,
+                  render: (_, row) => (
+                    <Switch
+                      size="small"
+                      checked={!row.disabled}
+                      onChange={(checked) =>
+                        togglePatch(row, { disabled: !checked })
+                      }
+                    />
+                  ),
+                },
+                {
+                  title: t("adminUsers.colCreatedAt"),
+                  dataIndex: "created_at",
+                  width: 205,
+                  render: (ts: number | undefined) => (
+                    <span
+                      className={cx(
+                        styles.userCellMuted,
+                        styles.userCellNowrap,
+                      )}
+                    >
+                      {formatUserTs(ts, timeZone)}
                     </span>
+                  ),
+                },
+                {
+                  title: t("adminUsers.colLastLogin"),
+                  dataIndex: "last_login_at",
+                  width: 168,
+                  render: (ts: number | null | undefined) => (
+                    <Tooltip
+                      title={ts ? formatUserTs(ts, timeZone) : undefined}
+                    >
+                      <span className={styles.userCellMuted}>
+                        {ts ? formatRelativeLogin(ts, timeZone, t) : "—"}
+                      </span>
+                    </Tooltip>
+                  ),
+                },
+                {
+                  title: t("adminUsers.colLoginLock"),
+                  width: 180,
+                  render: (_, row) => (
+                    <UserLoginLock
+                      row={row}
+                      nowSec={nowSec}
+                      onUnlock={() => void onUnlockLogin(row)}
+                    />
+                  ),
+                },
+                {
+                  title: t("adminUsers.colActions"),
+                  width: 164,
+                  fixed: isMobile ? undefined : "right",
+                  render: (_, row) => (
+                    <Space size={4}>
+                      <Tooltip title={t("common.edit")}>
+                        <button
+                          type="button"
+                          className={styles.userCardIconBtn}
+                          onClick={() => openEdit(row)}
+                          aria-label={t("common.edit")}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      </Tooltip>
+                      <Tooltip title={t("adminUsers.resetPassword")}>
+                        <button
+                          type="button"
+                          className={styles.userCardIconBtn}
+                          onClick={() => {
+                            setResetTarget(row);
+                            resetForm.resetFields();
+                          }}
+                          aria-label={t("adminUsers.resetPassword")}
+                        >
+                          <KeyRound size={14} />
+                        </button>
+                      </Tooltip>
+                      <Popconfirm
+                        title={t("adminUsers.mfaResetConfirm", {
+                          username: row.username,
+                        })}
+                        onConfirm={() => void onResetMfa(row)}
+                      >
+                        <Tooltip title={t("adminUsers.mfaReset")}>
+                          <button
+                            type="button"
+                            className={styles.userCardIconBtn}
+                            aria-label={t("adminUsers.mfaReset")}
+                          >
+                            <ShieldCheck size={14} />
+                          </button>
+                        </Tooltip>
+                      </Popconfirm>
+                      <Popconfirm
+                        title={t("adminUsers.deleteConfirm", {
+                          username: row.username,
+                        })}
+                        onConfirm={() => onDelete(row)}
+                        disabled={row.id === currentUserId}
+                      >
+                        <Tooltip
+                          title={
+                            row.id === currentUserId
+                              ? t("adminUsers.deleteSelf")
+                              : t("common.delete")
+                          }
+                        >
+                          <button
+                            type="button"
+                            className={cx(
+                              styles.userCardIconBtn,
+                              styles.userCardIconBtnDanger,
+                            )}
+                            disabled={row.id === currentUserId}
+                            aria-label={t("common.delete")}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </Tooltip>
+                      </Popconfirm>
+                    </Space>
                   ),
                 },
               ]}
             />
-            <Button
-              icon={<RefreshCw size={14} />}
-              onClick={() => void refreshAll()}
-            >
-              {t("common.refresh")}
-            </Button>
-            <Button
-              icon={<Link2 size={14} />}
-              onClick={() => setInviteOpen(true)}
-            >
-              {t("adminUsers.inviteUsers")}
-            </Button>
-            <Button
-              type="primary"
-              icon={<Plus size={14} />}
-              onClick={openCreate}
-            >
-              {t("adminUsers.newUser")}
-            </Button>
           </div>
-        </div>
+        )}
       </div>
-
-      {selectedIds.length > 0 ? (
-        <div className={styles.batchBar} role="toolbar">
-          <span className={styles.batchBarCount}>
-            {t("adminUsers.batchSelected", { count: selectedIds.length })}
-          </span>
-          <div className={styles.batchBarActions}>
-            <Button
-              size="small"
-              icon={<Power size={14} />}
-              loading={batchSubmitting}
-              onClick={() => confirmBatchAction("enable")}
-            >
-              {t("adminUsers.batchEnable")}
-            </Button>
-            <Button
-              size="small"
-              icon={<PowerOff size={14} />}
-              loading={batchSubmitting}
-              onClick={() => confirmBatchAction("disable")}
-            >
-              {t("adminUsers.batchDisable")}
-            </Button>
-            <Button
-              size="small"
-              icon={<Coins size={14} />}
-              loading={batchSubmitting}
-              onClick={openBatchToken}
-            >
-              {t("adminUsers.batchSetToken")}
-            </Button>
-            <Button
-              size="small"
-              icon={<Bot size={14} />}
-              loading={batchSubmitting}
-              onClick={openBatchMaxAgents}
-            >
-              {t("adminUsers.batchSetMaxAgents")}
-            </Button>
-            <Button
-              size="small"
-              danger
-              icon={<Trash2 size={14} />}
-              loading={batchSubmitting}
-              onClick={() => confirmBatchAction("delete")}
-            >
-              {t("common.delete")}
-            </Button>
-            <Button
-              size="small"
-              type="text"
-              icon={<X size={14} />}
-              onClick={clearSelection}
-              aria-label={t("adminUsers.batchClear")}
-            >
-              {t("adminUsers.batchClear")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {showCardView ? (
-        <UserCardGrid
-          rows={filteredRows}
-          loading={loading}
-          agentsByUserId={agentsByUserId}
-          agentsLoading={agentsLoading}
-          currentUserId={currentUserId}
-          permLabelByKey={permLabelByKey}
-          selectedIds={selectedIds}
-          onToggleSelect={toggleSelectOne}
-          onTogglePatch={togglePatch}
-          onEdit={openEdit}
-          onShowAgents={setAgentDrawerUser}
-          onResetPassword={(row) => {
-            setResetTarget(row);
-            resetForm.resetFields();
-          }}
-          onResetMfa={onResetMfa}
-          onDelete={onDelete}
-          onUnlockLogin={onUnlockLogin}
-          nowSec={nowSec}
-          userRoles={userRoles}
-        />
-      ) : (
-        <ResizableTable
-          storageKey="admin-users"
-          rowKey="id"
-          size="middle"
-          className={styles.userTable}
-          loading={loading}
-          dataSource={filteredRows}
-          pagination={false}
-          scroll={{ x: 1540 }}
-          rowSelection={{
-            selectedRowKeys: selectedIds,
-            onChange: (keys) => setSelectedIds(keys.map((key) => Number(key))),
-            preserveSelectedRowKeys: true,
-          }}
-          rowClassName={(row) =>
-            cx(
-              row.disabled && styles.userTableRowDisabled,
-              row.login_locked && styles.userTableRowLocked,
-            )
-          }
-          columns={[
-            {
-              title: t("adminUsers.colUsername"),
-              width: 240,
-              fixed: isMobile ? undefined : "left",
-              render: (_, row) => {
-                const displayName = row.display_name?.trim() || row.username;
-                return (
-                  <div className={styles.userCell}>
-                    <ProfileAvatar
-                      url={row.avatar_url}
-                      icon={row.avatar_icon}
-                      kind="user"
-                      className={styles.userCellAvatar}
-                    />
-                    <span className={styles.userCellText}>
-                      <span className={styles.userCellName}>
-                        {displayName}
-                        {row.id === currentUserId && (
-                          <span className={styles.userCellYou}>
-                            {t("adminUsers.you")}
-                          </span>
-                        )}
-                      </span>
-                      <span className={styles.userCellHandle}>
-                        @{row.username}
-                      </span>
-                    </span>
-                  </div>
-                );
-              },
-            },
-            {
-              title: t("adminUsers.colEmail"),
-              width: 180,
-              ellipsis: true,
-              render: (_, row) => (
-                <span className={styles.userCellMuted}>
-                  {row.email?.trim() || "—"}
-                </span>
-              ),
-            },
-            {
-              title: t("adminUsers.colAuth"),
-              width: 120,
-              render: (_, row) => {
-                const parts = [
-                  row.directory
-                    ? t("adminUsers.directoryBadge")
-                    : row.sso_linked
-                    ? t("adminUsers.ssoBadge")
-                    : null,
-                  row.has_password ? t("adminUsers.passwordBadge") : null,
-                  row.mfa_active ? t("adminUsers.mfaBadge") : null,
-                ].filter(Boolean);
-                return (
-                  <span className={styles.userCellMuted}>
-                    {parts.length ? parts.join(" · ") : "—"}
-                  </span>
-                );
-              },
-            },
-            {
-              title: t("adminUsers.colAgents"),
-              width: 80,
-              render: (_, row) => {
-                const count = agentsByUserId.get(row.id)?.length ?? 0;
-                return (
-                  <button
-                    type="button"
-                    className={styles.userCellLink}
-                    onClick={() => setAgentDrawerUser(row)}
-                  >
-                    <Bot size={13} />
-                    {agentsLoading ? "…" : count}
-                  </button>
-                );
-              },
-            },
-            {
-              title: t("adminUsers.colRoleName"),
-              width: 220,
-              render: (_, row) => (
-                <RoleNameMark
-                  row={row}
-                  roles={userRoles}
-                  className={styles.userCellMuted}
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colPermissions"),
-              width: 120,
-              render: (_, row) => (
-                <PermissionSummary row={row} permLabelByKey={permLabelByKey} />
-              ),
-            },
-            {
-              title: t("common.enabled"),
-              width: 72,
-              render: (_, row) => (
-                <Switch
-                  size="small"
-                  checked={!row.disabled}
-                  onChange={(checked) =>
-                    togglePatch(row, { disabled: !checked })
-                  }
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colCreatedAt"),
-              dataIndex: "created_at",
-              width: 156,
-              render: (ts: number | undefined) => (
-                <span className={styles.userCellMuted}>
-                  {formatUserTs(ts, timeZone)}
-                </span>
-              ),
-            },
-            {
-              title: t("adminUsers.colLastLogin"),
-              dataIndex: "last_login_at",
-              width: 168,
-              render: (ts: number | null | undefined) => (
-                <Tooltip title={ts ? formatUserTs(ts, timeZone) : undefined}>
-                  <span className={styles.userCellMuted}>
-                    {ts ? formatRelativeLogin(ts, timeZone, t) : "—"}
-                  </span>
-                </Tooltip>
-              ),
-            },
-            {
-              title: t("adminUsers.colLoginLock"),
-              width: 180,
-              render: (_, row) => (
-                <UserLoginLock
-                  row={row}
-                  nowSec={nowSec}
-                  onUnlock={() => void onUnlockLogin(row)}
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colActions"),
-              width: 120,
-              fixed: isMobile ? undefined : "right",
-              render: (_, row) => (
-                <Space size={4}>
-                  <Tooltip title={t("common.edit")}>
-                    <button
-                      type="button"
-                      className={styles.userCardIconBtn}
-                      onClick={() => openEdit(row)}
-                      aria-label={t("common.edit")}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  </Tooltip>
-                  <Tooltip title={t("adminUsers.resetPassword")}>
-                    <button
-                      type="button"
-                      className={styles.userCardIconBtn}
-                      onClick={() => {
-                        setResetTarget(row);
-                        resetForm.resetFields();
-                      }}
-                      aria-label={t("adminUsers.resetPassword")}
-                    >
-                      <KeyRound size={14} />
-                    </button>
-                  </Tooltip>
-                  <Popconfirm
-                    title={t("adminUsers.mfaResetConfirm", {
-                      username: row.username,
-                    })}
-                    onConfirm={() => void onResetMfa(row)}
-                  >
-                    <Tooltip title={t("adminUsers.mfaReset")}>
-                      <button
-                        type="button"
-                        className={styles.userCardIconBtn}
-                        aria-label={t("adminUsers.mfaReset")}
-                      >
-                        <ShieldCheck size={14} />
-                      </button>
-                    </Tooltip>
-                  </Popconfirm>
-                  <Popconfirm
-                    title={t("adminUsers.deleteConfirm", {
-                      username: row.username,
-                    })}
-                    onConfirm={() => onDelete(row)}
-                    disabled={row.id === currentUserId}
-                  >
-                    <Tooltip
-                      title={
-                        row.id === currentUserId
-                          ? t("adminUsers.deleteSelf")
-                          : t("common.delete")
-                      }
-                    >
-                      <button
-                        type="button"
-                        className={cx(
-                          styles.userCardIconBtn,
-                          styles.userCardIconBtnDanger,
-                        )}
-                        disabled={row.id === currentUserId}
-                        aria-label={t("common.delete")}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </Tooltip>
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-      )}
 
       <Drawer
         title={

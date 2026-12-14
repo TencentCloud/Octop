@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover, Spin, Drawer } from "antd";
+import cx from "classnames";
 import {
   octopThreadsApi,
   type ContextUsageBreakdown,
@@ -12,6 +13,7 @@ import styles from "../index.module.less";
 
 const DEFAULT_MAX = 128_000;
 const BREAKDOWN_CACHE_TTL_MS = 30_000;
+const RING_RADIUS = 14.2;
 
 const SEGMENT_COLORS: Record<ContextUsageSegmentKey, string> = {
   system_prompt: "#9ca3af",
@@ -156,24 +158,25 @@ export default function ContextWindowRing({
   const ringMax =
     breakdown && breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
 
-  const { usedPct, strokeColor, dashOffset, circumference } = useMemo(() => {
-    const usedRatio = ringMax > 0 ? Math.min(ringUsed / ringMax, 1) : 0;
-    const usedPercent = contextUsedPercent(ringUsed, ringMax);
-    const r = 13;
-    const circ = 2 * Math.PI * r;
-    let color = "var(--fn-color-success, #22c55e)";
-    if (usedRatio >= 0.8) {
-      color = "var(--fn-color-danger, #ef4444)";
-    } else if (usedRatio >= 0.5) {
-      color = "var(--fn-color-warning, #eab308)";
-    }
-    return {
-      usedPct: usedPercent,
-      strokeColor: color,
-      dashOffset: circ * (1 - usedRatio),
-      circumference: circ,
-    };
-  }, [ringUsed, ringMax]);
+  const { usedPct, strokeColor, dashOffset, circumference, isTripleDigit } =
+    useMemo(() => {
+      const usedRatio = ringMax > 0 ? Math.min(ringUsed / ringMax, 1) : 0;
+      const usedPercent = contextUsedPercent(ringUsed, ringMax);
+      const circ = 2 * Math.PI * RING_RADIUS;
+      let color = "var(--fn-color-success, #22c55e)";
+      if (usedRatio >= 0.8) {
+        color = "var(--fn-color-danger, #ef4444)";
+      } else if (usedRatio >= 0.5) {
+        color = "var(--fn-color-warning, #eab308)";
+      }
+      return {
+        usedPct: usedPercent,
+        strokeColor: color,
+        dashOffset: circ * (1 - usedRatio),
+        circumference: circ,
+        isTripleDigit: String(usedPercent).length >= 3,
+      };
+    }, [ringUsed, ringMax]);
 
   const tooltip = t("chat.contextWindow.tooltip", {
     used: formatTokenK(ringUsed),
@@ -310,25 +313,32 @@ export default function ContextWindowRing({
           className={styles.contextRingTrack}
           cx="16"
           cy="16"
-          r="13"
+          r={RING_RADIUS}
           fill="none"
-          strokeWidth="3"
+          strokeWidth="2.4"
         />
         <circle
           className={styles.contextRingProgress}
           cx="16"
           cy="16"
-          r="13"
+          r={RING_RADIUS}
           fill="none"
-          strokeWidth="3"
-          stroke={strokeColor}
+          strokeWidth="2.4"
+          stroke={ringUsed > 0 ? strokeColor : "none"}
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
           strokeLinecap="round"
           transform="rotate(-90 16 16)"
         />
       </svg>
-      <span className={styles.contextRingLabel}>{usedPct}</span>
+      <span
+        className={cx(
+          styles.contextRingLabel,
+          isTripleDigit && styles.contextRingLabelCompact,
+        )}
+      >
+        {usedPct}
+      </span>
     </>
   );
 

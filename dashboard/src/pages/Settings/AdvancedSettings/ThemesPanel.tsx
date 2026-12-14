@@ -16,6 +16,7 @@ import {
 } from "../../../api/modules/themes";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { TabPanelHeader } from "./TabPanelHeader";
+import tabStyles from "./tabContent.module.less";
 import styles from "./ThemesPanel.module.less";
 
 function ThemeCard({
@@ -213,105 +214,111 @@ export default function ThemesPanel() {
   const themes = view?.themes ?? [];
 
   return (
-    <Spin spinning={loading && !view}>
+    <div className={tabStyles.panelShell}>
       <TabPanelHeader
         icon={<Palette size={22} />}
         title={t("adminThemes.title")}
         description={t("adminThemes.description")}
       />
-      {locked ? (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t("adminThemes.envOverride", { name: view?.env_override })}
-        />
-      ) : null}
-      <div className={styles.gridToolbar}>
-        <div className={styles.gridToolbarLeft}>
-          <span className={styles.gridCount}>
-            {t("adminThemes.totalCount", { count: themes.length })}
-          </span>
-        </div>
-        <div className={styles.gridToolbarRight}>
-          <Button
-            icon={<Download size={14} />}
-            loading={downloading}
-            onClick={async () => {
-              setDownloading(true);
-              try {
-                await themesApi.downloadTemplate();
-              } catch (err) {
-                message.error(
-                  apiErrorMessage(err, t("adminThemes.downloadFailed"), t),
-                );
-              } finally {
-                setDownloading(false);
-              }
-            }}
+      <div className={tabStyles.panelBody}>
+        <Spin spinning={loading && !view}>
+          {locked ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={t("adminThemes.envOverride", {
+                name: view?.env_override,
+              })}
+            />
+          ) : null}
+          <div className={styles.gridToolbar}>
+            <div className={styles.gridToolbarLeft}>
+              <span className={styles.gridCount}>
+                {t("adminThemes.totalCount", { count: themes.length })}
+              </span>
+            </div>
+            <div className={styles.gridToolbarRight}>
+              <Button
+                icon={<Download size={14} />}
+                loading={downloading}
+                onClick={async () => {
+                  setDownloading(true);
+                  try {
+                    await themesApi.downloadTemplate();
+                  } catch (err) {
+                    message.error(
+                      apiErrorMessage(err, t("adminThemes.downloadFailed"), t),
+                    );
+                  } finally {
+                    setDownloading(false);
+                  }
+                }}
+              >
+                {t("adminThemes.downloadTemplate")}
+              </Button>
+              <Upload
+                accept=".zip,application/zip"
+                showUploadList={false}
+                beforeUpload={async (file) => {
+                  setUploading(true);
+                  try {
+                    const installed = await themesApi.upload(file);
+                    message.success(
+                      t("adminThemes.uploaded", {
+                        name: installed.name || installed.id,
+                      }),
+                    );
+                    await load();
+                  } catch (err) {
+                    message.error(
+                      apiErrorMessage(err, t("adminThemes.uploadFailed"), t),
+                    );
+                  } finally {
+                    setUploading(false);
+                  }
+                  return false;
+                }}
+              >
+                <Button icon={<UploadIcon size={14} />} loading={uploading}>
+                  {t("adminThemes.upload")}
+                </Button>
+              </Upload>
+            </div>
+          </div>
+          <div className={styles.grid}>
+            {themes.map((theme) => (
+              <ThemeCard
+                key={theme.id}
+                theme={theme}
+                active={theme.id === view?.active_theme}
+                locked={locked}
+                previewUrl={previews[theme.id]}
+                onUse={(item) => void applyTheme(item)}
+                onDelete={deleteTheme}
+                onPreview={(item, url) =>
+                  setPreviewing({ name: item.name || item.id, url })
+                }
+              />
+            ))}
+          </div>
+          <Modal
+            open={previewing !== null}
+            title={previewing?.name}
+            footer={null}
+            width={860}
+            onCancel={() => setPreviewing(null)}
           >
-            {t("adminThemes.downloadTemplate")}
-          </Button>
-          <Upload
-            accept=".zip,application/zip"
-            showUploadList={false}
-            beforeUpload={async (file) => {
-              setUploading(true);
-              try {
-                const installed = await themesApi.upload(file);
-                message.success(
-                  t("adminThemes.uploaded", {
-                    name: installed.name || installed.id,
-                  }),
-                );
-                await load();
-              } catch (err) {
-                message.error(
-                  apiErrorMessage(err, t("adminThemes.uploadFailed"), t),
-                );
-              } finally {
-                setUploading(false);
-              }
-              return false;
-            }}
-          >
-            <Button icon={<UploadIcon size={14} />} loading={uploading}>
-              {t("adminThemes.upload")}
-            </Button>
-          </Upload>
-        </div>
+            {previewing ? (
+              <img
+                className={styles.previewImage}
+                src={previewing.url}
+                alt={previewing.name}
+              />
+            ) : null}
+          </Modal>
+        </Spin>
       </div>
-      <div className={styles.grid}>
-        {themes.map((theme) => (
-          <ThemeCard
-            key={theme.id}
-            theme={theme}
-            active={theme.id === view?.active_theme}
-            locked={locked}
-            previewUrl={previews[theme.id]}
-            onUse={(item) => void applyTheme(item)}
-            onDelete={deleteTheme}
-            onPreview={(item, url) =>
-              setPreviewing({ name: item.name || item.id, url })
-            }
-          />
-        ))}
-      </div>
-      <Modal
-        open={previewing !== null}
-        title={previewing?.name}
-        footer={null}
-        width={860}
-        onCancel={() => setPreviewing(null)}
-      >
-        {previewing ? (
-          <img
-            className={styles.previewImage}
-            src={previewing.url}
-            alt={previewing.name}
-          />
-        ) : null}
-      </Modal>
-    </Spin>
+    </div>
   );
 }

@@ -1,20 +1,41 @@
 /* Chat input shell */
 /* ---------- Chat input ---------- */
+.runUsageDock {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px var(--chat-column-pad-x, 32px) 0;
+  flex-shrink: 0;
+
+  @media (max-width: 767px) {
+    padding: 4px 12px 0;
+  }
+}
+
 .runUsageBar {
-  max-width: var(--chat-column-max, 960px);
-  width: calc(100% - 2 * var(--chat-column-pad-x, 32px));
-  margin: 0 auto 6px;
-  padding: 0 2px;
+  max-width: var(--chat-column-max, 1000px);
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 4px;
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 10px;
-  color: var(--fn-text-quaternary);
+  color: var(--fn-text-tertiary);
+  opacity: 0.72;
+  transition:
+    opacity 0.2s,
+    color 0.2s;
   user-select: none;
   flex-shrink: 0;
+  box-sizing: border-box;
 
-  @media (max-width: 767px) {
-    width: calc(100% - 24px);
+  &:hover {
+    opacity: 0.95;
+    color: color-mix(
+      in srgb,
+      var(--fn-text-secondary) 65%,
+      var(--fn-text-tertiary)
+    );
   }
 }
 
@@ -82,6 +103,11 @@
   color: var(--fn-text-quaternary);
   text-align: center;
   line-height: 1.4;
+  user-select: none;
+
+  &::selection {
+    color: var(--fn-text-primary);
+  }
 }
 
 .composerLeading {
@@ -109,7 +135,7 @@
   position: relative;
   max-width: var(--chat-column-max, 1000px);
   min-width: 280px;
-  min-height: 96px;
+  min-height: 84px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -117,7 +143,7 @@
   background: var(--fn-bg-elevated);
   border: 0.5px solid var(--fn-card-border-subtle);
   border-radius: 16px;
-  padding: 16px 20px;
+  padding: 10px 14px;
   box-shadow: var(--fn-shadow-sm);
   transition:
     border-color var(--fn-transition-fast),
@@ -164,7 +190,7 @@
   min-width: 0;
   flex: 0 0 auto;
   order: 1;
-  padding-top: 4px;
+  padding-top: 0;
   padding-right: 2px;
 }
 
@@ -280,11 +306,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
+  padding: 0;
+  line-height: 0;
+  flex-shrink: 0;
   border-radius: var(--fn-radius-full);
-  /* Figma: 1px #000 8% stroke, transparent fill. */
-  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  /* Figma: 1px circular stroke, transparent fill. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 10%, transparent);
   background: transparent;
   /* Icon ink #000 90%. */
   color: color-mix(in srgb, var(--fn-text-primary) 90%, transparent);
@@ -295,13 +325,20 @@
     box-shadow var(--fn-transition-fast),
     transform 0.15s ease;
 
-  &:hover {
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  &:hover:not(:disabled) {
     /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
     background: var(--fn-bg-hover);
   }
 
   &:disabled {
-    opacity: 0.35;
+    /* Dim only the icon ink so the circular border matches sibling buttons. */
+    opacity: 1;
+    color: color-mix(in srgb, var(--fn-text-primary) 28%, transparent);
     cursor: not-allowed;
   }
 
@@ -312,48 +349,51 @@
 }
 
 /* Active state for toggle buttons (connectors, etc.) */
-.secondaryBtnActive {
+.secondaryBtn.secondaryBtnActive {
   color: #2563eb !important;
   background: rgba(37, 99, 235, 0.12) !important;
-  box-shadow: inset 0 0 0 1.5px rgba(37, 99, 235, 0.35);
+  border-color: rgba(37, 99, 235, 0.45);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: #1d4ed8 !important;
     background: rgba(37, 99, 235, 0.18) !important;
+    border-color: rgba(37, 99, 235, 0.6);
   }
 }
 
-.secondaryBtnSkillActive {
+.secondaryBtn.secondaryBtnSkillActive {
   color: #7c3aed !important;
   background: rgba(124, 58, 237, 0.12) !important;
-  box-shadow: inset 0 0 0 1.5px rgba(124, 58, 237, 0.35);
+  border-color: rgba(124, 58, 237, 0.45);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: #6d28d9 !important;
     background: rgba(124, 58, 237, 0.18) !important;
+    border-color: rgba(124, 58, 237, 0.6);
   }
 }
 
-.secondaryBtnModelActive {
+.secondaryBtn.secondaryBtnModelActive {
   color: var(--fn-color-brand) !important;
   background: var(--fn-color-brand-bg) !important;
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(in srgb, var(--fn-color-brand) 35%, transparent);
+  border-color: color-mix(in srgb, var(--fn-color-brand) 45%, transparent);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: var(--fn-color-brand-hover) !important;
     background: var(--fn-bg-active) !important;
+    border-color: color-mix(in srgb, var(--fn-color-brand) 60%, transparent);
   }
 }
 
-.secondaryBtnRecording {
+.secondaryBtn.secondaryBtnRecording {
   color: #dc2626 !important;
   background: rgba(220, 38, 38, 0.12) !important;
-  box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.35);
+  border-color: rgba(220, 38, 38, 0.45);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: #b91c1c !important;
     background: rgba(220, 38, 38, 0.18) !important;
+    border-color: rgba(220, 38, 38, 0.6);
   }
 }
 
@@ -379,14 +419,15 @@
   background: #7c3aed;
 }
 
-.secondaryBtnExpertActive {
+.secondaryBtn.secondaryBtnExpertActive {
   color: #b45309 !important;
   background: rgba(245, 158, 11, 0.14) !important;
-  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.4);
+  border-color: rgba(245, 158, 11, 0.45);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: #92400e !important;
     background: rgba(245, 158, 11, 0.22) !important;
+    border-color: rgba(245, 158, 11, 0.6);
   }
 }
 
@@ -394,14 +435,15 @@
   background: #d97706;
 }
 
-.secondaryBtnSubagentActive {
+.secondaryBtn.secondaryBtnSubagentActive {
   color: #0f766e !important;
   background: rgba(13, 148, 136, 0.14) !important;
-  box-shadow: inset 0 0 0 1.5px rgba(13, 148, 136, 0.4);
+  border-color: rgba(13, 148, 136, 0.45);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: #115e59 !important;
     background: rgba(13, 148, 136, 0.22) !important;
+    border-color: rgba(13, 148, 136, 0.6);
   }
 }
 
@@ -413,11 +455,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
+  padding: 0;
+  line-height: 0;
+  flex-shrink: 0;
   border-radius: var(--fn-radius-full);
-  /* Figma: 1px #000 8% stroke, transparent fill. */
-  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  /* Figma: 1px circular stroke, transparent fill. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 10%, transparent);
   background: transparent;
   /* Icon ink #000 90%. */
   color: color-mix(in srgb, var(--fn-text-primary) 90%, transparent);
@@ -425,6 +471,11 @@
   transition:
     color var(--fn-transition-fast),
     background var(--fn-transition-fast);
+
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
 
   &:hover {
     /* Figma: #F9F9F9 hover fill, icon colour unchanged. */
@@ -442,18 +493,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
   flex-shrink: 0;
   /* Circular stroke matching the surrounding action icons. */
-  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 10%, transparent);
   border-radius: var(--fn-radius-full);
   background: transparent;
   cursor: pointer;
   padding: 0;
+  line-height: 0;
 
   &:hover {
     background: var(--fn-bg-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 2px;
   }
 }
 
@@ -463,7 +521,9 @@
   :global(.octop-popover-inner) {
     padding: 0;
     border-radius: 12px;
+    border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
     background: var(--fn-bg-elevated, #1f1f1f);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   }
 
   :global(.ant-popover-arrow)::before,
@@ -568,13 +628,16 @@
 }
 
 .contextRingSvg {
+  position: absolute;
+  inset: -1px;
   width: 28px;
   height: 28px;
   display: block;
+  pointer-events: none;
 }
 
 .contextRingTrack {
-  /* No track stroke — only the usage arc is drawn. */
+  /* No track stroke — the outer button border acts as the track. */
   stroke: none;
 }
 
@@ -586,15 +649,23 @@
 
 .contextRingLabel {
   position: absolute;
-  inset: 0;
+  inset: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  overflow: hidden;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--fn-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--fn-text-secondary);
   line-height: 1;
   pointer-events: none;
+}
+
+.contextRingLabelCompact {
+  font-size: 9px;
+  letter-spacing: -0.05em;
 }
 
 .spinIcon {
@@ -614,8 +685,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
+  padding: 0;
+  line-height: 0;
+  flex-shrink: 0;
   border-radius: var(--fn-radius-full);
   /* Enabled (text entered): solid #000 circle, white icon. */
   border: none;
@@ -623,6 +698,11 @@
   color: #fff;
   cursor: pointer;
   transition: all 0.2s ease;
+
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
 
   &:hover:not(:disabled) {
     transform: scale(1.05);
@@ -951,6 +1031,14 @@
 /* A right-docked workspace can narrow the chat without narrowing the viewport.
    Respond to the chat column itself so composer controls remain usable. */
 @container chat-main (max-width: 560px) {
+  .runUsageDock {
+    padding-inline: 12px;
+  }
+
+  .runUsageBar {
+    min-width: 0;
+  }
+
   .chatInput {
     padding-inline: 12px;
   }
