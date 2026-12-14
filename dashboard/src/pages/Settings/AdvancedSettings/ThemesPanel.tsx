@@ -161,27 +161,22 @@ export default function ThemesPanel() {
     try {
       const updated = await themesApi.setActive(theme.id);
       setView(updated);
-      Modal.confirm({
-        title: t("adminThemes.appliedTitle"),
-        content: t("adminThemes.appliedHint", { name: theme.name || theme.id }),
-        okText: t("adminThemes.reload"),
-        cancelText: t("adminThemes.later"),
-        onOk: async () => {
-          try {
-            if ("serviceWorker" in navigator) {
-              const regs = await navigator.serviceWorker.getRegistrations();
-              await Promise.all(regs.map((reg) => reg.unregister()));
-            }
-            if ("caches" in window) {
-              const keys = await caches.keys();
-              await Promise.all(keys.map((key) => caches.delete(key)));
-            }
-          } catch {
-            // Best-effort cache cleanup before reload.
-          }
-          window.location.reload();
-        },
-      });
+      message.success(
+        t("adminThemes.applied", { name: theme.name || theme.id }),
+      );
+      try {
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((reg) => reg.unregister()));
+        }
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((key) => caches.delete(key)));
+        }
+      } catch {
+        // Best-effort cache cleanup before reload.
+      }
+      window.location.reload();
     } catch (err) {
       message.error(apiErrorMessage(err, t("adminThemes.applyFailed"), t));
     }

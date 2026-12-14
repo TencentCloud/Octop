@@ -1,5 +1,5 @@
 import { getApiUrl } from "../config";
-import { getAuthToken, request } from "../request";
+import { getAuthToken, request, requestUpload } from "../request";
 
 export interface ThemeItemView {
   id: string;
@@ -32,13 +32,11 @@ export const themesApi = {
       method: "PUT",
       body: JSON.stringify({ theme }),
     }),
+  // Multipart: request() would send a JSON Content-Type and the server would see no file.
   upload: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
-    return request<ThemeItemView>("/admin/themes/upload", {
-      method: "POST",
-      body: formData,
-    });
+    return requestUpload<ThemeItemView>("/admin/themes/upload", formData);
   },
   remove: (themeId: string) =>
     request<ThemesListView>(`/admin/themes/${encodeURIComponent(themeId)}`, {
