@@ -15,7 +15,7 @@ import {
   type ThemesListView,
 } from "../../../api/modules/themes";
 import { apiErrorMessage } from "../../../utils/apiError";
-import { TabPanelHeader } from "./TabPanelHeader";
+import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
 import styles from "./ThemesPanel.module.less";
 
 function ThemeCard({

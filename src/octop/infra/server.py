@@ -725,6 +725,10 @@ class OctopServer:
         from octop.infra.extensions import run_startup_hooks  # noqa: PLC0415
 
         self._started_extensions = await run_startup_hooks(self)
+        from octop.infra.examples_seed import seed_examples_once  # noqa: PLC0415
+
+        with suppress(Exception):
+            seed_examples_once(self)
         self._start_theme_sync_loop()
 
     def _start_theme_sync_loop(self) -> None:
