@@ -40,15 +40,17 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
-  padding-right: 12px;
+  padding: 0;
+  background: var(--fn-bg-primary, #fff);
   box-sizing: border-box;
   container: workspace-embed / inline-size;
 }
 
 .embeddedHeader {
   flex-shrink: 0;
-  padding: 8px 20px 8px 12px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--fn-border-secondary);
+  background: var(--fn-bg-primary, #fff);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
@@ -56,6 +58,7 @@
   .drawerTitleRow {
     width: max-content;
     min-width: 100%;
+    padding-right: 0;
   }
 }
 
@@ -64,6 +67,8 @@
     :global(.octop-btn),
     :global(.ant-btn) {
       /* Icon-only: the labels otherwise run under the dock edge. */
+      width: 28px;
+      padding: 0;
       font-size: 0;
       gap: 0;
     }
@@ -76,6 +81,30 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  background: var(--fn-bg-primary, #fff);
+
+  .treePane {
+    border: none;
+    border-right: 1px solid var(--fn-border-secondary);
+    border-radius: 0;
+  }
+
+  .viewerPane,
+  .viewerPaneFull {
+    border: none;
+    border-radius: 0;
+  }
+
+  .splitDivider {
+    width: 4px;
+    margin: 0 -2px;
+    background: transparent;
+  }
+
+  .splitDividerCollapsed {
+    width: 0;
+    margin: 0;
+  }
 }
 
 .drawerTitleRow {
@@ -105,6 +134,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 12px;
   }
 }
 
@@ -146,13 +180,13 @@
 
 .viewerHeader {
   flex-shrink: 0;
-  padding: 10px 14px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--fn-border-secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--fn-bg-elevated, var(--fn-bg-secondary));
+  background: var(--fn-bg-primary, #fff);
 
   @media (max-width: 767px) {
     padding: 8px 10px;
@@ -180,7 +214,7 @@
   min-height: 0;
   border: 1px solid var(--fn-border-secondary);
   border-radius: 8px 0 0 8px;
-  background: var(--fn-bg-secondary);
+  background: var(--fn-bg-primary, #fff);
   overflow: hidden;
 }
 
@@ -330,7 +364,7 @@
   border: 1px solid var(--fn-border-secondary);
   border-left: none;
   border-radius: 0 8px 8px 0;
-  background: var(--fn-bg-secondary);
+  background: var(--fn-bg-primary, #fff);
   overflow: hidden;
 }
 
@@ -422,11 +456,11 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 30px;
+  height: 28px;
   padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--fn-border-secondary);
-  background: var(--fn-bg-secondary);
+  border-radius: 7px;
+  border: 1px solid var(--fn-border-primary);
+  background: var(--fn-bg-primary, #fff);
   color: var(--fn-text-secondary);
   font-size: 12px;
   cursor: pointer;
@@ -437,8 +471,8 @@
 
   &:hover {
     color: var(--fn-text-primary);
-    border-color: var(--fn-border-primary);
-    background: var(--fn-bg-elevated);
+    border-color: var(--fn-border-strong, var(--fn-border-primary));
+    background: var(--fn-bg-hover);
   }
 }
 
@@ -455,7 +489,7 @@
 
 .toolBtnIcon {
   composes: toolBtn;
-  width: 30px;
+  width: 28px;
   padding: 0;
 }
 
@@ -689,16 +723,16 @@
 }
 
 .dirListing {
-  padding: 8px 0 16px;
+  padding: 0 0 16px;
 }
 
 .dirListingHead,
 .dirListingRow {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) 72px 72px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) 72px 72px minmax(120px, 1fr);
   gap: 8px;
   align-items: center;
-  padding: 8px 14px;
+  padding: 9px 14px;
   text-align: left;
 
   @media (max-width: 767px) {
@@ -714,12 +748,13 @@
   position: sticky;
   top: 0;
   z-index: 1;
+  padding-block: 7px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--fn-text-tertiary);
-  background: var(--fn-bg-elevated, var(--fn-bg-secondary));
+  background: var(--fn-bg-primary, #fff);
   border-bottom: 1px solid var(--fn-border-secondary);
 }
 

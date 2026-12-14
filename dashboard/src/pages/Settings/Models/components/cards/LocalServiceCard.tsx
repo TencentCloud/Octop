@@ -219,7 +219,7 @@ export function LocalServiceCard({
           onMouseLeave={onMouseLeave}
           onClick={() => void handleOpenSettings()}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -427,9 +427,23 @@ export function LocalServiceCard({
                 onClick={(_, e) => e.stopPropagation()}
               />
             </Tooltip>
-            <span className={styles.cardActionsStatus}>
-              {t("models.localServiceLabel")}
-            </span>
+            {serviceEnabled ? (
+              <OctopCardState
+                tone={
+                  isOnnx && depsInstallFailed
+                    ? "danger"
+                    : serviceRunning
+                    ? "success"
+                    : "info"
+                }
+              >
+                {t("models.localServiceLabel")}
+              </OctopCardState>
+            ) : (
+              <span className={styles.cardActionsStatus}>
+                {t("models.localServiceLabel")}
+              </span>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             <Tooltip title={t("models.settings")}>

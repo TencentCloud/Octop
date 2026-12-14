@@ -58,6 +58,7 @@ import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { formatServerDateTime } from "../../../utils/formatMessageTime";
 import { ProfileAvatar, ProfileAvatarPicker } from "./ProfileAvatar";
+import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import styles from "./index.module.less";
 
 interface Account {
@@ -482,300 +483,322 @@ export default function GroupsPanel() {
 
   return (
     <>
-      <div className={styles.pageTop}>
-        <div className={styles.roleLegend} role="note">
-          <span className={styles.roleLegendLabel}>
-            {t("adminUsers.tabGroups")}
-          </span>
-          <div className={styles.roleLegendNotes}>
-            <p className={styles.roleLegendText}>{t("adminUsers.groupHint")}</p>
+      <div className={tabStyles.panelShell}>
+        <div className={styles.pageTop}>
+          <div className={styles.roleLegend} role="note">
+            <span className={styles.roleLegendLabel}>
+              {t("adminUsers.tabGroups")}
+            </span>
+            <div className={styles.roleLegendNotes}>
+              <p className={styles.roleLegendText}>
+                {t("adminUsers.groupHint")}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className={styles.roleToolbar}>
-          <div className={styles.userSearchRow}>
-            <Input
-              allowClear
-              prefix={<Search size={14} />}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("adminUsers.groupSearchPlaceholder")}
-              className={styles.userSearch}
+          <div className={styles.roleToolbar}>
+            <div className={styles.userSearchRow}>
+              <Input
+                allowClear
+                prefix={<Search size={14} />}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t("adminUsers.groupSearchPlaceholder")}
+                className={styles.userSearch}
+              />
+            </div>
+            <Segmented
+              size="small"
+              value={viewMode}
+              onChange={(value) => setViewMode(value as "table" | "card")}
+              options={[
+                {
+                  value: "card",
+                  label: (
+                    <span className={styles.roleViewModeLabel}>
+                      <LayoutGrid size={14} />
+                      {t("adminUsers.viewCard")}
+                    </span>
+                  ),
+                },
+                {
+                  value: "table",
+                  label: (
+                    <span className={styles.roleViewModeLabel}>
+                      <List size={14} />
+                      {t("adminUsers.viewTable")}
+                    </span>
+                  ),
+                },
+              ]}
             />
+            <Button icon={<RefreshCw size={14} />} onClick={() => void load()}>
+              {t("common.refresh")}
+            </Button>
+            <Button
+              type="primary"
+              icon={<Plus size={14} />}
+              onClick={openCreate}
+            >
+              {t("adminUsers.groupCreate")}
+            </Button>
           </div>
-          <Segmented
-            size="small"
-            value={viewMode}
-            onChange={(value) => setViewMode(value as "table" | "card")}
-            options={[
-              {
-                value: "card",
-                label: (
-                  <span className={styles.roleViewModeLabel}>
-                    <LayoutGrid size={14} />
-                    {t("adminUsers.viewCard")}
-                  </span>
-                ),
-              },
-              {
-                value: "table",
-                label: (
-                  <span className={styles.roleViewModeLabel}>
-                    <List size={14} />
-                    {t("adminUsers.viewTable")}
-                  </span>
-                ),
-              },
-            ]}
-          />
-          <Button icon={<RefreshCw size={14} />} onClick={() => void load()}>
-            {t("common.refresh")}
-          </Button>
-          <Button type="primary" icon={<Plus size={14} />} onClick={openCreate}>
-            {t("adminUsers.groupCreate")}
-          </Button>
         </div>
-      </div>
 
-      {showCardView ? (
-        loading && rows.length === 0 ? (
-          <div className={styles.roleCardLoading}>
-            <Spin />
+        {showCardView ? (
+          <div className={tabStyles.panelBody}>
+            {loading && rows.length === 0 ? (
+              <div className={styles.roleCardLoading}>
+                <Spin />
+              </div>
+            ) : filtered.length === 0 ? (
+              <Empty description={emptyText} />
+            ) : (
+              <OctopCardGrid className={styles.roleCardGrid}>
+                {filtered.map((row) => {
+                  const enabled = row.enabled !== false;
+                  const footNote = [
+                    t("adminUsers.groupMemberCount", {
+                      count: row.member_count,
+                    }),
+                    formatServerDateTime(row.created_at, timeZone),
+                  ].join(" · ");
+                  return (
+                    <OctopCard
+                      key={row.user_group_id}
+                      className={cx(
+                        row.enabled === false && styles.groupCardOff,
+                      )}
+                    >
+                      <OctopCardHeader>
+                        <OctopCardIcon>
+                          <ProfileAvatar
+                            url={row.avatar_url}
+                            icon={row.avatar_icon}
+                            kind="role"
+                            className={styles.roleCardAvatar}
+                          />
+                        </OctopCardIcon>
+                        <OctopCardTitleBlock>
+                          <OctopCardNameRow>
+                            <OctopCardName>{row.name}</OctopCardName>
+                            <OctopCardState
+                              style={
+                                enabled
+                                  ? {
+                                      color: "#52c41a",
+                                      background: "rgba(82, 196, 26, 0.12)",
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {enabled
+                                ? t("adminUsers.statusEnabled")
+                                : t("adminUsers.statusDisabled")}
+                            </OctopCardState>
+                          </OctopCardNameRow>
+                          <OctopCardId
+                            value={row.user_group_id}
+                            label={t("skills.idLabel")}
+                            copyTitle={t("skills.copyId")}
+                          />
+                        </OctopCardTitleBlock>
+                        <OctopCardHeaderActions>
+                          <Switch
+                            size="small"
+                            checked={enabled}
+                            onChange={(checked) =>
+                              void setEnabled(row, checked)
+                            }
+                          />
+                        </OctopCardHeaderActions>
+                      </OctopCardHeader>
+                      <OctopCardDesc
+                        compact
+                        title={row.description?.trim() || undefined}
+                      >
+                        {row.description?.trim() || "—"}
+                      </OctopCardDesc>
+                      <div className={styles.cardBodySection}>
+                        <AccessSummary access={row.access} />
+                        <div className={styles.cardBodyRow}>
+                          <MemberFaces
+                            ids={row.member_ids ?? []}
+                            usersById={usersById}
+                          />
+                        </div>
+                      </div>
+                      <OctopCardFooter>
+                        <OctopCardFooterStart>
+                          <OctopCardHint title={footNote}>
+                            {footNote}
+                          </OctopCardHint>
+                        </OctopCardFooterStart>
+                        <OctopCardFooterRight>
+                          <Tooltip
+                            title={t("common.edit")}
+                            mouseEnterDelay={0.5}
+                          >
+                            <OctopCardIconBtn
+                              onClick={() => void openEdit(row)}
+                              aria-label={t("common.edit")}
+                            >
+                              <Pencil size={14} />
+                            </OctopCardIconBtn>
+                          </Tooltip>
+                          <Popconfirm
+                            title={t("adminUsers.groupDeleteConfirm", {
+                              name: row.name,
+                            })}
+                            onConfirm={() => void remove(row)}
+                          >
+                            <Tooltip
+                              title={t("common.delete")}
+                              mouseEnterDelay={0.5}
+                            >
+                              <OctopCardIconBtn aria-label={t("common.delete")}>
+                                <Trash2 size={14} />
+                              </OctopCardIconBtn>
+                            </Tooltip>
+                          </Popconfirm>
+                        </OctopCardFooterRight>
+                      </OctopCardFooter>
+                    </OctopCard>
+                  );
+                })}
+              </OctopCardGrid>
+            )}
           </div>
-        ) : filtered.length === 0 ? (
-          <Empty description={emptyText} />
         ) : (
-          <OctopCardGrid className={styles.roleCardGrid}>
-            {filtered.map((row) => {
-              const enabled = row.enabled !== false;
-              const footNote = [
-                t("adminUsers.groupMemberCount", {
-                  count: row.member_count,
-                }),
-                formatServerDateTime(row.created_at, timeZone),
-              ].join(" · ");
-              return (
-                <OctopCard
-                  key={row.user_group_id}
-                  className={cx(row.enabled === false && styles.groupCardOff)}
-                >
-                  <OctopCardHeader>
-                    <OctopCardIcon>
+          <div className={tabStyles.panelBody}>
+            <ResizableTable
+              storageKey="admin-user-groups"
+              rowKey="user_group_id"
+              size="middle"
+              loading={loading}
+              dataSource={filtered}
+              pagination={false}
+              scroll={{ x: "max-content" }}
+              locale={{
+                emptyText: (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={emptyText}
+                  />
+                ),
+              }}
+              columns={[
+                {
+                  title: t("adminUsers.groupName"),
+                  dataIndex: "name",
+                  width: 240,
+                  render: (_name: string, row: UserGroup) => (
+                    <div className={styles.userCell}>
                       <ProfileAvatar
                         url={row.avatar_url}
                         icon={row.avatar_icon}
                         kind="role"
-                        className={styles.roleCardAvatar}
+                        className={styles.userCellAvatar}
                       />
-                    </OctopCardIcon>
-                    <OctopCardTitleBlock>
-                      <OctopCardNameRow>
-                        <OctopCardName>{row.name}</OctopCardName>
-                        <OctopCardState
-                          style={
-                            enabled
-                              ? {
-                                  color: "#52c41a",
-                                  background: "rgba(82, 196, 26, 0.12)",
-                                }
-                              : undefined
-                          }
+                      <span className={styles.userCellText}>
+                        <span
+                          className={styles.roleIdMeta}
+                          title={row.user_group_id}
                         >
-                          {enabled
-                            ? t("adminUsers.statusEnabled")
-                            : t("adminUsers.statusDisabled")}
-                        </OctopCardState>
-                      </OctopCardNameRow>
-                      <OctopCardId
-                        value={row.user_group_id}
-                        label={t("skills.idLabel")}
-                        copyTitle={t("skills.copyId")}
-                      />
-                    </OctopCardTitleBlock>
-                    <OctopCardHeaderActions>
-                      <Switch
-                        size="small"
-                        checked={enabled}
-                        onChange={(checked) => void setEnabled(row, checked)}
-                      />
-                    </OctopCardHeaderActions>
-                  </OctopCardHeader>
-                  <OctopCardDesc
-                    compact
-                    title={row.description?.trim() || undefined}
-                  >
-                    {row.description?.trim() || "—"}
-                  </OctopCardDesc>
-                  <div className={styles.cardBodySection}>
+                          {row.user_group_id}
+                        </span>
+                        <span className={styles.userCellName}>{row.name}</span>
+                      </span>
+                    </div>
+                  ),
+                },
+                {
+                  title: t("adminUsers.groupDescription"),
+                  dataIndex: "description",
+                  ellipsis: true,
+                  render: (value: string | null) => (
+                    <span
+                      className={styles.userCellMuted}
+                      title={value?.trim() || undefined}
+                    >
+                      {value?.trim() || "—"}
+                    </span>
+                  ),
+                },
+                {
+                  title: t("adminUsers.groupAccessTitle"),
+                  width: 260,
+                  render: (_value: unknown, row: UserGroup) => (
                     <AccessSummary access={row.access} />
-                    <div className={styles.cardBodyRow}>
+                  ),
+                },
+                {
+                  title: t("adminUsers.groupMembers"),
+                  width: 220,
+                  render: (_value: unknown, row: UserGroup) => (
+                    <Space size={8}>
                       <MemberFaces
                         ids={row.member_ids ?? []}
                         usersById={usersById}
                       />
-                    </div>
-                  </div>
-                  <OctopCardFooter>
-                    <OctopCardFooterStart>
-                      <OctopCardHint title={footNote}>{footNote}</OctopCardHint>
-                    </OctopCardFooterStart>
-                    <OctopCardFooterRight>
-                      <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
-                        <OctopCardIconBtn
-                          onClick={() => void openEdit(row)}
-                          aria-label={t("common.edit")}
-                        >
-                          <Pencil size={14} />
-                        </OctopCardIconBtn>
-                      </Tooltip>
+                      <span className={styles.userCellMuted}>
+                        {t("adminUsers.groupMemberCount", {
+                          count: row.member_count,
+                        })}
+                      </span>
+                    </Space>
+                  ),
+                },
+                {
+                  title: t("adminUsers.groupEnabled"),
+                  width: 110,
+                  render: (_value: unknown, row: UserGroup) => (
+                    <Switch
+                      checked={row.enabled !== false}
+                      onChange={(checked) => void setEnabled(row, checked)}
+                    />
+                  ),
+                },
+                {
+                  title: t("adminUsers.groupColCreated"),
+                  width: 180,
+                  render: (_value: unknown, row: UserGroup) => (
+                    <span className={styles.userCellMuted}>
+                      {formatServerDateTime(row.created_at, timeZone)}
+                    </span>
+                  ),
+                },
+                {
+                  title: "",
+                  width: 96,
+                  render: (_value: unknown, row: UserGroup) => (
+                    <Space>
+                      <Button
+                        type="text"
+                        icon={<Pencil size={16} />}
+                        onClick={() => void openEdit(row)}
+                        aria-label={t("common.edit")}
+                      />
                       <Popconfirm
                         title={t("adminUsers.groupDeleteConfirm", {
                           name: row.name,
                         })}
                         onConfirm={() => void remove(row)}
                       >
-                        <Tooltip
-                          title={t("common.delete")}
-                          mouseEnterDelay={0.5}
-                        >
-                          <OctopCardIconBtn aria-label={t("common.delete")}>
-                            <Trash2 size={14} />
-                          </OctopCardIconBtn>
-                        </Tooltip>
+                        <Button
+                          type="text"
+                          danger
+                          icon={<Trash2 size={16} />}
+                          aria-label={t("common.delete")}
+                        />
                       </Popconfirm>
-                    </OctopCardFooterRight>
-                  </OctopCardFooter>
-                </OctopCard>
-              );
-            })}
-          </OctopCardGrid>
-        )
-      ) : (
-        <ResizableTable
-          storageKey="admin-user-groups"
-          rowKey="user_group_id"
-          size="middle"
-          loading={loading}
-          dataSource={filtered}
-          pagination={false}
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={emptyText}
-              />
-            ),
-          }}
-          columns={[
-            {
-              title: t("adminUsers.groupName"),
-              dataIndex: "name",
-              width: 240,
-              render: (_name: string, row: UserGroup) => (
-                <div className={styles.userCell}>
-                  <ProfileAvatar
-                    url={row.avatar_url}
-                    icon={row.avatar_icon}
-                    kind="role"
-                    className={styles.userCellAvatar}
-                  />
-                  <span className={styles.userCellText}>
-                    <span
-                      className={styles.roleIdMeta}
-                      title={row.user_group_id}
-                    >
-                      {row.user_group_id}
-                    </span>
-                    <span className={styles.userCellName}>{row.name}</span>
-                  </span>
-                </div>
-              ),
-            },
-            {
-              title: t("adminUsers.groupDescription"),
-              dataIndex: "description",
-              ellipsis: true,
-              render: (value: string | null) => (
-                <span
-                  className={styles.userCellMuted}
-                  title={value?.trim() || undefined}
-                >
-                  {value?.trim() || "—"}
-                </span>
-              ),
-            },
-            {
-              title: t("adminUsers.groupAccessTitle"),
-              width: 260,
-              render: (_value: unknown, row: UserGroup) => (
-                <AccessSummary access={row.access} />
-              ),
-            },
-            {
-              title: t("adminUsers.groupMembers"),
-              width: 220,
-              render: (_value: unknown, row: UserGroup) => (
-                <Space size={8}>
-                  <MemberFaces
-                    ids={row.member_ids ?? []}
-                    usersById={usersById}
-                  />
-                  <span className={styles.userCellMuted}>
-                    {t("adminUsers.groupMemberCount", {
-                      count: row.member_count,
-                    })}
-                  </span>
-                </Space>
-              ),
-            },
-            {
-              title: t("adminUsers.groupEnabled"),
-              width: 110,
-              render: (_value: unknown, row: UserGroup) => (
-                <Switch
-                  checked={row.enabled !== false}
-                  onChange={(checked) => void setEnabled(row, checked)}
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.groupColCreated"),
-              width: 180,
-              render: (_value: unknown, row: UserGroup) => (
-                <span className={styles.userCellMuted}>
-                  {formatServerDateTime(row.created_at, timeZone)}
-                </span>
-              ),
-            },
-            {
-              title: "",
-              width: 96,
-              render: (_value: unknown, row: UserGroup) => (
-                <Space>
-                  <Button
-                    type="text"
-                    icon={<Pencil size={16} />}
-                    onClick={() => void openEdit(row)}
-                    aria-label={t("common.edit")}
-                  />
-                  <Popconfirm
-                    title={t("adminUsers.groupDeleteConfirm", {
-                      name: row.name,
-                    })}
-                    onConfirm={() => void remove(row)}
-                  >
-                    <Button
-                      type="text"
-                      danger
-                      icon={<Trash2 size={16} />}
-                      aria-label={t("common.delete")}
-                    />
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-      )}
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        )}
+      </div>
 
       <Drawer
         title={
