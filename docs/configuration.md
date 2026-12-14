@@ -82,8 +82,7 @@ makes no embedding requests. Entity and relation extraction still uses the
 configured language model and may incur charges. Indexing costs can change
 with the number and lengths of the new chunks, even without a graph.
 Existing documents keep their stored chunks until reindexed. Reindexing
-runs the embedding model again. Run the [offline retrieval comparison](../scripts/benchmark_knowledge_retrieval.py)
-with a local model and the pinned documentation revision to inspect the tradeoff.
+runs the embedding model again.
 
 On Linux, `octop service start` and `octop service restart` install/update
 `octop.service.d/15-resource-limits.conf` alongside the existing service unit.
