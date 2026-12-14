@@ -14,6 +14,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     ),
     "config": (".commands.config", "config_group", "CLI defaults (pinned user/agent)."),
     "cls": (".commands.cls", "cls_group", "Configure and test Tencent Cloud CLS tracing."),
+    "env": (".commands.env", "env", "Validate the persisted environment file."),
     "user": (".commands.user", "user", "User management commands (admin only)."),
     "agent": (".commands.agent", "agent", "Agent lifecycle commands."),
     "chats": (".commands.chats", "chats", "Chat REPL and session management."),
