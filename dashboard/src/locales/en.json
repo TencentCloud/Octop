@@ -752,6 +752,7 @@
     "graphEntities": "Entities: {{count}}",
     "graphRelationsTotal": "Relations: {{count}}",
     "graphDocuments": "Documents processed {{ready}}/{{total}}",
+    "graphPassagesFailed": "Failed passages: {{count}}",
     "graphDocumentsFailed": "Failed documents: {{count}}",
     "graphBuildingNotice": "Extracting. Documents not finished yet: {{count}}. The graph refreshes on its own.",
     "graphWaitingNotice": "Documents waiting for extraction: {{count}}. An administrator needs to choose an available chat model for the knowledge graph first, then update the graph.",
