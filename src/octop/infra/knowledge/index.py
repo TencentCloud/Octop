@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import sqlite3
@@ -153,26 +154,40 @@ class KnowledgeIndex:
             raise ValueError("query vector must be finite")
         if query_norm == 0:
             raise ValueError("query vector cannot be zero")
+        width = len(query)
+        # Score on vectors only, then read text for the winners: most rows lose,
+        # and decoding their text and metadata dominated the scan.
+        scored: list[tuple[float, str]] = []
         with self._connect() as conn:
+            for chunk_id, doc_id, blob in conn.execute(
+                "SELECT chunk_id, doc_id, embedding FROM chunks"
+            ):
+                if allowed is not None and doc_id not in allowed:
+                    continue
+                if len(blob) != width * 4:
+                    continue
+                embedding = struct.unpack(f"<{width}f", blob)
+                norm = math.sqrt(math.sumprod(embedding, embedding))
+                score = 0.0 if norm == 0 else math.sumprod(query, embedding) / (query_norm * norm)
+                if not math.isfinite(score):
+                    # A legacy row with non-finite values must not poison the ranking.
+                    continue
+                scored.append((score, chunk_id))
+            best = heapq.nlargest(k, scored)
+            if not best:
+                return []
             rows = conn.execute(
-                "SELECT chunk_id, doc_id, ordinal, text, embedding, meta_json FROM chunks"
+                "SELECT chunk_id, doc_id, ordinal, text, meta_json FROM chunks "
+                f"WHERE chunk_id IN ({', '.join('?' for _ in best)})",
+                [chunk_id for _, chunk_id in best],
             ).fetchall()
+        by_id = {row[0]: row for row in rows}
         hits: list[Hit] = []
-        for chunk_id, doc_id, ordinal, text, blob, meta_json in rows:
-            if allowed is not None and doc_id not in allowed:
+        for score, chunk_id in best:
+            row = by_id.get(chunk_id)
+            if row is None:
                 continue
-            embedding = struct.unpack(f"<{len(blob) // 4}f", blob)
-            if len(embedding) != len(query):
-                continue
-            norm = math.sqrt(sum(value * value for value in embedding))
-            score = (
-                0.0
-                if norm == 0
-                else sum(a * b for a, b in zip(query, embedding, strict=True)) / (query_norm * norm)
-            )
-            if not math.isfinite(score):
-                # A legacy row with non-finite values must not poison the ranking.
-                continue
+            _, doc_id, ordinal, text, meta_json = row
             decoded = json.loads(meta_json)
             hits.append(
                 Hit(
@@ -184,4 +199,4 @@ class KnowledgeIndex:
                     metadata=decoded if isinstance(decoded, dict) else {},
                 )
             )
-        return sorted(hits, key=lambda hit: hit.score, reverse=True)[:k]
+        return hits

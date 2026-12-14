@@ -2405,6 +2405,13 @@ def _ensure_knowledge_base_icon_url_schema(db: DatabasePool) -> None:
     _ensure_column(db, "knowledge_bases", "icon_url", "TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_knowledge_document_source_url_schema(db: DatabasePool) -> None:
+    """Web page a knowledge document was fetched from (v29). Idempotent."""
+    if not _table_exists(db, "knowledge_documents"):
+        return
+    _ensure_column(db, "knowledge_documents", "source_url", "TEXT NOT NULL DEFAULT ''")
+
+
 def _ensure_bridge_icon_url_schema(db: DatabasePool) -> None:
     """Optional portrait URL on bridge connections. Idempotent."""
     if not _table_exists(db, "bridge_connections"):
@@ -3048,6 +3055,11 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
+        if version == 29:
+            _ensure_knowledge_document_source_url_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
             with db.connect() as conn, conn.transaction():
@@ -3098,6 +3110,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_user_last_login_schema(db)
     _ensure_instance_lease_schema(db)
     _ensure_connector_credential_lease_schema(db)
+    _ensure_knowledge_document_source_url_schema(db)
     _ensure_cron_runs_schema(db)
     _ensure_hitl_pending_schema(db)
     _ensure_control_blobs_schema(db)

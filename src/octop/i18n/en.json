@@ -624,6 +624,8 @@
     "KNOWLEDGE_MOVE_NAME_TAKEN": "The target folder already has an item with this name.",
     "KNOWLEDGE_RERANK_NOT_READY": "The selected rerank model is not available. Choose an enabled provider that offers a rerank model.",
     "KNOWLEDGE_MOVE_BUSY": "Some of these documents are still being indexed. Move them to another knowledge base once indexing finishes.",
+    "KNOWLEDGE_WEB_URL_INVALID": "Enter a public https web address. Private network and local addresses cannot be fetched.",
+    "KNOWLEDGE_WEB_FETCH_FAILED": "The web page could not be fetched: {cause}",
     "AVATAR_INVALID": "Avatar must be a PNG, JPEG, WebP, or GIF image.",
     "AVATAR_TOO_LARGE": "Avatar exceeds the 5 MB size limit.",
     "INVITE_INVALID": "This invite code is invalid.",
@@ -959,6 +961,11 @@
   },
   "knowledge": {
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
+    "qa": {
+      "no_passages": "No passage in this knowledge base matches the question. Try other wording, or check that the documents finished indexing.",
+      "system": "You answer questions using only the knowledge-base passages you are given. Cite every claim with the passage number in square brackets, such as [1] or [2][3]. If the passages do not contain the answer, say so plainly instead of guessing. Answer in the language of the question.",
+      "user": "Knowledge-base passages:\n\n{context}\n\nQuestion: {question}"
+    },
     "retrieval": {
       "citation": "[Knowledge base: {name} | Source: {filename} | Chunk: {ordinal}]\n",
       "graph_preamble": "Relations between entities, extracted automatically from the same knowledge bases. Use them to connect the passages above; they are not sources to cite.",

@@ -80,6 +80,7 @@ class KnowledgeDocumentRow:
     chunk_count: int
     created_at: int
     updated_at: int
+    source_url: str = ""
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeDocumentRow:
@@ -98,6 +99,7 @@ class KnowledgeDocumentRow:
             chunk_count=r["chunk_count"],
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            source_url=str(r["source_url"] or ""),
         )
 
 
@@ -301,6 +303,7 @@ class KnowledgeRepo:
         status: str = "pending",
         max_documents: int | None = None,
         path: str | None = None,
+        source_url: str = "",
     ) -> KnowledgeDocumentRow:
         rel = normalize_kb_path(path or filename)
         if not rel:
@@ -326,9 +329,22 @@ class KnowledgeRepo:
             conn.execute(
                 "INSERT INTO knowledge_documents("
                 "document_id, kb_id, path, filename, is_dir, content_type, byte_size, "
-                "content_hash, status, error_message, chunk_count, created_at, updated_at"
-                ") VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, '', 0, ?, ?)",
-                (doc_id, kb_id, rel, name, content_type, byte_size, content_hash, status, ts, ts),
+                "content_hash, status, error_message, chunk_count, created_at, updated_at, "
+                "source_url"
+                ") VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, '', 0, ?, ?, ?)",
+                (
+                    doc_id,
+                    kb_id,
+                    rel,
+                    name,
+                    content_type,
+                    byte_size,
+                    content_hash,
+                    status,
+                    ts,
+                    ts,
+                    source_url,
+                ),
             )
             if not enforce_limit:
                 conn.execute(
@@ -382,9 +398,11 @@ class KnowledgeRepo:
         error_message: str | None = None,
         chunk_count: int | None = None,
         path: str | None = None,
+        source_url: str | None = None,
     ) -> None:
         fields, params = partial_updates(
             [
+                ("source_url", source_url),
                 ("filename", filename),
                 ("path", normalize_kb_path(path) if path is not None else None),
                 ("content_type", content_type),

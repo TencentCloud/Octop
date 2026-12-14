@@ -25,6 +25,11 @@ def embed_knowledge_texts(services: Any, texts: list[str]) -> list[list[float]]:
 
     provider_id = (settings.get("knowledge_embedding_provider_id") or "").strip()
     provider = services.provider_repo.get(int(provider_id)) if provider_id.isdigit() else None
+    return embed_with_provider(provider, model, texts)
+
+
+def embed_with_provider(provider: Any, model: str, texts: list[str]) -> list[list[float]]:
+    """Embed through one OpenAI-compatible provider's ``/embeddings`` endpoint."""
     if provider is None or not provider.base_url or not provider.api_key:
         raise RuntimeError("knowledge remote embedding provider is not ready")
     headers: dict[str, str] = {"Authorization": f"Bearer {provider.api_key}"}
