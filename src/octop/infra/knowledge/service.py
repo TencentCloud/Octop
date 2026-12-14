@@ -29,6 +29,7 @@ from octop.infra.knowledge.ocr import (
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
+from octop.infra.knowledge.web import WebPage
 from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
@@ -429,6 +430,7 @@ class KnowledgeService:
         content: bytes,
         is_admin: bool = False,
         path: str | None = None,
+        source_url: str = "",
     ) -> KnowledgeDocumentRow:
         assert_knowledge_usable(
             self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
@@ -457,6 +459,7 @@ class KnowledgeService:
             content_type=resolved_type,
             byte_size=len(content),
             max_documents=base.max_documents,
+            source_url=source_url,
         )
         try:
             self._blobs().write(kb_id, document.id, name, content)
@@ -464,6 +467,86 @@ class KnowledgeService:
             self._repo.delete_document(document.id)
             raise
         return cast(KnowledgeDocumentRow, document)
+
+    def create_web_document(
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        page: WebPage,
+        folder: str | None = None,
+        is_admin: bool = False,
+    ) -> KnowledgeDocumentRow:
+        """Store a fetched web page; a taken name gets a numbered suffix."""
+        parent = normalize_kb_path(folder or "")
+        relative = self._free_path(kb_id, f"{parent}/{page.filename}" if parent else page.filename)
+        return self.upload_document(
+            kb_id,
+            actor_user_id=actor_user_id,
+            filename=path_basename(relative),
+            content_type=page.content_type,
+            content=page.content,
+            is_admin=is_admin,
+            path=relative,
+            source_url=page.url,
+        )
+
+    def web_document(
+        self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
+    ) -> KnowledgeDocumentRow:
+        """A writable document that was fetched from a web page."""
+        self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        document = self._repo.get_document(doc_id)
+        if document is None or document.kb_id != kb_id or document.is_dir:
+            raise LookupError("knowledge document not found")
+        if not document.source_url:
+            raise ValueError("invalid knowledge web url: document has no web source")
+        return cast(KnowledgeDocumentRow, document)
+
+    def replace_web_document(
+        self,
+        kb_id: str,
+        doc_id: str,
+        *,
+        actor_user_id: int,
+        page: WebPage,
+        is_admin: bool = False,
+    ) -> KnowledgeDocumentRow:
+        """Overwrite a web document with a fresh copy and mark it for reindex."""
+        assert_knowledge_usable(
+            self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
+        )
+        document = self.web_document(kb_id, doc_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        if page.content_type != document.content_type:
+            raise ValueError(f"unsupported knowledge document content type: {page.content_type}")
+        limit = self._max_document_bytes()
+        if len(page.content) > limit:
+            raise ValueError(f"knowledge document size exceeds maximum of {limit} bytes")
+        self._blobs().write(kb_id, document.id, document.filename, page.content)
+        self._repo.update_document(
+            doc_id,
+            byte_size=len(page.content),
+            status="pending",
+            error_message="",
+            chunk_count=0,
+        )
+        refreshed = self._repo.get_document(doc_id)
+        if refreshed is None:
+            raise LookupError("knowledge document not found")
+        return cast(KnowledgeDocumentRow, refreshed)
+
+    def _free_path(self, kb_id: str, relative: str) -> str:
+        rel = normalize_kb_path(relative)
+        if self._repo.get_document_by_path(kb_id, rel) is None:
+            return rel
+        parent, name = path_parent(rel), path_basename(rel)
+        stem, suffix = Path(name).stem, Path(name).suffix
+        for index in range(2, 100):
+            candidate = f"{stem} ({index}){suffix}"
+            candidate = normalize_kb_path(f"{parent}/{candidate}" if parent else candidate)
+            if self._repo.get_document_by_path(kb_id, candidate) is None:
+                return candidate
+        raise ValueError("a knowledge document with this name already exists")
 
     def delete_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False

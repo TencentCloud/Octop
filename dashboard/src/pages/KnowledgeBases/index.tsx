@@ -45,6 +45,7 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  Globe,
   LayoutGrid,
   List as ListIcon,
   ListTree,
@@ -56,6 +57,7 @@ import {
   PencilLine,
   Plus,
   RefreshCw,
+  ExternalLink,
   Search,
   Settings,
   Signpost,
@@ -176,6 +178,7 @@ import TextDocumentEditorModal, {
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
 import { KnowledgeBaseCard } from "./KnowledgeBaseCard";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
+import { KnowledgeAskPanel } from "./KnowledgeAskPanel";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";
 import styles from "./index.module.less";
 
@@ -188,7 +191,7 @@ type BaseFormValues = {
 };
 
 type DocsViewMode = "card" | "table";
-type BaseView = "docs" | "graph";
+type BaseView = "docs" | "graph" | "ask";
 const DOCS_VIEW_STORAGE_KEY = "octop:knowledge-bases-docs-view";
 const CATALOG_VIEW_STORAGE_KEY = "octop:knowledge-bases-view";
 
@@ -452,6 +455,9 @@ export default function KnowledgeBasesPage() {
     KNOWLEDGE_DOC_TREE_ROOT,
   ]);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
+  const [webModalOpen, setWebModalOpen] = useState(false);
+  const [webUrl, setWebUrl] = useState("");
+  const [webAdding, setWebAdding] = useState(false);
   const [folderName, setFolderName] = useState("");
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<KnowledgeDocument | null>(
@@ -1523,13 +1529,21 @@ export default function KnowledgeBasesPage() {
   // A probe describes one model; drop it as soon as the draft points elsewhere.
   useEffect(() => {
     setOnnxProbe(null);
-  }, [featureModel, featureBackend]);
+  }, [featureModel, featureBackend, featureProviderId]);
 
   const runOnnxProbe = async () => {
     if (!featureModel) return;
     setOnnxProbing(true);
     try {
-      setOnnxProbe(await knowledgeBasesApi.testOnnx(featureModel));
+      setOnnxProbe(
+        featureBackend === "remote"
+          ? await knowledgeBasesApi.testEmbedding({
+              backend: "remote",
+              model: featureModel,
+              provider_id: featureProviderId,
+            })
+          : await knowledgeBasesApi.testOnnx(featureModel),
+      );
     } catch (error) {
       setOnnxProbe({
         ok: false,
@@ -1883,6 +1897,42 @@ export default function KnowledgeBasesPage() {
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.createFolderFailed"), t),
+      );
+    }
+  };
+
+  const addWebPage = async () => {
+    if (!selected || webAdding) return;
+    const url = webUrl.trim();
+    if (!url) return;
+    setWebAdding(true);
+    try {
+      await knowledgeBasesApi.addWebPage(selected.id, {
+        url,
+        ...(currentFolder ? { path: currentFolder } : {}),
+      });
+      message.success(t("knowledgeBases.addWebPageSuccess"));
+      setWebModalOpen(false);
+      setWebUrl("");
+      await loadDetail(selected.id, { silent: true });
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.addWebPageFailed"), t),
+      );
+    } finally {
+      setWebAdding(false);
+    }
+  };
+
+  const refetchWebPage = async (documentId: string) => {
+    if (!selected) return;
+    try {
+      await knowledgeBasesApi.refetchWebPage(selected.id, documentId);
+      message.success(t("knowledgeBases.refetchWebPageSuccess"));
+      await loadDetail(selected.id, { silent: true });
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.refetchWebPageFailed"), t),
       );
     }
   };
@@ -2361,6 +2411,29 @@ export default function KnowledgeBasesPage() {
         },
       });
     }
+    if (!document.is_dir && document.source_url) {
+      const sourceUrl = document.source_url;
+      items.push(
+        {
+          key: "refetch",
+          icon: <Globe size={14} />,
+          label: t("knowledgeBases.refetchWebPage"),
+          onClick: ({ domEvent }) => {
+            domEvent.stopPropagation();
+            void refetchWebPage(document.id);
+          },
+        },
+        {
+          key: "source",
+          icon: <ExternalLink size={14} />,
+          label: t("knowledgeBases.openSourcePage"),
+          onClick: ({ domEvent }) => {
+            domEvent.stopPropagation();
+            window.open(sourceUrl, "_blank", "noopener,noreferrer");
+          },
+        },
+      );
+    }
     items.push(
       {
         key: "move",
@@ -2735,7 +2808,7 @@ export default function KnowledgeBasesPage() {
                                       className={styles.pathBreadcrumbLink}
                                       onClick={() => {
                                         setCurrentFolder(seg.path);
-                                        if (baseView === "graph") {
+                                        if (baseView !== "docs") {
                                           setBaseView("docs");
                                         }
                                       }}
@@ -2752,28 +2825,30 @@ export default function KnowledgeBasesPage() {
                               );
                             })}
                           </nav>
-                          {graphAvailable ? (
-                            <Segmented
-                              className={styles.baseViewSwitch}
-                              size="small"
-                              value={baseView}
-                              onChange={(value) =>
-                                setBaseView(
-                                  value === "graph" ? "graph" : "docs",
-                                )
-                              }
-                              options={[
-                                {
-                                  value: "docs",
-                                  label: t("knowledgeBases.docsView"),
-                                },
-                                {
-                                  value: "graph",
-                                  label: t("knowledgeBases.graphView"),
-                                },
-                              ]}
-                            />
-                          ) : null}
+                          <Segmented
+                            className={styles.baseViewSwitch}
+                            size="small"
+                            value={baseView}
+                            onChange={(value) => setBaseView(value as BaseView)}
+                            options={[
+                              {
+                                value: "docs",
+                                label: t("knowledgeBases.docsView"),
+                              },
+                              {
+                                value: "ask",
+                                label: t("knowledgeBases.askView"),
+                              },
+                              ...(graphAvailable
+                                ? [
+                                    {
+                                      value: "graph",
+                                      label: t("knowledgeBases.graphView"),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
                         </div>
                         <div className={skillStyles.gridToolbarRight}>
                           {baseView === "docs" ? (
@@ -2834,6 +2909,18 @@ export default function KnowledgeBasesPage() {
                               ) : null}
                               {canWriteSelected ? (
                                 <Button
+                                  icon={<Globe size={14} />}
+                                  disabled={isAtDocumentLimit}
+                                  onClick={() => {
+                                    setWebUrl("");
+                                    setWebModalOpen(true);
+                                  }}
+                                >
+                                  {t("knowledgeBases.addWebPage")}
+                                </Button>
+                              ) : null}
+                              {canWriteSelected ? (
+                                <Button
                                   icon={<FilePlus size={14} />}
                                   disabled={isAtDocumentLimit}
                                   onClick={openCreateTextDocument}
@@ -2856,7 +2943,21 @@ export default function KnowledgeBasesPage() {
                           ) : null}
                         </div>
                       </div>
-                      {baseView === "graph" ? (
+                      {baseView === "ask" ? (
+                        <div className={styles.graphPane}>
+                          <KnowledgeAskPanel
+                            key={selected.id}
+                            kbId={selected.id}
+                            defaultK={capability?.retrieval_k}
+                            onOpenDocument={(passage) => {
+                              const document = documents.find(
+                                (row) => row.id === passage.doc_id,
+                              );
+                              if (document) void openDocumentPreview(document);
+                            }}
+                          />
+                        </div>
+                      ) : baseView === "graph" ? (
                         <div className={styles.graphPane}>
                           <KnowledgeGraphModal
                             embedded
@@ -4022,6 +4123,31 @@ export default function KnowledgeBasesPage() {
       </Modal>
 
       <Modal
+        title={t("knowledgeBases.addWebPage")}
+        open={webModalOpen}
+        onCancel={() => setWebModalOpen(false)}
+        onOk={() => void addWebPage()}
+        okText={t("knowledgeBases.addWebPageOk")}
+        cancelText={t("common.cancel")}
+        okButtonProps={{ loading: webAdding, disabled: !webUrl.trim() }}
+        destroyOnHidden
+      >
+        <Input
+          value={webUrl}
+          onChange={(event) => setWebUrl(event.target.value)}
+          placeholder="https://example.com/docs/page"
+          inputMode="url"
+          autoFocus
+          onPressEnter={(event) => {
+            if (!isImeComposing(event)) void addWebPage();
+          }}
+        />
+        <p className={styles.settingsHint}>
+          {t("knowledgeBases.addWebPageHint")}
+        </p>
+      </Modal>
+
+      <Modal
         title={t("knowledgeBases.createFolder")}
         open={folderModalOpen}
         onCancel={() => setFolderModalOpen(false)}
@@ -4518,6 +4644,40 @@ export default function KnowledgeBasesPage() {
                       </span>
                     ) : null}
                   </div>
+                  {featureProviderId && featureModel ? (
+                    <div className={styles.onnxReadiness}>
+                      <div className={styles.onnxReadinessRow}>
+                        <span className={styles.onnxReadinessLabel}>
+                          {t("knowledgeBases.checkEncode")}
+                        </span>
+                        {onnxProbe ? (
+                          <Typography.Text
+                            type={onnxProbe.ok ? "success" : "danger"}
+                          >
+                            {onnxProbe.ok
+                              ? t("knowledgeBases.probeOk", {
+                                  dim: onnxProbe.dim ?? "?",
+                                  ms: Math.round(onnxProbe.latency_ms ?? 0),
+                                })
+                              : onnxProbe.error ??
+                                t("knowledgeBases.probeFailed")}
+                          </Typography.Text>
+                        ) : (
+                          <Typography.Text type="secondary">
+                            {t("knowledgeBases.probeIdle")}
+                          </Typography.Text>
+                        )}
+                        <Button
+                          type="link"
+                          size="small"
+                          loading={onnxProbing}
+                          onClick={() => void runOnnxProbe()}
+                        >
+                          {t("knowledgeBases.probeRun")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className={styles.onnxModelList}>

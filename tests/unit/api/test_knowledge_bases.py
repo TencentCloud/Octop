@@ -1523,3 +1523,248 @@ async def test_delete_graph_requires_write_access(monkeypatch: pytest.MonkeyPatc
         )
 
     assert raised.value.code == ErrorCode.KNOWLEDGE_FORBIDDEN
+
+
+def _web_page() -> object:
+    from octop.infra.knowledge.web import WebPage
+
+    return WebPage(
+        url="https://example.com/guide",
+        title="Guide",
+        filename="Guide.html",
+        content_type="text/html",
+        content=b"<p>hi</p>",
+    )
+
+
+@pytest.mark.asyncio
+async def test_add_web_page_fetches_stores_and_indexes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    fetched: list[str] = []
+    stored: list[dict[str, object]] = []
+    calls: list[tuple[str, str]] = []
+
+    async def fetch(url: str, *, max_bytes: int) -> object:
+        fetched.append(url)
+        return _web_page()
+
+    def create(kb_id: str, **kwargs: object) -> _Document:
+        stored.append(kwargs)
+        return _Document(filename="Guide.html", path="web/Guide.html")
+
+    service = SimpleNamespace(
+        get_writable_base=lambda *_a, **_k: _Base(), create_web_document=create
+    )
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+    monkeypatch.setattr(
+        knowledge_bases,
+        "enqueue_index_document",
+        lambda _services, kb_id, doc_id: calls.append((kb_id, doc_id)),
+    )
+
+    response = await knowledge_bases.add_web_page(
+        "kb-1",
+        knowledge_bases.AddWebPageBody(url="example.com/guide#top", path="web"),
+        request=_request(),
+        server=SimpleNamespace(services=_services()),
+        user=SimpleNamespace(id=1, is_admin=False),
+    )
+
+    assert fetched == ["https://example.com/guide"]
+    assert stored[0]["folder"] == "web"
+    assert response["path"] == "web/Guide.html"
+    assert calls == [("kb-1", "doc-1")]
+
+
+@pytest.mark.asyncio
+async def test_add_web_page_maps_unsafe_and_failed_fetches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.knowledge.web import WebFetchError
+
+    service = SimpleNamespace(get_writable_base=lambda *_a, **_k: _Base())
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+
+    async def unsafe(_url: str, **_k: object) -> None:
+        raise ValueError("invalid knowledge web url: private or reserved IP addresses")
+
+    async def broken(_url: str, **_k: object) -> None:
+        raise WebFetchError("web page returned HTTP 404")
+
+    for fetch, code in (
+        (unsafe, ErrorCode.KNOWLEDGE_WEB_URL_INVALID),
+        (broken, ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED),
+    ):
+        monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+        with pytest.raises(OctopError) as raised:
+            await knowledge_bases.add_web_page(
+                "kb-1",
+                knowledge_bases.AddWebPageBody(url="https://10.0.0.1/"),
+                request=_request(),
+                server=SimpleNamespace(services=_services()),
+                user=SimpleNamespace(id=1, is_admin=False),
+            )
+        assert raised.value.code == code
+
+
+@pytest.mark.asyncio
+async def test_refetch_web_page_uses_the_stored_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    fetched: list[str] = []
+    calls: list[str] = []
+
+    async def fetch(url: str, *, max_bytes: int) -> object:
+        fetched.append(url)
+        return _web_page()
+
+    service = SimpleNamespace(
+        web_document=lambda *_a, **_k: SimpleNamespace(source_url="https://example.com/guide"),
+        replace_web_document=lambda *_a, **_k: _Document(status="pending"),
+    )
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+    monkeypatch.setattr(
+        knowledge_bases,
+        "enqueue_index_document",
+        lambda _services, _kb_id, doc_id: calls.append(doc_id),
+    )
+
+    response = await knowledge_bases.refetch_web_page(
+        "kb-1",
+        "doc-1",
+        request=_request(),
+        server=SimpleNamespace(services=_services()),
+        user=SimpleNamespace(id=1, is_admin=False),
+    )
+
+    assert fetched == ["https://example.com/guide"]
+    assert response["status"] == "pending"
+    assert calls == ["doc-1"]
+
+
+@pytest.mark.asyncio
+async def test_embedding_test_probes_a_remote_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    provider = SimpleNamespace(enabled=True)
+    seen: list[tuple[object, str]] = []
+
+    def embed(p: object, model: str, texts: list[str]) -> list[list[float]]:
+        seen.append((p, model))
+        return [[0.1, 0.2, 0.3]]
+
+    monkeypatch.setattr(knowledge_bases, "embed_with_provider", embed)
+    server = SimpleNamespace(
+        services=SimpleNamespace(
+            provider_repo=SimpleNamespace(get=lambda pid: provider if pid == 7 else None)
+        )
+    )
+
+    ok = await knowledge_bases.test_embedding_model(
+        knowledge_bases.EmbeddingTestBody(backend="remote", provider_id="7", model="bge-m3"),
+        server=server,
+        _=object(),
+    )
+    missing = await knowledge_bases.test_embedding_model(
+        knowledge_bases.EmbeddingTestBody(backend="remote", provider_id="8", model="bge-m3"),
+        server=server,
+        _=object(),
+    )
+
+    assert ok.ok is True and ok.dim == 3
+    assert seen == [(provider, "bge-m3")]
+    assert missing.ok is False
+
+
+@pytest.mark.asyncio
+async def test_embedding_test_reports_remote_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    def embed(*_a: object) -> list[list[float]]:
+        raise RuntimeError("401 Unauthorized")
+
+    monkeypatch.setattr(knowledge_bases, "embed_with_provider", embed)
+    server = SimpleNamespace(
+        services=SimpleNamespace(
+            provider_repo=SimpleNamespace(get=lambda _pid: SimpleNamespace(enabled=True))
+        )
+    )
+
+    result = await knowledge_bases.test_embedding_model(
+        knowledge_bases.EmbeddingTestBody(backend="remote", provider_id="1", model="m"),
+        server=server,
+        _=object(),
+    )
+
+    assert result.ok is False
+    assert result.error == "401 Unauthorized"
+
+
+@pytest.mark.asyncio
+async def test_ask_resolves_the_users_model_and_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    asked: list[dict[str, object]] = []
+
+    async def answer(_services: object, base: object, **kwargs: object) -> dict[str, object]:
+        asked.append({"base": base, **kwargs})
+        return {"answer": "A [1]", "model": "p/m", "passages": [], "facts": [], "reranked": False}
+
+    base = _Base()
+    service = SimpleNamespace(get_readable_base=lambda *_a, **_k: base)
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "answer_from_knowledge_base", answer)
+    monkeypatch.setattr(knowledge_bases, "require_host_models", lambda _server: "models")
+    monkeypatch.setattr(
+        knowledge_bases,
+        "resolve_assist_model_for_user",
+        lambda _registry, *, user_id, requested_model: f"resolved:{requested_model}",
+    )
+
+    response = await knowledge_bases.ask_base(
+        "kb-1",
+        knowledge_bases.AskBody(question="Why?", model="p/m", k=3),
+        request=_request(),
+        server=SimpleNamespace(services=_services()),
+        user=SimpleNamespace(id=1, is_admin=False),
+    )
+
+    assert response["answer"] == "A [1]"
+    assert asked[0]["base"] is base
+    assert asked[0]["model_ref"] == "resolved:p/m"
+    assert asked[0]["k"] == 3
+    assert asked[0]["models"] == "models"
+
+
+@pytest.mark.asyncio
+async def test_search_needs_read_access(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    def forbidden(*_a: object, **_k: object) -> None:
+        raise PermissionError("knowledge base read access is required")
+
+    monkeypatch.setattr(
+        knowledge_bases,
+        "_knowledge_service",
+        lambda _server: SimpleNamespace(get_readable_base=forbidden),
+    )
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.search_base(
+            "kb-1",
+            knowledge_bases.SearchBody(query="cron"),
+            request=_request(),
+            server=SimpleNamespace(services=_services()),
+            user=SimpleNamespace(id=2, is_admin=False),
+        )
+
+    assert raised.value.code == ErrorCode.KNOWLEDGE_FORBIDDEN

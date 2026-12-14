@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import suppress
 from dataclasses import asdict
 from typing import Any, Literal
@@ -47,6 +48,7 @@ from octop.infra.agents.providers.onnx_service import (
 )
 from octop.infra.agents.providers.store import provider_display_name_from_row
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.knowledge.embed import embed_with_provider
 from octop.infra.knowledge.files import document_path
 from octop.infra.knowledge.gate import (
     assert_knowledge_usable,
@@ -69,6 +71,7 @@ from octop.infra.knowledge.ocr import (
 )
 from octop.infra.knowledge.params import set_advanced_settings
 from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing
+from octop.infra.knowledge.qa import answer_from_knowledge_base, search_knowledge_base
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
     set_rerank_settings,
@@ -79,7 +82,9 @@ from octop.infra.knowledge.service import (
     MAX_DOCUMENT_BYTES,
     KnowledgeService,
 )
+from octop.infra.knowledge.web import WebFetchError, fetch_web_page, normalize_web_url
 from octop.infra.server import OctopServer
+from octop.infra.text_assist import require_host_models, resolve_assist_model_for_user
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 from octop.infra.users.identity import User
 from octop.infra.utils.locale import resolve_request_locale
@@ -222,6 +227,78 @@ class GraphEntityResponse(BaseModel):
 
 class GraphBuildResponse(BaseModel):
     enqueued: int = Field(description="Documents queued for extraction.")
+
+
+class EmbeddingTestBody(BaseModel):
+    backend: Literal["onnx", "remote"] = Field(description="Embedding backend to probe.")
+    model: str = Field(min_length=1, description="Model ID to probe.")
+    provider_id: str | None = Field(
+        default=None, description="Provider whose `/embeddings` endpoint serves `model` (remote)."
+    )
+
+
+class EmbeddingTestResult(BaseModel):
+    ok: bool
+    dim: int | None = Field(default=None, description="Vector width the model returned.")
+    latency_ms: float | None = None
+    error: str | None = None
+
+
+class AddWebPageBody(BaseModel):
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Public https page to fetch. A missing scheme means https.",
+    )
+    path: str | None = Field(
+        default=None, description="Folder to store the page in; the root when omitted."
+    )
+
+
+class SearchBody(BaseModel):
+    query: str = Field(min_length=1, max_length=2000, description="Text to retrieve passages for.")
+    k: int | None = Field(
+        default=None,
+        ge=1,
+        le=20,
+        description="Passages to return; the instance default if omitted.",
+    )
+
+
+class AskBody(BaseModel):
+    question: str = Field(min_length=1, max_length=2000, description="Question to answer.")
+    k: int | None = Field(
+        default=None, ge=1, le=20, description="Passages to answer from; the instance default."
+    )
+    model: str | None = Field(
+        default=None, description="Chat model ref. Omit or `auto` for the user's default model."
+    )
+
+
+class RetrievedPassage(BaseModel):
+    index: int = Field(description="1-based number the answer cites as `[n]`.")
+    kb_id: str
+    doc_id: str
+    filename: str
+    path: str
+    source_url: str = Field(description="Web page the document was fetched from, or empty.")
+    ordinal: int = Field(description="1-based slice number inside the document.")
+    text: str
+    score: float | None = Field(
+        description="Rerank relevance when `reranked`, else cosine similarity; "
+        "null for graph-linked passages."
+    )
+
+
+class SearchResponse(BaseModel):
+    passages: list[RetrievedPassage]
+    facts: list[str] = Field(description="Knowledge-graph relations found for the query.")
+    reranked: bool = Field(description="Whether a rerank model ordered the passages.")
+
+
+class AskResponse(SearchResponse):
+    answer: str = Field(description="Answer citing passages as `[n]`.")
+    model: str = Field(description="Model that wrote the answer; empty when nothing matched.")
 
 
 class OnnxDownloadBody(BaseModel):
@@ -459,6 +536,15 @@ def _map_knowledge_error(
         return _missing_provider_error(exc, locale)
     if isinstance(exc, OctopError):
         return exc
+    if isinstance(exc, WebFetchError):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED,
+            locale,
+            details={"cause": str(exc)},
+            cause=str(exc),
+        )
+    if "invalid knowledge web url" in str(exc).lower():
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_URL_INVALID, locale)
     if isinstance(exc, (LookupError, FileNotFoundError)):
         return OctopError.localized(ErrorCode.KNOWLEDGE_NOT_FOUND, locale)
     if isinstance(exc, PermissionError):
@@ -939,6 +1025,43 @@ async def test_onnx_model(
     return await probe_local_model(body.model.strip())
 
 
+@router.post(
+    "/embedding-test",
+    response_model=EmbeddingTestResult,
+    summary="Probe an embedding model before saving it",
+    description=(
+        "Embeds one short text with the given local ONNX model or remote provider model "
+        "and reports the vector width and latency. Nothing is saved."
+    ),
+)
+async def test_embedding_model(
+    body: EmbeddingTestBody,
+    server: OctopServer = Depends(get_server),
+    _: User = Depends(require_permission("knowledge_settings")),
+) -> EmbeddingTestResult:
+    model = body.model.strip()
+    if body.backend == "onnx":
+        return EmbeddingTestResult(**await probe_local_model(model))
+    assert server.services is not None
+    raw_id = (body.provider_id or "").strip()
+    provider = server.services.provider_repo.get(int(raw_id)) if raw_id.isdigit() else None
+    if provider is None or not provider.enabled:
+        return EmbeddingTestResult(ok=False, error="provider not found or disabled")
+    loop = asyncio.get_running_loop()
+    started = time.perf_counter()
+    try:
+        vectors = await loop.run_in_executor(
+            None, lambda: embed_with_provider(provider, model, ["Octop embedding test"])
+        )
+    except Exception as exc:
+        return EmbeddingTestResult(ok=False, error=str(exc) or type(exc).__name__)
+    return EmbeddingTestResult(
+        ok=True,
+        dim=len(vectors[0]) if vectors else 0,
+        latency_ms=(time.perf_counter() - started) * 1000.0,
+    )
+
+
 @router.get("", summary="List visible knowledge bases")
 async def list_bases(
     server: OctopServer = Depends(get_server),
@@ -1314,6 +1437,74 @@ async def upload_document(
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
 
+@router.post(
+    "/{kb_id}/documents/web",
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a web page as a knowledge document",
+    description=(
+        "Fetches the page server-side (https only; private and local addresses are refused), "
+        "stores a snapshot named after the page title and indexes it. The document keeps "
+        "`source_url` so it can be fetched again."
+    ),
+)
+async def add_web_page(
+    kb_id: str,
+    body: AddWebPageBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        service.get_writable_base(kb_id, actor_user_id=user.id, is_admin=_is_admin(user))
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        document = service.create_web_document(
+            kb_id,
+            actor_user_id=user.id,
+            page=page,
+            folder=body.path,
+            is_admin=_is_admin(user),
+        )
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, document.id)
+        return _row_payload(document, server=server)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/{doc_id}/refetch",
+    summary="Fetch a web document again and reindex it",
+)
+async def refetch_web_page(
+    kb_id: str,
+    doc_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        document = service.web_document(
+            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        page = await fetch_web_page(document.source_url, max_bytes=_max_upload_bytes(server))
+        refreshed = service.replace_web_document(
+            kb_id, doc_id, actor_user_id=user.id, page=page, is_admin=_is_admin(user)
+        )
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, doc_id)
+        return _row_payload(refreshed, server=server)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
 @router.get(
     "/{kb_id}/documents/{doc_id}/chunks",
     summary="List indexed slices for one document",
@@ -1583,6 +1774,85 @@ async def reindex_base(
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
         ) from exc
+
+
+@router.post(
+    "/{kb_id}/search",
+    response_model=SearchResponse,
+    summary="Retrieval test: rank a knowledge base's passages for a query",
+    description=(
+        "Runs the same retrieval a chat turn uses (vector search, rerank and graph "
+        "expansion when enabled) over this base only, and returns the passages with scores."
+    ),
+)
+async def search_base(
+    kb_id: str,
+    body: SearchBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    try:
+        _require_usable(server, request)
+        base = _knowledge_service(server).get_readable_base(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        return await search_knowledge_base(
+            server.services,
+            base,
+            user_id=user.id,
+            is_admin=_is_admin(user),
+            query=body.query,
+            k=body.k,
+        )
+    except Exception as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+
+
+@router.post(
+    "/{kb_id}/ask",
+    response_model=AskResponse,
+    summary="Answer a question from one knowledge base",
+    description=(
+        "Retrieves passages like `/search`, then has a chat model answer only from them, "
+        "citing passages as `[n]`. When no passage matches, no model is called. "
+        "Nothing is written to chat history."
+    ),
+)
+async def ask_base(
+    kb_id: str,
+    body: AskBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        base = _knowledge_service(server).get_readable_base(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        runtime = getattr(server, "app_runtime", None)
+        model_ref = resolve_assist_model_for_user(
+            getattr(runtime, "agent_registry", None),
+            user_id=user.id,
+            requested_model=body.model,
+        )
+        return await answer_from_knowledge_base(
+            server.services,
+            base,
+            models=require_host_models(server),
+            model_ref=model_ref,
+            user_id=user.id,
+            is_admin=_is_admin(user),
+            question=body.question,
+            k=body.k,
+            locale=locale,
+        )
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
 
 @router.get(

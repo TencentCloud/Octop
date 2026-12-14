@@ -108,6 +108,41 @@ export interface KnowledgeDocument {
   updated_at: number;
   /** True when the uploaded original still exists on disk. */
   has_original?: boolean;
+  /** Web page the document was fetched from; empty for uploads. */
+  source_url?: string;
+}
+
+export interface KnowledgeRetrievedPassage {
+  /** 1-based number an answer cites as `[n]`. */
+  index: number;
+  kb_id: string;
+  doc_id: string;
+  filename: string;
+  path: string;
+  source_url: string;
+  /** 1-based slice number inside the document. */
+  ordinal: number;
+  text: string;
+  /** Rerank relevance when `reranked`, else cosine similarity; null for graph passages. */
+  score: number | null;
+}
+
+export interface KnowledgeSearchResult {
+  passages: KnowledgeRetrievedPassage[];
+  facts: string[];
+  reranked: boolean;
+}
+
+export interface KnowledgeAskResult extends KnowledgeSearchResult {
+  answer: string;
+  model: string;
+}
+
+export interface KnowledgeEmbeddingProbe {
+  ok: boolean;
+  latency_ms?: number | null;
+  dim?: number | null;
+  error?: string | null;
 }
 
 export interface KnowledgeOnnxModel {
@@ -335,6 +370,16 @@ export const knowledgeBasesApi = {
       body: JSON.stringify({ model }),
     }),
 
+  testEmbedding: (body: {
+    backend: "onnx" | "remote";
+    model: string;
+    provider_id?: string;
+  }) =>
+    request<KnowledgeEmbeddingProbe>("/knowledge-bases/embedding-test", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
   activateOnnx: (model: string) =>
     request<{ enabled: boolean; model: string; ready: boolean }>(
       "/knowledge-bases/onnx-activate",
@@ -423,6 +468,30 @@ export const knowledgeBasesApi = {
     },
   ) =>
     request<KnowledgeDocument>(`/knowledge-bases/${id}/documents/text`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  addWebPage: (id: string, body: { url: string; path?: string }) =>
+    request<KnowledgeDocument>(`/knowledge-bases/${id}/documents/web`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  refetchWebPage: (id: string, documentId: string) =>
+    request<KnowledgeDocument>(
+      `/knowledge-bases/${id}/documents/${documentId}/refetch`,
+      { method: "POST" },
+    ),
+
+  search: (id: string, body: { query: string; k?: number }) =>
+    request<KnowledgeSearchResult>(`/knowledge-bases/${id}/search`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  ask: (id: string, body: { question: string; k?: number; model?: string }) =>
+    request<KnowledgeAskResult>(`/knowledge-bases/${id}/ask`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

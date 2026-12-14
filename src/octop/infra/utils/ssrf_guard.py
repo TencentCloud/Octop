@@ -15,7 +15,7 @@ import ipaddress
 import os
 import socket
 import typing
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urljoin, urlparse, urlunparse
 
 import httpx
 from httpcore._backends.auto import AutoBackend
@@ -279,3 +279,54 @@ async def safe_request(
     transport = PinnedIPTransport(host, pin_ip)
     async with httpx.AsyncClient(transport=transport, timeout=timeout) as client:
         return await client.request(method, request_url, json=json, data=data, headers=headers)
+
+
+class OutboundResponseTooLarge(ValueError):
+    """Raised when a guarded GET returns more bytes than the caller allows."""
+
+
+async def safe_get_limited(
+    url: str,
+    *,
+    max_bytes: int,
+    headers: dict[str, str] | None = None,
+    timeout: float = 20.0,
+    max_redirects: int = 5,
+) -> tuple[str, httpx.Response, bytes]:
+    """GET a public URL, following redirects, and read at most ``max_bytes``.
+
+    Every hop goes through the same checks as :func:`safe_request`: https (or an
+    allowlisted http host), a public resolved IP, and a connection pinned to that
+    IP. Returns ``(final_url, response, body)``; the response body is already
+    consumed, so read ``body`` rather than ``response.content``.
+    """
+    current = url
+    for _ in range(max_redirects + 1):
+        parsed = urlparse(current)
+        host, port = _parse_https_host(current)
+        pin_ip = await _resolve_validated_ip(current)
+        netloc = f"{host}:{port}" if port is not None else host
+        scheme = "http" if parsed.scheme == "http" else "https"
+        request_url = urlunparse((scheme, netloc, parsed.path or "/", "", parsed.query, ""))
+        transport = PinnedIPTransport(host, pin_ip)
+        async with (
+            httpx.AsyncClient(transport=transport, timeout=timeout) as client,
+            client.stream("GET", request_url, headers=headers) as response,
+        ):
+            if response.is_redirect:
+                location = response.headers.get("location", "").strip()
+                if not location:
+                    raise UnsafeOutboundUrl("redirect without a location")
+                current = urljoin(request_url, location)
+                continue
+            response.raise_for_status()
+            declared = response.headers.get("content-length", "").strip()
+            if declared.isdigit() and int(declared) > max_bytes:
+                raise OutboundResponseTooLarge(f"response exceeds {max_bytes} bytes")
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    raise OutboundResponseTooLarge(f"response exceeds {max_bytes} bytes")
+            return request_url, response, bytes(body)
+    raise UnsafeOutboundUrl("too many redirects")

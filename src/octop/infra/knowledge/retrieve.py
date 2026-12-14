@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from octop.i18n import tr
@@ -84,10 +85,57 @@ def _retrieve_context_sync(
         settings = get_advanced_settings(services.settings_repo.get)
         k = settings["retrieval_k"] if k is None else k
         char_budget = settings["context_char_budget"] if char_budget is None else char_budget
+    ranked = rank_passages(
+        services,
+        user_id=user_id,
+        is_admin=is_admin,
+        query=query or "",
+        knowledge_base_ids=knowledge_base_ids,
+        k=k,
+        visible_bases=visible_bases,
+    )
+    return _format_context(
+        ranked.passages, char_budget=char_budget, locale=locale, facts=ranked.facts
+    )
+
+
+@dataclass(frozen=True)
+class RankedPassages:
+    """Top passages for one question, best first.
+
+    ``scores`` runs parallel to ``passages``: the reranker's relevance when
+    ``reranked`` is set, otherwise cosine similarity. Graph-linked passages,
+    which never competed on score, carry ``None``.
+    """
+
+    passages: list[tuple[Any, Hit, Any]] = field(default_factory=list)
+    scores: list[float | None] = field(default_factory=list)
+    facts: list[str] = field(default_factory=list)
+    reranked: bool = False
+
+
+def rank_passages(
+    services: Any,
+    *,
+    user_id: int,
+    is_admin: bool,
+    query: str,
+    knowledge_base_ids: Sequence[str],
+    k: int,
+    visible_bases: Sequence[Any] | None = None,
+) -> RankedPassages:
+    """Embed *query* and return the best ``k`` ready passages across the bases.
+
+    Raises when the knowledge feature or its embedding backend is unusable;
+    :func:`retrieve_context` turns that into an empty context for chat turns.
+    """
+    query = (query or "").strip()
+    if not query or k <= 0:
+        return RankedPassages()
     assert_knowledge_usable(services.settings_repo.get, getattr(services, "provider_repo", None))
-    query_vectors = embed_knowledge_texts(services, [(query or "").strip()])
+    query_vectors = embed_knowledge_texts(services, [query])
     if not query_vectors:
-        return ""
+        return RankedPassages()
 
     visible = visible_bases
     if visible is None:
@@ -125,7 +173,7 @@ def _retrieve_context_sync(
             )
             ranked.extend((base, hit, ready_documents[hit.doc_id]) for hit in hits)
         if use_graph:
-            expansion = _expand(services, kb_id, query or "")
+            expansion = _expand(services, kb_id, query)
             facts.extend(expansion.facts)
             related.extend(
                 (base, ready_documents[doc_id], ordinal)
@@ -134,10 +182,20 @@ def _retrieve_context_sync(
             )
 
     ranked.sort(key=lambda item: item[1].score, reverse=True)
+    scores: dict[str, float] = {hit.chunk_id: hit.score for _, hit, _ in ranked}
+    reranked = False
     if rerank:
-        ranked = _rerank(services, (query or "").strip(), ranked[:fetch_k])
+        ranked, rerank_scores_by_chunk = _rerank(services, query, ranked[:fetch_k])
+        if rerank_scores_by_chunk is not None:
+            scores = rerank_scores_by_chunk
+            reranked = True
     top = _with_graph_passages(services, ranked[:k], related, k=k)
-    return _format_context(top, char_budget=char_budget, locale=locale, facts=facts[:MAX_FACTS])
+    return RankedPassages(
+        passages=top,
+        scores=[scores.get(hit.chunk_id) for _, hit, _ in top],
+        facts=facts[:MAX_FACTS],
+        reranked=reranked,
+    )
 
 
 def _expand(services: Any, kb_id: str, query: str) -> GraphExpansion:
@@ -188,17 +246,18 @@ def _with_graph_passages(
 
 def _rerank(
     services: Any, query: str, ranked: list[tuple[Any, Hit, Any]]
-) -> list[tuple[Any, Hit, Any]]:
+) -> tuple[list[tuple[Any, Hit, Any]], dict[str, float] | None]:
     """Reorder candidates by reranker relevance; keep the vector order if it fails."""
     try:
         scores = rerank_scores(services, query, [hit.text for _, hit, _ in ranked])
     except Exception:
         logger.warning("knowledge rerank failed; using vector order", exc_info=True)
-        return ranked
+        return ranked, None
     if scores is None:
-        return ranked
+        return ranked, None
     order = sorted(range(len(ranked)), key=lambda index: scores[index], reverse=True)
-    return [ranked[index] for index in order]
+    by_chunk = {ranked[index][1].chunk_id: float(scores[index]) for index in range(len(ranked))}
+    return [ranked[index] for index in order], by_chunk
 
 
 def _unique_ids(ids: Sequence[str]) -> list[str]:
