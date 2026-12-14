@@ -106,6 +106,7 @@
   },
   "apiErrors": {
     "AUTH_FAILED": "认证失败。",
+    "INVALID_CREDENTIALS": "用户名或密码错误。",
     "MISSING_CREDENTIALS": "需要登录。",
     "TOKEN_EXPIRED": "登录已过期，请重新登录。",
     "SETUP_REQUIRED": "需要完成初始设置。",

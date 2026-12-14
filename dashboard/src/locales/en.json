@@ -106,6 +106,7 @@
   },
   "apiErrors": {
     "AUTH_FAILED": "Authentication failed.",
+    "INVALID_CREDENTIALS": "Incorrect username or password.",
     "MISSING_CREDENTIALS": "Sign-in is required.",
     "TOKEN_EXPIRED": "Session expired. Please sign in again.",
     "SETUP_REQUIRED": "Initial setup is required.",
