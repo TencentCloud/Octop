@@ -17,6 +17,7 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.skill_packages import SkillPackageRepo
 from octop.infra.knowledge.blobs import KnowledgeBlobs
+from octop.infra.knowledge.graph_segments import graph_metadata
 from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
 from octop.infra.skills.skill_package_store import SkillPackageStore
 from tests.support.postgresql import requires_postgresql
@@ -244,6 +245,15 @@ def test_knowledge_bytes_and_pgvector_search(
     filtered = index.search([1.0, 0.0, 0.0], k=1, doc_ids={"doc1"})
     assert [hit.text for hit in filtered] == ["honey bees"]
     assert index.search([1.0, 0.0, 0.0], k=1, doc_ids=set()) == []
+    index.replace_doc_chunks(
+        "doc2",
+        ["abcd", "cdef"],
+        [[1.0, 0.0, 0.0]] * 2,
+        metadata=[graph_metadata("abcdef", 2), {}],
+    )
+    assert index.graph_passages("doc2").chunks == [(0, "abcdef")]
+    assert index.graph_passage_counts() == {"doc2": 1}
+    assert PgVectorKnowledgeIndex("kb2", database).graph_passage_counts() == {}
     index.delete_doc("doc2")
 
     with pytest.raises(ValueError, match="finite"):

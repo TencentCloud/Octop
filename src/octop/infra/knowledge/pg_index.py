@@ -14,6 +14,7 @@ from typing import Any
 
 from octop.config import DatabaseConfig
 from octop.infra.db.file_store import KNOWLEDGE_CHUNKS, adopt_legacy_content_tables
+from octop.infra.knowledge.graph_segments import GraphPassages, graph_counts, graph_passages
 from octop.infra.knowledge.index import Hit
 
 _TABLE = f"public.{KNOWLEDGE_CHUNKS}"
@@ -131,6 +132,25 @@ class PgVectorKnowledgeIndex:
                 (self._kb_id, doc_id),
             ).fetchall()
         return [(int(ordinal), str(text)) for ordinal, text in rows]
+
+    def graph_passages(self, doc_id: str) -> GraphPassages:
+        """Load the original windows and their plan in a single read, without vectors."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT ordinal, text, meta_json FROM {_TABLE} "
+                "WHERE kb_id = %s AND doc_id = %s ORDER BY ordinal",
+                (self._kb_id, doc_id),
+            ).fetchall()
+        return graph_passages(rows)
+
+    def graph_passage_counts(self) -> dict[str, int]:
+        """Graph totals for the dashboard, without loading document text."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT doc_id, meta_json FROM {_TABLE} WHERE kb_id = %s AND ordinal = 0",
+                (self._kb_id,),
+            ).fetchall()
+        return graph_counts(rows)
 
     def first_chunk_texts(self) -> dict[str, str]:
         """Return the first stored slice for every document in this knowledge base."""

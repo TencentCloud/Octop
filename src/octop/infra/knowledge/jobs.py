@@ -11,6 +11,7 @@ from octop.infra.knowledge.chunk import chunk_text
 from octop.infra.knowledge.embed import embed_knowledge_texts
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
+from octop.infra.knowledge.graph_segments import graph_metadata
 from octop.infra.knowledge.ocr import optional_ocr_extractor
 from octop.infra.knowledge.params import get_advanced_settings
 from octop.infra.knowledge.parse import parse_document
@@ -56,7 +57,11 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
         if not (text or "").strip() or not chunks:
             raise ValueError("knowledge document has no extractable text")
         embeddings = embed_knowledge_texts(services, chunks)
-        open_knowledge_index(services, kb_id).replace_doc_chunks(doc_id, chunks, embeddings)
+        metadata = [graph_metadata(text, knobs["chunk_size"] - knobs["chunk_overlap"])]
+        metadata.extend({} for _ in chunks[1:])
+        open_knowledge_index(services, kb_id).replace_doc_chunks(
+            doc_id, chunks, embeddings, metadata=metadata
+        )
         dimension = len(embeddings[0]) if embeddings else 0
         repo.update_document(doc_id, status="ready", error_message="", chunk_count=len(chunks))
         if dimension and base.embedding_dim != dimension:

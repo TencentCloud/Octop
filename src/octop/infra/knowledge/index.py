@@ -10,6 +10,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from octop.infra.knowledge.graph_segments import GraphPassages, graph_counts, graph_passages
 from octop.infra.utils.paths import PathLayout
 
 
@@ -104,6 +105,21 @@ class KnowledgeIndex:
                 (doc_id,),
             ).fetchall()
         return [(int(ordinal), str(text)) for ordinal, text in rows]
+
+    def graph_passages(self, doc_id: str) -> GraphPassages:
+        """Load the original windows and their plan in a single read, without vectors."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT ordinal, text, meta_json FROM chunks WHERE doc_id = ? ORDER BY ordinal",
+                (doc_id,),
+            ).fetchall()
+        return graph_passages(rows)
+
+    def graph_passage_counts(self) -> dict[str, int]:
+        """Graph totals for the dashboard, without loading document text."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT doc_id, meta_json FROM chunks WHERE ordinal = 0").fetchall()
+        return graph_counts(rows)
 
     def first_chunk_texts(self) -> dict[str, str]:
         """Return the first stored slice for every document in this index."""

@@ -14,7 +14,10 @@ from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.db.repos.users import UserRepo
-from octop.infra.knowledge import graph
+from octop.infra.knowledge import graph, jobs
+from octop.infra.knowledge.chunk import chunk_text
+from octop.infra.knowledge.files import write_document
+from octop.infra.knowledge.graph_segments import graph_metadata
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -25,6 +28,7 @@ from octop.infra.knowledge.graph_store import (
     SqliteKnowledgeGraphStore,
 )
 from octop.infra.knowledge.index import KnowledgeIndex
+from octop.infra.knowledge.service import KnowledgeService
 
 
 def _graph(ordinal: int, relations: list[tuple[str, str, str, str, float]]) -> ChunkGraph:
@@ -519,3 +523,81 @@ def test_entity_view_lists_relations_and_source_passages(env: SimpleNamespace) -
     ]
     with pytest.raises(LookupError, match="knowledge graph entity not found"):
         graph.entity_view(env.services, env.kb_id, "nobody")
+
+
+def test_graph_reuses_unchanged_sections_and_reanchors_evidence_after_edits(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doc_id = _document(env, "plan.md", ["old"])
+    index = KnowledgeIndex(env.kb_id)
+    service = KnowledgeService(env.services)
+    calls: list[str] = []
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", lambda _, texts: [[1.0] for _ in texts])
+
+    def reindex(text: str) -> None:
+        write_document(env.kb_id, doc_id, "plan.md", text.encode())
+        jobs.process_document(env.services, env.kb_id, doc_id)
+        graph.mark_document_reindexed(env.services, env.kb_id, doc_id)
+        assert index.list_doc_chunks(doc_id) == list(enumerate(chunk_text(text)))
+
+    def extract(*, filename: str, ordinal: int, text: str) -> ChunkGraph:
+        calls.append(text)
+        if "Alice" in text:
+            return _graph(ordinal, [("Alice", "Apollo", "leads", "", 8)])
+        return ChunkGraph(ordinal)
+
+    def stats() -> dict[str, int]:
+        return service.get_graph(env.kb_id, actor_user_id=env.owner)["stats"]
+
+    first = "# Summary\n" + "甲" * 700
+    second = "# Details\n" + "乙" * 950 + " Alice leads Apollo."
+    text = first + "\n\n" + second
+    reindex(text)
+    assert len(index.list_doc_chunks(doc_id)) == 3
+    assert stats()["passages_total"] == 2
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    assert sorted(calls) == sorted([first, second])
+    assert stats()["passages_extracted"] == 2
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    assert store.entity_chunks("alice") == [(doc_id, 2)]
+    assert store.relations_of(["alice"])[0].chunks == ((doc_id, 2),)
+
+    calls.clear()
+    intro = "# Preface\n" + "丙" * 680
+    reindex(intro + "\n\n" + text)
+    # A subsequent settings change must not change the stride of existing documents.
+    env.services.settings_repo.set("knowledge_chunk_overlap", "0")
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    assert calls == [intro]
+    assert stats()["passages_total"] == stats()["passages_extracted"] == 3
+    assert store.relations_of(["alice"])[0].chunks == ((doc_id, 3),)
+    source = graph.entity_view(env.services, env.kb_id, "alice")["passages"][0]
+    assert source["ordinal"] == 3
+    assert "Alice leads Apollo." in source["text"]
+
+
+def test_graph_retries_only_failed_sections_sharing_one_vector_window(env: SimpleNamespace) -> None:
+    text = "# A\nAlice\n\n# B\nBob"
+    doc_id = _document(env, "test.md", [text])
+    index = KnowledgeIndex(env.kb_id)
+    index.replace_doc_chunks(doc_id, [text], [[1.0]], metadata=[graph_metadata(text, 680)])
+    calls: list[str] = []
+
+    def extract(*, filename: str, ordinal: int, text: str) -> ChunkGraph:
+        calls.append(text)
+        if ordinal == 1 and calls.count(text) == 1:
+            raise RuntimeError("unavailable")
+        return ChunkGraph(ordinal, (ChunkEntity(text.splitlines()[-1]),))
+
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    counts = index.graph_passage_counts()
+    assert counts == {doc_id: 2}
+    assert graph.graph_stats(store, counts)["passages_extracted"] == 1
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    assert calls.count("# A\nAlice") == 1
+    assert calls.count("# B\nBob") == 2
+    assert store.entity_chunks("bob") == [(doc_id, 0)]
+    assert store.cached_counts()[doc_id] == 2
+    assert not store.document_states()[doc_id].error

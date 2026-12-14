@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from octop.infra.knowledge.graph_extract import GraphExtractor, get_graph_capability
+from octop.infra.knowledge.graph_segments import GraphPassages
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -104,7 +105,8 @@ def build_document_graph(
     try:
         if document.status != "ready":
             raise RuntimeError("knowledge document is not indexed yet")
-        chunks = open_knowledge_index(services, kb_id).list_doc_chunks(doc_id)
+        passages = open_knowledge_index(services, kb_id).graph_passages(doc_id)
+        chunks = passages.chunks
         digests = {ordinal: passage_digest(text) for ordinal, text in chunks}
         cached = store.cached_chunks(list(digests.values()))
         results: dict[int, ChunkGraph | None] = {}
@@ -143,7 +145,9 @@ def build_document_graph(
         if chunks and not extracted:
             raise RuntimeError("knowledge graph extraction failed for every passage")
         note = f"{failed} of {len(results)} passages could not be extracted" if failed else ""
-        store.replace_document(doc_id, extracted, error=note)
+        store.replace_document(
+            doc_id, extracted, error=note, source_ordinal=passages.source_ordinal
+        )
     except Exception as exc:
         store.mark_document(doc_id, STATUS_FAILED, error=str(exc))
         raise
@@ -411,15 +415,15 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
         if document.status == "ready" and not document.is_dir
     }
     index = open_knowledge_index(services, kb_id)
-    texts: dict[str, dict[int, str]] = {}
+    texts: dict[str, GraphPassages] = {}
     passages: list[dict[str, Any]] = []
     for doc_id, ordinal in store.entity_chunks(key, limit=_MAX_ENTITY_PASSAGES):
         document = documents.get(doc_id)
         if document is None:
             continue
         if doc_id not in texts:
-            texts[doc_id] = dict(index.list_doc_chunks(doc_id))
-        text = texts[doc_id].get(ordinal)
+            texts[doc_id] = index.graph_passages(doc_id)
+        text = texts[doc_id].excerpt(ordinal, entity.name, _MAX_PASSAGE_CHARS)
         if text is None:
             continue
         passages.append(
@@ -428,7 +432,7 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
                 "filename": document.filename,
                 "path": document.path,
                 "ordinal": ordinal,
-                "text": text[:_MAX_PASSAGE_CHARS],
+                "text": text,
             }
         )
     return {

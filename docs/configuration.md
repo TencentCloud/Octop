@@ -62,6 +62,19 @@ serialize inference. Switching the model or `OCTOP_HOME`, or deleting the cached
 model, releases the resident session. Knowledge indexing processes one document
 at a time; large imports continue in the background.
 
+Graph extraction groups paragraphs within sections independently of the
+retrieval windows. Markdown H1/H2 headings and Chinese chapter markers start
+new sections. Short subsections within a section can share a passage. The
+splitter keeps short fenced examples together and prefers line or sentence
+boundaries for long passages (1,200 characters maximum). Splitting runs
+locally without a model call. Graph progress counts these passages. Vector
+search and source links still use the configured retrieval windows.
+
+Newly indexed documents use this format. Existing documents retain their
+previous graph passages until reindexed. Reindexing a document in a base
+with graph extraction enabled can trigger new model calls for changed passages.
+Documents with many short sections may require more calls.
+
 On Linux, `octop service start` and `octop service restart` install/update
 `octop.service.d/15-resource-limits.conf` alongside the existing service unit.
 The main unit, custom `ExecStart`, service user, and other drop-ins are preserved.
