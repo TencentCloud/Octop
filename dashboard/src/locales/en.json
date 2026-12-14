@@ -479,7 +479,7 @@
     "chunkOverlap": "Chunk overlap (characters)",
     "retrievalK": "Default passages per search",
     "contextCharBudget": "Retrieval context budget (characters)",
-    "indexSettingsHint": "These settings apply to all built-in knowledge bases. Chunk settings apply to new or manually reindexed documents. Retrieval settings apply on the next search.",
+    "indexSettingsHint": "Applies to all built-in knowledge bases. New and reindexed documents share semantic groups with the graph. Chunks are capped at 1,200 characters. Overlap applies to forced splits. Retrieval settings take effect on the next search.",
     "chunkOverlapLimit": "Overlap must be smaller than the chunk size.",
     "advancedSettingsRange": "Enter a whole number between {{min}} and {{max}}.",
     "generalSettingsTab": "General",

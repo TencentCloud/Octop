@@ -725,9 +725,10 @@ class KnowledgeService:
         open_knowledge_graph(self._services, kb_id).clear()
 
     def _graph_documents(self, kb_id: str) -> dict[str, int]:
-        """Indexed documents and their passage counts."""
+        """Indexed documents and their graph passage counts, including legacy indexes."""
+        counts = open_knowledge_index(self._services, kb_id).graph_passage_counts()
         return {
-            document.id: document.chunk_count
+            document.id: counts.get(document.id, document.chunk_count)
             for document in self._repo.list_documents(kb_id)
             if document.status == "ready" and not document.is_dir
         }

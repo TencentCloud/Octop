@@ -479,7 +479,7 @@
     "chunkOverlap": "分块重叠（字符）",
     "retrievalK": "每次检索默认返回条数",
     "contextCharBudget": "检索上下文预算（字符）",
-    "indexSettingsHint": "这些设置适用于全部内置知识库。分块参数在新文档入库或手动重建索引时生效。检索参数从下次检索起生效。",
+    "indexSettingsHint": "适用于全部内置知识库。新文档或重建索引时，知识库和图谱共用语义分组。基础块最多 1,200 字符，强制截断时使用重叠。检索参数从下次检索起生效。",
     "chunkOverlapLimit": "重叠字符数必须小于分块大小。",
     "advancedSettingsRange": "请输入 {{min}} 至 {{max}} 之间的整数。",
     "generalSettingsTab": "常规",
