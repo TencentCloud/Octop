@@ -658,3 +658,100 @@ describe("pending HITL on older pages", () => {
     expect(messages.some((m) => m.content === "older question")).toBe(true);
   });
 });
+
+describe("first history load after cross-channel live frames", () => {
+  it.each([false, true])(
+    "loads older history above an active turn already on screen (user persisted: %s)",
+    async (userPersisted) => {
+      let incoming: ((frame: object) => void) | undefined;
+      class Socket {
+        static OPEN = 1;
+        readyState = 0;
+        onopen: (() => void) | null = null;
+        onmessage: ((event: { data: string }) => void) | null = null;
+        constructor() {
+          incoming = (frame) =>
+            this.onmessage?.({ data: JSON.stringify(frame) });
+          queueMicrotask(() => {
+            this.readyState = Socket.OPEN;
+            this.onopen?.();
+          });
+        }
+        send() {}
+        close() {
+          this.readyState = 3;
+        }
+      }
+      vi.stubGlobal("WebSocket", Socket);
+      try {
+        await chatStore.attachThread(thread, "agent", thread);
+        const emit = incoming!;
+        emit({ type: "turn.resumed", turn_id: "active", thread_id: thread });
+        emit({
+          type: "user",
+          message_id: "live-u",
+          content: "current question",
+          thread_id: thread,
+        });
+        emit({
+          type: "token",
+          content: "current reply",
+          turn_id: "active",
+          thread_id: thread,
+        });
+        const history = vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+          thread_id: thread,
+          messages: [
+            {
+              id: "old-u",
+              role: "user",
+              content: "old question",
+              timestamp: 1000,
+            },
+            {
+              id: "old-a",
+              role: "assistant",
+              content: "old reply",
+              timestamp: 2000,
+            },
+            ...(userPersisted
+              ? [
+                  {
+                    id: "live-u",
+                    role: "user" as const,
+                    content: "current question",
+                    timestamp: 3000,
+                  },
+                ]
+              : []),
+          ],
+          turn_active: true,
+          has_more: true,
+          next_cursor: "older-page",
+        });
+        const { result } = renderHook(() => useChat(thread, "agent"));
+        await act(async () => {
+          await result.current.loadHistory(thread);
+        });
+        expect(history).toHaveBeenCalledTimes(1);
+        const snap = chatStore.getSnapshot(thread);
+        expect(snap.historyHydrated).toBe(true);
+        expect(snap.historyNextCursor).toBe("older-page");
+        expect(snap.messages.map((m) => m.content)).toEqual([
+          "old question",
+          "old reply",
+          "current question",
+          "current reply",
+        ]);
+        expect(snap.messages.at(-1)?.status).toBe("streaming");
+        await act(async () => {
+          await result.current.loadHistory(thread);
+        });
+        expect(history).toHaveBeenCalledTimes(1);
+      } finally {
+        chatStore.removeSession(thread);
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+});
