@@ -264,7 +264,7 @@ def test_opensandbox_probe_reports_install_failure(monkeypatch: pytest.MonkeyPat
 def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from octop.infra.backend import e2b_compat_sandbox
+    from octop_harness.backends import e2b_compat_sandbox
 
     sandbox = MagicMock()
     sandbox.sandbox_workspace_dir = "/workspace"

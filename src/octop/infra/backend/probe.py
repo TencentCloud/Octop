@@ -307,7 +307,7 @@ def _probe_cubesandbox(row: BackendRow) -> dict[str, Any]:
 
 def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:
     """Verify command and file APIs in a disposable E2B-compatible sandbox."""
-    from octop.infra.backend.e2b_compat_sandbox import E2BCompatSandbox
+    from octop_harness.backends.e2b_compat_sandbox import E2BCompatSandbox
 
     spec = row_to_backend_spec(row)
     if spec is None:

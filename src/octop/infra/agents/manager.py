@@ -4945,7 +4945,7 @@ class AgentManager:
         spec = cls._agent_persistent_e2b_compat_spec(backend)
         if spec is None:
             return
-        from octop.infra.backend.e2b_compat_sandbox import (
+        from octop_harness.backends.e2b_compat_sandbox import (
             E2BCompatSandboxMissingError,
             e2b_compat_backend_from_spec,
         )
