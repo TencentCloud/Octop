@@ -188,6 +188,13 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "name": "onnx",
         "description": "Local ONNX / fastembed embedding service: enable, catalog, and download.",
     },
+    {
+        "name": "tailscale",
+        "description": (
+            "Join this Octop instance to a Tailscale tailnet (admin). "
+            "Opt-in built-in plugin; userspace daemon for Docker/Linux."
+        ),
+    },
 ]
 
 _BEARER_SCHEME = {
