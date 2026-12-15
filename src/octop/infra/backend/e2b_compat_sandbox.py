@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import hashlib
-import importlib
 import json
 import os
 import shlex
@@ -15,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import PurePosixPath
 from typing import Any, cast
 
+import e2b
 from deepagents.backends.protocol import (
     FILE_NOT_FOUND,
     INVALID_PATH,
@@ -35,17 +35,6 @@ _LIFECYCLES = frozenset({"ephemeral", "persistent"})
 _SCOPES = frozenset({"agent", "user"})
 _CREATION_LOCKS_GUARD = threading.Lock()
 _CREATION_LOCKS: dict[tuple[str, str, tuple[tuple[str, str], ...]], threading.Lock] = {}
-
-
-def _load_e2b_sdk() -> Any:
-    try:
-        return importlib.import_module("e2b")
-    except ModuleNotFoundError as exc:
-        if exc.name == "e2b":
-            raise ImportError(
-                "E2B SDK is not installed. Install with: pip install 'e2b>=2.64,<3'."
-            ) from exc
-        raise
 
 
 def _virtual_path(path: str) -> PurePosixPath:
@@ -143,7 +132,7 @@ class E2BCompatSandbox(BaseSandbox):
         self._workspace_dir = normalized_workspace
         self._lifecycle = normalized_lifecycle
         self._command_timeout = command_timeout
-        self._sdk = _load_e2b_sdk() if sandbox is None else None
+        self._sdk = e2b if sandbox is None else None
         self._sandbox: Any = None
         self._id = ""
         self._kill: Any = None

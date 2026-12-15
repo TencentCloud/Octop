@@ -4945,13 +4945,11 @@ class AgentManager:
         spec = cls._agent_persistent_e2b_compat_spec(backend)
         if spec is None:
             return
-        from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps
         from octop.infra.backend.e2b_compat_sandbox import (
             E2BCompatSandboxMissingError,
             e2b_compat_backend_from_spec,
         )
 
-        ensure_e2b_compat_deps(allow_install=True)
         try:
             sandbox = e2b_compat_backend_from_spec({**spec, "reuse_only": True})
         except E2BCompatSandboxMissingError:
@@ -5076,7 +5074,6 @@ class AgentManager:
         from octop_harness.backends.workspace import BackendWorkspace  # noqa: PLC0415
 
         from octop.infra.agents.workspace.dir import system_files_path_from_config  # noqa: PLC0415
-        from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps  # noqa: PLC0415
         from octop.infra.backend.opensandbox_deps import ensure_opensandbox_deps  # noqa: PLC0415
         from octop.infra.backend.resolve_backend import resolve_octop_backend  # noqa: PLC0415
 
@@ -5101,8 +5098,6 @@ class AgentManager:
             }
         elif self._spec_is_opensandbox(backend):
             ensure_opensandbox_deps(allow_install=True)
-        elif self._spec_is_e2b_compat(backend):
-            ensure_e2b_compat_deps(allow_install=True)
         from octop.infra.backend.compat import adapt_backend_protocol  # noqa: PLC0415
 
         return BackendWorkspace(
