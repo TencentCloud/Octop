@@ -196,9 +196,8 @@ export function ModelListEditor({
     if (onTestModel) {
       return onTestModel(modelId, modelName, apiMode, apiFallback);
     }
-    const isEmbedding =
-      embedding ??
-      (isOnnx || isEmbeddingModel(models.find((m) => m.id === modelId)));
+    const model = models.find((m) => m.id === modelId);
+    const isEmbedding = embedding ?? (isOnnx || isEmbeddingModel(model));
     return request<{
       ok: boolean;
       latency_ms?: number;
@@ -212,6 +211,7 @@ export function ModelListEditor({
         api_mode: apiMode,
         api_fallback: apiFallback,
         embedding: isEmbedding,
+        rerank: isRerankModel(model ?? { id: modelId }),
       }),
     });
   };

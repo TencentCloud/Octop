@@ -11,6 +11,7 @@ export interface TestProviderDraftParams {
   api_fallback?: "none" | "chat_completions";
   extra_json?: string | null;
   embedding?: boolean;
+  rerank?: boolean;
   /** When set, a blank api_key is read from this saved provider. */
   provider_id?: number;
 }
@@ -38,6 +39,7 @@ export async function testProviderDraft(
       api_fallback: params.api_fallback ?? "none",
       extra_json: params.extra_json ?? null,
       embedding: params.embedding === true,
+      rerank: params.rerank === true,
       provider_id: params.provider_id ?? null,
     }),
   });
