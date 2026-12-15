@@ -11,8 +11,11 @@
 
   &:hover {
     .line {
-      background: var(--rail-edge-line-hover, var(--fn-color-brand));
-      opacity: var(--rail-edge-line-hover-opacity, 0.55);
+      background: var(
+        --rail-edge-line-hover,
+        color-mix(in srgb, var(--fn-text-primary) 16%, transparent)
+      );
+      opacity: var(--rail-edge-line-hover-opacity, 1);
     }
   }
 }

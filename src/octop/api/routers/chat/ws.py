@@ -192,6 +192,7 @@ async def dashboard_chat_ws(
                         },
                     )
                 server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+                gateway.session_executions.cancel(thread_id)
                 continue
 
             if msg_type == "steer_remove":

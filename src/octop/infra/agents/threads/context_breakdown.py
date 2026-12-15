@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -209,6 +210,7 @@ async def compute_context_breakdown(
     mcp_servers: list[str] | None = None,
     skills: list[str] | None = None,
     usage_repo: Any | None = None,
+    message_repo: Any | None = None,
 ) -> ContextBreakdownResult:
     """Return a non-blocking context snapshot or a token-ledger fallback.
 
@@ -216,6 +218,7 @@ async def compute_context_breakdown(
     but unused — the live harness snapshot already reflects the filtered request.
     This endpoint deliberately never falls back to checkpoint history: opening
     the context popover must not decode a multi-gigabyte legacy checkpoint.
+    A missing in-process snapshot uses the newest projected AI message stamp.
     """
     del mcp_servers, skills
     row = registry.get_row(agent_id)
@@ -245,6 +248,10 @@ async def compute_context_breakdown(
     if _usage_has_segments(usage):
         return _usage_to_breakdown(usage, fallback_max_tokens=max_tokens)
 
+    projected = _projected_breakdown(message_repo, thread_id, max_tokens=max_tokens)
+    if projected is not None:
+        return projected
+
     logged = 0
     if usage_repo is not None:
         last_fn = getattr(usage_repo, "last_thread_input_tokens", None)
@@ -262,3 +269,76 @@ async def compute_context_breakdown(
         return _from_stream_input_tokens(fallback, max_tokens=max_tokens)
 
     return _empty_breakdown(max_tokens=max_tokens)
+
+
+def _projected_breakdown(
+    message_repo: Any | None,
+    thread_id: str,
+    *,
+    max_tokens: int,
+) -> ContextBreakdownResult | None:
+    """Read the newest saved segment stamp without opening the checkpoint."""
+    recent = getattr(message_repo, "recent_json", None)
+    if not callable(recent):
+        return None
+    try:
+        rows = recent(thread_id, roles=("ai", "assistant"), limit=8)
+    except Exception:
+        logger.debug("projected context stamp failed for thread=%s", thread_id, exc_info=True)
+        return None
+    if not isinstance(rows, list):
+        return None
+    for raw in rows:
+        if not isinstance(raw, str):
+            continue
+        stamp = _context_stamp(raw)
+        if stamp is None:
+            continue
+        parsed = _breakdown_from_stamp(stamp, max_tokens=max_tokens)
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _context_stamp(raw: str) -> dict[str, Any] | None:
+    try:
+        obj = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    data = obj.get("data")
+    payload = data if isinstance(data, dict) else obj
+    kwargs = payload.get("additional_kwargs")
+    if not isinstance(kwargs, dict):
+        nested = payload.get("kwargs")
+        kwargs = nested if isinstance(nested, dict) else None
+    if not isinstance(kwargs, dict):
+        return None
+    stamp = kwargs.get("context_usage")
+    return stamp if isinstance(stamp, dict) else None
+
+
+def _breakdown_from_stamp(
+    stamp: dict[str, Any],
+    *,
+    max_tokens: int,
+) -> ContextBreakdownResult | None:
+    raw_segments = stamp.get("segments")
+    if not isinstance(raw_segments, dict):
+        return None
+    segments = {key: _token_int(raw_segments.get(key)) for key in SEGMENT_KEYS}
+    if not any(segments.values()):
+        return None
+    used = (
+        _token_int(stamp.get("used_tokens"))
+        or _token_int(stamp.get("input_tokens"))
+        or sum(segments.values())
+    )
+    cap = _token_int(stamp.get("max_tokens")) or (max_tokens if max_tokens > 0 else 128_000)
+    return ContextBreakdownResult(
+        max_tokens=cap,
+        used_tokens=used,
+        segments=segments,
+        decision_saved=_token_int(stamp.get("decision_saved")),
+    )

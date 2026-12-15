@@ -3,7 +3,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Cloud, type LucideIcon } from "lucide-react";
 import { getStorageLogo } from "../../../assets/storage";
 import { request } from "../../../api/request";
 
@@ -23,17 +22,14 @@ function storageBrandIcon(kind: string): ReactNode {
         display: "block",
         borderRadius: "inherit",
         objectFit:
-          kind === "opensandbox" || kind === "cubesandbox"
+          kind === "opensandbox" ||
+          kind === "cubesandbox" ||
+          kind === "e2b_compat"
             ? "contain"
             : "cover",
       }}
     />
   );
-}
-
-/** Lucide glyph for catalog icon slot (ISC; no hand-drawn asset). */
-function storageLucideIcon(Icon: LucideIcon, color: string): ReactNode {
-  return <Icon size={26} strokeWidth={2} color={color} aria-hidden />;
 }
 
 export interface StorageBackendRow {
@@ -83,6 +79,7 @@ export const AGENT_RESOLVABLE_STORAGE_KINDS = new Set([
   "docker",
   "opensandbox",
   "cubesandbox",
+  "e2b_compat",
 ]);
 
 export function isAgentResolvableStorageKind(kind: string): boolean {
@@ -478,11 +475,26 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     ],
   },
   {
+    kind: "e2b_compat",
+    nameKey: "storage.kindE2bCompat",
+    descKey: "storage.descE2bCompat",
+    color: "#ff3001",
+    icon: storageBrandIcon("e2b_compat"),
+    fields: [
+      {
+        key: "bucket",
+        labelKey: "storage.e2bCompatTemplateLabel",
+        required: false,
+        placeholder: "base",
+      },
+    ],
+  },
+  {
     kind: "webdav",
     nameKey: "storage.kindWebdav",
     descKey: "storage.descWebdav",
-    color: "#1677ff",
-    icon: storageLucideIcon(Cloud, "#1677ff"),
+    color: "#3681F7",
+    icon: storageBrandIcon("webdav"),
     fields: [
       {
         key: "endpoint",
@@ -511,6 +523,12 @@ export const STORAGE_KINDS = STORAGE_TYPE_DEFS.map((t) => ({
   labelKey: t.nameKey,
 }));
 
+/** Look up metadata across preset storage backend types. */
+export function findStorageTypeDef(kind: string): StorageTypeDef | undefined {
+  const normalized = kind.toLowerCase();
+  return STORAGE_TYPE_DEFS.find((d) => d.kind === normalized);
+}
+
 export interface StorageTypeGroup {
   id: string;
   titleKey: string;
@@ -531,7 +549,7 @@ export const STORAGE_TYPE_GROUPS: StorageTypeGroup[] = [
   {
     id: "sandbox",
     titleKey: "storage.groupSandbox",
-    kinds: ["docker", "opensandbox", "cubesandbox"],
+    kinds: ["docker", "opensandbox", "cubesandbox", "e2b_compat"],
   },
   {
     id: "database",

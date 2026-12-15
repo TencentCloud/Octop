@@ -111,6 +111,7 @@ export interface AddModelRequest {
 export interface ResolvedModel {
   provider_id: number;
   provider_name: string;
+  provider_display_name?: string | null;
   provider_kind: string;
   model: string;
   name: string;

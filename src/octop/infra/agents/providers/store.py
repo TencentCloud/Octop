@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -71,6 +72,28 @@ def resolve_provider_stream_usage(
     return bool(name) and name in _preset_provider_keys()
 
 
+def chatgpt_oauth_config_kwargs(*, enabled: bool) -> dict[str, Any]:
+    """Map a ChatGPT plan provider row onto the installed harness config.
+
+    Harness takes ``stateless_responses`` and ``unsupported_params``. Builds that
+    still lack those fields get an empty mapping; the probe then sets the
+    request shape on the chat model.
+    """
+    if not enabled:
+        return {}
+    fields = ProviderConfig.__dataclass_fields__
+    if "stateless_responses" not in fields and "unsupported_params" not in fields:
+        return {}
+    from octop.infra.agents.providers.codex_apply import CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+
+    kwargs: dict[str, Any] = {}
+    if "stateless_responses" in fields:
+        kwargs["stateless_responses"] = True
+    if "unsupported_params" in fields:
+        kwargs["unsupported_params"] = CHATGPT_OAUTH_UNSUPPORTED_PARAMS
+    return kwargs
+
+
 def merge_stream_usage_extra(
     extra_json: str | None,
     stream_usage: bool | None,
@@ -109,6 +132,98 @@ def merge_default_model_extra(extra_json: str | None, model: str | None) -> str 
         extra["default_model"] = cleaned
     else:
         extra.pop("default_model", None)
+    return json.dumps(extra) if extra else None
+
+
+PROVIDER_DISPLAY_NAME_MAX_LENGTH = 100
+
+
+def validate_provider_display_name(display_name: Any) -> str | None:
+    """Validate and normalize an optional provider ``display_name``.
+
+    ``None`` and ``""`` clear the display name. Non-empty whitespace-only strings,
+    ASCII/Unicode control characters (including newlines and tabs), and values
+    longer than 100 characters after stripping are rejected with ``ValueError``.
+    """
+    if display_name is None:
+        return None
+    if not isinstance(display_name, str):
+        raise ValueError("display_name must be a string")
+    if display_name == "":
+        return None
+    if any(unicodedata.category(ch) in {"Cc", "Zl", "Zp"} for ch in display_name):
+        raise ValueError("display_name must not contain control characters")
+    cleaned = display_name.strip()
+    if not cleaned:
+        raise ValueError("display_name must not be whitespace-only")
+    if len(cleaned) > PROVIDER_DISPLAY_NAME_MAX_LENGTH:
+        raise ValueError(
+            f"display_name must be at most {PROVIDER_DISPLAY_NAME_MAX_LENGTH} characters"
+        )
+    return cleaned
+
+
+def resolve_provider_display_name(extra: dict[str, Any] | None) -> str | None:
+    """Return the optional user-editable display label stored in ``extra_json``."""
+    if not isinstance(extra, dict):
+        return None
+    raw = extra.get("display_name")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return validate_provider_display_name(raw)
+    except ValueError:
+        return None
+
+
+def provider_display_name_from_row(row: Any) -> str | None:
+    """Return the validated ``display_name`` from a provider DB row, or ``None``."""
+    return resolve_provider_display_name(_provider_extra_dict(row))
+
+
+def sanitize_provider_extra_json_display_name(
+    extra_json: str | None,
+) -> tuple[str | None, bool]:
+    """Validate and normalize ``display_name`` if present inside *extra_json*.
+
+    Returns ``(sanitized_extra_json, has_display_name_key)``. Invalid
+    ``display_name`` values raise ``ValueError``.
+    """
+    if not isinstance(extra_json, str) or not extra_json.strip():
+        return extra_json, False
+    try:
+        parsed = json.loads(extra_json)
+    except json.JSONDecodeError:
+        return extra_json, False
+    if not isinstance(parsed, dict) or "display_name" not in parsed:
+        return extra_json, False
+    cleaned = validate_provider_display_name(parsed["display_name"])
+    extra = dict(parsed)
+    if cleaned is not None:
+        extra["display_name"] = cleaned
+    else:
+        extra.pop("display_name", None)
+    return (json.dumps(extra) if extra else None), True
+
+
+def merge_provider_display_name_extra(
+    extra_json: str | None,
+    display_name: str | None,
+) -> str | None:
+    """Write or clear ``display_name`` inside *extra_json* without changing ``providers.name``."""
+    cleaned = validate_provider_display_name(display_name)
+    extra: dict[str, Any] = {}
+    if extra_json:
+        try:
+            parsed = json.loads(extra_json)
+            if isinstance(parsed, dict):
+                extra = dict(parsed)
+        except json.JSONDecodeError:
+            extra = {}
+    if cleaned is not None:
+        extra["display_name"] = cleaned
+    else:
+        extra.pop("display_name", None)
     return json.dumps(extra) if extra else None
 
 
@@ -309,8 +424,11 @@ class ProviderStore:
     def __init__(
         self,
         provider_repo: ProviderRepo | SealedProviderRepo,
+        *,
+        paths: Any | None = None,
     ) -> None:
         self._provider_repo = provider_repo
+        self._paths = paths
 
     def iter_usable_rows(self) -> Iterator[Any]:
         """Yield enabled DB providers that have credentials and at least one enabled model."""
@@ -358,22 +476,38 @@ class ProviderStore:
                 extra=extra,
                 probe=False,
             )
-            out.append(
-                ProviderConfig(
-                    id=row.name,
-                    base_url=row.base_url,
-                    api_key=row.api_key,
-                    protocol=protocol,  # type: ignore[arg-type]
-                    name=row.name,
-                    models=models,
-                    headers=headers,
-                    session_header=session_header_for_provider(row.name, row.base_url, extra=extra),
-                    stream_usage=resolve_provider_stream_usage(
-                        provider_name=row.name,
-                        extra=extra,
-                    ),
-                )
+            from octop.infra.agents.providers.codex_apply import is_chatgpt_plan_row
+            from octop.infra.agents.providers.codex_oauth import make_access_token_provider
+
+            chatgpt_oauth = is_chatgpt_plan_row(
+                name=row.name,
+                base_url=row.base_url,
+                extra=extra,
             )
+            config_kwargs: dict[str, Any] = {
+                "id": row.name,
+                "base_url": row.base_url,
+                "api_key": row.api_key,
+                "protocol": protocol,
+                "name": row.name,
+                "models": models,
+                "headers": headers,
+                "session_header": session_header_for_provider(row.name, row.base_url, extra=extra),
+                "stream_usage": resolve_provider_stream_usage(
+                    provider_name=row.name,
+                    extra=extra,
+                ),
+            }
+            config_kwargs.update(chatgpt_oauth_config_kwargs(enabled=chatgpt_oauth))
+            if (
+                chatgpt_oauth
+                and self._paths is not None
+                and "api_key_provider" in ProviderConfig.__dataclass_fields__
+            ):
+                config_kwargs["api_key_provider"] = make_access_token_provider(
+                    self._paths, row.api_key
+                )
+            out.append(ProviderConfig(**config_kwargs))
         return out
 
     @staticmethod
@@ -403,7 +537,11 @@ class ProviderStore:
                 return _model_dict_supports_image(model)
         return False
 
-    def resolve_multimodal_model_ref(self) -> str | None:
+    def resolve_multimodal_model_ref(
+        self,
+        *,
+        allowed: Callable[[str], bool] | None = None,
+    ) -> str | None:
         """First enabled image-capable model across usable providers."""
         for row in self.iter_usable_rows():
             for model in row.get_models():
@@ -412,7 +550,9 @@ class ProviderStore:
                 ):
                     continue
                 if _model_dict_supports_image(model):
-                    return f"{row.name}/{model['id']}"
+                    candidate = f"{row.name}/{model['id']}"
+                    if allowed is None or allowed(candidate):
+                        return candidate
         return None
 
     def resolve_model_for_multimodal_turn(
@@ -420,6 +560,7 @@ class ProviderStore:
         model_ref: str | None,
         *,
         needs_multimodal: bool,
+        allowed: Callable[[str], bool] | None = None,
     ) -> str | None:
         """Keep explicit ref when it supports vision; else upgrade to a vision model."""
         if not needs_multimodal:
@@ -427,7 +568,7 @@ class ProviderStore:
         ref = (model_ref or "").strip() or None
         if ref and self.is_model_ref_multimodal(ref):
             return ref
-        upgraded = self.resolve_multimodal_model_ref()
+        upgraded = self.resolve_multimodal_model_ref(allowed=allowed)
         return upgraded or ref
 
     def resolve_first_model_ref(self) -> str | None:

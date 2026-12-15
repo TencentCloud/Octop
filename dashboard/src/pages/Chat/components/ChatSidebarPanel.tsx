@@ -30,6 +30,7 @@ interface ChatSidebarPanelProps {
   sessionsLoadingMore: boolean;
   onLoadMoreSessions: () => void;
   onFetchAllSessions: () => void;
+  onRefreshSessions?: () => void | Promise<unknown>;
   onSelectSession: (sessionId: string, agentId: string) => void;
   onAgentSelect: (agentId: string) => void;
   /** Start a fresh chat from an expert row (classic + minimal). */
@@ -70,6 +71,7 @@ export default function ChatSidebarPanel({
   sessionsLoadingMore,
   onLoadMoreSessions,
   onFetchAllSessions,
+  onRefreshSessions,
   onSelectSession,
   onAgentSelect,
   onNewChatWithAgent,
@@ -120,6 +122,7 @@ export default function ChatSidebarPanel({
       onPinActive={onPinSession}
       onFork={onForkSession}
       onShare={onShareSession}
+      onRefreshSessions={onRefreshSessions}
       activeForkDisabled={forkDisabled}
       activeForkDisabledHint={forkDisabledHint}
     />
@@ -134,6 +137,7 @@ export default function ChatSidebarPanel({
       loadingMore={sessionsLoadingMore}
       onLoadMore={onLoadMoreSessions}
       onFetchAllSessions={onFetchAllSessions}
+      onRefreshSessions={onRefreshSessions}
       onSelect={onSelectSession}
       onAgentSelect={onAgentSelect}
       onNewChat={onNewChatWithAgent}

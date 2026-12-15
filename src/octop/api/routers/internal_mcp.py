@@ -501,7 +501,11 @@ async def files_mcp_post(
     workspace = await asyncio.to_thread(registry.workspace_for_agent, scope.agent_id)
     if workspace is None:
         raise OctopError(ErrorCode.NOT_FOUND, "expert workspace is not available")
-    resp = await handle_files_mcp(body, workspace=workspace)
+    resp = await handle_files_mcp(
+        body,
+        workspace=workspace,
+        restrict_shared_assets=scope.restrict_shared_assets,
+    )
     return _mcp_json(request, body, resp, session_id=session_id)
 
 

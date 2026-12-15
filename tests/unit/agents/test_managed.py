@@ -112,6 +112,9 @@ def test_runner_project_dirs() -> None:
     assert managed_subagent_dir("codebuddy") == ".codebuddy/agents"
     assert managed_project_root("unknown") == ".octop"
     assert managed_skill_dir("claude_code") == ".claude/skills"
+    assert managed_project_root("antigravity") == ".agents"
+    assert managed_skill_dir("antigravity") == ".agents/skills"
+    assert managed_subagent_dir("antigravity") == ".agents/agents"
 
 
 def test_require_managed_fields() -> None:

@@ -1,5 +1,5 @@
-import { Link } from "react-router-dom";
-import { useCallback, useEffect, useState } from "react";
+import SectionIcon from "./shared/SectionIcon";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Alert,
   Button,
@@ -17,7 +17,6 @@ import {
 import { message } from "@/utils/antdMessage";
 
 import {
-  Brain,
   Cpu,
   Database,
   ScrollText,
@@ -35,8 +34,6 @@ import {
   type MemoryOverrideMode,
 } from "../../../api/modules/memoryDashboard";
 import { providerApi } from "../../../api/modules/provider";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
 import {
   MODEL_AUTO_VALUE,
   buildModelSelectOptions,
@@ -45,12 +42,15 @@ import {
   type ModelPickerOption,
 } from "../../../utils/modelOptions";
 import styles from "./MemorySettings.module.less";
-import { memoryPaths } from "../../../routes/memoryPaths";
 import MigrateMemory from "./MigrateMemory";
 import MemoryStorage from "./MemoryStorage";
 
 interface Props {
   agentId: string;
+  savedDefaults?: GlobalMemoryDefaults;
+  globalDefaultsEntry?: ReactNode;
+  children?: ReactNode;
+  onSaved?: () => void;
 }
 
 const MIN_IDLE_MINUTES = 1;
@@ -105,10 +105,14 @@ function effectiveDraft(draft: SettingsDraft) {
   };
 }
 
-export default function MemorySettings({ agentId }: Props) {
+export default function MemorySettings({
+  agentId,
+  savedDefaults,
+  globalDefaultsEntry,
+  onSaved,
+  children,
+}: Props) {
   const { t } = useTranslation();
-  const currentUser = useCurrentUser();
-  const canEditGlobalMemory = userCan(currentUser, "memory_defaults");
   const loadFailedMessage = t("memory.settings.loadFailed", "记忆设置加载失败");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -141,12 +145,13 @@ export default function MemorySettings({ agentId }: Props) {
   ) {
     setDraft((current) => ({ ...current, [field]: value }));
   }
-  const [globalDefaults, setGlobalDefaults] = useState<GlobalMemoryDefaults>({
+  const [configDefaults, setGlobalDefaults] = useState<GlobalMemoryDefaults>({
     aux_model: null,
     aux_model_usable: true,
     extract_keep_rules: "",
     extract_skip_rules: "",
   });
+  const globalDefaults = savedDefaults ?? configDefaults;
   const [models, setModels] = useState<ModelPickerOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [extraBodyError, setExtraBodyError] = useState(false);
@@ -263,6 +268,7 @@ export default function MemorySettings({ agentId }: Props) {
         extract_extra_body: parsedExtraBody,
       });
       applyConfig(cfg, draft);
+      onSaved?.();
       message.success(t("memory.settings.saved", "已保存，agent 将自动重载"));
     } catch {
       message.error(t("memory.settings.saveFailed", "保存失败"));
@@ -271,37 +277,17 @@ export default function MemorySettings({ agentId }: Props) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className={styles.settingsPage}>
-        <Skeleton active paragraph={{ rows: 8 }} />
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.settingsPage}>
-      <header className={styles.pageHeader}>
-        <div className={styles.headerIcon}>
-          <Brain size={22} />
-        </div>
-        <div>
-          <h2>{t("memory.settings.title", "记忆设置")}</h2>
-          <p>
-            {t(
-              "memory.settings.description",
-              "控制这个 Agent 是否使用记忆，以及对话内容何时被整理成长期记忆。",
-            )}
-          </p>
-        </div>
-      </header>
-
+  const fields = loading ? (
+    <>
+      <Skeleton active paragraph={{ rows: 8 }} />
+      {globalDefaultsEntry}
+    </>
+  ) : (
+    <>
       <Card className={styles.settingCard}>
         <div className={styles.settingRow}>
           <div className={styles.settingIdentity}>
-            <span className={styles.settingIcon}>
-              <Database size={18} />
-            </span>
+            <SectionIcon icon={Database} />
             <div>
               <div className={styles.settingTitle}>
                 {t("memory.settings.storageTitle", "存储记忆")}
@@ -358,9 +344,7 @@ export default function MemorySettings({ agentId }: Props) {
         )}
       >
         <div className={styles.sectionHeading}>
-          <span className={styles.settingIcon}>
-            <Sparkles size={18} />
-          </span>
+          <SectionIcon icon={Sparkles} />
           <div>
             <div className={styles.settingTitle}>
               {t("memory.settings.distillTitle", "记忆提炼时机")}
@@ -465,6 +449,8 @@ export default function MemorySettings({ agentId }: Props) {
         </fieldset>
       </Card>
 
+      {globalDefaultsEntry}
+
       <Card
         className={cx(
           styles.settingCard,
@@ -473,9 +459,7 @@ export default function MemorySettings({ agentId }: Props) {
       >
         <div className={styles.overrideHeader}>
           <div className={styles.sectionHeading}>
-            <span className={styles.settingIcon}>
-              <Cpu size={18} />
-            </span>
+            <SectionIcon icon={Cpu} />
             <div>
               <div className={styles.settingTitle}>
                 {t("memory.settings.extractModelTitle", "记忆提取模型")}
@@ -546,11 +530,6 @@ export default function MemorySettings({ agentId }: Props) {
                         "当前继承全局：未设置（沿用本专家对话模型）",
                       )}
                 </span>
-                {canEditGlobalMemory ? (
-                  <Link to={memoryPaths.global}>
-                    {t("memory.settings.manageGlobalMemory", "管理全局默认")}
-                  </Link>
-                ) : null}
               </div>
             </div>
           ) : (
@@ -596,9 +575,7 @@ export default function MemorySettings({ agentId }: Props) {
       >
         <div className={styles.overrideHeader}>
           <div className={styles.sectionHeading}>
-            <span className={styles.settingIcon}>
-              <ScrollText size={18} />
-            </span>
+            <SectionIcon icon={ScrollText} />
             <div>
               <div className={styles.settingTitle}>
                 {t("memory.settings.rulesTitle", "记忆规则")}
@@ -678,13 +655,7 @@ export default function MemorySettings({ agentId }: Props) {
             onChange={(value) => setField("skipRules", value)}
             disabled={!memoryEnabled}
           />
-          {rulesMode === "inherit" ? (
-            canEditGlobalMemory && (
-              <Link to={memoryPaths.global}>
-                {t("memory.settings.manageGlobalMemory", "管理全局默认")}
-              </Link>
-            )
-          ) : (
+          {rulesMode !== "inherit" && (
             <div>
               <Button
                 type="link"
@@ -712,9 +683,7 @@ export default function MemorySettings({ agentId }: Props) {
             key: "advanced",
             label: (
               <div className={styles.sectionHeading}>
-                <span className={styles.settingIcon}>
-                  <SlidersHorizontal size={18} />
-                </span>
+                <SectionIcon icon={SlidersHorizontal} />
                 <div>
                   <div className={styles.settingTitle}>
                     {t("memory.settings.advancedTitle", "记忆高级设置")}
@@ -1022,27 +991,34 @@ export default function MemorySettings({ agentId }: Props) {
           },
         ]}
       />
-
-      <div className={styles.saveBar}>
-        <span aria-live="polite">
-          {dirty && (
-            <strong className={styles.unsaved}>
-              {t("memory.settings.unsavedChanges", "有未保存的更改")}
-            </strong>
-          )}
-          {t(
-            "memory.settings.reloadHint",
-            "保存后 Agent 会自动重载，当前对话不会被删除。",
-          )}
-        </span>
-        <Button
-          type={dirty ? "primary" : "default"}
-          loading={saving}
-          onClick={handleSave}
-        >
-          {t("memory.workspace.saveExpert", "保存专家设置")}
-        </Button>
-      </div>
+    </>
+  );
+  return (
+    <div className={styles.settingsPage}>
+      {fields}
+      {children}
+      {!loading && (
+        <footer className={styles.saveBar}>
+          <span aria-live="polite">
+            {dirty && (
+              <strong className={styles.unsaved}>
+                {t("memory.settings.unsavedChanges", "有未保存的更改")}
+              </strong>
+            )}
+            {t(
+              "memory.settings.reloadHint",
+              "保存当前专家的记忆开关和提炼配置。保存后专家会自动重载，当前对话会保留。",
+            )}
+          </span>
+          <Button
+            type={dirty ? "primary" : "default"}
+            loading={saving}
+            onClick={handleSave}
+          >
+            {t("memory.workspace.saveExpert", "保存专家设置")}
+          </Button>
+        </footer>
+      )}
     </div>
   );
 }

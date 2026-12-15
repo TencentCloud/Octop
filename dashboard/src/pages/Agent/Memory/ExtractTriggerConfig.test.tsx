@@ -1,5 +1,3 @@
-import { MemoryRouter } from "react-router-dom";
-import { CurrentUserProvider } from "../../../hooks/useCurrentUser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -389,29 +387,20 @@ describe("<MemorySettings />", () => {
   });
 });
 
-it("keeps global management links under the dashboard deployment prefix", async () => {
+it("updates inherited rules after a global save while retaining the expert draft", async () => {
   api.getExtractConfig.mockResolvedValue(idleConfig);
-  render(
-    <MemoryRouter basename="/octop" initialEntries={["/octop/experts"]}>
-      <CurrentUserProvider
-        user={{
-          id: 1,
-          username: "admin",
-          role: "admin",
-          display_name: null,
-          locale: "zh",
-        }}
-        setUser={vi.fn()}
-      >
-        <MemorySettings agentId="ZYWZTD" />
-      </CurrentUserProvider>
-    </MemoryRouter>,
+  const page = render(<MemorySettings agentId="ZYWZTD" />);
+  const toggle = await screen.findByRole("switch", { name: "存储记忆" });
+  await userEvent.click(toggle);
+  const savedDefaults = {
+    aux_model: "shared/model",
+    extract_keep_rules: "new inherited rule",
+    extract_skip_rules: "",
+  };
+  page.rerender(
+    <MemorySettings agentId="ZYWZTD" savedDefaults={savedDefaults} />,
   );
-  const links = await screen.findAllByRole("link", { name: "管理全局默认" });
-  expect(links).toHaveLength(2);
-  for (const link of links)
-    expect(link).toHaveAttribute(
-      "href",
-      "/octop/personalization/memory/settings/global",
-    );
+  expect(screen.getByText(/当前继承全局：shared\/model/)).toBeInTheDocument();
+  expect(screen.getByDisplayValue("new inherited rule")).toBeInTheDocument();
+  expect(toggle).not.toBeChecked();
 });

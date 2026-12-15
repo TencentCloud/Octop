@@ -115,7 +115,9 @@ def test_fnos_docker_compose_uses_trim_data_share_paths() -> None:
     assert 'entrypoint: ["bash", "/usr/local/bin/fnos-boot.sh"]' in text
     assert "healthcheck:" in text
     assert "/api/health" in text
-    assert "users_loaded" in text
+    assert "r.get('ok') is True" in text
+    assert "r.get('db') is True" in text
+    assert "users_loaded" not in text
     assert "pull_policy: missing" in text
     assert "pull_policy: always" not in text
     assert "ghcr.io/tencentcloud/octop:latest" not in text

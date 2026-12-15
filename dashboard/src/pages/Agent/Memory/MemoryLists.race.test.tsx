@@ -42,7 +42,9 @@ const mocks = vi.hoisted(() => ({
     typeof fallback === "string" ? fallback : key,
 }));
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t }) }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: mocks.t, i18n: { language: "zh" } }),
+}));
 vi.mock("../../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 vi.mock("../../../hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
@@ -482,6 +484,8 @@ describe.each(cases.filter((testCase) => testCase.filters))(
       testCase.api
         .mockReturnValueOnce(old.promise)
         .mockReturnValueOnce(current.promise);
+      if (testCase.name === "atoms")
+        fireEvent.click(screen.getByRole("button", { name: "筛选" }));
       const select = screen.getAllByRole("combobox")[0];
       fireEvent.change(select, { target: { value: testCase.filters![0] } });
       fireEvent.change(select, { target: { value: testCase.filters![1] } });
@@ -652,6 +656,7 @@ describe("Atoms related requests and callbacks", () => {
     fireEvent.click(screen.getByText("visible atom"));
     fireEvent.click(screen.getByRole("button", { name: "编辑这条记忆" }));
     const editSuccess = mocks.edit.mock.calls[0][0].onSuccess;
+    fireEvent.click(screen.getByRole("button", { name: "筛选" }));
     await act(async () =>
       fireEvent.change(screen.getAllByRole("combobox")[0], {
         target: { value: "Fact" },

@@ -63,7 +63,7 @@ export const PERM = {
   ],
   storage: ["storage_backends"],
   memoryDefaults: ["memory_defaults"],
-  plugins: ["plugins", "plugin_market"],
+  plugins: ["plugins", "themes", "plugin_market"],
   securityPage: [
     "security_hitl",
     "security_filesystem",
@@ -104,6 +104,7 @@ export const CONNECTOR_TAB_PERMISSIONS = {
 
 export const PLUGIN_TAB_PERMISSIONS = {
   installed: "plugins",
+  themes: "themes",
   market: "plugin_market",
 } as const;
 
@@ -226,11 +227,14 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   if (
     memoryPath === memoryPaths.overview ||
     memoryPath === memoryPaths.library ||
+    memoryPath === memoryPaths.episodes ||
+    memoryPath === memoryPaths.conversations ||
     memoryPath === memoryPaths.care ||
+    memoryPath === legacyCarePaths.care ||
     memoryPath === legacyCarePaths.proactive ||
     memoryPath === legacyCarePaths.episodes ||
+    memoryPath === legacyCarePaths.libraryEpisodes ||
     memoryPath === memoryPaths.mcp ||
-    memoryPath === memoryPaths.settings ||
     memoryPath === "/memory"
   )
     return PERM.memory;

@@ -439,6 +439,7 @@ async def test_ocr_options_only_lists_image_capable_models() -> None:
         {
             "provider_id": "2",
             "provider_name": "OpenAI",
+            "provider_display_name": None,
             "models": [{"id": "vision-1", "name": "Vision"}],
         }
     ]
@@ -483,6 +484,7 @@ async def test_knowledge_options_reuse_enabled_models_from_mixed_providers() -> 
         {
             "provider_id": "4",
             "provider_name": "siliconflow",
+            "provider_display_name": None,
             "models": [
                 {"id": "BAAI/bge-m3", "name": "BGE M3"},
                 {"id": "BAAI/bge-large-zh-v1.5", "name": "BAAI/bge-large-zh-v1.5"},
@@ -496,6 +498,7 @@ async def test_knowledge_options_reuse_enabled_models_from_mixed_providers() -> 
             {
                 "provider_id": "4",
                 "provider_name": "siliconflow",
+                "provider_display_name": None,
                 "models": [{"id": "BAAI/bge-reranker-v2-m3", "name": "BGE Reranker"}],
             }
         ]
@@ -1186,6 +1189,7 @@ async def test_graph_options_lists_chat_models_per_provider() -> None:
             {
                 "provider_id": "3",
                 "provider_name": "Acme",
+                "provider_display_name": None,
                 "models": [{"id": "chat-1", "name": "Chat One"}],
             }
         ]
@@ -1278,6 +1282,106 @@ async def test_put_feature_saves_graph_settings() -> None:
 
     assert capability["graph"]["usable"] is True
     assert saved["knowledge_graph_model"] == "chat-1"
+
+
+def _graph_server(saved: dict[str, str]) -> SimpleNamespace:
+    provider = _chat_provider()
+
+    def get_provider(provider_id: int) -> SimpleNamespace | None:
+        return provider if provider_id == provider.id else None
+
+    return SimpleNamespace(
+        services=SimpleNamespace(
+            settings_repo=SimpleNamespace(get=saved.get, set=saved.__setitem__),
+            provider_repo=SimpleNamespace(get=get_provider, list_all=lambda: [provider]),
+            config=None,
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_put_feature_keeps_an_unchanged_missing_graph_provider() -> None:
+    from octop.api.routers import knowledge_bases
+
+    saved = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "99",
+        "knowledge_graph_model": "Qwen/Qwen3.5-35B-A3B",
+    }
+    server = _graph_server(saved)
+
+    capability = await knowledge_bases.put_feature(
+        knowledge_bases.FeatureBody(
+            enabled=False,
+            graph_enabled=True,
+            graph_provider_id="99",
+            graph_model="Qwen/Qwen3.5-35B-A3B",
+        ),
+        request=_request(),
+        server=server,
+        _admin=object(),
+    )
+
+    assert capability["graph"]["stale_reason"] == "provider_not_found"
+    assert saved["knowledge_graph_provider_id"] == "99"
+    assert saved["knowledge_bases_enabled"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_put_feature_still_rejects_a_changed_missing_graph_provider() -> None:
+    from octop.api.routers import knowledge_bases
+
+    saved = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "99",
+        "knowledge_graph_model": "Qwen/Qwen3.5-35B-A3B",
+    }
+    before = dict(saved)
+    server = _graph_server(saved)
+
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.put_feature(
+            knowledge_bases.FeatureBody(
+                enabled=False,
+                graph_enabled=True,
+                graph_provider_id="99",
+                graph_model="other-model",
+            ),
+            request=_request(),
+            server=server,
+            _admin=object(),
+        )
+
+    assert raised.value.code == ErrorCode.KNOWLEDGE_GRAPH_NOT_READY
+    assert raised.value.details["provider_id"] == "99"
+    assert "99" in str(raised.value.details["reason"])
+    assert saved == before
+
+
+@pytest.mark.asyncio
+async def test_put_feature_can_turn_graph_off_after_its_provider_was_deleted() -> None:
+    from octop.api.routers import knowledge_bases
+
+    saved = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "99",
+        "knowledge_graph_model": "Qwen/Qwen3.5-35B-A3B",
+    }
+    server = _graph_server(saved)
+
+    await knowledge_bases.put_feature(
+        knowledge_bases.FeatureBody(
+            enabled=False,
+            graph_enabled=False,
+            graph_provider_id="99",
+            graph_model="Qwen/Qwen3.5-35B-A3B",
+        ),
+        request=_request(),
+        server=server,
+        _admin=object(),
+    )
+
+    assert saved["knowledge_graph_enabled"] == "false"
 
 
 @pytest.mark.asyncio

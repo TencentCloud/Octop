@@ -39,6 +39,17 @@ def _ensure_opensandbox_sdk(kind: str) -> None:
         raise OctopError(ErrorCode.STORAGE_BACKEND_DEPS_FAILED, str(exc)) from exc
 
 
+def _ensure_e2b_compat_sdk(kind: str) -> None:
+    if kind != "e2b_compat":
+        return
+    from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps
+
+    try:
+        ensure_e2b_compat_deps(allow_install=True)
+    except RuntimeError as exc:
+        raise OctopError(ErrorCode.STORAGE_BACKEND_DEPS_FAILED, str(exc)) from exc
+
+
 class StorageBackendCreateBody(BaseModel):
     name: str
     kind: str
@@ -138,6 +149,42 @@ async def list_storage_backends(
     ]
 
 
+def _assert_storage_backend_not_control_plane(
+    *,
+    kind: str,
+    bucket: str | None,
+    config_json: str | None,
+    server: Any,
+) -> None:
+    normalized = (kind or "").strip().lower()
+    if normalized not in {"filesystem", "shell"}:
+        return
+    cfg: dict[str, Any] = {}
+    if config_json:
+        import json  # noqa: PLC0415
+
+        try:
+            parsed = json.loads(config_json)
+            if isinstance(parsed, dict):
+                cfg = parsed
+        except Exception:
+            cfg = {}
+    root = (
+        cfg.get("root_dir") or cfg.get("path") or bucket
+        if normalized == "filesystem"
+        else cfg.get("root_dir") or bucket or "/"
+    )
+    if not root:
+        return
+    from octop.infra.agents.workspace.dir import assert_backend_not_control_plane  # noqa: PLC0415
+
+    spec_type = "filesystem" if normalized == "filesystem" else "local_shell"
+    assert_backend_not_control_plane(
+        {"type": spec_type, "root_dir": str(root), "virtual_mode": True},
+        paths=getattr(server, "paths", None),
+    )
+
+
 @admin_router.post("", status_code=201)
 async def create_storage_backend(
     body: StorageBackendCreateBody,
@@ -146,7 +193,14 @@ async def create_storage_backend(
 ) -> dict[str, Any]:
     if server.services.storage_backend_repo.get_by_name(body.name) is not None:
         raise OctopError(ErrorCode.STORAGE_BACKEND_NAME_TAKEN, f"name {body.name!r} already exists")
+    _assert_storage_backend_not_control_plane(
+        kind=body.kind,
+        bucket=body.bucket,
+        config_json=body.config_json,
+        server=server,
+    )
     _ensure_opensandbox_sdk((body.kind or "").lower())
+    _ensure_e2b_compat_sdk((body.kind or "").lower())
     bid = server.services.storage_backend_repo.create(
         name=body.name,
         kind=body.kind,
@@ -214,6 +268,7 @@ async def patch_storage_backend(
     next_kind = (body.kind or row.kind or "").lower()
     if body.enabled is True:
         _ensure_opensandbox_sdk(next_kind)
+        _ensure_e2b_compat_sdk(next_kind)
 
     old_name = row.name
     if new_name is not None:
@@ -235,6 +290,12 @@ async def patch_storage_backend(
     config_json = body.config_json
     if config_json is not None:
         config_json = merge_config_json(config_json, row.config_json)
+    _assert_storage_backend_not_control_plane(
+        kind=body.kind if body.kind is not None else row.kind,
+        bucket=body.bucket if body.bucket is not None else row.bucket,
+        config_json=config_json if config_json is not None else row.config_json,
+        server=server,
+    )
     server.services.storage_backend_repo.update(
         backend_id,
         name=new_name,

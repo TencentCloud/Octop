@@ -218,6 +218,20 @@ class SessionRepo:
                     (_encode_metadata(merged), now_ts(), row["session_key"]),
                 )
 
+    def list_dm_by_binding(
+        self, *, agent_id: str, channel_type: str, channel_id: str
+    ) -> list[SessionRow]:
+        """Direct chats currently bound to this channel, newest first."""
+        if not agent_id or not channel_type or not channel_id:
+            return []
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM sessions WHERE agent_id = ? AND channel_type = ? "
+                "AND channel_chat_type = ? AND channel_id = ? ORDER BY updated_at DESC",
+                (agent_id, channel_type, "dm", channel_id),
+            ).fetchall()
+        return [SessionRow.from_row(r) for r in rows]
+
     def assign_dm_channel(self, *, agent_id: str, channel_type: str, channel_id: str) -> None:
         """Point this expert's direct-message sessions at the current binding.
 

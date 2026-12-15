@@ -466,7 +466,7 @@ export default function TokenUsagePage() {
             />
           )}
 
-          <Spin spinning={loadingMain}>
+          <Spin spinning={loadingMain} wrapperClassName={styles.studioSpin}>
             {activeTab === "overview" && overviewData && (
               <OverviewView
                 data={overviewData}

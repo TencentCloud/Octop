@@ -372,7 +372,7 @@
 
 .permChipAlwaysTag {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   color: var(--fn-text-tertiary);
 }
@@ -506,10 +506,11 @@
 /* ── Page header strip: toolbar + role note share left edge ─────── */
 
 .pageTop {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .roleToolbar {
@@ -544,7 +545,7 @@
   flex-direction: column;
   overflow: hidden;
   min-width: 320px;
-  min-height: 196px;
+  min-height: 140px;
   transition: transform 0.2s;
 
   &:hover {
@@ -573,7 +574,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 }
 
@@ -619,7 +620,7 @@
 }
 
 .roleCardDescription {
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   font-size: 13px;
   line-height: 22px;
@@ -636,7 +637,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 8px 20px 12px;
+  margin: 8px 16px 12px;
   min-width: 0;
 }
 
@@ -673,11 +674,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  padding: 0 20px;
+  min-height: 52px;
+  padding: 10px 16px;
   margin-top: auto;
-  background: var(--fn-bg-secondary, #fbfbfb);
-  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
+  background: var(--fn-bg-primary);
+  border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 }
 
 .roleCardBuiltin {
@@ -806,7 +807,7 @@
   flex-direction: column;
   overflow: hidden;
   min-width: 320px;
-  min-height: 196px;
+  min-height: 140px;
   transition: transform 0.2s;
 
   &:hover {
@@ -880,7 +881,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 19px 20px 0;
+  padding: 16px 16px 0;
   min-width: 0;
 }
 
@@ -1268,7 +1269,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin: 10px 20px 0;
+  margin: 10px 16px 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--fn-text-tertiary, var(--fn-text-secondary));
@@ -1350,7 +1351,7 @@
 }
 
 .userCardDesc {
-  margin: 16px 20px 0;
+  margin: 12px 16px 14px;
   height: 44px;
   font-size: 13px;
   line-height: 22px;
@@ -1388,9 +1389,9 @@
 .userCardYouTag {
   flex-shrink: 0;
   margin: 0 !important;
-  font-size: 10px !important;
-  line-height: 16px !important;
-  padding: 0 5px !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+  padding: 0 6px !important;
   border-radius: 4px !important;
   border: none !important;
   color: var(--fn-color-brand) !important;
@@ -1449,7 +1450,7 @@
 }
 
 .userCardAuth {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-text-tertiary);
   padding: 1px 7px;
   border-radius: 999px;
@@ -1488,7 +1489,7 @@
   gap: 5px;
   padding: 2px 9px;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
@@ -1508,7 +1509,7 @@
     padding: 0 8px !important;
     height: 24px !important;
     border-radius: 20px !important;
-    font-size: 11px !important;
+    font-size: 12px !important;
     font-weight: 500 !important;
     border: none !important;
     box-shadow: none !important;
@@ -1521,7 +1522,7 @@
 
   :global(.ant-select-arrow) {
     inset-inline-end: 6px !important;
-    font-size: 10px !important;
+    font-size: 11px !important;
   }
 }
 
@@ -1582,7 +1583,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 10px 20px 0;
+  margin: 10px 16px 0;
   padding: 8px 10px;
   border-radius: var(--fn-radius-md);
   background: rgba(255, 77, 79, 0.07);
@@ -1605,9 +1606,9 @@
 }
 
 .userCardFailedHint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-text-tertiary);
-  margin: 8px 20px 0;
+  margin: 8px 16px 0;
 }
 
 /* ── Footer actions ─────────────────────────────────────────────── */
@@ -1616,11 +1617,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  padding: 0 20px;
+  min-height: 52px;
+  padding: 10px 16px;
   margin-top: auto;
-  background: var(--fn-bg-secondary, #fbfbfb);
-  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
+  background: var(--fn-bg-primary);
+  border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 }
 
 .userCardIconBtn {
@@ -1662,7 +1663,7 @@
 }
 
 .userCardIdBadge {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--fn-text-tertiary);
@@ -1949,6 +1950,11 @@
   color: var(--fn-text-tertiary);
 }
 
+.userCellNowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .userCellLink {
   display: inline-flex;
   align-items: center;
@@ -2068,7 +2074,7 @@
 .ssoPanel {
   width: 100%;
   min-width: 0;
-  padding-bottom: 24px;
+  padding-bottom: 0;
 }
 
 .ssoProviders {
@@ -2196,12 +2202,12 @@
 .ssoKindBadge {
   display: inline-flex;
   align-items: center;
-  height: 20px;
+  height: 22px;
   padding: 0 8px;
   border-radius: 999px;
   background: var(--fn-bg-tertiary, rgba(0, 0, 0, 0.04));
   color: var(--fn-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2273,7 +2279,7 @@
   @media (min-width: 1100px) {
     order: 0;
     position: sticky;
-    top: 8px;
+    top: 0;
     /* Place aside in the second column */
     grid-column: 2;
     grid-row: 1;
@@ -2423,7 +2429,7 @@
 }
 
 .ssoGuideCurrent .ssoGuideIndex {
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   background: var(--fn-color-brand);
 }
 
@@ -2590,22 +2596,22 @@
 }
 
 .ssoRedirectCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin: 0;
-  padding: 14px 16px;
-  border: 1px solid
-    var(
-      --fn-color-brand-border,
-      color-mix(in srgb, var(--fn-color-brand) 28%, transparent)
-    );
+  padding: 16px;
+  border: 1px solid var(--fn-border-primary);
   border-radius: var(--fn-radius-lg, 12px);
-  background: var(
-    --fn-color-brand-bg,
-    color-mix(in srgb, var(--fn-color-brand) 6%, transparent)
-  );
+  background: var(--fn-bg-secondary, var(--fn-bg-elevated));
 }
 
 .ssoRedirectHeader {
-  margin-bottom: 12px;
+  margin-bottom: 0;
+}
+
+.ssoRedirectCard .ssoSectionHint {
+  margin: 2px 0 0;
 }
 
 .ssoRedirectRow {
@@ -2618,28 +2624,22 @@
 }
 
 .ssoRedirectDocs {
-  margin: 10px 0 0 !important;
+  margin: 0 !important;
   font-size: 12px !important;
   line-height: 1.5;
 }
 
 .ssoFooter {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  position: static;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
   margin-top: 8px;
-  padding: 14px 0 4px;
+  padding: 16px 0 0;
   border-top: 1px solid var(--fn-border-primary);
-  background: linear-gradient(
-    to top,
-    var(--fn-bg-primary) 70%,
-    color-mix(in srgb, var(--fn-bg-primary) 80%, transparent)
-  );
+  background: transparent;
 }
 
 .ssoFooterActions {

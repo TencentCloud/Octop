@@ -1,6 +1,8 @@
 import { Switch, Tooltip } from "antd";
 import { CheckCircle, Loader2, Plug } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 import {
   OctopCard,
   OctopCardDesc,
@@ -55,6 +57,7 @@ export function ChannelCard({
   onToggleEnabled,
 }: ChannelCardProps) {
   const { t } = useTranslation();
+  const timeZone = useServerTimezone();
   const icon = CHANNEL_ICONS[channelKey];
   const labelKey = CHANNEL_LABEL_KEYS[channelKey];
   const label = labelKey
@@ -65,7 +68,7 @@ export function ChannelCard({
     if (testLoading) {
       return (
         <OctopCardState>
-          <Loader2 size={12} style={{ marginRight: 4 }} />
+          <Loader2 size={12} />
           {t("channels.checking")}
         </OctopCardState>
       );
@@ -73,19 +76,15 @@ export function ChannelCard({
     if (testResult) {
       if (testResult.ok) {
         return (
-          <OctopCardState
-            style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-          >
+          <OctopCardState tone="success">
             {t("channels.connected")}
           </OctopCardState>
         );
       }
       return (
         <Tooltip title={testResult.error ?? t("common.unknownError")}>
-          <OctopCardState
-            style={{ color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }}
-          >
-            <Plug size={12} style={{ marginRight: 4 }} />
+          <OctopCardState tone="danger">
+            <Plug size={12} />
             {t("channels.disconnected")}
           </OctopCardState>
         </Tooltip>
@@ -94,10 +93,8 @@ export function ChannelCard({
     if (enabled && runtime && !runtime.connected) {
       return (
         <Tooltip title={runtime.error ?? t("channels.unknownReason")}>
-          <OctopCardState
-            style={{ color: "#ff4d4f", background: "rgba(255, 77, 79, 0.1)" }}
-          >
-            <Plug size={12} style={{ marginRight: 4 }} />
+          <OctopCardState tone="danger">
+            <Plug size={12} />
             {t("channels.disconnected")}
           </OctopCardState>
         </Tooltip>
@@ -105,18 +102,14 @@ export function ChannelCard({
     }
     if (enabled && runtime?.connected) {
       return (
-        <OctopCardState
-          style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-        >
+        <OctopCardState tone="success">
           {t("channels.connected")}
         </OctopCardState>
       );
     }
     if (enabled) {
       return (
-        <OctopCardState
-          style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-        >
+        <OctopCardState tone="success">
           {t("channels.channelEnabled")}
         </OctopCardState>
       );
@@ -126,7 +119,7 @@ export function ChannelCard({
 
   const healthHint = runtime?.last_inbound_at
     ? `${t("channels.lastInbound", {
-        time: new Date(runtime.last_inbound_at * 1000).toLocaleString(),
+        time: formatServerDateTime(runtime.last_inbound_at, timeZone),
       })} · ${t("channels.channelHealth", {
         reconnect: runtime.reconnect_count ?? 0,
         stale: runtime.dropped_stale ?? 0,

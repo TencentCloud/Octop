@@ -205,10 +205,10 @@ export function LocalServiceCard({
     ? t("models.localServiceOn")
     : t("models.localServiceOff");
   const serviceTone = serviceRunning
-    ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+    ? "success"
     : serviceEnabled
-    ? { color: "#1677ff", background: "rgba(22, 119, 255, 0.12)" }
-    : { color: "#8c8c8c", background: "rgba(140, 140, 140, 0.12)" };
+    ? "info"
+    : "neutral";
 
   if (catalog) {
     return (
@@ -219,7 +219,7 @@ export function LocalServiceCard({
           onMouseLeave={onMouseLeave}
           onClick={() => void handleOpenSettings()}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -230,7 +230,7 @@ export function LocalServiceCard({
             <OctopCardTitleBlock>
               <OctopCardNameRow>
                 <OctopCardName>{preset.name}</OctopCardName>
-                <OctopCardState style={serviceTone}>
+                <OctopCardState tone={serviceTone}>
                   {serviceLabel}
                 </OctopCardState>
                 {isOnnx ? (
@@ -427,9 +427,23 @@ export function LocalServiceCard({
                 onClick={(_, e) => e.stopPropagation()}
               />
             </Tooltip>
-            <span className={styles.cardActionsStatus}>
-              {t("models.localServiceLabel")}
-            </span>
+            {serviceEnabled ? (
+              <OctopCardState
+                tone={
+                  isOnnx && depsInstallFailed
+                    ? "danger"
+                    : serviceRunning
+                    ? "success"
+                    : "info"
+                }
+              >
+                {t("models.localServiceLabel")}
+              </OctopCardState>
+            ) : (
+              <span className={styles.cardActionsStatus}>
+                {t("models.localServiceLabel")}
+              </span>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             <Tooltip title={t("models.settings")}>

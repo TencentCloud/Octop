@@ -37,12 +37,13 @@ def list_providers() -> None:
         click.echo(_json.dumps(safe, indent=2))
         return
     table = Table(title="Providers")
-    for col in ("id", "name", "kind", "enabled"):
+    for col in ("id", "name", "display_name", "kind", "enabled"):
         table.add_column(col)
     for p in rows:
         table.add_row(
             str(p.get("id", "")),
             p.get("name", ""),
+            p.get("display_name") or "",
             p.get("kind", ""),
             str(bool(p.get("enabled", True))),
         )
@@ -51,12 +52,14 @@ def list_providers() -> None:
 
 @provider.command("create")
 @click.option("--name", required=True)
+@click.option("--display-name", default=None)
 @click.option("--kind", required=True)
 @click.option("--base-url", default=None)
 @click.option("--api-key", default=None, hide_input=True)
 @click.option("--models", "models_json", default=None, help="JSON array of model objects.")
 def create(
     name: str,
+    display_name: str | None,
     kind: str,
     base_url: str | None,
     api_key: str | None,
@@ -72,8 +75,11 @@ def create(
             kind=kind,
             base_url=base_url,
             api_key=api_key,
+            display_name=display_name,
             models=models,
         )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     except OctopError as exc:
         fail_octop(exc)
     click.echo(_json.dumps(row, indent=2))

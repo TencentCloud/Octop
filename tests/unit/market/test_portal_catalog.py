@@ -97,6 +97,40 @@ def test_portal_catalog_lists_plugins_and_experts(monkeypatch: pytest.MonkeyPatc
     assert all("index.json" not in url and "meta.json" not in url for url in calls)
 
 
+def test_list_market_experts_only_slugs_drops_other_cards(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OCTOP_PORTAL_ORIGIN", "https://octop.cloud")
+    experts = [
+        {
+            "slug": "writing",
+            "label": {"zh": "写作", "en": "Writing"},
+            "scene": "content-creation",
+            "download_url": "https://download.octop.cloud/writing.zip",
+        },
+        {
+            "slug": "wechat-ops",
+            "label": {"zh": "发文官 · 内容推送", "en": "Publisher"},
+            "scene": "tech",
+            "download_url": "https://download.octop.cloud/wechat-ops.zip",
+        },
+    ]
+
+    def fake_fetch(url: str, *, limit: int) -> bytes:
+        del limit
+        if url.endswith("/api/market/experts"):
+            return _portal_body(experts)
+        raise PortalMarketError("not found", status=404)
+
+    monkeypatch.setattr(market_http, "fetch_bytes", fake_fetch)
+
+    kept, scenes = list_market_experts(only_slugs={"writing"})
+    assert [item["slug"] for item in kept] == ["writing"]
+    assert scenes == ["content-creation"]
+
+    everything, all_scenes = list_market_experts()
+    assert {item["slug"] for item in everything} == {"writing", "wechat-ops"}
+    assert all_scenes == ["content-creation", "tech"]
+
+
 def test_portal_failure_does_not_fetch_object_index(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OCTOP_PORTAL_ORIGIN", "https://octop.cloud")
     calls: list[str] = []

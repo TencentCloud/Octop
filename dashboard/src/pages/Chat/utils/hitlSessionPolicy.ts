@@ -16,6 +16,17 @@ export function parseHitlSessionPolicy(value: unknown): HitlSessionPolicy {
   if (raw.mode === "allow_all") {
     return { mode: "allow_all" };
   }
+  if (raw.mode === "smart") {
+    const tools = Array.isArray(raw.tools)
+      ? raw.tools.filter(
+          (item): item is string =>
+            typeof item === "string" && item.trim().length > 0,
+        )
+      : [];
+    return tools.length
+      ? { mode: "smart", tools: [...new Set(tools)] }
+      : { mode: "smart" };
+  }
   if (raw.mode === "allow_tools") {
     const tools = Array.isArray(raw.tools)
       ? raw.tools.filter(
@@ -30,7 +41,11 @@ export function parseHitlSessionPolicy(value: unknown): HitlSessionPolicy {
 }
 
 export function isHitlBypassPolicy(policy: HitlSessionPolicy): boolean {
-  return policy.mode === "allow_all" || policy.mode === "allow_tools";
+  return (
+    policy.mode === "allow_all" ||
+    policy.mode === "allow_tools" ||
+    policy.mode === "smart"
+  );
 }
 
 export function mergeAllowTools(
@@ -43,6 +58,7 @@ export function mergeAllowTools(
     .filter((name) => name.length > 0);
   const tools = [...new Set([...(current.tools ?? []), ...extra])];
   if (tools.length === 0) return DEFAULT_HITL_SESSION_POLICY;
+  if (current.mode === "smart") return { mode: "smart", tools };
   return { mode: "allow_tools", tools };
 }
 
@@ -50,8 +66,14 @@ export function withoutAllowTools(
   current: HitlSessionPolicy,
   name: string,
 ): HitlSessionPolicy {
-  if (current.mode !== "allow_tools") return current;
+  if (current.mode !== "allow_tools" && current.mode !== "smart") {
+    return current;
+  }
   const tools = (current.tools ?? []).filter((item) => item !== name);
-  if (tools.length === 0) return DEFAULT_HITL_SESSION_POLICY;
-  return { mode: "allow_tools", tools };
+  if (tools.length === 0) {
+    return current.mode === "smart"
+      ? { mode: "smart" }
+      : DEFAULT_HITL_SESSION_POLICY;
+  }
+  return { mode: current.mode, tools };
 }

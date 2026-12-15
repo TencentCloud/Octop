@@ -22,6 +22,7 @@ _AGENT_RESOLVABLE_KINDS = frozenset(
         "docker",
         "opensandbox",
         "cubesandbox",
+        "e2b_compat",
     }
 )
 _OPENSANDBOX_PROTOCOLS = frozenset({"http", "https"})
@@ -31,6 +32,31 @@ _DEFAULT_OPENSANDBOX_IMAGE = "python:3.12"
 def storage_backend_kind_agent_resolvable(kind: str) -> bool:
     """True when ``row_to_backend_spec`` may produce a harness spec for this kind."""
     return (kind or "").lower() in _AGENT_RESOLVABLE_KINDS
+
+
+def _cube_scope(cfg: dict[str, Any]) -> str | None:
+    """Cube only accepts agent or user. ``fixed`` is a Docker scope."""
+    for key in ("sandbox_scope", "octop_scope"):
+        scope = str(cfg.get(key) or "").strip().lower()
+        if scope in {"agent", "user"}:
+            return scope
+    return None
+
+
+def cube_spec_scope(spec: dict[str, Any]) -> str:
+    """Effective CubeSandbox scope of a spec: ``agent`` unless ``user`` is set."""
+    return _cube_scope(spec) or "agent"
+
+
+def e2b_compat_spec_lifecycle(spec: dict[str, Any]) -> str:
+    """Effective e2b_compat lifecycle: ``persistent`` when configured, else ``ephemeral``."""
+    raw = str(spec.get("lifecycle") or "").strip().lower()
+    return "persistent" if raw == "persistent" else "ephemeral"
+
+
+def e2b_compat_spec_scope(spec: dict[str, Any]) -> str:
+    """Effective e2b_compat persistent scope: ``agent`` unless ``user`` is set."""
+    return _cube_scope(spec) or "agent"
 
 
 def _parse_config_json(row: BackendRow) -> dict[str, Any]:
@@ -157,10 +183,21 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
         return spec
 
     if kind == "cubesandbox":
-        template = str(row.bucket or "").strip()
+        template = str(cfg.get("template") or row.bucket or "").strip()
         if not template:
             return None
-        return {"type": "cubesandbox", "template": template}
+        cube_spec: dict[str, Any] = {
+            "type": "cubesandbox",
+            "template": template,
+        }
+        for key in ("timeout", "command_timeout"):
+            raw = cfg.get(key)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+                cube_spec[key] = raw
+        scope = _cube_scope(cfg)
+        if scope:
+            cube_spec["octop_scope"] = scope
+        return cube_spec
 
     if kind == "opensandbox":
         image = cfg.get("image") or row.bucket or _DEFAULT_OPENSANDBOX_IMAGE
@@ -178,6 +215,30 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
                 spec[key] = cfg[key]
         return spec
 
+    if kind == "e2b_compat":
+        template = str(cfg.get("template") or row.bucket or "").strip()
+        lifecycle = e2b_compat_spec_lifecycle(cfg)
+        e2b_spec: dict[str, Any] = {
+            "type": "e2b_compat",
+            "lifecycle": lifecycle,
+        }
+        if row.name:
+            e2b_spec["octop_backend"] = row.name
+        if template:
+            e2b_spec["template"] = template
+        for key in ("timeout", "command_timeout"):
+            raw = cfg.get(key)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+                e2b_spec[key] = raw
+        workspace_dir = str(cfg.get("workspace_dir") or "").strip()
+        if workspace_dir:
+            e2b_spec["workspace_dir"] = workspace_dir
+        if isinstance(cfg.get("auto_pause"), bool):
+            e2b_spec["auto_pause"] = cfg["auto_pause"]
+        if lifecycle == "persistent":
+            e2b_spec["octop_scope"] = e2b_compat_spec_scope(cfg)
+        return e2b_spec
+
     return None
 
 
@@ -190,7 +251,7 @@ def storage_spec_previewable(spec: Any) -> bool:
     if not isinstance(spec, dict):
         return True
     kind = str(spec.get("type") or "").lower()
-    if kind == "cubesandbox":
+    if kind in {"cubesandbox", "e2b_compat"}:
         return False
     if kind == "opensandbox":
         if "previewable" in spec:

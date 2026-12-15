@@ -102,6 +102,7 @@ export default function SubagentSourcePickerModal({
       open={open}
       title={t("experts.addSubagentTitle")}
       width={560}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
       onClose={onClose}
       destroyOnHidden
     >

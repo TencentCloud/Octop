@@ -31,6 +31,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     deps_available: boolean;
     provider_ready: boolean;
   };
+  stale_reason?: "provider_not_found";
   ocr: {
     enabled: boolean;
     backend: "onnx" | "remote";
@@ -42,6 +43,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
       deps_available: boolean;
       provider_ready: boolean;
     };
+    stale_reason?: "provider_not_found";
   };
   /** Second-stage ranking of retrieved chunks; absent on servers without it. */
   rerank?: {
@@ -50,6 +52,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     model: string;
     ready: boolean;
     usable: boolean;
+    stale_reason?: "provider_not_found";
   };
   /** Absent on servers older than the knowledge-graph feature. */
   graph?: {
@@ -58,6 +61,7 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     model: string;
     ready: boolean;
     usable: boolean;
+    stale_reason?: "provider_not_found";
   };
   limits?: KnowledgeLimits;
 }
@@ -119,6 +123,7 @@ export interface KnowledgeEmbeddingOptions {
   remote: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -128,6 +133,7 @@ export interface KnowledgeOcrOptions {
   remote: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -136,6 +142,7 @@ export interface KnowledgeRerankOptions {
   providers: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -144,6 +151,7 @@ export interface KnowledgeGraphOptions {
   remote: {
     provider_id: string;
     provider_name: string;
+    provider_display_name?: string | null;
     models: { id: string; name: string }[];
   }[];
 }
@@ -157,6 +165,12 @@ export interface KnowledgeGraphStats {
   documents_partial: number;
   documents_pending: number;
   documents_failed: number;
+  /** Absent on servers that do not keep extracted passages. */
+  passages_total?: number;
+  /** Passages whose extraction is stored; building again skips them. */
+  passages_extracted?: number;
+  /** Passages the last finished attempt on their document could not extract. */
+  passages_failed?: number;
 }
 
 export interface KnowledgeGraphNode {

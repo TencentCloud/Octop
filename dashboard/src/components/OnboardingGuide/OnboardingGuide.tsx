@@ -10,14 +10,14 @@ import { Button, Modal, Tour, theme, type TourStepProps } from "antd";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  Bot,
   Check,
   Cpu,
+  Database,
+  GraduationCap,
   Lightbulb,
-  MessageSquare,
+  MessageSquareText,
   Package,
-  Radio,
+  Waypoints,
   type LucideProps,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -37,11 +37,11 @@ import {
 import styles from "./OnboardingGuide.module.less";
 
 const STEP_ICONS: Record<OnboardingStepKey, ComponentType<LucideProps>> = {
-  chat: MessageSquare,
-  experts: Bot,
+  chat: MessageSquareText,
+  experts: GraduationCap,
   models: Cpu,
-  channels: Radio,
-  knowledgeBases: BookOpen,
+  channels: Waypoints,
+  knowledgeBases: Database,
   skillPackages: Package,
 };
 

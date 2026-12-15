@@ -49,6 +49,8 @@ interface UseSlashMentionInputParams {
     mcp_server_name: string;
     label: string;
     kind: string;
+    avatar_icon?: string | null;
+    avatar_url?: string | null;
   }[];
   /**
    * Subset of experts the user can currently pick — already filtered by the

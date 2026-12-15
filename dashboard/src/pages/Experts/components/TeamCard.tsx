@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Dropdown, Modal, Switch, Tooltip } from "antd";
+import { Dropdown, Switch, Tooltip } from "antd";
 import type { MenuProps } from "antd";
 import { message } from "@/utils/antdMessage";
+import { showConfirmModal } from "@/utils/confirmModal";
 import { copyText } from "@/utils/copyText";
 
 import {
@@ -242,7 +243,7 @@ export const TeamCard = memo(function TeamCard({
 
   const handleDelete = useCallback(() => {
     const confirm = expertDeleteConfirm(agent, t);
-    Modal.confirm({
+    showConfirmModal({
       title: confirm.title,
       content: confirm.description,
       okText: t("common.delete", "Delete"),

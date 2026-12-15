@@ -5,10 +5,7 @@ import { isTeamAgent } from "../../../utils/teamAgent";
 import EditAgentDrawer from "../../Experts/components/EditAgentDrawer";
 import TeamDrawer from "../../Experts/components/TeamDrawer";
 
-/** Local experts and teams the current user can edit. Remote agents stay read-only. */
-export function canEditExpertFromChat(agent: OctopAgent): boolean {
-  return isOwnedExpert(agent) && !agent.bridge;
-}
+export { canEditExpertFromChat } from "./canEditExpertFromChat";
 
 export default function ChatEditExpertDrawer({
   agent,

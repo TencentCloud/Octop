@@ -318,6 +318,50 @@ describe("<McpAccess />", () => {
     }
   });
 
+  it("explains how to access existing tokens while disconnected", async () => {
+    vi.mocked(memorySharingApi.status).mockResolvedValue({ connected: false });
+    const user = userEvent.setup();
+    render(<McpAccess />);
+    expect(
+      await screen.findByRole("heading", { name: "连接后查看客户端 Token" }),
+    ).toBeVisible();
+    expect(screen.getByLabelText("一次性授权码")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /创建 Token/ })).toBeNull();
+    expect(screen.queryByText("还没有 MCP Token")).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
+    await user.click(screen.getByText("如何获取一次性授权码？"));
+    expect(
+      screen.getByText("octop-memory auth code --space SPACE_ID"),
+    ).toBeVisible();
+  });
+
+  it("retries a failed status request and shows the existing tokens", async () => {
+    vi.mocked(memorySharingApi.status).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const user = userEvent.setup();
+    render(<McpAccess />);
+    expect(
+      await screen.findByText("无法读取记忆空间的连接状态，请重试。"),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("一次性授权码")).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /重\s*试/ }));
+    expect(await screen.findByText(activeToken.name)).toBeVisible();
+  });
+
+  it("shows an empty token list only after it was successfully read", async () => {
+    api.list
+      .mockRejectedValueOnce(new Error("Token 列表加载失败"))
+      .mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<McpAccess />);
+    expect(await screen.findByText("Token 列表加载失败")).toBeVisible();
+    expect(screen.queryByText("还没有 MCP Token")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /重\s*试/ }));
+    expect(await screen.findByText("还没有 MCP Token")).toBeVisible();
+  });
+
   it("shows the connected MCP address before the first token is created", async () => {
     api.list.mockResolvedValue([]);
     vi.mocked(memorySharingApi.status).mockResolvedValue({

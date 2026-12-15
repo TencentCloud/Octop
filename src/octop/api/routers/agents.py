@@ -191,6 +191,7 @@ def _row_dict(
     row: Any,
     *,
     viewer_user_id: int | None = None,
+    viewer_is_admin: bool = False,
     owner_username: str | None = None,
     bootstrap_pending: bool | None = None,
     server: Any | None = None,
@@ -201,6 +202,10 @@ def _row_dict(
         for key, value in strip_profile_config(cfg).items()
         if key not in AGENT_RUNTIME_CONFIG_KEYS and key != COMPACTION_CONFIG_KEY
     }
+    is_owner = _same_user_id(row.user_id, viewer_user_id)
+    redact_shared_prompt = viewer_user_id is not None and not viewer_is_admin and not is_owner
+    if redact_shared_prompt:
+        public_cfg.pop("system_prompt", None)
     packages = parse_id_list_json(row.skill_package_ids)
     if packages is None:
         raw_packages = cfg.get("skill_package_ids")
@@ -217,7 +222,7 @@ def _row_dict(
         "description": row.description,
         "persona_mbti": row.persona_mbti,
         "default_model": row.default_model,
-        "system_prompt": row.system_prompt,
+        "system_prompt": "" if redact_shared_prompt else row.system_prompt,
         "state": row.last_state or "unknown",
         "last_error": row.last_error,
         "config": public_cfg,
@@ -236,7 +241,7 @@ def _row_dict(
         "published_expert_id": row.published_expert_id,
         "welcome_message": welcome_from_row(row),
         "is_shared": bool(int(getattr(row, "is_shared", 0) or 0)),
-        "is_owner": _same_user_id(row.user_id, viewer_user_id),
+        "is_owner": is_owner,
         "owner_username": owner_username,
         "kind": getattr(row, "kind", None) or "expert",
         **agent_runtime_values(cfg),
@@ -311,6 +316,7 @@ async def list_agents(
             _row_dict(
                 r,
                 viewer_user_id=user.id,
+                viewer_is_admin=bool(getattr(user, "is_admin", False)),
                 owner_username=username_by_id.get(r.user_id) if r.user_id is not None else None,
                 bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
                 server=server,
@@ -339,6 +345,7 @@ async def list_agents(
             _row_dict(
                 r,
                 viewer_user_id=user.id,
+                viewer_is_admin=bool(getattr(user, "is_admin", False)),
                 owner_username=(
                     shared_owner_username_by_id.get(r.user_id) if r.user_id is not None else None
                 ),
@@ -412,6 +419,7 @@ async def create_agent(
     return _row_dict(
         row,
         viewer_user_id=user.id,
+        viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
         bootstrap_pending=_bootstrap_pending_for(server, row.agent_id),
         server=server,
@@ -451,6 +459,7 @@ async def get_agent(
     return _row_dict(
         row,
         viewer_user_id=user.id,
+        viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=_owner_username(server, row),
         bootstrap_pending=_bootstrap_pending_for(server, agent_id),
         server=server,
@@ -530,6 +539,7 @@ async def patch_agent(
     return _row_dict(
         row,
         viewer_user_id=user.id,
+        viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
         bootstrap_pending=_bootstrap_pending_for(server, agent_id),
         server=server,

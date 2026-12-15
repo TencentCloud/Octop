@@ -10,11 +10,16 @@ import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { request } from "../../../../../api/request";
+import { parseApiError } from "../../../../../utils/apiError";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
-import { isOllamaProviderRow, isOnnxProviderRow } from "../../presetUtils";
+import {
+  CODEX_PROVIDER_NAME,
+  isOllamaProviderRow,
+  isOnnxProviderRow,
+} from "../../presetUtils";
 import type { ProviderRow } from "../../useProviders";
-import { providerHasCredential } from "../../useProviders";
+import { providerDisplayName, providerHasCredential } from "../../useProviders";
 import { ProviderConfigModal } from "../modals/ProviderConfigModal";
 import {
   getProviderLogo,
@@ -70,7 +75,14 @@ export function ProviderCard({
   const isOnnx = isOnnxProviderRow(provider);
   const isLocalRuntime = isOllama || isOnnx;
 
-  const hasApiKey = providerHasCredential(provider);
+  const isCodexOAuth = provider.name === CODEX_PROVIDER_NAME;
+  // Legacy device-flow credentials require sign-in before they can be used.
+  const hasApiKey =
+    providerHasCredential(provider) &&
+    !(
+      isCodexOAuth &&
+      provider.base_url?.includes("chatgpt.com/backend-api/codex")
+    );
   /** green = ready, blue = configured but off, gray = missing credentials */
   const statusTone: "active" | "configured" | "inactive" = !hasApiKey
     ? "inactive"
@@ -83,6 +95,8 @@ export function ProviderCard({
       ? t("models.statusReady")
       : statusTone === "configured"
       ? t("models.statusConfigured")
+      : isCodexOAuth
+      ? t("models.unauthorized")
       : t("models.statusNeedsKey");
 
   const handleTestConnection = async (e: React.MouseEvent) => {
@@ -103,7 +117,7 @@ export function ProviderCard({
             : "";
         message.success(
           t("models.testConnectionSuccess", {
-            name: provider.name,
+            name: providerDisplayName(provider),
             latency,
           }),
         );
@@ -124,20 +138,44 @@ export function ProviderCard({
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
+    const label = providerDisplayName(provider);
     modal.confirm({
       title: t("models.deleteProviderTitle"),
-      content: t("models.deleteProviderConfirmSimple", { name: provider.name }),
+      content: t("models.deleteProviderConfirmSimple", { name: label }),
       okText: t("common.delete"),
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
       onOk: async () => {
         try {
           await request(`${apiPrefix}/${provider.id}`, { method: "DELETE" });
-          message.success(
-            t("models.providerDeletedSimple", { name: provider.name }),
-          );
+          message.success(t("models.providerDeletedSimple", { name: label }));
           await onSaved();
         } catch (err) {
+          const parsed = parseApiError(err);
+          const references = parsed?.details?.references;
+          if (Array.isArray(references) && references.length > 0) {
+            modal.error({
+              title: t("models.deleteProviderBlockedTitle"),
+              content: (
+                <div>
+                  <p>{t("apiErrors.PROVIDER_REFERENCED")}</p>
+                  <ul>
+                    {references.map((item, index) => {
+                      const text =
+                        item &&
+                        typeof item === "object" &&
+                        "text" in item &&
+                        typeof item.text === "string"
+                          ? item.text
+                          : "";
+                      return <li key={`${text}-${index}`}>{text}</li>;
+                    })}
+                  </ul>
+                </div>
+              ),
+            });
+            return;
+          }
           message.error(
             err instanceof Error
               ? err.message
@@ -179,7 +217,7 @@ export function ProviderCard({
   // Provider names like "DeepSeek" → "deepseek", "Tencent Cloud Coding Plan" → try both.
   const nameSlug = provider.name.toLowerCase().replace(/\s+/g, "-");
   const logo =
-    getProviderLogo(provider.name) ??
+    getProviderLogo(isCodexOAuth ? "openai" : provider.name) ??
     getProviderLogo(provider.name.toLowerCase()) ??
     getProviderLogo(nameSlug) ??
     customProviderLogo;
@@ -245,24 +283,33 @@ export function ProviderCard({
 
   const facts = (
     <div className={catalog ? styles.catalogFacts : styles.cardInfo}>
-      <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>Base URL:</span>
-        {provider.base_url ? (
-          <span className={styles.infoValue} title={provider.base_url}>
-            {provider.base_url}
-          </span>
-        ) : (
-          <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-        )}
-      </div>
-      <div className={styles.infoRow}>
-        <span className={styles.infoLabel}>API Key:</span>
-        {maskedKey ? (
-          <span className={styles.infoValue}>{maskedKey}</span>
-        ) : (
-          <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-        )}
-      </div>
+      {isCodexOAuth ? (
+        <div className={styles.infoRow}>
+          <span className={styles.infoLabel}>{t("models.kindLabel")}</span>
+          <span className={styles.infoValue}>ChatGPT OAuth</span>
+        </div>
+      ) : (
+        <>
+          <div className={styles.infoRow}>
+            <span className={styles.infoLabel}>Base URL:</span>
+            {provider.base_url ? (
+              <span className={styles.infoValue} title={provider.base_url}>
+                {provider.base_url}
+              </span>
+            ) : (
+              <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+            )}
+          </div>
+          <div className={styles.infoRow}>
+            <span className={styles.infoLabel}>API Key:</span>
+            {maskedKey ? (
+              <span className={styles.infoValue}>{maskedKey}</span>
+            ) : (
+              <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+            )}
+          </div>
+        </>
+      )}
       <div className={styles.infoRowModels}>
         <span className={styles.infoLabel}>{t("models.model")}:</span>
         {models.length > 0 ? (
@@ -286,12 +333,12 @@ export function ProviderCard({
     </div>
   );
 
-  const statusToneStyle =
+  const stateTone =
     statusTone === "active"
-      ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+      ? "success"
       : statusTone === "configured"
-      ? { color: "#1677ff", background: "rgba(22, 119, 255, 0.12)" }
-      : { color: "#8c8c8c", background: "rgba(140, 140, 140, 0.12)" };
+      ? "info"
+      : "neutral";
 
   if (catalog) {
     return (
@@ -303,20 +350,18 @@ export function ProviderCard({
           onClick={() => setModalOpen(true)}
           style={provider.enabled ? undefined : { opacity: 0.85 }}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
-                alt={provider.name}
+                alt={providerDisplayName(provider)}
                 className={styles.catalogLogo}
               />
             </OctopCardIcon>
             <OctopCardTitleBlock>
               <OctopCardNameRow>
-                <OctopCardName>{provider.name}</OctopCardName>
-                <OctopCardState style={statusToneStyle}>
-                  {statusLabel}
-                </OctopCardState>
+                <OctopCardName>{providerDisplayName(provider)}</OctopCardName>
+                <OctopCardState tone={stateTone}>{statusLabel}</OctopCardState>
               </OctopCardNameRow>
             </OctopCardTitleBlock>
             <OctopCardHeaderActions
@@ -344,19 +389,25 @@ export function ProviderCard({
                       onClick={(_, e) => e.stopPropagation()}
                     />
                   </Tooltip>
-                  <span className={styles.cardActionsStatus}>
-                    {serviceEnabled
-                      ? serviceRunning
+                  {serviceEnabled ? (
+                    <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                      {serviceRunning
                         ? t("models.localServiceRunning")
-                        : t("models.localServiceOn")
-                      : t("models.localServiceOff")}
-                  </span>
+                        : t("models.localServiceOn")}
+                    </OctopCardState>
+                  ) : (
+                    <span className={styles.cardActionsStatus}>
+                      {t("models.localServiceOff")}
+                    </span>
+                  )}
                 </>
+              ) : provider.enabled ? (
+                <OctopCardState tone="success">
+                  {t("common.enabled")}
+                </OctopCardState>
               ) : (
                 <span className={styles.cardActionsStatus}>
-                  {provider.enabled
-                    ? t("common.enabled")
-                    : t("common.disabled")}
+                  {t("common.disabled")}
                 </span>
               )}
             </OctopCardFooterStart>
@@ -428,11 +479,13 @@ export function ProviderCard({
               {logo && (
                 <img
                   src={logo}
-                  alt={provider.name}
+                  alt={providerDisplayName(provider)}
                   className={styles.providerLogo}
                 />
               )}
-              <span title={provider.name}>{provider.name}</span>
+              <span title={providerDisplayName(provider)}>
+                {providerDisplayName(provider)}
+              </span>
             </span>
             <div className={styles.statusContainer}>
               <span
@@ -476,13 +529,17 @@ export function ProviderCard({
                     onClick={(_, e) => e.stopPropagation()}
                   />
                 </Tooltip>
-                <span className={styles.cardActionsStatus}>
-                  {serviceEnabled
-                    ? serviceRunning
+                {serviceEnabled ? (
+                  <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                    {serviceRunning
                       ? t("models.localServiceRunning")
-                      : t("models.localServiceOn")
-                    : t("models.localServiceOff")}
-                </span>
+                      : t("models.localServiceOn")}
+                  </OctopCardState>
+                ) : (
+                  <span className={styles.cardActionsStatus}>
+                    {t("models.localServiceOff")}
+                  </span>
+                )}
                 <span style={{ width: 8 }} />
               </>
             )}
@@ -493,9 +550,15 @@ export function ProviderCard({
               onChange={(c) => void handleToggle(c)}
               onClick={(_, e) => e.stopPropagation()}
             />
-            <span className={styles.cardActionsStatus}>
-              {provider.enabled ? t("common.enabled") : t("common.disabled")}
-            </span>
+            {provider.enabled ? (
+              <OctopCardState tone="success">
+                {t("common.enabled")}
+              </OctopCardState>
+            ) : (
+              <span className={styles.cardActionsStatus}>
+                {t("common.disabled")}
+              </span>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             {hasApiKey && !isOnnx && (

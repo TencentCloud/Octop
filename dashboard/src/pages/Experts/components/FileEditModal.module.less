@@ -7,6 +7,10 @@
   border: none;
   resize: none;
   outline: none;
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--fn-color-brand, #4b74fa);
+  }
   background: var(--fn-bg-primary, transparent);
   color: var(--fn-text-primary, inherit);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono",

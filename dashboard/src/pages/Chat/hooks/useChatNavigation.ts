@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { octopAgentsApi } from "../../../api/modules/octopAgents";
@@ -66,15 +66,20 @@ export function useChatNavigation({
   }, [activeThreadId, resolvedAgentId, loadHistory, clearMessages]);
 
   const markedAgentReadRef = useRef<string | null>(null);
-  useEffect(() => {
+  const markAgentRead = useCallback(() => {
     if (!resolvedAgentId) return;
-    if (markedAgentReadRef.current === resolvedAgentId) return;
-    markedAgentReadRef.current = resolvedAgentId;
     void octopAgentsApi
       .markRead(resolvedAgentId)
       .then(() => refreshAgents({ silent: true }))
       .catch(() => {});
   }, [resolvedAgentId, refreshAgents]);
+
+  useEffect(() => {
+    if (!resolvedAgentId) return;
+    if (markedAgentReadRef.current === resolvedAgentId) return;
+    markedAgentReadRef.current = resolvedAgentId;
+    markAgentRead();
+  }, [resolvedAgentId, markAgentRead]);
 
   useEffect(() => {
     const refreshBadges = () => void refreshAgents({ silent: true });
@@ -109,11 +114,21 @@ export function useChatNavigation({
       if (event.agentId && resolvedAgentId && event.agentId !== resolvedAgentId)
         return;
       void fetchSessions(activeThreadId ?? undefined);
+      // A push (cron / proactive care) just bumped this agent's unread count
+      // while the user is looking at it: clear it instead of leaving the badge
+      // stuck until a switch away and back (#3342).
+      if (document.visibilityState === "visible") markAgentRead();
       if (!activeThreadId || event.sessionId !== activeThreadId) return;
       chatStore.invalidateHistory(activeThreadId);
       void loadHistory(activeThreadId);
     });
-  }, [activeThreadId, resolvedAgentId, fetchSessions, loadHistory]);
+  }, [
+    activeThreadId,
+    resolvedAgentId,
+    fetchSessions,
+    loadHistory,
+    markAgentRead,
+  ]);
 
   const initialNavDone = useRef<string | null>(null);
   const chatUrlStateRef = useRef<{ agentId?: string; threadId?: string }>({});

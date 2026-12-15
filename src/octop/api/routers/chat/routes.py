@@ -32,7 +32,11 @@ from octop.infra.gateway.hitl.coordinator import (
 )
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.store import HitlPendingRecord
-from octop.infra.text_assist import require_host_models, run_text_assist
+from octop.infra.text_assist import (
+    require_host_models,
+    resolve_assist_model_for_user,
+    run_text_assist,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
@@ -109,6 +113,9 @@ async def iter_dashboard_hitl_resume_sse(
     Follow-up interrupts during resume must land in the pending store so history
     reload / refresh can reinject the approval card (same as the initial turn).
     """
+    if pending is not None and hitl_coordinator.try_handoff(pending.pending_id, decisions):
+        yield format_sse("chunk", {"type": "done", "cron_continuing": True})
+        return
     rejected = any(isinstance(d, dict) and d.get("type") == "reject" for d in decisions)
     if pending is not None and pending.resume_agent_id:
         from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415
@@ -307,11 +314,18 @@ async def polish_prompt(
 ) -> dict[str, str]:
     """Compat alias for ``POST /api/text/assist`` with ``kind=chat.prompt``."""
     assert_agent_access(server, agent_id, user)
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    default_model = resolve_assist_model_for_user(
+        registry,
+        user_id=user.id,
+        requested_model=body.default_model,
+    )
     polished = await run_text_assist(
         models=require_host_models(server),
         kind="chat.prompt",
         text=body.text,
         locale=resolve_request_locale(request),
-        default_model=body.default_model,
+        default_model=default_model,
     )
     return {"text": polished}

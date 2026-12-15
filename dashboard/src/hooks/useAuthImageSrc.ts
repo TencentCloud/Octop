@@ -28,7 +28,10 @@ export function isCacheableAvatarUrl(url: string): boolean {
   const path = url.startsWith("http")
     ? new URL(url).pathname
     : url.split("?")[0];
-  return /\/avatar$/.test(path);
+  return (
+    /\/avatar$/.test(path) ||
+    /^\/api\/connectors\/custom-mcp\/avatars\/[^/]+$/.test(path)
+  );
 }
 
 function touchAuthImage(key: string, entry: AuthImageCacheEntry): void {

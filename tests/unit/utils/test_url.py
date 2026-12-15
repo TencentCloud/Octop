@@ -30,3 +30,12 @@ def test_protocol_relative_url_gets_https() -> None:
 
 def test_non_http_scheme_with_slashes_is_rejected() -> None:
     assert normalize_nav_url("ftp://x.com") == ""
+
+
+def test_bare_host_with_embedded_url_in_query_is_prefixed() -> None:
+    # A bare host whose query string contains a URL must still be prefixed with
+    # https, because the nested :// lives in query data, not in the scheme.
+    assert (
+        normalize_nav_url("example.com/redirect?to=https://x.com")
+        == "https://example.com/redirect?to=https://x.com"
+    )

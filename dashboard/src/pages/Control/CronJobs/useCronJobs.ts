@@ -55,6 +55,7 @@ export interface CronJobFormValues {
   /** Preserved channel key when the choice is "latest". */
   session_key?: string | null;
   mcp_servers?: string[];
+  knowledge_base_ids?: string[];
 }
 
 function promptLabel(prompt: string, id: string): string {
@@ -113,6 +114,7 @@ function fromOctop(
       octop_script_source: row.script_source,
       octop_script_path: row.script_path,
       octop_mcp_servers: row.mcp_servers ?? [],
+      octop_knowledge_base_ids: row.knowledge_base_ids ?? [],
       octop_last_run_at: row.last_run_at,
       octop_last_status: row.last_status,
       octop_last_error: row.last_error,
@@ -178,6 +180,9 @@ export function jobToFormValues(
         : null,
     mcp_servers: Array.isArray(meta.octop_mcp_servers)
       ? (meta.octop_mcp_servers as string[])
+      : [],
+    knowledge_base_ids: Array.isArray(meta.octop_knowledge_base_ids)
+      ? (meta.octop_knowledge_base_ids as string[])
       : [],
     _scheduleMode: once
       ? "once"
@@ -252,6 +257,8 @@ export function toOctopCreateBody(values: CronJobFormValues) {
     model:
       values.task_type === "script" ? null : defaultModelFromForm(values.model),
     mcp_servers: values.task_type === "script" ? [] : values.mcp_servers ?? [],
+    knowledge_base_ids:
+      values.task_type === "script" ? [] : values.knowledge_base_ids ?? [],
     allow_all: values.task_type === "agent" && Boolean(values.allow_all),
     script_lang:
       values.task_type === "script" ? values.script_lang || "python" : null,

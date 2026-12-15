@@ -24,6 +24,7 @@ from octop.infra.server import OctopServer
 def test_exempt_paths() -> None:
     assert is_jwt_exempt_path("/api/health")
     assert is_jwt_exempt_path("/api/health/")
+    assert not is_jwt_exempt_path("/api/health/details")
     assert is_jwt_exempt_path("/api/setup/status")
     assert is_jwt_exempt_path("/api/auth/login")
     assert is_jwt_exempt_path("/api/auth/captcha")

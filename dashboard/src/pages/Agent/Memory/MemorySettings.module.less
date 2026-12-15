@@ -1,3 +1,4 @@
+@import (reference) "./shared/headings.less";
 .settingsPage {
   display: flex;
   flex-direction: column;
@@ -7,52 +8,32 @@
   padding-bottom: 24px;
 }
 
-.pageHeader {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 4px 0 8px;
+.sharingBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 
-  h2 {
-    margin: 0 0 4px;
-    color: var(--fn-text-primary);
-    font-size: 20px;
+  &::before,
+  &::after {
+    display: none;
   }
 
-  p {
-    margin: 0;
-    color: var(--fn-text-tertiary);
-    font-size: 13px;
+  > .overrideHeader {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--fn-border-secondary);
   }
-}
 
-.headerIcon,
-.settingIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: var(--fn-color-brand);
-  background: color-mix(in srgb, var(--fn-color-brand) 10%, transparent);
-}
-
-.headerIcon {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-}
-
-.settingIcon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  .settingIdentity {
+    flex: 1 1 260px;
+    overflow-wrap: anywhere;
+  }
 }
 
 .settingCard {
   border-radius: 12px;
 
-  :global(.ant-card-body) {
-    padding: 20px;
+  :global(.octop-card-body) {
+    padding: @memory-panel-inset;
   }
 }
 
@@ -60,15 +41,15 @@
   border-radius: 12px;
   background: var(--fn-bg-elevated);
 
-  > :global(.ant-collapse-item) > :global(.ant-collapse-header) {
+  > :global(.octop-collapse-item) > :global(.octop-collapse-header) {
     align-items: center !important;
-    padding: 20px !important;
+    padding: @memory-panel-inset !important;
   }
 
-  > :global(.ant-collapse-item)
-    > :global(.ant-collapse-content)
-    > :global(.ant-collapse-content-box) {
-    padding: 20px !important;
+  > :global(.octop-collapse-item)
+    > :global(.octop-collapse-content)
+    > :global(.octop-collapse-content-box) {
+    padding: @memory-panel-inset !important;
   }
 
   .strategyFields {
@@ -100,9 +81,8 @@
 }
 
 .settingTitle {
-  color: var(--fn-text-primary);
-  font-size: 15px;
-  font-weight: 600;
+  margin: 0;
+  .memory-subheading();
 }
 
 .settingDescription {
@@ -172,19 +152,12 @@
 }
 
 .saveBar {
-  position: sticky;
-  bottom: 12px;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--fn-border-primary);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--fn-bg-elevated) 94%, transparent);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(10px);
+  padding: 14px 0 0;
+  border-top: 1px solid var(--fn-border-primary);
 
   > span {
     color: var(--fn-text-tertiary);
@@ -216,7 +189,9 @@
   }
 
   .saveBar {
-    bottom: 8px;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
   }
 }
 
@@ -401,3 +376,31 @@
 }
 
 @import "./visual-review/settings.less";
+
+.connectionForm {
+  max-width: 640px;
+  h4 {
+    .memory-subheading();
+    margin: 0;
+  }
+  > p {
+    margin: 6px 0 16px;
+    color: var(--mem-muted);
+  }
+  label {
+    display: block;
+    margin-bottom: 6px;
+  }
+  details {
+    margin-top: 12px;
+  }
+  code {
+    display: block;
+    overflow-wrap: anywhere;
+    color: var(--mem-ink);
+  }
+}
+.connectionInput {
+  display: flex;
+  gap: 8px;
+}

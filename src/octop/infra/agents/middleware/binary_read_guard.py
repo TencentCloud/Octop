@@ -110,17 +110,17 @@ def read_file_block_reason(path: str, *, media_type: str = "") -> str | None:
     ):
         return (
             f"read_file blocked for binary attachment `{path}`. "
-            "Use execute_shell_command or the matching skill instead."
+            "Use a matching skill or run a suitable command with `execute` if available."
         )
     if ext == ".pdf":
         return (
             f"read_file blocked for binary PDF `{path}`. "
-            "Use execute_shell_command with the pdf skill (pdftotext, pdfplumber, etc.) instead."
+            "Use a PDF skill or, if `execute` is available, run a PDF reader such as pdftotext."
         )
     if ext in _BLOCKED_EXTENSIONS:
         return (
             f"read_file blocked for binary file `{path}`. "
-            "Use execute_shell_command or the matching skill instead."
+            "Use a matching skill or run a suitable command with `execute` if available."
         )
     if (
         _is_inbound_attachment(path)
@@ -129,7 +129,7 @@ def read_file_block_reason(path: str, *, media_type: str = "") -> str | None:
     ):
         return (
             f"read_file blocked for inbound attachment `{path}`. "
-            "Use execute_shell_command or the matching skill instead."
+            "Use a matching skill or run a suitable command with `execute` if available."
         )
     return None
 

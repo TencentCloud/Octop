@@ -33,6 +33,7 @@ _BUILTIN_RUNNERS = frozenset(
         "cursor_cli",
         "pi",
         "qwen_code",
+        "antigravity",
     }
 )
 _ALLOWED_PARSE_MODES = frozenset({"call_title", "update_detail", "call_detail"})

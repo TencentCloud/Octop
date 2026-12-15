@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, cast
@@ -43,7 +44,6 @@ _SLIDING_RENEW_REMAINING_FRACTION = 2 / 3
 # Paths that bypass JWT middleware (setup wizard, health, login).
 _JWT_EXEMPT_PREFIXES = (
     "/api/setup/",
-    "/api/health/",
     "/api/i18n/",
     "/api/connectors/oauth/callback",
     "/api/internal/mcp/",
@@ -56,6 +56,7 @@ _JWT_EXEMPT_PREFIXES = (
 )
 _JWT_EXEMPT_EXACT = (
     "/api/health",
+    "/api/health/",
     "/api/memory-mcp/codex-review",  # Checks live Memory credential and per-token model grant.
     "/api/memory-mcp/codex-config",  # Authenticated through the live Memory space token.
     "/api/auth/login",
@@ -111,7 +112,14 @@ def enforce_agent_token_boundary(request: Request, server: OctopServer) -> None:
         raise OctopError(ErrorCode.FORBIDDEN, "not available to agents")
 
 
+_PLUGIN_UI_ASSET_PATH_RE = re.compile(r"^/api/plugins/[A-Za-z0-9][A-Za-z0-9._-]*/ui/.+")
+
+
 def is_jwt_exempt_request(request: Request) -> bool:
+    if request.method in ("GET", "HEAD") and _PLUGIN_UI_ASSET_PATH_RE.fullmatch(request.url.path):
+        # Authenticated inside ``get_plugin_ui_asset`` via Bearer JWT or the
+        # path-scoped ``octop_plugin_app_session`` HttpOnly cookie.
+        return True
     return is_jwt_exempt_path(request.url.path)
 
 

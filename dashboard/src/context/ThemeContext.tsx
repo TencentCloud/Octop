@@ -4,6 +4,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   type ReactNode,
 } from "react";
@@ -203,21 +204,34 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
   }, [mode]);
 
+  const contextValue = useMemo<ThemeContextValue>(
+    () => ({
+      mode,
+      preference,
+      setPreference,
+      palette,
+      setPalette,
+      customColor,
+      setCustomColor,
+      toggle,
+      isDark: isDarkMode(mode),
+      bindUser,
+    }),
+    [
+      mode,
+      preference,
+      setPreference,
+      palette,
+      setPalette,
+      customColor,
+      setCustomColor,
+      toggle,
+      bindUser,
+    ],
+  );
+
   return (
-    <ThemeContext.Provider
-      value={{
-        mode,
-        preference,
-        setPreference,
-        palette,
-        setPalette,
-        customColor,
-        setCustomColor,
-        toggle,
-        isDark: isDarkMode(mode),
-        bindUser,
-      }}
-    >
+    <ThemeContext.Provider value={contextValue}>
       {children}
     </ThemeContext.Provider>
   );

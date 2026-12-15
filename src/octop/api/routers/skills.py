@@ -504,7 +504,7 @@ async def get_skill(
         user=user,
         as_user=as_user,
         server=server,
-        owner_only=False,
+        owner_only=True,
     )
     resolved = await _resolve_skill(ctx.workspace, name)
     if resolved is None:

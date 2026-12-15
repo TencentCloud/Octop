@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,14 +11,22 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from scalar_fastapi import get_scalar_api_reference
 
 from octop.api.middleware.jwt_auth import install as install_jwt_auth
 from octop.api.middleware.setup_lockdown import install as install_setup_lockdown
 from octop.api.openapi_meta import API_DESCRIPTION, OPENAPI_TAGS, configure_openapi
+from octop.config import DEFAULT_THEME
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
+from octop.infra.themes import (
+    SERVICE_WORKER_RESET_JS,
+    active_theme_env_override,
+    read_persisted_theme,
+    render_theme_error_html,
+    resolve_active_theme,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
@@ -32,6 +41,68 @@ class _RouterMount:
 
 _NO_CACHE_DASHBOARD_NAMES = frozenset({"sw.js", "manifest.json", "index.html"})
 
+# Build emits ``path.br`` / ``path.gz`` beside these. Negotiation never
+# compresses on the request path.
+_PRECOMPRESSED_BY_ENCODING = {"br": ".br", "gzip": ".gz"}
+_COMPRESSIBLE_SUFFIXES = frozenset({".js", ".mjs", ".css", ".html", ".svg", ".json"})
+
+
+def accepted_content_encodings(header: str) -> list[str]:
+    """``br`` and ``gzip`` the client accepts, best first.
+
+    Equal quality prefers brotli. ``q=0`` refuses that encoding.
+    """
+    ranked: list[tuple[float, int, int, str]] = []
+    for index, part in enumerate(header.split(",")):
+        piece = part.strip().lower()
+        if not piece:
+            continue
+        name, _, params = piece.partition(";")
+        name = name.strip()
+        if name not in _PRECOMPRESSED_BY_ENCODING:
+            continue
+        quality = 1.0
+        for param in params.split(";"):
+            key, separator, value = param.strip().partition("=")
+            if separator and key.strip() == "q":
+                try:
+                    quality = float(value.strip())
+                except ValueError:
+                    quality = 0.0
+        if quality <= 0:
+            continue
+        brotli_bias = 1 if name == "br" else 0
+        ranked.append((quality, brotli_bias, -index, name))
+    ranked.sort(reverse=True)
+    chosen: list[str] = []
+    for _, _, _, name in ranked:
+        if name not in chosen:
+            chosen.append(name)
+    return chosen
+
+
+def is_precompressed_sidecar(full_path: str) -> bool:
+    """True for a build-time ``.br`` / ``.gz`` sibling, which is not its own URL."""
+    outer = Path(Path(full_path).name.lower())
+    if outer.suffix not in _PRECOMPRESSED_BY_ENCODING.values():
+        return False
+    return Path(outer.stem).suffix in _COMPRESSIBLE_SUFFIXES
+
+
+def negotiated_dashboard_file(path: Path, accept_encoding: str) -> tuple[Path, str | None]:
+    """Return a precompressed sibling when the client accepts it and the file exists."""
+    if path.suffix.lower() not in _COMPRESSIBLE_SUFFIXES:
+        return path, None
+    for encoding in accepted_content_encodings(accept_encoding):
+        variant = Path(f"{path}{_PRECOMPRESSED_BY_ENCODING[encoding]}")
+        if variant.is_file():
+            return variant, encoding
+    return path, None
+
+
+def _has_precompressed_sibling(path: Path) -> bool:
+    return any(Path(f"{path}{suffix}").is_file() for suffix in _PRECOMPRESSED_BY_ENCODING.values())
+
 
 def dashboard_cache_control(full_path: str) -> str | None:
     """Cache-Control for a dashboard SPA path, or ``None`` to leave unset."""
@@ -45,11 +116,39 @@ def dashboard_cache_control(full_path: str) -> str | None:
     # does not keep an editor.main.js that points at removed worker names.
     if full_path.startswith("monaco/"):
         return "no-cache"
+    if full_path.startswith(("experts/avatars/", "fonts/")):
+        return "public, max-age=86400"
     return None
 
 
-def _dashboard_response(path: Path, full_path: str) -> FileResponse:
-    response = FileResponse(path)
+def _asset_media_type(path: Path) -> str | None:
+    """MIME type of the original asset, not its compressed sibling.
+
+    ``.js`` is ``text/javascript`` on every platform. Windows registers it as
+    ``application/javascript``, and ``mimetypes.guess_type`` follows that map.
+    """
+    if path.suffix.lower() in {".js", ".mjs"}:
+        return "text/javascript"
+    return mimetypes.guess_type(str(path))[0]
+
+
+def _dashboard_response(
+    path: Path,
+    full_path: str,
+    accept_encoding: str = "",
+) -> FileResponse:
+    send_path, encoding = negotiated_dashboard_file(path, accept_encoding)
+    headers: dict[str, str] = {}
+    media_type: str | None = None
+    if encoding is not None:
+        headers["Content-Encoding"] = encoding
+        # Range would slice the compressed body. Module scripts are fetched whole.
+        headers["Accept-Ranges"] = "none"
+        # The bytes are the sidecar, but the type is the original asset.
+        media_type = _asset_media_type(path)
+    if encoding is not None or _has_precompressed_sibling(path):
+        headers["Vary"] = "Accept-Encoding"
+    response = FileResponse(send_path, media_type=media_type, headers=headers)
     cache_control = dashboard_cache_control(full_path)
     if cache_control is not None:
         response.headers["Cache-Control"] = cache_control
@@ -66,16 +165,20 @@ def is_dashboard_asset_path(full_path: str) -> bool:
     return full_path.startswith(("assets/", "monaco/"))
 
 
-def _dashboard_fallback(index_file: Path, full_path: str) -> FileResponse:
+def _dashboard_fallback(
+    index_file: Path,
+    full_path: str,
+    accept_encoding: str = "",
+) -> FileResponse:
     """Serve the SPA shell for routes; 404 for a missing hashed asset.
 
     Answering ``/assets/index.<old-hash>.js`` with ``index.html`` makes the
     browser reject HTML as a module script ("not a valid JavaScript MIME
     type"), which hides the real cause — a stale shell after an upgrade.
     """
-    if is_dashboard_asset_path(full_path):
+    if is_dashboard_asset_path(full_path) or is_precompressed_sidecar(full_path):
         raise HTTPException(status_code=404, detail="Not Found")
-    return _dashboard_response(index_file, "")
+    return _dashboard_response(index_file, "", accept_encoding)
 
 
 def _mount_routers(app: FastAPI, mounts: Sequence[_RouterMount]) -> None:
@@ -124,6 +227,7 @@ def build_app(server: OctopServer) -> FastAPI:
     )
     configure_openapi(app)
     app.state.octop_server = server
+    app.state.active_theme = cfg.theme if cfg else DEFAULT_THEME
     # The octop_api agent tool calls this app in-process as the conversation's user.
     from octop.infra.agents.octop_api import bind_loopback_app
 
@@ -226,6 +330,7 @@ def build_app(server: OctopServer) -> FastAPI:
         teams,
         terminal,
         text_assist,
+        themes,
         update,
         uploads,
         usage,
@@ -287,6 +392,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(voice.router, "/api/voice", ["voice"]),
             _RouterMount(admin.router, "/api/admin", ["admin"]),
             _RouterMount(app_config.router, "/api", ["admin"]),
+            _RouterMount(themes.router, "/api", ["admin"]),
             _RouterMount(backup.router, "/api/admin", ["admin"]),
             _RouterMount(admin_providers_router, "/api/admin/providers", ["admin"]),
             _RouterMount(admin_voice_router, "/api/admin/voice/providers", ["admin"]),
@@ -361,28 +467,94 @@ def build_app(server: OctopServer) -> FastAPI:
             )
 
     if enable_dashboard:
-        dashboard_dir = Path(__file__).parent.parent / "dashboard"
-        index_file = dashboard_dir / "index.html"
-        if index_file.exists():
+        builtin_dashboard_dir = Path(__file__).parent.parent / "dashboard"
+        config_mtime_cache: list[int | None] = [None]
 
-            @app.get("/{full_path:path}", include_in_schema=False)
-            async def spa_fallback(full_path: str) -> FileResponse:
-                if full_path.startswith(("api/", "ws/")):
-                    raise HTTPException(status_code=404, detail="Not Found")
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa_fallback(request: Request, full_path: str) -> Response:
+            if full_path.startswith(("api/", "ws/")):
+                raise HTTPException(status_code=404, detail="Not Found")
 
-                if full_path:
-                    raw_path = Path(full_path)
-                    # Reject absolute paths and parent-dir references before
-                    # joining, so user input never drives a path expression.
-                    if raw_path.is_absolute() or ".." in raw_path.parts:
-                        return _dashboard_fallback(index_file, full_path)
-                    candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
+            env_theme = active_theme_env_override()
+            if env_theme is not None:
+                active_theme = env_theme
+            else:
+                cluster_theme = getattr(server, "cluster_active_theme", None)
+                if isinstance(cluster_theme, str) and cluster_theme:
+                    active_theme = cluster_theme
+                else:
                     try:
-                        candidate.relative_to(dashboard_dir.resolve())
-                    except ValueError:
-                        return _dashboard_fallback(index_file, full_path)
-                    if candidate.is_file():
-                        return _dashboard_response(candidate, full_path)
-                return _dashboard_fallback(index_file, full_path)
+                        mtime = server.paths.config.stat().st_mtime_ns
+                    except OSError:
+                        mtime = None
+                    if mtime != config_mtime_cache[0]:
+                        config_mtime_cache[0] = mtime
+                        request.app.state.active_theme = read_persisted_theme(
+                            server.paths.config,
+                            fallback=getattr(request.app.state, "active_theme", DEFAULT_THEME)
+                            or DEFAULT_THEME,
+                        )
+                    active_theme = (
+                        getattr(request.app.state, "active_theme", DEFAULT_THEME) or DEFAULT_THEME
+                    )
+            resolution = resolve_active_theme(
+                active_theme,
+                server.paths.themes_dir,
+                builtin_dashboard_dir,
+            )
+            if not resolution.valid or resolution.dashboard_dir is None:
+                if full_path == "sw.js" and active_theme != DEFAULT_THEME:
+                    return Response(
+                        SERVICE_WORKER_RESET_JS,
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "no-store", "Service-Worker-Allowed": "/"},
+                    )
+                if (
+                    active_theme == DEFAULT_THEME
+                    and not (builtin_dashboard_dir / "index.html").is_file()
+                ):
+                    raise HTTPException(status_code=404, detail="Not Found")
+                return HTMLResponse(
+                    render_theme_error_html(
+                        active_theme,
+                        resolution.error or "Configured theme could not be loaded",
+                        server.paths.config,
+                    ),
+                    status_code=503,
+                    headers={"Cache-Control": "no-store"},
+                )
+
+            dashboard_dir = resolution.dashboard_dir
+            if (
+                full_path == "sw.js"
+                and active_theme != DEFAULT_THEME
+                and not (dashboard_dir / "sw.js").is_file()
+            ):
+                return Response(
+                    SERVICE_WORKER_RESET_JS,
+                    media_type="application/javascript",
+                    headers={"Cache-Control": "no-store", "Service-Worker-Allowed": "/"},
+                )
+            index_file = dashboard_dir / "index.html"
+            accept_encoding = request.headers.get("accept-encoding", "")
+            # Sidecars are selected by negotiation. A direct ``.js.br`` URL
+            # would execute compressed bytes as a script.
+            if is_precompressed_sidecar(full_path):
+                raise HTTPException(status_code=404, detail="Not Found")
+
+            if full_path:
+                raw_path = Path(full_path)
+                # Reject absolute paths and parent-dir references before
+                # joining, so user input never drives a path expression.
+                if raw_path.is_absolute() or ".." in raw_path.parts:
+                    return _dashboard_fallback(index_file, full_path, accept_encoding)
+                candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
+                try:
+                    candidate.relative_to(dashboard_dir.resolve())
+                except ValueError:
+                    return _dashboard_fallback(index_file, full_path, accept_encoding)
+                if candidate.is_file():
+                    return _dashboard_response(candidate, full_path, accept_encoding)
+            return _dashboard_fallback(index_file, full_path, accept_encoding)
 
     return app

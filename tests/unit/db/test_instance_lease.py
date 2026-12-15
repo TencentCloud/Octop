@@ -15,6 +15,7 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
 from octop.infra.db.repos.channels import ChannelRepo
+from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.db.repos.cron import CronJobRepo
 from octop.infra.db.repos.users import UserRepo
 
@@ -140,6 +141,53 @@ def test_channel_generation_invalidates_old_owner(tmp_path: Path) -> None:
     assert taken is not None
     assert taken.runtime_generation == held.runtime_generation + 1
     assert repo_a.release_runtime_lease(channel_id, token=str(held.runtime_lease_token)) is False
+    first.close()
+    second.close()
+
+
+def test_connector_credential_claim_is_exclusive(tmp_path: Path) -> None:
+    path = tmp_path / "octop.db"
+    first = SqlitePool(path)
+    run_migrations(first)
+    second = SqlitePool(path)
+    user_id = UserRepo(first).create(username="alice", password_hash="h", role="admin")
+    instance_id = "conn-lease"
+    ConnectorRepo(first).create(
+        instance_id=instance_id,
+        user_id=user_id,
+        kind="notion",
+        display_name="Notion",
+        mcp_server_name="notion__lease",
+    )
+    repo_a = ConnectorRepo(first)
+    repo_b = ConnectorRepo(second)
+
+    held = repo_a.claim_credential_lease(
+        instance_id, owner="instance-a", lease_seconds=LEASE_SECONDS
+    )
+    assert held is not None
+    assert held.cred_lease_owner == "instance-a"
+    assert (
+        repo_b.claim_credential_lease(instance_id, owner="instance-b", lease_seconds=LEASE_SECONDS)
+        is None
+    )
+    assert repo_b.release_credential_lease(instance_id, token="other") is False
+
+    with second.transaction() as conn:
+        conn.execute(
+            "UPDATE connectors SET cred_lease_until = 1 WHERE instance_id = ?",
+            (instance_id,),
+        )
+    taken = repo_b.claim_credential_lease(
+        instance_id, owner="instance-b", lease_seconds=LEASE_SECONDS
+    )
+    assert taken is not None
+    assert taken.cred_lease_owner == "instance-b"
+    assert repo_a.release_credential_lease(instance_id, token=str(held.cred_lease_token)) is False
+    assert repo_b.release_credential_lease(instance_id, token=str(taken.cred_lease_token)) is True
+    row = repo_a.get(instance_id)
+    assert row is not None
+    assert row.cred_lease_token is None
     first.close()
     second.close()
 

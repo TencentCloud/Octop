@@ -52,23 +52,7 @@ def test_register_feishu_app_maps_sdk_result(monkeypatch: pytest.MonkeyPatch) ->
             "user_info": {"open_id": "ou_1", "tenant_brand": "feishu"},
         }
 
-    sent: dict[str, Any] = {}
-
-    def fake_send(
-        app_id: str, app_secret: str, open_id: str, *, open_base: str, greeting: str
-    ) -> None:
-        sent.update(
-            {
-                "app_id": app_id,
-                "app_secret": app_secret,
-                "open_id": open_id,
-                "open_base": open_base,
-                "greeting": greeting,
-            }
-        )
-
     monkeypatch.setattr(creator.lark, "register_app", fake_register_app)
-    monkeypatch.setattr(creator, "_send_greeting", fake_send)
     monkeypatch.setattr(creator, "_save_state", lambda _data: None)
 
     finish = creator.register_feishu_app(greeting="hello")
@@ -80,8 +64,6 @@ def test_register_feishu_app_maps_sdk_result(monkeypatch: pytest.MonkeyPatch) ->
     assert captured["source"] == "octop"
     assert "name" not in captured["app_preset"]
     assert "avatar" not in captured["app_preset"]
-    assert sent["open_id"] == "ou_1"
-    assert sent["greeting"] == "hello"
     # No addons: the scan page skips the extra scope-confirmation step.
     assert "addons" not in captured
 
@@ -128,3 +110,12 @@ def test_parse_version() -> None:
     assert creator._parse_version("1.5.5") >= creator.MIN_LARK_OAPI
     assert creator._parse_version("1.5.4") < creator.MIN_LARK_OAPI
     assert creator._parse_version("1.7.0") >= creator.MIN_LARK_OAPI
+
+
+def test_state_file_is_scoped_by_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OCTOP_FEISHU_CREATOR_SCOPE", "ETYE0Z")
+    path_a = creator._state_file()
+    monkeypatch.setenv("OCTOP_FEISHU_CREATOR_SCOPE", "3P278J")
+    path_b = creator._state_file()
+    assert path_a != path_b
+    assert path_a.endswith("octop-feishu-bot-creator-state-ETYE0Z.json")

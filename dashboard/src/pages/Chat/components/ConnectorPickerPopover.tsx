@@ -23,6 +23,34 @@ export interface ChatConnectorOption {
   avatar_url?: string | null;
 }
 
+/** Same face as the connector card: custom avatar, otherwise the brand logo. */
+export function ConnectorFace({
+  kind,
+  avatarIcon,
+  avatarUrl,
+  size = 18,
+  className,
+}: {
+  kind: string;
+  avatarIcon?: string | null;
+  avatarUrl?: string | null;
+  size?: number;
+  className?: string;
+}) {
+  if (kind === "custom-mcp" && (avatarUrl || avatarIcon)) {
+    return (
+      <ResourceAvatar
+        url={avatarUrl}
+        icon={avatarIcon}
+        presets={CONNECTOR_AVATAR_PRESETS}
+        size={size}
+        className={className}
+      />
+    );
+  }
+  return <ConnectorLogo kind={kind} size={size} />;
+}
+
 interface ConnectorPickerPopoverProps {
   connectors: ChatConnectorOption[];
   selectedConnectors: string[];
@@ -71,17 +99,13 @@ export default function ConnectorPickerPopover({
             )}
           >
             <span className={styles.connectorPickerAvatar}>
-              {connector.kind === "custom-mcp" &&
-              (connector.avatar_url || connector.avatar_icon) ? (
-                <ResourceAvatar
-                  url={connector.avatar_url}
-                  icon={connector.avatar_icon}
-                  presets={CONNECTOR_AVATAR_PRESETS}
-                  className={styles.connectorPickerFace}
-                />
-              ) : (
-                <ConnectorLogo kind={connector.kind} size={18} />
-              )}
+              <ConnectorFace
+                kind={connector.kind}
+                avatarIcon={connector.avatar_icon}
+                avatarUrl={connector.avatar_url}
+                size={24}
+                className={styles.connectorPickerFace}
+              />
             </span>
             <span className={pickerStyles.itemText}>
               <span className={pickerStyles.itemName}>{connector.label}</span>

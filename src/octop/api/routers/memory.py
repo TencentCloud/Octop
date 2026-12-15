@@ -349,6 +349,53 @@ def _strip_none(payload: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+class _AtlasIndexBody(BaseModel):
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=200, ge=1, le=500)
+    query: str | None = None
+
+
+@router.post("/agents/{agent_id}/memory/atlas/{source}/index")
+async def list_atlas_index(
+    agent_id: str,
+    source: Literal["atoms", "candidates"],
+    body: _AtlasIndexBody,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Project the existing scoped listings to layout metadata; details use the single-record routes."""
+    page = call_memory_rpc(
+        agent_id=agent_id,
+        method="list_atoms" if source == "atoms" else "list_candidates",
+        params=_strip_none(body.model_dump()),
+        user=user,
+        as_user=as_user,
+        server=server,
+    )
+    fields: tuple[str, ...] = ("id", "importance", "confidence")
+    if source == "atoms":
+        fields += ("entity_id", "candidate_id", "kind")
+    else:
+        fields += (
+            "target_entity_id",
+            "candidate_type",
+            "status",
+            "subject_name",
+            "subject_entity_type",
+        )
+    items = []
+    for row in page["items"]:
+        item = {field: row.get(field) for field in fields}
+        if source == "candidates":
+            # Review adapters sometimes copy the assertion into the subject as a placeholder.
+            subject = (row.get("subject_name") or "").strip()
+            assertion = (row.get("assertion") or "").strip()
+            item["subject_name"] = "" if subject in (assertion, assertion[:80]) else subject
+        items.append(item)
+    return {"items": items, "total": page["total"], "has_more": page["has_more"]}
+
+
 @router.post("/agents/{agent_id}/memory/atoms/list")
 async def list_atoms(
     agent_id: str,

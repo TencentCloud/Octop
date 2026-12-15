@@ -324,7 +324,7 @@ Agent 自身无法代替用户触发斜杠指令时，明确提示用户发送 `
 因此：
 
 - 用户从 **Dashboard / 飞书 / QQ 等** 问「帮我配置」时，**不要假设** `octop config show` 就是 TA 的账号。
-- Agent 代跑 `execute_shell_command` 时，CLI 实际用的是 **服务器上已保存的 token**（常为管理员安装时登录的账号）。
+- Agent 通过 `execute` 代跑命令时，CLI 实际用的是 **服务器上已保存的 token**（常为管理员安装时登录的账号）。
 - 若 CLI 未登录或登录者不是目标用户，应 **引导用户自己在终端 `octop user login`**，或 **在 Dashboard 设置页完成**（Provider、通道、环境变量等），而不是反复执行会 401 的命令。
 
 **当前对话中可直接确定的上下文（无需 CLI）：**
@@ -419,7 +419,7 @@ octop agent list
 
 1. **先分流**：产品介绍、概念、安装、文档求助走「产品介绍与求助」，不要先跑 CLI。要改当前实例时，先完成「第零节」，再执行 list / 查询类命令。
 2. **查询优先**：变更前先 `list`，把当前状态展示给用户。
-3. **代劳非交互式命令**：`list`、`enable`、`disable`、`patch`（带完整 JSON）、`models active` 等可直接 `execute_shell_command`。
+3. **代劳非交互式命令**：`list`、`enable`、`disable`、`patch`（带完整 JSON）、`models active` 等可在 `execute` 可用时通过它运行。若不可用，给用户可自行运行的命令。
 4. **指导交互式命令**：`models config`、`channel config`、`user login` 等需用户在终端操作，说明步骤即可。
 5. **不主动索取敏感信息**：不要主动索要 API Key。用户主动提供时，可用 `provider create --api-key` 帮助配置（admin）。
 6. **命令前缀**：统一使用 `octop`；若 PATH 中无此命令，可用 `python -m octop.cli.main` 替代。

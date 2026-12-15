@@ -179,36 +179,31 @@ export default function StrongMemory({
   return (
     <div className={styles.strongMemory}>
       {onDocumentChange && (
-        <>
-          <h3 className={ui.pageTitle}>
-            {t("memory.catalog.documents", "记忆文档")}
-          </h3>
-          <div
-            className={ui.files}
-            role="group"
-            aria-label={t("memory.catalog.fileChoice", "选择文档")}
-          >
-            {(["user", "strong"] as const).map((file) => (
-              <button
-                key={file}
-                type="button"
-                aria-pressed={document === file}
-                disabled={saving || reviewing}
-                onClick={() => onDocumentChange(file)}
-              >
-                {file === "user"
-                  ? t("memory.tabs.userFile", "用户档案")
-                  : t("memory.tabs.strong", "强记忆")}
-                <code>{file === "user" ? "USER.md" : "MEMORY.md"}</code>
-                {drafts?.has(agentId + "/" + file) && (
-                  <span className={ui.draft}>
-                    {t("memory.catalog.draft", "未保存")}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </>
+        <div
+          className={ui.files}
+          role="group"
+          aria-label={t("memory.catalog.fileChoice", "选择文档")}
+        >
+          {(["user", "strong"] as const).map((file) => (
+            <button
+              key={file}
+              type="button"
+              aria-pressed={document === file}
+              disabled={saving || reviewing}
+              onClick={() => onDocumentChange(file)}
+            >
+              {file === "user"
+                ? t("memory.tabs.userFile", "用户档案")
+                : t("memory.tabs.strong", "强记忆")}
+              <code>{file === "user" ? "USER.md" : "MEMORY.md"}</code>
+              {drafts?.has(agentId + "/" + file) && (
+                <span className={ui.draft}>
+                  {t("memory.catalog.draft", "未保存")}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
       )}
       <details className={ui.docHelp}>
         <summary>

@@ -1,13 +1,47 @@
-"""Cleanup helpers for per-instance connector CLI config directories."""
+"""Per-instance directories and process environment for connector CLIs."""
 
 from __future__ import annotations
 
+import os
 import shutil
+from pathlib import Path
 from typing import Any
 
 from octop.infra.utils.paths import PathLayout
 
 _CLI_KINDS = frozenset({"feishu-cli", "wecom-cli", "agently-cli", "dingtalk-cli"})
+
+
+def scrubbed_environ(*prefixes: str) -> dict[str, str]:
+    """Process environment with whole CLI credential namespaces removed.
+
+    Each official CLI then sets only the variables that belong to one
+    connector instance. A host-level ``DWS_*``, ``LARKSUITE_CLI_*``,
+    ``WECOM_CLI_*`` or ``AGENTLY_*`` value must not become another user's login.
+    """
+    return {key: value for key, value in os.environ.items() if not key.startswith(prefixes)}
+
+
+def cli_instance_dirs(kind: str, creds: dict[str, Any]) -> tuple[Path, Path]:
+    """Resolved config directory and its keychain directory for one instance."""
+    config_dir = (
+        PathLayout.from_env()
+        .ensure_connector_cli_instance_dir(kind, resolve_cli_config_key(creds))
+        .resolve()
+    )
+    return config_dir, ensure_instance_keychain_dir(config_dir)
+
+
+def ensure_instance_keychain_dir(config_dir: Path) -> Path:
+    """Absolute credential directory for one CLI instance, inside its config tree.
+
+    ``dws`` and Linux ``lark-cli`` keep tokens outside the config directory, in a
+    store shared by the OS user unless this path is set on every invocation.
+    Nesting it here lets instance cleanup remove the tokens with the config.
+    """
+    out = (Path(config_dir) / "keychain").resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def resolve_cli_config_key(creds: dict[str, Any]) -> str:

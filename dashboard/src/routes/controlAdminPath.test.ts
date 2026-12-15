@@ -124,12 +124,21 @@ describe("pathPermissionKeys", () => {
     const memoryOnly = { role: "user", permissions: ["memory"] };
     const globalPath = "/personalization/memory/settings/global";
     expect(canAccessPath(defaultsOnly, globalPath)).toBe(true);
+    expect(
+      canAccessPath(defaultsOnly, "/personalization/memory/settings"),
+    ).toBe(true);
+    expect(canAccessPath(memoryOnly, "/personalization/memory/settings")).toBe(
+      true,
+    );
     expect(canAccessPath(memoryOnly, globalPath)).toBe(false);
     for (const path of [
+      "/personalization/memory/conversations",
+      "/personalization/memory/settings/care",
       "/personalization/memory/care",
       "/personalization/memory/proactive",
       "/personalization/memory/episodes",
-      "/personalization/memory/settings",
+      "/personalization/memory/library/episodes",
+      "/personalization/memory/settings/care/episodes",
       "/personalization/memory/mcp",
       "/tokens",
     ]) {

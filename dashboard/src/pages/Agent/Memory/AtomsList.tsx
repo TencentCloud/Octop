@@ -7,23 +7,19 @@ import ui from "./LibraryPage.module.less";
  */
 
 import {
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import {
-  Button,
-  Progress,
-  Select,
-  Space,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Button, Progress, Select, Space, Tag, Typography } from "antd";
+import { Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDate } from "@/utils/formatMessageTime";
 
 import {
   memoryDashboardApi,
@@ -34,6 +30,7 @@ import {
   type Importance,
   type ListAtomsBody,
 } from "../../../api/modules/memoryDashboard";
+import { readMemoryTopics } from "./memoryTopicDirectory";
 import KindBreakdown from "./KindBreakdown";
 import MemoryLayerView from "./shared/MemoryLayerView";
 import LineageStrip from "./shared/LineageStrip";
@@ -62,24 +59,63 @@ const IMPORTANCE_OPTIONS: { value: Importance | ""; label: string }[] = [
   { value: "high", label: "非常重要" },
 ];
 
+export type MemoryTopic = { id: string; name: string; aliases?: string[] };
 interface Props {
   agentId: string;
+  query?: string;
+  topic?: MemoryTopic | null;
+  directory?: EntityItem[];
+  listLayout?: ReactNode;
+  showCreate?: boolean;
+  version?: number;
+  onPickTopic?: (topic: MemoryTopic) => void;
+  onChange?: () => void;
 }
 
-export default function AtomsList({ agentId }: Props) {
-  const { t } = useTranslation();
+export default function AtomsList({
+  agentId,
+  query = "",
+  topic,
+  directory,
+  listLayout,
+  showCreate = true,
+  version = 0,
+  onPickTopic,
+  onChange,
+}: Props) {
+  const { t, i18n } = useTranslation();
+  const timeZone = useServerTimezone();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [items, setItems] = useState<AtomItem[]>([]);
   const [revision, setRevision] = useState(0);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [kind, setKind] = useState<AtomKind | "">("");
   const [importance, setImportance] = useState<Importance | "">("");
   const [selected, setSelected] = useState<AtomItem | null>(null);
-  const [entities, setEntities] = useState<EntityItem[]>([]);
+  const [loadedEntities, setEntities] = useState<EntityItem[]>([]);
+  const entities = directory ?? loadedEntities;
   const [createOpen, setCreateOpen] = useState(false);
+  const names = useMemo(
+    () => new Map(entities.map((e) => [e.id, e])),
+    [entities],
+  );
+  const needle = query.toLocaleLowerCase();
+  const matchesName = (name: string, aliases: string[] = []) =>
+    [name, ...aliases].some((value) =>
+      value.toLocaleLowerCase().includes(needle),
+    );
+  const matches =
+    needle && onPickTopic && !topic
+      ? entities.filter((e) => matchesName(e.canonical_name, e.aliases))
+      : [];
+  const bodyQuery =
+    topic && matchesName(topic.name, topic.aliases) ? "" : query;
+  const entityId = topic?.id;
   const listGate = useMemoryRequestGate(
-    JSON.stringify([agentId, page, kind, importance]),
+    JSON.stringify([agentId, page, kind, importance, bodyQuery, entityId]),
   );
   const entityGate = useMemoryRequestGate(agentId);
   const actionModal = useRef<{ destroy: () => void } | null>(null);
@@ -98,27 +134,45 @@ export default function AtomsList({ agentId }: Props) {
     };
   }, [agentId]);
 
+  useLayoutEffect(() => {
+    setPage(1);
+    setItems([]);
+    setTotal(0);
+    setLoading(true);
+  }, [bodyQuery, entityId]);
+
   const load = useCallback(async () => {
     const isCurrent = listGate.begin();
     if (!isCurrent) return;
+    setFailed(false);
     setLoading(true);
     const body: ListAtomsBody = {
       offset: (page - 1) * PAGE_SIZE,
       limit: PAGE_SIZE,
     };
+    if (bodyQuery) body.query = bodyQuery;
+    if (entityId) body.entity_id = entityId;
     if (kind) body.candidate_type = kind;
     if (importance) body.importance_min = importance;
     try {
       const r = await memoryDashboardApi.listAtoms(agentId, body);
       if (!isCurrent()) return;
+      if (page > 1 && r.total <= (page - 1) * PAGE_SIZE) {
+        setPage(Math.max(1, Math.ceil(r.total / PAGE_SIZE)));
+        return;
+      }
       setItems(r.items);
       setTotal(r.total);
-    } catch (error) {
-      if (isCurrent()) throw error;
+    } catch {
+      if (isCurrent()) {
+        setFailed(true);
+        setItems([]);
+        setTotal(0);
+      }
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [agentId, page, kind, importance, listGate]);
+  }, [agentId, page, kind, importance, listGate, bodyQuery, entityId]);
   const reload = useRef(load);
   useLayoutEffect(() => {
     reload.current = load;
@@ -127,26 +181,25 @@ export default function AtomsList({ agentId }: Props) {
   const loadEntities = useCallback(
     async (clearOnError: boolean) => {
       const isCurrent = entityGate.begin();
-      if (!isCurrent) return;
+      if (!isCurrent || entityId || directory) return;
       try {
-        const r = await memoryDashboardApi.listEntities(agentId, {
-          limit: 200,
-          order_by: "atom_count",
-          order: "desc",
-        });
-        if (isCurrent()) setEntities(r.items);
+        const result = await readMemoryTopics(agentId, isCurrent);
+        if (isCurrent()) setEntities(result);
       } catch {
         if (isCurrent() && clearOnError) setEntities([]);
       }
     },
-    [agentId, entityGate],
+    [agentId, entityGate, entityId, directory],
   );
 
   useEffect(() => {
     if (!agentId) return;
     void load();
-    void loadEntities(true);
-  }, [agentId, load, loadEntities]);
+  }, [agentId, load, version]);
+
+  useEffect(() => {
+    if (agentId) void loadEntities(true);
+  }, [agentId, loadEntities, version]);
 
   const handleDeprecate = (atom: AtomItem) => {
     actionModal.current = confirmDeprecateAtom({
@@ -156,6 +209,7 @@ export default function AtomsList({ agentId }: Props) {
       onSuccess: () => {
         if (!entityGate.isActive()) return;
         setSelected(null);
+        onChange?.();
         setRevision((n) => n + 1);
         void reload.current();
       },
@@ -176,8 +230,8 @@ export default function AtomsList({ agentId }: Props) {
     });
   };
 
-  const toolbar = (
-    <>
+  const filters = (
+    <div className={ui.atomFilters}>
       <label>
         <span>{t("memory.list.kind", "类型")}</span>
         <Select
@@ -202,41 +256,128 @@ export default function AtomsList({ agentId }: Props) {
           options={IMPORTANCE_OPTIONS}
         />
       </label>
+    </div>
+  );
+  const filterCount = Number(Boolean(kind)) + Number(Boolean(importance));
+  const toolbar = (
+    <div className={ui.atomTools}>
       <Button
         size="small"
-        icon={<Plus size={14} />}
-        onClick={() => setCreateOpen(true)}
+        icon={<SlidersHorizontal size={14} />}
+        aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen(!filtersOpen)}
       >
-        {t("memory.create.title", "新建记忆")}
+        {t("memory.list.filters", "筛选")}
+        {filterCount > 0 && ` · ${filterCount}`}
       </Button>
-    </>
+      {showCreate && (
+        <Button
+          size="small"
+          icon={<Plus size={14} />}
+          onClick={() => setCreateOpen(true)}
+        >
+          {entityId
+            ? t("memory.create.titleInTopic", "在此主题下添加记忆")
+            : t("memory.create.title", "新建记忆")}
+        </Button>
+      )}
+    </div>
   );
 
   // Guided empty only when no filter is active — a filtered-out list must
   // keep the plain empty so it doesn't read as "distillation pending".
-  const noFilterActive = !kind && !importance;
+  const noFilterActive = !kind && !importance && !entityId && !query;
+
+  function sourceText(atom: AtomItem) {
+    const quote = atom.verbatim_quote?.trim();
+    if (!quote) return t("memory.list.quoteMissing", "未提供");
+    if (quote === atom.assertion.trim())
+      return t("memory.list.quoteMatches", "同正文");
+    return quote;
+  }
 
   return (
     <>
       <MemoryLayerView<AtomItem>
-        title={t("memory.workspace.all", "全部记忆")}
+        icon={Layers}
+        title={topic?.name ?? t("memory.workspace.all", "全部记忆")}
+        embedded
+        headerControl={listLayout}
         belowToolbar={
-          <KindBreakdown
-            key={agentId}
-            agentId={agentId}
-            revision={revision}
-            label={kindLabel}
-          />
+          <>
+            {filtersOpen && (
+              <>
+                {filters}
+                <KindBreakdown
+                  key={agentId}
+                  agentId={agentId}
+                  revision={revision + version}
+                  label={kindLabel}
+                />
+              </>
+            )}
+            {onPickTopic && matches.length > 0 && (
+              <div className={ui.topicMatches}>
+                <span>{t("memory.list.matchingTopics", "匹配的主题")}</span>
+                {matches.length <= 4 ? (
+                  matches.map((match) => (
+                    <Button
+                      key={match.id}
+                      size="small"
+                      onClick={() =>
+                        onPickTopic({
+                          id: match.id,
+                          name: match.canonical_name,
+                          aliases: match.aliases,
+                        })
+                      }
+                    >
+                      {match.canonical_name}
+                    </Button>
+                  ))
+                ) : (
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    value={null}
+                    aria-label={t("memory.list.matchingTopics", "匹配的主题")}
+                    placeholder={t("memory.tree.entityCount", "{{n}} 个主题", {
+                      n: matches.length,
+                    })}
+                    options={matches.map((match) => ({
+                      value: match.id,
+                      label: match.canonical_name,
+                    }))}
+                    onChange={(id: string) => {
+                      const match = names.get(id);
+                      if (match)
+                        onPickTopic({
+                          id,
+                          name: match.canonical_name,
+                          aliases: match.aliases,
+                        });
+                    }}
+                  />
+                )}
+              </div>
+            )}
+          </>
         }
         toolbar={toolbar}
         items={items}
         total={total}
         page={page}
         pageSize={PAGE_SIZE}
+        hideSinglePage
         onPageChange={setPage}
         loading={loading}
+        emptyText={t("memory.list.noMatches", "没有符合条件的记忆")}
         emptyContent={
-          noFilterActive ? <MemoryPipelineEmpty agentId={agentId} /> : undefined
+          failed ? (
+            <Button onClick={load}>{t("common.retry", "重试")}</Button>
+          ) : noFilterActive ? (
+            <MemoryPipelineEmpty agentId={agentId} />
+          ) : undefined
         }
         keyOf={(a) => a.id}
         selected={selected}
@@ -245,55 +386,31 @@ export default function AtomsList({ agentId }: Props) {
         drawerTitle={t("memory.atomDetail", "记忆详情")}
         drawerWidth={560}
         renderItem={(a) => (
-          <>
-            <span className={ui.statement}>{a.assertion}</span>
-            <span className={ui.metadata}>
+          <span className={ui.atomEntry}>
+            <span className={ui.atomText}>{a.assertion}</span>
+            <span className={ui.atomContext}>
               {isAtomDeprecated(a) && (
                 <span>{t("memory.catalog.forgotten", "已忘记")}</span>
               )}
-              {a.kind && <span>{kindLabel(a.kind)}</span>}
               <span>
-                {IMPORTANCE_OPTIONS.find((item) => item.value === a.importance)
-                  ?.label ?? a.importance}
+                {topic && a.kind
+                  ? kindLabel(a.kind)
+                  : names.get(a.entity_id)?.canonical_name ??
+                    topic?.name ??
+                    t("memory.list.unnamedTopic", "未命名主题")}
               </span>
-              <span>{formatRelativeTime(a.created_at)}</span>
             </span>
-          </>
+            <span className={ui.atomQuote}>
+              <span className={ui.quoteLabel}>
+                {t("memory.list.quoteLabel", "原文")}
+              </span>{" "}
+              {sourceText(a)}
+            </span>
+            <time className={ui.atomDate} dateTime={a.created_at}>
+              {formatServerDate(a.created_at, timeZone, i18n.language)}
+            </time>
+          </span>
         )}
-        renderActions={(a) =>
-          !isAtomDeprecated(a) && (
-            <div className={ui.quickActions}>
-              <Tooltip title={t("memory.edit.tooltip", "编辑这条记忆")}>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label={
-                    t("memory.edit.tooltip", "编辑这条记忆") +
-                    " · " +
-                    a.assertion
-                  }
-                  icon={<Pencil size={14} />}
-                  onClick={() => handleEdit(a)}
-                />
-              </Tooltip>
-              <Tooltip
-                title={t("memory.tree.deprecateTooltip", "弃用这条记忆")}
-              >
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label={
-                    t("memory.tree.deprecateTooltip", "弃用这条记忆") +
-                    " · " +
-                    a.assertion
-                  }
-                  icon={<Trash2 size={14} />}
-                  onClick={() => handleDeprecate(a)}
-                />
-              </Tooltip>
-            </div>
-          )
-        }
         renderDrawer={(atom) => (
           <div>
             <Space size={8} wrap style={{ marginBottom: 12 }}>
@@ -309,9 +426,11 @@ export default function AtomsList({ agentId }: Props) {
             <Typography.Title level={5}>记忆内容</Typography.Title>
             <Typography.Paragraph>{atom.assertion}</Typography.Paragraph>
 
-            <Typography.Title level={5}>原话依据</Typography.Title>
+            <Typography.Title level={5}>
+              {t("memory.list.quoteLabel", "原文")}
+            </Typography.Title>
             <Typography.Paragraph type="secondary">
-              {atom.verbatim_quote}
+              {sourceText(atom)}
             </Typography.Paragraph>
 
             <Typography.Title level={5}>可信度</Typography.Title>
@@ -362,6 +481,7 @@ export default function AtomsList({ agentId }: Props) {
         open={createOpen}
         agentId={agentId}
         entities={entities}
+        presetEntityId={entityId}
         isActive={entityGate.isActive}
         onClose={() => {
           if (entityGate.isActive()) setCreateOpen(false);
@@ -371,6 +491,7 @@ export default function AtomsList({ agentId }: Props) {
           setRevision((n) => n + 1);
           void reload.current();
           void loadEntities(false);
+          onChange?.();
         }}
       />
     </>

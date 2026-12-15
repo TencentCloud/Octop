@@ -8,6 +8,7 @@ export {
   OctopCardName,
   OctopCardFlag,
   OctopCardState,
+  type OctopCardStateTone,
   OctopCardDesc,
   OctopCardFooter,
   OctopCardFooterStart,

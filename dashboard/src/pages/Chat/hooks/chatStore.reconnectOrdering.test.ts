@@ -130,6 +130,33 @@ it("seals a restored streaming bubble when the turn is already idle", async () =
   expect(store.getSnapshot(session).isStreaming).toBe(false);
 });
 
+it("stays idle when subscribe replays a turn parked at an approval", async () => {
+  store.setMessages(session, [
+    { id: "u", role: "user", content: "问题", timestamp: 1 },
+  ]);
+  await store.attachThread(session, "agent", session);
+  const socket = Socket.instances[0];
+  socket.frame({ type: "turn_status", active: false, thread_id: session });
+  socket.frame({
+    type: "steer.queue_snapshot",
+    seq: 1,
+    turn_id: "parked",
+    queue_length: 0,
+    continuation_count: 0,
+    items: [],
+    thread_id: session,
+  });
+  socket.frame({
+    type: "turn.resumed",
+    turn_id: "parked",
+    seq: 1,
+    phase: "hitl_paused",
+    thread_id: session,
+  });
+  expect(store.getSnapshot(session).isStreaming).toBe(false);
+  expect(store.getSnapshot(session).activeTurnId).toBe("parked");
+});
+
 it("reconnects by subscribing without resending the user message", async () => {
   vi.useFakeTimers();
   const sent = store.sendTurn(

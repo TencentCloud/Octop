@@ -134,4 +134,48 @@ async def run_text_assist(
     return polished
 
 
-__all__ = ["ASSIST_KINDS", "AssistKind", "require_host_models", "run_text_assist"]
+def resolve_assist_model_for_user(
+    agent_manager: Any,
+    *,
+    user_id: int,
+    requested_model: str | None,
+) -> str | None:
+    """Enforce user-group grants for one-shot host text-assist calls."""
+    if agent_manager is None:
+        raise OctopError(ErrorCode.FORBIDDEN, "no authorized and available model for this user")
+    raw = (requested_model or "").strip()
+    if raw and raw.lower() != "auto":
+        assert_allowed = getattr(agent_manager, "_assert_model_ref", None)
+        if callable(assert_allowed):
+            assert_allowed(user_id, raw)
+        providers = getattr(agent_manager, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(raw) is False:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"model {raw!r} is disabled or unavailable",
+            )
+        return raw
+    resolve_fallback = getattr(agent_manager, "resolve_fallback_model_ref", None)
+    if callable(resolve_fallback):
+        try:
+            fallback = resolve_fallback(user_id=user_id)
+        except TypeError:
+            fallback = resolve_fallback()
+        if isinstance(fallback, str) and fallback.strip():
+            return fallback.strip()
+        if fallback is None:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "no authorized and available model for this user",
+            )
+    return None
+
+
+__all__ = [
+    "ASSIST_KINDS",
+    "AssistKind",
+    "require_host_models",
+    "resolve_assist_model_for_user",
+    "run_text_assist",
+]

@@ -6,6 +6,7 @@
  * compact intensity bar while hiding raw IDs.
  */
 
+import ui from "./LibraryPage.module.less";
 import {
   useCallback,
   useEffect,
@@ -14,7 +15,6 @@ import {
   useState,
 } from "react";
 import {
-  Card,
   Drawer,
   Empty,
   Pagination,
@@ -92,10 +92,8 @@ export default function EpisodesList({ agentId }: Props) {
   const groups = useMemo(() => groupByDay(items, timeZone), [items, timeZone]);
 
   return (
-    <Card size="small">
-      <Typography.Paragraph type="secondary">
-        {t("memory.episodes.disclaimer")}
-      </Typography.Paragraph>
+    <>
+      <p className={styles.description}>{t("memory.episodes.disclaimer")}</p>
       {loading && items.length === 0 ? (
         <Skeleton active />
       ) : items.length === 0 ? (
@@ -161,6 +159,7 @@ export default function EpisodesList({ agentId }: Props) {
       </div>
 
       <Drawer
+        rootClassName={ui.detailDrawer}
         title={t("memory.episodeDetail", "情绪日记详情")}
         open={!!selected}
         onClose={() => setSelected(null)}
@@ -202,7 +201,7 @@ export default function EpisodesList({ agentId }: Props) {
           </div>
         ) : null}
       </Drawer>
-    </Card>
+    </>
   );
 }
 

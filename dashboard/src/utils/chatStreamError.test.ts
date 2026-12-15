@@ -12,6 +12,8 @@ const t = ((
 ) =>
   opts?.tool
     ? `translated:${key}:${opts.tool}:${opts.count}:${opts.limit}`
+    : opts?.count
+    ? `translated:${key}:${opts.count}:${opts.limit}`
     : `translated:${key}`) as unknown as (
   key: string,
   opts?: { defaultValue?: string },
@@ -136,6 +138,26 @@ describe("classifyChatStreamError", () => {
       path: "/agent-config",
       labelKey: "chat.goToAgentConfig",
     });
+  });
+
+  it("classifies a LangChain run-limit sentence as a config error", () => {
+    const msg = "Tool call limit reached: run limit exceeded (41/40 calls).";
+    expect(classifyChatStreamError(msg)).toBe(
+      "stream_errors.tool_call_run_limit",
+    );
+    expect(isChatStreamError(msg)).toBe(true);
+    expect(formatChatStreamError(msg, t)).toBe(
+      "translated:stream_errors.tool_call_run_limit:41:40",
+    );
+    expect(chatStreamErrorAction(msg)).toEqual({
+      path: "/agent-config",
+      labelKey: "chat.goToAgentConfig",
+    });
+    expect(
+      classifyChatStreamError(
+        "Tool call limit reached: thread limit exceeded (6/5 calls).",
+      ),
+    ).toBe("stream_errors.tool_call_run_limit");
   });
 
   it("classifies LangGraph recursion limit as recursion_limit", () => {

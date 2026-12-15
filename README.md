@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white" /></a>
   <a href="https://github.com/TencentCloud/Octop/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
-  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.3b9-orange" /></a>
+  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.3b12-orange" /></a>
   <a href="https://pypi.org/project/octop/"><img src="https://img.shields.io/pypi/v/octop" alt="PyPI" /></a>
   <a href="https://github.com/astral-sh/ruff"><img alt="Code Style: Ruff" src="https://img.shields.io/badge/code%20style-ruff-000000?logo=ruff&logoColor=white" /></a>
   <a href="https://github.com/TencentCloud/Octop"><img alt="GitHub stars" src="https://img.shields.io/github/stars/TencentCloud/Octop?style=social" /></a>
@@ -130,6 +130,12 @@ Instead of an external queue or message broker, Octop routes every surface — W
 - **CLI** — `octop run`, `octop chats`, `octop acp`, admin commands
 - **HTTP/SSE/WebSocket API** — full programmatic access
 - **Remote desktop** — dashboard control of the host desktop session
+
+### Themes
+
+A theme replaces the whole dashboard for every user, on the web and in the desktop app. Admins install a directory or ZIP under `~/.octop/themes/` and switch it from **Application Settings → Themes**. The built-in id is `default`. A missing or incompatible theme stays configured and shows an error page instead of falling back.
+
+Guide: **[docs/themes.md](docs/themes.md)**.
 
 ### Knowledge & plugins
 - **Knowledge base** — RAG over your documents; optional sharing within the same deployment
@@ -467,6 +473,7 @@ After `octop run`, open **http://127.0.0.1:8088**.
 - **Remote desktop** — live screen and input from the dashboard
 - **ACP** — configure outbound coding-agent runners
 - **Settings** — users, security, TLS, system
+- **Themes** — one frontend for the deployment; **Application Settings → Themes** ([docs/themes.md](docs/themes.md))
 
 Interactive API docs: **http://127.0.0.1:8088/api/docs** (disabled by default — enable by setting `"enable_api_docs": true` in `config.json`)
 
@@ -477,6 +484,7 @@ Interactive API docs: **http://127.0.0.1:8088/api/docs** (disabled by default �
 ├── config.json                    # process config (optional database section)
 ├── octop.db                       # SQLite — users, agents, channels, cron, …
 ├── secrets/                       # JWT secret, channel tokens
+├── themes/<id>/                   # custom frontends (theme.json + static entry)
 ├── agents/<agent_id>/             # per-agent workspace (SOUL.md, skills, …)
 ├── security/tool_guard/           # shell command allow/deny rules
 ├── logs/                          # runtime logs

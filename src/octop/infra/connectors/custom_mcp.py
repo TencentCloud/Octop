@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from octop.i18n.domains.errors import error_message
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.secret_fields import blank_secret
 from octop.infra.utils.ssrf_guard import (
     UnsafeOutboundUrl,
     is_private_or_local_host,
@@ -56,6 +57,19 @@ def shared_synthetic_instance_id(parent_instance_id: str, server_name: str) -> s
 
 def shared_mcp_server_name(parent_instance_id: str, server_name: str) -> str:
     return f"custom__{parent_instance_id}__{server_name}"
+
+
+def parse_shared_mcp_server_name(name: str) -> tuple[str, str] | None:
+    """Parse ``custom__<parent_instance_id>__<server_name>`` -> ``(parent_id, server_name)``."""
+    if not name.startswith("custom__"):
+        return None
+    rest = name.removeprefix("custom__")
+    if "__" not in rest:
+        return None
+    parent_id, server_name = rest.split("__", 1)
+    if not parent_id or not server_name:
+        return None
+    return parent_id, server_name
 
 
 def parse_synthetic_instance_id(instance_id: str) -> str | None:
@@ -532,16 +546,160 @@ def redact_servers_for_api(servers: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_LEADING_MASK_RE = re.compile(r"^(?:\*{4,}|•{4,})[A-Za-z0-9_.\-+/=]{0,12}$")
+_TRAILING_MASK_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,16}(?:\*{4,}|•{4,})$")
+_MIDDLE_MASK_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,16}(?:\*{4,}|•{4,})[A-Za-z0-9_.\-+/=]{1,12}$")
+_REDACTED_TAG_RE = re.compile(r"^\[REDACTED(?:_[A-Z0-9_]+)?\]$")
+_AUTH_PREFIX_RE = re.compile(r"^(?:Bearer|Basic|Token)\s+(.+)$", re.IGNORECASE)
+
+
+def is_masked_secret_placeholder(value: object) -> bool:
+    """True when *value* looks like a masked secret placeholder.
+
+    Covers UI/API masks (``****PwbY``, ``********``, ``••••••••``), prefix masks
+    (``sk-****``, ``sk-ant-****``, ``sk-proj-****``), middle masks produced by
+    ``PIIMiddleware`` / CLI redactors (``sk-4****5f2``, ``abcd••••wxyz``),
+    base64 suffixes (``****ab==``), ``[REDACTED_API_KEY]``, and auth-prefixed
+    forms (``Bearer ****...``).
+
+    Empty strings return False so callers distinguish explicit empty values from
+    redacted placeholders echoed back by scripts or UI forms.
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text:
+        return False
+    candidates = [text]
+    auth_match = _AUTH_PREFIX_RE.match(text)
+    if auth_match:
+        inner = auth_match.group(1).strip()
+        if inner:
+            candidates.append(inner)
+    return any(
+        blank_secret(item)
+        or _LEADING_MASK_RE.match(item)
+        or _TRAILING_MASK_RE.match(item)
+        or _MIDDLE_MASK_RE.match(item)
+        or _REDACTED_TAG_RE.match(item)
+        for item in candidates
+    )
+
+
+def _normalized_transport(spec: dict[str, Any]) -> str:
+    raw = str(spec.get("transport") or "").strip().lower()
+    if raw == "http":
+        return "streamable_http"
+    return raw
+
+
+def _normalized_args_for_compare(spec: dict[str, Any]) -> tuple[str, ...]:
+    raw = spec.get("args")
+    if raw is None:
+        return ()
+    if isinstance(raw, str):
+        return tuple(line.strip() for line in raw.splitlines() if line.strip())
+    if isinstance(raw, list):
+        return tuple(str(item) for item in raw)
+    return (str(raw),)
+
+
+def _server_endpoint_unchanged(
+    new_spec: dict[str, Any],
+    old_spec: dict[str, Any] | None,
+) -> bool:
+    """True only when transport, URL, command, and args are identical to *old_spec*.
+
+    Secret preservation must never replay stored secrets to a redirected URL,
+    switched transport, or modified stdio command/args.
+    """
+    if not isinstance(old_spec, dict):
+        return False
+    if _normalized_transport(new_spec) != _normalized_transport(old_spec):
+        return False
+    if str(new_spec.get("url") or "").strip() != str(old_spec.get("url") or "").strip():
+        return False
+    if str(new_spec.get("command") or "").strip() != str(old_spec.get("command") or "").strip():
+        return False
+    return _normalized_args_for_compare(new_spec) == _normalized_args_for_compare(old_spec)
+
+
+def _masked_secret_error(
+    server: str,
+    field: str,
+    *,
+    reauth_required: bool = False,
+) -> OctopError:
+    code = (
+        ErrorCode.CONNECTOR_MCP_SECRET_REAUTH_REQUIRED
+        if reauth_required
+        else ErrorCode.CONNECTOR_MCP_MASKED_SECRET
+    )
+    details = {"server": server, "field": field}
+    return OctopError(
+        code,
+        error_message(code.value, "en", **details),
+        details=details,
+    )
+
+
+def merge_preserved_env_and_headers(
+    new_servers: dict[str, Any],
+    existing: dict[str, Any],
+) -> dict[str, Any]:
+    """Prevent masked placeholders in ``env``/``headers`` from overwriting stored secrets.
+
+    When the server's transport, URL, command, and args are unchanged and a key
+    has an existing stored value, a masked placeholder keeps the old value
+    intact. When the endpoint/command changed or no stored value exists, reject
+    with ``OctopError`` rather than silently persisting ``****...`` or replaying
+    secrets to a new destination.
+    """
+    out: dict[str, Any] = {}
+    for name, raw in new_servers.items():
+        if not isinstance(raw, dict):
+            out[name] = raw
+            continue
+        spec = dict(raw)
+        old = existing.get(name) if isinstance(existing.get(name), dict) else None
+        endpoint_same = _server_endpoint_unchanged(spec, old)
+        for field in ("env", "headers"):
+            raw_map = spec.get(field)
+            if not isinstance(raw_map, dict):
+                continue
+            raw_old_map = old.get(field) if isinstance(old, dict) else None
+            old_map = raw_old_map if isinstance(raw_old_map, dict) else {}
+            merged_map: dict[str, Any] = {}
+            for key, val in raw_map.items():
+                if is_masked_secret_placeholder(val):
+                    stored = old_map.get(key)
+                    if isinstance(stored, str) and stored:
+                        if endpoint_same:
+                            merged_map[key] = stored
+                            continue
+                        raise _masked_secret_error(
+                            name,
+                            f"{field}.{key}",
+                            reauth_required=True,
+                        )
+                    raise _masked_secret_error(name, f"{field}.{key}")
+                merged_map[key] = val
+            spec[field] = merged_map
+        out[name] = spec
+    return out
+
+
 def merge_preserved_oauth(
     new_servers: dict[str, Any],
     existing: dict[str, Any],
 ) -> dict[str, Any]:
-    """Drop client-supplied oauth blobs; keep stored tokens per server name.
+    """Drop client-supplied oauth blobs; keep stored tokens only when destination & client match.
 
-    The OAuth client secret is never echoed to the dashboard, so an omitted
-    ``client_secret`` keeps the stored one while the ``client_id`` is unchanged.
-    Tokens belong to the client that obtained them: when the saved client
-    changes they are dropped and the server asks for authorization again.
+    The OAuth client secret is never echoed to the dashboard, so an omitted or
+    masked ``client_secret`` keeps the stored one only while the server
+    destination (transport/url/command/args), ``client_id``, and ``token_url``
+    are all unchanged. When any of them change, stored tokens and client secrets
+    are not replayed to the new endpoint.
     """
     out: dict[str, Any] = {}
     for name, raw in new_servers.items():
@@ -550,14 +708,32 @@ def merge_preserved_oauth(
             continue
         spec = dict(raw)
         spec.pop(_OAUTH_KEY, None)
-        old = existing.get(name)
+        old = existing.get(name) if isinstance(existing.get(name), dict) else None
+        endpoint_same = _server_endpoint_unchanged(spec, old)
         old_client = oauth_client_from_spec(old) if isinstance(old, dict) else {}
-        client = _merge_oauth_client(spec.get(_OAUTH_CLIENT_KEY), old_client)
+        raw_old_client_val = old.get(_OAUTH_CLIENT_KEY) if isinstance(old, dict) else None
+        raw_old_client: dict[str, Any] = (
+            raw_old_client_val if isinstance(raw_old_client_val, dict) else {}
+        )
+        client = _merge_oauth_client(
+            name,
+            spec.get(_OAUTH_CLIENT_KEY),
+            old_client,
+            raw_old_client=raw_old_client,
+            endpoint_same=endpoint_same,
+        )
         if client is not None:
             spec[_OAUTH_CLIENT_KEY] = client
         if isinstance(old, dict):
             old_oauth = old.get(_OAUTH_KEY)
-            client_changed = _comparable_oauth_client(client) != old_client
+            oauth_urls_changed = isinstance(client, dict) and not _oauth_endpoints_unchanged(
+                client, raw_old_client
+            )
+            client_changed = (
+                (not endpoint_same)
+                or oauth_urls_changed
+                or (_comparable_oauth_client(client) != _comparable_oauth_client(old_client))
+            )
             if isinstance(old_oauth, dict) and str(old_oauth.get("access_token") or "").strip():
                 spec[_OAUTH_KEY] = {"required": True} if client_changed else dict(old_oauth)
             elif isinstance(old_oauth, dict) and old_oauth.get("required") is True:
@@ -566,12 +742,39 @@ def merge_preserved_oauth(
     return out
 
 
-def _merge_oauth_client(raw: Any, old_client: dict[str, Any]) -> Any:
+def _oauth_endpoints_unchanged(client: dict[str, Any], old_client: dict[str, Any]) -> bool:
+    for key in ("token_endpoint", "authorization_endpoint", "token_url", "authorization_url"):
+        if str(client.get(key) or "").strip() != str(old_client.get(key) or "").strip():
+            return False
+    return True
+
+
+def _merge_oauth_client(
+    name: str,
+    raw: Any,
+    old_client: dict[str, Any],
+    *,
+    raw_old_client: dict[str, Any],
+    endpoint_same: bool,
+) -> Any:
     if not isinstance(raw, dict):
         return raw
     client = {k: v for k, v in raw.items() if k != "has_client_secret"}
     same_client = str(client.get("client_id") or "").strip() == old_client.get("client_id")
-    if "client_secret" not in client and same_client and old_client.get("client_secret"):
+    oauth_urls_same = _oauth_endpoints_unchanged(client, raw_old_client)
+    can_preserve = endpoint_same and same_client and oauth_urls_same
+    if "client_secret" in client and is_masked_secret_placeholder(client["client_secret"]):
+        if can_preserve and old_client.get("client_secret"):
+            client["client_secret"] = old_client["client_secret"]
+        elif same_client and old_client.get("client_secret"):
+            raise _masked_secret_error(
+                name,
+                "oauth_client.client_secret",
+                reauth_required=True,
+            )
+        else:
+            raise _masked_secret_error(name, "oauth_client.client_secret")
+    elif "client_secret" not in client and can_preserve and old_client.get("client_secret"):
         client["client_secret"] = old_client["client_secret"]
     return client
 
@@ -581,7 +784,14 @@ def _comparable_oauth_client(client: Any) -> dict[str, Any]:
     if not isinstance(client, dict):
         return {}
     out: dict[str, Any] = {}
-    for key in ("client_id", "scope", "authorization_endpoint", "token_endpoint"):
+    for key in (
+        "client_id",
+        "scope",
+        "authorization_endpoint",
+        "token_endpoint",
+        "authorization_url",
+        "token_url",
+    ):
         value = str(client.get(key) or "").strip()
         if value:
             out[key] = value

@@ -437,6 +437,7 @@ async def get_thread_context_usage(
         mcp_servers=_parse_csv_query(mcp_servers),
         skills=_parse_csv_query(skills),
         usage_repo=server.services.usage_repo,
+        message_repo=server.services.thread_message_repo,
     )
     return {
         "max_tokens": breakdown.max_tokens,
@@ -542,6 +543,31 @@ async def get_thread_history(
     }
 
 
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/execution",
+    summary="Live conversation execution",
+)
+async def thread_execution(
+    agent_id: str,
+    thread_id: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return the conversation's live scheduled-run phase.
+
+    Idle means nothing occupies the conversation. Running and waiting for
+    approval are read from the in-process registry, which is the same state
+    the composer uses to block ordinary input.
+    """
+    _require_thread(server, agent_id, thread_id, user, as_user)
+    gateway = server.app_runtime.gateway
+    snapshot = getattr(getattr(gateway, "session_executions", None), "snapshot", None)
+    if not callable(snapshot):
+        return {"phase": "idle", "blocks_input": False, "partial_text": "", "action_requests": []}
+    return dict(snapshot(thread_id))
+
+
 @router.post(
     "/agents/{agent_id}/threads/{thread_id}/read",
     status_code=204,
@@ -589,6 +615,10 @@ async def cancel_thread_turn(
         with contextlib.suppress(Exception):
             steer.discard(thread_id, reason="turn_cancelled")
     server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+    executions = getattr(gateway, "session_executions", None)
+    cancel = getattr(executions, "cancel", None)
+    if callable(cancel):
+        cancel(thread_id)
     return {"thread_id": thread_id, "cancelled": True}
 
 

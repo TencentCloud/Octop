@@ -173,3 +173,29 @@ def test_skips_embedding_dep_warning_when_runtime_is_present_or_unused(
         gate.warn_if_local_embedding_deps_missing(remote.get)
 
     assert caplog.records == []
+
+
+def test_remote_embedding_error_names_disabled_model() -> None:
+    from types import SimpleNamespace
+
+    provider = SimpleNamespace(
+        name="SiliconFlow",
+        enabled=True,
+        api_key="sk-test",
+        base_url="https://api.siliconflow.cn/v1",
+        get_models=lambda: [{"id": "Pro/BAAI/bge-m3", "task": "embedding", "enabled": False}],
+    )
+    provider_repo = SimpleNamespace(get=lambda _pid: provider)
+    values: dict[str, str] = {}
+
+    with pytest.raises(ValueError, match="Pro/BAAI/bge-m3.*SiliconFlow.*disabled"):
+        gate.set_feature_enabled(
+            values.get,
+            values.__setitem__,
+            enabled=True,
+            backend="remote",
+            model="Pro/BAAI/bge-m3",
+            provider_id="1",
+            provider_repo=provider_repo,
+        )
+    assert values == {}

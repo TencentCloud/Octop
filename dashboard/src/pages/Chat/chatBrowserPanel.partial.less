@@ -100,7 +100,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--fn-color-brand);
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   font-size: 11px;
   font-weight: 700;
   line-height: 18px;
@@ -770,7 +770,7 @@
     var(--fn-color-brand),
     var(--fn-color-brand-soft)
   );
-  color: #fff;
+  color: var(--fn-color-on-brand, #fff);
   font-size: 13px;
   cursor: pointer;
   transition: opacity 0.2s;

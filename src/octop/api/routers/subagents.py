@@ -190,7 +190,7 @@ async def install_subagent(
             detail="slug is required and must not contain / or start with .",
         )
 
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    agent_row = require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
     catalog = _require_catalog(server)
     item = catalog.get(slug)
     if item is None:
@@ -221,6 +221,22 @@ async def install_subagent(
             ",".join(available) or "none",
         )
 
+    assert server.app_runtime is not None
+    acting_user_id = (
+        int(agent_row.user_id)
+        if agent_row.user_id is not None and as_user is not None and user.is_admin
+        else user.id
+    )
+    from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+        validate_subagent_frontmatter_model,
+    )
+
+    validate_subagent_frontmatter_model(
+        content=content,
+        agent_manager=server.app_runtime.agent_registry,
+        user_id=acting_user_id,
+    )
+
     workspace = await require_running_workspace(
         agent_id,
         user=user,
@@ -231,7 +247,6 @@ async def install_subagent(
     dest = f"agents/{slug}.md"
     await workspace.aupload_bytes(dest, content.encode("utf-8"))
 
-    assert server.app_runtime is not None
     await server.app_runtime.agent_registry.reload(agent_id)
 
     return {

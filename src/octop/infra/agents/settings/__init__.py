@@ -2,9 +2,11 @@
 
 from octop.infra.agents.settings.acp import ACPSettingsStore
 from octop.infra.agents.settings.cls_observability import (
+    ClsAgentApiKey,
     ClsAgentApplication,
     ClsObservabilitySettings,
     ClsObservabilitySettingsStore,
+    create_agent_api_key,
     create_agent_application,
     ensure_agent_application,
     env_cls_enabled,
@@ -28,6 +30,7 @@ from octop.infra.agents.settings.media_generation import (
 
 __all__ = [
     "ACPSettingsStore",
+    "ClsAgentApiKey",
     "ClsAgentApplication",
     "ClsObservabilitySettings",
     "ClsObservabilitySettingsStore",
@@ -39,6 +42,7 @@ __all__ = [
     "MediaProviderName",
     "MediaProviderSettings",
     "MediaProviderUpdate",
+    "create_agent_api_key",
     "create_agent_application",
     "ensure_agent_application",
     "env_cls_enabled",

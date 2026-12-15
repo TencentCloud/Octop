@@ -100,6 +100,47 @@ async def test_restart_endpoint_schedules_background_restart(
 
 
 @pytest.mark.asyncio
+async def test_restart_endpoint_launchd_uses_self_restart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression for #3300: launchd web restart delegates to restart_service_self."""
+    self_restarted: list[object] = []
+    regular_restarted: list[object] = []
+    fake_runtime = type(
+        "Runtime",
+        (),
+        {"mode": "launchd", "scope": "user", "run_as_user": "me"},
+    )()
+
+    monkeypatch.setattr(update_router, "detect_service_mode", lambda: "launchd")
+    monkeypatch.setattr(update_router, "_is_desktop_process", lambda: False)
+    monkeypatch.setattr(update_router, "build_runtime", lambda mode: fake_runtime)
+    monkeypatch.setattr(update_router, "is_service_installed", lambda *_, **__: True)
+    monkeypatch.setattr(
+        update_router,
+        "restart_service_self",
+        lambda runtime: self_restarted.append(runtime),
+    )
+    monkeypatch.setattr(
+        update_router,
+        "restart_service",
+        lambda runtime: regular_restarted.append(runtime),
+    )
+
+    from fastapi import BackgroundTasks
+
+    bg = BackgroundTasks()
+    result = await update_router.restart_service_endpoint(bg, _=None)
+
+    assert result == {"status": "restarting", "service_mode": "launchd"}
+    for task in bg.tasks:
+        await task()
+
+    assert self_restarted == [fake_runtime]
+    assert regular_restarted == []
+
+
+@pytest.mark.asyncio
 async def test_restart_endpoint_rejects_when_service_not_installed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

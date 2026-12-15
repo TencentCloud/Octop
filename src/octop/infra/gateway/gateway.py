@@ -135,12 +135,16 @@ class Gateway:
         self._ws_hub = WebSocketHub()
         self._cli_hub = CliHub()
         self._steer = SteerCoordinator()
+        from octop.infra.gateway.session_execution import SessionExecutionRegistry
+
+        self._session_executions = SessionExecutionRegistry()
         self._ws_channel: WebSocketChannel | None = None
         self._cli_channel: CliChannel | None = None
         self._runtime_status: dict[str, ChannelRuntimeStatus] = {}
         self._held_channels: dict[str, _ChannelLease] = {}
         self._claim_channels = True
         self._reconcile_task: asyncio.Task[None] | None = None
+        self._welcome_tasks: set[asyncio.Task[None]] = set()
         self._history_backfill = HistoryBackfillQueue()
 
     def replace_repos(self, repos: RepoBundle) -> None:
@@ -162,6 +166,11 @@ class Gateway:
     @property
     def steer(self) -> SteerCoordinator:
         return self._steer
+
+    @property
+    def session_executions(self) -> Any:
+        """Live scheduled-run occupancy, keyed by conversation."""
+        return self._session_executions
 
     @property
     def cli_hub(self) -> CliHub:
@@ -274,6 +283,9 @@ class Gateway:
         )
 
         install_channel_thinking_clean()
+        from octop.infra.gateway.hitl.coordinator import HitlChannelCoordinator
+        from octop.infra.gateway.hitl.store import HitlPendingStore
+
         self._processor = GlobalProcessor(
             agent_manager=self._agent_manager,
             thread_registry=self._thread_registry,
@@ -289,8 +301,11 @@ class Gateway:
             thread_message_repo=self._repos.thread_message_repo,
             care_push_repo=self._repos.care_push_repo,
             gateway=self,
+            hitl=HitlChannelCoordinator(store=HitlPendingStore(repo=self._repos.hitl_pending_repo)),
             trajectory_service=self._trajectory_service,
         )
+        self._processor.hitl_coordinator.set_resume_handoff(self._session_executions.submit)
+        self._processor.hitl_coordinator.set_native_approval_sender(self._send_native_approval)
 
         from octop.infra.gateway.channels.telegram_bridge import is_telegram_button_reply
 
@@ -383,6 +398,13 @@ class Gateway:
         logger.info("Gateway channels reloaded from DB (%d enabled)", len(enabled))
 
     async def shutdown(self) -> None:
+        welcome_tasks = list(self._welcome_tasks)
+        for welcome in welcome_tasks:
+            welcome.cancel()
+        for welcome in welcome_tasks:
+            with suppress(asyncio.CancelledError):
+                await welcome
+        self._welcome_tasks.clear()
         await self._history_backfill.close()
         task = self._reconcile_task
         self._reconcile_task = None
@@ -443,6 +465,8 @@ class Gateway:
         self._sync_dm_channel_binding(row)
         if row.enabled:
             await self._safe_register_channel(row)
+            if row.channel_id in self._held_channels:
+                self._schedule_install_welcome(row)
         else:
             self._set_runtime_status(row.channel_id, connected=False, reason="disabled")
         return row
@@ -459,15 +483,26 @@ class Gateway:
         from octop.infra.gateway.channels.telegram_bridge import validate_telegram_config
 
         existing = self._repos.channel_repo.get(channel_id)
-        previous_kind = existing.kind if existing is not None else None
-        effective_kind = kind or (existing.kind if existing else "")
+        if existing is None:
+            return None
+        was_enabled = bool(existing.enabled)
+        previous_kind = existing.kind
+        effective_kind = kind or existing.kind
+        next_name = name if name is not None else existing.name
+        next_enabled = bool(enabled) if enabled is not None else was_enabled
+        existing_config = self._config_from_row(existing)
+        next_config = json.loads(config_json) if config_json is not None else existing_config
+        if (
+            effective_kind == existing.kind
+            and next_name == existing.name
+            and next_enabled == was_enabled
+            and next_config == existing_config
+            and (not next_enabled or channel_id in self._held_channels)
+        ):
+            self._sync_dm_channel_binding(existing)
+            return existing
         if effective_kind == "telegram":
-            config = (
-                json.loads(config_json)
-                if config_json is not None
-                else (self._config_from_row(existing) if existing else {})
-            )
-            validate_telegram_config(effective_kind, config)
+            validate_telegram_config(effective_kind, next_config)
         self._repos.channel_repo.update(
             channel_id,
             kind=kind,
@@ -481,6 +516,8 @@ class Gateway:
         await self._unregister(channel_id)
         if row and row.enabled:
             await self._safe_register_channel(row)
+            if not was_enabled and row.channel_id in self._held_channels:
+                self._schedule_install_welcome(row)
         elif row is not None:
             self._set_runtime_status(channel_id, connected=False, reason="disabled")
         return row
@@ -555,6 +592,51 @@ class Gateway:
                 await self.notify_dashboard_push(session, agent_id, text)
 
         await self.run_in_session(agent_id, session_key, _locked)
+
+    async def _send_native_approval(self, record: Any) -> bool:
+        """Send a HITL pause as the channel's native approval card.
+
+        False means the caller should emit the plain-text card instead. The
+        dashboard and CLI keep their own approval UI.
+        """
+        if record.channel_type in (
+            ThreadRegistry.CHANNEL_DASHBOARD,
+            ThreadRegistry.CHANNEL_CLI,
+        ):
+            return False
+        session = self._thread_registry.get_session(record.session_key)
+        if session is None:
+            return False
+        from octop.infra.gateway.hitl.approval_prompt import build_approval_prompt
+        from octop.infra.utils.locale import resolve_user_locale
+
+        locale = resolve_user_locale(
+            user_repo=self._repos.user_repo,
+            user_id=record.user_id,
+            channel_type=record.channel_type,
+        )
+        prompt = build_approval_prompt(record.action_requests, record.pending_id, locale)
+        if prompt is None:
+            return False
+        return await self.request_session_approval(session, prompt)
+
+    async def request_session_approval(self, session: SessionRow, prompt: Any) -> bool:
+        """Show a native approval card on this session's channel.
+
+        False means the caller should send the plain-text card instead.
+        """
+        if self._channel_manager is None:
+            return False
+        try:
+            channel_id = self._channel_id_for_session(session)
+        except Exception:
+            return False
+        channel = self._channel_manager.get_channel(channel_id)
+        request_approval = getattr(channel, "request_approval", None)
+        if not callable(request_approval):
+            return False
+        await request_approval(session.to_channel_subject(), prompt)
+        return True
 
     async def push_session_text(
         self,
@@ -958,6 +1040,47 @@ class Gateway:
         self._set_runtime_status(row.channel_id, connected=True)
         if row.kind == "weixin" and registered is not None:
             self._listen_for_weixin_context_token(registered, row)
+
+    def _schedule_install_welcome(self, row: ChannelRow) -> None:
+        """Ask the expert to introduce itself once this channel is actually up.
+
+        Restart and config edits do not pass through here. A channel that is
+        already enabled stays quiet.
+        """
+        try:
+            agent = self._agent_manager.get_agent(row.agent_id)
+        except Exception:
+            logger.info("skip install welcome; agent %s is not running", row.agent_id)
+            return
+        if agent is None:
+            return
+        from octop.infra.gateway.install_welcome import run_install_welcome, welcome_setting_key
+
+        if self._repos.settings_repo.get(welcome_setting_key(row.channel_id)) == "sent":
+            return
+
+        async def _welcome() -> None:
+            await run_install_welcome(self, row)
+
+        task = asyncio.create_task(
+            _welcome(),
+            name=f"install-welcome-{row.channel_id}",
+        )
+        self._welcome_tasks.add(task)
+        task.add_done_callback(self._welcome_tasks.discard)
+
+    async def retry_install_welcomes(self, agent_id: str) -> None:
+        """Send introductions that waited because the expert was not running."""
+        if not self._channel_manager:
+            return
+        try:
+            rows = self._repos.channel_repo.list_by_agent(agent_id)
+        except Exception:
+            logger.exception("install welcome retry failed agent=%s", agent_id)
+            return
+        for row in rows:
+            if row.enabled and row.channel_id in self._held_channels:
+                self._schedule_install_welcome(row)
 
     def _listen_for_weixin_context_token(self, channel: Any, row: ChannelRow) -> None:
         """Persist a refreshed iLink send token onto the matching WeChat session."""

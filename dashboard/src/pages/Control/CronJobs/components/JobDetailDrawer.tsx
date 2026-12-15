@@ -10,7 +10,7 @@ import {
 } from "antd";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { MessageSquare } from "lucide-react";
+import { History, MessageSquare } from "lucide-react";
 import type { CronJobSpecOutput } from "../../../../api/types";
 import { setPendingPrefillText } from "../../../Chat/hooks/chatStore";
 import { CHANNEL_LABEL_KEYS } from "../../../Agent/Channels/components/constants";
@@ -36,6 +36,7 @@ interface JobDetailDrawerProps {
   job: CronJob | null;
   timeZone: string;
   onClose: () => void;
+  onOpenRuns?: (job: CronJob) => void;
 }
 
 export function JobDetailDrawer({
@@ -43,6 +44,7 @@ export function JobDetailDrawer({
   job,
   timeZone,
   onClose,
+  onOpenRuns,
 }: JobDetailDrawerProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -102,8 +104,16 @@ export function JobDetailDrawer({
       width={520}
       destroyOnHidden
       footer={
-        agentPrompt ? (
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          {onOpenRuns ? (
+            <Button
+              icon={<History size={14} />}
+              onClick={() => onOpenRuns(job)}
+            >
+              {t("cronJobs.runs.open")}
+            </Button>
+          ) : null}
+          {agentPrompt ? (
             <Button
               type="primary"
               icon={<MessageSquare size={14} />}
@@ -111,8 +121,8 @@ export function JobDetailDrawer({
             >
               {t("cronJobs.goToChat", "发送到聊天")}
             </Button>
-          </div>
-        ) : null
+          ) : null}
+        </div>
       }
     >
       {/* Basic information */}

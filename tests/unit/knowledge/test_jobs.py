@@ -116,6 +116,45 @@ def test_process_document_indexes_chunks_and_marks_ready(
     assert KnowledgeIndex(kb.id).search([1.0, 0.0], 1)[0].doc_id == doc.id
 
 
+def test_process_document_fails_on_non_finite_embedding_and_keeps_previous_chunks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner_id = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner_id, name="Docs", embedding_model="model")
+    doc = repo.create_document(
+        kb_id=kb.id, filename="notes.md", content_type="text/markdown", byte_size=5
+    )
+    write_document(kb.id, doc.id, doc.filename, b"hello")
+    KnowledgeIndex(kb.id).replace_doc_chunks(doc.id, ["previous"], [[1.0, 0.0]])
+    services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_args: None)
+    monkeypatch.setattr(
+        jobs, "embed_knowledge_texts", lambda _services, texts: [[float("nan"), 0.0] for _ in texts]
+    )
+
+    with pytest.raises(ValueError, match="finite"):
+        jobs.process_document(services, kb.id, doc.id)
+
+    failed = repo.get_document(doc.id)
+    assert failed is not None
+    assert failed.status == "failed"
+    assert KnowledgeIndex(kb.id).list_doc_chunks(doc.id) == [(0, "previous")]
+
+    monkeypatch.setattr(
+        jobs, "embed_knowledge_texts", lambda _services, texts: [[1.0, 0.0] for _ in texts]
+    )
+    jobs.process_document(services, kb.id, doc.id)
+
+    retried = repo.get_document(doc.id)
+    assert retried is not None
+    assert retried.status == "ready"
+    assert KnowledgeIndex(kb.id).list_doc_chunks(doc.id) == [(0, "hello")]
+
+
 def test_process_document_skips_a_document_moved_to_another_base(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

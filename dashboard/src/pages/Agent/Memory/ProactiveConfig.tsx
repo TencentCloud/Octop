@@ -1,3 +1,4 @@
+import SectionIcon from "./shared/SectionIcon";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -5,24 +6,37 @@ import {
   Card,
   Form,
   InputNumber,
+  Select,
   Spin,
   Switch,
   TimePicker,
 } from "antd";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { Heart, ChevronDown, ChevronUp, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import dayjs, { type Dayjs } from "dayjs";
 import api from "../../../api";
-import type { ProactiveCareConfig } from "../../../api/types";
+import { providerApi } from "../../../api/modules/provider";
+import {
+  buildModelSelectOptions,
+  defaultModelFromForm,
+  defaultModelToForm,
+  modelOptionValue,
+  modelRefLabel,
+} from "../../../utils/modelOptions";
+import type { ProactiveCareConfig, ResolvedModel } from "../../../api/types";
 import { message } from "@/utils/antdMessage";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import styles from "./ProactiveConfig.module.less";
+import settings from "./MemorySettings.module.less";
 
 type Schedule = {
   active_hours_start: Dayjs;
   active_hours_end: Dayjs;
   min_interval_hours: number;
   max_interval_hours: number;
+  model_ref: string;
+  reasoning_effort: string;
+  generation_timeout_seconds: number;
 };
 
 function scheduleFields(config: ProactiveCareConfig): Schedule {
@@ -31,15 +45,22 @@ function scheduleFields(config: ProactiveCareConfig): Schedule {
     active_hours_end: dayjs("2000-01-01T" + config.active_hours_end),
     min_interval_hours: config.min_interval_hours,
     max_interval_hours: config.max_interval_hours,
+    model_ref: defaultModelToForm(config.model_ref),
+    reasoning_effort: config.reasoning_effort ?? "auto",
+    generation_timeout_seconds: config.generation_timeout_seconds ?? 30,
   };
 }
 
 export default function ProactiveConfig({
   agentId,
   showSchedule,
+  onOpenDiary,
+  modelRevision = 0,
 }: {
   agentId: string;
   showSchedule: boolean;
+  onOpenDiary?: () => void;
+  modelRevision?: number;
 }) {
   const { t } = useTranslation();
   const [form] = Form.useForm<Schedule>();
@@ -48,6 +69,62 @@ export default function ProactiveConfig({
   const [saving, setSaving] = useState<"switch" | "schedule" | null>(null);
   const [expanded, setExpanded] = useState(showSchedule);
   const gate = useMemoryRequestGate(agentId);
+  const [models, setModels] = useState<ResolvedModel[] | null>();
+  const selectedRef = Form.useWatch("model_ref", form) ?? config?.model_ref;
+  const inherited = config?.default_model_ref;
+  const savedModel = config?.model_ref || inherited;
+  const effort =
+    Form.useWatch("reasoning_effort", form) ?? config?.reasoning_effort;
+  const reasoning = models?.find(
+    (model) => modelOptionValue(model) === (selectedRef || inherited),
+  )?.reasoning_config;
+  const unsupportedEffort =
+    models &&
+    effort &&
+    effort !== "auto" &&
+    !(effort === "disabled"
+      ? reasoning?.toggle
+      : reasoning?.efforts.includes(effort));
+
+  useEffect(() => {
+    if (!expanded) return;
+    let cancelled = false;
+    setModels(undefined);
+    providerApi.listResolvedModels(agentId).then(
+      (choices) => {
+        if (!cancelled) setModels(choices);
+      },
+      () => {
+        if (!cancelled) setModels(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId, expanded]);
+
+  const loadFailed = t("proactiveConfig.loadFailed");
+  // A saved memory default can change available efforts. Keep unsaved schedule edits.
+  useEffect(() => {
+    if (!modelRevision) return;
+    let cancelled = false;
+    api.getProactiveCareConfig(agentId).then(
+      (data) => {
+        if (!cancelled)
+          setConfig((prev) =>
+            prev && prev.default_model_ref !== data.default_model_ref
+              ? { ...prev, default_model_ref: data.default_model_ref }
+              : prev,
+          );
+      },
+      () => {
+        if (!cancelled) message.error(loadFailed);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId, modelRevision, loadFailed]);
 
   useEffect(() => {
     setExpanded(showSchedule);
@@ -57,6 +134,7 @@ export default function ProactiveConfig({
     const current = gate.begin();
     if (!current) return;
     setError(null);
+    setSaving(null);
     setConfig(undefined);
     try {
       const data = await api.getProactiveCareConfig(agentId);
@@ -79,9 +157,11 @@ export default function ProactiveConfig({
     if (!current) return;
     setSaving(action);
     try {
-      const saved = await api.updateProactiveCareConfig(agentId, next);
+      const { default_model_ref: _inherited, ...payload } = next;
+      const saved = await api.updateProactiveCareConfig(agentId, payload);
       if (current()) {
         setConfig(saved);
+        if (action === "schedule") form.setFieldsValue(scheduleFields(saved));
         message.success(t("proactiveConfig.saveSuccess"));
       }
     } catch (err) {
@@ -114,18 +194,39 @@ export default function ProactiveConfig({
         active_hours_end: end,
         min_interval_hours: values.min_interval_hours,
         max_interval_hours: values.max_interval_hours,
+        model_ref: defaultModelFromForm(values.model_ref),
+        reasoning_effort: unsupportedEffort ? "auto" : values.reasoning_effort,
+        generation_timeout_seconds: values.generation_timeout_seconds,
       },
       "schedule",
     );
   }
 
   return (
-    <Card size="small" className={styles.careCard}>
-      <div className={styles.header}>
-        <div>
-          <h3 className={styles.title}>{t("memory.tabs.proactive")}</h3>
-          <p className={styles.description}>{t("memory.care.when")}</p>
+    <Card className={settings.settingCard}>
+      <div className={styles.careHeader}>
+        <div className={settings.settingIdentity}>
+          <SectionIcon icon={Heart} />
+          <div>
+            <h3 className={settings.settingTitle}>
+              {t("memory.tabs.proactive")}
+            </h3>
+            <div className={settings.settingDescription}>
+              {t("memory.care.when")}
+            </div>
+          </div>
         </div>
+        {onOpenDiary && (
+          <Button
+            size="small"
+            className={styles.diaryButton}
+            icon={<NotebookPen size={14} aria-hidden />}
+            aria-haspopup="dialog"
+            onClick={onOpenDiary}
+          >
+            {t("memory.tabs.episodes", "情绪日记")}
+          </Button>
+        )}
         <div className={styles.switchRow}>
           {config ? (
             <>
@@ -156,6 +257,18 @@ export default function ProactiveConfig({
             <bdi>
               {config.active_hours_start} – {config.active_hours_end}
             </bdi>
+          </span>
+        )}
+        {config && !expanded && (
+          <span className={styles.modelSummary}>
+            {config.model_ref
+              ? t("proactiveConfig.customModel")
+              : t("proactiveConfig.followMemory")}
+            {savedModel ? (
+              <bdi>{modelRefLabel(savedModel, models)}</bdi>
+            ) : inherited === null ? (
+              <bdi>{t("proactiveConfig.noAvailableModel")}</bdi>
+            ) : null}
           </span>
         )}
         <Button
@@ -318,6 +431,103 @@ export default function ProactiveConfig({
               </Form.Item>
             </div>
 
+            <Form.Item
+              name="model_ref"
+              label={t("proactiveConfig.generationModel")}
+              extra={
+                models === null
+                  ? t("proactiveConfig.modelsUnavailable")
+                  : selectedRef
+                  ? t("proactiveConfig.customModelHint")
+                  : inherited === null
+                  ? t("proactiveConfig.noAvailableModel")
+                  : t("proactiveConfig.modelHint")
+              }
+            >
+              <Select
+                loading={models === undefined}
+                showSearch
+                optionFilterProp="label"
+                disabled={!!saving || !models}
+                options={buildModelSelectOptions(
+                  models ?? [],
+                  inherited
+                    ? t("proactiveConfig.followMemoryModel", {
+                        model: modelRefLabel(inherited, models),
+                      })
+                    : t("proactiveConfig.followMemory"),
+                )}
+                onChange={() => form.setFieldValue("reasoning_effort", "auto")}
+              />
+            </Form.Item>
+            <div className={styles.timeRangeRow}>
+              <Form.Item
+                name="reasoning_effort"
+                label={t("proactiveConfig.reasoningEffort")}
+                extra={
+                  unsupportedEffort
+                    ? t("proactiveConfig.unsupportedEffort")
+                    : undefined
+                }
+              >
+                <Select
+                  disabled={
+                    !!saving ||
+                    !models ||
+                    (!unsupportedEffort &&
+                      !reasoning?.toggle &&
+                      !reasoning?.efforts?.length)
+                  }
+                  options={[
+                    { value: "auto", label: t("proactiveConfig.modelDefault") },
+                    ...(unsupportedEffort
+                      ? [
+                          {
+                            value: effort,
+                            label: t("proactiveConfig.modelDefault"),
+                            disabled: true,
+                          },
+                        ]
+                      : []),
+                    ...(reasoning?.toggle
+                      ? [
+                          {
+                            value: "disabled",
+                            label: t("proactiveConfig.disableThinking"),
+                          },
+                        ]
+                      : []),
+                    ...(reasoning?.efforts ?? []).map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item
+                name="generation_timeout_seconds"
+                label={t("proactiveConfig.generationTimeout")}
+                rules={[
+                  {
+                    required: true,
+                    type: "integer",
+                    min: 1,
+                    max: 3600,
+                    message: t("proactiveConfig.timeoutRange"),
+                  },
+                ]}
+              >
+                <InputNumber
+                  min={1}
+                  max={3600}
+                  precision={0}
+                  style={{ width: "100%" }}
+                />
+              </Form.Item>
+            </div>
+            <p className={styles.generationHint}>
+              {t("proactiveConfig.timeoutHint")}
+            </p>
             <div className={styles.actions}>
               <Button
                 type="primary"

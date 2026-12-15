@@ -2,12 +2,12 @@
 .memory-colors() {
   --mem-ink: var(--fn-text-primary);
   --mem-muted: var(--fn-text-secondary);
-  --mem-sheet: var(--fn-bg-primary);
+  --mem-sheet: var(--fn-bg-elevated);
   --mem-canvas: var(--fn-bg-secondary);
   --mem-line: var(--fn-card-border-subtle);
   --mem-brand: var(--fn-color-brand);
   --mem-accent: var(--fn-text-brand);
-  --mem-wash: var(--fn-color-brand-light);
+  --mem-wash: var(--fn-bg-selected);
   --mem-edge: var(--fn-color-brand-border);
   --mem-warn: color-mix(
     in srgb,
@@ -25,4 +25,30 @@
 .memory-focus() {
   outline: 2px solid var(--mem-accent);
   outline-offset: 2px;
+}
+
+.memory-surface() {
+  background: var(--fn-bg-elevated);
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.memory-icon-tile() {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--fn-text-brand);
+  background: var(--fn-color-brand-bg);
+}
+
+.memory-title-row() {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }

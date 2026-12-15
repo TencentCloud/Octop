@@ -194,6 +194,10 @@ async def login(
     legitimately own. Any account holding its own password stops at the local
     check, so a mistyped local password is never forwarded to the directory nor
     counted against the directory's lockout policy.
+
+    A missing account and a wrong password both return ``INVALID_CREDENTIALS``
+    with the same message, so the response does not reveal whether the username
+    exists. Captcha failures stay on ``CAPTCHA_FAILED``.
     """
     if server.user_manager.count() == 0:
         raise OctopError(ErrorCode.SETUP_REQUIRED, "initial admin not created")
@@ -214,7 +218,8 @@ async def login(
             if user is not None:
                 amr = "ldap"
     if user is None:
-        raise OctopError(ErrorCode.AUTH_FAILED, "invalid credentials")
+        # Same code for an unknown account and a wrong password.
+        raise OctopError(ErrorCode.INVALID_CREDENTIALS, "invalid credentials")
     mfa = MfaService(server.services)
     if mfa.has_verified_factor(user.id):
         return mfa.issue_mfa_challenge(user, amr=amr)
