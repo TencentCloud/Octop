@@ -58,9 +58,10 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
             raise ValueError("knowledge document has no extractable text")
         model = (services.settings_repo.get("knowledge_embedding_model") or "").strip()
         chunks = [part.text for part in parts]
-        unique = list(dict.fromkeys(chunks))
+        inputs = [part.embedding_text for part in parts]
+        unique = list(dict.fromkeys(inputs))
         vectors = dict(zip(unique, embed_knowledge_texts(services, unique), strict=True))
-        embeddings = [vectors[chunk] for chunk in chunks]
+        embeddings = [vectors[value] for value in inputs]
         metadata = group_metadata(text, parts, embeddings, model)
         open_knowledge_index(services, kb_id).replace_doc_chunks(
             doc_id, chunks, embeddings, metadata=metadata

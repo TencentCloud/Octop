@@ -66,6 +66,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import cx from "classnames";
 
+import SegmentPreview from "./SegmentPreview";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
 import type { OctopUser } from "../../api/modules/auth";
@@ -77,6 +78,7 @@ import {
   type KnowledgeCapability,
   type KnowledgeRerankOptions,
   type KnowledgeDocument,
+  type KnowledgeDocumentChunks,
   type KnowledgeGraphOptions,
   type KnowledgeOnnxModel,
 } from "../../api/modules/knowledgeBases";
@@ -553,9 +555,9 @@ export default function KnowledgeBasesPage() {
   const [previewAsMarkdown, setPreviewAsMarkdown] = useState(false);
   const [previewMode, setPreviewMode] = useState<"file" | "chunks">("file");
   const [previewFileAvailable, setPreviewFileAvailable] = useState(true);
-  const [chunkItems, setChunkItems] = useState<
-    { ordinal: number; text: string }[]
-  >([]);
+  const [chunkData, setChunkData] = useState<KnowledgeDocumentChunks | null>(
+    null,
+  );
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState<string | null>(null);
   const [previewMaximized, setPreviewMaximized] = useState(false);
@@ -769,7 +771,7 @@ export default function KnowledgeBasesPage() {
     setPreviewMode("file");
     setPreviewFileAvailable(true);
     chunkRequestRef.current += 1;
-    setChunkItems([]);
+    setChunkData(null);
     setChunkLoading(false);
     setChunkError(null);
     setPreviewMaximized(false);
@@ -2030,10 +2032,10 @@ export default function KnowledgeBasesPage() {
     try {
       const body = await knowledgeBasesApi.listDocumentChunks(kbId, documentId);
       if (chunkRequestRef.current !== request) return;
-      setChunkItems(body.chunks);
+      setChunkData(body);
     } catch (error) {
       if (chunkRequestRef.current !== request) return;
-      setChunkItems([]);
+      setChunkData(null);
       setChunkError(
         apiErrorMessage(error, t("knowledgeBases.chunksFailed"), t),
       );
@@ -2072,7 +2074,7 @@ export default function KnowledgeBasesPage() {
     setMdFindHitCount(0);
     setPreviewFileAvailable(filePreview);
     setPreviewMode(filePreview ? mode : "chunks");
-    setChunkItems([]);
+    setChunkData(null);
     setChunkError(null);
     if (mode === "chunks" || !filePreview) {
       void loadDocumentChunks(selected.id, document.id);
@@ -3668,7 +3670,7 @@ export default function KnowledgeBasesPage() {
                   next === "chunks" &&
                   selected &&
                   previewDocId &&
-                  chunkItems.length === 0
+                  !chunkData?.chunks.length
                 ) {
                   void loadDocumentChunks(selected.id, previewDocId);
                 }
@@ -3788,6 +3790,8 @@ export default function KnowledgeBasesPage() {
             : styles.previewModalContent,
         }}
         styles={{
+          // Mobile modal margins otherwise size the header to its long filename.
+          header: { width: "100%", minWidth: 0 },
           body: {
             // Desired height only — the content flex column + max-height
             // (see .previewModalContent) shrinks this when the viewport
@@ -3808,20 +3812,13 @@ export default function KnowledgeBasesPage() {
               <Spin />
             ) : chunkError ? (
               <Alert type="error" showIcon message={chunkError} />
-            ) : chunkItems.length === 0 ? (
+            ) : !chunkData?.chunks.length ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={t("knowledgeBases.chunksEmpty")}
               />
             ) : (
-              chunkItems.map((chunk) => (
-                <article key={chunk.ordinal} className={styles.chunkCard}>
-                  <div className={styles.chunkCardLabel}>
-                    {t("knowledgeBases.chunkLabel", { n: chunk.ordinal + 1 })}
-                  </div>
-                  <pre className={styles.chunkCardText}>{chunk.text}</pre>
-                </article>
-              ))
+              <SegmentPreview data={chunkData} />
             )}
           </div>
         ) : previewKind && previewDocId ? (
