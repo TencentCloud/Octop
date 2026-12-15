@@ -345,4 +345,26 @@ describe("buildPermissionPickerGroups", () => {
       blocks: [{ kind: "chips", keys: ["future_perm"] }],
     });
   });
+
+  it("places dynamic plugin_app permissions under the apps group", () => {
+    const groups = summarize(null, [
+      ...CATALOG,
+      {
+        key: "plugin_app:expert-workbench-app:workbench",
+        label: "Expert Workbench",
+      },
+    ]);
+    const appsGroup = groups.find((group) => group.id === "apps");
+    expect(appsGroup).toMatchObject({
+      id: "apps",
+      label: "nav.apps",
+      blocks: [
+        {
+          kind: "chips",
+          keys: ["plugin_app:expert-workbench-app:workbench"],
+        },
+      ],
+    });
+    expect(groups.find((group) => group.id === "other")).toBeUndefined();
+  });
 });

@@ -294,6 +294,7 @@
     "GIT_PUSH_DETACHED": "当前处于 detached HEAD，无法推送。"
   },
   "nav": {
+    "apps": "应用",
     "tokens": "终端接入",
     "chat": "对话",
     "common": "常用",
@@ -352,7 +353,7 @@
     "adminAdvanced": "应用设置",
     "security": "安全防护",
     "knowledgeBases": "知识图谱",
-    "adminPlugins": "插件管理",
+    "adminPlugins": "插件与主题",
     "skillPackages": "技能包",
     "remoteAndroid": "远程手机",
     "records": "任务",
@@ -8696,6 +8697,7 @@
     "countSkills": "{{count}} 个技能",
     "countHooks": "{{count}} 个钩子",
     "countWindows": "{{count}} 个对话窗口",
+    "countApps": "{{count}} 个应用",
     "detailEnableHint": "启用后插件会在服务端加载，工具默认对专家可用。",
     "visibilitySaved": "已更新谁可以使用此插件",
     "visibilityFailed": "更新插件使用范围失败",
@@ -8708,6 +8710,7 @@
     "reloadSuccess": "插件已重新加载",
     "reloadFailed": "重新加载失败",
     "tabInstalled": "已安装插件",
+    "tabThemes": "已安装主题",
     "tabAgentTools": "工具管理",
     "tabMarket": "插件市场",
     "marketTitle": "插件市场",
@@ -8860,8 +8863,8 @@
       "subtitle": "配置工具审批、命令防护、文件访问与敏感信息防护"
     },
     "adminPlugins": {
-      "title": "插件管理",
-      "subtitle": "安装并管理服务器插件，各专家可在个性化中单独启用"
+      "title": "插件与主题",
+      "subtitle": "安装并管理服务器插件与前端主题"
     },
     "adminUpdates": {
       "title": "应用更新",

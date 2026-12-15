@@ -40,11 +40,14 @@ import {
   railShortcutLabel,
 } from "../utils/railShortcuts";
 import { preferencesApi } from "../api/modules/preferences";
+import { pluginsApi, type PluginAppItem } from "../api/modules/plugins";
+import { PLUGINS_CHANGED_EVENT } from "../pages/Admin/Plugins/pluginsEvents";
 import { publicUrl } from "../utils/publicUrl";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
   buildNavSections,
+  navItemLabel,
   navSectionLabel,
   type NavItem,
   type NavSection,
@@ -237,7 +240,7 @@ function NavItemButton({
             minWidth: 0,
           }}
         >
-          {t(item.labelKey)}
+          {navItemLabel(item, t)}
           {item.key === "admin-advanced" && role === "admin" && hasUpdate ? (
             <span className={styles.navUpdateBadge}>
               {t("nav.newVersionBadge", "有新版本")}
@@ -428,7 +431,7 @@ export default function Sidebar({
 }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isDark } = useTheme();
   const role = useUserRole();
   const user = useCurrentUser();
@@ -441,9 +444,11 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
+  const [pluginApps, setPluginApps] = useState<PluginAppItem[]>([]);
+  const locale = i18n.resolvedLanguage || i18n.language;
   const catalog = useMemo(
-    () => buildNavSections(user, { mobileEnabled }),
-    [user, mobileEnabled],
+    () => buildNavSections(user, { mobileEnabled, pluginApps, locale }),
+    [user, mobileEnabled, pluginApps, locale],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
@@ -457,6 +462,30 @@ export default function Sidebar({
     navSections,
     selectedKey,
   );
+
+  useEffect(() => {
+    if (!user) {
+      setPluginApps([]);
+      return;
+    }
+    let cancelled = false;
+    const loadPluginApps = () => {
+      void pluginsApi
+        .listApps()
+        .then((apps) => {
+          if (!cancelled) setPluginApps(apps);
+        })
+        .catch(() => {
+          /* plugin apps are optional */
+        });
+    };
+    loadPluginApps();
+    window.addEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;

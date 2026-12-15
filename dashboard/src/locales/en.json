@@ -294,6 +294,7 @@
     "GIT_PUSH_DETACHED": "Cannot push while HEAD is detached."
   },
   "nav": {
+    "apps": "Apps",
     "tokens": "Terminal access",
     "chat": "Conversation",
     "common": "Common",
@@ -351,7 +352,7 @@
     "adminAgents": "Agents",
     "adminAdvanced": "Application Settings",
     "security": "Security",
-    "adminPlugins": "Plugin Management",
+    "adminPlugins": "Plugins & Themes",
     "skillPackages": "Skill Packages",
     "knowledgeBases": "Knowledge Graph",
     "remoteAndroid": "Remote Phone",
@@ -8696,6 +8697,7 @@
     "countSkills": "{{count}} skill(s)",
     "countHooks": "{{count}} hook(s)",
     "countWindows": "{{count}} chat window(s)",
+    "countApps": "{{count}} app(s)",
     "detailEnableHint": "When enabled, the plugin loads on the server and its tools are available to agents by default.",
     "visibilitySaved": "Updated who can use this plugin",
     "visibilityFailed": "Could not update who can use this plugin",
@@ -8708,6 +8710,7 @@
     "reloadSuccess": "Plugins reloaded",
     "reloadFailed": "Reload failed",
     "tabInstalled": "Installed plugins",
+    "tabThemes": "Installed themes",
     "tabAgentTools": "Tool management",
     "tabMarket": "Plugin marketplace",
     "marketTitle": "Plugin marketplace",
@@ -8860,8 +8863,8 @@
       "subtitle": "Configure tool approval, command guard, file access, and PII protection"
     },
     "adminPlugins": {
-      "title": "Plugin Management",
-      "subtitle": "Install and manage server plugins, then enable them per expert in Personalization"
+      "title": "Plugins & Themes",
+      "subtitle": "Install and manage server plugins and frontend themes"
     },
     "adminUpdates": {
       "title": "Updates",
