@@ -38,6 +38,7 @@
 # 桌面不会启动，用户在控制台确认后才启用。桌面安装已经带上 Chromium，不再另下
 # Playwright 浏览器。lite 去掉这些重依赖，镜像更小，发布标签是 :<version>-lite。
 # 运行时带 Node.js 20（node / npm / npx），供依赖 Node 的技能使用。
+# 另装网络探测工具：ping、nc、telnet，以及 dnsutils（dig / nslookup / host）。
 # Laya 不打进镜像：CPU 版 PyTorch 加多语言检查点大约要 4 GB 磁盘、约 2 GB 内存。
 # =============================================================================
 
@@ -111,6 +112,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         postgresql-client \
         ripgrep \
         unzip \
+        dnsutils \
+        iputils-ping \
+        netcat-openbsd \
+        telnet \
     && rm -rf /var/lib/apt/lists/*
 
 # 技能和专家 shell 会调用 node / npm / npx。从前端构建阶段复用 Node 20。
