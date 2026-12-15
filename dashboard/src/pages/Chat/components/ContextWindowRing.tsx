@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover, Spin, Drawer } from "antd";
+import { Archive } from "lucide-react";
 import cx from "classnames";
 import {
   octopThreadsApi,
@@ -44,6 +45,10 @@ interface ContextWindowRingProps {
   isMobile?: boolean;
   /** Session total omitted by the decision filter. Same figure as 本会话累计. */
   decisionSaved?: number;
+  /** Trigger manual `/compact` from the popover footer. */
+  onCompact?: () => void;
+  /** Disable the compact button while streaming or composer is disabled. */
+  compactDisabled?: boolean;
 }
 
 export default function ContextWindowRing({
@@ -55,6 +60,8 @@ export default function ContextWindowRing({
   selectedConnectors = [],
   isMobile = false,
   decisionSaved = 0,
+  onCompact,
+  compactDisabled = false,
 }: ContextWindowRingProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -70,6 +77,11 @@ export default function ContextWindowRing({
   // Stream hint — kept in a ref so prefetch does not re-fire on every token tick.
   const hintUsedRef = useRef(usedTokens ?? 0);
   hintUsedRef.current = usedTokens ?? 0;
+  // Remember the stream hint at the moment the last breakdown was fetched so a
+  // post-/compact shrink_snapshot (which emits no stream usage chunk) can lower
+  // the ring instead of being masked by the stale pre-compact hintUsed.
+  const hintAtFetchRef = useRef<number | null>(null);
+  const prevCompactDisabledRef = useRef(compactDisabled);
 
   const max = maxTokens > 0 ? maxTokens : DEFAULT_MAX;
   const hintUsed = usedTokens ?? 0;
@@ -120,10 +132,12 @@ export default function ContextWindowRing({
           mcpServers: selectedConnectors,
         });
         if (data.used_tokens > 0) {
+          hintAtFetchRef.current = hint;
           cacheRef.current = { key: cacheKey, at: Date.now(), data };
           setBreakdown(data);
         } else {
           // Empty harness snapshot (old threads) must not pin the ring at 0%.
+          hintAtFetchRef.current = null;
           cacheRef.current = null;
           setBreakdown(null);
         }
@@ -141,22 +155,37 @@ export default function ContextWindowRing({
   useEffect(() => {
     setBreakdown(null);
     cacheRef.current = null;
+    hintAtFetchRef.current = null;
   }, [cacheKey]);
 
+  // Refresh the server snapshot when a turn finishes (e.g. /compact completes
+  // without emitting a stream usage chunk).
+  useEffect(() => {
+    const wasBusy = prevCompactDisabledRef.current;
+    prevCompactDisabledRef.current = compactDisabled;
+    if (wasBusy && !compactDisabled) {
+      void loadBreakdown({ silent: true, force: true });
+    }
+  }, [compactDisabled, loadBreakdown]);
+
   const ringUsed = useMemo(() => {
+    if (
+      breakdown &&
+      breakdown.used_tokens > 0 &&
+      (hintUsed === 0 || hintUsed === hintAtFetchRef.current)
+    ) {
+      return Math.min(breakdown.used_tokens, max);
+    }
     if (hintUsed > 0) return Math.min(hintUsed, max);
     if (breakdown && breakdown.used_tokens > 0) {
-      const breakdownMax =
-        breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
-      return Math.min(breakdown.used_tokens, breakdownMax);
+      return Math.min(breakdown.used_tokens, max);
     }
     // Until prefetch returns, show last-call hint (capped so a stale
     // turn-sum cannot flash a full ring).
     return 0;
   }, [breakdown, hintUsed, max]);
 
-  const ringMax =
-    breakdown && breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
+  const ringMax = max;
 
   const { usedPct, strokeColor, dashOffset, circumference, isTripleDigit } =
     useMemo(() => {
@@ -197,7 +226,7 @@ export default function ContextWindowRing({
     segments: [] as ContextUsageBreakdown["segments"],
   };
   const displayUsed = display.used_tokens > 0 ? display.used_tokens : ringUsed;
-  const displayMax = display.max_tokens > 0 ? display.max_tokens : ringMax;
+  const displayMax = ringMax;
   const displayPct = contextUsedPercent(displayUsed, displayMax);
   const segments =
     display.segments.length > 0
@@ -215,8 +244,25 @@ export default function ContextWindowRing({
 
   const popoverContent = (
     <div className={styles.contextUsagePanel}>
-      <div className={styles.contextUsageTitle}>
-        {t("chat.contextWindow.breakdownTitle")}
+      <div className={styles.contextUsageHeader}>
+        <div className={styles.contextUsageTitle}>
+          {t("chat.contextWindow.breakdownTitle")}
+        </div>
+        {onCompact ? (
+          <button
+            type="button"
+            className={styles.contextUsageCompactBtn}
+            disabled={compactDisabled || !threadId || isPendingThread(threadId)}
+            onClick={() => {
+              cacheRef.current = null;
+              setOpen(false);
+              onCompact();
+            }}
+          >
+            <Archive size={12} strokeWidth={1.7} aria-hidden />
+            <span>{t("chat.contextWindow.compactAction")}</span>
+          </button>
+        ) : null}
       </div>
       <div className={styles.contextUsageSubtitle}>
         {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}

@@ -542,11 +542,18 @@
   }
 }
 
+.contextUsageHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
 .contextUsageTitle {
   font-size: 13px;
   font-weight: 600;
   color: var(--fn-text-secondary);
-  margin-bottom: 2px;
 }
 
 .contextUsageSubtitle {
@@ -625,6 +632,35 @@
 .contextUsageLegendValue {
   color: var(--fn-text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+
+.contextUsageCompactBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--fn-border-primary);
+  background: var(--fn-bg-secondary, var(--fn-bg-layout));
+  color: var(--fn-text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background var(--fn-transition-fast),
+    border-color var(--fn-transition-fast);
+
+  &:hover:not(:disabled) {
+    background: var(--fn-bg-hover, rgba(0, 0, 0, 0.04));
+    border-color: var(--fn-border-input);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .contextRingSvg {
@@ -735,13 +771,13 @@
   max-height: 120px;
   overflow-y: auto;
   flex-shrink: 0;
-  margin: -8px -10px 8px -16px;
+  margin: -10px -14px 8px -14px;
   border-bottom: 1px solid var(--fn-border-secondary);
   background: var(--fn-bg-secondary, var(--fn-bg-layout));
-  border-radius: 19px 19px 0 0;
+  border-radius: 15.5px 15.5px 0 0;
 
   @media (max-width: 767px) {
-    margin: -8px -8px 6px -14px;
+    margin: -10px -12px 6px -12px;
   }
 
   &::-webkit-scrollbar {
