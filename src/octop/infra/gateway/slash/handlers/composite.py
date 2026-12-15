@@ -12,6 +12,7 @@ from octop_harness.slash import SlashCommand, SlashSink, thread_message_count
 
 from octop.i18n.domains.agents import agent_error_message
 from octop.i18n.domains.slash import localized_rows, tr
+from octop.infra.agents.threads.context_breakdown import seed_and_shrink_snapshot
 from octop.infra.gateway.slash.ctx import SlashCtx, ensure_thread_id, lang_of
 from octop.infra.gateway.slash.formatting import (
     format_duration,
@@ -139,6 +140,17 @@ async def cmd_compact(
             logger.warning("compact failed thread=%s reason=%s err=%s", tid, reason, err)
             await sink.text(tr("compact.failed", lang))
         return
+
+    removed_tokens = int(getattr(result, "removed_tokens", 0) or 0)
+    if removed_tokens > 0:
+        max_tokens = ctx.agent_manager.resolve_context_max_tokens(ctx.agent_id)
+        seed_and_shrink_snapshot(
+            harness,
+            thread_id=tid,
+            removed_tokens=removed_tokens,
+            max_tokens=max_tokens,
+            message_repo=ctx.message_repo,
+        )
 
     count = int(getattr(result, "summarized_count", 0) or 0)
     raw_path = getattr(result, "file_path", None) or ""
