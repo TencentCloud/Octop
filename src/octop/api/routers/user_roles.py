@@ -36,12 +36,15 @@ from octop.infra.users.resource_policy import (
     allowed_backend_types_of,
     assert_default_backend_allowed,
     default_backend_type_of,
+    format_token_quota,
     max_agents_of,
     normalize_allowed_backend_types,
     normalize_default_backend_type,
     normalize_max_agents,
+    normalize_token_period,
     normalize_token_quota,
     normalize_workspace_root_dir,
+    token_period_of,
     token_quota_of,
     workspace_root_dir_of,
 )
@@ -143,6 +146,7 @@ def _policies_from_fields(
     *,
     workspace_root_dir: str | None,
     token_quota: int | None,
+    token_period: Any = None,
     max_agents: int | None,
     allowed_backend_types: Any,
     default_backend_type: Any = None,
@@ -153,7 +157,8 @@ def _policies_from_fields(
         items.append((POLICY_WORKSPACE_ROOT_DIR, root))
     quota = normalize_token_quota(token_quota)
     if quota is not None:
-        items.append((POLICY_TOKEN_QUOTA, str(quota)))
+        period = normalize_token_period(token_period)
+        items.append((POLICY_TOKEN_QUOTA, format_token_quota(quota, period) or str(quota)))
     agents = normalize_max_agents(max_agents)
     if agents is not None:
         items.append((POLICY_MAX_AGENTS, str(agents)))
@@ -179,6 +184,7 @@ def _policies_from_items(items: list[PolicyItem]) -> list[tuple[str, str]]:
     return _policies_from_fields(
         workspace_root_dir=by_name.get(POLICY_WORKSPACE_ROOT_DIR),
         token_quota=token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
+        token_period=token_period_of(by_name.get(POLICY_TOKEN_QUOTA)),
         max_agents=max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
         allowed_backend_types=by_name.get(POLICY_ALLOWED_BACKEND_TYPES),
         default_backend_type=by_name.get(POLICY_DEFAULT_BACKEND_TYPE),
@@ -204,6 +210,7 @@ def public_role(row: UserRoleRow, *, avatar_url: str | None = None) -> dict[str,
         policies: list[dict[str, str]] = []
         workspace_root_dir = None
         token_quota = None
+        token_period = None
         max_agents = None
         allowed_backend_types = None
         default_backend_type = None
@@ -213,6 +220,7 @@ def public_role(row: UserRoleRow, *, avatar_url: str | None = None) -> dict[str,
         policies = [{"name": name, "value": value} for name, value in row.policies]
         workspace_root_dir = workspace_root_dir_of(row.policy_value(POLICY_WORKSPACE_ROOT_DIR))
         token_quota = token_quota_of(row.policy_value(POLICY_TOKEN_QUOTA))
+        token_period = token_period_of(row.policy_value(POLICY_TOKEN_QUOTA))
         max_agents = max_agents_of(row.policy_value(POLICY_MAX_AGENTS))
         allowed_backend_types = allowed_backend_types_of(
             row.policy_value(POLICY_ALLOWED_BACKEND_TYPES)
@@ -231,6 +239,7 @@ def public_role(row: UserRoleRow, *, avatar_url: str | None = None) -> dict[str,
         "immutable": row.is_admin,
         "workspace_root_dir": workspace_root_dir,
         "token_quota": token_quota,
+        "token_period": token_period,
         "max_agents": max_agents,
         "allowed_backend_types": allowed_backend_types,
         "default_backend_type": default_backend_type,

@@ -779,11 +779,20 @@ class UsageRepo:
             return 0
         return int(row["input_tokens"] or 0)
 
-    def total_tokens_for_user(self, user_id: int) -> int:
-        """Lifetime ``total_tokens`` for one user (all agents and sources)."""
+    def total_tokens_for_user(self, user_id: int, since: int | None = None) -> int:
+        """Lifetime ``total_tokens`` for one user (all agents and sources).
+
+        When *since* (unix seconds) is given, only rows with ``ts >= since``
+        are summed — this hits the ``(user_id, ts)`` composite index.
+        """
+        params: list[int] = [user_id]
+        where = "user_id = ?"
+        if since is not None:
+            where += " AND ts >= ?"
+            params.append(since)
         with self._db.connect() as conn:
             row = conn.execute(
-                "SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE user_id = ?",
-                (user_id,),
+                f"SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE {where}",
+                params,
             ).fetchone()
         return int(row["total"] if row is not None else 0)

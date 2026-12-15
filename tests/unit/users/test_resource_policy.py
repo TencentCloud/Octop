@@ -19,6 +19,10 @@ from octop.infra.users.resource_policy import (
     POLICY_MAX_AGENTS,
     POLICY_TOKEN_QUOTA,
     POLICY_WORKSPACE_ROOT_DIR,
+    TOKEN_QUOTA_PERIOD_DAILY,
+    TOKEN_QUOTA_PERIOD_MONTHLY,
+    TokenQuotaPeriod,
+    TokenQuotaRule,
     apply_default_backend_type,
     apply_workspace_root_to_config,
     assert_agent_quota_available,
@@ -27,12 +31,19 @@ from octop.infra.users.resource_policy import (
     assert_token_quota_available,
     clamp_backend_to_workspace_root,
     effective_default_backend_type,
+    format_token_quota,
     normalize_allowed_backend_types,
     normalize_default_backend_type,
+    normalize_token_period,
     normalize_workspace_root_dir,
+    parse_token_quota,
+    period_start_ts,
     persisted_workspace_within_root,
     public_policy_fields,
     raise_if_backend_types_disallowed,
+    token_period_of,
+    token_quota_of,
+    token_quota_rule_of,
 )
 
 
@@ -333,6 +344,7 @@ def test_user_policy_repo_named_rows(db: SqlitePool, tmp_path: Path) -> None:
     assert public_policy_fields(policies.list_for_user(uid)) == {
         "workspace_root_dir": str(jail),
         "token_quota": 42,
+        "token_period": None,
         "max_agents": None,
         "allowed_backend_types": None,
         "default_backend_type": None,
@@ -607,3 +619,268 @@ def test_apply_default_backend_type_fills_only_a_missing_backend(db: SqlitePool)
     remote: dict[str, object] = {}
     apply_default_backend_type(policies, uid, remote)
     assert remote["backend"] == {"type": "docker"}
+
+
+# ---------------------------------------------------------------------------
+# Token quota rule: parse / format / normalize (Task 2)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_token_quota_int() -> None:
+    assert parse_token_quota(1000000) == TokenQuotaRule(limit=1000000, period=None)
+
+
+def test_parse_token_quota_lifetime_string() -> None:
+    assert parse_token_quota("1000000") == TokenQuotaRule(limit=1000000, period=None)
+
+
+def test_parse_token_quota_daily() -> None:
+    assert parse_token_quota("1000000:daily") == TokenQuotaRule(limit=1000000, period="daily")
+
+
+def test_parse_token_quota_monthly() -> None:
+    assert parse_token_quota("1000000:monthly") == TokenQuotaRule(limit=1000000, period="monthly")
+
+
+def test_parse_token_quota_invalid_returns_none() -> None:
+    assert parse_token_quota("abc") is None
+    assert parse_token_quota(None) is None
+    assert parse_token_quota("") is None
+    assert parse_token_quota("1000000:weekly") is None
+
+
+def test_format_token_quota_lifetime() -> None:
+    assert format_token_quota(1000000, None) == "1000000"
+
+
+def test_format_token_quota_daily() -> None:
+    assert format_token_quota(1000000, "daily") == "1000000:daily"
+
+
+def test_format_token_quota_none_clears() -> None:
+    assert format_token_quota(None, "daily") is None
+
+
+def test_normalize_token_period_valid() -> None:
+    assert normalize_token_period("daily") == "daily"
+    assert normalize_token_period("monthly") == "monthly"
+    assert normalize_token_period(None) is None
+    assert normalize_token_period("") is None
+
+
+def test_normalize_token_period_invalid_raises() -> None:
+    with pytest.raises(OctopError):
+        normalize_token_period("weekly")
+
+
+# ---------------------------------------------------------------------------
+# Token quota rule: token_quota_of / token_quota_rule_of / token_period_of
+# ---------------------------------------------------------------------------
+
+
+def test_token_quota_of_pure_number() -> None:
+    assert token_quota_of("1000000") == 1000000
+
+
+def test_token_quota_of_daily_returns_limit_only() -> None:
+    # Review Focus 1: stored "1000000:daily" read by token_quota_of → 1000000
+    assert token_quota_of("1000000:daily") == 1000000
+
+
+def test_token_quota_of_invalid_returns_none() -> None:
+    assert token_quota_of("abc") is None
+
+
+def test_token_quota_rule_of_daily() -> None:
+    assert token_quota_rule_of("1000000:daily") == TokenQuotaRule(limit=1000000, period="daily")
+
+
+def test_token_period_of_daily() -> None:
+    assert token_period_of("1000000:daily") == "daily"
+
+
+def test_token_period_of_lifetime() -> None:
+    assert token_period_of("1000000") is None
+
+
+def test_token_period_of_invalid() -> None:
+    # Review Focus 4: dirty data returns None instead of raising
+    assert token_period_of("abc") is None
+
+
+# ---------------------------------------------------------------------------
+# period_start_ts
+# ---------------------------------------------------------------------------
+
+
+def test_period_start_ts_daily() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = "Asia/Shanghai"
+    now = int(datetime(2026, 12, 10, 14, 30, tzinfo=ZoneInfo(tz)).timestamp())
+    expected = int(datetime(2026, 12, 10, 0, 0, tzinfo=ZoneInfo(tz)).timestamp())
+    assert period_start_ts("daily", tz, now=now) == expected
+
+
+def test_period_start_ts_monthly() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = "Asia/Shanghai"
+    now = int(datetime(2026, 12, 10, 14, 30, tzinfo=ZoneInfo(tz)).timestamp())
+    expected = int(datetime(2026, 12, 1, 0, 0, tzinfo=ZoneInfo(tz)).timestamp())
+    assert period_start_ts("monthly", tz, now=now) == expected
+
+
+def test_period_start_ts_monthly_january() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = "UTC"
+    now = int(datetime(2026, 1, 15, 3, 0, tzinfo=ZoneInfo(tz)).timestamp())
+    expected = int(datetime(2026, 1, 1, 0, 0, tzinfo=ZoneInfo(tz)).timestamp())
+    assert period_start_ts("monthly", tz, now=now) == expected
+
+
+def test_token_quota_period_constants() -> None:
+    assert TOKEN_QUOTA_PERIOD_DAILY == "daily"
+    assert TOKEN_QUOTA_PERIOD_MONTHLY == "monthly"
+
+
+def test_token_quota_period_literal_alias() -> None:
+    # TokenQuotaPeriod is Literal["daily", "monthly"]; ensure the alias exists
+    # and accepts the constant values.
+    period: TokenQuotaPeriod = TOKEN_QUOTA_PERIOD_DAILY  # type: ignore[assignment]
+    assert period == "daily"
+    period = TOKEN_QUOTA_PERIOD_MONTHLY  # type: ignore[assignment]
+    assert period == "monthly"
+
+
+# ---------------------------------------------------------------------------
+# Backward compat: token_quota_of with legacy input shapes
+# ---------------------------------------------------------------------------
+
+
+def test_token_quota_of_accepts_bare_int() -> None:
+    """Old code had ``isinstance(raw, int)`` shortcut — must still work."""
+    assert token_quota_of(1000) == 1000
+
+
+def test_token_quota_of_accepts_disabled_policy_row() -> None:
+    """A policy row dict with value/enabled keys is handled by active_policy_value."""
+    assert token_quota_of({"value": "500", "enabled": True}) == 500
+    assert token_quota_of({"value": "500", "enabled": False}) is None
+
+
+def test_token_quota_of_accepts_daily_formatted_value() -> None:
+    assert token_quota_of("8000:daily") == 8000
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: daily/monthly quota enforcement with since= filter
+# ---------------------------------------------------------------------------
+
+
+def test_assert_token_quota_available_daily_filters_by_period(db: SqlitePool) -> None:
+    """Review Focus #2: usage_log rows from before today must not count."""
+    users = UserRepo(db)
+    policies = UserPolicyRepo(db)
+    usage = UsageRepo(db)
+    uid = users.create(username="daily_user", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="d1", user_id=uid, name="d")
+    policies.set(uid, POLICY_TOKEN_QUOTA, "100:daily")
+
+    # Insert a row from yesterday — should NOT count toward today's quota.
+    usage.record(
+        agent_id="d1",
+        user_id=uid,
+        input_tokens=90,
+        output_tokens=0,
+        model="m",
+        thread_id="old",
+    )
+    # Backdate the row to yesterday.
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE usage_log SET ts = ? WHERE thread_id = ?",
+            (period_start_ts("daily", "UTC") - 3600, "old"),
+        )
+    assert_token_quota_available(policies, usage, uid, timezone="UTC")
+
+    # Insert a row from now — should count and exhaust the quota.
+    usage.record(
+        agent_id="d1",
+        user_id=uid,
+        input_tokens=100,
+        output_tokens=0,
+        model="m",
+        thread_id="new",
+    )
+    with pytest.raises(OctopError) as exc:
+        assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    assert exc.value.code is ErrorCode.TOKEN_QUOTA_EXCEEDED
+    assert exc.value.details["used"] == 100
+    assert exc.value.details["quota"] == 100
+    assert exc.value.details["period"] == "daily"
+    assert exc.value.details["timezone"] == "UTC"
+
+
+def test_assert_token_quota_available_monthly_filters_by_period(db: SqlitePool) -> None:
+    """Usage from last month must not count toward this month's quota."""
+    users = UserRepo(db)
+    policies = UserPolicyRepo(db)
+    usage = UsageRepo(db)
+    uid = users.create(username="monthly_user", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="m1", user_id=uid, name="m")
+    policies.set(uid, POLICY_TOKEN_QUOTA, "50:monthly")
+
+    # Backdated row from last month — should not count.
+    usage.record(
+        agent_id="m1",
+        user_id=uid,
+        input_tokens=40,
+        output_tokens=0,
+        model="m",
+        thread_id="last_month",
+    )
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE usage_log SET ts = ? WHERE thread_id = ?",
+            (period_start_ts("monthly", "UTC") - 86400, "last_month"),
+        )
+    assert_token_quota_available(policies, usage, uid, timezone="UTC")
+
+    # This month's usage exhausts the quota.
+    usage.record(
+        agent_id="m1",
+        user_id=uid,
+        input_tokens=50,
+        output_tokens=0,
+        model="m",
+        thread_id="this_month",
+    )
+    with pytest.raises(OctopError) as exc:
+        assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    assert exc.value.details["used"] == 50
+    assert exc.value.details["period"] == "monthly"
+
+
+def test_assert_token_quota_available_lifetime_ignores_since(db: SqlitePool) -> None:
+    """Lifetime quota (no period) must sum ALL rows regardless of ts."""
+    users = UserRepo(db)
+    policies = UserPolicyRepo(db)
+    usage = UsageRepo(db)
+    uid = users.create(username="life_user", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="l1", user_id=uid, name="l")
+    policies.set(uid, POLICY_TOKEN_QUOTA, "10")
+
+    usage.record(
+        agent_id="l1", user_id=uid, input_tokens=5, output_tokens=5, model="m", thread_id="t"
+    )
+    with db.connect() as conn:
+        conn.execute("UPDATE usage_log SET ts = 0 WHERE thread_id = ?", ("t",))
+    with pytest.raises(OctopError) as exc:
+        assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    assert exc.value.details["used"] == 10
+    assert exc.value.details["period"] is None

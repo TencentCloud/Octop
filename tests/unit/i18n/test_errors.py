@@ -15,8 +15,13 @@ from octop.infra.utils.locale import resolve_request_locale
 
 def test_every_error_code_has_i18n_entry():
     for code in ErrorCode:
-        assert error_message(code.value, "en")
-        assert error_message(code.value, "zh")
+        # TOKEN_QUOTA_EXCEEDED has required {used}/{quota} placeholders.
+        if code is ErrorCode.TOKEN_QUOTA_EXCEEDED:
+            assert error_message(code.value, "en", used=0, quota=0)
+            assert error_message(code.value, "zh", used=0, quota=0)
+        else:
+            assert error_message(code.value, "en")
+            assert error_message(code.value, "zh")
 
 
 def test_error_message_zh():
@@ -103,3 +108,60 @@ def test_config_file_corrupt_interpolates_path_and_detail():
     for locale in ("en", "zh"):
         msg = error_message("CONFIG_FILE_CORRUPT", locale, **kwargs)
         assert "{path}" not in msg and "{detail}" not in msg
+
+
+# --- Token quota period-aware messages (Task 7) ---
+
+
+def test_token_quota_lifetime_message_zh():
+    msg = error_message("TOKEN_QUOTA_EXCEEDED", "zh", used=100, quota=200, period=None)
+    assert "100" in msg and "200" in msg
+    assert "今日" not in msg
+    assert "本月" not in msg
+    assert "{period_scope}" not in msg
+    assert "{reset_hint}" not in msg
+
+
+def test_token_quota_lifetime_message_en():
+    msg = error_message("TOKEN_QUOTA_EXCEEDED", "en", used=100, quota=200, period=None)
+    assert "100" in msg and "200" in msg
+    assert "today" not in msg.lower()
+    assert "month" not in msg.lower()
+    assert "{period_scope}" not in msg
+    assert "{reset_hint}" not in msg
+
+
+def test_token_quota_daily_message_zh():
+    msg = error_message("TOKEN_QUOTA_EXCEEDED", "zh", used=100, quota=200, period="daily")
+    assert "今日" in msg
+    assert "100" in msg and "200" in msg
+    assert "重置" in msg
+
+
+def test_token_quota_monthly_message_zh():
+    msg = error_message("TOKEN_QUOTA_EXCEEDED", "zh", used=100, quota=200, period="monthly")
+    assert "本月" in msg
+    assert "100" in msg and "200" in msg
+    assert "重置" in msg
+
+
+def test_token_quota_monthly_message_en():
+    msg = error_message("TOKEN_QUOTA_EXCEEDED", "en", used=100, quota=200, period="monthly")
+    assert "month" in msg.lower()
+    assert "100" in msg and "200" in msg
+
+
+def test_token_quota_daily_message_en():
+    msg = error_message("TOKEN_QUOTA_EXCEEDED", "en", used=100, quota=200, period="daily")
+    assert "today" in msg.lower()
+    assert "100" in msg and "200" in msg
+
+
+def test_token_quota_no_unfilled_placeholders():
+    for locale in ("en", "zh"):
+        for period in (None, "daily", "monthly"):
+            msg = error_message("TOKEN_QUOTA_EXCEEDED", locale, used=1, quota=2, period=period)
+            assert "{period_scope}" not in msg
+            assert "{reset_hint}" not in msg
+            assert "{used}" not in msg
+            assert "{quota}" not in msg
