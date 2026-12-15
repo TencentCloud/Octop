@@ -339,10 +339,10 @@ async def list_users(
 
 
 def _expert_template_id(body: UserCreateBody) -> str | None:
-    """Market template id to bootstrap, or ``None`` when the caller opted out.
+    """Expert template id (market slug or ``published:<id>``), or ``None`` when opted out.
 
-    The id is not checked against the local catalog. Creation pulls it from
-    the expert market and still succeeds when that pull fails.
+    Market slugs are pulled on demand and published ids are installed from
+    ``published_experts``; bootstrap failures never block user creation.
     """
     if not body.create_default_expert:
         return None

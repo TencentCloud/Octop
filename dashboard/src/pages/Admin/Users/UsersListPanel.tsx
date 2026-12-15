@@ -97,6 +97,11 @@ import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import { AgentCard } from "../../Experts/components/AgentCard";
 import EditAgentDrawer from "../../Experts/components/EditAgentDrawer";
 import InviteDrawer from "./InviteDrawer";
+import {
+  DEFAULT_EXPERT_TEMPLATE_ID,
+  ExpertTemplatePicker,
+  useExpertTemplates,
+} from "./ExpertTemplatePicker";
 import RootDirSelect from "../../Experts/components/RootDirSelect";
 import { getStorageLogo } from "../../../assets/storage";
 import {
@@ -104,7 +109,6 @@ import {
   fetchFilesystemDefaults,
 } from "../../Experts/components/agentBackendForm";
 import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
-import { ExpertIcon } from "../../Experts/components/iconForName";
 import {
   OctopCard,
   OctopCardChip,
@@ -189,120 +193,6 @@ export interface PolicyFormValues {
   limit_allowed_backend_types?: boolean;
   allowed_backend_types?: string[];
   default_backend_type?: string;
-}
-
-const DEFAULT_EXPERT_TEMPLATE_ID = "general-assistant";
-
-interface ExpertTemplateOption {
-  id: string;
-  label: string;
-  description?: string;
-  icon_url?: string | null;
-  icon_name?: string | null;
-}
-
-function ExpertTemplatePicker({
-  value,
-  onChange,
-  options,
-}: {
-  value?: string;
-  onChange?: (id: string) => void;
-  options: ExpertTemplateOption[];
-}) {
-  const { t } = useTranslation();
-  const [query, setQuery] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
-  const scrolledFor = useRef<string | null>(null);
-  const needle = query.trim().toLowerCase();
-  const visible = useMemo(() => {
-    if (!needle) return options;
-    return options.filter((item) =>
-      `${item.label} ${item.description ?? ""}`.toLowerCase().includes(needle),
-    );
-  }, [needle, options]);
-
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list || !value || scrolledFor.current === value) return;
-    const selected = list.querySelector<HTMLElement>("[aria-selected='true']");
-    if (!selected) return;
-    const listRect = list.getBoundingClientRect();
-    const itemRect = selected.getBoundingClientRect();
-    if (itemRect.top < listRect.top) {
-      list.scrollTop -= listRect.top - itemRect.top;
-    } else if (itemRect.bottom > listRect.bottom) {
-      list.scrollTop += itemRect.bottom - listRect.bottom;
-    }
-    scrolledFor.current = value;
-  }, [value, visible]);
-
-  return (
-    <div className={styles.expertTemplatePicker}>
-      <Input
-        allowClear
-        value={query}
-        prefix={<Search size={14} />}
-        placeholder={t("experts.searchPlaceholder")}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      <div
-        ref={listRef}
-        className={styles.expertTemplateList}
-        role="listbox"
-        aria-label={t("adminUsers.expertTemplate")}
-      >
-        {visible.length === 0 ? (
-          <div className={styles.expertTemplateEmpty}>
-            {t("experts.searchEmpty")}
-          </div>
-        ) : (
-          visible.map((item) => {
-            const selected = item.id === value;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                className={cx(
-                  styles.expertTemplateRow,
-                  selected && styles.expertTemplateRowSelected,
-                )}
-                onClick={() => onChange?.(item.id)}
-              >
-                <span className={styles.expertTemplateAvatar}>
-                  <ExpertIcon
-                    iconUrl={item.icon_url}
-                    iconName={item.icon_name}
-                    size={40}
-                  />
-                </span>
-                <span className={styles.expertTemplateMeta}>
-                  <span className={styles.expertTemplateName}>
-                    {item.label}
-                  </span>
-                  {item.description ? (
-                    <span className={styles.expertTemplateDesc}>
-                      {item.description}
-                    </span>
-                  ) : null}
-                </span>
-                {selected ? (
-                  <Check
-                    size={16}
-                    strokeWidth={2.5}
-                    className={styles.expertTemplateCheck}
-                    aria-hidden
-                  />
-                ) : null}
-              </button>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
 }
 
 interface CreateValues extends PolicyFormValues {
@@ -1766,7 +1656,7 @@ function UserLoginLock({
 }
 
 export default function UsersListPanel() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const setCurrentUser = useSetCurrentUser();
   const timeZone = useServerTimezone();
   const isMobile = useIsMobile();
@@ -1775,15 +1665,14 @@ export default function UsersListPanel() {
   const [rows, setRows] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
-  const [expertTemplates, setExpertTemplates] = useState<
-    ExpertTemplateOption[]
-  >([]);
   const [pendingUserAvatar, setPendingUserAvatar] = useState<File | null>(null);
   const [pendingUserIcon, setPendingUserIcon] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [ldapEnabled, setLdapEnabled] = useState(false);
   const [form] = Form.useForm<CreateValues>();
+  const { options: expertTemplates, loading: expertTemplatesLoading } =
+    useExpertTemplates(createOpen, form);
   const directoryAccount = Form.useWatch("directory", form) === true;
   const [editTarget, setEditTarget] = useState<UserRow | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -2171,49 +2060,6 @@ export default function UsersListPanel() {
         setWorkspaceRootAllowed(true);
       });
   }, [refreshAll]);
-
-  useEffect(() => {
-    if (!createOpen) return;
-    let cancelled = false;
-    const lang = i18n.language.startsWith("zh") ? "zh" : "en";
-    void request<{
-      items: Array<{
-        slug: string;
-        label: { zh: string; en: string };
-        description?: { zh?: string; en?: string };
-        icon_url?: string | null;
-        icon_name?: string | null;
-      }>;
-    }>("/experts/hub")
-      .then((body) => {
-        if (cancelled) return;
-        const rows = Array.isArray(body.items) ? body.items : [];
-        setExpertTemplates(
-          rows.map((row) => ({
-            id: row.slug,
-            label: row.label?.[lang] || row.label?.en || row.slug,
-            description:
-              row.description?.[lang] || row.description?.en || undefined,
-            icon_url: row.icon_url,
-            icon_name: row.icon_name,
-          })),
-        );
-        const ids = new Set(rows.map((row) => row.slug));
-        const current = form.getFieldValue("expert_template_id");
-        if (typeof current !== "string" || !ids.has(current)) {
-          const next = ids.has(DEFAULT_EXPERT_TEMPLATE_ID)
-            ? DEFAULT_EXPERT_TEMPLATE_ID
-            : rows[0]?.slug;
-          form.setFieldValue("expert_template_id", next);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setExpertTemplates([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [createOpen, form, i18n.language]);
 
   const onCreate = async (values: CreateValues) => {
     setSubmitting(true);
@@ -3135,7 +2981,10 @@ export default function UsersListPanel() {
                         : []
                     }
                   >
-                    <ExpertTemplatePicker options={expertTemplates} />
+                    <ExpertTemplatePicker
+                      options={expertTemplates}
+                      loading={expertTemplatesLoading}
+                    />
                   </Form.Item>
                 ) : null
               }
