@@ -561,7 +561,7 @@ class KnowledgeService:
             and len(index.list_doc_chunks(doc_id)) == document.chunk_count
         ):
             return document, False
-        chunks, embeddings, metadata = jobs.prepare_index(self._services, text)
+        chunks, embeddings, metadata = jobs.PreparedIndex.from_text(self._services, text)
         if jobs.web_index_hash(self._services, text) != digest:
             raise WebSourceConflict
         with self._repo.publish_web_document(

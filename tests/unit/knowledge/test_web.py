@@ -224,3 +224,26 @@ def test_web_pages_have_a_separate_memory_bound(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(web, "safe_get_limited", too_large)
     with pytest.raises(web.WebFetchError, match="5 MiB"):
         asyncio.run(web.fetch_web_page("https://example.com", max_bytes=100 * 1024 * 1024))
+
+
+def test_web_cards_are_complete_separate_paragraphs() -> None:
+    html = """<main><a href="one"><div><strong>Start</strong></div><div><p>Set up</p></div></a>
+        <a href="/two"><h3>Deploy</h3><p>Run locally</p></a>
+        <p>Keep <a href="/inline">inline</a> links.</p></main>"""
+    _, text = web._html_markdown(html, "https://example.com/docs/")
+    assert text.strip().split("\n\n") == [
+        "**[Start](https://example.com/docs/one)** Set up",
+        "**[Deploy](https://example.com/two)** Run locally",
+        "Keep [inline](https://example.com/inline) links.",
+    ]
+
+
+def test_attach_image_captions_and_callout_titles_without_losing_content() -> None:
+    html = """<main><p>Guide</p><figure><div><img src="/x"></div><figcaption>Chat</figcaption></figure>
+        <div class="callout"><div class="rp-callout__title">Tip</div>
+        <div><p>See <a href="/docs">more</a></p><p>Details</p></div></div>
+        <figure><pre>code</pre><figcaption>Example</figcaption></figure></main>"""
+    _, text = web._html_markdown(html, "https://example.com/")
+    assert "Guide  \n*Chat*" in text
+    assert "**Tip** See [more](https://example.com/docs)" in text
+    assert all(word in text for word in ("Details", "code", "Example"))

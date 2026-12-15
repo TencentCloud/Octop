@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from urllib.parse import urljoin, urlparse
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from markdownify import markdownify
 
 from octop.infra.utils.ssrf_guard import (
@@ -40,6 +40,56 @@ _PLACEHOLDER = re.compile(
     r"正在加载|加载中|请稍候|请登录|登录|请先登录|登录后查看|暂无内容|访问受限)[.。!！… ]*",
     re.IGNORECASE,
 )
+
+
+def _normalize_blocks(soup: BeautifulSoup, root: Tag) -> None:
+    """Keep labels with their content before Markdown adds paragraph breaks."""
+    for anchor in root.select("a[href]"):
+        if not anchor.find(["div", "p", "h2", "h3", "h4", "h5", "h6"]):
+            continue
+        if anchor.find(["pre", "table", "ul", "ol", "blockquote"]):
+            continue
+        # A card can have several block descendants inside one link. Put the
+        # link on its leading title and keep the description in the same paragraph.
+        title = anchor.find(["strong", "b", "h2", "h3", "h4", "h5", "h6"])
+        label = title.get_text(" ", strip=True) if title else ""
+        body = anchor.get_text(" ", strip=True)
+        if not body:
+            continue
+        if not label or not body.startswith(label):
+            label = body
+        paragraph = soup.new_tag("p")
+        anchor.wrap(paragraph)
+        anchor.clear()
+        anchor.string = label
+        if description := body[len(label) :].strip():
+            anchor.wrap(soup.new_tag("strong"))
+            paragraph.append(" " + description)
+
+    for caption in root.select("figure > figcaption"):
+        figure = caption.parent
+        if not figure or figure.get_text(strip=True) != caption.get_text(strip=True):
+            continue
+        # Images are stripped. Keep the caption with nearby prose when possible.
+        previous = figure.find_previous_sibling()
+        if previous and previous.name == "p":
+            previous.append(soup.new_tag("br"))
+            caption.name = "em"
+            previous.append(caption.extract())
+            figure.decompose()
+
+    for label_tag in root.select(
+        ".admonition-title, .custom-block-title, [class*='callout__title'], .callout-title"
+    ):
+        content = label_tag.find_next_sibling()
+        if not content:
+            continue
+        first = content if content.name == "p" else content.find("p")
+        if first and (label := label_tag.get_text(" ", strip=True)):
+            strong = soup.new_tag("strong")
+            strong.string = label
+            first.insert(0, strong, " ")
+            label_tag.decompose()
 
 
 def _html_markdown(text: str, final_url: str) -> tuple[str, str]:
@@ -83,6 +133,7 @@ def _html_markdown(text: str, final_url: str) -> tuple[str, str]:
             anchor["href"] = href
         else:
             anchor.unwrap()
+    _normalize_blocks(soup, root)
     return title, str(
         markdownify(str(root), heading_style="ATX", bullets="-", escape_underscores=False)
     )

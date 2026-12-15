@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from typing import Any
+from typing import Any, NamedTuple
 
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.chunk import units
@@ -55,23 +55,6 @@ def web_index_hash(services: Any, text: str) -> str:
     return digest.hexdigest()
 
 
-def prepare_index(
-    services: Any, text: str
-) -> tuple[list[str], list[list[float]], list[dict[str, object]]]:
-    """Prepare all vectors before replacing any stored content."""
-    knobs = get_advanced_settings(services.settings_repo.get)
-    parts = units(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
-    if not parts:
-        raise ValueError("knowledge document has no extractable text")
-    model = (services.settings_repo.get("knowledge_embedding_model") or "").strip()
-    chunks = [part.text for part in parts]
-    unique = list(dict.fromkeys(chunks))
-    vectors = dict(zip(unique, embed_knowledge_texts(services, unique), strict=True))
-    embeddings = [vectors[chunk] for chunk in chunks]
-    metadata = group_metadata(text, parts, embeddings, model)
-    return chunks, embeddings, metadata
-
-
 def process_document(services: Any, kb_id: str, doc_id: str) -> None:
     """Synchronously parse, embed, and atomically replace one document's chunks."""
     repo = services.knowledge_repo
@@ -88,7 +71,7 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
         path = KnowledgeBlobs.from_services(services).ensure_local(kb_id, doc_id, document.filename)
         text = parse_document(path, ocr=optional_ocr_extractor(services))
         fingerprint = web_index_hash(services, text) if document.source_url else None
-        chunks, embeddings, metadata = prepare_index(services, text)
+        chunks, embeddings, metadata = PreparedIndex.from_text(services, text)
         open_knowledge_index(services, kb_id).replace_doc_chunks(
             doc_id, chunks, embeddings, metadata=metadata
         )
@@ -105,6 +88,28 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
     except Exception as exc:
         repo.update_document(doc_id, status="failed", error_message=str(exc), chunk_count=0)
         raise
+
+
+class PreparedIndex(NamedTuple):
+    """A fully embedded snapshot, ready for atomic publication."""
+
+    chunks: list[str]
+    embeddings: list[list[float]]
+    metadata: list[dict[str, object]]
+
+    @classmethod
+    def from_text(cls, services: Any, text: str) -> PreparedIndex:
+        knobs = get_advanced_settings(services.settings_repo.get)
+        parts = units(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
+        if not parts:
+            raise ValueError("knowledge document has no extractable text")
+        model = (services.settings_repo.get("knowledge_embedding_model") or "").strip()
+        chunks = [part.text for part in parts]
+        unique = list(dict.fromkeys(chunks))
+        vectors = dict(zip(unique, embed_knowledge_texts(services, unique), strict=True))
+        embeddings = [vectors[chunk] for chunk in chunks]
+        metadata = group_metadata(text, parts, embeddings, model)
+        return cls(chunks, embeddings, metadata)
 
 
 def enqueue_index_document(services: Any, kb_id: str, doc_id: str) -> asyncio.Task[None]:
