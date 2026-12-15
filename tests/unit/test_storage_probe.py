@@ -264,11 +264,8 @@ def test_opensandbox_probe_reports_install_failure(monkeypatch: pytest.MonkeyPat
 def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+    from octop.infra.backend import e2b_compat_sandbox
 
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
     sandbox = MagicMock()
     sandbox.sandbox_workspace_dir = "/workspace"
     sandbox.upload_files.return_value = [MagicMock(error=None)]
@@ -309,28 +306,10 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     sandbox.close.assert_called_once()
 
 
-def test_e2b_compat_probe_reports_install_failure_and_missing_env(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from octop.infra.backend import e2b_compat_deps
-
-    def _boom(*, allow_install: bool = True) -> str:
-        raise RuntimeError("Could not install e2b SDK automatically.")
-
-    monkeypatch.setattr(e2b_compat_deps, "ensure_e2b_compat_deps", _boom)
-    result = probe_storage_backend(_row(kind="e2b_compat"))
-    assert result["ok"] is False
-    assert "e2b" in result["message"].lower()
-
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
+def test_e2b_compat_probe_reports_missing_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("E2B_API_URL", raising=False)
     monkeypatch.delenv("E2B_API_KEY", raising=False)
     monkeypatch.delenv("E2B_DOMAIN", raising=False)
-    from octop.infra.backend import e2b_compat_sandbox
-
-    monkeypatch.setattr(e2b_compat_sandbox, "_load_e2b_sdk", lambda: object())
     missing_env = probe_storage_backend(_row(kind="e2b_compat"))
     assert missing_env["ok"] is False
     assert "e2b_api_url" in missing_env["message"].lower()

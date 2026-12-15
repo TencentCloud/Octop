@@ -1,4 +1,4 @@
-"""Tests for the anonymized E2B-compatible sandbox backend and SDK installer."""
+"""Tests for the anonymized E2B-compatible sandbox backend."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from octop.infra.backend import e2b_compat_deps
+from octop.infra.backend import e2b_compat_sandbox
 from octop.infra.backend.e2b_compat_sandbox import (
     E2BCompatSandbox,
     E2BCompatSandboxMissingError,
@@ -153,29 +153,8 @@ def _install_fake_e2b(
     mod.SandboxNotFoundException = _FakeNotFoundError  # type: ignore[attr-defined]
     mod.FileNotFoundException = _FakeFileNotFoundError  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "e2b", mod)
+    monkeypatch.setattr(e2b_compat_sandbox, "e2b", mod)
     return created_calls, registry
-
-
-def test_ensure_e2b_compat_deps_ready_and_install(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(e2b_compat_deps, "e2b_sdk_available", lambda: True)
-    assert e2b_compat_deps.ensure_e2b_compat_deps() == "ready"
-
-    state = {"ok": False}
-
-    def _available() -> bool:
-        return state["ok"]
-
-    def _install(*_a: Any, **_k: Any) -> str:
-        state["ok"] = True
-        return "installed"
-
-    monkeypatch.setattr(e2b_compat_deps, "e2b_sdk_available", _available)
-    monkeypatch.setattr(e2b_compat_deps, "install_packages", _install)
-    assert e2b_compat_deps.ensure_e2b_compat_deps(allow_install=True) == "installed"
-
-    state["ok"] = False
-    with pytest.raises(RuntimeError, match="E2B SDK is not installed"):
-        e2b_compat_deps.ensure_e2b_compat_deps(allow_install=False)
 
 
 def test_ephemeral_lifecycle_per_instance_connection_and_close_destroys(

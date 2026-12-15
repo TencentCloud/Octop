@@ -3535,11 +3535,8 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
     destroyed: bool,
 ) -> None:
     """Only persistent agent-scoped e2b_compat sandboxes are destroyed on expert delete."""
-    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+    from octop.infra.backend import e2b_compat_sandbox
 
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
     user_id = manager._repos.user_repo.create(username="bob", password_hash="x", role="admin")
     manager._repos.storage_backend_repo.create(
         name="e2b-custom",
@@ -3622,11 +3619,8 @@ def test_build_harness_config_reuses_e2b_compat_backend_instance(
     """Starting an expert reuses ws.backend so e2b_compat does not spawn two sandboxes."""
     from deepagents.backends.protocol import LsResult, ReadResult, WriteResult
 
-    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+    from octop.infra.backend import e2b_compat_sandbox
 
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
     instantiated: list[dict[str, Any]] = []
 
     class _FakeLiveSandbox:
