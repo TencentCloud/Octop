@@ -44,6 +44,7 @@ interface ContextWindowRingProps {
   isMobile?: boolean;
   /** Session total omitted by the decision filter. Same figure as 本会话累计. */
   decisionSaved?: number;
+  isStreaming: boolean;
 }
 
 export default function ContextWindowRing({
@@ -55,25 +56,22 @@ export default function ContextWindowRing({
   selectedConnectors = [],
   isMobile = false,
   decisionSaved = 0,
+  isStreaming,
 }: ContextWindowRingProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [breakdown, setBreakdown] = useState<ContextUsageBreakdown | null>(
-    null,
-  );
-  const cacheRef = useRef<{
+  const [snapshot, setSnapshot] = useState<{
     key: string;
+    hint: number;
     at: number;
     data: ContextUsageBreakdown;
   } | null>(null);
-  // Stream hint — kept in a ref so prefetch does not re-fire on every token tick.
-  const hintUsedRef = useRef(usedTokens ?? 0);
-  hintUsedRef.current = usedTokens ?? 0;
+  const requestSeq = useRef(0);
+  const activeTurn = useRef<{ key: string; hint: number } | null>(null);
 
   const max = maxTokens > 0 ? maxTokens : DEFAULT_MAX;
   const hintUsed = usedTokens ?? 0;
-
   const cacheKey = useMemo(
     () =>
       [
@@ -85,78 +83,72 @@ export default function ContextWindowRing({
     [agentId, threadId, max, selectedConnectors],
   );
 
+  // /compact changes the snapshot without updating the last model call.
+  // Compare the hint with its value at request time, not the compacted total.
+  const cached =
+    snapshot?.key === cacheKey && snapshot.hint === hintUsed ? snapshot : null;
+  const breakdown = cached?.data;
+
+  useEffect(() => {
+    requestSeq.current += 1;
+    setSnapshot(null);
+    setLoading(false);
+  }, [cacheKey, hintUsed]);
+
   const loadBreakdown = useCallback(
-    async (opts?: { silent?: boolean; force?: boolean }) => {
+    async (reason: "open" | "turnEnd") => {
       if (!agentId || !threadId || isPendingThread(threadId)) return;
-      const cached = cacheRef.current;
-      const hint = hintUsedRef.current;
-      // A new model call moves the live total. The 30s cache would otherwise
-      // keep the previous request's decision savings on screen.
-      const hintMoved =
-        hint > 0 &&
-        (cached?.data.used_tokens ?? 0) > 0 &&
-        Math.abs(hint - (cached?.data.used_tokens ?? 0)) >= 64;
       if (
-        !opts?.force &&
-        !hintMoved &&
+        reason === "open" &&
         cached &&
-        cached.key === cacheKey &&
         Date.now() - cached.at < BREAKDOWN_CACHE_TTL_MS
       ) {
-        setBreakdown(cached.data);
         return;
       }
-      if (!opts?.silent) setLoading(true);
-      try {
-        // Prefer a pure harness snapshot. Pass stream hint only as a fallback
-        // when we do not already have a segmented breakdown cached.
-        const haveSegments =
-          cached?.key === cacheKey &&
-          (cached.data.segments?.length ?? 0) > 0 &&
-          cached.data.used_tokens > 0;
-        const data = await octopThreadsApi.contextUsage(agentId, threadId, {
+
+      const seq = ++requestSeq.current;
+      if (reason === "open") setLoading(true);
+      const data = await octopThreadsApi
+        .contextUsage(agentId, threadId, {
           maxTokens: max,
-          inputTokens: !haveSegments && hint > 0 ? hint : undefined,
+          inputTokens:
+            !cached?.data.segments.length && hintUsed > 0
+              ? hintUsed
+              : undefined,
           mcpServers: selectedConnectors,
-        });
-        if (data.used_tokens > 0) {
-          cacheRef.current = { key: cacheKey, at: Date.now(), data };
-          setBreakdown(data);
-        } else {
-          // Empty harness snapshot (old threads) must not pin the ring at 0%.
-          cacheRef.current = null;
-          setBreakdown(null);
-        }
-      } catch {
-        if (!opts?.silent) setBreakdown(null);
-      } finally {
-        if (!opts?.silent) setLoading(false);
-      }
+        })
+        .catch(() => null);
+      // Superseded failures must not clear a newer success or its loading state.
+      if (seq !== requestSeq.current) return;
+      setLoading(false);
+      setSnapshot(
+        data && data.used_tokens > 0
+          ? { key: cacheKey, hint: hintUsed, at: Date.now(), data }
+          : null,
+      );
     },
-    [agentId, threadId, max, selectedConnectors, cacheKey],
+    [agentId, threadId, max, selectedConnectors, cacheKey, hintUsed, cached],
   );
 
-  // Reset detail cache on thread/filter changes. The ring itself keeps growing
-  // from the live/persisted token hint and never needs a checkpoint read.
   useEffect(() => {
-    setBreakdown(null);
-    cacheRef.current = null;
-  }, [cacheKey]);
-
-  const ringUsed = useMemo(() => {
-    if (hintUsed > 0) return Math.min(hintUsed, max);
-    if (breakdown && breakdown.used_tokens > 0) {
-      const breakdownMax =
-        breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
-      return Math.min(breakdown.used_tokens, breakdownMax);
+    if (isStreaming) {
+      if (activeTurn.current?.key !== cacheKey) {
+        activeTurn.current = { key: cacheKey, hint: hintUsed };
+      }
+      return;
     }
-    // Until prefetch returns, show last-call hint (capped so a stale
-    // turn-sum cannot flash a full ring).
-    return 0;
-  }, [breakdown, hintUsed, max]);
+    const turn = activeTurn.current;
+    activeTurn.current = null;
+    // A normal turn already publishes fresh usage. Only fetch missing usage
+    // or refresh the segments of an open panel, never a different thread.
+    if (turn?.key === cacheKey && (turn.hint === hintUsed || open)) {
+      void loadBreakdown("turnEnd");
+    }
+  }, [isStreaming, cacheKey, hintUsed, open, loadBreakdown]);
 
   const ringMax =
     breakdown && breakdown.max_tokens > 0 ? breakdown.max_tokens : max;
+  const ringUsed = Math.min(breakdown?.used_tokens ?? hintUsed, ringMax);
 
   const { usedPct, strokeColor, dashOffset, circumference, isTripleDigit } =
     useMemo(() => {
@@ -187,26 +179,16 @@ export default function ContextWindowRing({
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) {
-      void loadBreakdown();
+      void loadBreakdown("open");
     }
   };
 
-  const display = breakdown ?? {
-    max_tokens: ringMax,
-    used_tokens: ringUsed,
-    segments: [] as ContextUsageBreakdown["segments"],
-  };
-  const displayUsed = display.used_tokens > 0 ? display.used_tokens : ringUsed;
-  const displayMax = display.max_tokens > 0 ? display.max_tokens : ringMax;
-  const displayPct = contextUsedPercent(displayUsed, displayMax);
-  const segments =
-    display.segments.length > 0
-      ? display.segments
-      : displayUsed > 0
-      ? ([
-          { key: "conversation", tokens: displayUsed },
-        ] as ContextUsageBreakdown["segments"])
-      : display.segments;
+  const displayUsed = breakdown?.used_tokens ?? ringUsed;
+  const segments: ContextUsageBreakdown["segments"] = breakdown?.segments.length
+    ? breakdown.segments
+    : displayUsed > 0
+    ? [{ key: "conversation", tokens: displayUsed }]
+    : [];
   const segmentTotal = segments.reduce((sum, item) => sum + item.tokens, 0);
   // The legend row matches 本会话累计. The snapshot field is only the latest
   // model call, which is much smaller once a turn has called the model again.
@@ -219,7 +201,7 @@ export default function ContextWindowRing({
         {t("chat.contextWindow.breakdownTitle")}
       </div>
       <div className={styles.contextUsageSubtitle}>
-        {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}
+        {t("chat.contextWindow.breakdownPercent", { percent: usedPct })}
       </div>
       <div className={styles.contextUsageHint}>
         {usageEstimated
@@ -261,7 +243,7 @@ export default function ContextWindowRing({
             )}
             <span
               className={styles.contextUsageBarRemainder}
-              style={{ flexGrow: Math.max(displayMax - displayUsed, 0) }}
+              style={{ flexGrow: Math.max(ringMax - displayUsed, 0) }}
             />
           </div>
           <ul className={styles.contextUsageLegend}>
