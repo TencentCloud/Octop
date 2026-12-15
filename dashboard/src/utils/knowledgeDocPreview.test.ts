@@ -4,6 +4,7 @@ import {
   canDownloadKnowledgeOriginal,
   canPreviewKnowledgeDocument,
   canRichPreviewKnowledgeDocument,
+  isEditableKnowledgeDocument,
   isRichPreviewFilename,
 } from "./knowledgeDocPreview";
 
@@ -83,4 +84,11 @@ describe("canRichPreviewKnowledgeDocument", () => {
     expect(isRichPreviewFilename("a.docx")).toBe(true);
     expect(canRichPreviewKnowledgeDocument({ filename: "a.pdf" })).toBe(true);
   });
+});
+
+it("keeps web snapshots previewable and read-only without changing uploaded notes", () => {
+  const snapshot = { filename: "Guide.md", source_url: "https://example.com" };
+  expect(canPreviewKnowledgeDocument(snapshot)).toBe(true);
+  expect(isEditableKnowledgeDocument(snapshot)).toBe(false);
+  expect(isEditableKnowledgeDocument({ filename: "Guide.md" })).toBe(true);
 });

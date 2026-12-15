@@ -108,6 +108,7 @@ export interface KnowledgeDocument {
   updated_at: number;
   /** True when the uploaded original still exists on disk. */
   has_original?: boolean;
+  source_url?: string;
 }
 
 export interface KnowledgeOnnxModel {
@@ -428,6 +429,27 @@ export const knowledgeBasesApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  previewWebPage: (id: string, url: string) =>
+    request<{ filename: string; excerpt: string; preview_hash: string }>(
+      `/knowledge-bases/${id}/documents/web/preview`,
+      { method: "POST", body: JSON.stringify({ url }) },
+    ),
+
+  addWebPage: (
+    id: string,
+    body: { url: string; path?: string; preview_hash?: string },
+  ) =>
+    request<KnowledgeDocument>(`/knowledge-bases/${id}/documents/web`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  refetchWebPage: (id: string, documentId: string) =>
+    request<KnowledgeDocument & { changed: boolean }>(
+      `/knowledge-bases/${id}/documents/${documentId}/refetch`,
+      { method: "POST" },
+    ),
 
   getTextDocument: (id: string, documentId: string) =>
     request<{
