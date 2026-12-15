@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
-from octop.api.deps import current_user, get_server
+from octop.api.deps import SKIP_SLIDING_RENEWAL_ATTR, current_user, get_server
 from octop.infra.agents.experts.avatar import (
     avatar_etag,
     display_published_expert_icon_url,
@@ -613,6 +613,7 @@ async def get_published_expert_avatar(
     server: Any = Depends(get_server),
 ) -> Response:
     """Return the avatar bytes baked into the published snapshot, if any."""
+    setattr(request.state, SKIP_SLIDING_RENEWAL_ATTR, True)
     row = _require_published_expert(server, expert_id)
     found = read_published_avatar(server.services.control_file_repo, row.id)
     if found is None:
