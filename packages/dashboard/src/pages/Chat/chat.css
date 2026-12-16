@@ -1,3 +1,10 @@
+/* Dark chat column and dock panel sit slightly below the sidebar (#1b1b1c). */
+html[data-theme="dark"] .chat-main,
+html[data-theme="dark"] [data-dock-panel] {
+  --background: #151517;
+  background-color: #151517;
+}
+
 @keyframes chatBrowserTakeoverPulse {
   0%,
   100% {

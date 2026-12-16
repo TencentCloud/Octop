@@ -26,7 +26,7 @@ export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
   return (
     <div
       className={cn(
-        "box-border flex w-full items-center justify-center bg-sidebar px-6 py-8",
+        "box-border flex w-full items-center justify-center bg-background px-6 py-8 dark:bg-[#151517]",
         viewport
           ? "fixed inset-0 z-30 min-h-dvh bg-[radial-gradient(ellipse_360%_420px_at_50%_0,color-mix(in_srgb,var(--primary)_11%,transparent),transparent_72%)]"
           : "absolute inset-0",

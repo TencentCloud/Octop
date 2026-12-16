@@ -129,7 +129,7 @@ html[data-theme="dark"],
   --code: var(--color-background-surface-elevated);
   --code-foreground: var(--foreground);
   --code-highlight: rgba(255, 255, 255, 0.05);
-  --sidebar: var(--color-background-secondary-default);
+  --sidebar: #1b1b1c;
   --sidebar-foreground: #d4d4d4;
   --sidebar-primary: var(--color-text-primary);
   --sidebar-primary-foreground: #0a0a0a;

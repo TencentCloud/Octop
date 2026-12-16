@@ -951,7 +951,7 @@ export default function SessionList({
               <input
                 type="search"
                 className={cn(
-                  "box-border h-8 w-full rounded-[9px] border border-input bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-[var(--shadow-surface)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
+                  "box-border h-8 w-full rounded-[9px] border border-border bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-[var(--shadow-surface)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
                   headerEnd && "pr-9",
                 )}
                 value={searchQuery}

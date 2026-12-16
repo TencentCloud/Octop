@@ -1577,7 +1577,7 @@ function ChatPageInner() {
             {/* Main chat area */}
             <div
               className={cn(
-                "chat-main relative z-[1] flex h-full min-w-[var(--chat-main-min,320px)] flex-1 flex-col overflow-hidden bg-background p-0 max-md:min-w-0 max-md:p-0",
+                "chat-main relative z-[1] flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background p-0 max-md:p-0",
                 !bottomDockSplit &&
                   "md:rounded-[var(--radius-panel,12px)] md:border md:border-border md:shadow-[var(--shadow-surface)]",
               )}
