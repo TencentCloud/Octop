@@ -97,6 +97,7 @@ class AgentPluginItem(BaseModel):
     name: str | None = None
     kind: str | None = None
     description: str | None = None
+    author: str | None = None
     icon: str | None = None
     group: str | None = None
     loaded: bool = False
@@ -604,6 +605,7 @@ def _agent_plugins_response(
                 name=plugin.get("name"),
                 kind=plugin.get("kind"),
                 description=plugin.get("description"),
+                author=plugin.get("author"),
                 icon=plugin.get("icon"),
                 group=plugin.get("group"),
                 loaded=bool(plugin.get("loaded")),
