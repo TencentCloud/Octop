@@ -29,6 +29,7 @@ import {
   OctopCardId,
   OctopCardName,
   OctopCardNameRow,
+  OctopCardOutlineBtn,
   OctopCardTitleBlock,
 } from "../../../../components/OctopCard";
 import { showApiError } from "../../../../utils/showApiToast";
@@ -390,7 +391,7 @@ export default function SkillPackagesTab({
                   {mounted ? <OctopCardEnabled /> : null}
                 </OctopCardFooterStart>
                 <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
-                  <OctopCardChip
+                  <OctopCardOutlineBtn
                     disabled={pack.can_copy === false}
                     title={
                       pack.can_copy === false
@@ -399,9 +400,9 @@ export default function SkillPackagesTab({
                     }
                     onClick={() => void openCopyModal(pack)}
                   >
-                    <Copy size={12} />
+                    <Copy size={13} />
                     {t("skills.copySkills")}
-                  </OctopCardChip>
+                  </OctopCardOutlineBtn>
                 </OctopCardFooterRight>
               </OctopCardFooter>
             </OctopCard>

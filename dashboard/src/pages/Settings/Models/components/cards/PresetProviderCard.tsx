@@ -101,7 +101,7 @@ export function PresetProviderCard({
           onMouseLeave={onMouseLeave}
           onClick={() => setModalOpen(true)}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -218,7 +218,7 @@ export function PresetProviderCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {preset.protocol}
             </Tag>
           </div>

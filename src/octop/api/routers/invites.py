@@ -70,6 +70,18 @@ class InviteCreateBody(BaseModel):
         default=None,
         description="Role-template public id stored on the invite. Applied at redeem time.",
     )
+    create_default_expert: bool = Field(
+        default=True,
+        description="When true, create one expert from expert_template_id on invite redeem.",
+    )
+    expert_template_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description=(
+            "Expert template id (market slug or 'published:<id>') used when "
+            "create_default_expert is true. Defaults to general-assistant."
+        ),
+    )
 
 
 class InviteResponse(BaseModel):
@@ -85,6 +97,8 @@ class InviteResponse(BaseModel):
     status: Literal["active", "disabled", "expired"]
     role_name: str | None
     role: str | None
+    create_default_expert: bool
+    expert_template_id: str | None
     invite_path: str
     invite_url: str
 
@@ -157,6 +171,13 @@ async def create_invite(
             assert_can_assign_permissions(actor, list(role.permissions))
         role_name = role.user_role_name
         role_id = role.user_role_id
+    from octop.infra.agents.experts.default_agent import DEFAULT_EXPERT_ID
+
+    expert_template_id = (
+        (body.expert_template_id or "").strip() or DEFAULT_EXPERT_ID
+        if body.create_default_expert
+        else None
+    )
     row = _service(server).create(
         created_by=actor.id,
         actor_username=actor.username,
@@ -165,6 +186,8 @@ async def create_invite(
         max_uses=body.max_uses,
         role_name=role_name,
         role=role_id,
+        create_default_expert=body.create_default_expert,
+        expert_template_id=expert_template_id,
     )
     from octop.infra.db.repos.invites import invite_status_payload
 
@@ -247,9 +270,16 @@ async def redeem_invite(
         email=body.email,
         locale=locale,
     )
-    from octop.infra.agents.experts.default_agent import try_bootstrap_default_agent
+    invite = server.services.invite_repo.get_by_code((body.code or "").strip())
+    if invite is None or invite.create_default_expert:
+        from octop.infra.agents.experts.default_agent import try_bootstrap_default_agent
 
-    await try_bootstrap_default_agent(server, user_id=user.id, locale=user.locale)
+        await try_bootstrap_default_agent(
+            server,
+            user_id=user.id,
+            locale=user.locale,
+            expert_id=invite.expert_template_id if invite is not None else None,
+        )
     server.services.user_repo.touch_last_login(user.id)
     from octop.infra.auth.tokens import PURPOSE_ACCESS
 

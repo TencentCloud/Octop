@@ -131,8 +131,10 @@ export function CustomMcpServerCard({
       className={cx(
         styles.customMcpServerCard,
         embedded && styles.customMcpServerCardEmbedded,
-        !card.collapsed && styles.customMcpServerCardOpen,
-        !(card.enabled && !authPending) && styles.customMcpServerCardDisabled,
+        !embedded && !card.collapsed && styles.customMcpServerCardOpen,
+        !embedded &&
+          !(card.enabled && !authPending) &&
+          styles.customMcpServerCardDisabled,
       )}
       style={
         {

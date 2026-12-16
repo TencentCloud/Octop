@@ -6,7 +6,7 @@ import type { InstalledPlugin } from "../../../api/modules/plugins";
 export function formatPluginCounts(
   row: Pick<
     InstalledPlugin,
-    "tools" | "skills" | "hooks" | "ui_windows" | "ui"
+    "tools" | "skills" | "hooks" | "ui_windows" | "ui" | "apps"
   >,
   t: TFunction,
 ): string {
@@ -16,6 +16,7 @@ export function formatPluginCounts(
   const hookCount = row.hooks ?? 0;
   const windowCount =
     typeof row.ui_windows === "number" ? row.ui_windows : row.ui?.entry ? 1 : 0;
+  const appCount = row.apps?.length ?? 0;
   if (toolCount > 0) {
     parts.push(t("plugins.countTools", { count: toolCount }));
   }
@@ -27,6 +28,9 @@ export function formatPluginCounts(
   }
   if (windowCount > 0) {
     parts.push(t("plugins.countWindows", { count: windowCount }));
+  }
+  if (appCount > 0) {
+    parts.push(t("plugins.countApps", { count: appCount }));
   }
   return parts.join(" · ");
 }

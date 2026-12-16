@@ -22,6 +22,7 @@ dependencies = [
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
     "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.15",
+    "e2b>=2.64,<3",
     "octop-memory>=1.0.8",
     "lark-oapi>=1.7.3",
     "octop-gateway>=1.0.7",
