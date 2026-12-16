@@ -14,8 +14,8 @@ nodeLinker: hoisted
 #   app-builder-bin / electron-builder / electron-winstaller
 #                      — electron-builder's toolchain
 # electron itself is absent on purpose: since Electron 45 the package ships no
-# postinstall at all, and the platform binary is fetched on first use (or
-# explicitly with `npx install-electron`).
+# postinstall at all. This package's own postinstall runs `install-electron`,
+# which downloads the platform binary into node_modules/electron/dist/.
 allowBuilds:
   esbuild: true
   app-builder-bin: true
