@@ -44,7 +44,7 @@ const styles = {
     "mt-4 mb-2 text-[13px] font-semibold text-[var(--mem-ink)] [&_small]:ml-1.5 [&_small]:font-normal [&_small]:text-[var(--mem-muted)]",
   entries: "m-0 list-none p-0",
   entry:
-    "group block w-full cursor-pointer border-0 border-b border-[var(--mem-line)] bg-transparent px-0 py-2.5 text-start [font:inherit]",
+    "group block w-full cursor-pointer border-0 border-b border-[var(--mem-line)] bg-transparent px-0 py-2.5 text-start font-[inherit]",
   entryText:
     "line-clamp-3 text-sm leading-[1.6] text-[var(--mem-ink)] group-hover:text-[var(--mem-accent)]",
   entryMeta:

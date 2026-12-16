@@ -34,9 +34,9 @@ import { memoryWorkspaceStyles as styles } from "./memoryWorkspaceStyles";
 const tabStyles = {
   tabBarPlain: "",
   tabPlain:
-    "relative inline-flex shrink-0 items-center px-3 text-[13px] text-[var(--fn-text-secondary)] hover:text-[var(--fn-color-brand)]",
+    "relative inline-flex shrink-0 items-center px-0 pt-2 pb-2.5 text-[13px] leading-[22px] font-normal text-muted-foreground no-underline transition-colors hover:text-foreground",
   active:
-    "text-[var(--fn-color-brand)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-[var(--fn-color-brand)] after:content-['']",
+    "font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground after:content-['']",
 };
 
 import { Link, useLocation } from "react-router-dom";
@@ -259,7 +259,7 @@ export default function MemoryPanel({
             <Input
               className={focusStyles.search}
               type="search"
-              prefix={<Search size={15} />}
+              prefix={<Search size={14} />}
               allowClear
               aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
