@@ -788,31 +788,34 @@ export function Table<T extends object = any>({
         ) : null}
       </div>
       {paginationConfig ? (
-        <Pagination
-          className="mt-3"
-          current={effectivePage}
-          pageSize={effectivePageSize}
-          total={total}
-          showSizeChanger={paginationConfig.showSizeChanger}
-          pageSizeOptions={paginationConfig.pageSizeOptions}
-          showTotal={paginationConfig.showTotal}
-          hideOnSinglePage={paginationConfig.hideOnSinglePage}
-          simple={paginationConfig.simple}
-          size={paginationConfig.size}
-          showQuickJumper={paginationConfig.showQuickJumper}
-          disabled={paginationConfig.disabled}
-          onChange={(page, size) => {
-            if (paginationConfig.current === undefined) setInnerPage(page);
-            if (paginationConfig.pageSize === undefined) setInnerPageSize(size);
-            paginationConfig.onChange?.(page, size);
-            onChange?.(
-              { ...paginationConfig, current: page, pageSize: size },
-              {},
-              {},
-              { action: "paginate" },
-            );
-          }}
-        />
+        <div data-slot="table-pagination" className="shrink-0">
+          <Pagination
+            className="mt-3"
+            current={effectivePage}
+            pageSize={effectivePageSize}
+            total={total}
+            showSizeChanger={paginationConfig.showSizeChanger}
+            pageSizeOptions={paginationConfig.pageSizeOptions}
+            showTotal={paginationConfig.showTotal}
+            hideOnSinglePage={paginationConfig.hideOnSinglePage}
+            simple={paginationConfig.simple}
+            size={paginationConfig.size}
+            showQuickJumper={paginationConfig.showQuickJumper}
+            disabled={paginationConfig.disabled}
+            onChange={(page, size) => {
+              if (paginationConfig.current === undefined) setInnerPage(page);
+              if (paginationConfig.pageSize === undefined)
+                setInnerPageSize(size);
+              paginationConfig.onChange?.(page, size);
+              onChange?.(
+                { ...paginationConfig, current: page, pageSize: size },
+                {},
+                {},
+                { action: "paginate" },
+              );
+            }}
+          />
+        </div>
       ) : null}
     </div>
   );

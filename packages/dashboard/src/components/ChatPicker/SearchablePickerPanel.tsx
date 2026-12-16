@@ -58,25 +58,25 @@ export default function SearchablePickerPanel<T>({
   return (
     <div className={panelClass} data-picker-panel="">
       <div
-        className="relative border-b border-border px-2 py-1.5"
+        className="group/search relative mx-1.5 mt-1.5 mb-0.5"
         data-picker-search=""
       >
         <input
           type="search"
-          className="w-full border-0 bg-transparent pr-[26px] text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+          className="box-border h-8 w-full rounded-lg border border-input bg-popover pr-2.5 pl-[30px] text-[13px] leading-[1.4] text-foreground transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground hover:not-focus:border-[var(--border-strong)] focus:border-primary/40 focus:ring-2 focus:ring-primary/12"
           placeholder={searchPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <Search
-          size={15}
-          className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground/70"
+          size={14}
+          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors duration-150 group-focus-within/search:text-foreground/80"
           aria-hidden
         />
       </div>
 
       <div
-        className="flex max-h-[320px] flex-col gap-0.5 overflow-y-auto py-1"
+        className="flex max-h-[320px] flex-col gap-0.5 overflow-y-auto px-1.5 pt-1 pb-1.5"
         data-picker-list=""
       >
         {filtered.length === 0 ? (
@@ -106,7 +106,7 @@ export default function SearchablePickerPanel<T>({
       <button
         type="button"
         className={cn(
-          "flex w-full select-none items-center justify-center gap-1.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-sm outline-none transition-colors",
+          "flex w-full select-none items-center justify-center gap-1.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-sm outline-none transition-colors focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           footerMuted
             ? "cursor-default text-muted-foreground"
             : "cursor-pointer text-muted-foreground hover:bg-accent hover:text-foreground",

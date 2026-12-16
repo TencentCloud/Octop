@@ -10,6 +10,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  cn,
 } from "@octop/ui";
 import AgentSelector from "../components/AgentSelector";
 import RemoteDisconnectBanner from "../components/RemoteDisconnectBanner";
@@ -281,7 +282,7 @@ type TabbedShellProps = Omit<PageShellProps, "fill" | "children"> & {
 function PageShellFillTabs({ children, titleGap, ...shell }: TabbedShellProps) {
   const isMobile = useIsMobile();
   return (
-    <PageShell {...shell} titleGap={titleGap ?? 12} fill={!isMobile}>
+    <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className="octop-fill-tabs">{children}</div>
     </PageShell>
   );
@@ -304,13 +305,16 @@ function PageShellTabbed({
 }: PageShellTabbedProps) {
   const isMobile = useIsMobile();
   return (
-    <PageShell {...shell} titleGap={titleGap ?? 12} fill={!isMobile}>
+    <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:flex-none max-md:overflow-visible">
         {tabBar}
         <div
-          className={`min-h-0 flex-1 pt-1.5 pr-1.5 max-md:flex-none max-md:overflow-visible max-md:pt-0 max-md:pr-0 ${
-            pinBody ? "flex flex-col overflow-hidden" : "overflow-auto"
-          }`}
+          className={cn(
+            "min-h-0 min-w-0 flex-1 pt-2 max-md:flex-none max-md:overflow-visible max-md:pr-0",
+            pinBody
+              ? "flex flex-col overflow-hidden pr-0 max-md:block"
+              : "overflow-x-hidden overflow-y-auto pr-3 [scrollbar-gutter:stable] max-md:[scrollbar-gutter:auto]",
+          )}
         >
           {children}
         </div>

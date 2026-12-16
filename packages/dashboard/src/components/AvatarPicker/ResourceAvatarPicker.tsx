@@ -194,7 +194,11 @@ export function ResourceAvatarPicker({
                     plain
                       ? "size-11 overflow-hidden rounded-xl text-foreground/80 [&_svg]:size-[22px]"
                       : "size-9 rounded-[10px] [&_svg]:size-[18px]",
-                    portrait && "overflow-hidden",
+                    portrait &&
+                      "overflow-hidden bg-muted/75 dark:bg-white/[0.12]",
+                    portrait &&
+                      !selected &&
+                      "border-black/[0.08] dark:border-white/[0.16]",
                     selected &&
                       (plain
                         ? "border-primary text-primary shadow-[0_0_0_2px_color-mix(in_srgb,var(--primary)_24%,transparent)]"

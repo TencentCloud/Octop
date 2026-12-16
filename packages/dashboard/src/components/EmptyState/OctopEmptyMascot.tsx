@@ -23,7 +23,7 @@ export function OctopEmptyMascot({
       alt=""
       draggable={false}
       className={cn(
-        "mx-auto my-0 block size-40 shrink-0 object-contain select-none [-webkit-user-drag:none]",
+        "mx-auto -mt-[18px] mb-0 block size-40 shrink-0 object-contain select-none [-webkit-user-drag:none]",
         className,
       )}
       style={size === 160 ? undefined : { width: size, height: size }}
