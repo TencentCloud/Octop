@@ -42,16 +42,16 @@ for registry/auth, and the `package.json` `"pnpm"` field is ignored:
 
 | File | Holds |
 |------|-------|
-| `src/pnpm-workspace.yaml` | `nodeLinker: hoisted`, `allowBuilds` (electron, esbuild, app-builder-bin, …) |
+| `src/pnpm-workspace.yaml` | `nodeLinker: hoisted`, `allowBuilds` (esbuild, app-builder-bin, …) |
 | `src/.npmrc` | `registry` only |
 
 `nodeLinker: hoisted` is required because electron-builder and electron-vite
 inspect a flat `node_modules` tree. `allowBuilds` is required because pnpm blocks
 postinstall by default and pnpm 12 fails the install (`ERR_PNPM_IGNORED_BUILDS`)
 when a blocked package needs one. `electron` is not on that list: since
-Electron 45 the package has no postinstall, and `node_modules/electron/dist/` is
-populated on first use — `pnpm dev` triggers it through `require("electron")`,
-CI can do it explicitly with `npx install-electron`.
+Electron 45 the package has no postinstall. This package's own `postinstall`
+runs `install-electron`, which downloads the platform binary into
+`node_modules/electron/dist/` during `pnpm install`.
 
 Node is pinned to **24** by `src/mise.toml`, overriding the repo-root pin of
 20. That override is scoped to this directory and nowhere else: the Dashboard,
