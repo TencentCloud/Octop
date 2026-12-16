@@ -983,7 +983,7 @@ export default function Sidebar({
               separate full-width row above the shell, so no blank here. */}
           {reserveTrafficLightBand ? (
             <div
-              className="relative box-border h-9 flex-[0_0_36px]"
+              className="relative box-border h-7 flex-[0_0_28px]"
               aria-hidden
             />
           ) : null}
@@ -992,9 +992,11 @@ export default function Sidebar({
             className={cn(
               "relative flex min-w-0 shrink-0 items-center",
               isRailCollapsed
-                ? "min-h-12 justify-center px-0 py-2"
+                ? reserveTrafficLightBand
+                  ? "min-h-10 justify-center px-0 pt-1 pb-2"
+                  : "min-h-12 justify-center px-0 py-2"
                 : reserveTrafficLightBand
-                ? "min-h-12 gap-1.5 pt-2 pr-2.5 pb-2 pl-3"
+                ? "min-h-10 gap-1.5 pt-1 pr-2.5 pb-2 pl-3"
                 : "h-[61px] gap-1.5 pt-2 pr-2.5 pb-0 pl-3",
             )}
           >

@@ -108,8 +108,9 @@ const MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS =
   "bg-primary/10 text-foreground hover:bg-primary/15 active:bg-primary/15";
 const MOBILE_OVERFLOW_ITEM_MAIN_CLASS =
   "inline-flex flex-none items-center gap-2 whitespace-nowrap font-normal text-foreground [&_svg]:shrink-0";
+const PLUS_MENU_ITEM_CLASS = "px-3 py-2 text-sm leading-5";
 const PLUS_MENU_SUBTRIGGER_CLASS =
-  "max-w-[min(320px,calc(100vw-32px))] min-w-0";
+  "max-w-[min(320px,calc(100vw-32px))] min-w-0 px-3 py-2 text-sm leading-5";
 const PLUS_MENU_SUBTRIGGER_MAIN_CLASS =
   "inline-flex min-w-0 flex-1 items-center gap-2 font-normal text-foreground [&_svg]:shrink-0 [&>span:first-of-type]:min-w-0 [&>span:first-of-type]:truncate";
 const MOBILE_OVERFLOW_ITEM_META_CLASS =
@@ -937,7 +938,7 @@ export default function ChatInputActionsRow({
   );
 
   const shortcutMenu = (
-    <div className="flex w-[min(420px,calc(100vw-32px))] flex-col bg-card">
+    <div className="flex w-[min(420px,calc(100vw-32px))] flex-col overflow-hidden rounded-[12px] bg-card">
       <div className="max-h-[300px] overflow-y-auto px-2 py-1.5">
         <SlashCommandMenu
           groups={slashPickerGroups}
@@ -1511,6 +1512,7 @@ export default function ChatInputActionsRow({
       )}
       {useCompactControls && (
         <MenuItem
+          className={PLUS_MENU_ITEM_CLASS}
           disabled={polishDisabled}
           onClick={() => {
             onPolish();
@@ -1527,6 +1529,7 @@ export default function ChatInputActionsRow({
       {useCompactControls &&
         (onStartBrowserRecording || onStopBrowserRecording) && (
           <MenuItem
+            className={PLUS_MENU_ITEM_CLASS}
             disabled={disabled || browserReplayBusy}
             onClick={() => {
               if (browserRecording) onStopBrowserRecording?.();
@@ -1544,6 +1547,7 @@ export default function ChatInputActionsRow({
         )}
       {useCompactControls && onReplayBrowserRecording && (
         <MenuItem
+          className={PLUS_MENU_ITEM_CLASS}
           disabled={
             disabled ||
             browserRecording ||
@@ -1734,6 +1738,7 @@ export default function ChatInputActionsRow({
             placement="topLeft"
             open={shortcutOpen}
             onOpenChange={setShortcutOpen}
+            overlayPadding="none"
             content={shortcutMenu}
           >
             <Tooltip
