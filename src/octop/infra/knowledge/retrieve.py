@@ -19,7 +19,11 @@ from octop.infra.knowledge.graph import (
     open_knowledge_graph,
 )
 from octop.infra.knowledge.index import Hit
-from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.knowledge.params import (
+    ResolvedKnowledgeConfig,
+    get_advanced_settings,
+    resolve_kb_config,
+)
 from octop.infra.knowledge.plane import open_knowledge_index
 from octop.infra.knowledge.rerank import candidate_count, get_rerank_capability, rerank_scores
 from octop.infra.knowledge.segments import GraphPassages, group_start
@@ -81,10 +85,7 @@ def _retrieve_context_sync(
     locale: str,
     visible_bases: Sequence[Any] | None,
 ) -> str:
-    if k is None or char_budget is None:
-        settings = get_advanced_settings(services.settings_repo.get)
-        k = settings["retrieval_k"] if k is None else k
-        char_budget = settings["context_char_budget"] if char_budget is None else char_budget
+    global_settings = get_advanced_settings(services.settings_repo.get)
     assert_knowledge_usable(services.settings_repo.get, getattr(services, "provider_repo", None))
     query_vectors = embed_knowledge_texts(services, [(query or "").strip()])
     if not query_vectors:
@@ -99,20 +100,54 @@ def _retrieve_context_sync(
         )
     visible_by_id = {base.id: base for base in visible}
     selected_ids = _unique_ids(knowledge_base_ids)
-    rerank = get_rerank_capability(
+    selected_bases = [visible_by_id[kb_id] for kb_id in selected_ids if kb_id in visible_by_id]
+    if not selected_bases:
+        return ""
+
+    kb_configs: dict[str, ResolvedKnowledgeConfig] = {
+        base.id: resolve_kb_config(services.settings_repo.get, getattr(base, "config_json", None))
+        for base in selected_bases
+    }
+    if len(selected_bases) == 1:
+        single_cfg = kb_configs[selected_bases[0].id]
+        effective_k = single_cfg.retrieval_k if k is None else k
+        effective_budget = single_cfg.context_char_budget if char_budget is None else char_budget
+    else:
+        effective_k = global_settings["retrieval_k"] if k is None else k
+        effective_budget = (
+            global_settings["context_char_budget"] if char_budget is None else char_budget
+        )
+
+    global_rerank = get_rerank_capability(
         services.settings_repo.get, getattr(services, "provider_repo", None)
     )["usable"]
-    # A reranker needs more than ``k`` candidates to be worth asking.
-    fetch_k = candidate_count(k) if rerank else k
+    global_graph = graph_enabled(services)
 
-    use_graph = graph_enabled(services)
     ranked: list[tuple[Any, Hit, Any]] = []
     facts: list[str] = []
     related: list[tuple[Any, Any, int]] = []
-    for kb_id in selected_ids:
-        base = visible_by_id.get(kb_id)
-        if base is None:
-            continue
+    any_rerank = False
+    max_rerank_fetch = effective_k
+    max_facts_limit = 0
+
+    for base in selected_bases:
+        kb_id = base.id
+        kb_cfg = kb_configs[kb_id]
+        kb_rerank = (
+            global_rerank
+            if kb_cfg.rerank_enabled is None
+            else (kb_cfg.rerank_enabled and global_rerank)
+        )
+        kb_fetch_k = effective_k
+        if kb_rerank:
+            any_rerank = True
+            kb_fetch_k = (
+                max(kb_cfg.rerank_candidate_k, effective_k)
+                if kb_cfg.rerank_candidate_k is not None
+                else candidate_count(effective_k)
+            )
+            max_rerank_fetch = max(max_rerank_fetch, kb_fetch_k)
+
         ready_documents = {
             document.id: document
             for document in services.knowledge_repo.list_documents(kb_id)
@@ -122,12 +157,23 @@ def _retrieve_context_sync(
             # Filter before the top-k cut so stale chunks of non-ready documents
             # cannot take every candidate slot.
             hits = open_knowledge_index(services, kb_id).search(
-                query_vectors[0], k=fetch_k, doc_ids=ready_documents.keys()
+                query_vectors[0], k=kb_fetch_k, doc_ids=ready_documents.keys()
             )
-            ranked.extend((base, hit, ready_documents[hit.doc_id]) for hit in hits)
-        if use_graph:
+            for hit in hits:
+                if kb_cfg.score_threshold > 0.0 and hit.score < kb_cfg.score_threshold:
+                    continue
+                ranked.append((base, hit, ready_documents[hit.doc_id]))
+
+        kb_use_graph = (
+            global_graph
+            if kb_cfg.graph_enabled is None
+            else (kb_cfg.graph_enabled and global_graph)
+        )
+        if kb_use_graph:
+            max_facts_limit = max(max_facts_limit, kb_cfg.graph_max_facts)
             expansion = _expand(services, kb_id, query or "")
-            facts.extend(expansion.facts)
+            if kb_cfg.graph_max_facts > 0:
+                facts.extend(expansion.facts[: kb_cfg.graph_max_facts])
             related.extend(
                 (base, ready_documents[doc_id], ordinal)
                 for doc_id, ordinal in expansion.chunks
@@ -135,10 +181,21 @@ def _retrieve_context_sync(
             )
 
     ranked.sort(key=lambda item: item[1].score, reverse=True)
-    if rerank:
-        ranked = _rerank(services, (query or "").strip(), ranked[:fetch_k])
-    top = _with_graph_passages(services, ranked[:k], related, k=k)
-    return _format_context(top, char_budget=char_budget, locale=locale, facts=facts[:MAX_FACTS])
+    if any_rerank and ranked:
+        ranked = _rerank(
+            services,
+            (query or "").strip(),
+            ranked[:max_rerank_fetch],
+            kb_configs=kb_configs,
+        )
+    top = _with_graph_passages(services, ranked[:effective_k], related, k=effective_k)
+    fact_cap = max_facts_limit if max_facts_limit > 0 else MAX_FACTS
+    return _format_context(
+        top,
+        char_budget=effective_budget,
+        locale=locale,
+        facts=facts[:fact_cap] if max_facts_limit > 0 else [],
+    )
 
 
 def _expand(services: Any, kb_id: str, query: str) -> GraphExpansion:
@@ -203,7 +260,11 @@ def _with_graph_passages(
 
 
 def _rerank(
-    services: Any, query: str, ranked: list[tuple[Any, Hit, Any]]
+    services: Any,
+    query: str,
+    ranked: list[tuple[Any, Hit, Any]],
+    *,
+    kb_configs: dict[str, ResolvedKnowledgeConfig] | None = None,
 ) -> list[tuple[Any, Hit, Any]]:
     """Reorder candidates by reranker relevance; keep the vector order if it fails."""
     try:
@@ -214,7 +275,20 @@ def _rerank(
     if scores is None:
         return ranked
     order = sorted(range(len(ranked)), key=lambda index: scores[index], reverse=True)
-    return [ranked[index] for index in order]
+    result: list[tuple[Any, Hit, Any]] = []
+    for index in order:
+        item = ranked[index]
+        base = item[0]
+        if kb_configs is not None:
+            cfg = kb_configs.get(base.id)
+            if (
+                cfg is not None
+                and cfg.rerank_score_threshold > 0.0
+                and scores[index] < cfg.rerank_score_threshold
+            ):
+                continue
+        result.append(item)
+    return result
 
 
 def _unique_ids(ids: Sequence[str]) -> list[str]:

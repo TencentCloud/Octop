@@ -2413,6 +2413,13 @@ def _ensure_knowledge_base_icon_url_schema(db: DatabasePool) -> None:
     _ensure_column(db, "knowledge_bases", "icon_url", "TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_knowledge_base_config_json_schema(db: DatabasePool) -> None:
+    """Per-knowledge-base layered indexing and retrieval settings. Idempotent."""
+    if not _table_exists(db, "knowledge_bases"):
+        return
+    _ensure_column(db, "knowledge_bases", "config_json", "TEXT NOT NULL DEFAULT '{}'")
+
+
 def _ensure_knowledge_document_source_url_schema(db: DatabasePool) -> None:
     """Web page a knowledge document was fetched from (v30). Idempotent."""
     if not _table_exists(db, "knowledge_documents"):
@@ -3117,6 +3124,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_skill_package_shared_schema(db)
     _ensure_user_group_profile_schema(db)
     _ensure_knowledge_base_icon_url_schema(db)
+    _ensure_knowledge_base_config_json_schema(db)
     _ensure_knowledge_document_source_url_schema(db)
     _ensure_bridge_icon_url_schema(db)
     _ensure_bridge_shared_schema(db)

@@ -18,7 +18,7 @@ from octop.infra.knowledge.embed import embed_knowledge_texts
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
 from octop.infra.knowledge.ocr import optional_ocr_extractor
-from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.knowledge.params import resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index
 from octop.infra.knowledge.segments import group_metadata
@@ -69,16 +69,16 @@ async def run_index_job[T](kb_id: str, doc_id: str, work: Callable[[], T]) -> T:
     return await asyncio.shield(future)
 
 
-def web_index_hash(services: Any, text: str) -> str:
+def web_index_hash(services: Any, text: str, kb_config: Any = None) -> str:
     """A web snapshot can skip indexing only under the same embedding and chunk settings."""
     get = services.settings_repo.get
-    knobs = get_advanced_settings(get)
+    resolved = resolve_kb_config(get, kb_config)
     recipe = (
         get("knowledge_embedding_backend"),
         get("knowledge_embedding_provider_id"),
         get("knowledge_embedding_model"),
-        knobs["chunk_size"],
-        knobs["chunk_overlap"],
+        resolved.chunk_size,
+        resolved.chunk_overlap,
     )
     digest = hashlib.sha256(json.dumps(recipe).encode())
     digest.update(text.encode())
@@ -98,10 +98,16 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
         return
     repo.update_document(doc_id, status="processing", error_message="")
     try:
+        kb_config = getattr(base, "config_json", None)
+        resolved = resolve_kb_config(services.settings_repo.get, kb_config)
         path = KnowledgeBlobs.from_services(services).ensure_local(kb_id, doc_id, document.filename)
-        text = parse_document(path, ocr=optional_ocr_extractor(services))
-        fingerprint = web_index_hash(services, text) if document.source_url else None
-        chunks, embeddings, metadata = PreparedIndex.from_text(services, text)
+        text = parse_document(
+            path,
+            ocr=optional_ocr_extractor(services),
+            pdf_parse_mode=resolved.pdf_parse_mode,
+        )
+        fingerprint = web_index_hash(services, text, kb_config) if document.source_url else None
+        chunks, embeddings, metadata = PreparedIndex.from_text(services, text, kb_config)
         open_knowledge_index(services, kb_id).replace_doc_chunks(
             doc_id, chunks, embeddings, metadata=metadata
         )
@@ -128,9 +134,9 @@ class PreparedIndex(NamedTuple):
     metadata: list[dict[str, object]]
 
     @classmethod
-    def from_text(cls, services: Any, text: str) -> PreparedIndex:
-        knobs = get_advanced_settings(services.settings_repo.get)
-        parts = units(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
+    def from_text(cls, services: Any, text: str, kb_config: Any = None) -> PreparedIndex:
+        resolved = resolve_kb_config(services.settings_repo.get, kb_config)
+        parts = units(text, size=resolved.chunk_size, overlap=resolved.chunk_overlap)
         if not parts:
             raise ValueError("knowledge document has no extractable text")
         model = (services.settings_repo.get("knowledge_embedding_model") or "").strip()

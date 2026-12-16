@@ -257,6 +257,30 @@ def test_base_payload_includes_owner_display_fields() -> None:
     assert payload["owner_user_id"] == 7
     assert payload["owner_username"] == "Test"
     assert payload["owner_display_name"] == "Test"
+    assert payload["config"] == {}
+    assert payload["effective_config"]["index"]["pdf_parse_mode"] == "auto_per_page"
+
+
+def test_create_and_update_base_body_validate_config() -> None:
+    from pydantic import ValidationError
+
+    from octop.api.routers import knowledge_bases
+
+    valid = knowledge_bases.UpdateBaseBody(
+        config={
+            "preset": "strict_qa",
+            "index": {"pdf_parse_mode": "force_ocr", "chunk_size": 1000, "chunk_overlap": 100},
+            "query": {"score_threshold": 0.4, "rerank_enabled": True},
+        }
+    )
+    assert valid.config is not None
+    assert valid.config["preset"] == "strict_qa"
+
+    with pytest.raises(ValidationError):
+        knowledge_bases.UpdateBaseBody(config={"query": {"score_threshold": 2.0}})
+
+    with pytest.raises(ValidationError):
+        knowledge_bases.CreateBaseBody(name="Bad", config={"unknown_section": {}})
 
 
 @pytest.mark.asyncio
