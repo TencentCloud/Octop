@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import importlib
+import hashlib
+import json
 import os
 import shlex
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 from typing import Any, cast
 
+import e2b
 from deepagents.backends.protocol import (
     FILE_NOT_FOUND,
     INVALID_PATH,
@@ -33,17 +35,6 @@ _LIFECYCLES = frozenset({"ephemeral", "persistent"})
 _SCOPES = frozenset({"agent", "user"})
 _CREATION_LOCKS_GUARD = threading.Lock()
 _CREATION_LOCKS: dict[tuple[str, str, tuple[tuple[str, str], ...]], threading.Lock] = {}
-
-
-def _load_e2b_sdk() -> Any:
-    try:
-        return importlib.import_module("e2b")
-    except ModuleNotFoundError as exc:
-        if exc.name == "e2b":
-            raise ImportError(
-                "E2B SDK is not installed. Install with: pip install 'e2b>=2.64,<3'."
-            ) from exc
-        raise
 
 
 def _virtual_path(path: str) -> PurePosixPath:
@@ -71,6 +62,21 @@ def _creation_lock(
             lock = threading.Lock()
             _CREATION_LOCKS[key] = lock
     with lock:
+        yield
+
+
+@contextmanager
+def _pg_creation_lock(dsn: str, identity: dict[str, str]) -> Iterator[None]:
+    """Serialize persistent discovery and creation across Octop processes."""
+    import psycopg
+
+    payload = json.dumps(identity, sort_keys=True).encode()
+    digest = hashlib.sha256(b"octop:e2b_compat:" + payload).digest()
+    key = int.from_bytes(digest[:8], byteorder="big", signed=True)
+    connect = cast(Callable[..., Any], psycopg.connect)
+    with connect(dsn, connect_timeout=10) as connection:
+        connection.execute("SET LOCAL lock_timeout = '60s'")
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
         yield
 
 
@@ -108,6 +114,7 @@ class E2BCompatSandbox(BaseSandbox):
         octop_scope: str = "agent",
         workspace_dir: str = "/workspace",
         reuse_only: bool = False,
+        lock_dsn: str | None = None,
         sandbox: Any | None = None,
     ) -> None:
         if timeout <= 0 or command_timeout <= 0:
@@ -125,14 +132,14 @@ class E2BCompatSandbox(BaseSandbox):
         self._workspace_dir = normalized_workspace
         self._lifecycle = normalized_lifecycle
         self._command_timeout = command_timeout
-        self._sdk = _load_e2b_sdk() if sandbox is None else None
+        self._sdk = e2b if sandbox is None else None
         self._sandbox: Any = None
         self._id = ""
         self._kill: Any = None
 
         resolved_api_url = (api_url or os.environ.get("E2B_API_URL") or "").strip() or None
         resolved_api_key = (api_key or os.environ.get("E2B_API_KEY") or "").strip() or None
-        resolved_domain = (domain or "").strip() or None
+        resolved_domain = (domain or os.environ.get("E2B_DOMAIN") or "").strip() or None
         self._connection = self._connection_options(
             api_url=resolved_api_url,
             api_key=resolved_api_key,
@@ -154,7 +161,15 @@ class E2BCompatSandbox(BaseSandbox):
             identity = dict(metadata)
             if normalized_scope == "user":
                 identity.pop("octop_agent", None)
-            with _creation_lock(resolved_api_url, resolved_domain, identity):
+            resolved_lock_dsn = (
+                lock_dsn or os.environ.get("OCTOP_E2B_COMPAT_LOCK_DSN") or ""
+            ).strip() or None
+            lock_ctx = (
+                _pg_creation_lock(resolved_lock_dsn, identity)
+                if resolved_lock_dsn
+                else _creation_lock(resolved_api_url, resolved_domain, identity)
+            )
+            with lock_ctx:
                 existing = self._connect_existing(identity)
                 if existing is not None:
                     self._attach(existing)
@@ -182,7 +197,7 @@ class E2BCompatSandbox(BaseSandbox):
     ) -> dict[str, Any]:
         if require_endpoint and not any((api_url, api_key, domain)):
             raise ValueError(
-                "Configure at least one of api_url, api_key, or domain for e2b_compat sandbox"
+                "Configure at least one of E2B_API_URL, E2B_API_KEY, or E2B_DOMAIN in the environment for e2b_compat sandbox"
             )
         options: dict[str, Any] = {}
         if api_url is not None:
@@ -655,7 +670,6 @@ class E2BCompatSandbox(BaseSandbox):
 
 def e2b_compat_backend_from_spec(spec: dict[str, Any]) -> E2BCompatSandbox:
     """Build an :class:`E2BCompatSandbox` instance from a resolved spec dict."""
-    headers = spec.get("headers")
     scope = str(spec.get("octop_scope") or spec.get("sandbox_scope") or "agent").strip().lower()
     if scope not in _SCOPES:
         scope = "agent"
@@ -663,10 +677,6 @@ def e2b_compat_backend_from_spec(spec: dict[str, Any]) -> E2BCompatSandbox:
     command_timeout_raw = spec.get("command_timeout")
     return E2BCompatSandbox(
         template=cast(str | None, spec.get("template")),
-        api_url=cast(str | None, spec.get("api_url")),
-        api_key=cast(str | None, spec.get("api_key")),
-        domain=cast(str | None, spec.get("domain")),
-        headers=dict(headers) if isinstance(headers, dict) else None,
         timeout=int(timeout_raw)
         if isinstance(timeout_raw, int) and not isinstance(timeout_raw, bool)
         else 300,

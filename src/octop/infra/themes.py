@@ -428,7 +428,26 @@ def render_default_theme_preview_svg() -> str:
 
 
 def build_theme_template_zip() -> bytes:
-    """Build a ready-to-edit starter theme ZIP archive."""
+    """Build a ready-to-edit starter theme ZIP archive.
+
+    Prefers the bundled ``examples/themes/theme-starter/`` directory so the
+    downloaded template always matches the repository starter theme, falling
+    back to a minimal inline template when the examples directory is absent.
+    """
+    from octop.infra.examples_seed import resolve_examples_dir  # noqa: PLC0415
+
+    examples_dir = resolve_examples_dir()
+    starter_dir = (examples_dir / "themes" / "theme-starter") if examples_dir else None
+    if starter_dir is not None and (starter_dir / "theme.json").is_file():
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for file_path in sorted(starter_dir.rglob("*")):
+                if not file_path.is_file():
+                    continue
+                rel = file_path.relative_to(starter_dir).as_posix()
+                zf.write(file_path, arcname=f"theme-starter/{rel}")
+        return buf.getvalue()
+
     manifest = {
         "id": "theme-starter",
         "name": "Octop Theme Starter",

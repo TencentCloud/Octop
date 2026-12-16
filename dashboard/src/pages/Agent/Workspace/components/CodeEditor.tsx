@@ -27,6 +27,8 @@ interface CodeEditorProps {
   readOnly?: boolean;
   /** Override the Monaco language derived from the file extension. */
   language?: string;
+  /** Explicit CSS height when hosted outside a flex-1 dock container. */
+  height?: string;
 }
 
 export default function CodeEditor({
@@ -35,6 +37,7 @@ export default function CodeEditor({
   onChange,
   readOnly = false,
   language,
+  height = "100%",
 }: CodeEditorProps) {
   const { t } = useTranslation();
   const resolvedLanguage = language ?? getEditorLanguage(path);
@@ -86,7 +89,7 @@ export default function CodeEditor({
     <div ref={wrapRef} className={styles.codeEditor}>
       <Suspense fallback={fallback}>
         <MonacoEditor
-          height="100%"
+          height={height}
           loading={t("common.loading")}
           language={resolvedLanguage}
           theme={isDark ? "vs-dark" : "light"}
@@ -104,6 +107,11 @@ export default function CodeEditor({
             tabSize: 2,
             renderWhitespace: "selection",
             fixedOverflowWidgets: true,
+            scrollbar: {
+              verticalScrollbarSize: 6,
+              horizontalScrollbarSize: 6,
+              useShadows: false,
+            },
           }}
         />
       </Suspense>

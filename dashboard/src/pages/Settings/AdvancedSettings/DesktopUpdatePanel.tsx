@@ -12,6 +12,7 @@ import {
 } from "../../../utils/desktopBridge";
 import { useUpdateStatus } from "../../../hooks/useUpdateStatus";
 import { TabPanelHeader } from "./TabPanelHeader";
+import tabStyles from "./tabContent.module.less";
 import styles from "./UpdateConfig.module.less";
 
 const UPDATE_PHASES = new Set<DesktopUpdatePhase>([
@@ -141,136 +142,138 @@ export default function DesktopUpdatePanel() {
         });
 
   return (
-    <div className={styles.container}>
+    <div className={`${tabStyles.panelShell} ${styles.container}`}>
       <TabPanelHeader
         icon={<RefreshCw size={22} />}
         title={t("advancedSettings.update.title")}
         description={t("advancedSettings.update.shellManaged")}
       />
 
-      <section
-        className={`${styles.panel} ${styles.panelConstrained}`}
-        aria-label={t("advancedSettings.update.panelTitle")}
-      >
-        <div className={styles.panelTitleRow}>
-          <span className={styles.panelTitleIcon}>
-            <Sparkles size={16} />
-          </span>
-          <h3 className={styles.panelTitle}>
-            {t("advancedSettings.update.panelTitle")}
-          </h3>
-        </div>
-
-        <div className={styles.stableOnlyRow}>
-          <Switch
-            checked={settings?.stableOnly !== false}
-            onChange={(checked) => void handleStableOnlyChange(checked)}
-            disabled={checking || upgrading}
-          />
-          <div className={styles.stableOnlyCopy}>
-            <p className={styles.stableOnlyLabel}>
-              {t("advancedSettings.update.stableOnlyLabel")}
-            </p>
-            <p className={styles.stableOnlyHint}>
-              {t("advancedSettings.update.stableOnlyHint")}
-            </p>
+      <div className={tabStyles.panelBody}>
+        <section
+          className={`${styles.panel} ${styles.panelConstrained}`}
+          aria-label={t("advancedSettings.update.panelTitle")}
+        >
+          <div className={styles.panelTitleRow}>
+            <span className={styles.panelTitleIcon}>
+              <Sparkles size={16} />
+            </span>
+            <h3 className={styles.panelTitle}>
+              {t("advancedSettings.update.panelTitle")}
+            </h3>
           </div>
-        </div>
 
-        <div className={styles.versionGrid}>
-          <div className={styles.versionCard}>
-            <span className={styles.versionLabel}>
-              {t("advancedSettings.update.currentVersion")}
-            </span>
-            <span className={styles.versionValue}>
-              {result?.currentVersion || "—"}
-            </span>
-          </div>
-          <div className={styles.versionCard}>
-            <span className={styles.versionLabel}>
-              {t("advancedSettings.update.latestVersion")}
-            </span>
-            <span className={styles.versionValue}>
-              {result?.latestVersion ?? (
-                <span className={styles.notChecked}>
-                  {t("advancedSettings.update.notChecked")}
-                </span>
-              )}
-            </span>
-            <div className={styles.versionBadges}>
-              {hasUpdate && (
-                <span className={styles.badge}>
-                  {t("advancedSettings.update.updateAvailable")}
-                </span>
-              )}
+          <div className={styles.stableOnlyRow}>
+            <Switch
+              checked={settings?.stableOnly !== false}
+              onChange={(checked) => void handleStableOnlyChange(checked)}
+              disabled={checking || upgrading}
+            />
+            <div className={styles.stableOnlyCopy}>
+              <p className={styles.stableOnlyLabel}>
+                {t("advancedSettings.update.stableOnlyLabel")}
+              </p>
+              <p className={styles.stableOnlyHint}>
+                {t("advancedSettings.update.stableOnlyHint")}
+              </p>
             </div>
           </div>
-        </div>
 
-        {result?.status === "error" && (
-          <div className={`${styles.alert} ${styles.alertError}`}>
-            <span>{result.error}</span>
+          <div className={styles.versionGrid}>
+            <div className={styles.versionCard}>
+              <span className={styles.versionLabel}>
+                {t("advancedSettings.update.currentVersion")}
+              </span>
+              <span className={styles.versionValue}>
+                {result?.currentVersion || "—"}
+              </span>
+            </div>
+            <div className={styles.versionCard}>
+              <span className={styles.versionLabel}>
+                {t("advancedSettings.update.latestVersion")}
+              </span>
+              <span className={styles.versionValue}>
+                {result?.latestVersion ?? (
+                  <span className={styles.notChecked}>
+                    {t("advancedSettings.update.notChecked")}
+                  </span>
+                )}
+              </span>
+              <div className={styles.versionBadges}>
+                {hasUpdate && (
+                  <span className={styles.badge}>
+                    {t("advancedSettings.update.updateAvailable")}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-        )}
 
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            onClick={() => void handleCheck()}
-            disabled={checking || upgrading}
-          >
-            <RefreshCw
-              size={14}
-              className={checking ? styles.spinning : undefined}
-            />
-            {checking
-              ? t("advancedSettings.update.checking")
-              : t("advancedSettings.update.checkButton")}
-          </button>
+          {result?.status === "error" && (
+            <div className={`${styles.alert} ${styles.alertError}`}>
+              <span>{result.error}</span>
+            </div>
+          )}
 
-          {hasUpdate && (
+          <div className={styles.actions}>
             <button
               type="button"
-              className={styles.btnPrimary}
-              onClick={handleUpgrade}
-              disabled={upgrading}
+              className={styles.btnSecondary}
+              onClick={() => void handleCheck()}
+              disabled={checking || upgrading}
             >
-              {upgrading
-                ? t("advancedSettings.update.upgrading")
-                : t("advancedSettings.update.upgradeButton")}
-            </button>
-          )}
-        </div>
-
-        {progress?.phase === "error" && (
-          <div className={`${styles.alert} ${styles.alertError}`}>
-            <span>{t("advancedSettings.update.shellProgressError")}</span>
-          </div>
-        )}
-
-        {progress && progress.phase !== "error" && (
-          <div className={styles.progressSection}>
-            <div className={styles.progressLabel}>
-              <RefreshCw size={13} className={styles.spinning} />
-              <span>{progressLabel}</span>
-            </div>
-            <div
-              className={styles.progressBar}
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress.percent ?? 0}
-              aria-label={progressLabel}
-            >
-              <div
-                className={styles.progressFill}
-                style={{ width: `${progress.percent ?? 0}%` }}
+              <RefreshCw
+                size={14}
+                className={checking ? styles.spinning : undefined}
               />
-            </div>
+              {checking
+                ? t("advancedSettings.update.checking")
+                : t("advancedSettings.update.checkButton")}
+            </button>
+
+            {hasUpdate && (
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={handleUpgrade}
+                disabled={upgrading}
+              >
+                {upgrading
+                  ? t("advancedSettings.update.upgrading")
+                  : t("advancedSettings.update.upgradeButton")}
+              </button>
+            )}
           </div>
-        )}
-      </section>
+
+          {progress?.phase === "error" && (
+            <div className={`${styles.alert} ${styles.alertError}`}>
+              <span>{t("advancedSettings.update.shellProgressError")}</span>
+            </div>
+          )}
+
+          {progress && progress.phase !== "error" && (
+            <div className={styles.progressSection}>
+              <div className={styles.progressLabel}>
+                <RefreshCw size={13} className={styles.spinning} />
+                <span>{progressLabel}</span>
+              </div>
+              <div
+                className={styles.progressBar}
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent ?? 0}
+                aria-label={progressLabel}
+              >
+                <div
+                  className={styles.progressFill}
+                  style={{ width: `${progress.percent ?? 0}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

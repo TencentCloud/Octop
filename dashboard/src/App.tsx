@@ -206,6 +206,10 @@ function ThemedApp() {
               fontSize: 13,
               marginXS: 4,
               marginSM: 10,
+              colorInfoBg: "#f5f8ff",
+              colorInfoBorder: "rgba(59, 130, 246, 0.22)",
+              colorWarningBg: "#fffbeb",
+              colorWarningBorder: "rgba(245, 158, 11, 0.28)",
             },
             Button: {
               colorPrimary: "#000000",
@@ -230,6 +234,7 @@ function ThemedApp() {
       prefixCls="octop"
       locale={antdLocale}
       empty={EMPTY_CONFIG}
+      button={{ autoInsertSpace: false }}
       getPopupContainer={popupLayer}
       spin={{ indicator: <OctopSpinner /> }}
     >

@@ -15,8 +15,10 @@ export default function ChatComposerChrome({
   }
 
   return (
-    <div className={styles.runUsageBar}>
-      {t("chatUsage.sessionTotal")}: {sessionUsageLabel}
+    <div className={styles.runUsageDock}>
+      <div className={styles.runUsageBar}>
+        {t("chatUsage.sessionTotal")}: {sessionUsageLabel}
+      </div>
     </div>
   );
 }

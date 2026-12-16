@@ -4,6 +4,7 @@ import {
   SIDEBAR_NAV_KEYS,
   buildNavSections,
   isGroupedNavKey,
+  navItemLabel,
 } from "./sidebarNav";
 import type { OctopUser } from "../api/modules/auth";
 
@@ -71,5 +72,36 @@ describe("sidebarNav", () => {
       ["chat", "/chat"],
       ["personalization", "/personalization/memory"],
     ]);
+  });
+
+  it("renders plugin apps under the apps section with localized labels", () => {
+    const sections = buildNavSections(adminUser, {
+      mobileEnabled: false,
+      locale: "zh-CN",
+      pluginApps: [
+        {
+          key: "app:expert-workbench-app:workbench",
+          permission: "plugin_app:expert-workbench-app:workbench",
+          plugin_id: "expert-workbench-app",
+          app_id: "workbench",
+          name: "Expert Workbench",
+          labels: { zh: "专家工作台", en: "Expert Workbench" },
+          icon: "radar",
+          mode: "iframe",
+          entry: "ui/workbench/index.html",
+          entry_url:
+            "/api/plugins/expert-workbench-app/ui/workbench/index.html",
+          asset_base_url: "/api/plugins/expert-workbench-app/ui/",
+        },
+      ],
+    });
+    const appsSection = sections.find((s) => s.id === "apps");
+    expect(appsSection).toBeDefined();
+    expect(appsSection?.groupKey).toBe("nav.apps");
+    expect(appsSection?.items).toHaveLength(1);
+    const item = appsSection!.items[0]!;
+    expect(item.key).toBe("app:expert-workbench-app:workbench");
+    expect(item.path).toBe("/apps/expert-workbench-app/workbench");
+    expect(navItemLabel(item, (k) => k)).toBe("专家工作台");
   });
 });
