@@ -286,6 +286,7 @@ async def list_threads(
             "session_mode": _listed_session_mode(agent_config, r),
             "pending_plan_path": r.pending_plan_path,
             "hitl_policy": _hitl_policy_payload(r, default_yolo=default_yolo),
+            "last_turn": getattr(r, "last_turn", None),
             "turn_active": hub.is_turn_active(r.thread_id),
             "awaiting_user": r.thread_id
             in (shared_awaiting_ids if r.contributed else awaiting_ids),
@@ -527,6 +528,7 @@ async def get_thread_history(
         "history_loading": history_loading,
         "history_status": projection_status,
         "history_retry_after_ms": 1500 if history_loading else 0,
+        "last_turn": getattr(row, "last_turn", None),
         "turn_active": server.app_runtime.gateway.ws_hub.is_turn_active(thread_id),
         "hitl_pending": hitl_pending,
         **thread_artifacts_payload(
@@ -614,6 +616,9 @@ async def cancel_thread_turn(
             steer.mark_cancelling(thread_id)
         with contextlib.suppress(Exception):
             steer.discard(thread_id, reason="turn_cancelled")
+    mark = getattr(getattr(gateway, "processor", None), "mark_turn_stopped", None)
+    if callable(mark):
+        mark(thread_id)
     server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
     executions = getattr(gateway, "session_executions", None)
     cancel = getattr(executions, "cancel", None)

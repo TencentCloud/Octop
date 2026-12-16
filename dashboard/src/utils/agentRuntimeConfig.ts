@@ -7,6 +7,7 @@ export const AGENT_RUNTIME_NUMBER_KEYS = [
   "top_p",
   "max_tokens",
   "tool_call_run_limit",
+  "turn_resume_max_attempts",
   "model_retry_max_retries",
   "model_retry_initial_delay",
   "model_retry_max_delay",

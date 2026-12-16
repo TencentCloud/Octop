@@ -1581,6 +1581,17 @@
     "path_outside_root": "文件路径超出当前专家的存储根目录，无法读写。请改用存储根目录内的路径，或在专家设置中扩大存储根目录（Windows 上请显式指定盘符路径，例如 D:/octop-data）。"
   },
   "chat": {
+    "turn": {
+      "waiting": "连接中断，约 {{seconds}} 秒后进行第 {{current}}/{{max}} 次续跑",
+      "resuming": "正在从断点续跑（{{current}}/{{max}}）",
+      "failed": "执行失败",
+      "aborted": "已停止",
+      "limit_reached": "达到迭代上限",
+      "resume": "从断点继续",
+      "unconfirmed": "执行状态待确认。当前没有活动连接，请检查已完成的步骤。",
+      "limitHint": "没有可安全续跑的模型断点。请检查已完成的步骤，调整专家的迭代上限或发送新的指令。",
+      "newBudget": "使用新一轮额度继续"
+    },
     "sharedExpert": {
       "banner": "共享专家 · 由 {{name}} 提供"
     },
@@ -4939,6 +4950,8 @@
     }
   },
   "agentConfig": {
+    "turnResumeAttempts": "每轮自动续跑次数",
+    "turnResumeHelp": "模型请求重试耗尽后，从已保存的断点继续。0 表示关闭，建议先设为 1。需要支持断点续跑的 Harness 版本。",
     "runtimeGroups": {
       "modelLimits": "模型与用量限制",
       "toolCallLimit": "工具调用上限",
