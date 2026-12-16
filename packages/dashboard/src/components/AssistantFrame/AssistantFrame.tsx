@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Button, ConfigProvider, Tooltip } from "@/ui";
+import { Button, Tooltip } from "@/ui";
 import { cn } from "@octop/ui";
 import {
   AppWindow,
@@ -331,6 +331,16 @@ export default function AssistantFrame({
     return () => window.removeEventListener("resize", onResize);
   }, [floating, persist]);
 
+  // 下拉和选择器默认叠在 1200，浮动窗显示时通过 CSS 变量抬高浮层层级。
+  useEffect(() => {
+    if (hidden) return;
+    const root = document.documentElement;
+    root.style.setProperty("--octop-popup-z-index", "2000");
+    return () => {
+      root.style.removeProperty("--octop-popup-z-index");
+    };
+  }, [hidden]);
+
   if (hidden) return null;
 
   const dirs = floating
@@ -490,12 +500,5 @@ export default function AssistantFrame({
     </div>
   );
 
-  // 下拉和选择器默认叠在 1050，会落到浮动窗下面。
-  const hosted = (
-    <ConfigProvider theme={{ token: { zIndexPopupBase: 2000 } }}>
-      {frame}
-    </ConfigProvider>
-  );
-
-  return overlay ? createPortal(hosted, document.body) : hosted;
+  return overlay ? createPortal(frame, document.body) : frame;
 }
