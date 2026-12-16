@@ -45,7 +45,7 @@ import cx from "classnames";
 import { request, requestBlob, requestUpload } from "../../../../api/request";
 import { withFromWorkspace } from "../../../../utils/fromWorkspace";
 import { workspaceApi } from "../../../../api/modules/workspace";
-import { useAgent } from "../../../../context/AgentContext";
+import { useAgent, type OctopAgent } from "../../../../context/AgentContext";
 import { useIsMobile } from "../../../../hooks/useIsMobile";
 import { useHorizontalResize } from "../../../../hooks/useHorizontalResize";
 import { useListPanelCollapsed } from "../../../../hooks/useListPanelCollapsed";
@@ -280,6 +280,8 @@ function gitTreeBadge(
 
 interface WorkspaceDrawerProps {
   agentId: string;
+  /** Optional explicit agent record (e.g. admin viewing another user's agent not in useAgent().agents). */
+  agent?: OctopAgent | null;
   open: boolean;
   onClose: () => void;
   /** Render as a dock/tab body instead of a standalone Ant Design Drawer. */
@@ -288,6 +290,7 @@ interface WorkspaceDrawerProps {
 
 export default function WorkspaceDrawer({
   agentId,
+  agent,
   open,
   onClose,
   embedded = false,
@@ -297,7 +300,10 @@ export default function WorkspaceDrawer({
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
   const { agents } = useAgent();
-  const activeAgent = agents.find((a) => a.agent_id === agentId) ?? null;
+  const activeAgent =
+    (agent && agent.agent_id === agentId ? agent : null) ??
+    agents.find((a) => a.agent_id === agentId) ??
+    null;
   const workspaceReady = isAgentChatReady(activeAgent?.state);
 
   const [treeData, setTreeData] = useState<TreeDataNode[]>([]);
