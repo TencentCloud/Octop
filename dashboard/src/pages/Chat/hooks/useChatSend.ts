@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import type { ChatAttachment, UserComposerContext } from "./useChat";
 import {
   isPendingThread,
-  syncSessionHitlPolicy,
+  syncSessionComposerSettings,
   type Session,
 } from "./useSessions";
 import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
@@ -190,7 +190,19 @@ export function useChatSend({
       const userMsg = buildUserMessage(trimmed, attachments, composerContext);
       chatStore.appendUserMessage(EMPTY_CHAT_SESSION_KEY, userMsg);
 
+      const turnReasoningMode = composerContext?.reasoningMode ?? reasoningMode;
+      const turnReasoningEffort =
+        composerContext?.reasoningEffort ?? reasoningEffort;
+      const initialComposerSettings = {
+        modelRef: modelOverride,
+        reasoningMode: turnReasoningMode,
+        reasoningEffort: turnReasoningEffort,
+        conversationMode: mode,
+        ...(policy ? { hitlPolicy: policy } : {}),
+        ...(sessionMode ? { sessionMode } : {}),
+      };
       const { resolvedId } = createSession();
+      syncSessionComposerSettings(PENDING_THREAD_ID, initialComposerSettings);
       const snap = chatStore.getSnapshot(EMPTY_CHAT_SESSION_KEY);
       // Break any leftover ``__pending__`` → previous thr_* alias so this new
       // chat cannot mutate / stream into an older thread's bucket.
@@ -210,7 +222,7 @@ export function useChatSend({
         pinLocalExecution(agent, tid);
         // Title is filled by the server from an AI summary of this first
         // message. Do not lock the raw question in as the thread name.
-        if (policy) syncSessionHitlPolicy(tid, policy);
+        syncSessionComposerSettings(tid, initialComposerSettings);
         chatStore.sendTurn(
           tid,
           trimmed,
@@ -223,8 +235,8 @@ export function useChatSend({
           mcpServersForTurn,
           knowledgeBaseIds,
           targetAgents,
-          composerContext?.reasoningMode ?? reasoningMode,
-          composerContext?.reasoningEffort ?? reasoningEffort,
+          turnReasoningMode,
+          turnReasoningEffort,
           mode,
           policy,
           userMsg.id,

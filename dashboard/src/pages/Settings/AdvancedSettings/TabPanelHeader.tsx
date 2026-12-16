@@ -5,6 +5,7 @@ interface TabPanelHeaderProps {
   icon: ReactNode;
   title: string;
   description?: ReactNode;
+  meta?: ReactNode;
   actions?: ReactNode;
 }
 
@@ -12,6 +13,7 @@ export function TabPanelHeader({
   icon,
   title,
   description,
+  meta,
   actions,
 }: TabPanelHeaderProps) {
   return (
@@ -21,7 +23,12 @@ export function TabPanelHeader({
       </span>
       <div className={tabStyles.panelHeaderBody}>
         <div className={tabStyles.panelHeaderRow}>
-          <h3 className={tabStyles.sectionTitle}>{title}</h3>
+          <div className={tabStyles.panelHeaderTitleGroup}>
+            <h3 className={tabStyles.sectionTitle}>{title}</h3>
+            {meta ? (
+              <div className={tabStyles.panelHeaderMeta}>{meta}</div>
+            ) : null}
+          </div>
           {actions ? (
             <div className={tabStyles.panelHeaderActions}>{actions}</div>
           ) : null}

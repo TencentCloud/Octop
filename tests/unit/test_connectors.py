@@ -449,6 +449,7 @@ def test_gateway_weknora_tools_and_search(monkeypatch: pytest.MonkeyPatch):
         "list_knowledge_bases",
         "search",
         "read_document",
+        "ingest_text",
     ]
     result = json.loads(
         weknora.call_tool(
@@ -461,6 +462,100 @@ def test_gateway_weknora_tools_and_search(monkeypatch: pytest.MonkeyPatch):
     assert len(result["passages"][0]["content"]) == 1200
     assert result["passages"][0]["truncated"] is True
     assert calls[-1][2] == {"query": "install", "knowledge_base_ids": ["kb-1"]}
+
+
+def test_weknora_ingest_text_publishes_manual_markdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.infra.connectors.gateway.adapters import weknora
+
+    calls: list[tuple[str, str, dict[str, object] | None]] = []
+
+    def _fake_request(
+        _creds: dict[str, object],
+        method: str,
+        path: str,
+        *,
+        params: dict[str, object] | None = None,
+        body: dict[str, object] | None = None,
+    ) -> dict[str, object]:
+        del params
+        calls.append((method, path, body))
+        return {
+            "success": True,
+            "data": {"id": "k-1", "title": "体检结论", "parse_status": "pending"},
+        }
+
+    monkeypatch.setattr(weknora, "_request", _fake_request)
+    result = json.loads(
+        weknora.call_tool(
+            {"base_url": "http://127.0.0.1:8080/api/v1", "knowledge_base_ids": ["kb-1"]},
+            "ingest_text",
+            {"title": "体检结论", "content": "# 结论\n血压正常", "status": "draft"},
+        )
+    )
+    assert calls == [
+        (
+            "POST",
+            "/knowledge-bases/kb-1/knowledge/manual",
+            {"title": "体检结论", "content": "# 结论\n血压正常", "status": "publish"},
+        )
+    ]
+    assert result == {
+        "knowledge_base_id": "kb-1",
+        "knowledge_id": "k-1",
+        "title": "体检结论",
+        "parse_status": "pending",
+        "indexing": "asynchronous",
+    }
+
+
+def test_weknora_ingest_text_rejects_out_of_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.infra.connectors.gateway.adapters import weknora
+
+    def _fail(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise AssertionError("upstream called")
+
+    monkeypatch.setattr(weknora, "_request", _fail)
+    creds = {
+        "base_url": "http://127.0.0.1:8080/api/v1",
+        "knowledge_base_ids": ["kb-1"],
+        "_locale": "zh",
+    }
+    with pytest.raises(ValueError, match="默认知识库"):
+        weknora.call_tool(
+            creds,
+            "ingest_text",
+            {"title": "t", "content": "c", "knowledge_base_id": "kb-2"},
+        )
+    with pytest.raises(ValueError, match="knowledge_base_id"):
+        weknora.call_tool(
+            creds,
+            "ingest_text",
+            {"title": "t", "content": "c", "knowledge_base_id": "../kb"},
+        )
+    with pytest.raises(ValueError, match="more than one"):
+        weknora.call_tool(
+            {"base_url": "http://127.0.0.1:8080/api/v1", "knowledge_base_ids": ["kb-1", "kb-2"]},
+            "ingest_text",
+            {"title": "t", "content": "c"},
+        )
+
+
+def test_weknora_ingest_text_rejects_invalid_create_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.infra.connectors.gateway.adapters import weknora
+
+    monkeypatch.setattr(
+        weknora,
+        "_request",
+        lambda *_args, **_kwargs: {"success": True, "data": []},
+    )
+    with pytest.raises(ValueError, match="invalid API response"):
+        weknora.call_tool(
+            {"base_url": "http://127.0.0.1:8080/api/v1", "knowledge_base_ids": ["kb-1"]},
+            "ingest_text",
+            {"title": "t", "content": "c"},
+        )
 
 
 @pytest.mark.asyncio

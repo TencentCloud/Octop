@@ -695,7 +695,8 @@ instead of `streamable_http`.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`/`PUT` | `/admin/observability` | admin | Langfuse configuration (host, project, env) |
-| `GET`/`PUT` | `/admin/observability/cls` | `observability` | Read or save the database-backed CLS configuration |
+| `GET`/`PUT` | `/admin/observability/cls` | `observability` | Read or save the database-backed CLS configuration (`aksk` or `api_key`) |
+| `POST` | `/admin/observability/cls/api-keys` | `observability` | Create a CLS AgentObs API Key (`CreateApiKey`) for an application |
 | `GET` | `/admin/observability/cls/effective` | `observability` | Masked CLS settings, including deployment settings when `active_backend=cls_env` |
 | `POST` | `/admin/observability/cls/effective/test` | `observability` | Probe the configured Trace Topic from the server, using the same source as the effective settings view |
 | `GET`    | `/admin/security` | admin | global security policy |
@@ -782,7 +783,8 @@ dashboard mirrors every code under `apiErrors.*` in
 
 | Code | HTTP | Meaning |
 |------|------|---------|
-| `AUTH_FAILED` | 401 | Bad credentials |
+| `AUTH_FAILED` | 401 | Session token rejected |
+| `INVALID_CREDENTIALS` | 401 | Username or password rejected. The same response is used when the account does not exist. |
 | `TOKEN_EXPIRED` | 401 | JWT past its TTL |
 | `LOGIN_LOCKED` | 423 | Too many failed attempts — wait `login_lockout_seconds` or call `/users/{id}/unlock-login` |
 | `SETUP_REQUIRED` | 409 | Initial admin not yet created (or wizard not finished) |

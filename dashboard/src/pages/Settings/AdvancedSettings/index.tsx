@@ -26,9 +26,9 @@ type TabKey =
   | "config";
 
 const TABS: TabBarItem<TabKey>[] = [
+  { key: "backup", labelKey: "nav.backupRestore" },
   { key: "env-vars", labelKey: "nav.environments" },
   { key: "observability", labelKey: "nav.observability" },
-  { key: "backup", labelKey: "nav.backupRestore" },
   { key: "https", labelKey: "nav.https" },
   { key: "captcha", labelKey: "nav.loginCaptcha" },
   { key: "webauthn", labelKey: "nav.passkeys" },
@@ -68,6 +68,9 @@ export default function AdvancedSettingsPage() {
   if (moved === "bridge") {
     return <Navigate to="/bridge" replace />;
   }
+  if (moved === "themes") {
+    return <Navigate to="/admin/plugins?tab=themes" replace />;
+  }
 
   if (forbidden) return <ForbiddenPage />;
 
@@ -94,6 +97,7 @@ export default function AdvancedSettingsPage() {
 
   return (
     <PageShell.Tabbed
+      pinBody
       title={t("pageShell.adminAdvanced.title")}
       subtitle={t("pageShell.adminAdvanced.subtitle")}
       tabBar={

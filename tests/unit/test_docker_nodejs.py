@@ -35,3 +35,13 @@ def test_docker_builds_copy_patches_before_npm_ci() -> None:
         assert text.index("COPY dashboard/patches ./patches") < text.index(
             "npm ci", text.index("COPY dashboard/package.json")
         )
+
+
+def test_images_ship_network_probe_tools() -> None:
+    """Both runtime images install ping, nc, telnet, and dnsutils."""
+    repo = Path(__file__).resolve().parents[2]
+    required = ("dnsutils", "iputils-ping", "netcat-openbsd", "telnet")
+    for rel in ("deploy/docker/Dockerfile", "fnos/docker/Dockerfile"):
+        text = (repo / rel).read_text(encoding="utf-8")
+        for package in required:
+            assert package in text, f"{rel} must install {package}"

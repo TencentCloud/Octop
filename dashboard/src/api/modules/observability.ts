@@ -24,8 +24,11 @@ export interface ClsApplicationItem {
   created: boolean;
 }
 
+export type ClsAuthMode = "aksk" | "api_key";
+
 export interface ClsConfig {
   enabled: boolean;
+  auth_mode: ClsAuthMode | string;
   region: string;
   topic_id: string;
   application_id: string;
@@ -36,6 +39,8 @@ export interface ClsConfig {
   secret_id_masked: string;
   secret_id_set: boolean;
   secret_key_set: boolean;
+  api_key_masked: string;
+  api_key_set: boolean;
   configured: boolean;
   endpoint: string;
   active_backend: "cls" | "langfuse" | "cls_env" | "none" | string;
@@ -44,6 +49,7 @@ export interface ClsConfig {
 
 export interface ClsSavePayload {
   enabled: boolean;
+  auth_mode?: ClsAuthMode;
   region: string;
   topic_id?: string;
   application_id?: string;
@@ -51,11 +57,20 @@ export interface ClsSavePayload {
   access_type?: string;
   use_internal_endpoint?: boolean;
   mask_content?: boolean;
+  api_key?: string | null;
   secret_id?: string | null;
   secret_key?: string | null;
   auto_create_app?: boolean;
   logset_id?: string | null;
   reuse_existing?: boolean;
+}
+
+export interface ClsApiKeyResult {
+  api_key: string;
+  api_key_masked: string;
+  application_id: string;
+  region: string;
+  api_key_name: string;
 }
 
 export interface ClsTestResult {
@@ -124,10 +139,23 @@ export const observabilityApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  createClsApiKey: (body: {
+    region?: string | null;
+    application_id?: string | null;
+    api_key_name?: string;
+    secret_id?: string | null;
+    secret_key?: string | null;
+  }) =>
+    request<ClsApiKeyResult>("/admin/observability/cls/api-keys", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   testCls: (body?: {
     region?: string | null;
     topic_id?: string | null;
     use_internal_endpoint?: boolean | null;
+    auth_mode?: ClsAuthMode | null;
+    api_key?: string | null;
     secret_id?: string | null;
     secret_key?: string | null;
   }) =>

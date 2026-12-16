@@ -12,6 +12,7 @@ import {
 import { updateApi } from "../../../api/modules/update";
 import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
+import tabStyles from "../AdvancedSettings/tabContent.module.less";
 import styles from "./index.module.less";
 
 const TASK_STEP_ORDER = [
@@ -205,171 +206,176 @@ export function HttpsSettingsPanel() {
   ];
 
   return (
-    <div className={styles.container}>
+    <div className={tabStyles.panelShell}>
       <TabPanelHeader
         icon={<Lock size={22} />}
         title={t("tls.title")}
         description={t("tls.subtitle")}
       />
 
-      {loading && !status ? (
-        <div className={styles.loading}>
-          <Spin />
-        </div>
-      ) : (
-        <>
-          <div className={styles.statusStack}>
-            {tlsEnabled && status?.tls.expires_at && (
-              <Alert
-                type="success"
-                showIcon
-                icon={<ShieldCheck size={16} />}
-                message={t("tls.activeCert", {
-                  expires: status.tls.expires_at,
-                  httpPort: status.tls.http_port,
-                })}
-              />
-            )}
-
-            {taskState === "restart_required" && (
-              <Alert
-                type="warning"
-                showIcon
-                message={t("tls.restartRequired")}
-                description={
-                  serviceMode ? (
-                    <div className={styles.restartBlock}>
-                      <p>{t("tls.restartRequiredHint")}</p>
-                      <span>
-                        <Button
-                          type="primary"
-                          icon={<Power size={14} />}
-                          onClick={requestRestart}
-                          disabled={
-                            restartPhase !== "idle" &&
-                            restartPhase !== "timeout"
-                          }
-                        >
-                          {t("advancedSettings.update.restartServiceBtn")}
-                        </Button>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className={styles.restartBlock}>
-                      <p>{t("tls.restartRequiredHint")}</p>
-                      <div className={styles.commandBlock}>
-                        <code>octop service restart</code>
-                        <span className={styles.commandSep}>/</span>
-                        <code>octop run</code>
-                      </div>
-                    </div>
-                  )
-                }
-              />
-            )}
-
-            {taskState === "failed" && status?.task.error && (
-              <Alert type="error" showIcon message={status.task.error} />
-            )}
-
-            {!eligible && !tlsEnabled && (
-              <Alert
-                type="info"
-                showIcon
-                message={
-                  desktopShell
-                    ? t("tls.notEligibleDesktop")
-                    : t("tls.notEligible")
-                }
-              />
-            )}
-
-            {status?.tls.dual_listeners && (
-              <Alert
-                type="info"
-                showIcon
-                message={t("tls.dualPortActive", {
-                  httpPort: status.tls.http_port,
-                  httpsPort: status.tls.https_port ?? 443,
-                })}
-              />
-            )}
-          </div>
-
-          <div className={styles.panel}>
-            <Steps
-              className={styles.steps}
-              current={stepsCurrent(taskState)}
-              status={stepsStatus(taskState)}
-              size="small"
-              items={[
-                { title: t("tls.stepPreflight") },
-                { title: t("tls.stepChallenge") },
-                { title: t("tls.stepIssue") },
-                { title: t("tls.stepInstall") },
-                { title: t("tls.stepRestart") },
-                { title: t("tls.stepActive") },
-              ]}
-            />
-
-            <div className={styles.field}>
-              <p className={styles.fieldLabel}>{t("tls.domainLabel")}</p>
-              <Input
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                placeholder={t("tls.domainPlaceholder")}
-                disabled={formLocked}
-              />
+      <div className={tabStyles.panelBody}>
+        <div className={styles.container}>
+          {loading && !status ? (
+            <div className={styles.loading}>
+              <Spin />
             </div>
+          ) : (
+            <>
+              <div className={styles.statusStack}>
+                {tlsEnabled && status?.tls.expires_at && (
+                  <Alert
+                    type="success"
+                    showIcon
+                    icon={<ShieldCheck size={16} />}
+                    message={t("tls.activeCert", {
+                      expires: status.tls.expires_at,
+                      httpPort: status.tls.http_port,
+                    })}
+                  />
+                )}
 
-            <div className={styles.stagingRow}>
-              <Switch
-                checked={staging}
-                onChange={setStaging}
-                disabled={formLocked}
-              />
-              <p className={styles.stagingText}>{t("tls.stagingHint")}</p>
-            </div>
+                {taskState === "restart_required" && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message={t("tls.restartRequired")}
+                    description={
+                      serviceMode ? (
+                        <div className={styles.restartBlock}>
+                          <p>{t("tls.restartRequiredHint")}</p>
+                          <span>
+                            <Button
+                              type="primary"
+                              icon={<Power size={14} />}
+                              onClick={requestRestart}
+                              disabled={
+                                restartPhase !== "idle" &&
+                                restartPhase !== "timeout"
+                              }
+                            >
+                              {t("advancedSettings.update.restartServiceBtn")}
+                            </Button>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className={styles.restartBlock}>
+                          <p>{t("tls.restartRequiredHint")}</p>
+                          <div className={styles.commandBlock}>
+                            <code>octop service restart</code>
+                            <span className={styles.commandSep}>/</span>
+                            <code>octop run</code>
+                          </div>
+                        </div>
+                      )
+                    }
+                  />
+                )}
 
-            <div className={styles.actions}>
-              <Button
-                onClick={() => void handlePreflight()}
-                loading={checking}
-                disabled={formLocked}
-              >
-                {t("tls.runPreflight")}
-              </Button>
-              <Button
-                type="primary"
-                onClick={() => void handleIssue()}
-                loading={issuing || busy}
-                disabled={!eligible || (!preflightOk && checks.length > 0)}
-              >
-                {renewal ? t("tls.renewCert") : t("tls.startIssue")}
-              </Button>
-              <Button
-                icon={<RefreshCw size={14} />}
-                onClick={() => void fetchStatus()}
-              >
-                {t("tls.refresh")}
-              </Button>
-            </div>
+                {taskState === "failed" && status?.task.error && (
+                  <Alert type="error" showIcon message={status.task.error} />
+                )}
 
-            {checks.length > 0 && (
-              <div className={styles.checks}>
-                <p className={styles.checksTitle}>{t("tls.checksTitle")}</p>
-                <Table
-                  size="small"
-                  rowKey="id"
-                  pagination={false}
-                  columns={checkColumns}
-                  dataSource={checks}
-                />
+                {!eligible && !tlsEnabled && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={
+                      desktopShell
+                        ? t("tls.notEligibleDesktop")
+                        : t("tls.notEligible")
+                    }
+                  />
+                )}
+
+                {status?.tls.dual_listeners && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={t("tls.dualPortActive", {
+                      httpPort: status.tls.http_port,
+                      httpsPort: status.tls.https_port ?? 443,
+                    })}
+                  />
+                )}
               </div>
-            )}
-          </div>
-        </>
-      )}
+
+              <div className={styles.panel}>
+                <Steps
+                  className={styles.steps}
+                  current={stepsCurrent(taskState)}
+                  status={stepsStatus(taskState)}
+                  size="small"
+                  items={[
+                    { title: t("tls.stepPreflight") },
+                    { title: t("tls.stepChallenge") },
+                    { title: t("tls.stepIssue") },
+                    { title: t("tls.stepInstall") },
+                    { title: t("tls.stepRestart") },
+                    { title: t("tls.stepActive") },
+                  ]}
+                />
+
+                <div className={styles.field}>
+                  <p className={styles.fieldLabel}>{t("tls.domainLabel")}</p>
+                  <Input
+                    value={domain}
+                    onChange={(e) => setDomain(e.target.value)}
+                    placeholder={t("tls.domainPlaceholder")}
+                    disabled={formLocked}
+                  />
+                </div>
+
+                <div className={styles.stagingRow}>
+                  <Switch
+                    checked={staging}
+                    onChange={setStaging}
+                    disabled={formLocked}
+                  />
+                  <p className={styles.stagingText}>{t("tls.stagingHint")}</p>
+                </div>
+
+                <div className={styles.actions}>
+                  <Button
+                    onClick={() => void handlePreflight()}
+                    loading={checking}
+                    disabled={formLocked}
+                  >
+                    {t("tls.runPreflight")}
+                  </Button>
+                  <Button
+                    type="primary"
+                    onClick={() => void handleIssue()}
+                    loading={issuing || busy}
+                    disabled={!eligible || (!preflightOk && checks.length > 0)}
+                  >
+                    {renewal ? t("tls.renewCert") : t("tls.startIssue")}
+                  </Button>
+                  <Button
+                    icon={<RefreshCw size={14} />}
+                    onClick={() => void fetchStatus()}
+                  >
+                    {t("tls.refresh")}
+                  </Button>
+                </div>
+
+                {checks.length > 0 && (
+                  <div className={styles.checks}>
+                    <p className={styles.checksTitle}>{t("tls.checksTitle")}</p>
+                    <Table
+                      size="small"
+                      rowKey="id"
+                      pagination={false}
+                      scroll={{ x: "max-content" }}
+                      columns={checkColumns}
+                      dataSource={checks}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

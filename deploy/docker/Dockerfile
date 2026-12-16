@@ -39,6 +39,7 @@
 # Playwright 浏览器。lite 去掉这些重依赖，镜像更小，发布标签是 :<version>-lite。
 # 运行时带 Node.js 22（node / npm / npx），供依赖 Node 的技能使用。
 # Office 预览（LibreOffice Kit）需要 Node >= 22.19，默认不预装引擎；未安装时回退旧查看器。
+# 另装网络探测工具：ping、nc、telnet，以及 dnsutils（dig / nslookup / host）。
 # Laya 不打进镜像：CPU 版 PyTorch 加多语言检查点大约要 4 GB 磁盘、约 2 GB 内存。
 # =============================================================================
 
@@ -112,6 +113,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         git \
         postgresql-client \
         ripgrep \
+        unzip \
+        dnsutils \
+        iputils-ping \
+        netcat-openbsd \
+        telnet \
     && rm -rf /var/lib/apt/lists/*
 
 # 技能和专家 shell 会调用 node / npm / npx。从前端构建阶段复用 Node 22。

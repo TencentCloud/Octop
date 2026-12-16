@@ -14,7 +14,8 @@ from typing import Any
 
 from octop.config import DatabaseConfig
 from octop.infra.db.file_store import KNOWLEDGE_CHUNKS, adopt_legacy_content_tables
-from octop.infra.knowledge.index import Hit
+from octop.infra.knowledge.index import Hit, keyword_patterns, keyword_terms, rank_index_rows
+from octop.infra.knowledge.segments import GraphPassages, graph_counts, graph_passages
 
 _TABLE = f"public.{KNOWLEDGE_CHUNKS}"
 
@@ -24,7 +25,7 @@ def _vector_literal(values: Sequence[float]) -> str:
 
 
 class PgVectorKnowledgeIndex:
-    """Cosine search over ``public.knowledge_chunks`` for one knowledge base."""
+    """Cosine and native text search over one knowledge base."""
 
     def __init__(self, kb_id: str, database: DatabaseConfig) -> None:
         self._kb_id = kb_id
@@ -132,6 +133,25 @@ class PgVectorKnowledgeIndex:
             ).fetchall()
         return [(int(ordinal), str(text)) for ordinal, text in rows]
 
+    def graph_passages(self, doc_id: str) -> GraphPassages:
+        """Load the indexed groups in a single read, without vectors."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT ordinal, text, meta_json FROM {_TABLE} "
+                "WHERE kb_id = %s AND doc_id = %s ORDER BY ordinal",
+                (self._kb_id, doc_id),
+            ).fetchall()
+        return graph_passages(rows)
+
+    def graph_passage_counts(self) -> dict[str, int]:
+        """Graph totals for the dashboard, without loading document text."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT doc_id, meta_json FROM {_TABLE} WHERE kb_id = %s AND ordinal = 0",
+                (self._kb_id,),
+            ).fetchall()
+        return graph_counts(rows)
+
     def first_chunk_texts(self) -> dict[str, str]:
         """Return the first stored slice for every document in this knowledge base."""
         with self._connect() as conn:
@@ -183,6 +203,58 @@ class PgVectorKnowledgeIndex:
             )
             conn.commit()
 
+    def search_keyword(
+        self, query: str, k: int, *, doc_ids: Collection[str] | None = None
+    ) -> list[Hit]:
+        """Use native simple text search, then ILIKE for unsegmented text."""
+        if k <= 0 or (doc_ids is not None and not doc_ids):
+            return []
+        terms = keyword_terms(query)
+        if not terms:
+            return []
+        doc_filter = "" if doc_ids is None else "AND c.doc_id = ANY(%s)"
+        params: list[object] = [self._kb_id]
+        if doc_ids is not None:
+            params.append(list(doc_ids))
+        params.extend([k, self._kb_id])
+
+        group = "COALESCE(c.meta_json->>'semantic_group', c.ordinal::text)"
+        sql = f"""
+            WITH matches AS (
+                SELECT c.chunk_id, c.doc_id, c.ordinal, {group} AS grp, {{score}} AS score
+                FROM {_TABLE} c {{source}}
+                WHERE c.kb_id = %s {doc_filter} {{group_by}}
+            ), winners AS (
+                SELECT doc_id, grp FROM matches
+                GROUP BY doc_id, grp ORDER BY MAX(score) DESC, doc_id, MIN(ordinal) LIMIT %s
+            )
+            SELECT c.chunk_id, c.doc_id, c.ordinal, c.text, c.meta_json, COALESCE(m.score, 0)
+            FROM winners w JOIN {_TABLE} c ON c.doc_id = w.doc_id AND {group} = w.grp
+            LEFT JOIN matches m ON m.chunk_id = c.chunk_id
+            WHERE c.kb_id = %s
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                sql.format(
+                    score="ts_rank_cd(to_tsvector('simple', c.text), q.query)",
+                    source="JOIN plainto_tsquery('simple', %s) AS q(query) "
+                    "ON to_tsvector('simple', c.text) @@ q.query",
+                    group_by="",
+                ),
+                [query.replace("\x00", " "), *params],
+            ).fetchall()
+            if not rows:
+                rows = conn.execute(
+                    sql.format(
+                        score="COUNT(*)::float / GREATEST(1, length(c.text))",
+                        source="JOIN unnest(%s::text[]) AS t(pattern) "
+                        "ON c.text ILIKE t.pattern ESCAPE '\\'",
+                        group_by="GROUP BY c.kb_id, c.chunk_id",
+                    ),
+                    [keyword_patterns(terms), *params],
+                ).fetchall()
+        return rank_index_rows(rows, k)
+
     def search(
         self, query_vec: Sequence[float], k: int, *, doc_ids: Collection[str] | None = None
     ) -> list[Hit]:
@@ -198,32 +270,28 @@ class PgVectorKnowledgeIndex:
         params: list[object] = [literal, self._kb_id]
         if doc_ids is not None:
             params.append(list(doc_ids))
-        params.extend([literal, k])
+        params.extend([k, literal, self._kb_id])
+        # Apply LIMIT to groups, not individual chunks. Read all winning members
+        # in one snapshot and never transfer vectors to the application.
         with self._connect() as conn:
             rows = conn.execute(
                 f"""
-                SELECT chunk_id, doc_id, ordinal, text, meta_json,
-                       1 - (embedding <=> %s::vector) AS score
-                FROM {_TABLE}
-                WHERE kb_id = %s {doc_filter}
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s
+                WITH nearest AS (
+                    SELECT doc_id, COALESCE(meta_json->>'semantic_group', ordinal::text) AS grp,
+                           MIN(embedding <=> %s::vector) AS distance
+                    FROM {_TABLE}
+                    WHERE kb_id = %s {doc_filter}
+                    GROUP BY doc_id, grp
+                    ORDER BY distance, doc_id, MIN(ordinal)
+                    LIMIT %s
+                )
+                SELECT c.chunk_id, c.doc_id, c.ordinal, c.text, c.meta_json,
+                       1 - (c.embedding <=> %s::vector) AS score
+                FROM {_TABLE} c JOIN nearest n
+                  ON c.doc_id = n.doc_id
+                 AND COALESCE(c.meta_json->>'semantic_group', c.ordinal::text) = n.grp
+                WHERE c.kb_id = %s
                 """,
                 params,
             ).fetchall()
-        hits: list[Hit] = []
-        for chunk_id, doc_id, ordinal, text, meta_json, score in rows:
-            decoded = meta_json
-            if isinstance(decoded, str):
-                decoded = json.loads(decoded)
-            hits.append(
-                Hit(
-                    chunk_id=str(chunk_id),
-                    doc_id=str(doc_id),
-                    ordinal=int(ordinal),
-                    text=str(text),
-                    score=float(score),
-                    metadata=decoded if isinstance(decoded, dict) else {},
-                )
-            )
-        return hits
+        return rank_index_rows(rows, k)

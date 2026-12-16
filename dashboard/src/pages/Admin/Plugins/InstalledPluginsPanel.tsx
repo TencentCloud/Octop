@@ -611,6 +611,7 @@ export function InstalledPluginsPanel() {
               name={detail.name}
               id={detail.id}
               description={detail.description}
+              author={detail.author}
               version={detail.version}
               trailing={statusTag(detail, t)}
             >
@@ -655,6 +656,7 @@ export function InstalledPluginsPanel() {
               skills={detail.skills}
               hooks={detail.hooks}
               uiWindows={detail.ui_windows}
+              apps={detail.apps}
             />
 
             <section className={styles.drawerSection}>
