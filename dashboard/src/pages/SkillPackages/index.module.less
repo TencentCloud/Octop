@@ -81,30 +81,20 @@
   width: 100%;
   box-sizing: border-box;
   padding: 12px !important;
-  border: 1px solid var(--fn-border-secondary) !important;
+  border: 1px solid transparent !important;
   border-radius: var(--fn-radius-md);
-  background: var(--fn-bg-primary);
+  background: transparent;
   cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease,
-    background 0.15s ease;
+  transition: background 0.15s ease;
 
   &:hover {
-    /* 1px #000 20% stroke, matching the selected card's black outline. */
-    border-color: rgba(0, 0, 0, 0.2) !important;
+    background: color-mix(in srgb, var(--fn-text-primary) 4%, transparent);
   }
 }
 
 .active {
-  /* 1px stroke at 50% ink: flips to white 50% in dark mode. */
-  border-color: color-mix(
-    in srgb,
-    var(--fn-tab-ink) 50%,
-    transparent
-  ) !important;
-  /* Single 1px stroke only: no glow ring, no large drop shadow. */
+  background: color-mix(in srgb, var(--fn-text-primary) 5%, transparent);
+  /* Single clean surface highlight matching ActiveAgentCard; no stroke or shadow. */
   box-shadow: none;
 }
 
@@ -365,8 +355,8 @@
 .listId .listIdButton {
   padding: 0 2px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  letter-spacing: 0.01em;
 
   &:hover {
     background: var(--fn-bg-hover);

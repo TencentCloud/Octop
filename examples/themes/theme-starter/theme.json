@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "entry": "dist",
   "author": "Octop",
-  "description": "Minimal runnable starter theme demonstrating Octop API health check and auth status.",
+  "description": "Minimal standalone chat theme with conversation history, expert selector, and live streaming replies.",
   "min_octop_version": "0.1.0",
   "preview": "preview.svg"
 }

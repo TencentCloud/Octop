@@ -952,11 +952,11 @@ html[data-theme="dark"] body {
 /* Soft brand wash — solid `--fn-color-brand` (black default) reads as a
    heavy black block. Keep text color so contrast stays natural. */
 ::selection {
-  background: color-mix(in srgb, var(--fn-color-brand) 18%, transparent);
+  background: color-mix(in srgb, var(--fn-color-brand) 14%, transparent);
   color: inherit;
 }
 
 ::-moz-selection {
-  background: color-mix(in srgb, var(--fn-color-brand) 18%, transparent);
+  background: color-mix(in srgb, var(--fn-color-brand) 14%, transparent);
   color: inherit;
 }

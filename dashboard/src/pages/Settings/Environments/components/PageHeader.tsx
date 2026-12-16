@@ -17,7 +17,7 @@ export function PageHeader({ className }: PageHeaderProps) {
         description={
           <>
             {t("environments.description")}
-            <p style={{ marginTop: 8, marginBottom: 0, fontSize: 13 }}>
+            <p style={{ marginTop: 4, marginBottom: 0, fontSize: 13 }}>
               {t("environments.secretGuide")}{" "}
               <a
                 href="https://console.cloud.tencent.com/cam/capi"

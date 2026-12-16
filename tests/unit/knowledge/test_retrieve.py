@@ -18,7 +18,7 @@ from octop.infra.knowledge.graph_store import (
     ChunkRelation,
     SqliteKnowledgeGraphStore,
 )
-from octop.infra.knowledge.index import KnowledgeIndex
+from octop.infra.knowledge.index import Hit, KnowledgeIndex
 
 
 def test_retrieve_context_filters_unreadable_knowledge_base(tmp_path, monkeypatch) -> None:
@@ -91,8 +91,8 @@ def test_format_context_cites_only_documents_inside_the_budget() -> None:
     base = SimpleNamespace(id="kb", name="KB")
     doc_a = SimpleNamespace(id="a", filename="a.md", path="a.md")
     doc_b = SimpleNamespace(id="b", filename="b.md", path="b.md")
-    hit_a = SimpleNamespace(text="alpha " * 40, ordinal=0)
-    hit_b = SimpleNamespace(text="beta " * 40, ordinal=0)
+    hit_a = Hit("a:0", "a", 0, "alpha " * 40, 1.0, {})
+    hit_b = Hit("b:0", "b", 0, "beta " * 40, 0.5, {})
 
     text = retrieve_module._format_context(
         [(base, hit_a, doc_a), (base, hit_b, doc_b)],
@@ -252,3 +252,27 @@ def test_retrieve_context_ignores_higher_scoring_chunks_of_non_ready_documents(
 
     assert "ready fact" in context
     assert "chunk" not in context
+
+
+def test_group_neighbors_do_not_crowd_out_the_matched_unit(tmp_path, monkeypatch) -> None:
+    services, owner, base = _graph_services(tmp_path, monkeypatch)
+    doc = services.knowledge_repo.list_documents(base.id)[0]
+    index = KnowledgeIndex(base.id)
+    index.replace_doc_chunks(
+        doc.id,
+        ["intro " * 120, "target-evidence", "another fact"],
+        [[0.0, 1.0], [1.0, 0.0], [0.9, 0.1]],
+        metadata=[
+            {"semantic_group": 0},
+            {"semantic_group": 0, "gap": "\n\n"},
+            {"semantic_group": 2},
+        ],
+    )
+    short = _retrieve(services, owner, base, k=2, char_budget=200)
+    assert "target-evidence" in short and "another fact" in short and "intro" not in short
+    long = _retrieve(services, owner, base, k=2, char_budget=1600)
+    assert "intro" in long and long.count("target-evidence") == 1 and "another fact" in long
+    top = [(base, index.search([1.0, 0.0], k=1)[0], doc)]
+    assert retrieve_module._with_graph_passages(services, top, [(base, doc, 0)], k=4) == top
+    expanded = retrieve_module._with_graph_passages(services, [], [(base, doc, 1)], k=4)
+    assert expanded[0][1].text == top[0][1].text

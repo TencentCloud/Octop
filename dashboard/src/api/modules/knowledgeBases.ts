@@ -169,6 +169,8 @@ export interface KnowledgeGraphStats {
   passages_total?: number;
   /** Passages whose extraction is stored; building again skips them. */
   passages_extracted?: number;
+  /** Passages the last finished attempt on their document could not extract. */
+  passages_failed?: number;
 }
 
 export interface KnowledgeGraphNode {

@@ -1,17 +1,21 @@
 .section {
-  margin-bottom: 28px;
+  margin-bottom: 12px;
+}
+
+.sectionDivider {
+  margin: 14px 0 !important;
 }
 
 .autoForm {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-width: 560px;
+  gap: 10px;
+  max-width: 720px;
 }
 
 .autoRow {
   display: grid;
-  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
+  grid-template-columns: minmax(130px, 160px) minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   margin: 0;
@@ -42,10 +46,10 @@
 }
 
 .autoContentOptions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px 12px;
+  align-items: center;
 }
 
 .autoHint {
@@ -96,13 +100,13 @@
 }
 
 .warning {
-  margin-top: 12px;
-  padding: 12px 14px;
+  margin-top: 10px;
+  padding: 9px 12px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--fn-color-warning) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--fn-color-warning) 35%, transparent);
   color: var(--fn-text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -126,7 +130,7 @@
 
 .dirPath {
   display: inline-block;
-  margin-top: 8px;
+  margin-top: 4px;
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--fn-bg-secondary);
@@ -134,7 +138,13 @@
 }
 
 .table {
-  margin-top: 16px;
+  margin-top: 10px;
+}
+
+.tableTime {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 
 .cardLoading {
@@ -200,7 +210,16 @@
 .contentTags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  margin-bottom: 0;
+
+  :global(.octop-tag),
+  :global(.ant-tag) {
+    margin-inline-end: 0;
+  }
+}
+
+.backupCard .contentTags {
   margin-bottom: 10px;
 }
 
@@ -233,10 +252,10 @@
 .remoteCard {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 16px;
+  padding: 12px 14px;
   border: 1px solid var(--fn-border-subtle, rgba(0, 0, 0, 0.08));
   border-radius: 10px;
   background: var(--fn-bg-elevated, transparent);
@@ -245,7 +264,7 @@
 .remoteCardMain {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
 }
