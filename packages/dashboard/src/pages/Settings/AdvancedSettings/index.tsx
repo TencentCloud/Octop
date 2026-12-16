@@ -9,6 +9,7 @@ import CaptchaSettingsPanel from "./CaptchaSettings";
 import WebauthnSettingsPanel from "./WebauthnSettings";
 import AppConfigPanel from "./AppConfigPanel";
 import PageShell from "@/layouts/PageShell";
+import { PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 import TabBar, { type TabBarItem } from "@/components/TabLabel/TabBar";
 import ForbiddenPage from "@/components/ForbiddenPage";
 import { useGatedSearchTabs } from "@/hooks/useGatedSearchTabs";
@@ -108,7 +109,7 @@ export default function AdvancedSettingsPage() {
         />
       }
     >
-      <div>{renderTab()}</div>
+      <div className={PANEL_SHELL_CLASS}>{renderTab()}</div>
     </PageShell.Tabbed>
   );
 }

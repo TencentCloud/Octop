@@ -328,7 +328,9 @@ export function SkillPackagesBrowser({
                                 </span>
                               </Tooltip>
                               <SharedResourceBadge
-                                shared={item.shared && isPackageOwner(item, user)}
+                                shared={
+                                  item.shared && isPackageOwner(item, user)
+                                }
                                 owned
                                 ownerName={formatPackageCreator(item)}
                               />

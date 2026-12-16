@@ -11,7 +11,9 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@octop/ui";
 import PageShell from "@/layouts/PageShell";
+import { PANEL_BODY_CLASS, PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 import { apiErrorMessage } from "@/utils/apiError";
 import {
   securityApi,
@@ -26,7 +28,7 @@ import HitlToolsPicker from "./HitlToolsPicker";
 import ToolGuardRulesPanel from "./ToolGuardRulesPanel";
 import ForbiddenPage from "@/components/ForbiddenPage";
 
-const PANEL_CLASS = "w-full min-w-0 [[hidden]]:hidden!";
+const PANEL_CLASS = cn(PANEL_SHELL_CLASS, "w-full [[hidden]]:hidden!");
 import { useGatedSearchTabs } from "@/hooks/useGatedSearchTabs";
 import {
   SECURITY_TAB_PERMISSIONS,
@@ -90,7 +92,7 @@ function PolicyFooter({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-2 flex w-full flex-nowrap items-center gap-x-5 gap-y-3 border-t border-border py-5 max-md:flex-wrap">
+    <div className="mt-3 flex w-full flex-nowrap items-center gap-x-5 gap-y-3 border-t border-border pt-3.5 pb-0 max-md:flex-wrap">
       <Button type="primary" loading={saving} onClick={onSave}>
         {t("security.saveAll")}
       </Button>
@@ -235,39 +237,41 @@ export default function SecuritySettingsPage() {
               title={t("security.tabHitl")}
               description={t("security.hitlDesc")}
             />
-            <div className="max-w-140">
-              <Form.Item
-                name="hitl_enabled"
-                label={t("security.hitlEnable")}
-                valuePropName="checked"
-                extra={t("security.hitlHint")}
-              >
-                <Switch
-                  onChange={(checked) => {
-                    if (checked) {
-                      showConfirmModal({
-                        title: t("security.hitlEnable"),
-                        content: t("security.hitlEnableWarning"),
-                        okText: t("common.confirm"),
-                        cancelText: t("common.cancel"),
-                        onCancel: () => {
-                          form.setFieldValue("hitl_enabled", false);
-                        },
-                      });
-                    }
-                  }}
-                />
-              </Form.Item>
+            <div className={PANEL_BODY_CLASS}>
+              <div className="max-w-140">
+                <Form.Item
+                  name="hitl_enabled"
+                  label={t("security.hitlEnable")}
+                  valuePropName="checked"
+                  extra={t("security.hitlHint")}
+                >
+                  <Switch
+                    onChange={(checked) => {
+                      if (checked) {
+                        showConfirmModal({
+                          title: t("security.hitlEnable"),
+                          content: t("security.hitlEnableWarning"),
+                          okText: t("common.confirm"),
+                          cancelText: t("common.cancel"),
+                          onCancel: () => {
+                            form.setFieldValue("hitl_enabled", false);
+                          },
+                        });
+                      }
+                    }}
+                  />
+                </Form.Item>
+              </div>
+              <div className="mt-1 w-full">
+                <Form.Item name="hitl_tools" label={t("security.hitlTools")}>
+                  <HitlToolsPicker
+                    catalog={hitlToolCatalog}
+                    defaultTools={hitlDefaultTools}
+                  />
+                </Form.Item>
+              </div>
+              {saveFooter}
             </div>
-            <div className="mt-1 w-full">
-              <Form.Item name="hitl_tools" label={t("security.hitlTools")}>
-                <HitlToolsPicker
-                  catalog={hitlToolCatalog}
-                  defaultTools={hitlDefaultTools}
-                />
-              </Form.Item>
-            </div>
-            {saveFooter}
           </>
         );
       case "filesystem":
@@ -278,27 +282,29 @@ export default function SecuritySettingsPage() {
               title={t("security.tabFilesystem")}
               description={t("security.fsDesc")}
             />
-            <div className="max-w-180">
-              <Form.Item
-                name="fs_enabled"
-                label={t("security.fsEnable")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item
-                name="fs_paths"
-                label={t("security.fsPaths")}
-                extra={t("security.fsHint")}
-              >
-                <TextArea
-                  rows={10}
-                  className="font-mono text-[13px] leading-[1.55]"
-                  placeholder={"/etc/**\n/root/**"}
-                />
-              </Form.Item>
+            <div className={PANEL_BODY_CLASS}>
+              <div className="max-w-180">
+                <Form.Item
+                  name="fs_enabled"
+                  label={t("security.fsEnable")}
+                  valuePropName="checked"
+                >
+                  <Switch />
+                </Form.Item>
+                <Form.Item
+                  name="fs_paths"
+                  label={t("security.fsPaths")}
+                  extra={t("security.fsHint")}
+                >
+                  <TextArea
+                    rows={10}
+                    className="font-mono text-[13px] leading-[1.55]"
+                    placeholder={"/etc/**\n/root/**"}
+                  />
+                </Form.Item>
+              </div>
+              {saveFooter}
             </div>
-            {saveFooter}
           </>
         );
       case "pii":
@@ -309,26 +315,31 @@ export default function SecuritySettingsPage() {
               title={t("security.tabPii")}
               description={t("security.piiDesc")}
             />
-            <div className="max-w-140">
-              <Form.Item
-                name="pii_enabled"
-                label={t("security.piiEnable")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item name="pii_strategy" label={t("security.piiStrategy")}>
-                <Select
-                  options={[
-                    { value: "mask", label: t("security.piiMask") },
-                    { value: "redact", label: t("security.piiRedact") },
-                    { value: "block", label: t("security.piiBlock") },
-                    { value: "hash", label: t("security.piiHash") },
-                  ]}
-                />
-              </Form.Item>
+            <div className={PANEL_BODY_CLASS}>
+              <div className="max-w-140">
+                <Form.Item
+                  name="pii_enabled"
+                  label={t("security.piiEnable")}
+                  valuePropName="checked"
+                >
+                  <Switch />
+                </Form.Item>
+                <Form.Item
+                  name="pii_strategy"
+                  label={t("security.piiStrategy")}
+                >
+                  <Select
+                    options={[
+                      { value: "mask", label: t("security.piiMask") },
+                      { value: "redact", label: t("security.piiRedact") },
+                      { value: "block", label: t("security.piiBlock") },
+                      { value: "hash", label: t("security.piiHash") },
+                    ]}
+                  />
+                </Form.Item>
+              </div>
+              {saveFooter}
             </div>
-            {saveFooter}
           </>
         );
       case "tool_guard":
@@ -339,41 +350,45 @@ export default function SecuritySettingsPage() {
               title={t("security.tabToolGuard")}
               description={t("security.toolGuardDesc")}
             />
-            <div className="max-w-140">
-              <Form.Item
-                name="tool_guard_enabled"
-                label={t("security.toolGuardEnable")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item
-                name="tool_guard_mode"
-                label={t("security.toolGuardMode")}
-                extra={t("security.toolGuardHint")}
-              >
-                <Select
-                  options={[
-                    {
-                      value: "block",
-                      label: t("security.toolGuardBlock"),
-                    },
-                    {
-                      value: "require_approval",
-                      label: t("security.toolGuardRequireApproval"),
-                    },
-                    { value: "warn", label: t("security.toolGuardWarn") },
-                  ]}
-                />
-              </Form.Item>
+            <div className={PANEL_BODY_CLASS}>
+              <div className="flex max-w-180 flex-wrap items-start gap-x-7 gap-y-3">
+                <Form.Item
+                  name="tool_guard_enabled"
+                  label={t("security.toolGuardEnable")}
+                  valuePropName="checked"
+                  className="mb-1"
+                >
+                  <Switch />
+                </Form.Item>
+                <Form.Item
+                  name="tool_guard_mode"
+                  label={t("security.toolGuardMode")}
+                  extra={t("security.toolGuardHint")}
+                  className="mb-1 min-w-[240px] flex-1"
+                >
+                  <Select
+                    options={[
+                      {
+                        value: "block",
+                        label: t("security.toolGuardBlock"),
+                      },
+                      {
+                        value: "require_approval",
+                        label: t("security.toolGuardRequireApproval"),
+                      },
+                      { value: "warn", label: t("security.toolGuardWarn") },
+                    ]}
+                  />
+                </Form.Item>
+              </div>
+              <div className="mt-3 border-t border-border pt-3.5">
+                <h4 className="mt-0 mb-2.5 text-sm leading-[1.4] font-semibold text-foreground">
+                  {t("security.rulesSection")}
+                </h4>
+                <ToolGuardRulesPanel />
+              </div>
+              {saveFooter}
             </div>
-            <div className="mt-7 border-t border-border pt-6">
-              <h4 className="mt-0 mb-4 text-[15px] leading-[1.4] font-semibold text-foreground">
-                {t("security.rulesSection")}
-              </h4>
-              <ToolGuardRulesPanel />
-            </div>
-            {saveFooter}
           </>
         );
       case "skill_scan":
@@ -384,25 +399,27 @@ export default function SecuritySettingsPage() {
               title={t("security.tabSkillScan")}
               description={t("security.skillScanDesc")}
             />
-            <div className="max-w-140">
-              <Form.Item
-                name="skill_scan_mode"
-                label={t("security.skillScanMode")}
-                extra={t("security.skillScanHint")}
-              >
-                <Select
-                  options={[
-                    { value: "off", label: t("security.skillScanOff") },
-                    { value: "warn", label: t("security.skillScanWarn") },
-                    {
-                      value: "block",
-                      label: t("security.skillScanBlock"),
-                    },
-                  ]}
-                />
-              </Form.Item>
+            <div className={PANEL_BODY_CLASS}>
+              <div className="max-w-140">
+                <Form.Item
+                  name="skill_scan_mode"
+                  label={t("security.skillScanMode")}
+                  extra={t("security.skillScanHint")}
+                >
+                  <Select
+                    options={[
+                      { value: "off", label: t("security.skillScanOff") },
+                      { value: "warn", label: t("security.skillScanWarn") },
+                      {
+                        value: "block",
+                        label: t("security.skillScanBlock"),
+                      },
+                    ]}
+                  />
+                </Form.Item>
+              </div>
+              {saveFooter}
             </div>
-            {saveFooter}
           </>
         );
       default:
@@ -414,6 +431,7 @@ export default function SecuritySettingsPage() {
 
   return (
     <PageShell.Tabbed
+      pinBody
       title={t("pageShell.security.title")}
       subtitle={t("pageShell.security.subtitle")}
       tabBar={

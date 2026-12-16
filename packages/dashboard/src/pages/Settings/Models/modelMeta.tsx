@@ -4,8 +4,7 @@
 import { Tag } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
-const CAPABILITY_TAG_CLASS =
-  "m-0! rounded! px-1.5! py-0! text-[11px]! leading-4.5!";
+const CAPABILITY_TAG_CLASS = "m-0! rounded! px-1.75! py-0! text-xs! leading-5!";
 
 export interface ModelMetaSource {
   input?: string[];

@@ -128,11 +128,11 @@ export const AdminAgentCard = memo(function AdminAgentCard({
           />
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {agent.owner_username ? (
-              <Tag icon={<User size={11} />} className="text-[11px]">
+              <Tag icon={<User size={11} />} className="text-xs">
                 {agent.owner_username}
               </Tag>
             ) : agent.user_id != null ? (
-              <Tag icon={<User size={11} />} className="text-[11px]">
+              <Tag icon={<User size={11} />} className="text-xs">
                 #{agent.user_id}
               </Tag>
             ) : null}

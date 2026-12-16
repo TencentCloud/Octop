@@ -10,10 +10,20 @@ export function triggerDownload(blob: Blob, filename: string) {
   return saveBlobAsFile(blob, filename);
 }
 
-export function BackupContentsTags({ row }: { row: BackupFileItem }) {
+export function BackupContentsTags({
+  row,
+  inTable = false,
+}: {
+  row: BackupFileItem;
+  inTable?: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <div className="mb-2.5 flex flex-wrap gap-1.5">
+    <div
+      className={
+        inTable ? "mb-0 flex flex-wrap gap-1" : "mb-2.5 flex flex-wrap gap-1.5"
+      }
+    >
       {row.includes_config ? <Tag>{t("backup.tagConfig")}</Tag> : null}
       {row.includes_workspaces ? <Tag>{t("backup.tagWorkspaces")}</Tag> : null}
       {row.includes_skill_packages ? (

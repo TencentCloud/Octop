@@ -34,8 +34,8 @@ function ServerExtraction({
     const toneClass = reason
       ? "text-warning-foreground"
       : run.quiet
-      ? "text-info"
-      : "text-success";
+        ? "text-info"
+        : "text-success";
     return (
       <div
         data-source="server"
@@ -159,8 +159,8 @@ export default function LastExtractionStatus({
           count: codex.proposals,
         })
       : codex.status === "finished_without_proposal"
-      ? t("memory.pipeline.codexFinished", "复核续轮已结束，未收到候选")
-      : t("memory.pipeline.codexCaptured", "原文已上报，尚无复核结果记录")
+        ? t("memory.pipeline.codexFinished", "复核续轮已结束，未收到候选")
+        : t("memory.pipeline.codexCaptured", "原文已上报，尚无复核结果记录")
     : "";
   const review = codex && (
     <Alert

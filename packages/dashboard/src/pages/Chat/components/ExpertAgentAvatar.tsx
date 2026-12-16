@@ -76,8 +76,8 @@ export default function ExpertAgentAvatar({
         background: photo
           ? undefined
           : muted
-          ? "rgba(148, 163, 184, 0.14)"
-          : `${accent}1a`,
+            ? "rgba(148, 163, 184, 0.14)"
+            : `${accent}1a`,
       }}
       aria-hidden
     >

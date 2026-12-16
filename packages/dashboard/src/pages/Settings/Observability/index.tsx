@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@octop/ui";
 import { message } from "@/utils/message";
+import { PANEL_BODY_CLASS, PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 
 import { Activity, CheckCircle2, CloudUpload, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -367,186 +368,191 @@ export function ObservabilitySettingsPanel() {
   }.${clsInternal ? "cls.tencentyun.com" : "cls.tencentcs.com"}/v1/traces`;
 
   return (
-    <>
+    <div className={PANEL_SHELL_CLASS}>
       <TabPanelHeader
         icon={<Activity size={22} />}
         title={t("observability.title")}
         description={t("observability.description")}
       />
 
-      {loading ? (
-        <Text type="secondary">{t("observability.loading")}</Text>
-      ) : (
-        <>
-          {activeBackend === "cls_env" && (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-              message={t("observability.envFallbackBanner")}
-            />
-          )}
+      <div className={PANEL_BODY_CLASS}>
+        {loading ? (
+          <Text type="secondary">{t("observability.loading")}</Text>
+        ) : (
+          <>
+            {activeBackend === "cls_env" && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 16 }}
+                message={t("observability.envFallbackBanner")}
+              />
+            )}
 
-          <div style={{ marginBottom: 20 }}>
-            <Segmented<ObservabilityProvider>
-              value={provider}
-              onChange={(val) => setProvider(val)}
-              options={[
-                {
-                  value: "cls",
-                  label: (
-                    <Space size={6}>
-                      <CloudUpload size={14} />
-                      <span>{t("observability.clsTitle")}</span>
-                      {activeBackend === "cls" && (
-                        <Tag color="green" style={{ marginInlineEnd: 0 }}>
-                          {t("observability.activeTag")}
-                        </Tag>
-                      )}
-                    </Space>
-                  ),
-                },
-                {
-                  value: "langfuse",
-                  label: (
-                    <Space size={6}>
-                      <Activity size={14} />
-                      <span>{t("observability.langfuseTitle")}</span>
-                      {activeBackend === "langfuse" && (
-                        <Tag color="green" style={{ marginInlineEnd: 0 }}>
-                          {t("observability.activeTag")}
-                        </Tag>
-                      )}
-                    </Space>
-                  ),
-                },
-              ]}
-            />
-          </div>
+            <div style={{ marginBottom: 20 }}>
+              <Segmented<ObservabilityProvider>
+                value={provider}
+                onChange={(val) => setProvider(val)}
+                options={[
+                  {
+                    value: "cls",
+                    label: (
+                      <Space size={6}>
+                        <CloudUpload size={14} />
+                        <span>{t("observability.clsTitle")}</span>
+                        {activeBackend === "cls" && (
+                          <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                            {t("observability.activeTag")}
+                          </Tag>
+                        )}
+                      </Space>
+                    ),
+                  },
+                  {
+                    value: "langfuse",
+                    label: (
+                      <Space size={6}>
+                        <Activity size={14} />
+                        <span>{t("observability.langfuseTitle")}</span>
+                        {activeBackend === "langfuse" && (
+                          <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                            {t("observability.activeTag")}
+                          </Tag>
+                        )}
+                      </Space>
+                    ),
+                  },
+                ]}
+              />
+            </div>
 
-          {provider === "cls" ? (
-            <ClsSettingsForm
-              clsForm={clsForm}
-              clsEnabled={clsEnabled}
-              clsAuthMode={clsAuthMode}
-              setClsAuthMode={setClsAuthMode}
-              clsAppMode={clsAppMode}
-              setClsAppMode={setClsAppMode}
-              clsBoundAppId={clsBoundAppId}
-              clsApiKeySet={clsApiKeySet}
-              clsSecretIdSet={clsSecretIdSet}
-              clsSecretKeySet={clsSecretKeySet}
-              clsApiKeyMasked={clsApiKeyMasked}
-              clsSecretIdMasked={clsSecretIdMasked}
-              clsApps={clsApps}
-              clsEndpointPreview={clsEndpointPreview}
-              creatingClsApp={creatingClsApp}
-              fetchingClsApps={fetchingClsApps}
-              savingCls={savingCls}
-              testingCls={testingCls}
-              fetchConfig={fetchConfig}
-              handleCreateClsApp={handleCreateClsApp}
-              handleFetchClsApps={handleFetchClsApps}
-              handleSaveCls={handleSaveCls}
-              handleSelectExistingClsApp={handleSelectExistingClsApp}
-              handleTestCls={handleTestCls}
-            />
-          ) : (
-            <Form form={langfuseForm} layout="vertical" className="max-w-140">
-              <Form.Item
-                name="enabled"
-                label={t("observability.enable")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-
-              {langfuseEnabled && (
-                <>
-                  <Alert
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 16 }}
-                    message={t("observability.hint")}
-                  />
-                  <Form.Item
-                    name="host"
-                    label={t("observability.host")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("observability.hostRequired"),
-                      },
-                    ]}
-                  >
-                    <Input placeholder="https://cloud.langfuse.com" />
-                  </Form.Item>
-                  <Form.Item
-                    name="public_key"
-                    label={t("observability.publicKey")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("observability.publicKeyRequired"),
-                      },
-                    ]}
-                  >
-                    <Input placeholder="pk-lf-..." />
-                  </Form.Item>
-                  <Form.Item
-                    name="secret_key"
-                    label={t("observability.secretKey")}
-                    extra={
-                      langfuseSecretSet ? (
-                        <Text type="secondary">
-                          <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-                          {t("observability.secretKeySet")}
-                        </Text>
-                      ) : null
-                    }
-                    rules={
-                      langfuseSecretSet
-                        ? []
-                        : [
-                            {
-                              required: true,
-                              message: t("observability.secretKeyRequired"),
-                            },
-                          ]
-                    }
-                  >
-                    <Input.Password placeholder="sk-lf-..." />
-                  </Form.Item>
-                </>
-              )}
-
-              <Space>
-                <Button
-                  type="primary"
-                  loading={savingLangfuse}
-                  onClick={() => void handleSaveLangfuse()}
+            {provider === "cls" ? (
+              <ClsSettingsForm
+                clsForm={clsForm}
+                clsEnabled={clsEnabled}
+                clsAuthMode={clsAuthMode}
+                setClsAuthMode={setClsAuthMode}
+                clsAppMode={clsAppMode}
+                setClsAppMode={setClsAppMode}
+                clsBoundAppId={clsBoundAppId}
+                clsApiKeySet={clsApiKeySet}
+                clsSecretIdSet={clsSecretIdSet}
+                clsSecretKeySet={clsSecretKeySet}
+                clsApiKeyMasked={clsApiKeyMasked}
+                clsSecretIdMasked={clsSecretIdMasked}
+                clsApps={clsApps}
+                clsEndpointPreview={clsEndpointPreview}
+                creatingClsApp={creatingClsApp}
+                fetchingClsApps={fetchingClsApps}
+                savingCls={savingCls}
+                testingCls={testingCls}
+                fetchConfig={fetchConfig}
+                handleCreateClsApp={handleCreateClsApp}
+                handleFetchClsApps={handleFetchClsApps}
+                handleSaveCls={handleSaveCls}
+                handleSelectExistingClsApp={handleSelectExistingClsApp}
+                handleTestCls={handleTestCls}
+              />
+            ) : (
+              <Form form={langfuseForm} layout="vertical" className="max-w-140">
+                <Form.Item
+                  name="enabled"
+                  label={t("observability.enable")}
+                  valuePropName="checked"
                 >
-                  {t("common.save")}
-                </Button>
-                <Button
-                  loading={testingLangfuse}
-                  disabled={!langfuseEnabled}
-                  onClick={() => void handleTestLangfuse()}
-                >
-                  {t("observability.testConnection")}
-                </Button>
-                <Button
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void fetchConfig()}
-                >
-                  {t("common.refresh")}
-                </Button>
-              </Space>
-            </Form>
-          )}
-        </>
-      )}
-    </>
+                  <Switch />
+                </Form.Item>
+
+                {langfuseEnabled && (
+                  <>
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 16 }}
+                      message={t("observability.hint")}
+                    />
+                    <Form.Item
+                      name="host"
+                      label={t("observability.host")}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("observability.hostRequired"),
+                        },
+                      ]}
+                    >
+                      <Input placeholder="https://cloud.langfuse.com" />
+                    </Form.Item>
+                    <Form.Item
+                      name="public_key"
+                      label={t("observability.publicKey")}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("observability.publicKeyRequired"),
+                        },
+                      ]}
+                    >
+                      <Input placeholder="pk-lf-..." />
+                    </Form.Item>
+                    <Form.Item
+                      name="secret_key"
+                      label={t("observability.secretKey")}
+                      extra={
+                        langfuseSecretSet ? (
+                          <Text type="secondary">
+                            <CheckCircle2
+                              size={12}
+                              style={{ marginRight: 4 }}
+                            />
+                            {t("observability.secretKeySet")}
+                          </Text>
+                        ) : null
+                      }
+                      rules={
+                        langfuseSecretSet
+                          ? []
+                          : [
+                              {
+                                required: true,
+                                message: t("observability.secretKeyRequired"),
+                              },
+                            ]
+                      }
+                    >
+                      <Input.Password placeholder="sk-lf-..." />
+                    </Form.Item>
+                  </>
+                )}
+
+                <Space>
+                  <Button
+                    type="primary"
+                    loading={savingLangfuse}
+                    onClick={() => void handleSaveLangfuse()}
+                  >
+                    {t("common.save")}
+                  </Button>
+                  <Button
+                    loading={testingLangfuse}
+                    disabled={!langfuseEnabled}
+                    onClick={() => void handleTestLangfuse()}
+                  >
+                    {t("observability.testConnection")}
+                  </Button>
+                  <Button
+                    icon={<RefreshCw size={14} />}
+                    onClick={() => void fetchConfig()}
+                  >
+                    {t("common.refresh")}
+                  </Button>
+                </Space>
+              </Form>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

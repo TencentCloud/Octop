@@ -167,7 +167,7 @@ export default function ToolGuardRulesPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2.5">
       <Alert
         type="info"
         showIcon
@@ -179,80 +179,90 @@ export default function ToolGuardRulesPanel() {
         }
       />
 
-      <div className="flex flex-col gap-2 rounded-md border border-border bg-muted px-4 pt-3.5 pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <Text strong>{t("security.toolGuardYamlEditor")}</Text>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="primary"
-              loading={saving}
-              disabled={!yamlDirty}
-              onClick={() => void handleSaveYaml()}
-            >
-              {t("security.toolGuardSaveRules")}
-            </Button>
-            <Popconfirm
-              title={t("security.toolGuardResetConfirm")}
-              onConfirm={() => void handleReset()}
-            >
-              <Button loading={resetting}>
-                {t("security.toolGuardResetRules")}
-              </Button>
-            </Popconfirm>
-          </div>
+      <div className="grid grid-cols-1 items-start gap-3 min-[1120px]:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)] min-[1120px]:items-stretch min-[1120px]:gap-3.5">
+        <div className="min-w-0">
+          <Table
+            size="small"
+            rowKey="id"
+            pagination={{
+              defaultPageSize: 6,
+              size: "small",
+              showSizeChanger: true,
+              hideOnSinglePage: rules.length <= 6,
+            }}
+            columns={columns}
+            dataSource={rules}
+            scroll={{ x: "max-content" }}
+            expandable={{
+              expandedRowRender: (row) => (
+                <div className="max-w-240">
+                  {row.remediation ? (
+                    <Paragraph>
+                      <Text strong>{t("security.toolGuardRemediation")}: </Text>
+                      {row.remediation}
+                    </Paragraph>
+                  ) : null}
+                  <Collapse
+                    size="small"
+                    items={[
+                      {
+                        key: "patterns",
+                        label: t("security.toolGuardAllPatterns", {
+                          count: row.patterns.length,
+                        }),
+                        children: (
+                          <ul className="m-0 pl-4.5">
+                            {row.patterns.map((pat) => (
+                              <li key={pat}>
+                                <Text code>{pat}</Text>
+                              </li>
+                            ))}
+                          </ul>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              ),
+            }}
+          />
         </div>
-        <TextArea
-          className="font-mono text-xs leading-[1.55]"
-          rows={16}
-          value={yamlDraft}
-          onChange={(e) => {
-            setYamlDraft(e.target.value);
-            setYamlDirty(true);
-          }}
-          spellCheck={false}
-        />
-      </div>
 
-      <Table
-        size="small"
-        rowKey="id"
-        pagination={{ pageSize: 10, hideOnSinglePage: true }}
-        columns={columns}
-        dataSource={rules}
-        scroll={{ x: "max-content" }}
-        expandable={{
-          expandedRowRender: (row) => (
-            <div className="max-w-240">
-              {row.remediation ? (
-                <Paragraph>
-                  <Text strong>{t("security.toolGuardRemediation")}: </Text>
-                  {row.remediation}
-                </Paragraph>
-              ) : null}
-              <Collapse
+        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted px-3.5 pt-3 pb-3.5">
+          <div className="flex items-center justify-between gap-2.5">
+            <Text strong>{t("security.toolGuardYamlEditor")}</Text>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
                 size="small"
-                items={[
-                  {
-                    key: "patterns",
-                    label: t("security.toolGuardAllPatterns", {
-                      count: row.patterns.length,
-                    }),
-                    children: (
-                      <ul className="m-0 pl-4.5">
-                        {row.patterns.map((pat) => (
-                          <li key={pat}>
-                            <Text code>{pat}</Text>
-                          </li>
-                        ))}
-                      </ul>
-                    ),
-                  },
-                ]}
-              />
+                type="primary"
+                loading={saving}
+                disabled={!yamlDirty}
+                onClick={() => void handleSaveYaml()}
+              >
+                {t("security.toolGuardSaveRules")}
+              </Button>
+              <Popconfirm
+                title={t("security.toolGuardResetConfirm")}
+                onConfirm={() => void handleReset()}
+              >
+                <Button size="small" loading={resetting}>
+                  {t("security.toolGuardResetRules")}
+                </Button>
+              </Popconfirm>
             </div>
-          ),
-        }}
-      />
+          </div>
+          <TextArea
+            className="min-h-0 flex-1 font-mono text-xs leading-[1.55]"
+            rows={12}
+            value={yamlDraft}
+            onChange={(e) => {
+              setYamlDraft(e.target.value);
+              setYamlDirty(true);
+            }}
+            spellCheck={false}
+          />
+        </div>
+      </div>
     </div>
   );
 }

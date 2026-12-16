@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { apiErrorMessage } from "@/utils/apiError";
 import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
+import { PANEL_BODY_CLASS } from "@/layouts/tabPanelLayout";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import { MirrorStatusTag, RemoteBackupSection } from "./RemoteBackupSection";
 import {
@@ -52,10 +53,10 @@ import {
 } from "./backupFiles";
 import { BackupDialogs } from "./BackupDialogs";
 
-const SECTION_CLASS = "mb-7";
+const SECTION_CLASS = "mb-3";
 const PROGRESS_LABEL_CLASS = "mb-1.5 text-[13px] text-muted-foreground";
 const AUTO_ROW_CLASS =
-  "m-0 grid grid-cols-[minmax(140px,220px)_minmax(0,1fr)] items-center gap-3 text-[13px] text-foreground max-md:grid-cols-1 max-md:gap-2";
+  "m-0 grid grid-cols-[minmax(130px,160px)_minmax(0,1fr)] items-center gap-3 text-[13px] text-foreground max-md:grid-cols-1 max-md:gap-2";
 const AUTO_CONTROL_CLASS = "w-full max-w-[320px]";
 const AUTO_HINT_CLASS = "text-xs leading-[1.4] text-muted-foreground";
 const ACTIONS_CLASS =
@@ -344,6 +345,7 @@ export default function BackupRestorePanel() {
       title: t("backup.colName"),
       dataIndex: "name",
       key: "name",
+      width: 220,
       ellipsis: true,
     },
     {
@@ -357,15 +359,23 @@ export default function BackupRestorePanel() {
       title: t("backup.colCreated"),
       dataIndex: "created_at",
       key: "created_at",
-      width: 150,
-      render: (v: string) => formatServerIsoDateTime(v, serverTimezone),
+      width: 200,
+      render: (v: string) => (
+        <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">
+          {formatServerIsoDateTime(v, serverTimezone)}
+        </span>
+      ),
     },
     {
       title: t("backup.colModified"),
       dataIndex: "modified_at",
       key: "modified_at",
-      width: 150,
-      render: (v: string) => formatServerIsoDateTime(v, serverTimezone),
+      width: 200,
+      render: (v: string) => (
+        <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">
+          {formatServerIsoDateTime(v, serverTimezone)}
+        </span>
+      ),
     },
     ...(cloudDestination
       ? []
@@ -382,9 +392,9 @@ export default function BackupRestorePanel() {
     {
       title: t("backup.colContents"),
       key: "contents",
-      width: 200,
+      width: 260,
       render: (_: unknown, row: BackupFileItem) => (
-        <BackupContentsTags row={row} />
+        <BackupContentsTags row={row} inTable />
       ),
     },
     {
@@ -435,7 +445,7 @@ export default function BackupRestorePanel() {
   ];
 
   return (
-    <>
+    <div className={PANEL_BODY_CLASS}>
       <RemoteBackupSection
         summary={remoteSummary}
         destinations={destinations}
@@ -445,7 +455,7 @@ export default function BackupRestorePanel() {
         selectingDestination={remoteToggling}
       />
 
-      <Divider style={{ margin: "40px 0" }} />
+      <Divider className="my-3.5" />
 
       <TabPanelHeader
         icon={<Archive size={22} />}
@@ -462,7 +472,7 @@ export default function BackupRestorePanel() {
             {!cloudDestination && dir ? (
               <>
                 <br />
-                <code className="mt-2 inline-block rounded bg-muted px-2 py-0.5 text-xs">
+                <code className="mt-1 inline-block rounded bg-muted px-2 py-0.5 text-xs">
                   {dir}
                 </code>
               </>
@@ -564,9 +574,10 @@ export default function BackupRestorePanel() {
           )
         ) : (
           <Table
-            className="mt-4"
+            className="mt-2.5"
             rowKey="name"
-            size="middle"
+            size="small"
+            scroll={{ x: "max-content" }}
             loading={loading}
             columns={columns}
             dataSource={items}
@@ -574,7 +585,7 @@ export default function BackupRestorePanel() {
             locale={{ emptyText: t("backup.emptyList") }}
           />
         )}
-        <div className="mt-3 rounded-lg border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-3.5 py-3 text-[13px] leading-normal text-muted-foreground">
+        <div className="mt-2.5 rounded-lg border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-3.5 py-2.25 text-xs leading-normal text-muted-foreground">
           <Archive
             size={14}
             style={{ verticalAlign: "middle", marginRight: 6 }}
@@ -583,7 +594,7 @@ export default function BackupRestorePanel() {
         </div>
       </section>
 
-      <Divider style={{ margin: "40px 0" }} />
+      <Divider className="my-3.5" />
 
       <TabPanelHeader
         icon={<CalendarClock size={22} />}
@@ -592,7 +603,7 @@ export default function BackupRestorePanel() {
       />
       <section className={SECTION_CLASS}>
         <Spin spinning={autoLoading}>
-          <div className="flex max-w-140 flex-col gap-3.5">
+          <div className="flex max-w-180 flex-col gap-2.5">
             <label className={AUTO_ROW_CLASS}>
               <span>{t("backup.autoEnabled")}</span>
               <Switch
@@ -673,7 +684,7 @@ export default function BackupRestorePanel() {
             </label>
             <div className={AUTO_ROW_CLASS}>
               <span>{t("backup.autoContent")}</span>
-              <div className="flex flex-col items-start gap-2">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] items-center gap-x-3 gap-y-1.5">
                 <Checkbox checked disabled>
                   {t("backup.includeDatabase")}
                 </Checkbox>
@@ -777,6 +788,6 @@ export default function BackupRestorePanel() {
         restoreConfig={restoreConfig}
         setRestoreConfig={setRestoreConfig}
       />
-    </>
+    </div>
   );
 }

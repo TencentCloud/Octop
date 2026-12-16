@@ -109,24 +109,22 @@ export default function AuditLogPanel() {
     const update = () => {
       const wrapHeight = wrap.getBoundingClientRect().height;
       if (wrapHeight <= 0) return;
-      const headerEl = wrap.querySelector<HTMLElement>(
-        ".octop-table-header, .octop-table-thead, .ant-table-header, .ant-table-thead",
-      );
       const paginationEl = wrap.querySelector<HTMLElement>(
-        ".octop-table-pagination, .ant-table-pagination",
+        '[data-slot="pagination"]',
       );
-      const headerH = headerEl ? headerEl.getBoundingClientRect().height : 40;
       let paginationH = 0;
       if (paginationEl) {
         const pStyle = getComputedStyle(paginationEl);
         const marginTop = parseFloat(pStyle.marginTop) || 0;
         const marginBottom = parseFloat(pStyle.marginBottom) || 0;
-        paginationH =
-          paginationEl.getBoundingClientRect().height +
-          marginTop +
-          marginBottom;
+        const rectH = paginationEl.getBoundingClientRect().height;
+        if (rectH > 0) {
+          paginationH = rectH + marginTop + marginBottom;
+        }
       }
-      const next = Math.floor(wrapHeight - headerH - paginationH - 4);
+      // @/ui Table applies scroll.y directly as maxHeight on the scrollable
+      // container that includes the sticky <thead>, so only pagination is subtracted.
+      const next = Math.floor(wrapHeight - paginationH - 2);
       setScrollY(Math.max(180, next));
     };
 
@@ -198,12 +196,12 @@ export default function AuditLogPanel() {
   );
 
   return (
-    <div className="w-full min-w-0">
-      <div className="mb-4 rounded-md border border-border bg-muted px-4 py-3.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pr-3 pb-3 max-md:block max-md:flex-none max-md:overflow-visible max-md:pr-0 max-md:pb-0">
+      <div className="mb-3 shrink-0 rounded-md border border-border bg-muted px-3.5 py-2.5">
         <Form<FilterValues>
           form={form}
           layout={isMobile ? "vertical" : "inline"}
-          className="mb-0 flex flex-wrap items-end gap-x-3 gap-y-2"
+          className="mb-0 flex flex-wrap items-center gap-x-2.5 gap-y-2 [&>div]:py-0"
           onFinish={fetchAudit}
           initialValues={{ limit: 100 }}
         >
@@ -215,7 +213,7 @@ export default function AuditLogPanel() {
                 { value: "_system", label: t("adminAudit.actorSystem") },
                 { value: "_admin", label: t("adminAudit.actorAdmin") },
               ]}
-              className="min-w-35"
+              className="w-33 min-w-30"
             />
           </Form.Item>
           <Form.Item label={t("adminAudit.action")} name="action">
@@ -228,7 +226,7 @@ export default function AuditLogPanel() {
                 label: formatAction(a),
               }))}
               optionFilterProp="label"
-              className="min-w-50"
+              className="w-45 min-w-40"
             />
           </Form.Item>
           <Form.Item
@@ -250,7 +248,7 @@ export default function AuditLogPanel() {
                 { value: 200, label: "200" },
                 { value: 500, label: "500" },
               ]}
-              className="w-20"
+              className="w-[74px]"
             />
           </Form.Item>
           <Form.Item>

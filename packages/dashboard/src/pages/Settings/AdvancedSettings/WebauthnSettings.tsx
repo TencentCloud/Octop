@@ -9,6 +9,7 @@ import {
 } from "@/api/modules/settings";
 import { apiErrorMessage } from "@/utils/apiError";
 import { TabPanelHeader } from "./TabPanelHeader";
+import { PANEL_BODY_CLASS, PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 
 const CARD_CLASS = "rounded-xl border border-border bg-card px-4.5 pt-4 pb-4.5";
 
@@ -115,99 +116,103 @@ export default function WebauthnSettingsPanel() {
   const busy = loading || saving || savingLogin;
 
   return (
-    <div className="max-w-220">
+    <div className={PANEL_SHELL_CLASS}>
       <TabPanelHeader
         icon={<KeyRound size={20} />}
         title={t("advancedSettings.webauthn.title")}
         description={t("advancedSettings.webauthn.description")}
       />
 
-      <div className="flex flex-col gap-4">
-        <section className={CARD_CLASS}>
-          <div className="flex items-start gap-3">
-            <Switch
-              checked={passwordlessLogin}
-              loading={savingLogin}
-              disabled={busy}
-              onChange={(checked) => void onPasswordlessChange(checked)}
-            />
-            <div className="min-w-0 pt-px">
-              <p className="m-0 text-sm leading-[1.4] font-semibold text-foreground">
-                {t("advancedSettings.webauthn.passwordlessLogin")}
-              </p>
-              <p className="mt-1 mb-0 text-[13px] leading-[1.55] text-muted-foreground">
-                {t("advancedSettings.webauthn.passwordlessLoginHint")}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className={CARD_CLASS}>
-          <h3 className="mt-0 mb-1 text-sm leading-[1.4] font-semibold text-foreground">
-            {t("advancedSettings.webauthn.siteTitle")}
-          </h3>
-          <p className="mt-0 mb-3.5 text-[13px] leading-[1.55] text-muted-foreground">
-            {t("advancedSettings.webauthn.localhostHint")}
-          </p>
-          {pageOrigin ? (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted px-3 py-2.5 max-[560px]:flex-col max-[560px]:items-stretch">
-              <div className="min-w-0">
-                <span className="mb-0.5 block text-xs leading-[1.4] text-muted-foreground">
-                  {t("advancedSettings.webauthn.currentOrigin")}
-                </span>
-                <span className="block font-mono text-[13px] leading-[1.45] break-all text-foreground">
-                  {pageOrigin}
-                </span>
+      <div className={PANEL_BODY_CLASS}>
+        <div className="flex max-w-220 flex-col gap-4">
+          <section className={CARD_CLASS}>
+            <div className="flex items-start gap-3">
+              <Switch
+                checked={passwordlessLogin}
+                loading={savingLogin}
+                disabled={busy}
+                onChange={(checked) => void onPasswordlessChange(checked)}
+              />
+              <div className="min-w-0 pt-px">
+                <p className="m-0 text-sm leading-[1.4] font-semibold text-foreground">
+                  {t("advancedSettings.webauthn.passwordlessLogin")}
+                </p>
+                <p className="mt-1 mb-0 text-[13px] leading-[1.55] text-muted-foreground">
+                  {t("advancedSettings.webauthn.passwordlessLoginHint")}
+                </p>
               </div>
-              {currentListed ? (
-                <span className="shrink-0 text-xs leading-[1.4] text-muted-foreground">
-                  {t("advancedSettings.webauthn.originListed")}
-                </span>
-              ) : (
-                <Button disabled={busy} onClick={onUseCurrentOrigin}>
-                  {t("advancedSettings.webauthn.useCurrentOrigin")}
-                </Button>
-              )}
             </div>
-          ) : null}
-          <Form
-            className="[&_.octop-form-item]:mb-3.5 [&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-normal"
-            layout="vertical"
-            disabled={busy}
-          >
-            <Form.Item
-              label={t("advancedSettings.webauthn.rpId")}
-              extra={t("advancedSettings.webauthn.rpIdHint")}
+          </section>
+
+          <section className={CARD_CLASS}>
+            <h3 className="mt-0 mb-1 text-sm leading-[1.4] font-semibold text-foreground">
+              {t("advancedSettings.webauthn.siteTitle")}
+            </h3>
+            <p className="mt-0 mb-3.5 text-[13px] leading-[1.55] text-muted-foreground">
+              {t("advancedSettings.webauthn.localhostHint")}
+            </p>
+            {pageOrigin ? (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted px-3 py-2.5 max-[560px]:flex-col max-[560px]:items-stretch">
+                <div className="min-w-0">
+                  <span className="mb-0.5 block text-xs leading-[1.4] text-muted-foreground">
+                    {t("advancedSettings.webauthn.currentOrigin")}
+                  </span>
+                  <span className="block font-mono text-[13px] leading-[1.45] break-all text-foreground">
+                    {pageOrigin}
+                  </span>
+                </div>
+                {currentListed ? (
+                  <span className="shrink-0 text-xs leading-[1.4] text-muted-foreground">
+                    {t("advancedSettings.webauthn.originListed")}
+                  </span>
+                ) : (
+                  <Button disabled={busy} onClick={onUseCurrentOrigin}>
+                    {t("advancedSettings.webauthn.useCurrentOrigin")}
+                  </Button>
+                )}
+              </div>
+            ) : null}
+            <Form
+              className="[&_.octop-form-item]:mb-3.5 [&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-normal"
+              layout="vertical"
+              disabled={busy}
             >
-              <Input
-                value={rpId}
-                onChange={(e) => setRpId(e.target.value)}
-                placeholder={t("advancedSettings.webauthn.rpIdPlaceholder")}
-                autoComplete="off"
-              />
-            </Form.Item>
-            <Form.Item
-              label={t("advancedSettings.webauthn.origins")}
-              extra={t("advancedSettings.webauthn.originsHint")}
+              <Form.Item
+                label={t("advancedSettings.webauthn.rpId")}
+                extra={t("advancedSettings.webauthn.rpIdHint")}
+              >
+                <Input
+                  value={rpId}
+                  onChange={(e) => setRpId(e.target.value)}
+                  placeholder={t("advancedSettings.webauthn.rpIdPlaceholder")}
+                  autoComplete="off"
+                />
+              </Form.Item>
+              <Form.Item
+                label={t("advancedSettings.webauthn.origins")}
+                extra={t("advancedSettings.webauthn.originsHint")}
+              >
+                <Input.TextArea
+                  value={originsText}
+                  onChange={(e) => setOriginsText(e.target.value)}
+                  placeholder={t(
+                    "advancedSettings.webauthn.originsPlaceholder",
+                  )}
+                  rows={4}
+                  autoComplete="off"
+                />
+              </Form.Item>
+            </Form>
+            <Button
+              type="primary"
+              loading={saving}
+              disabled={loading || savingLogin}
+              onClick={() => void onSave()}
             >
-              <Input.TextArea
-                value={originsText}
-                onChange={(e) => setOriginsText(e.target.value)}
-                placeholder={t("advancedSettings.webauthn.originsPlaceholder")}
-                rows={4}
-                autoComplete="off"
-              />
-            </Form.Item>
-          </Form>
-          <Button
-            type="primary"
-            loading={saving}
-            disabled={loading || savingLogin}
-            onClick={() => void onSave()}
-          >
-            {t("advancedSettings.webauthn.save")}
-          </Button>
-        </section>
+              {t("advancedSettings.webauthn.save")}
+            </Button>
+          </section>
+        </div>
       </div>
     </div>
   );

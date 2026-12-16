@@ -29,14 +29,15 @@ import {
 } from "./mediaProviderDraft";
 
 const CATALOG_LOGO_CLASS = "block size-full object-contain";
-const DETAIL_LIST_CLASS = "mx-5 mt-2 mb-3 flex min-w-0 flex-col gap-1.5";
+const DETAIL_LIST_CLASS = "mx-4 mt-2.5 mb-3.5 flex min-w-0 flex-col gap-1.5";
 const DETAIL_ROW_CLASS =
   "grid min-w-0 grid-cols-[76px_minmax(0,1fr)] items-center gap-2 max-md:grid-cols-[70px_minmax(0,1fr)]";
 const DETAIL_LABEL_CLASS =
   "flex min-w-0 items-center gap-1.25 whitespace-nowrap text-xs text-muted-foreground [&_svg]:shrink-0";
 const DETAIL_VALUE_CLASS =
   "min-w-0 truncate font-mono text-xs leading-normal text-muted-foreground";
-const ICON_BTN_CLASS = "size-7! inline-flex items-center justify-center p-0!";
+const ICON_BTN_CLASS =
+  "size-7.5! inline-flex items-center justify-center rounded-md! border border-input bg-card p-0! text-muted-foreground transition-[background-color,color,border-color,box-shadow] duration-150 hover:enabled:border-(--border-strong) hover:enabled:bg-muted hover:enabled:text-foreground hover:enabled:shadow-xs";
 
 export function MediaProviderCards({
   config,

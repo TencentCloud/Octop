@@ -15,7 +15,9 @@ import {
   EnvRowCard,
   type Row,
 } from "./components";
+import { cn } from "@octop/ui";
 import { ListSkeleton } from "@/components/Skeleton";
+import { PANEL_BODY_CLASS, PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 
 const TABLE_CARD_CLASS =
   "overflow-hidden rounded-md border border-border bg-background";
@@ -235,77 +237,81 @@ function EnvironmentsPage() {
   /* ---- render ---- */
 
   return (
-    <div className="w-full min-w-0">
+    <div className={cn(PANEL_SHELL_CLASS, "w-full")}>
       <style>{`@keyframes env-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }`}</style>
       {/* ---- Page header ---- */}
-      <PageHeader />
+      <div className="shrink-0">
+        <PageHeader />
+      </div>
 
       {/* ---- Content ---- */}
-      {loading ? (
-        <div className={TABLE_CARD_CLASS}>
-          <ListSkeleton rows={5} />
-        </div>
-      ) : error ? (
-        <div className="flex flex-col items-center justify-center px-6 py-20">
-          <span className="mb-1 text-sm text-destructive">{error}</span>
-          <Button size="small" onClick={fetchAll} style={{ marginTop: 12 }}>
-            {t("environments.retry")}
-          </Button>
-        </div>
-      ) : (
-        <div className={TABLE_CARD_CLASS}>
-          {/* ---- Toolbar ---- */}
-          <Toolbar
-            workingRowsLength={workingRows.length}
-            allSelected={allSelected}
-            someSelected={someSelected}
-            selectedSize={selected.size}
-            dirty={dirty}
-            saving={saving}
-            indeterminate={someSelected && !allSelected}
-            onToggleSelectAll={toggleSelectAll}
-            onRemoveSelected={removeSelected}
-            onReset={handleReset}
-            onSave={handleSave}
-          />
-
-          {/* ---- Rows ---- */}
-          <div className="flex flex-col">
-            {workingRows.map((row, idx) =>
-              isMobile ? (
-                <EnvRowCard
-                  key={idx}
-                  row={row}
-                  idx={idx}
-                  checked={selected.has(idx)}
-                  error={keyErrors[idx]}
-                  onToggle={toggleSelect}
-                  onChange={updateRow}
-                  onInsert={insertRowAfter}
-                  onRemove={removeRow}
-                />
-              ) : (
-                <EnvRow
-                  key={idx}
-                  row={row}
-                  idx={idx}
-                  checked={selected.has(idx)}
-                  error={keyErrors[idx]}
-                  onToggle={toggleSelect}
-                  onChange={updateRow}
-                  onInsert={insertRowAfter}
-                  onRemove={removeRow}
-                />
-              ),
-            )}
-
-            {workingRows.length === 0 && <EmptyState />}
+      <div className={PANEL_BODY_CLASS}>
+        {loading ? (
+          <div className={TABLE_CARD_CLASS}>
+            <ListSkeleton rows={5} />
           </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center px-6 py-20">
+            <span className="mb-1 text-sm text-destructive">{error}</span>
+            <Button size="small" onClick={fetchAll} style={{ marginTop: 12 }}>
+              {t("environments.retry")}
+            </Button>
+          </div>
+        ) : (
+          <div className={TABLE_CARD_CLASS}>
+            {/* ---- Toolbar ---- */}
+            <Toolbar
+              workingRowsLength={workingRows.length}
+              allSelected={allSelected}
+              someSelected={someSelected}
+              selectedSize={selected.size}
+              dirty={dirty}
+              saving={saving}
+              indeterminate={someSelected && !allSelected}
+              onToggleSelectAll={toggleSelectAll}
+              onRemoveSelected={removeSelected}
+              onReset={handleReset}
+              onSave={handleSave}
+            />
 
-          {/* ---- Add button ---- */}
-          <AddButton onClick={addRow} />
-        </div>
-      )}
+            {/* ---- Rows ---- */}
+            <div className="flex flex-col">
+              {workingRows.map((row, idx) =>
+                isMobile ? (
+                  <EnvRowCard
+                    key={idx}
+                    row={row}
+                    idx={idx}
+                    checked={selected.has(idx)}
+                    error={keyErrors[idx]}
+                    onToggle={toggleSelect}
+                    onChange={updateRow}
+                    onInsert={insertRowAfter}
+                    onRemove={removeRow}
+                  />
+                ) : (
+                  <EnvRow
+                    key={idx}
+                    row={row}
+                    idx={idx}
+                    checked={selected.has(idx)}
+                    error={keyErrors[idx]}
+                    onToggle={toggleSelect}
+                    onChange={updateRow}
+                    onInsert={insertRowAfter}
+                    onRemove={removeRow}
+                  />
+                ),
+              )}
+
+              {workingRows.length === 0 && <EmptyState />}
+            </div>
+
+            {/* ---- Add button ---- */}
+            <AddButton onClick={addRow} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

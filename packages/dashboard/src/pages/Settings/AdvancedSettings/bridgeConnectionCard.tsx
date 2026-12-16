@@ -370,15 +370,17 @@ export function BridgeConnectionCard({
         ) : null}
       </OctopCardHeader>
 
-      <OctopCardDesc
-        compact
-        className="mx-5 mt-1.5 mb-1"
-        title={notes || undefined}
-      >
-        {notes || "\u00a0"}
-      </OctopCardDesc>
+      {notes ? (
+        <OctopCardDesc compact className="mx-5 mt-1.5 mb-1" title={notes}>
+          {notes}
+        </OctopCardDesc>
+      ) : null}
 
-      <div className="mx-5 mt-1 mb-3 flex min-w-0 flex-col gap-1.5">
+      <div
+        className={`mx-5 mb-3 flex min-w-0 flex-col gap-1.5 ${
+          notes ? "mt-1" : "mt-2.5"
+        }`}
+      >
         {errorLine ? (
           <div className="flex min-w-0 flex-none flex-col gap-0.5 text-xs leading-4.5 text-muted-foreground">
             {errorLine}
@@ -393,7 +395,7 @@ export function BridgeConnectionCard({
       </div>
 
       <OctopCardFooter className="h-auto min-h-12 flex-wrap max-md:gap-2 max-md:px-3 max-md:py-2">
-        <OctopCardFooterRight className="max-w-full flex-wrap justify-end gap-y-2 max-md:ml-0 max-md:flex-1 max-md:gap-1.5 max-md:[&_button]:h-7.5 max-md:[&_button]:px-2.5 max-md:[&_button]:text-xs">
+        <OctopCardFooterRight className="max-w-full flex-wrap justify-end gap-2 max-md:ml-0 max-md:flex-1 max-md:gap-1.5 max-md:[&_button]:h-7.5 max-md:[&_button]:px-2.5 max-md:[&_button]:text-xs">
           {isOwnedConnection(row) ? (
             <>
               <OctopCardOutlineBtn
