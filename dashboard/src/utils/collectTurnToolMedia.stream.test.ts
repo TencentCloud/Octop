@@ -76,3 +76,128 @@ it("shows one card per file while parallel file deliveries stream and after relo
   expect(fileUrls(convertHistoryMessages(history, AGENT))).toEqual(expected);
   expect(fileUrls(getSnapshot(SESSION).messages)).toEqual(expected);
 });
+
+it("shows one image preview when a parallel tool receives another tool's attachment", () => {
+  const name = "preview.png";
+  const mime = "image/png";
+  const image = {
+    type: "image",
+    filename: name,
+    media_type: mime,
+    base64: "aGVsbG8=",
+  };
+  const imageUrl = "data:image/png;base64,aGVsbG8=";
+  for (const id of ["image-call", "other-call"]) {
+    ingestHarnessChunk(
+      SESSION,
+      { type: "tool_call_chunk", id, name: TOOL, args: "{}" },
+      AGENT,
+    );
+  }
+  ingestHarnessChunk(
+    SESSION,
+    {
+      type: "attachment",
+      kind: "image",
+      url: imageUrl,
+      filename: name,
+      mime_type: mime,
+    },
+    AGENT,
+  );
+  ingestHarnessChunk(
+    SESSION,
+    {
+      type: "tool_result",
+      messages: [{ tool_call_id: "image-call", content: [image] }],
+    },
+    AGENT,
+  );
+  ingestHarnessChunk(
+    SESSION,
+    {
+      type: "tool_result",
+      messages: [
+        {
+          tool_call_id: "other-call",
+          content: [{ type: "text", text: "Done" }],
+        },
+      ],
+    },
+    AGENT,
+  );
+  const images = collectTurnToolMedia(
+    splitAssistantTurn(getSnapshot(SESSION).messages),
+    AGENT,
+  ).images;
+  expect(images.map(({ url }) => url)).toEqual([imageUrl]);
+});
+
+it("shows one video preview and preserves the download card", () => {
+  const url = "/api/agents/A1/workspace/download?path=outbound%2Fclip.mp4";
+  for (const id of ["clip-call", "pending-call"]) {
+    ingestHarnessChunk(
+      SESSION,
+      { type: "tool_call_chunk", id, name: TOOL, args: "{}" },
+      AGENT,
+    );
+  }
+  ingestHarnessChunk(
+    SESSION,
+    {
+      type: "attachment",
+      kind: "video",
+      url,
+      preview_url: url,
+      filename: "clip.mp4",
+      mime_type: "video/mp4",
+    },
+    AGENT,
+  );
+  ingestHarnessChunk(
+    SESSION,
+    {
+      type: "tool_result",
+      messages: [
+        {
+          tool_call_id: "clip-call",
+          content: [
+            {
+              type: "video",
+              preview_url: url,
+              filename: "clip.mp4",
+              media_type: "video/mp4",
+            },
+          ],
+        },
+      ],
+    },
+    AGENT,
+  );
+  ingestHarnessChunk(
+    SESSION,
+    {
+      type: "tool_result",
+      messages: [
+        {
+          tool_call_id: "pending-call",
+          content: [
+            {
+              type: "video",
+              preview_url: url,
+              filename: "clip.mp4",
+              media_type: "video/mp4",
+            },
+          ],
+        },
+      ],
+    },
+    AGENT,
+  );
+  const media = collectTurnToolMedia(
+    splitAssistantTurn(getSnapshot(SESSION).messages),
+    AGENT,
+  );
+  expect(media.videos.map((video) => video.url)).toEqual([url]);
+  expect(media.files).toEqual([{ url, filename: "clip.mp4" }]);
+});

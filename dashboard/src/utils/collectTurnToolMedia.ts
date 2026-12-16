@@ -2,6 +2,7 @@ import type { ChatMessage } from "../pages/Chat/hooks/useChat";
 import type { AssistantTurnSplit } from "../pages/Chat/utils/messageContent";
 import {
   collectToolMediaFromToolData,
+  dedupeByUrl,
   toolDeliversMedia,
   type ToolMediaItem,
 } from "./toolMediaBlocks";
@@ -19,7 +20,6 @@ export function collectTurnToolMedia(
   const images: ToolMediaItem[] = [];
   const videos: ToolMediaItem[] = [];
   const files: TurnToolMedia["files"] = [];
-  const seenFileUrls = new Set<string>();
 
   for (const msg of split?.tools ?? []) {
     const owner = msg.speakerAgentId?.trim() || agentId;
@@ -34,16 +34,16 @@ export function collectTurnToolMedia(
     );
     images.push(...batch.images);
     videos.push(...batch.videos);
-    // Parallel deliveries can put the live attachment and tool result on
-    // different tool messages. Each batch already canonicalizes file URLs.
-    for (const file of batch.files) {
-      if (seenFileUrls.has(file.url)) continue;
-      seenFileUrls.add(file.url);
-      files.push(file);
-    }
+    files.push(...batch.files);
   }
 
-  return { images, videos, files };
+  // A live attachment and its tool result may land on different messages.
+  // Deduplicate the canonical URLs per kind so video downloads still appear.
+  return {
+    images: dedupeByUrl(images),
+    videos: dedupeByUrl(videos),
+    files: dedupeByUrl(files),
+  };
 }
 
 export function collectMessageToolMedia(

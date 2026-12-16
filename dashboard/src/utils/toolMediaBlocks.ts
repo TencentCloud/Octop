@@ -836,7 +836,7 @@ function withCanonicalUrls(
   }));
 }
 
-function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
+export function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
   const seen = new Set<string>();
   return items.filter((item) => {
     if (seen.has(item.url)) return false;
