@@ -129,13 +129,13 @@ const CLI_INSTALL_HINT_CLASS =
 const CONFIGURED_BADGE_CLASS =
   "mb-3 rounded-sm bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-2.5 py-2 text-[13px] text-success";
 const LIST_TOOLBAR_CLASS =
-  "mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3";
+  "mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-3";
 const LIST_TOOLBAR_META_CLASS =
   "min-w-0 text-[13px] leading-[1.4] text-muted-foreground";
 const FILTER_EMPTY_CLASS =
   "px-3 pt-7 pb-3 text-center text-[13px] text-muted-foreground";
 const TYPE_GRID_CLASS =
-  "grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-5 pb-10 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3";
+  "grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 pt-1 pb-9 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3";
 
 type BrowserLoginPhase =
   | "idle"
@@ -2985,7 +2985,7 @@ export default function ConnectorsPage() {
 
   const categoryPills = showCategoryPills ? (
     <PillScroller
-      className="mb-3.5"
+      className="mb-2.5"
       options={categoryOptions}
       active={activeCategory}
       onSelect={setActiveCategory}

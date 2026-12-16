@@ -36,7 +36,7 @@ const BODY_TEXTAREA_CLASS =
 const CONTENT_VIEW_BLOCK_CLASS = "mt-1 flex flex-col gap-3";
 const CONTENT_VIEW_HEADER_CLASS = "flex items-center justify-between gap-3";
 const CONTENT_VIEW_LABEL_CLASS = "text-sm font-medium text-foreground";
-const VIEW_SCROLL_CLASS = "h-full min-h-0 overflow-y-auto p-6";
+const VIEW_SCROLL_CLASS = "h-full min-h-0 overflow-y-auto px-6 py-5";
 const SIBLING_EMPTY_CLASS =
   "min-h-[200px] p-3 text-[13px] text-muted-foreground";
 
@@ -614,7 +614,7 @@ export function SkillDrawer({
   );
 
   const presentationFields = (
-    <div className="mb-2 flex flex-col gap-1 rounded-md border border-border bg-background px-3.5 py-3">
+    <div className="mb-4 flex flex-col gap-1 rounded-[12px] border border-border/80 bg-muted/30 px-4 py-3.5">
       <div className="mb-2 flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[13px] font-semibold text-foreground">
@@ -860,7 +860,7 @@ export function SkillDrawer({
         />
       </div>
       {viewTab === "preview" ? (
-        <div className="min-h-[200px] overflow-y-auto rounded-md border border-input bg-muted p-3">
+        <div className="min-h-[200px] overflow-y-auto rounded-[10px] border border-border/80 bg-muted/35 p-4">
           {previewMarkdown ? (
             <Markdown content={previewMarkdown} />
           ) : (
@@ -868,7 +868,7 @@ export function SkillDrawer({
           )}
         </div>
       ) : (
-        <pre className='m-0 min-h-[200px] max-h-[min(480px,50vh)] overflow-y-auto rounded-md border border-input bg-muted p-3 [font-family:"SF_Mono","Menlo","Consolas",monospace] text-[13px] leading-[1.6] break-words whitespace-pre-wrap'>
+        <pre className='m-0 min-h-[200px] max-h-[min(480px,50vh)] overflow-y-auto rounded-[10px] border border-border/80 bg-muted/35 p-4 [font-family:"SF_Mono","Menlo","Consolas",monospace] text-[13px] leading-[1.6] break-words whitespace-pre-wrap'>
           {editingSkill?.raw || "—"}
         </pre>
       )}
@@ -1021,8 +1021,8 @@ export function SkillDrawer({
           maxWidth: "100vw",
         }}
       >
-        <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+        <SheetHeader className="shrink-0 border-b border-border px-6 py-3.5 pr-12">
+          <SheetTitle className="min-w-0 truncate text-[15px] leading-snug font-semibold">
             {drawerTitle}
           </SheetTitle>
         </SheetHeader>
@@ -1080,7 +1080,7 @@ export function SkillDrawer({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-border bg-background px-6 py-3">
+            <div className="flex justify-end gap-2 border-t border-border bg-card px-6 py-3">
               {isCreate ? (
                 <>
                   <Button onClick={onClose}>{t("common.cancel")}</Button>

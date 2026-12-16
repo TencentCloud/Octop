@@ -5,7 +5,9 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Empty, Segmented, Spin, Switch, Tooltip } from "@/ui";
+import { Spin, Switch, Tooltip } from "@/ui";
+import { EmptyState } from "../../../components/EmptyState";
+import PillScroller from "../../../components/PillScroller";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -46,10 +48,11 @@ import {
 
 const PANEL_CLASS =
   "flex h-full flex-col gap-5 overflow-auto pr-3 pb-2 max-md:pr-0";
+const BUILTIN_PANEL_CLASS = "flex flex-col gap-4 pr-3 pb-4 max-md:pr-0";
 const HINT_CLASS =
   "m-0 shrink-0 text-[13px] leading-[1.5] text-muted-foreground";
 const UNAVAILABLE_BADGE_CLASS =
-  "shrink-0 rounded-full border border-warning/35 bg-warning/10 px-1.5 py-px text-[10px] font-medium text-warning";
+  "shrink-0 rounded-full border border-warning/35 bg-warning/10 px-[7px] py-px text-xs leading-[18px] font-medium text-warning";
 const TOOL_CARD_CLASS =
   "[--tool-accent:#64748b] flex min-h-[68px] min-w-0 items-center gap-3 rounded-[12px] border border-border bg-card py-3.5 pr-3.5 pl-3 transition-[border-color,box-shadow] duration-[180ms] hover:border-[color-mix(in_srgb,var(--tool-accent)_28%,var(--border))] hover:shadow-sm";
 const TOOL_ICON_CLASS =
@@ -329,9 +332,10 @@ export default function ToolsPanel({
 
   if (!agentId) {
     return (
-      <Empty
+      <EmptyState
+        variant="mascot"
         description={t("skills.noAgentSelected")}
-        style={{ marginTop: 64 }}
+        className="pt-8"
       />
     );
   }
@@ -346,7 +350,8 @@ export default function ToolsPanel({
 
   if (tools.length === 0) {
     return (
-      <Empty
+      <EmptyState
+        variant="mascot"
         description={
           source === "plugin"
             ? t("toolSettings.emptyPlugin")
@@ -390,18 +395,17 @@ export default function ToolsPanel({
       <div className={PANEL_CLASS}>
         <p className={HINT_CLASS}>{t("toolSettings.hintPlugin")}</p>
         {groupOptions.length > 1 ? (
-          <div className={PLUGIN_GROUP_TABS_WRAP_CLASS}>
-            <Segmented
-              block
-              size="large"
-              value={activeGroup}
-              onChange={(v) => setActiveGroup(String(v))}
-              options={groupOptions}
-            />
-          </div>
+          <PillScroller
+            className={PLUGIN_GROUP_TABS_WRAP_CLASS}
+            options={groupOptions}
+            active={activeGroup}
+            onSelect={setActiveGroup}
+            prevLabel={t("experts.marketScenePrev")}
+            nextLabel={t("experts.marketSceneNext")}
+          />
         ) : null}
         {filteredGroups.length === 0 ? (
-          <Empty description={t("plugins.emptyGroup")} />
+          <EmptyState variant="mascot" description={t("plugins.emptyGroup")} />
         ) : (
           <OctopCardGrid className={PLUGIN_CARD_GRID_CLASS}>
             {filteredGroups.map((group) => {
@@ -435,7 +439,7 @@ export default function ToolsPanel({
                     </OctopCardTitleBlock>
                   </OctopCardHeader>
                   <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
-                  <div className="mx-5 mt-3 mb-5 flex flex-col gap-2">
+                  <div className="mx-4 mt-3 mb-4 flex flex-col gap-2">
                     {group.tools.map((tool) => {
                       const key = toolKey(tool);
                       const title = pluginToolTitle(tool);
@@ -499,7 +503,7 @@ export default function ToolsPanel({
   }
 
   return (
-    <div className={PANEL_CLASS}>
+    <div className={BUILTIN_PANEL_CLASS}>
       <p className={HINT_CLASS}>
         {t(managed ? "toolSettings.hintManaged" : "toolSettings.hint")}
       </p>

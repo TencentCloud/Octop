@@ -528,7 +528,7 @@ export default function SkillPackagesTab({
                                   {displayName}
                                 </div>
                                 <div
-                                  className="overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-muted-foreground"
+                                  className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground"
                                   title={displayDesc}
                                 >
                                   {displayDesc}

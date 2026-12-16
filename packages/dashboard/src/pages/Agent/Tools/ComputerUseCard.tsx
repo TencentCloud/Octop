@@ -95,7 +95,7 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
 
   return (
     <section
-      className="mr-3 mb-5 flex flex-col gap-3 rounded-xl border border-border bg-card px-4.5 py-4 max-md:mr-0"
+      className="mr-3 mb-3 flex flex-col gap-3 rounded-[14px] border border-border bg-card px-4.5 py-4 shadow-[var(--shadow-surface)] max-md:mr-0"
       aria-label={t("computerUse.title")}
     >
       <div className="flex items-start gap-3">

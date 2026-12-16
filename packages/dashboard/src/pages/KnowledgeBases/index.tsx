@@ -2702,7 +2702,7 @@ export default function KnowledgeBasesPage() {
           ) : null}
         </span>
         {ext ? (
-          <span className="shrink-0 rounded bg-muted px-[5px] py-0 text-[10px] leading-4 font-semibold tracking-[0.02em] text-muted-foreground">
+          <span className="shrink-0 rounded bg-muted px-[5px] py-0 text-[11.5px] leading-[18px] font-semibold tracking-[0.02em] text-muted-foreground">
             {ext}
           </span>
         ) : null}
@@ -2748,10 +2748,10 @@ export default function KnowledgeBasesPage() {
       ) : (
         <Tabs
           className={cn(
-            "md:[&_[data-slot=tabs-content]]:flex md:[&_[data-slot=tabs-content]]:flex-col md:[&_[data-slot=tabs-content]]:overflow-hidden md:[&_[data-slot=tabs-panel][data-state=active]]:flex md:[&_[data-slot=tabs-panel][data-state=active]]:h-full md:[&_[data-slot=tabs-panel][data-state=active]]:min-h-0 md:[&_[data-slot=tabs-panel][data-state=active]]:flex-auto md:[&_[data-slot=tabs-panel][data-state=active]]:flex-col md:[&_[data-slot=tabs-panel][data-state=active]]:overflow-hidden",
+            "md:[&_[data-slot=tabs-content]]:flex md:[&_[data-slot=tabs-content]]:flex-col md:[&_[data-slot=tabs-content]]:overflow-hidden md:[&_[data-slot=tabs-panel]:not([hidden])]:flex md:[&_[data-slot=tabs-panel]:not([hidden])]:h-full md:[&_[data-slot=tabs-panel]:not([hidden])]:min-h-0 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-1 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-col md:[&_[data-slot=tabs-panel]:not([hidden])]:overflow-hidden",
             inBase &&
               baseView === "graph" &&
-              "[&_[data-slot=tabs-content]]:!overflow-visible [&_[data-slot=tabs-panel][data-state=active]]:!overflow-visible",
+              "[&_[data-slot=tabs-content]]:!overflow-visible [&_[data-slot=tabs-panel]:not([hidden])]:!overflow-visible",
           )}
           activeKey={pageTab}
           onChange={(key) => setPageTab(key as "mine" | "memory")}
@@ -3426,7 +3426,7 @@ export default function KnowledgeBasesPage() {
                                               {renderDocumentMenu(document)}
                                             </OctopCardHeaderActions>
                                           </OctopCardHeader>
-                                          <div className="mx-5 mt-2 mb-0 flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-muted-foreground">
+                                          <div className="mx-4 mt-2 mb-0 flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-muted-foreground">
                                             <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap [&>span]:shrink-0">
                                               <span>
                                                 {formatBytes(
@@ -3457,7 +3457,7 @@ export default function KnowledgeBasesPage() {
                                           </div>
                                           <p
                                             className={cn(
-                                              "mx-5 mt-1 mb-3 line-clamp-2 min-h-12 overflow-hidden text-[13px] leading-6 break-words text-muted-foreground",
+                                              "mx-4 mt-1 mb-3 line-clamp-2 min-h-11 overflow-hidden text-[13px] leading-[22px] break-words text-muted-foreground",
                                               !excerpt &&
                                                 "text-muted-foreground",
                                             )}
