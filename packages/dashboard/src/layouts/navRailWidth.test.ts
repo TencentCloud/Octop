@@ -18,14 +18,14 @@ describe("nav rail width", () => {
   it("clamps a drag to the min and max", () => {
     expect(clampNavWidth(80)).toBe(NAV_WIDTH_MIN);
     expect(clampNavWidth(900)).toBe(NAV_WIDTH_MAX);
-    expect(clampNavWidth(320)).toBe(320);
+    expect(clampNavWidth(240)).toBe(240);
   });
 
   it("uses the fixed width until the user saves a drag", () => {
     expect(readNavWidth()).toBeNull();
-    writeNavWidth(300);
-    expect(localStorage.getItem(NAV_RAIL_WIDTH_KEY)).toBe("300");
-    expect(readNavWidth()).toBe(300);
+    writeNavWidth(240);
+    expect(localStorage.getItem(NAV_RAIL_WIDTH_KEY)).toBe("240");
+    expect(readNavWidth()).toBe(240);
     localStorage.setItem(NAV_RAIL_WIDTH_KEY, "12");
     expect(readNavWidth()).toBe(NAV_WIDTH_MIN);
   });
