@@ -669,8 +669,8 @@
         "zh": "ragflow"
       },
       "description": {
-        "en": "Search and read existing RAGFlow knowledge bases using your service URL and API Key",
-        "zh": "连接已有的 RAGFlow 知识库，提供只读检索与文档阅读"
+        "en": "Search, read, and archive text into existing RAGFlow knowledge bases using your service URL and API Key",
+        "zh": "连接已有的 RAGFlow 知识库，可检索、阅读，并把文本归档入库"
       },
       "auth_kind": "custom_fields",
       "doc_url": "https://ragflow.io/docs/http_api_reference",
@@ -681,8 +681,8 @@
       "category": "knowledge",
       "guide_url": "https://ragflow.io/docs/acquire_ragflow_api_key",
       "auth_hint": {
-        "en": "Enter your RAGFlow service URL and API Key. Optionally set default dataset IDs; otherwise ask the expert to list datasets and choose IDs before searching.",
-        "zh": "填写 RAGFlow 服务地址和 API Key。可选填默认知识库 ID；留空时，可让专家先列出知识库并选择 ID 后检索。"
+        "en": "Enter your RAGFlow service URL and API Key. Optionally set default dataset IDs; otherwise ask the expert to list datasets and choose IDs before searching. Archiving creates new documents; do not enable it by default in shared IM groups.",
+        "zh": "填写 RAGFlow 服务地址和 API Key。可选填默认知识库 ID；留空时，可让专家先列出知识库并选择 ID 后检索。归档会新建文档，共享 IM 群里不要默认开启。"
       },
       "credential_fields": [
         {
@@ -707,8 +707,8 @@
           "field_type": "password",
           "secret": true,
           "help": {
-            "en": "Create a key in RAGFlow under the user menu → API.",
-            "zh": "在 RAGFlow 用户菜单的「API」页面创建密钥。"
+            "en": "Create a key in RAGFlow under the user menu → API. Archiving text requires permission to upload documents.",
+            "zh": "在 RAGFlow 用户菜单的「API」页面创建密钥。归档文本需要该密钥具备上传文档的权限。"
           }
         },
         {
@@ -721,8 +721,8 @@
           "field_type": "tags",
           "placeholder": "dataset-1, dataset-2",
           "help": {
-            "en": "Comma-separated IDs, not names. The expert can select other datasets accessible to this API Key.",
-            "zh": "填写逗号分隔的 ID，而不是名称；专家也可选择此 API Key 可访问的其他知识库。"
+            "en": "Comma-separated IDs, not names. Search can still use other datasets this API Key can access. When set, ingest can write only to these IDs.",
+            "zh": "填写逗号分隔的 ID，而不是名称。检索仍可使用此 API Key 能访问的其他知识库；填写后，归档只能写入这些 ID。"
           }
         }
       ]
@@ -731,8 +731,8 @@
       "kind": "weknora",
       "name": { "en": "WeKnora", "zh": "WeKnora" },
       "description": {
-        "en": "Connect a private WeKnora knowledge base for read-only search and document reading",
-        "zh": "连接 WeKnora 私有知识库，提供只读检索与文档阅读"
+        "en": "Connect a private WeKnora knowledge base to search, read, and archive text",
+        "zh": "连接 WeKnora 私有知识库，可检索、阅读，并把文本归档入库"
       },
       "auth_kind": "custom_fields",
       "doc_url": "https://github.com/Tencent/WeKnora",
@@ -743,8 +743,8 @@
       "category": "knowledge",
       "guide_url": "https://github.com/Tencent/WeKnora/blob/main/docs/api/README.md",
       "auth_hint": {
-        "en": "Enter the WeKnora service URL. Fill in API Key and Tenant ID according to your deployment’s auth settings.",
-        "zh": "填写 WeKnora 服务地址；API Key 与 Tenant ID 按部署的鉴权设置填写。"
+        "en": "Enter the WeKnora service URL. Fill in API Key and Tenant ID according to your deployment’s auth settings. Archiving creates new documents; do not enable it by default in shared IM groups.",
+        "zh": "填写 WeKnora 服务地址；API Key 与 Tenant ID 按部署的鉴权设置填写。归档会新建文档，共享 IM 群里不要默认开启。"
       },
       "credential_fields": [
         {
@@ -787,8 +787,8 @@
           "required": false,
           "placeholder": "kb-123, kb-456",
           "help": {
-            "en": "Leave empty to search every knowledge base visible to this credential",
-            "zh": "留空时检索当前凭证可见的全部知识库"
+            "en": "Leave empty to search every knowledge base visible to this credential. When set, ingest can write only to these IDs.",
+            "zh": "留空时检索当前凭证可见的全部知识库。填写后，归档只能写入这些 ID。"
           }
         }
       ]

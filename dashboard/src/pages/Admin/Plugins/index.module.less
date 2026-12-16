@@ -88,13 +88,48 @@
   background: var(--fn-bg-layout, var(--fn-bg-secondary));
   border: 1px solid var(--fn-border-primary);
   border-radius: var(--fn-radius-md, 8px);
+
+  > :global(.octop-collapse-item) > :global(.octop-collapse-header),
+  > :global(.ant-collapse-item) > :global(.ant-collapse-header) {
+    align-items: center !important;
+    padding: 12px 16px !important;
+  }
+
+  :global(.octop-collapse-expand-icon),
+  :global(.ant-collapse-expand-icon) {
+    display: inline-flex !important;
+    align-items: center !important;
+    height: 22px;
+    padding-inline-end: 10px !important;
+  }
+
+  :global(.octop-collapse-arrow),
+  :global(.ant-collapse-arrow) {
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  :global(.octop-collapse-header-text),
+  :global(.ant-collapse-header-text) {
+    display: inline-flex !important;
+    align-items: center !important;
+    min-height: 22px;
+    line-height: 22px !important;
+  }
 }
 
 .guideLabel {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  height: 22px;
+  line-height: 1;
   font-weight: 500;
+
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
 }
 
 .guideBody {
@@ -137,21 +172,36 @@
   gap: 12px;
   flex-wrap: wrap;
   flex-shrink: 0;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .groupTabsWrap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.marketGroupScroller {
   flex-shrink: 0;
   margin-top: 0;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.marketToolbar {
+  margin-bottom: 12px;
+  gap: 10px 12px;
+}
+
+.marketToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 280px;
+
+  @media (max-width: 767px) {
+    flex: 1 1 100%;
+  }
+}
+
+.marketToolbar .marketGroupScroller {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
 }
 
 .toolbarLeft {
@@ -176,22 +226,21 @@
 }
 
 .marketToolbarRight {
-  flex: 1;
+  flex: 0 0 auto;
   min-width: 0;
   flex-wrap: nowrap;
   justify-content: flex-end;
 
-  @media (max-width: 640px) {
-    flex-wrap: wrap;
+  @media (max-width: 767px) {
     width: 100%;
   }
 }
 
 .marketSearch {
-  width: 280px;
+  width: 220px;
   min-width: 0;
 
-  @media (max-width: 640px) {
+  @media (max-width: 767px) {
     width: auto;
     flex: 1 1 0;
   }
@@ -212,7 +261,7 @@
      min-width: 0 lets the column shrink past OctopCard's 320px floor. */
   && {
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    padding: 4px 0 40px;
+    padding: 4px 0 36px;
   }
 
   > * {
@@ -234,8 +283,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-width: 320px;
-  min-height: 196px;
+  min-width: 280px;
+  min-height: 140px;
   transition: transform 0.2s;
 
   @media (max-width: 640px) {
@@ -499,10 +548,10 @@
 
 .drawerSectionTitle {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.4px;
   color: var(--fn-text-tertiary);
 }
 
@@ -658,7 +707,7 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--fn-text-secondary);
   background: var(--fn-bg-secondary, #f2f4f7);
@@ -742,7 +791,7 @@
 
 .detailToolBadge {
   margin: 0 !important;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
 }
 

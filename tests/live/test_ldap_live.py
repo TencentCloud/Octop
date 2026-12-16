@@ -112,4 +112,4 @@ async def test_live_directory_login_and_role_mapping(client) -> None:
         "/api/auth/login", json={"username": username, "password": password + "-wrong"}
     )
     assert rejected.status_code == 401
-    assert rejected.json()["error"]["code"] == "AUTH_FAILED"
+    assert rejected.json()["error"]["code"] == "INVALID_CREDENTIALS"

@@ -812,6 +812,7 @@ class GlobalProcessor:
             user_repo=self._user_repo,
             agent_manager=self._agent_manager,
             usage_repo=self._usage_repo,
+            message_repo=self._thread_message_repo,
             agent_id=agent_id,
             user_id=user_id,
             channel_type=channel_type,

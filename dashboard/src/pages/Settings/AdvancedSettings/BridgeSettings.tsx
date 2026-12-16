@@ -799,13 +799,11 @@ function BridgeConnectionCard({
         ) : null}
       </OctopCardHeader>
 
-      <OctopCardDesc
-        compact
-        className={styles.cardDesc}
-        title={notes || undefined}
-      >
-        {notes || "\u00a0"}
-      </OctopCardDesc>
+      {notes ? (
+        <OctopCardDesc compact className={styles.cardDesc} title={notes}>
+          {notes}
+        </OctopCardDesc>
+      ) : null}
 
       <div className={styles.cardBodySection}>
         {errorLine ? (

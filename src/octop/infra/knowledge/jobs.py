@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from octop.infra.knowledge.blobs import KnowledgeBlobs
-from octop.infra.knowledge.chunk import chunk_text
+from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.embed import embed_knowledge_texts
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
@@ -15,6 +15,7 @@ from octop.infra.knowledge.ocr import optional_ocr_extractor
 from octop.infra.knowledge.params import get_advanced_settings
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index
+from octop.infra.knowledge.segments import group_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -52,11 +53,18 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
         path = KnowledgeBlobs.from_services(services).ensure_local(kb_id, doc_id, document.filename)
         text = parse_document(path, ocr=optional_ocr_extractor(services))
         knobs = get_advanced_settings(services.settings_repo.get)
-        chunks = chunk_text(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
-        if not (text or "").strip() or not chunks:
+        parts = units(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
+        if not parts:
             raise ValueError("knowledge document has no extractable text")
-        embeddings = embed_knowledge_texts(services, chunks)
-        open_knowledge_index(services, kb_id).replace_doc_chunks(doc_id, chunks, embeddings)
+        model = (services.settings_repo.get("knowledge_embedding_model") or "").strip()
+        chunks = [part.text for part in parts]
+        unique = list(dict.fromkeys(chunks))
+        vectors = dict(zip(unique, embed_knowledge_texts(services, unique), strict=True))
+        embeddings = [vectors[chunk] for chunk in chunks]
+        metadata = group_metadata(text, parts, embeddings, model)
+        open_knowledge_index(services, kb_id).replace_doc_chunks(
+            doc_id, chunks, embeddings, metadata=metadata
+        )
         dimension = len(embeddings[0]) if embeddings else 0
         repo.update_document(doc_id, status="ready", error_message="", chunk_count=len(chunks))
         if dimension and base.embedding_dim != dimension:

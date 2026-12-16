@@ -45,6 +45,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
+import tabStyles from "../AdvancedSettings/tabContent.module.less";
 import { MirrorStatusTag, RemoteBackupSection } from "./RemoteBackupSection";
 import styles from "./index.module.less";
 
@@ -441,6 +442,7 @@ export default function BackupRestorePanel() {
       title: t("backup.colName"),
       dataIndex: "name",
       key: "name",
+      width: 220,
       ellipsis: true,
     },
     {
@@ -454,15 +456,23 @@ export default function BackupRestorePanel() {
       title: t("backup.colCreated"),
       dataIndex: "created_at",
       key: "created_at",
-      width: 150,
-      render: (v: string) => formatServerIsoDateTime(v, serverTimezone),
+      width: 200,
+      render: (v: string) => (
+        <span className={styles.tableTime}>
+          {formatServerIsoDateTime(v, serverTimezone)}
+        </span>
+      ),
     },
     {
       title: t("backup.colModified"),
       dataIndex: "modified_at",
       key: "modified_at",
-      width: 150,
-      render: (v: string) => formatServerIsoDateTime(v, serverTimezone),
+      width: 200,
+      render: (v: string) => (
+        <span className={styles.tableTime}>
+          {formatServerIsoDateTime(v, serverTimezone)}
+        </span>
+      ),
     },
     ...(cloudDestination
       ? []
@@ -479,7 +489,7 @@ export default function BackupRestorePanel() {
     {
       title: t("backup.colContents"),
       key: "contents",
-      width: 200,
+      width: 260,
       render: (_: unknown, row: BackupFileItem) => (
         <BackupContentsTags row={row} />
       ),
@@ -533,316 +543,321 @@ export default function BackupRestorePanel() {
 
   return (
     <>
-      <RemoteBackupSection
-        summary={remoteSummary}
-        destinations={destinations}
-        busy={busy}
-        timeZone={serverTimezone}
-        onSelectDestination={onSelectDestination}
-        selectingDestination={remoteToggling}
-      />
+      <div className={tabStyles.panelBody}>
+        <RemoteBackupSection
+          summary={remoteSummary}
+          destinations={destinations}
+          busy={busy}
+          timeZone={serverTimezone}
+          onSelectDestination={onSelectDestination}
+          selectingDestination={remoteToggling}
+        />
 
-      <Divider style={{ margin: "40px 0" }} />
+        <Divider className={styles.sectionDivider} />
 
-      <TabPanelHeader
-        icon={<Archive size={22} />}
-        title={t(
-          cloudDestination ? "backup.storedTitleRemote" : "backup.storedTitle",
-        )}
-        description={
-          <>
-            {t(
-              cloudDestination
-                ? "backup.storedDescRemote"
-                : "backup.storedDesc",
-            )}
-            {!cloudDestination && dir ? (
-              <>
-                <br />
-                <code className={styles.dirPath}>{dir}</code>
-              </>
-            ) : null}
-          </>
-        }
-      />
-      <section className={styles.section}>
-        <div className={styles.actions}>
-          <Button
-            type="primary"
-            icon={<Plus size={14} />}
-            loading={creating}
-            disabled={busy && !creating}
-            onClick={() => setCreateOpen(true)}
-          >
-            {creating ? t("backup.creating") : t("backup.createButton")}
-          </Button>
-          <Upload
-            accept=".tar.gz,.tgz,application/gzip,application/x-gzip"
-            showUploadList={false}
-            disabled={busy}
-            beforeUpload={(file) => {
-              void uploadBackup(file);
-              return false;
-            }}
-          >
-            <Button icon={<UploadIcon size={14} />} disabled={busy}>
-              {t("backup.uploadButton")}
+        <TabPanelHeader
+          icon={<Archive size={22} />}
+          title={t(
+            cloudDestination
+              ? "backup.storedTitleRemote"
+              : "backup.storedTitle",
+          )}
+          description={
+            <>
+              {t(
+                cloudDestination
+                  ? "backup.storedDescRemote"
+                  : "backup.storedDesc",
+              )}
+              {!cloudDestination && dir ? (
+                <>
+                  <br />
+                  <code className={styles.dirPath}>{dir}</code>
+                </>
+              ) : null}
+            </>
+          }
+        />
+        <section className={styles.section}>
+          <div className={styles.actions}>
+            <Button
+              type="primary"
+              icon={<Plus size={14} />}
+              loading={creating}
+              disabled={busy && !creating}
+              onClick={() => setCreateOpen(true)}
+            >
+              {creating ? t("backup.creating") : t("backup.createButton")}
             </Button>
-          </Upload>
-          <Button
-            icon={<RefreshCw size={14} />}
-            disabled={busy}
-            onClick={() => void refresh()}
-          >
-            {t("common.refresh")}
-          </Button>
-        </div>
-        {(uploadPercent !== null || restoring || backingUp) && (
-          <div className={styles.progressBlock}>
-            {uploadPercent !== null ? (
-              <>
-                <div className={styles.progressLabel}>
-                  {t("backup.uploading", { percent: uploadPercent })}
-                </div>
-                <Progress percent={uploadPercent} status="active" />
-              </>
-            ) : restoring ? (
-              <>
-                <div className={styles.progressLabel}>
-                  {t("backup.restoring")}
-                </div>
-                <Progress percent={100} status="active" showInfo={false} />
-              </>
+            <Upload
+              accept=".tar.gz,.tgz,application/gzip,application/x-gzip"
+              showUploadList={false}
+              disabled={busy}
+              beforeUpload={(file) => {
+                void uploadBackup(file);
+                return false;
+              }}
+            >
+              <Button icon={<UploadIcon size={14} />} disabled={busy}>
+                {t("backup.uploadButton")}
+              </Button>
+            </Upload>
+            <Button
+              icon={<RefreshCw size={14} />}
+              disabled={busy}
+              onClick={() => void refresh()}
+            >
+              {t("common.refresh")}
+            </Button>
+          </div>
+          {(uploadPercent !== null || restoring || backingUp) && (
+            <div className={styles.progressBlock}>
+              {uploadPercent !== null ? (
+                <>
+                  <div className={styles.progressLabel}>
+                    {t("backup.uploading", { percent: uploadPercent })}
+                  </div>
+                  <Progress percent={uploadPercent} status="active" />
+                </>
+              ) : restoring ? (
+                <>
+                  <div className={styles.progressLabel}>
+                    {t("backup.restoring")}
+                  </div>
+                  <Progress percent={100} status="active" showInfo={false} />
+                </>
+              ) : (
+                <>
+                  <div className={styles.progressLabel}>
+                    {t("backup.creating")}
+                  </div>
+                  <Progress percent={100} status="active" showInfo={false} />
+                </>
+              )}
+            </div>
+          )}
+          {isMobile ? (
+            loading && items.length === 0 ? (
+              <div className={styles.cardLoading}>
+                <Spin />
+              </div>
+            ) : items.length === 0 ? (
+              <Empty
+                className={styles.cardEmpty}
+                description={t("backup.emptyList")}
+              />
             ) : (
-              <>
-                <div className={styles.progressLabel}>
-                  {t("backup.creating")}
+              <Spin spinning={loading} className={styles.cardListSpin}>
+                <div className={styles.cardGrid}>
+                  {items.map((row) => (
+                    <BackupFileCard
+                      key={row.name}
+                      row={row}
+                      downloading={downloading === row.name}
+                      restoringThis={restoringThisName === row.name}
+                      busy={busy}
+                      timeZone={serverTimezone}
+                      cloudDestination={cloudDestination}
+                      onDownload={onDownload}
+                      onRestore={(item) => {
+                        setPendingRestore(item);
+                        setRestoreConfig(item.includes_config !== false);
+                        setRestoreOpen(true);
+                      }}
+                      onDelete={onDelete}
+                    />
+                  ))}
                 </div>
-                <Progress percent={100} status="active" showInfo={false} />
-              </>
-            )}
-          </div>
-        )}
-        {isMobile ? (
-          loading && items.length === 0 ? (
-            <div className={styles.cardLoading}>
-              <Spin />
-            </div>
-          ) : items.length === 0 ? (
-            <Empty
-              className={styles.cardEmpty}
-              description={t("backup.emptyList")}
-            />
+              </Spin>
+            )
           ) : (
-            <Spin spinning={loading} className={styles.cardListSpin}>
-              <div className={styles.cardGrid}>
-                {items.map((row) => (
-                  <BackupFileCard
-                    key={row.name}
-                    row={row}
-                    downloading={downloading === row.name}
-                    restoringThis={restoringThisName === row.name}
-                    busy={busy}
-                    timeZone={serverTimezone}
-                    cloudDestination={cloudDestination}
-                    onDownload={onDownload}
-                    onRestore={(item) => {
-                      setPendingRestore(item);
-                      setRestoreConfig(item.includes_config !== false);
-                      setRestoreOpen(true);
-                    }}
-                    onDelete={onDelete}
-                  />
-                ))}
-              </div>
-            </Spin>
-          )
-        ) : (
-          <Table
-            className={styles.table}
-            rowKey="name"
-            size="middle"
-            loading={loading}
-            columns={columns}
-            dataSource={items}
-            pagination={false}
-            locale={{ emptyText: t("backup.emptyList") }}
-          />
-        )}
-        <div className={styles.warning}>
-          <Archive
-            size={14}
-            style={{ verticalAlign: "middle", marginRight: 6 }}
-          />
-          {t("backup.importWarning")}
-        </div>
-      </section>
-
-      <Divider style={{ margin: "40px 0" }} />
-
-      <TabPanelHeader
-        icon={<CalendarClock size={22} />}
-        title={t("backup.autoTitle")}
-        description={t("backup.autoDesc")}
-      />
-      <section className={styles.section}>
-        <Spin spinning={autoLoading}>
-          <div className={styles.autoForm}>
-            <label className={styles.autoRow}>
-              <span>{t("backup.autoEnabled")}</span>
-              <Switch
-                className={styles.autoSwitch}
-                checked={autoEnabled}
-                disabled={busy}
-                onChange={setAutoEnabled}
-              />
-            </label>
-            <label className={styles.autoRow}>
-              <span>{t("backup.autoSchedule")}</span>
-              <Select
-                className={styles.autoControl}
-                value={schedulePreset}
-                disabled={busy}
-                options={[
-                  {
-                    value: SCHEDULE_DAILY,
-                    label: t("backup.autoScheduleDaily"),
-                  },
-                  {
-                    value: SCHEDULE_WEEKLY,
-                    label: t("backup.autoScheduleWeekly"),
-                  },
-                  {
-                    value: SCHEDULE_12H,
-                    label: t("backup.autoSchedule12h"),
-                  },
-                  {
-                    value: "custom",
-                    label: t("backup.autoScheduleCustom"),
-                  },
-                ]}
-                onChange={(value) => {
-                  setSchedulePreset(value);
-                  if (value !== "custom") {
-                    setAutoSchedule(value);
-                  }
-                }}
-              />
-            </label>
-            {schedulePreset === "custom" ? (
-              <label className={styles.autoRow}>
-                <span />
-                <div className={styles.autoControlStack}>
-                  <Input
-                    value={autoSchedule}
-                    disabled={busy}
-                    onChange={(e) => setAutoSchedule(e.target.value)}
-                    placeholder={SCHEDULE_DAILY}
-                  />
-                  <span className={styles.autoHint}>
-                    {t("backup.autoScheduleHint")}
-                  </span>
-                  {customIntervalSeconds !== null ? (
-                    <span className={styles.autoHint}>
-                      {t("backup.autoIntervalPreview", {
-                        seconds: customIntervalSeconds,
-                        hours: (customIntervalSeconds / 3600).toFixed(1),
-                      })}
-                    </span>
-                  ) : null}
-                </div>
-              </label>
-            ) : null}
-            <label className={styles.autoRow}>
-              <span>{t("backup.autoRetention")}</span>
-              <InputNumber
-                className={styles.autoControl}
-                min={1}
-                max={365}
-                value={autoRetention}
-                disabled={busy}
-                onChange={(v) =>
-                  setAutoRetention(typeof v === "number" ? v : 7)
-                }
-              />
-            </label>
-            <div className={styles.autoRow}>
-              <span>{t("backup.autoContent")}</span>
-              <div className={styles.autoContentOptions}>
-                <Checkbox checked disabled>
-                  {t("backup.includeDatabase")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeConfig}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeConfig(e.target.checked)}
-                >
-                  {t("backup.includeConfig")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeWorkspaces}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeWorkspaces(e.target.checked)}
-                >
-                  {t("backup.includeWorkspaces")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeSkillPackages}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAutoIncludeSkillPackages(e.target.checked)
-                  }
-                >
-                  {t("backup.includeSkillPackages")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludePlugins}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludePlugins(e.target.checked)}
-                >
-                  {t("backup.includePlugins")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeKnowledge}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeKnowledge(e.target.checked)}
-                >
-                  {t("backup.includeKnowledge")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeChats}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeChats(e.target.checked)}
-                >
-                  {t("backup.includeChats")}
-                </Checkbox>
-              </div>
-            </div>
-            <div className={styles.autoStatus}>
-              {autoScheduled
-                ? t("backup.autoScheduled")
-                : t("backup.autoNotScheduled")}
-            </div>
-            <div className={styles.actions}>
-              <Button
-                type="primary"
-                loading={autoSaving}
-                disabled={busy && !autoSaving}
-                onClick={() => void onSaveAuto()}
-              >
-                {t("backup.autoSave")}
-              </Button>
-              <Button
-                loading={autoRunning}
-                disabled={busy && !autoRunning}
-                onClick={() => void onRunAuto()}
-              >
-                {autoRunning ? t("backup.creating") : t("backup.autoRunNow")}
-              </Button>
-            </div>
+            <Table
+              className={styles.table}
+              rowKey="name"
+              size="small"
+              loading={loading}
+              columns={columns}
+              dataSource={items}
+              scroll={{ x: "max-content" }}
+              pagination={false}
+              locale={{ emptyText: t("backup.emptyList") }}
+            />
+          )}
+          <div className={styles.warning}>
+            <Archive
+              size={14}
+              style={{ verticalAlign: "middle", marginRight: 6 }}
+            />
+            {t("backup.importWarning")}
           </div>
-        </Spin>
-      </section>
+        </section>
+
+        <Divider className={styles.sectionDivider} />
+
+        <TabPanelHeader
+          icon={<CalendarClock size={22} />}
+          title={t("backup.autoTitle")}
+          description={t("backup.autoDesc")}
+        />
+        <section className={styles.section}>
+          <Spin spinning={autoLoading}>
+            <div className={styles.autoForm}>
+              <label className={styles.autoRow}>
+                <span>{t("backup.autoEnabled")}</span>
+                <Switch
+                  className={styles.autoSwitch}
+                  checked={autoEnabled}
+                  disabled={busy}
+                  onChange={setAutoEnabled}
+                />
+              </label>
+              <label className={styles.autoRow}>
+                <span>{t("backup.autoSchedule")}</span>
+                <Select
+                  className={styles.autoControl}
+                  value={schedulePreset}
+                  disabled={busy}
+                  options={[
+                    {
+                      value: SCHEDULE_DAILY,
+                      label: t("backup.autoScheduleDaily"),
+                    },
+                    {
+                      value: SCHEDULE_WEEKLY,
+                      label: t("backup.autoScheduleWeekly"),
+                    },
+                    {
+                      value: SCHEDULE_12H,
+                      label: t("backup.autoSchedule12h"),
+                    },
+                    {
+                      value: "custom",
+                      label: t("backup.autoScheduleCustom"),
+                    },
+                  ]}
+                  onChange={(value) => {
+                    setSchedulePreset(value);
+                    if (value !== "custom") {
+                      setAutoSchedule(value);
+                    }
+                  }}
+                />
+              </label>
+              {schedulePreset === "custom" ? (
+                <label className={styles.autoRow}>
+                  <span />
+                  <div className={styles.autoControlStack}>
+                    <Input
+                      value={autoSchedule}
+                      disabled={busy}
+                      onChange={(e) => setAutoSchedule(e.target.value)}
+                      placeholder={SCHEDULE_DAILY}
+                    />
+                    <span className={styles.autoHint}>
+                      {t("backup.autoScheduleHint")}
+                    </span>
+                    {customIntervalSeconds !== null ? (
+                      <span className={styles.autoHint}>
+                        {t("backup.autoIntervalPreview", {
+                          seconds: customIntervalSeconds,
+                          hours: (customIntervalSeconds / 3600).toFixed(1),
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
+                </label>
+              ) : null}
+              <label className={styles.autoRow}>
+                <span>{t("backup.autoRetention")}</span>
+                <InputNumber
+                  className={styles.autoControl}
+                  min={1}
+                  max={365}
+                  value={autoRetention}
+                  disabled={busy}
+                  onChange={(v) =>
+                    setAutoRetention(typeof v === "number" ? v : 7)
+                  }
+                />
+              </label>
+              <div className={styles.autoRow}>
+                <span>{t("backup.autoContent")}</span>
+                <div className={styles.autoContentOptions}>
+                  <Checkbox checked disabled>
+                    {t("backup.includeDatabase")}
+                  </Checkbox>
+                  <Checkbox
+                    checked={autoIncludeConfig}
+                    disabled={busy}
+                    onChange={(e) => setAutoIncludeConfig(e.target.checked)}
+                  >
+                    {t("backup.includeConfig")}
+                  </Checkbox>
+                  <Checkbox
+                    checked={autoIncludeWorkspaces}
+                    disabled={busy}
+                    onChange={(e) => setAutoIncludeWorkspaces(e.target.checked)}
+                  >
+                    {t("backup.includeWorkspaces")}
+                  </Checkbox>
+                  <Checkbox
+                    checked={autoIncludeSkillPackages}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setAutoIncludeSkillPackages(e.target.checked)
+                    }
+                  >
+                    {t("backup.includeSkillPackages")}
+                  </Checkbox>
+                  <Checkbox
+                    checked={autoIncludePlugins}
+                    disabled={busy}
+                    onChange={(e) => setAutoIncludePlugins(e.target.checked)}
+                  >
+                    {t("backup.includePlugins")}
+                  </Checkbox>
+                  <Checkbox
+                    checked={autoIncludeKnowledge}
+                    disabled={busy}
+                    onChange={(e) => setAutoIncludeKnowledge(e.target.checked)}
+                  >
+                    {t("backup.includeKnowledge")}
+                  </Checkbox>
+                  <Checkbox
+                    checked={autoIncludeChats}
+                    disabled={busy}
+                    onChange={(e) => setAutoIncludeChats(e.target.checked)}
+                  >
+                    {t("backup.includeChats")}
+                  </Checkbox>
+                </div>
+              </div>
+              <div className={styles.autoStatus}>
+                {autoScheduled
+                  ? t("backup.autoScheduled")
+                  : t("backup.autoNotScheduled")}
+              </div>
+              <div className={styles.actions}>
+                <Button
+                  type="primary"
+                  loading={autoSaving}
+                  disabled={busy && !autoSaving}
+                  onClick={() => void onSaveAuto()}
+                >
+                  {t("backup.autoSave")}
+                </Button>
+                <Button
+                  loading={autoRunning}
+                  disabled={busy && !autoRunning}
+                  onClick={() => void onRunAuto()}
+                >
+                  {autoRunning ? t("backup.creating") : t("backup.autoRunNow")}
+                </Button>
+              </div>
+            </div>
+          </Spin>
+        </section>
+      </div>
 
       <Modal
         title={t("backup.createModalTitle")}

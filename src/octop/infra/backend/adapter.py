@@ -216,12 +216,7 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
         return spec
 
     if kind == "e2b_compat":
-        api_url = str(row.endpoint or cfg.get("api_url") or "").strip()
-        api_key = row.secret_key or cfg.get("api_key")
         template = str(cfg.get("template") or row.bucket or "").strip()
-        domain = str(row.region or cfg.get("domain") or cfg.get("sandbox_domain") or "").strip()
-        if not any((api_url, api_key, domain)):
-            return None
         lifecycle = e2b_compat_spec_lifecycle(cfg)
         e2b_spec: dict[str, Any] = {
             "type": "e2b_compat",
@@ -231,12 +226,6 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
             e2b_spec["octop_backend"] = row.name
         if template:
             e2b_spec["template"] = template
-        if api_url:
-            e2b_spec["api_url"] = api_url
-        if api_key:
-            e2b_spec["api_key"] = api_key
-        if domain:
-            e2b_spec["domain"] = domain
         for key in ("timeout", "command_timeout"):
             raw = cfg.get(key)
             if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
@@ -246,9 +235,6 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
             e2b_spec["workspace_dir"] = workspace_dir
         if isinstance(cfg.get("auto_pause"), bool):
             e2b_spec["auto_pause"] = cfg["auto_pause"]
-        headers = cfg.get("headers")
-        if isinstance(headers, dict) and headers:
-            e2b_spec["headers"] = {str(k): str(v) for k, v in headers.items()}
         if lifecycle == "persistent":
             e2b_spec["octop_scope"] = e2b_compat_spec_scope(cfg)
         return e2b_spec
