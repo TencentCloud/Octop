@@ -496,7 +496,7 @@ export function useKnowledgePreviewActions(
           ) : null}
         </span>
         {ext ? (
-          <span className="shrink-0 rounded bg-muted px-1.25 py-0 text-[10px] leading-4 font-semibold tracking-[0.02em] text-muted-foreground">
+          <span className="shrink-0 rounded bg-muted px-1.25 py-0 text-[11.5px] leading-[18px] font-semibold tracking-[0.02em] text-muted-foreground">
             {ext}
           </span>
         ) : null}

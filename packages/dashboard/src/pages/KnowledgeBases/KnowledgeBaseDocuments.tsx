@@ -358,7 +358,7 @@ export function KnowledgeBaseDocuments({
                           {renderDocumentMenu(document)}
                         </OctopCardHeaderActions>
                       </OctopCardHeader>
-                      <div className="mx-5 mt-2 mb-0 flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-muted-foreground">
+                      <div className="mx-4 mt-2 mb-0 flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-muted-foreground">
                         <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap [&>span]:shrink-0">
                           <span>{formatBytes(document.byte_size)}</span>
                           <span
@@ -382,7 +382,7 @@ export function KnowledgeBaseDocuments({
                       </div>
                       <p
                         className={cn(
-                          "mx-5 mt-1 mb-3 line-clamp-2 min-h-12 overflow-hidden text-[13px] leading-6 wrap-break-word text-muted-foreground",
+                          "mx-4 mt-1 mb-3 line-clamp-2 min-h-11 overflow-hidden text-[13px] leading-[22px] wrap-break-word text-muted-foreground",
                           !excerpt && "text-muted-foreground",
                         )}
                         title={excerpt || undefined}

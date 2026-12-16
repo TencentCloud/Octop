@@ -181,7 +181,7 @@ export default function ConnectorsPage() {
 
   const categoryPills = showCategoryPills ? (
     <PillScroller
-      className="mb-3.5"
+      className="mb-2.5"
       options={categoryOptions}
       active={activeCategory}
       onSelect={setActiveCategory}

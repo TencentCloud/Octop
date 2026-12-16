@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Empty, Spin, Tooltip } from "@octop/ui";
+import { Spin, Tooltip } from "@octop/ui";
+import { EmptyState } from "@/components/EmptyState";
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -136,7 +137,10 @@ export function SkillPackageMarketPanel({
         </div>
       </div>
       {items.length === 0 ? (
-        <Empty description={t("skillPackages.marketEmpty")} />
+        <EmptyState
+          variant="mascot"
+          description={t("skillPackages.marketEmpty")}
+        />
       ) : (
         <OctopCardGrid>
           {items.map((expert) => {
@@ -159,7 +163,7 @@ export function SkillPackageMarketPanel({
                       size={expert.icon_url ? 44 : 26}
                       imageClassName={
                         expert.icon_url
-                          ? "block size-full object-cover"
+                          ? "block size-full rounded-[inherit] object-cover"
                           : undefined
                       }
                     />

@@ -56,7 +56,7 @@ export default function ToolsTabs({
 
       <div
         className={cn(
-          "min-h-0 flex-1 overflow-auto pt-1.5",
+          "min-h-0 flex-1 overflow-auto pt-2",
           resolvedTab === "acp" && "pr-3 max-md:pr-0",
         )}
       >

@@ -44,10 +44,10 @@ export default function KnowledgeBasesPage() {
       ) : (
         <Tabs
           className={cn(
-            "md:**:data-[slot=tabs-content]:flex md:**:data-[slot=tabs-content]:flex-col md:**:data-[slot=tabs-content]:overflow-hidden md:[&_[data-slot=tabs-panel][data-state=active]]:flex md:[&_[data-slot=tabs-panel][data-state=active]]:h-full md:[&_[data-slot=tabs-panel][data-state=active]]:min-h-0 md:[&_[data-slot=tabs-panel][data-state=active]]:flex-auto md:[&_[data-slot=tabs-panel][data-state=active]]:flex-col md:[&_[data-slot=tabs-panel][data-state=active]]:overflow-hidden",
+            "md:**:data-[slot=tabs-content]:flex md:**:data-[slot=tabs-content]:flex-col md:**:data-[slot=tabs-content]:overflow-hidden md:[&_[data-slot=tabs-panel]:not([hidden])]:flex md:[&_[data-slot=tabs-panel]:not([hidden])]:h-full md:[&_[data-slot=tabs-panel]:not([hidden])]:min-h-0 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-1 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-col md:[&_[data-slot=tabs-panel]:not([hidden])]:overflow-hidden",
             inBase &&
               baseView === "graph" &&
-              "**:data-[slot=tabs-content]:overflow-visible! [&_[data-slot=tabs-panel][data-state=active]]:overflow-visible!",
+              "**:data-[slot=tabs-content]:overflow-visible! [&_[data-slot=tabs-panel]:not([hidden])]:overflow-visible!",
           )}
           activeKey={pageTab}
           onChange={(key) => setPageTab(key as "mine" | "memory")}

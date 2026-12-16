@@ -166,11 +166,12 @@ export function CustomMcpServerCard({
         "[--mcp-accent:#0d9488] flex flex-col gap-0 overflow-hidden rounded-[12px] border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[border-color] duration-150 ease-in-out",
         !embedded &&
           "hover:border-[color-mix(in_srgb,var(--foreground)_22%,var(--border))]",
-        !card.collapsed &&
+        !embedded &&
+          !card.collapsed &&
           "col-span-full border-(--mcp-accent) shadow-[0_4px_16px_color-mix(in_srgb,var(--mcp-accent)_14%,transparent)]",
         embedded &&
           "rounded-none border-0 bg-transparent shadow-none hover:border-transparent hover:shadow-none",
-        !(card.enabled && !authPending) && "opacity-[0.72]",
+        !embedded && !(card.enabled && !authPending) && "opacity-[0.72]",
       )}
       style={
         {
@@ -181,7 +182,7 @@ export function CustomMcpServerCard({
       <div
         className={cn(
           "flex items-start justify-between gap-3 py-4",
-          embedded ? "px-0" : "px-4",
+          embedded ? "px-0 pt-0" : "px-4",
         )}
       >
         <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -209,7 +210,7 @@ export function CustomMcpServerCard({
             </span>
             <span
               className={cn(
-                "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold tracking-[0.02em]",
+                "inline-flex h-5 items-center rounded-full px-2 text-xs font-semibold tracking-[0.02em]",
                 isHttp
                   ? "bg-[color-mix(in_srgb,#0ea5e9_14%,transparent)] text-[#0369a1]"
                   : "bg-[color-mix(in_srgb,#eab308_16%,transparent)] text-[#a16207]",
@@ -229,7 +230,7 @@ export function CustomMcpServerCard({
             </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div className="mr-1 flex items-center gap-1.5">
             <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">
               {t("connectors.customMcp.enable", "启用连接器")}
@@ -278,7 +279,7 @@ export function CustomMcpServerCard({
         >
           <button
             type="button"
-            className="cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-(--mcp-accent) hover:enabled:underline disabled:cursor-wait disabled:opacity-65"
+            className="inline-flex h-[30px] cursor-pointer items-center justify-center rounded-md border border-border bg-card px-3 text-[13px] font-medium text-foreground transition-[border-color,box-shadow,background-color] duration-150 hover:enabled:border-(--mcp-accent) hover:enabled:bg-muted hover:enabled:shadow-xs disabled:cursor-wait disabled:opacity-65"
             onClick={handleConnectClick}
             disabled={authorizing}
           >

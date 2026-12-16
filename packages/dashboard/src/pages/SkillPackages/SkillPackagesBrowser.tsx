@@ -5,7 +5,6 @@ import {
   Empty,
   Segmented,
   Spin,
-  Tag,
   Tooltip,
   cn,
 } from "@octop/ui";
@@ -214,9 +213,9 @@ export function SkillPackagesBrowser({
     ) : (
       <div
         className={cn(
-          "flex h-full min-h-0 overflow-hidden rounded-lg border border-border bg-background",
+          "flex h-full min-h-0 flex-1 overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface)",
           isResizing && "cursor-col-resize select-none",
-          isMobile && "rounded-none border-none bg-transparent",
+          isMobile && "rounded-none border-none bg-transparent shadow-none",
         )}
         style={
           {
@@ -232,30 +231,34 @@ export function SkillPackagesBrowser({
               isMobile
                 ? "w-full flex-1 gap-3 bg-transparent p-0"
                 : cn(
-                    "shrink-0 bg-(--fn-bg-secondary,var(--muted))",
+                    "shrink-0 bg-muted/35",
                     !isResizing &&
                       "transition-[width,opacity] duration-200 ease-out",
                     listPanelCollapsed
                       ? "pointer-events-none w-0 opacity-0"
-                      : "w-(--skill-packages-sidebar-width,280px) opacity-100",
+                      : "w-(--skill-packages-sidebar-width,288px) opacity-100",
                   ),
             )}
           >
             <div
               className={cn(
-                "flex min-h-0 flex-1 flex-col gap-3",
-                !isMobile && "w-(--skill-packages-sidebar-width,280px) p-4",
+                "flex min-h-0 flex-1 flex-col gap-2.5",
+                !isMobile && "w-(--skill-packages-sidebar-width,288px) p-3.5",
               )}
             >
-              <div className="flex shrink-0 items-center justify-between gap-2">
+              <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
                 <span className="min-w-0 overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap text-foreground">
                   {t("skillPackages.title")}
                 </span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {packages.length}
+                </span>
               </div>
-              <div className="flex gap-2 [&>:first-child]:flex-1">
+              <div className="flex shrink-0 gap-2 [&>:first-child]:flex-1">
                 <Button
                   type="primary"
-                  icon={<Plus size={15} />}
+                  className="h-8 text-[13px]"
+                  icon={<Plus size={14} />}
                   onClick={openCreatePackage}
                 >
                   {t("skillPackages.createPackage")}
@@ -273,104 +276,121 @@ export function SkillPackagesBrowser({
                   />
                 </div>
               ) : (
-                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1">
-                  {packages.map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => selectPackage(item)}
-                      className={cn(
-                        "flex! w-full box-border cursor-pointer flex-col rounded-md border! border-transparent! bg-transparent p-3! transition-[background-color] duration-150 ease-in-out",
-                        item.id === selectedId
-                          ? "bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] shadow-none"
-                          : "hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)]",
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
-                        <SharedAvatarMark
-                          shared={item.shared}
-                          owned={isPackageOwner(item, user)}
-                          ownerName={formatPackageCreator(item)}
-                        >
-                          <span className="inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-transparent text-primary">
-                            <PackageIcon
-                              iconUrl={item.icon_url}
-                              iconName={item.icon_name}
-                              size={item.icon_url ? 28 : 22}
-                              imageClassName={
-                                item.icon_url
-                                  ? "block size-full object-cover"
-                                  : undefined
-                              }
-                            />
-                          </span>
-                        </SharedAvatarMark>
-                        <Tooltip title={item.name} placement="topLeft">
-                          <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                            {item.name}
-                          </span>
-                        </Tooltip>
-                        <SharedResourceBadge
-                          shared={item.shared && isPackageOwner(item, user)}
-                          owned
-                          ownerName={formatPackageCreator(item)}
-                        />
-                        <div
-                          className="ml-auto flex min-w-0 max-w-[46%] flex-[0_1_auto] items-center"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <CopyableResourceId
-                            inline
-                            valueOnly
-                            className="max-w-full rounded px-0.5 py-0 font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[11px] tracking-[0.02em] hover:bg-accent"
-                            label={t("skillPackages.packageId")}
-                            value={item.id}
-                            copyTitle={t("skillPackages.copyPackageId")}
-                          />
-                        </div>
-                        {canMutatePackage(item, user) ? (
-                          <Dropdown
-                            menu={{ items: packageMenuItems(item) }}
-                            trigger={["click"]}
-                            placement="bottomRight"
+                <div
+                  className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1 pb-2 [scrollbar-gutter:stable]"
+                  role="list"
+                >
+                  {packages.map((item) => {
+                    const isActive = item.id === selectedId;
+                    return (
+                      <div
+                        key={item.id}
+                        role="listitem"
+                        tabIndex={0}
+                        onClick={() => selectPackage(item)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            selectPackage(item);
+                          }
+                        }}
+                        className={cn(
+                          "group flex w-full box-border cursor-pointer flex-col rounded-[10px] border p-3 transition-[background-color,border-color,box-shadow] duration-150 ease-in-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                          isActive
+                            ? "border-border bg-card shadow-(--shadow-surface)"
+                            : "border-transparent bg-transparent hover:border-border/60 hover:bg-card/70",
+                        )}
+                      >
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <SharedAvatarMark
+                            shared={item.shared}
+                            owned={isPackageOwner(item, user)}
+                            ownerName={formatPackageCreator(item)}
                           >
-                            <button
-                              type="button"
-                              className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-[background-color,color] duration-150 ease-in-out hover:bg-accent hover:text-foreground"
-                              aria-label={t("common.more")}
+                            <span className="relative inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-muted/75 text-primary after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.12] dark:after:border-white/[0.18] has-[[data-avatar-frame]]:bg-transparent! has-[[data-avatar-frame]]:after:hidden">
+                              <PackageIcon
+                                iconUrl={item.icon_url}
+                                iconName={item.icon_name}
+                                size={item.icon_url ? 32 : 18}
+                                imageClassName={
+                                  item.icon_url
+                                    ? "block size-full rounded-[inherit] object-cover"
+                                    : undefined
+                                }
+                              />
+                            </span>
+                          </SharedAvatarMark>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <Tooltip title={item.name} placement="topLeft">
+                                <span className="min-w-0 flex-1 truncate text-[13px] leading-[1.35] font-semibold text-foreground">
+                                  {item.name}
+                                </span>
+                              </Tooltip>
+                              <SharedResourceBadge
+                                shared={item.shared && isPackageOwner(item, user)}
+                                owned
+                                ownerName={formatPackageCreator(item)}
+                              />
+                            </div>
+                            <div
+                              className="mt-0.5 flex min-w-0 items-center"
                               onClick={(event) => event.stopPropagation()}
                             >
-                              <MoreHorizontal size={15} />
-                            </button>
-                          </Dropdown>
-                        ) : null}
-                      </div>
-                      <Tooltip
-                        title={item.description || "—"}
-                        placement="topLeft"
-                      >
-                        <div className="mt-1.5 mb-2.5 line-clamp-2 min-h-8.5 overflow-hidden text-xs leading-[1.45] wrap-break-word text-muted-foreground">
-                          {item.description || "—"}
+                              <CopyableResourceId
+                                inline
+                                valueOnly
+                                className="max-w-full rounded px-0 py-0 font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[11px] leading-[1.35] tracking-[0.01em] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                label={t("skillPackages.packageId")}
+                                value={item.id}
+                                copyTitle={t("skillPackages.copyPackageId")}
+                              />
+                            </div>
+                          </div>
+                          {canMutatePackage(item, user) ? (
+                            <Dropdown
+                              menu={{ items: packageMenuItems(item) }}
+                              trigger={["click"]}
+                              placement="bottomRight"
+                            >
+                              <button
+                                type="button"
+                                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-[background-color,color] duration-150 ease-in-out hover:bg-accent hover:text-foreground"
+                                aria-label={t("common.more")}
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <MoreHorizontal size={14} />
+                              </button>
+                            </Dropdown>
+                          ) : null}
                         </div>
-                      </Tooltip>
-                      <div className="mt-auto flex min-w-0 items-center justify-between gap-2">
-                        <span
-                          className="min-w-0 flex-1 overflow-hidden text-xs leading-5 text-ellipsis whitespace-nowrap text-muted-foreground"
-                          title={t("skillPackages.createdBy", {
-                            name: formatPackageCreator(item),
-                          })}
-                        >
-                          {t("skillPackages.createdBy", {
-                            name: formatPackageCreator(item),
-                          })}
-                        </span>
-                        <Tag className="me-0 border-transparent bg-background text-muted-foreground">
-                          {t("skillPackages.skillCount", {
-                            count: item.skill_count,
-                          })}
-                        </Tag>
+                        {item.description ? (
+                          <Tooltip title={item.description} placement="topLeft">
+                            <div className="mt-2 line-clamp-2 overflow-hidden text-xs leading-[1.5] wrap-break-word text-muted-foreground">
+                              {item.description}
+                            </div>
+                          </Tooltip>
+                        ) : null}
+                        <div className="mt-2.5 flex min-w-0 items-center justify-between gap-2 border-t border-border/50 pt-2">
+                          <span
+                            className="min-w-0 flex-1 truncate text-[11px] leading-4 text-muted-foreground"
+                            title={t("skillPackages.createdBy", {
+                              name: formatPackageCreator(item),
+                            })}
+                          >
+                            {t("skillPackages.createdBy", {
+                              name: formatPackageCreator(item),
+                            })}
+                          </span>
+                          <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-secondary px-1.5 text-[11px] font-medium whitespace-nowrap text-secondary-foreground">
+                            {t("skillPackages.skillCount", {
+                              count: item.skill_count,
+                            })}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -440,10 +460,12 @@ export function SkillPackagesBrowser({
         {showDetailPane ? (
           <section
             className={cn(
-              "relative flex min-w-0 flex-1 flex-col overflow-hidden",
+              "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-card",
               isMobile
-                ? "min-h-0 rounded-lg border border-border bg-background p-0"
-                : "pt-4 pr-5 pb-0 pl-10",
+                ? "min-h-0 rounded-[14px] border border-border p-3"
+                : listPanelCollapsed
+                  ? "pt-4 pr-5 pb-0 pl-8"
+                  : "pt-4 pr-5 pb-0 pl-6",
             )}
           >
             {detailLoading ? (
@@ -483,7 +505,7 @@ export function SkillPackagesBrowser({
                   isMobile ? "px-1 py-0" : "pr-3",
                 )}
               >
-                <div className={cn(GRID_TOOLBAR_CLASS, "m-0 mb-4")}>
+                <div className={cn(GRID_TOOLBAR_CLASS, "m-0 mb-3")}>
                   <div className="inline-flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
                     {isMobile ? (
                       <button
@@ -496,7 +518,7 @@ export function SkillPackagesBrowser({
                       </button>
                     ) : null}
                     <span
-                      className="inline-flex min-w-0 flex-[0_1_auto] items-center overflow-hidden font-mono text-xs text-foreground"
+                      className="inline-flex min-w-0 flex-[0_1_auto] items-center overflow-hidden text-sm font-semibold text-foreground"
                       aria-label={t("skillPackages.packageNav")}
                     >
                       <Signpost

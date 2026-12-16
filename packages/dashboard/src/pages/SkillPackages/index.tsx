@@ -11,6 +11,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  cn,
 } from "@octop/ui";
 import { message } from "@/utils/message";
 import { skillPackagesApi } from "@/api/modules/skillPackages";
@@ -84,6 +85,10 @@ export default function SkillPackagesPage() {
       subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
     >
       <Tabs
+        className={cn(
+          pageTab === "my" &&
+            "md:**:data-[slot=tabs-content]:flex md:**:data-[slot=tabs-content]:flex-col md:**:data-[slot=tabs-content]:overflow-hidden md:**:data-[slot=tabs-content]:pr-0! md:[&_[data-slot=tabs-panel]:not([hidden])]:flex md:[&_[data-slot=tabs-panel]:not([hidden])]:h-full md:[&_[data-slot=tabs-panel]:not([hidden])]:min-h-0 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-1 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-col md:[&_[data-slot=tabs-panel]:not([hidden])]:overflow-hidden",
+        )}
         activeKey={pageTab}
         onChange={(key) => setPageTab(key as "my" | "market")}
         items={[
