@@ -8735,6 +8735,8 @@
     "colVersion": "Version",
     "colKind": "Kind",
     "colGroup": "Group",
+    "colAuthor": "Author",
+    "officialAuthor": "Official",
     "colStatus": "Status",
     "colTools": "Tools",
     "colActions": "Actions",
