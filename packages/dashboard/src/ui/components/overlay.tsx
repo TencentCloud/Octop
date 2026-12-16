@@ -159,7 +159,9 @@ export function Tooltip({
       : null;
 
   return (
-    <ShadcnTooltipProvider delay={Math.max(0, Math.round(mouseEnterDelay * 1000))}>
+    <ShadcnTooltipProvider
+      delay={Math.max(0, Math.round(mouseEnterDelay * 1000))}
+    >
       <ShadcnTooltip
         open={controlledOpen}
         defaultOpen={defaultOpen}
@@ -172,7 +174,9 @@ export function Tooltip({
           />
         ) : (
           <ShadcnTooltipTrigger
-            render={<span className={cn("inline-flex max-w-full", className)} />}
+            render={
+              <span className={cn("inline-flex max-w-full", className)} />
+            }
           >
             {children}
           </ShadcnTooltipTrigger>

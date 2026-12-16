@@ -21,8 +21,7 @@ const KIND_ASSISTANT_CLASS =
   "bg-[color-mix(in_srgb,color-mix(in_srgb,#a855f7_55%,#e11d48)_15%,var(--popover))] text-[color-mix(in_srgb,#a855f7_55%,#e11d48)]";
 const KIND_TOOL_CLASS =
   "bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-warning";
-const KIND_SYSTEM_CLASS =
-  "bg-muted text-muted-foreground";
+const KIND_SYSTEM_CLASS = "bg-muted text-muted-foreground";
 
 /** px from bottom — stay pinned to the live tail while the user is near it */
 const FOLLOW_TAIL_THRESHOLD_PX = 80;
@@ -156,10 +155,7 @@ function ContentCell({
         ) : null}
         {toolResult ? (
           <>
-            <span
-              className="mx-2 flex-none text-muted-foreground"
-              aria-hidden
-            >
+            <span className="mx-2 flex-none text-muted-foreground" aria-hidden>
               →
             </span>
             <span className={TOOL_RESULT_CLASS}>{toolResult}</span>
@@ -173,9 +169,7 @@ function ContentCell({
       <span className={CONTENT_TEXT_CLASS}>
         <span className="text-muted-foreground">{title}</span>
         {content && content !== title ? (
-          <span className="ml-1.5 text-muted-foreground">
-            {content}
-          </span>
+          <span className="ml-1.5 text-muted-foreground">{content}</span>
         ) : null}
       </span>
     );

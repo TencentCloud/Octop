@@ -10,13 +10,8 @@
 
 @keyframes turnTimelineFlash {
   0% {
-    box-shadow: 0 0 0 0
-      color-mix(in srgb, var(--primary) 40%, transparent);
-    background-color: color-mix(
-      in srgb,
-      var(--primary) 14%,
-      transparent
-    );
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 40%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 14%, transparent);
   }
 
   100% {

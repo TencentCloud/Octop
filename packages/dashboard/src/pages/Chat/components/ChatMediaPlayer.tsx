@@ -159,9 +159,7 @@ export function ChatMediaPlayer({
 
   return (
     <audio
-      className={
-        compact ? "block h-8 w-[220px]" : "block w-full max-w-[360px]"
-      }
+      className={compact ? "block h-8 w-[220px]" : "block w-full max-w-[360px]"}
       src={src}
       controls
       preload="metadata"

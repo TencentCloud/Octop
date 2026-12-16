@@ -49,10 +49,7 @@ export default function RemotePhoneIdleGuide({
   if (installPhase === "installing") {
     return (
       <div className="flex w-[min(520px,92%)] flex-col items-center justify-center gap-4 px-5 py-6">
-        <RefreshCw
-          size={32}
-          className="animate-spin text-primary"
-        />
+        <RefreshCw size={32} className="animate-spin text-primary" />
         <div className="text-center text-[15px] font-semibold text-foreground">
           {t("remoteAndroid.installProgress", "正在安装 Android 容器…")}
         </div>

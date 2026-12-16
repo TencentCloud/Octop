@@ -178,9 +178,7 @@ export function Spin({
         {...rest}
       >
         <span style={{ width: px, height: px, display: "inline-flex" }}>
-          {indicator ?? (
-            <Spinner className="size-full text-muted-foreground" />
-          )}
+          {indicator ?? <Spinner className="size-full text-muted-foreground" />}
         </span>
         {tip ? (
           <span className="ml-2 text-xs text-muted-foreground">{tip}</span>
@@ -366,7 +364,9 @@ Skeleton.Input = function SkeletonInput({
 };
 
 Skeleton.Image = function SkeletonImage() {
-  return <UiSkeleton className="inline-block" style={{ height: 96, width: 96 }} />;
+  return (
+    <UiSkeleton className="inline-block" style={{ height: 96, width: 96 }} />
+  );
 };
 
 Skeleton.Node = function SkeletonNode({
@@ -512,7 +512,11 @@ export function Progress({
     );
   }
 
-  if (!strokeColor && !trailColor && (size === undefined || size === "default" || size === "small")) {
+  if (
+    !strokeColor &&
+    !trailColor &&
+    (size === undefined || size === "default" || size === "small")
+  ) {
     return (
       <div
         className={cn("flex w-full items-center gap-2", className)}

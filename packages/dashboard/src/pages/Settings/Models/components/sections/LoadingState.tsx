@@ -24,7 +24,9 @@ export function LoadingState({
 }: LoadingStateProps) {
   const { t } = useTranslation();
   return (
-    <div className={cn("p-[60px] text-center max-md:px-4 max-md:py-10", className)}>
+    <div
+      className={cn("p-[60px] text-center max-md:px-4 max-md:py-10", className)}
+    >
       <span
         className="text-muted-foreground"
         style={{ color: error ? "var(--destructive)" : undefined }}

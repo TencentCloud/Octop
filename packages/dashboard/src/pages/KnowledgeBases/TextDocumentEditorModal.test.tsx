@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import TextDocumentEditorModal from "./TextDocumentEditorModal";
@@ -30,8 +30,7 @@ describe("<TextDocumentEditorModal />", () => {
     const editor = screen.getByPlaceholderText(
       "knowledgeBases.fileContentPlaceholder",
     );
-    await user.clear(editor);
-    await user.type(editor, "updated body");
+    fireEvent.change(editor, { target: { value: "updated body" } });
 
     await user.click(screen.getByRole("button", { name: "common.save" }));
 

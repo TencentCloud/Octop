@@ -41,12 +41,10 @@ import { TokenAnatomyBar } from "./TokenAnatomyBar";
 
 const INSIGHT_TILE_CLASS =
   "flex flex-col gap-[3px] rounded-[9px] bg-muted px-[13px] py-[11px]";
-const INSIGHT_TILE_LABEL_CLASS =
-  "text-[11.5px] text-muted-foreground";
+const INSIGHT_TILE_LABEL_CLASS = "text-[11.5px] text-muted-foreground";
 const INSIGHT_TILE_VAL_CLASS =
   "text-[19px] font-bold text-foreground tabular-nums";
-const INSIGHT_TILE_META_CLASS =
-  "text-[11.5px] text-muted-foreground";
+const INSIGHT_TILE_META_CLASS = "text-[11.5px] text-muted-foreground";
 
 interface OverviewViewProps {
   data: UsageOverviewResponse;

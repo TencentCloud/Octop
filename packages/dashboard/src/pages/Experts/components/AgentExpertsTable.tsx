@@ -600,7 +600,10 @@ export default function AgentExpertsTable({
 
   return (
     <>
-      <div ref={tableWrapRef} className="relative mt-3 w-full max-w-full min-w-0">
+      <div
+        ref={tableWrapRef}
+        className="relative mt-3 w-full max-w-full min-w-0"
+      >
         <ResizableTable
           storageKey="experts-agents"
           rowKey="agent_id"

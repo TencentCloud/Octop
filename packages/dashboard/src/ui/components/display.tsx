@@ -749,9 +749,7 @@ export function Avatar({
         />
       ) : (
         <UiAvatarFallback
-          className={cn(
-            shape === "circle" ? "rounded-full" : "rounded-md",
-          )}
+          className={cn(shape === "circle" ? "rounded-full" : "rounded-md")}
         >
           {icon ? (
             <span className="flex items-center justify-center [&_svg]:size-[60%]">

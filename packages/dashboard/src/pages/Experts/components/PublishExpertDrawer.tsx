@@ -162,66 +162,66 @@ export default function PublishExpertDrawer({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           <div className="flex flex-col gap-0">
-        {prefillLoading ? (
-          <div className="flex justify-center pt-2 pb-3">
-            <Spin size="small" />
+            {prefillLoading ? (
+              <div className="flex justify-center pt-2 pb-3">
+                <Spin size="small" />
+              </div>
+            ) : null}
+
+            <Alert
+              type="info"
+              showIcon
+              className="mb-4"
+              message={t("experts.published.drawerHint")}
+            />
+
+            <Form
+              form={form}
+              layout="vertical"
+              requiredMark={false}
+              disabled={prefillLoading || submitting}
+            >
+              <Form.Item
+                name="name"
+                label={t("experts.published.fieldName")}
+                rules={[
+                  {
+                    required: true,
+                    message: t("experts.pleaseEnterName"),
+                  },
+                ]}
+              >
+                <Input placeholder={t("experts.agentNameLabel")} />
+              </Form.Item>
+              <Form.Item
+                name="description"
+                label={t("experts.published.fieldDescription")}
+              >
+                <Input.TextArea
+                  rows={3}
+                  placeholder={t("experts.table.description")}
+                />
+              </Form.Item>
+              <Form.Item
+                name="welcome_zh"
+                label={t("experts.published.fieldWelcomeZh")}
+              >
+                <Input.TextArea
+                  rows={2}
+                  placeholder={t("experts.published.fieldWelcomePlaceholder")}
+                />
+              </Form.Item>
+              <Form.Item
+                name="welcome_en"
+                label={t("experts.published.fieldWelcomeEn")}
+              >
+                <Input.TextArea
+                  rows={2}
+                  placeholder={t("experts.published.fieldWelcomePlaceholder")}
+                />
+              </Form.Item>
+            </Form>
           </div>
-        ) : null}
-
-        <Alert
-          type="info"
-          showIcon
-          className="mb-4"
-          message={t("experts.published.drawerHint")}
-        />
-
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          disabled={prefillLoading || submitting}
-        >
-          <Form.Item
-            name="name"
-            label={t("experts.published.fieldName")}
-            rules={[
-              {
-                required: true,
-                message: t("experts.pleaseEnterName"),
-              },
-            ]}
-          >
-            <Input placeholder={t("experts.agentNameLabel")} />
-          </Form.Item>
-          <Form.Item
-            name="description"
-            label={t("experts.published.fieldDescription")}
-          >
-            <Input.TextArea
-              rows={3}
-              placeholder={t("experts.table.description")}
-            />
-          </Form.Item>
-          <Form.Item
-            name="welcome_zh"
-            label={t("experts.published.fieldWelcomeZh")}
-          >
-            <Input.TextArea
-              rows={2}
-              placeholder={t("experts.published.fieldWelcomePlaceholder")}
-            />
-          </Form.Item>
-          <Form.Item
-            name="welcome_en"
-            label={t("experts.published.fieldWelcomeEn")}
-          >
-            <Input.TextArea
-              rows={2}
-              placeholder={t("experts.published.fieldWelcomePlaceholder")}
-            />
-          </Form.Item>
-        </Form>
-      </div>
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <Button onClick={onClose} disabled={submitting}>

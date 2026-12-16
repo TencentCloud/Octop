@@ -208,99 +208,95 @@ export function SkillHubDetailDrawer({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-        {/* Tags row: version + status + api-key + category */}
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 8,
-            alignItems: "center",
-          }}
-        >
-          <Tag bordered={false} style={{ background: "var(--muted)" }}>
-            {t("skills.skillVersion")} {skill.version || "—"}
-          </Tag>
-          {isInstalled && <Tag color="green">{t("skills.installed")}</Tag>}
-          {requiresApiKey(skill) && (
-            <Tag color="orange">{t("skills.requiresApiKey")}</Tag>
-          )}
-          {skill.category && <Tag bordered={false}>{skill.category}</Tag>}
-        </div>
-
-        {/* Stats card */}
-        {hasStats && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "stretch",
-              padding: "16px 8px",
-              background: "var(--muted)",
-              borderRadius: 12,
-            }}
-          >
-            <Stat
-              icon={<Download size={14} />}
-              value={fmt(skill.downloads)}
-              label={t("skills.downloads")}
-            />
-            <div
-              style={{ width: 1, background: "var(--border)" }}
-            />
-            <Stat
-              icon={<LayoutGrid size={14} fill="currentColor" />}
-              value={fmt(skill.installs)}
-              label={t("skills.installs")}
-            />
-            <div
-              style={{ width: 1, background: "var(--border)" }}
-            />
-            <Stat
-              icon={<Star size={14} fill="currentColor" />}
-              value={fmt(skill.stars)}
-              label={t("skills.stars")}
-            />
-          </div>
-        )}
-
-        {/* Description */}
-        <div>
-          <FieldLabel>{t("skills.skillDescription")}</FieldLabel>
-          {desc ? (
+            {/* Tags row: version + status + api-key + category */}
             <div
               style={{
-                fontSize: 14,
-                lineHeight: 1.7,
-                color: "var(--foreground)",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
               }}
             >
-              {desc}
+              <Tag bordered={false} style={{ background: "var(--muted)" }}>
+                {t("skills.skillVersion")} {skill.version || "—"}
+              </Tag>
+              {isInstalled && <Tag color="green">{t("skills.installed")}</Tag>}
+              {requiresApiKey(skill) && (
+                <Tag color="orange">{t("skills.requiresApiKey")}</Tag>
+              )}
+              {skill.category && <Tag bordered={false}>{skill.category}</Tag>}
             </div>
-          ) : (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={t("skills.noDescription")}
-            />
-          )}
-        </div>
 
-        {/* Slug */}
-        <div>
-          <FieldLabel>ID / Slug</FieldLabel>
-          <div
-            style={{
-              fontSize: 13,
-              fontFamily: "var(--font-mono, monospace)",
-              padding: "10px 14px",
-              background: "var(--muted)",
-              borderRadius: 8,
-              wordBreak: "break-all",
-              color: "var(--muted-foreground)",
-            }}
-          >
-            {skill.slug}
+            {/* Stats card */}
+            {hasStats && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "stretch",
+                  padding: "16px 8px",
+                  background: "var(--muted)",
+                  borderRadius: 12,
+                }}
+              >
+                <Stat
+                  icon={<Download size={14} />}
+                  value={fmt(skill.downloads)}
+                  label={t("skills.downloads")}
+                />
+                <div style={{ width: 1, background: "var(--border)" }} />
+                <Stat
+                  icon={<LayoutGrid size={14} fill="currentColor" />}
+                  value={fmt(skill.installs)}
+                  label={t("skills.installs")}
+                />
+                <div style={{ width: 1, background: "var(--border)" }} />
+                <Stat
+                  icon={<Star size={14} fill="currentColor" />}
+                  value={fmt(skill.stars)}
+                  label={t("skills.stars")}
+                />
+              </div>
+            )}
+
+            {/* Description */}
+            <div>
+              <FieldLabel>{t("skills.skillDescription")}</FieldLabel>
+              {desc ? (
+                <div
+                  style={{
+                    fontSize: 14,
+                    lineHeight: 1.7,
+                    color: "var(--foreground)",
+                  }}
+                >
+                  {desc}
+                </div>
+              ) : (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={t("skills.noDescription")}
+                />
+              )}
+            </div>
+
+            {/* Slug */}
+            <div>
+              <FieldLabel>ID / Slug</FieldLabel>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontFamily: "var(--font-mono, monospace)",
+                  padding: "10px 14px",
+                  background: "var(--muted)",
+                  borderRadius: 8,
+                  wordBreak: "break-all",
+                  color: "var(--muted-foreground)",
+                }}
+              >
+                {skill.slug}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <Button

@@ -24,8 +24,7 @@ const TREE_NODE_TITLE_CLASS = "inline-flex w-full min-w-0 items-center gap-1.5";
 const TREE_FILE_ICON_CLASS = "inline-flex shrink-0 items-center leading-none";
 const TREE_NODE_NAME_CLASS =
   "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
-const TREE_NODE_SIZE_CLASS =
-  "shrink-0 text-[10px] text-muted-foreground";
+const TREE_NODE_SIZE_CLASS = "shrink-0 text-[10px] text-muted-foreground";
 
 interface FileInfo {
   path: string;
@@ -84,7 +83,9 @@ function toTreeNodes(infos: FileInfo[]): TreeDataNode[] {
           )}
           <span className={TREE_NODE_NAME_CLASS}>{fname}</span>
           {info.size != null && !info.is_dir ? (
-            <span className={TREE_NODE_SIZE_CLASS}>{formatSize(info.size)}</span>
+            <span className={TREE_NODE_SIZE_CLASS}>
+              {formatSize(info.size)}
+            </span>
           ) : null}
         </span>
       ),

@@ -60,7 +60,9 @@ describe("WelcomeConfig", () => {
     });
     const openEditor = async () => {
       fireEvent.click(entry);
-      return within((await screen.findAllByRole("dialog", { hidden: true }))[1]);
+      return within(
+        (await screen.findAllByRole("dialog", { hidden: true }))[1],
+      );
     };
 
     const editWelcome = async () => {

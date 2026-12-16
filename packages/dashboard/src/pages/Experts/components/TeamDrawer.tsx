@@ -481,258 +481,274 @@ export default function TeamDrawer({
         </SheetHeader>
         <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
           {hasNoModels && (
-        <Alert
-          type="warning"
-          showIcon
-          className="mx-6"
-          message={t("experts.noModelsWarning")}
-          action={
-            <a href="/admin/models" style={{ whiteSpace: "nowrap" }}>
-              {t("experts.goToAdmin")}
-            </a>
-          }
-          style={{ marginBottom: 16 }}
-        />
-      )}
+            <Alert
+              type="warning"
+              showIcon
+              className="mx-6"
+              message={t("experts.noModelsWarning")}
+              action={
+                <a href="/admin/models" style={{ whiteSpace: "nowrap" }}>
+                  {t("experts.goToAdmin")}
+                </a>
+              }
+              style={{ marginBottom: 16 }}
+            />
+          )}
 
-      <Form
-        form={form}
-        layout="vertical"
-        size="middle"
-        className={ED_FORM_AREA_CLASS}
-      >
-        {/* ── Identity (teams have no color) ─────────────────── */}
-        <ExpertDrawerSection id={SECTION_IDS.identity}>
-          <Form.Item
-            label={t("experts.avatar")}
-            tooltip={t("experts.avatarHint")}
+          <Form
+            form={form}
+            layout="vertical"
+            size="middle"
+            className={ED_FORM_AREA_CLASS}
           >
-            <ResourceAvatarPicker
-              compact
-              imageUrl={imageUrl}
-              presetId={presetId === "team-1" ? null : presetId}
-              presets={TEAM_AVATAR_PRESETS}
-              disabled={submitting || avatarBusy}
-              onPick={(file) => {
-                if (mode === "edit" && team) {
-                  void (async () => {
-                    iconTouchedRef.current = true;
-                    setAvatarBusy(true);
-                    try {
-                      const result = await octopAgentsApi.uploadAvatar(
-                        team.agent_id,
-                        file,
-                      );
-                      setIconUrl(result.icon_url);
-                      setAvatarFile(null);
-                      onIconUrlChange?.(team.agent_id, result.icon_url);
-                    } catch (err) {
-                      message.error(
-                        apiErrorMessage(
-                          err,
-                          t("experts.avatarUploadFailed"),
-                          t,
-                        ),
-                      );
-                      throw err;
-                    } finally {
-                      setAvatarBusy(false);
-                    }
-                  })();
-                  return;
-                }
-                iconTouchedRef.current = true;
-                setAvatarFile(file);
-                setIconUrl(URL.createObjectURL(file));
-              }}
-              onSelectPreset={(id) => {
-                void (async () => {
-                  const nextUrl = id ? expertPresetSrc(id) : TEAM_AVATAR_URL;
-                  const previousUrl = iconUrl;
-                  iconTouchedRef.current = true;
-                  setAvatarFile(null);
-                  setIconUrl(nextUrl);
-                  if (!(mode === "edit" && team)) return;
-                  setAvatarBusy(true);
-                  try {
-                    if (isUploadedAvatarUrl(previousUrl)) {
-                      try {
-                        await octopAgentsApi.deleteAvatar(team.agent_id);
-                      } catch {
-                        // Preset path still wins when the portrait is saved.
-                      }
-                    }
-                    const saved = await teamsApi.update(team.agent_id, {
-                      icon_url: nextUrl,
-                    });
-                    const applied = saved.icon_url?.trim() || nextUrl;
-                    setIconUrl(applied);
-                    onIconUrlChange?.(team.agent_id, applied);
-                  } catch (err) {
-                    setIconUrl(previousUrl);
-                    message.error(
-                      apiErrorMessage(err, t("experts.avatarUploadFailed"), t),
-                    );
-                  } finally {
-                    setAvatarBusy(false);
-                  }
-                })();
-              }}
-              onRemove={
-                imageUrl || avatarFile
-                  ? () => {
+            {/* ── Identity (teams have no color) ─────────────────── */}
+            <ExpertDrawerSection id={SECTION_IDS.identity}>
+              <Form.Item
+                label={t("experts.avatar")}
+                tooltip={t("experts.avatarHint")}
+              >
+                <ResourceAvatarPicker
+                  compact
+                  imageUrl={imageUrl}
+                  presetId={presetId === "team-1" ? null : presetId}
+                  presets={TEAM_AVATAR_PRESETS}
+                  disabled={submitting || avatarBusy}
+                  onPick={(file) => {
+                    if (mode === "edit" && team) {
                       void (async () => {
-                        const previousUrl = iconUrl;
                         iconTouchedRef.current = true;
-                        setAvatarFile(null);
-                        setIconUrl(TEAM_AVATAR_URL);
-                        if (!(mode === "edit" && team)) return;
                         setAvatarBusy(true);
                         try {
-                          if (isUploadedAvatarUrl(previousUrl)) {
-                            await octopAgentsApi.deleteAvatar(team.agent_id);
-                          } else {
-                            await teamsApi.update(team.agent_id, {
-                              icon_url: TEAM_AVATAR_URL,
-                            });
-                          }
-                          onIconUrlChange?.(team.agent_id, TEAM_AVATAR_URL);
+                          const result = await octopAgentsApi.uploadAvatar(
+                            team.agent_id,
+                            file,
+                          );
+                          setIconUrl(result.icon_url);
+                          setAvatarFile(null);
+                          onIconUrlChange?.(team.agent_id, result.icon_url);
                         } catch (err) {
-                          setIconUrl(previousUrl);
                           message.error(
                             apiErrorMessage(
                               err,
-                              t("experts.avatarRemoveFailed"),
+                              t("experts.avatarUploadFailed"),
                               t,
                             ),
                           );
+                          throw err;
                         } finally {
                           setAvatarBusy(false);
                         }
                       })();
+                      return;
                     }
-                  : undefined
-              }
-              renderPreview={({ displayUrl, presetId: selected, hasPhoto }) => (
-                <ExpertAgentAvatar
-                  iconUrl={
-                    hasPhoto
-                      ? displayUrl
-                      : selected
-                      ? expertPresetSrc(selected)
-                      : iconUrl
+                    iconTouchedRef.current = true;
+                    setAvatarFile(file);
+                    setIconUrl(URL.createObjectURL(file));
+                  }}
+                  onSelectPreset={(id) => {
+                    void (async () => {
+                      const nextUrl = id
+                        ? expertPresetSrc(id)
+                        : TEAM_AVATAR_URL;
+                      const previousUrl = iconUrl;
+                      iconTouchedRef.current = true;
+                      setAvatarFile(null);
+                      setIconUrl(nextUrl);
+                      if (!(mode === "edit" && team)) return;
+                      setAvatarBusy(true);
+                      try {
+                        if (isUploadedAvatarUrl(previousUrl)) {
+                          try {
+                            await octopAgentsApi.deleteAvatar(team.agent_id);
+                          } catch {
+                            // Preset path still wins when the portrait is saved.
+                          }
+                        }
+                        const saved = await teamsApi.update(team.agent_id, {
+                          icon_url: nextUrl,
+                        });
+                        const applied = saved.icon_url?.trim() || nextUrl;
+                        setIconUrl(applied);
+                        onIconUrlChange?.(team.agent_id, applied);
+                      } catch (err) {
+                        setIconUrl(previousUrl);
+                        message.error(
+                          apiErrorMessage(
+                            err,
+                            t("experts.avatarUploadFailed"),
+                            t,
+                          ),
+                        );
+                      } finally {
+                        setAvatarBusy(false);
+                      }
+                    })();
+                  }}
+                  onRemove={
+                    imageUrl || avatarFile
+                      ? () => {
+                          void (async () => {
+                            const previousUrl = iconUrl;
+                            iconTouchedRef.current = true;
+                            setAvatarFile(null);
+                            setIconUrl(TEAM_AVATAR_URL);
+                            if (!(mode === "edit" && team)) return;
+                            setAvatarBusy(true);
+                            try {
+                              if (isUploadedAvatarUrl(previousUrl)) {
+                                await octopAgentsApi.deleteAvatar(
+                                  team.agent_id,
+                                );
+                              } else {
+                                await teamsApi.update(team.agent_id, {
+                                  icon_url: TEAM_AVATAR_URL,
+                                });
+                              }
+                              onIconUrlChange?.(team.agent_id, TEAM_AVATAR_URL);
+                            } catch (err) {
+                              setIconUrl(previousUrl);
+                              message.error(
+                                apiErrorMessage(
+                                  err,
+                                  t("experts.avatarRemoveFailed"),
+                                  t,
+                                ),
+                              );
+                            } finally {
+                              setAvatarBusy(false);
+                            }
+                          })();
+                        }
+                      : undefined
                   }
-                  iconName={TEAM_ICON_NAME}
-                  size={56}
+                  renderPreview={({
+                    displayUrl,
+                    presetId: selected,
+                    hasPhoto,
+                  }) => (
+                    <ExpertAgentAvatar
+                      iconUrl={
+                        hasPhoto
+                          ? displayUrl
+                          : selected
+                          ? expertPresetSrc(selected)
+                          : iconUrl
+                      }
+                      iconName={TEAM_ICON_NAME}
+                      size={56}
+                    />
+                  )}
                 />
-              )}
-            />
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label={t("experts.agentName")}
-            rules={[{ required: true, message: t("experts.pleaseEnterName") }]}
-          >
-            <Input />
-          </Form.Item>
-          <ExpertTextAssistField
-            name="description"
-            label={t("experts.agentDescription")}
-            kind="team.description"
-          >
-            <Input.TextArea autoSize={{ minRows: 2 }} />
-          </ExpertTextAssistField>
-          {mode === "create" ? backendFields : null}
-          <Form.Item
-            name="default_model"
-            label={t("experts.defaultModelLabel")}
-          >
-            <Select
-              loading={modelsLoading}
-              options={buildModelSelectOptions(
-                models,
-                t("experts.defaultModelAuto"),
-              )}
-              placeholder={t("experts.defaultModelPlaceholder")}
-              showSearch
-              optionFilterProp="label"
-            />
-          </Form.Item>
-        </ExpertDrawerSection>
+              </Form.Item>
+              <Form.Item
+                name="name"
+                label={t("experts.agentName")}
+                rules={[
+                  { required: true, message: t("experts.pleaseEnterName") },
+                ]}
+              >
+                <Input />
+              </Form.Item>
+              <ExpertTextAssistField
+                name="description"
+                label={t("experts.agentDescription")}
+                kind="team.description"
+              >
+                <Input.TextArea autoSize={{ minRows: 2 }} />
+              </ExpertTextAssistField>
+              {mode === "create" ? backendFields : null}
+              <Form.Item
+                name="default_model"
+                label={t("experts.defaultModelLabel")}
+              >
+                <Select
+                  loading={modelsLoading}
+                  options={buildModelSelectOptions(
+                    models,
+                    t("experts.defaultModelAuto"),
+                  )}
+                  placeholder={t("experts.defaultModelPlaceholder")}
+                  showSearch
+                  optionFilterProp="label"
+                />
+              </Form.Item>
+            </ExpertDrawerSection>
 
-        {/* ── Skills & resources (members are the team's capability) ── */}
-        <ExpertDrawerSection id={SECTION_IDS.resources}>
-          <Form.Item
-            name="member_ids"
-            label={t("experts.teams.members")}
-            tooltip={t("experts.teams.membersHint")}
-            rules={[
-              {
-                validator: async (_, value: string[]) => {
-                  if (selectedRosterIds(value, pickerExperts).length < 2) {
-                    throw new Error(t("experts.teams.membersMin"));
-                  }
-                },
-              },
-            ]}
-          >
-            <TeamMemberPicker experts={pickerExperts} />
-          </Form.Item>
-          {sharingAvailable ? (
-            <ResourceVisibilityFormItem
-              allowOwner
-              visibility={visibility}
-              groupIds={groupIds}
-              tooltip={t("experts.teams.visibilityHint")}
-              onChange={(next) => {
-                setVisibility(next.visibility);
-                setGroupIds(next.visibility === "groups" ? next.groupIds : []);
-              }}
-            />
-          ) : null}
-        </ExpertDrawerSection>
+            {/* ── Skills & resources (members are the team's capability) ── */}
+            <ExpertDrawerSection id={SECTION_IDS.resources}>
+              <Form.Item
+                name="member_ids"
+                label={t("experts.teams.members")}
+                tooltip={t("experts.teams.membersHint")}
+                rules={[
+                  {
+                    validator: async (_, value: string[]) => {
+                      if (selectedRosterIds(value, pickerExperts).length < 2) {
+                        throw new Error(t("experts.teams.membersMin"));
+                      }
+                    },
+                  },
+                ]}
+              >
+                <TeamMemberPicker experts={pickerExperts} />
+              </Form.Item>
+              {sharingAvailable ? (
+                <ResourceVisibilityFormItem
+                  allowOwner
+                  visibility={visibility}
+                  groupIds={groupIds}
+                  tooltip={t("experts.teams.visibilityHint")}
+                  onChange={(next) => {
+                    setVisibility(next.visibility);
+                    setGroupIds(
+                      next.visibility === "groups" ? next.groupIds : [],
+                    );
+                  }}
+                />
+              ) : null}
+            </ExpertDrawerSection>
 
-        <ExpertDrawerSection id={SECTION_IDS.advanced}>
-          <ExpertTextAssistField
-            name="welcome_message"
-            label={t("experts.pageConfigTitle")}
-            tooltip={t(
-              mode === "edit"
-                ? "experts.editWelcomeHint"
-                : "experts.createWelcomeHint",
-            )}
-            kind="team.welcome_message"
-          >
-            <Input.TextArea
-              autoSize={{ minRows: 2 }}
-              disabled={submitting}
-              placeholder={t("experts.welcomeMessagePlaceholder")}
-            />
-          </ExpertTextAssistField>
-          <ExpertSettingsDrawer
-            title={t("experts.teamFilesTitle")}
-            summary={t(
-              mode === "edit"
-                ? "experts.teamFilesSummary"
-                : "experts.teamTemplateFilesSummary",
-            )}
-          >
-            <Form.Item
-              label={t("experts.mdFilesTitle")}
-              tooltip={t("experts.teams.mdFilesHint")}
-            >
-              {templateLoading ? (
-                <div style={{ textAlign: "center", padding: "16px 0" }}>
-                  <Spin size="small" />
-                </div>
-              ) : (
-                <ExpertFilePreviewList files={templatePreviewFiles} />
-              )}
-            </Form.Item>
-            {mode === "edit" ? backendFields : null}
-          </ExpertSettingsDrawer>
-        </ExpertDrawerSection>
-      </Form>
+            <ExpertDrawerSection id={SECTION_IDS.advanced}>
+              <ExpertTextAssistField
+                name="welcome_message"
+                label={t("experts.pageConfigTitle")}
+                tooltip={t(
+                  mode === "edit"
+                    ? "experts.editWelcomeHint"
+                    : "experts.createWelcomeHint",
+                )}
+                kind="team.welcome_message"
+              >
+                <Input.TextArea
+                  autoSize={{ minRows: 2 }}
+                  disabled={submitting}
+                  placeholder={t("experts.welcomeMessagePlaceholder")}
+                />
+              </ExpertTextAssistField>
+              <ExpertSettingsDrawer
+                title={t("experts.teamFilesTitle")}
+                summary={t(
+                  mode === "edit"
+                    ? "experts.teamFilesSummary"
+                    : "experts.teamTemplateFilesSummary",
+                )}
+              >
+                <Form.Item
+                  label={t("experts.mdFilesTitle")}
+                  tooltip={t("experts.teams.mdFilesHint")}
+                >
+                  {templateLoading ? (
+                    <div style={{ textAlign: "center", padding: "16px 0" }}>
+                      <Spin size="small" />
+                    </div>
+                  ) : (
+                    <ExpertFilePreviewList files={templatePreviewFiles} />
+                  )}
+                </Form.Item>
+                {mode === "edit" ? backendFields : null}
+              </ExpertSettingsDrawer>
+            </ExpertDrawerSection>
+          </Form>
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <Button onClick={onClose}>{t("common.cancel")}</Button>

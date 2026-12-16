@@ -143,7 +143,11 @@ describe("personalization memory", () => {
       <MemoryPanel {...common} area="episodes" onNavigate={onNavigate} />,
     );
     expect(
-      screen.getByRole("link", { name: "设置", current: "page" }),
+      screen.getByRole("link", {
+        name: "设置",
+        current: "page",
+        hidden: true,
+      }),
     ).toBeVisible();
     const drawer = within(
       await screen.findByRole("dialog", { name: "情绪日记" }),

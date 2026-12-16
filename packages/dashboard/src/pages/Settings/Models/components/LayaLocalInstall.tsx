@@ -188,10 +188,7 @@ export function LayaLocalInstall({
           )}
         >
           <span
-            className={cn(
-              STATUS_DOT_CLASS,
-              status.running && "bg-[#10b981]",
-            )}
+            className={cn(STATUS_DOT_CLASS, status.running && "bg-[#10b981]")}
           />
           {status.running
             ? t("models.decisionServiceReady")
@@ -204,12 +201,7 @@ export function LayaLocalInstall({
               "border-[color-mix(in_srgb,var(--primary)_28%,transparent)] bg-primary/10 text-primary",
           )}
         >
-          <span
-            className={cn(
-              STATUS_DOT_CLASS,
-              active && "bg-primary",
-            )}
-          />
+          <span className={cn(STATUS_DOT_CLASS, active && "bg-primary")} />
           {active
             ? t("models.decisionDefaultActive")
             : t("models.decisionDefaultInactive")}

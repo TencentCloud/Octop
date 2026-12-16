@@ -354,7 +354,9 @@ export default function LdapPanel() {
                 >
                   <span
                     className={
-                      enabled ? SSO_STATUS_DOT_ON_CLASS : SSO_STATUS_DOT_OFF_CLASS
+                      enabled
+                        ? SSO_STATUS_DOT_ON_CLASS
+                        : SSO_STATUS_DOT_OFF_CLASS
                     }
                   />
                   {enabled

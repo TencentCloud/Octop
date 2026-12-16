@@ -50,16 +50,12 @@ export default function ManagedApprovalPicker({
             type="button"
             className={cn(
               MODE_MENU_ITEM_CLASS,
-              !yolo &&
-                "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
+              !yolo && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
             )}
             onClick={() => choose({ mode: "ask" })}
           >
             <span
-              className={cn(
-                MODE_MENU_TITLE_CLASS,
-                !yolo && "text-primary",
-              )}
+              className={cn(MODE_MENU_TITLE_CLASS, !yolo && "text-primary")}
             >
               <ShieldAlert size={16} />
               {t("chat.managedApproval.ask")}
@@ -72,17 +68,11 @@ export default function ManagedApprovalPicker({
             type="button"
             className={cn(
               MODE_MENU_ITEM_CLASS,
-              yolo &&
-                "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
+              yolo && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
             )}
             onClick={() => choose({ mode: "allow_all" })}
           >
-            <span
-              className={cn(
-                MODE_MENU_TITLE_CLASS,
-                yolo && "text-primary",
-              )}
-            >
+            <span className={cn(MODE_MENU_TITLE_CLASS, yolo && "text-primary")}>
               <ShieldOff size={16} />
               {t("chat.managedApproval.yolo")}
             </span>

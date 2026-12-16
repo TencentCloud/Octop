@@ -10,7 +10,10 @@ const Conversation = React.forwardRef<
   <div
     ref={ref}
     data-slot="ai-conversation"
-    className={cn("relative flex min-h-0 flex-1 flex-col overflow-hidden", className)}
+    className={cn(
+      "relative flex min-h-0 flex-1 flex-col overflow-hidden",
+      className,
+    )}
     {...props}
   >
     {children}

@@ -170,7 +170,10 @@ export default function ChatSidebarPanel({
           <SheetTitle className="sr-only">
             {t("chat.sessions", "会话列表")}
           </SheetTitle>
-          <div ref={sidebarElRef} className="flex h-full flex-col overflow-hidden">
+          <div
+            ref={sidebarElRef}
+            className="flex h-full flex-col overflow-hidden"
+          >
             {sessionList}
           </div>
         </SheetContent>

@@ -166,10 +166,7 @@ export function LedgerTable({
                       </td>
                     )}
                     <td>
-                      <span
-                        className="font-mono text-xs"
-                        title={row.model}
-                      >
+                      <span className="font-mono text-xs" title={row.model}>
                         {row.model_prefix && (
                           <span className={MODEL_PREFIX_MUTED_CLASS}>
                             {row.model_prefix}

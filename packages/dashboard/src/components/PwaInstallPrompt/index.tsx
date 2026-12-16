@@ -102,7 +102,9 @@ export function DesktopInstallGuide({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-[440px]">
         <DialogHeader>
-          <DialogTitle>{t("pwa.installDesktopApp", "安装为桌面应用")}</DialogTitle>
+          <DialogTitle>
+            {t("pwa.installDesktopApp", "安装为桌面应用")}
+          </DialogTitle>
           <DialogDescription>
             {t(
               "pwa.desktopGuideDesc",

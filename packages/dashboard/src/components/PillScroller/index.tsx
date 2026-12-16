@@ -165,18 +165,18 @@ export default function PillScroller({
         {options.map((opt) => {
           const selected = active === opt.value;
           return (
-              <button
-                key={opt.value || "__all"}
-                type="button"
-                aria-pressed={selected}
-                className={cn(
-                  "m-0 shrink-0 cursor-pointer appearance-none rounded-full border border-transparent px-3 py-[5px] text-[13px] leading-5 font-medium whitespace-nowrap transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  selected
-                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                    : "bg-muted text-foreground/80 hover:bg-accent hover:text-foreground",
-                )}
-                onClick={() => onSelect(opt.value)}
-              >
+            <button
+              key={opt.value || "__all"}
+              type="button"
+              aria-pressed={selected}
+              className={cn(
+                "m-0 shrink-0 cursor-pointer appearance-none rounded-full border border-transparent px-3 py-[5px] text-[13px] leading-5 font-medium whitespace-nowrap transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                selected
+                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "bg-muted text-foreground/80 hover:bg-accent hover:text-foreground",
+              )}
+              onClick={() => onSelect(opt.value)}
+            >
               {opt.label}
             </button>
           );

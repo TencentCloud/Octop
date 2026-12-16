@@ -49,9 +49,7 @@ function StatBlock({ label, value, exact }: Omit<UsageStatItem, "key">) {
 function StatRow({ label, value, exact }: Omit<UsageStatItem, "key">) {
   return (
     <div className="flex items-baseline justify-between gap-3 rounded-[6px] border border-border bg-muted px-3.5 py-3">
-      <span className="text-[13px] text-muted-foreground">
-        {label}
-      </span>
+      <span className="text-[13px] text-muted-foreground">{label}</span>
       <span className="inline-flex flex-col items-end">
         <span className="text-right text-base font-semibold text-foreground tabular-nums">
           {value}

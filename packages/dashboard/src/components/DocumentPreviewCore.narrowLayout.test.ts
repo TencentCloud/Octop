@@ -45,7 +45,9 @@ async function a4Docx(): Promise<ArrayBuffer> {
 /** Body of the first rule whose selector is exactly ``selector``. */
 function ruleBody(css: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = css.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`));
+  const match = css.match(
+    new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`),
+  );
   if (!match) throw new Error(`missing rule: ${selector}`);
   return match[1];
 }

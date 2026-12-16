@@ -152,7 +152,9 @@ export default function SlideCaptcha({
         width: "100%",
         height: THUMB_SIZE,
         borderRadius: 8,
-        background: verified ? "color-mix(in srgb, var(--success) 12%, transparent)" : "var(--muted)",
+        background: verified
+          ? "color-mix(in srgb, var(--success) 12%, transparent)"
+          : "var(--muted)",
         border: `1px solid ${
           verified
             ? "color-mix(in srgb, var(--success) 35%, transparent)"
@@ -174,9 +176,7 @@ export default function SlideCaptcha({
           paddingLeft: verified ? 8 : THUMB_SIZE,
           paddingRight: verified ? THUMB_SIZE : 8,
           fontSize: 13,
-          color: verified
-            ? "var(--success)"
-            : "var(--muted-foreground)",
+          color: verified ? "var(--success)" : "var(--muted-foreground)",
           pointerEvents: "none",
           whiteSpace: "nowrap",
         }}

@@ -16,8 +16,7 @@ export const NODE_DASH_CLASSES = {
   bars: "my-3.5 flex h-12 items-end gap-[3px]",
   bar: "min-w-[2px] flex-1 rounded-[2px] transition-[height] duration-300 ease-in-out",
   barsEmpty: "my-4 h-11 rounded-[4px] bg-muted",
-  heroMeta:
-    "grid grid-cols-4 gap-2.5 border-t border-border pt-3.5",
+  heroMeta: "grid grid-cols-4 gap-2.5 border-t border-border pt-3.5",
   grid: "grid grid-cols-2 gap-3 max-[900px]:grid-cols-1",
   card: "flex flex-col gap-3 rounded-[10px] border border-border bg-card px-4 py-3.5 shadow-[0_2px_4px_rgba(25,34,56,0.02)]",
   cardLabel:

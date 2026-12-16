@@ -61,11 +61,7 @@ const getFileIcon = (filePath: string) => {
     case "md":
     case "markdown":
       return (
-        <FileText
-          size={FILE_ICON_SIZE}
-          color="var(--info)"
-          strokeWidth={2}
-        />
+        <FileText size={FILE_ICON_SIZE} color="var(--info)" strokeWidth={2} />
       );
     case "zip":
     case "rar":
@@ -140,19 +136,11 @@ const getFileIcon = (filePath: string) => {
     case "rb":
     case "php":
       return (
-        <Code2
-          size={FILE_ICON_SIZE}
-          color="var(--success)"
-          strokeWidth={2}
-        />
+        <Code2 size={FILE_ICON_SIZE} color="var(--success)" strokeWidth={2} />
       );
     default:
       return (
-        <FileText
-          size={FILE_ICON_SIZE}
-          color="var(--info)"
-          strokeWidth={2}
-        />
+        <FileText size={FILE_ICON_SIZE} color="var(--info)" strokeWidth={2} />
       );
   }
 };

@@ -6,12 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  FolderOpen,
-  MessageSquarePlus,
-  PanelLeft,
-  Undo2,
-} from "lucide-react";
+import { FolderOpen, MessageSquarePlus, PanelLeft, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Badge,
@@ -348,7 +343,10 @@ export default function ProjectWorkspaceLayout({
               </BreadcrumbList>
             </Breadcrumb>
             {!onChat ? (
-              <Badge variant="outline" className="hidden text-[10px] sm:inline-flex">
+              <Badge
+                variant="outline"
+                className="hidden text-[10px] sm:inline-flex"
+              >
                 {currentPath}
               </Badge>
             ) : null}

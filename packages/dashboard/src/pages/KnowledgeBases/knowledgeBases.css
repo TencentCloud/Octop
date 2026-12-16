@@ -36,8 +36,7 @@
     background: var(--accent);
   }
 
-  .kb-doc-tree-scroll
-    .octop-tree-node-content-wrapper.octop-tree-node-selected,
+  .kb-doc-tree-scroll .octop-tree-node-content-wrapper.octop-tree-node-selected,
   .kb-doc-tree-scroll
     .octop-tree-node-content-wrapper.octop-tree-node-selected:hover {
     background: var(--accent) !important;
