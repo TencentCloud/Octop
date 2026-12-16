@@ -79,7 +79,7 @@ export function ChatNavCreateButton({
       type="button"
       variant="outline"
       size="sm"
-      className="m-0 inline-flex h-8 min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-input bg-card px-2.5 py-0 text-[12.5px] leading-none font-medium text-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-[1px]"
+      className="m-0 inline-flex h-8 min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-border bg-card px-2.5 py-0 text-[12.5px] leading-none font-medium text-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-[1px]"
       onClick={onCreate}
     >
       <Plus size={14} strokeWidth={2} aria-hidden />
