@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Alert, App, Empty, Form, Input, Spin, Tabs } from "@/ui";
+import { Alert, App, Empty, Form, Input, Spin } from "@/ui";
 
 import {
   Download,
@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import TabLabel from "../../../components/TabLabel";
+import PillScroller from "../../../components/PillScroller";
 import {
   OctopCard,
   OctopCardDesc,
@@ -68,7 +68,7 @@ import { TOOLBAR_BTN_PRIMARY_CLASS } from "../expertStyles";
 
 const CATALOG_LOADING_CLASS = "flex justify-center py-12";
 const CATALOG_GRID_CLASS =
-  "grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 pt-1 max-md:grid-cols-[minmax(0,1fr)] max-md:gap-2.5";
+  "grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 pt-0.5 max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3";
 
 const INSTALLED_TAB = "installed";
 const ALL_TAB = "all";
@@ -240,23 +240,19 @@ export default function SubagentManager({
     return rows.slice().sort((a, b) => a.name.localeCompare(b.name));
   }, [installedSubagents, debouncedSearch]);
 
-  const tabItems = useMemo(
+  const divisionOptions = useMemo(
     () => [
       {
-        key: INSTALLED_TAB,
-        label: <TabLabel>{t("subagents.installedTab")}</TabLabel>,
+        value: INSTALLED_TAB,
+        label: t("subagents.installedTab"),
       },
       {
-        key: ALL_TAB,
-        label: <TabLabel>{t("subagents.allDivisions")}</TabLabel>,
+        value: ALL_TAB,
+        label: t("subagents.allDivisions"),
       },
       ...divisions.map((d) => ({
-        key: d.id,
-        label: (
-          <TabLabel>
-            {`${divisionLabel(d.id, d.label, d.labels)} (${d.count})`}
-          </TabLabel>
-        ),
+        value: d.id,
+        label: `${divisionLabel(d.id, d.label, d.labels)} (${d.count})`,
       })),
     ],
     [divisions, divisionLabel, t],
@@ -558,7 +554,7 @@ export default function SubagentManager({
     <>
       <div
         className={cn(
-          "flex min-h-[200px] min-w-0 flex-col gap-3 max-md:gap-2.5",
+          "flex min-h-[200px] min-w-0 flex-col gap-2.5 max-md:gap-2.5",
           fillHeight &&
             "min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] [-webkit-overflow-scrolling:touch]",
         )}
@@ -572,7 +568,7 @@ export default function SubagentManager({
           />
         )}
 
-        <div className="mb-1 flex flex-wrap items-center gap-3">
+        <div className="mb-0 flex flex-wrap items-center gap-2.5">
           <Input
             allowClear
             prefix={<Search size={14} />}
@@ -594,11 +590,13 @@ export default function SubagentManager({
           ) : null}
         </div>
 
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          items={tabItems}
-          className="min-w-0"
+        <PillScroller
+          className="m-0"
+          options={divisionOptions}
+          active={activeTab}
+          onSelect={setActiveTab}
+          prevLabel={t("experts.marketScenePrev")}
+          nextLabel={t("experts.marketSceneNext")}
         />
 
         {activeTab === INSTALLED_TAB

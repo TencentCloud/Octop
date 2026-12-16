@@ -24,7 +24,8 @@ import { StorageTypeCard } from "./StorageTypeCard";
 import { StorageBackendDrawer } from "./StorageBackendModal";
 import "./storage.css";
 
-const GRID_TOOLBAR_CLASS = "flex items-center justify-between pt-1";
+const GRID_TOOLBAR_CLASS =
+  "mb-2 flex min-h-8 flex-wrap items-center justify-between gap-3 pt-0";
 const GRID_COUNT_CLASS = "text-[13px] text-muted-foreground";
 
 type TabKey = "my" | "types";
@@ -100,12 +101,8 @@ export default function AdminStoragePage() {
       return (
         <StreamSetupGuide
           wide
-          icon={
-            <OctopEmptyMascot
-              size={120}
-              className="block size-[120px] object-contain select-none [-webkit-user-drag:none]"
-            />
-          }
+          plain
+          icon={<OctopEmptyMascot />}
           title={t("storage.emptyGuideTitle")}
           description={t("storage.emptyGuideDesc")}
           steps={[
@@ -137,13 +134,13 @@ export default function AdminStoragePage() {
             {t("storage.totalBackends", { count: backends.length })}
           </span>
           <button
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-transparent px-3.5 py-1.5 text-[13px] font-medium text-primary transition-colors duration-150 hover:bg-primary/10"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-transparent px-3.5 py-1.5 text-[13px] font-medium text-primary transition-colors duration-150 hover:bg-primary/10"
             onClick={() => setActiveTab("types")}
           >
             {t("storage.addFromTypes")}
           </button>
         </div>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 pt-2 pb-10 max-md:grid-cols-1 max-md:gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 pt-1 pb-9 max-md:grid-cols-1 max-md:gap-3">
           {backends.map((b) => (
             <StorageBackendCard
               key={b.id}
@@ -187,7 +184,7 @@ export default function AdminStoragePage() {
             </button>
           </Tooltip>
         </div>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-2 pb-10 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 pt-1 pb-9 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
           {STORAGE_TYPE_DEFS.map((typeDef) => (
             <StorageTypeCard
               key={typeDef.kind}

@@ -71,6 +71,8 @@ import {
   GROUP_MEMBER_MORE_CLASS,
   GROUP_MEMBER_STACK_CLASS,
   PAGE_TOP_CLASS,
+  PANEL_BODY_CLASS,
+  PANEL_SHELL_CLASS,
   ROLE_CARD_AVATAR_CLASS,
   ROLE_CARD_LOADING_CLASS,
   ROLE_ID_FIELD_CLASS,
@@ -520,7 +522,7 @@ export default function GroupsPanel() {
     : t("adminUsers.groupEmpty");
 
   return (
-    <>
+    <div className={PANEL_SHELL_CLASS}>
       <div className={PAGE_TOP_CLASS}>
         <div className={ROLE_LEGEND_CLASS} role="note">
           <span className={ROLE_LEGEND_LABEL_CLASS}>
@@ -577,248 +579,249 @@ export default function GroupsPanel() {
         </div>
       </div>
 
-      {showCardView ? (
-        loading && rows.length === 0 ? (
-          <div className={ROLE_CARD_LOADING_CLASS}>
-            <Spin />
-          </div>
-        ) : filtered.length === 0 ? (
-          <Empty description={emptyText} />
-        ) : (
-          <OctopCardGrid>
-            {filtered.map((row) => {
-              const enabled = row.enabled !== false;
-              const footNote = [
-                t("adminUsers.groupMemberCount", {
-                  count: row.member_count,
-                }),
-                formatServerDateTime(row.created_at, timeZone),
-              ].join(" · ");
-              return (
-                <OctopCard
-                  key={row.user_group_id}
-                  className={
-                    row.enabled === false ? "opacity-[0.72]" : undefined
-                  }
-                >
-                  <OctopCardHeader>
-                    <OctopCardIcon>
-                      <ProfileAvatar
-                        url={row.avatar_url}
-                        icon={row.avatar_icon}
-                        kind="role"
-                        className={ROLE_CARD_AVATAR_CLASS}
-                      />
-                    </OctopCardIcon>
-                    <OctopCardTitleBlock>
-                      <OctopCardNameRow>
-                        <OctopCardName>{row.name}</OctopCardName>
-                        <OctopCardState
-                          style={
-                            enabled
-                              ? {
-                                  color: "#52c41a",
-                                  background: "rgba(82, 196, 26, 0.12)",
-                                }
-                              : undefined
-                          }
-                        >
-                          {enabled
-                            ? t("adminUsers.statusEnabled")
-                            : t("adminUsers.statusDisabled")}
-                        </OctopCardState>
-                      </OctopCardNameRow>
-                      <OctopCardId
-                        value={row.user_group_id}
-                        label={t("skills.idLabel")}
-                        copyTitle={t("skills.copyId")}
-                      />
-                    </OctopCardTitleBlock>
-                    <OctopCardHeaderActions>
-                      <Switch
-                        size="small"
-                        checked={enabled}
-                        onChange={(checked) => void setEnabled(row, checked)}
-                      />
-                    </OctopCardHeaderActions>
-                  </OctopCardHeader>
-                  <OctopCardDesc
-                    compact
-                    title={row.description?.trim() || undefined}
+      <div className={PANEL_BODY_CLASS}>
+        {showCardView ? (
+          loading && rows.length === 0 ? (
+            <div className={ROLE_CARD_LOADING_CLASS}>
+              <Spin />
+            </div>
+          ) : filtered.length === 0 ? (
+            <Empty description={emptyText} />
+          ) : (
+            <OctopCardGrid>
+              {filtered.map((row) => {
+                const enabled = row.enabled !== false;
+                const footNote = [
+                  t("adminUsers.groupMemberCount", {
+                    count: row.member_count,
+                  }),
+                  formatServerDateTime(row.created_at, timeZone),
+                ].join(" · ");
+                return (
+                  <OctopCard
+                    key={row.user_group_id}
+                    className={
+                      row.enabled === false ? "opacity-[0.72]" : undefined
+                    }
                   >
-                    {row.description?.trim() || "—"}
-                  </OctopCardDesc>
-                  <div className={CARD_BODY_SECTION_CLASS}>
-                    <AccessSummary access={row.access} />
-                    <div className={CARD_BODY_ROW_CLASS}>
-                      <MemberFaces
-                        ids={row.member_ids ?? []}
-                        usersById={usersById}
-                      />
+                    <OctopCardHeader>
+                      <OctopCardIcon>
+                        <ProfileAvatar
+                          url={row.avatar_url}
+                          icon={row.avatar_icon}
+                          kind="role"
+                          className={ROLE_CARD_AVATAR_CLASS}
+                        />
+                      </OctopCardIcon>
+                      <OctopCardTitleBlock>
+                        <OctopCardNameRow>
+                          <OctopCardName>{row.name}</OctopCardName>
+                          <OctopCardState
+                            tone={enabled ? "success" : "neutral"}
+                          >
+                            {enabled
+                              ? t("adminUsers.statusEnabled")
+                              : t("adminUsers.statusDisabled")}
+                          </OctopCardState>
+                        </OctopCardNameRow>
+                        <OctopCardId
+                          value={row.user_group_id}
+                          label={t("skills.idLabel")}
+                          copyTitle={t("skills.copyId")}
+                        />
+                      </OctopCardTitleBlock>
+                      <OctopCardHeaderActions>
+                        <Switch
+                          size="small"
+                          checked={enabled}
+                          onChange={(checked) => void setEnabled(row, checked)}
+                        />
+                      </OctopCardHeaderActions>
+                    </OctopCardHeader>
+                    <OctopCardDesc
+                      compact
+                      title={row.description?.trim() || undefined}
+                    >
+                      {row.description?.trim() || "—"}
+                    </OctopCardDesc>
+                    <div className={CARD_BODY_SECTION_CLASS}>
+                      <AccessSummary access={row.access} />
+                      <div className={CARD_BODY_ROW_CLASS}>
+                        <MemberFaces
+                          ids={row.member_ids ?? []}
+                          usersById={usersById}
+                        />
+                      </div>
                     </div>
-                  </div>
-                  <OctopCardFooter>
-                    <OctopCardFooterStart>
-                      <OctopCardHint title={footNote}>{footNote}</OctopCardHint>
-                    </OctopCardFooterStart>
-                    <OctopCardFooterRight>
-                      <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
-                        <OctopCardIconBtn
-                          onClick={() => void openEdit(row)}
-                          aria-label={t("common.edit")}
-                        >
-                          <Pencil size={14} />
-                        </OctopCardIconBtn>
-                      </Tooltip>
-                      <Popconfirm
-                        title={t("adminUsers.groupDeleteConfirm", {
-                          name: row.name,
-                        })}
-                        onConfirm={() => void remove(row)}
-                      >
-                        <Tooltip
-                          title={t("common.delete")}
-                          mouseEnterDelay={0.5}
-                        >
-                          <OctopCardIconBtn aria-label={t("common.delete")}>
-                            <Trash2 size={14} />
+                    <OctopCardFooter>
+                      <OctopCardFooterStart>
+                        <OctopCardHint title={footNote}>
+                          {footNote}
+                        </OctopCardHint>
+                      </OctopCardFooterStart>
+                      <OctopCardFooterRight>
+                        <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
+                          <OctopCardIconBtn
+                            onClick={() => void openEdit(row)}
+                            aria-label={t("common.edit")}
+                          >
+                            <Pencil size={14} />
                           </OctopCardIconBtn>
                         </Tooltip>
-                      </Popconfirm>
-                    </OctopCardFooterRight>
-                  </OctopCardFooter>
-                </OctopCard>
-              );
-            })}
-          </OctopCardGrid>
-        )
-      ) : (
-        <ResizableTable
-          storageKey="admin-user-groups"
-          rowKey="user_group_id"
-          size="middle"
-          loading={loading}
-          dataSource={filtered}
-          pagination={false}
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={emptyText}
-              />
-            ),
-          }}
-          columns={[
-            {
-              title: t("adminUsers.groupName"),
-              dataIndex: "name",
-              width: 240,
-              render: (_name: string, row: UserGroup) => (
-                <div className={USER_CELL_CLASS}>
-                  <ProfileAvatar
-                    url={row.avatar_url}
-                    icon={row.avatar_icon}
-                    kind="role"
-                    className={USER_CELL_AVATAR_CLASS}
-                  />
-                  <span className={USER_CELL_TEXT_CLASS}>
-                    <span
-                      className={ROLE_ID_META_CLASS}
-                      title={row.user_group_id}
-                    >
-                      {row.user_group_id}
-                    </span>
-                    <span className={USER_CELL_NAME_CLASS}>{row.name}</span>
-                  </span>
-                </div>
-              ),
-            },
-            {
-              title: t("adminUsers.groupDescription"),
-              dataIndex: "description",
-              ellipsis: true,
-              render: (value: string | null) => (
-                <span
-                  className={USER_CELL_MUTED_CLASS}
-                  title={value?.trim() || undefined}
-                >
-                  {value?.trim() || "—"}
-                </span>
-              ),
-            },
-            {
-              title: t("adminUsers.groupAccessTitle"),
-              width: 260,
-              render: (_value: unknown, row: UserGroup) => (
-                <AccessSummary access={row.access} />
-              ),
-            },
-            {
-              title: t("adminUsers.groupMembers"),
-              width: 220,
-              render: (_value: unknown, row: UserGroup) => (
-                <Space size={8}>
-                  <MemberFaces
-                    ids={row.member_ids ?? []}
-                    usersById={usersById}
-                  />
-                  <span className={USER_CELL_MUTED_CLASS}>
-                    {t("adminUsers.groupMemberCount", {
-                      count: row.member_count,
-                    })}
-                  </span>
-                </Space>
-              ),
-            },
-            {
-              title: t("adminUsers.groupEnabled"),
-              width: 110,
-              render: (_value: unknown, row: UserGroup) => (
-                <Switch
-                  checked={row.enabled !== false}
-                  onChange={(checked) => void setEnabled(row, checked)}
+                        <Popconfirm
+                          title={t("adminUsers.groupDeleteConfirm", {
+                            name: row.name,
+                          })}
+                          onConfirm={() => void remove(row)}
+                        >
+                          <Tooltip
+                            title={t("common.delete")}
+                            mouseEnterDelay={0.5}
+                          >
+                            <OctopCardIconBtn
+                              danger
+                              aria-label={t("common.delete")}
+                            >
+                              <Trash2 size={14} />
+                            </OctopCardIconBtn>
+                          </Tooltip>
+                        </Popconfirm>
+                      </OctopCardFooterRight>
+                    </OctopCardFooter>
+                  </OctopCard>
+                );
+              })}
+            </OctopCardGrid>
+          )
+        ) : (
+          <ResizableTable
+            storageKey="admin-user-groups"
+            rowKey="user_group_id"
+            size="middle"
+            scroll={{ x: "max-content" }}
+            loading={loading}
+            dataSource={filtered}
+            pagination={false}
+            locale={{
+              emptyText: (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={emptyText}
                 />
               ),
-            },
-            {
-              title: t("adminUsers.groupColCreated"),
-              width: 180,
-              render: (_value: unknown, row: UserGroup) => (
-                <span className={USER_CELL_MUTED_CLASS}>
-                  {formatServerDateTime(row.created_at, timeZone)}
-                </span>
-              ),
-            },
-            {
-              title: "",
-              width: 96,
-              render: (_value: unknown, row: UserGroup) => (
-                <Space>
-                  <Button
-                    type="text"
-                    icon={<Pencil size={16} />}
-                    onClick={() => void openEdit(row)}
-                    aria-label={t("common.edit")}
-                  />
-                  <Popconfirm
-                    title={t("adminUsers.groupDeleteConfirm", {
-                      name: row.name,
-                    })}
-                    onConfirm={() => void remove(row)}
+            }}
+            columns={[
+              {
+                title: t("adminUsers.groupName"),
+                dataIndex: "name",
+                width: 240,
+                render: (_name: string, row: UserGroup) => (
+                  <div className={USER_CELL_CLASS}>
+                    <ProfileAvatar
+                      url={row.avatar_url}
+                      icon={row.avatar_icon}
+                      kind="role"
+                      className={USER_CELL_AVATAR_CLASS}
+                    />
+                    <span className={USER_CELL_TEXT_CLASS}>
+                      <span
+                        className={ROLE_ID_META_CLASS}
+                        title={row.user_group_id}
+                      >
+                        {row.user_group_id}
+                      </span>
+                      <span className={USER_CELL_NAME_CLASS}>{row.name}</span>
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                title: t("adminUsers.groupDescription"),
+                dataIndex: "description",
+                ellipsis: true,
+                render: (value: string | null) => (
+                  <span
+                    className={USER_CELL_MUTED_CLASS}
+                    title={value?.trim() || undefined}
                   >
+                    {value?.trim() || "—"}
+                  </span>
+                ),
+              },
+              {
+                title: t("adminUsers.groupAccessTitle"),
+                width: 260,
+                render: (_value: unknown, row: UserGroup) => (
+                  <AccessSummary access={row.access} />
+                ),
+              },
+              {
+                title: t("adminUsers.groupMembers"),
+                width: 220,
+                render: (_value: unknown, row: UserGroup) => (
+                  <Space size={8}>
+                    <MemberFaces
+                      ids={row.member_ids ?? []}
+                      usersById={usersById}
+                    />
+                    <span className={USER_CELL_MUTED_CLASS}>
+                      {t("adminUsers.groupMemberCount", {
+                        count: row.member_count,
+                      })}
+                    </span>
+                  </Space>
+                ),
+              },
+              {
+                title: t("adminUsers.groupEnabled"),
+                width: 110,
+                render: (_value: unknown, row: UserGroup) => (
+                  <Switch
+                    checked={row.enabled !== false}
+                    onChange={(checked) => void setEnabled(row, checked)}
+                  />
+                ),
+              },
+              {
+                title: t("adminUsers.groupColCreated"),
+                width: 180,
+                render: (_value: unknown, row: UserGroup) => (
+                  <span className={USER_CELL_MUTED_CLASS}>
+                    {formatServerDateTime(row.created_at, timeZone)}
+                  </span>
+                ),
+              },
+              {
+                title: "",
+                width: 96,
+                render: (_value: unknown, row: UserGroup) => (
+                  <Space>
                     <Button
                       type="text"
-                      danger
-                      icon={<Trash2 size={16} />}
-                      aria-label={t("common.delete")}
+                      icon={<Pencil size={16} />}
+                      onClick={() => void openEdit(row)}
+                      aria-label={t("common.edit")}
                     />
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-      )}
+                    <Popconfirm
+                      title={t("adminUsers.groupDeleteConfirm", {
+                        name: row.name,
+                      })}
+                      onConfirm={() => void remove(row)}
+                    >
+                      <Button
+                        type="text"
+                        danger
+                        icon={<Trash2 size={16} />}
+                        aria-label={t("common.delete")}
+                      />
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
 
       <Sheet
         open={open}
@@ -1009,6 +1012,6 @@ export default function GroupsPanel() {
           </SheetFooter>
         </SheetContent>
       </Sheet>
-    </>
+    </div>
   );
 }

@@ -83,10 +83,10 @@ import "./experts.css";
 
 const EMPTY_LAYOUT_CLASS = "flex h-full min-h-0 flex-col overflow-auto";
 const EMPTY_LAYOUT_MOBILE_CLASS = "border-0 rounded-none bg-transparent";
-const GRID_TOOLBAR_LEFT_CLASS = "flex min-w-0 flex-wrap items-center gap-3";
-const GRID_COUNT_CLASS = "text-[13px] text-muted-foreground";
+const GRID_TOOLBAR_LEFT_CLASS = "flex min-w-0 flex-wrap items-center gap-2.5";
+const GRID_COUNT_CLASS = "text-[13px] whitespace-nowrap text-muted-foreground";
 const TOOLBAR_BTN_CLASS =
-  "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 box-border rounded-[9px] border border-input bg-card px-3 text-[13px] leading-none font-medium text-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color,color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)]";
+  "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-[5px] box-border rounded-[9px] border border-input bg-card px-2.5 text-[13px] leading-none font-medium whitespace-nowrap text-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color,color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)]";
 const SEARCH_EMPTY_CLASS =
   "px-3 pt-7 pb-3 text-center text-[13px] text-muted-foreground";
 
@@ -449,7 +449,7 @@ export default function ExpertsPage() {
     () => (
       <Input
         size="small"
-        className="w-[220px] max-w-full min-w-[140px] max-[640px]:w-auto max-[640px]:flex-[1_1_160px]"
+        className="w-[176px] max-w-full min-w-[120px] max-[640px]:w-auto max-[640px]:flex-[1_1_160px]"
         prefix={<Search size={14} />}
         allowClear
         value={searchQuery}

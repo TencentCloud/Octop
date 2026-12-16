@@ -144,6 +144,8 @@ import {
   CARD_BODY_SECTION_CLASS,
   CREATE_USER_PERM_ITEM_CLASS,
   PAGE_TOP_CLASS,
+  PANEL_BODY_CLASS,
+  PANEL_SHELL_CLASS,
   PERM_ADMIN_HINT_CLASS,
   PERM_SECTION_HINT_CLASS,
   ROLE_LEGEND_CLASS,
@@ -1237,7 +1239,7 @@ export function PermissionCheckboxPicker({
                     title={t("adminUsers.permAlwaysOn")}
                   >
                     <span className={PERM_CHIP_LABEL_CLASS}>{chip.label}</span>
-                    <span className="shrink-0 text-[11px] leading-[1.2] text-muted-foreground">
+                    <span className="shrink-0 text-xs leading-[1.2] text-muted-foreground">
                       {t("adminUsers.permAlwaysOn")}
                     </span>
                   </div>
@@ -1526,7 +1528,7 @@ function UserCardGrid({
                   icon={row.avatar_icon}
                   kind="user"
                   className={cn(
-                    "flex size-full shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent [&_img]:size-full [&_img]:object-cover [&_svg]:size-[26px]",
+                    "flex size-full shrink-0 items-center justify-center overflow-hidden rounded-[10px] [&_img]:size-full [&_img]:object-cover [&_svg]:size-[26px]",
                     row.disabled && "grayscale-[0.35]",
                   )}
                 />
@@ -2365,7 +2367,7 @@ export default function UsersListPanel() {
   };
 
   return (
-    <>
+    <div className={PANEL_SHELL_CLASS}>
       <div className={PAGE_TOP_CLASS}>
         <RoleLegend />
         <div className={GRID_TOOLBAR_CLASS}>
@@ -2446,7 +2448,7 @@ export default function UsersListPanel() {
 
       {selectedIds.length > 0 ? (
         <div
-          className="-mt-1 mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-md border border-border bg-[color-mix(in_srgb,var(--primary)_6%,var(--background))] px-3 py-2.5"
+          className="-mt-1 mb-3.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-md border border-border bg-[color-mix(in_srgb,var(--primary)_6%,var(--background))] px-3 py-2.5"
           role="toolbar"
         >
           <span className="text-[13px] font-semibold text-foreground">
@@ -2507,272 +2509,281 @@ export default function UsersListPanel() {
         </div>
       ) : null}
 
-      {showCardView ? (
-        <UserCardGrid
-          rows={filteredRows}
-          loading={loading}
-          agentsByUserId={agentsByUserId}
-          agentsLoading={agentsLoading}
-          currentUserId={currentUserId}
-          permLabelByKey={permLabelByKey}
-          selectedIds={selectedIds}
-          onToggleSelect={toggleSelectOne}
-          onTogglePatch={togglePatch}
-          onEdit={openEdit}
-          onShowAgents={setAgentDrawerUser}
-          onResetPassword={(row) => {
-            setResetTarget(row);
-            resetForm.resetFields();
-          }}
-          onResetMfa={onResetMfa}
-          onDelete={onDelete}
-          onUnlockLogin={onUnlockLogin}
-          nowSec={nowSec}
-          userRoles={userRoles}
-        />
-      ) : (
-        <ResizableTable
-          storageKey="admin-users"
-          rowKey="id"
-          size="middle"
-          loading={loading}
-          dataSource={filteredRows}
-          pagination={false}
-          scroll={{ x: 1540 }}
-          rowSelection={{
-            selectedRowKeys: selectedIds,
-            onChange: (keys) => setSelectedIds(keys.map((key) => Number(key))),
-            preserveSelectedRowKeys: true,
-          }}
-          rowClassName={(row) =>
-            cn(
-              row.disabled && "opacity-[0.72]",
-              row.login_locked && "[&_td]:bg-[rgba(255,77,79,0.03)]",
-            )
-          }
-          columns={[
-            {
-              title: t("adminUsers.colUsername"),
-              width: 190,
-              fixed: isMobile ? undefined : "left",
-              render: (_, row) => {
-                const displayName = row.display_name?.trim() || row.username;
-                return (
-                  <div className={USER_CELL_CLASS}>
-                    <ProfileAvatar
-                      url={row.avatar_url}
-                      icon={row.avatar_icon}
-                      kind="user"
-                      className={USER_CELL_AVATAR_CLASS}
-                    />
-                    <span className={USER_CELL_TEXT_CLASS}>
-                      <span className={USER_CELL_NAME_CLASS}>
-                        {displayName}
-                        {row.id === currentUserId && (
-                          <span className="rounded-[4px] bg-primary/10 px-[5px] py-0 text-[10px] leading-4 font-semibold text-primary">
-                            {t("adminUsers.you")}
-                          </span>
-                        )}
+      <div className={PANEL_BODY_CLASS}>
+        {showCardView ? (
+          <UserCardGrid
+            rows={filteredRows}
+            loading={loading}
+            agentsByUserId={agentsByUserId}
+            agentsLoading={agentsLoading}
+            currentUserId={currentUserId}
+            permLabelByKey={permLabelByKey}
+            selectedIds={selectedIds}
+            onToggleSelect={toggleSelectOne}
+            onTogglePatch={togglePatch}
+            onEdit={openEdit}
+            onShowAgents={setAgentDrawerUser}
+            onResetPassword={(row) => {
+              setResetTarget(row);
+              resetForm.resetFields();
+            }}
+            onResetMfa={onResetMfa}
+            onDelete={onDelete}
+            onUnlockLogin={onUnlockLogin}
+            nowSec={nowSec}
+            userRoles={userRoles}
+          />
+        ) : (
+          <ResizableTable
+            storageKey="admin-users"
+            rowKey="id"
+            size="middle"
+            loading={loading}
+            dataSource={filteredRows}
+            pagination={false}
+            scroll={{ x: 1540 }}
+            rowSelection={{
+              selectedRowKeys: selectedIds,
+              onChange: (keys) =>
+                setSelectedIds(keys.map((key) => Number(key))),
+              preserveSelectedRowKeys: true,
+            }}
+            rowClassName={(row) =>
+              cn(
+                row.disabled && "opacity-[0.72]",
+                row.login_locked && "[&_td]:bg-[rgba(255,77,79,0.03)]",
+              )
+            }
+            columns={[
+              {
+                title: t("adminUsers.colUsername"),
+                width: 190,
+                fixed: isMobile ? undefined : "left",
+                render: (_, row) => {
+                  const displayName = row.display_name?.trim() || row.username;
+                  return (
+                    <div className={USER_CELL_CLASS}>
+                      <ProfileAvatar
+                        url={row.avatar_url}
+                        icon={row.avatar_icon}
+                        kind="user"
+                        className={USER_CELL_AVATAR_CLASS}
+                      />
+                      <span className={USER_CELL_TEXT_CLASS}>
+                        <span className={USER_CELL_NAME_CLASS}>
+                          {displayName}
+                          {row.id === currentUserId && (
+                            <span className="rounded-[4px] bg-primary/10 px-[5px] py-0 text-[10px] leading-4 font-semibold text-primary">
+                              {t("adminUsers.you")}
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          @{row.username}
+                        </span>
                       </span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        @{row.username}
-                      </span>
+                    </div>
+                  );
+                },
+              },
+              {
+                title: t("adminUsers.colEmail"),
+                width: 108,
+                ellipsis: true,
+                render: (_, row) => (
+                  <span className={USER_CELL_MUTED_CLASS}>
+                    {row.email?.trim() || "—"}
+                  </span>
+                ),
+              },
+              {
+                title: t("adminUsers.colAuth"),
+                width: 110,
+                render: (_, row) => {
+                  const parts = [
+                    row.directory
+                      ? t("adminUsers.directoryBadge")
+                      : row.sso_linked
+                      ? t("adminUsers.ssoBadge")
+                      : null,
+                    row.has_password ? t("adminUsers.passwordBadge") : null,
+                    row.mfa_active ? t("adminUsers.mfaBadge") : null,
+                  ].filter(Boolean);
+                  return (
+                    <span className={USER_CELL_MUTED_CLASS}>
+                      {parts.length ? parts.join(" · ") : "—"}
                     </span>
-                  </div>
-                );
+                  );
+                },
               },
-            },
-            {
-              title: t("adminUsers.colEmail"),
-              width: 108,
-              ellipsis: true,
-              render: (_, row) => (
-                <span className={USER_CELL_MUTED_CLASS}>
-                  {row.email?.trim() || "—"}
-                </span>
-              ),
-            },
-            {
-              title: t("adminUsers.colAuth"),
-              width: 110,
-              render: (_, row) => {
-                const parts = [
-                  row.directory
-                    ? t("adminUsers.directoryBadge")
-                    : row.sso_linked
-                    ? t("adminUsers.ssoBadge")
-                    : null,
-                  row.has_password ? t("adminUsers.passwordBadge") : null,
-                  row.mfa_active ? t("adminUsers.mfaBadge") : null,
-                ].filter(Boolean);
-                return (
-                  <span className={USER_CELL_MUTED_CLASS}>
-                    {parts.length ? parts.join(" · ") : "—"}
-                  </span>
-                );
-              },
-            },
-            {
-              title: t("adminUsers.colAgents"),
-              width: 72,
-              render: (_, row) => {
-                const count = agentsByUserId.get(row.id)?.length ?? 0;
-                return (
-                  <button
-                    type="button"
-                    className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] text-muted-foreground tabular-nums hover:text-foreground"
-                    onClick={() => setAgentDrawerUser(row)}
-                  >
-                    <Bot size={13} />
-                    {agentsLoading ? "…" : count}
-                  </button>
-                );
-              },
-            },
-            {
-              title: t("adminUsers.colRoleName"),
-              width: 120,
-              render: (_, row) => (
-                <RoleNameMark
-                  row={row}
-                  roles={userRoles}
-                  className={USER_CELL_MUTED_CLASS}
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colPermissions"),
-              width: 120,
-              render: (_, row) => (
-                <PermissionSummary row={row} permLabelByKey={permLabelByKey} />
-              ),
-            },
-            {
-              title: t("common.enabled"),
-              width: 78,
-              render: (_, row) => (
-                <Switch
-                  size="small"
-                  checked={!row.disabled}
-                  onChange={(checked) =>
-                    togglePatch(row, { disabled: !checked })
-                  }
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colCreatedAt"),
-              dataIndex: "created_at",
-              width: 205,
-              render: (ts: number | undefined) => (
-                <span
-                  className={cn(USER_CELL_MUTED_CLASS, "whitespace-nowrap")}
-                >
-                  {formatUserTs(ts, timeZone)}
-                </span>
-              ),
-            },
-            {
-              title: t("adminUsers.colLastLogin"),
-              dataIndex: "last_login_at",
-              width: 106,
-              render: (ts: number | null | undefined) => (
-                <Tooltip title={ts ? formatUserTs(ts, timeZone) : undefined}>
-                  <span className={USER_CELL_MUTED_CLASS}>
-                    {ts ? formatRelativeLogin(ts, timeZone, t) : "—"}
-                  </span>
-                </Tooltip>
-              ),
-            },
-            {
-              title: t("adminUsers.colLoginLock"),
-              width: 104,
-              render: (_, row) => (
-                <UserLoginLock
-                  row={row}
-                  nowSec={nowSec}
-                  onUnlock={() => void onUnlockLogin(row)}
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colActions"),
-              width: 164,
-              fixed: isMobile ? undefined : "right",
-              render: (_, row) => (
-                <Space size={4}>
-                  <Tooltip title={t("common.edit")}>
+              {
+                title: t("adminUsers.colAgents"),
+                width: 72,
+                render: (_, row) => {
+                  const count = agentsByUserId.get(row.id)?.length ?? 0;
+                  return (
                     <button
                       type="button"
-                      className={USER_CARD_ICON_BTN_CLASS}
-                      onClick={() => openEdit(row)}
-                      aria-label={t("common.edit")}
+                      className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] text-muted-foreground tabular-nums hover:text-foreground"
+                      onClick={() => setAgentDrawerUser(row)}
                     >
-                      <Pencil size={14} />
+                      <Bot size={13} />
+                      {agentsLoading ? "…" : count}
                     </button>
-                  </Tooltip>
-                  <Tooltip title={t("adminUsers.resetPassword")}>
-                    <button
-                      type="button"
-                      className={USER_CARD_ICON_BTN_CLASS}
-                      onClick={() => {
-                        setResetTarget(row);
-                        resetForm.resetFields();
-                      }}
-                      aria-label={t("adminUsers.resetPassword")}
-                    >
-                      <KeyRound size={14} />
-                    </button>
-                  </Tooltip>
-                  <Popconfirm
-                    title={t("adminUsers.mfaResetConfirm", {
-                      username: row.username,
-                    })}
-                    onConfirm={() => void onResetMfa(row)}
+                  );
+                },
+              },
+              {
+                title: t("adminUsers.colRoleName"),
+                width: 120,
+                render: (_, row) => (
+                  <RoleNameMark
+                    row={row}
+                    roles={userRoles}
+                    className={USER_CELL_MUTED_CLASS}
+                  />
+                ),
+              },
+              {
+                title: t("adminUsers.colPermissions"),
+                width: 120,
+                render: (_, row) => (
+                  <PermissionSummary
+                    row={row}
+                    permLabelByKey={permLabelByKey}
+                  />
+                ),
+              },
+              {
+                title: t("common.enabled"),
+                width: 78,
+                render: (_, row) => (
+                  <Switch
+                    size="small"
+                    checked={!row.disabled}
+                    onChange={(checked) =>
+                      togglePatch(row, { disabled: !checked })
+                    }
+                  />
+                ),
+              },
+              {
+                title: t("adminUsers.colCreatedAt"),
+                dataIndex: "created_at",
+                width: 205,
+                render: (ts: number | undefined) => (
+                  <span
+                    className={cn(
+                      USER_CELL_MUTED_CLASS,
+                      "whitespace-nowrap tabular-nums",
+                    )}
                   >
-                    <Tooltip title={t("adminUsers.mfaReset")}>
+                    {formatUserTs(ts, timeZone)}
+                  </span>
+                ),
+              },
+              {
+                title: t("adminUsers.colLastLogin"),
+                dataIndex: "last_login_at",
+                width: 106,
+                render: (ts: number | null | undefined) => (
+                  <Tooltip title={ts ? formatUserTs(ts, timeZone) : undefined}>
+                    <span className={USER_CELL_MUTED_CLASS}>
+                      {ts ? formatRelativeLogin(ts, timeZone, t) : "—"}
+                    </span>
+                  </Tooltip>
+                ),
+              },
+              {
+                title: t("adminUsers.colLoginLock"),
+                width: 104,
+                render: (_, row) => (
+                  <UserLoginLock
+                    row={row}
+                    nowSec={nowSec}
+                    onUnlock={() => void onUnlockLogin(row)}
+                  />
+                ),
+              },
+              {
+                title: t("adminUsers.colActions"),
+                width: 164,
+                fixed: isMobile ? undefined : "right",
+                render: (_, row) => (
+                  <Space size={4}>
+                    <Tooltip title={t("common.edit")}>
                       <button
                         type="button"
                         className={USER_CARD_ICON_BTN_CLASS}
-                        aria-label={t("adminUsers.mfaReset")}
+                        onClick={() => openEdit(row)}
+                        aria-label={t("common.edit")}
                       >
-                        <ShieldCheck size={14} />
+                        <Pencil size={14} />
                       </button>
                     </Tooltip>
-                  </Popconfirm>
-                  <Popconfirm
-                    title={t("adminUsers.deleteConfirm", {
-                      username: row.username,
-                    })}
-                    onConfirm={() => onDelete(row)}
-                    disabled={row.id === currentUserId}
-                  >
-                    <Tooltip
-                      title={
-                        row.id === currentUserId
-                          ? t("adminUsers.deleteSelf")
-                          : t("common.delete")
-                      }
-                    >
+                    <Tooltip title={t("adminUsers.resetPassword")}>
                       <button
                         type="button"
-                        className={cn(
-                          USER_CARD_ICON_BTN_CLASS,
-                          USER_CARD_ICON_BTN_DANGER_CLASS,
-                        )}
-                        disabled={row.id === currentUserId}
-                        aria-label={t("common.delete")}
+                        className={USER_CARD_ICON_BTN_CLASS}
+                        onClick={() => {
+                          setResetTarget(row);
+                          resetForm.resetFields();
+                        }}
+                        aria-label={t("adminUsers.resetPassword")}
                       >
-                        <Trash2 size={14} />
+                        <KeyRound size={14} />
                       </button>
                     </Tooltip>
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-      )}
+                    <Popconfirm
+                      title={t("adminUsers.mfaResetConfirm", {
+                        username: row.username,
+                      })}
+                      onConfirm={() => void onResetMfa(row)}
+                    >
+                      <Tooltip title={t("adminUsers.mfaReset")}>
+                        <button
+                          type="button"
+                          className={USER_CARD_ICON_BTN_CLASS}
+                          aria-label={t("adminUsers.mfaReset")}
+                        >
+                          <ShieldCheck size={14} />
+                        </button>
+                      </Tooltip>
+                    </Popconfirm>
+                    <Popconfirm
+                      title={t("adminUsers.deleteConfirm", {
+                        username: row.username,
+                      })}
+                      onConfirm={() => onDelete(row)}
+                      disabled={row.id === currentUserId}
+                    >
+                      <Tooltip
+                        title={
+                          row.id === currentUserId
+                            ? t("adminUsers.deleteSelf")
+                            : t("common.delete")
+                        }
+                      >
+                        <button
+                          type="button"
+                          className={cn(
+                            USER_CARD_ICON_BTN_CLASS,
+                            USER_CARD_ICON_BTN_DANGER_CLASS,
+                          )}
+                          disabled={row.id === currentUserId}
+                          aria-label={t("common.delete")}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </Tooltip>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
 
       <Sheet
         open={agentDrawerUser !== null}
@@ -3504,6 +3515,6 @@ export default function UsersListPanel() {
           </Form.Item>
         </Form>
       </Modal>
-    </>
+    </div>
   );
 }
