@@ -276,3 +276,80 @@ def test_group_neighbors_do_not_crowd_out_the_matched_unit(tmp_path, monkeypatch
     assert retrieve_module._with_graph_passages(services, top, [(base, doc, 0)], k=4) == top
     expanded = retrieve_module._with_graph_passages(services, [], [(base, doc, 1)], k=4)
     assert expanded[0][1].text == top[0][1].text
+
+
+def test_retrieve_context_applies_kb_thresholds_and_toggles(tmp_path, monkeypatch) -> None:
+    from octop.infra.knowledge.params import dump_kb_config
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    services = SimpleNamespace(
+        knowledge_repo=KnowledgeRepo(pool),
+        settings_repo=SettingsRepo(pool),
+        user_repo=UserRepo(pool),
+    )
+    user_id = services.user_repo.create(username="u", password_hash="h", role="user")
+    kb = services.knowledge_repo.create_base(
+        owner_user_id=user_id,
+        name="Strict",
+        config_json=dump_kb_config(
+            {
+                "query": {
+                    "score_threshold": 0.8,
+                    "rerank_enabled": True,
+                    "rerank_score_threshold": 0.6,
+                    "graph_enabled": False,
+                }
+            }
+        ),
+    )
+    doc = services.knowledge_repo.create_document(
+        kb_id=kb.id,
+        filename="guide.md",
+        content_type="text/markdown",
+        byte_size=10,
+        status="ready",
+    )
+    # Chunk 0: cosine 1.0 -> passes score_threshold(0.8), rerank 0.9 -> kept
+    # Chunk 1: cosine 0.9 -> passes score_threshold(0.8), rerank 0.2 -> dropped by rerank threshold
+    # Chunk 2: cosine 0.0 -> dropped by score_threshold(0.8) before rerank
+    KnowledgeIndex(kb.id).replace_doc_chunks(
+        doc.id,
+        ["high match passage", "mid vector low rerank", "orthogonal noise"],
+        [[1.0, 0.0], [0.9, 0.43589], [0.0, 1.0]],
+    )
+    services.settings_repo.set("knowledge_embedding_model", "test-model")
+    monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_a: None)
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", lambda _s, _t: [[1.0, 0.0]])
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_a: {"usable": True})
+    rerank_inputs: list[list[str]] = []
+
+    def _fake_rerank(_services, _query, texts):
+        rerank_inputs.append(list(texts))
+        return [0.9 if "high match" in t else 0.2 for t in texts]
+
+    monkeypatch.setattr(retrieve_module, "rerank_scores", _fake_rerank)
+    graph_called = False
+    monkeypatch.setattr(retrieve_module, "graph_enabled", lambda _s: True)
+    monkeypatch.setattr(
+        retrieve_module,
+        "_expand",
+        lambda *_a: (_ for _ in ()).throw(AssertionError("graph should be disabled for KB")),
+    )
+
+    context = asyncio.run(
+        retrieve_module.retrieve_context(
+            services,
+            user_id=user_id,
+            is_admin=False,
+            query="high match",
+            knowledge_base_ids=[kb.id],
+        )
+    )
+
+    assert not graph_called
+    assert rerank_inputs == [["high match passage", "mid vector low rerank"]]
+    assert "high match passage" in context
+    assert "mid vector low rerank" not in context
+    assert "orthogonal noise" not in context
