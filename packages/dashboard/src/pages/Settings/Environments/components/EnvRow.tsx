@@ -6,11 +6,11 @@ import { cn } from "@octop/ui";
 import { isSensitiveKey } from "../utils";
 
 const INPUT_GROUP_CLASS =
-  "group flex h-10 min-w-[180px] flex-1 basis-0 items-center overflow-hidden rounded-md border border-input bg-background transition-all duration-150 focus-within:border-ring focus-within:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)] max-md:w-full max-md:min-w-0 max-md:flex-none";
+  "group flex h-10 min-w-[180px] flex-1 basis-0 items-center overflow-hidden rounded-md border border-input bg-background transition-all duration-150 has-[input:disabled]:bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 max-md:w-full max-md:min-w-0 max-md:flex-none";
 const INPUT_LABEL_CLASS =
-  "min-w-[60px] shrink-0 select-none border-r border-border bg-muted px-3.5 text-center text-[13px] font-medium leading-10 whitespace-nowrap text-muted-foreground transition-all duration-150 group-focus-within:bg-primary/10 group-focus-within:text-primary max-md:min-w-[48px] max-md:px-2.5 max-md:text-[13px]";
+  "min-w-[60px] shrink-0 select-none border-r border-border bg-background px-3.5 text-center text-[13px] font-medium leading-10 whitespace-nowrap text-muted-foreground transition-all duration-150 group-focus-within:bg-primary/10 group-focus-within:text-primary max-md:min-w-[48px] max-md:px-2.5 max-md:text-[13px]";
 const INPUT_FIELD_CLASS =
-  "!h-[38px] min-w-0 flex-1 !border-0 bg-transparent pl-3 font-mono text-[13px] !shadow-none !outline-none transition-all duration-150 placeholder:text-muted-foreground";
+  "!h-[38px] min-w-0 flex-1 !border-0 bg-transparent pl-3 font-mono text-[13px] !shadow-none !outline-none transition-all duration-150 placeholder:text-muted-foreground disabled:cursor-default disabled:!bg-transparent disabled:text-muted-foreground disabled:opacity-100";
 
 export const ENV_ROW_ICON_BTN_CLASS =
   "inline-flex size-[34px] cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-base text-muted-foreground transition-all duration-150 hover:bg-primary/10 hover:text-primary";
@@ -85,7 +85,7 @@ export function EnvRow({
 
         <div className={INPUT_GROUP_CLASS}>
           <span className={INPUT_LABEL_CLASS}>Value</span>
-          <div className="flex min-w-0 flex-1 items-center rounded-md bg-muted transition-all duration-150 hover:bg-accent focus-within:bg-accent">
+          <div className="flex min-w-0 flex-1 items-center rounded-none bg-transparent transition-all duration-150 hover:bg-muted/50 focus-within:bg-transparent">
             <Input
               value={row.value}
               placeholder="Value"

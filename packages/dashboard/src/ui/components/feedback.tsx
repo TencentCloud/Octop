@@ -34,10 +34,10 @@ const alertVariantMap = {
 } as const;
 
 const alertIcons: Record<string, ReactNode> = {
-  success: <CircleCheckIcon className="size-4 text-success" />,
-  info: <InfoIcon className="size-4 text-info" />,
-  warning: <TriangleAlertIcon className="size-4 text-warning" />,
-  error: <CircleAlertIcon className="size-4 text-destructive" />,
+  success: <CircleCheckIcon className="size-[15px] text-success" />,
+  info: <InfoIcon className="size-[15px] text-info" />,
+  warning: <TriangleAlertIcon className="size-[15px] text-warning" />,
+  error: <CircleAlertIcon className="size-[15px] text-destructive" />,
 };
 
 export function Alert({
@@ -70,12 +70,13 @@ export function Alert({
   const [closed, setClosed] = useState(false);
   if (closed) return null;
   const hasIcon = Boolean(showIcon || icon);
+  const hasDescription = Boolean(description);
 
   return (
     <UiAlert
       variant={alertVariantMap[type] ?? "default"}
       className={cn(
-        "flex w-full items-start gap-3",
+        "flex w-full items-start gap-2.5 rounded-[10px] px-3.5 py-2.5 text-[13px]",
         banner && "rounded-none border-x-0",
         className,
       )}
@@ -83,18 +84,25 @@ export function Alert({
       {...rest}
     >
       {hasIcon ? (
-        <span className="mt-0.5 shrink-0">{icon ?? alertIcons[type]}</span>
+        <span className="inline-flex h-5 shrink-0 items-center justify-center">
+          {icon ?? alertIcons[type]}
+        </span>
       ) : null}
       <div className="min-w-0 flex-1">
         {message ? (
-          <AlertTitle className="line-clamp-none leading-tight">
+          <AlertTitle
+            className={cn(
+              "line-clamp-none min-h-5 text-[13px] leading-5 tracking-normal",
+              hasDescription ? "font-medium" : "font-normal",
+            )}
+          >
             {message}
           </AlertTitle>
         ) : null}
         {description ? (
           <AlertDescription
             className={cn(
-              "mt-1",
+              "mt-0.5 text-[12.5px] leading-[1.55] font-normal",
               type === "error"
                 ? "text-destructive/90"
                 : "text-muted-foreground",
@@ -104,7 +112,11 @@ export function Alert({
           </AlertDescription>
         ) : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? (
+        <div className="inline-flex min-h-5 shrink-0 items-center">
+          {action}
+        </div>
+      ) : null}
       {closable ? (
         <button
           type="button"
@@ -113,9 +125,9 @@ export function Alert({
             setClosed(true);
             onClose?.();
           }}
-          className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded text-current/70 hover:bg-black/10"
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-current/70 transition-colors hover:bg-black/10 hover:text-current"
         >
-          <XIcon className="size-3" />
+          <XIcon className="size-3.5" />
         </button>
       ) : null}
     </UiAlert>

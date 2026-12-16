@@ -43,7 +43,6 @@ import {
   PLUGIN_REQUIRES_TAGS_CLASS,
   PLUGIN_TOOLBAR_CLASS,
   PLUGIN_TOOLBAR_COUNT_CLASS,
-  PLUGIN_TOOLBAR_LEFT_CLASS,
   PLUGIN_TOOLBAR_RIGHT_CLASS,
 } from "./pluginStyles";
 import { PluginDetailIdentity } from "./PluginDetailIdentity";
@@ -185,8 +184,8 @@ export function PluginMarketPanel() {
   return (
     <div className={PLUGIN_PANEL_CLASS}>
       {!catalogFailed && (
-        <div className={PLUGIN_TOOLBAR_CLASS}>
-          <div className={PLUGIN_TOOLBAR_LEFT_CLASS}>
+        <div className={cn(PLUGIN_TOOLBAR_CLASS, "gap-x-3 gap-y-2.5")}>
+          <div className="flex min-w-0 flex-[1_1_280px] items-center gap-3 max-md:basis-full">
             {loading ? null : (
               <span className={PLUGIN_TOOLBAR_COUNT_CLASS}>
                 {t("plugins.totalMarket", { count: filtered.length })}
@@ -194,7 +193,7 @@ export function PluginMarketPanel() {
             )}
             {!keyword.trim() && groupOptions.length > 1 ? (
               <PillScroller
-                className="mt-0 mb-2 shrink-0"
+                className="m-0 min-w-0 flex-1"
                 options={groupOptions}
                 active={activeGroup}
                 onSelect={setActiveGroup}
@@ -206,11 +205,11 @@ export function PluginMarketPanel() {
           <div
             className={cn(
               PLUGIN_TOOLBAR_RIGHT_CLASS,
-              "min-w-0 flex-1 flex-nowrap justify-end max-[640px]:w-full max-[640px]:flex-wrap",
+              "min-w-0 flex-none flex-nowrap justify-end max-md:w-full",
             )}
           >
             <Input
-              className="w-[280px] min-w-0 max-[640px]:w-auto max-[640px]:flex-1"
+              className="w-[220px] min-w-0 max-md:w-auto max-md:flex-1"
               prefix={<Search size={14} />}
               allowClear
               value={keyword}

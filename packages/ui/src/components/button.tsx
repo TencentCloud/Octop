@@ -13,12 +13,12 @@ const buttonVariants = cva(
         destructive:
           "bg-[var(--destructive-surface)] text-destructive-foreground hover:bg-destructive/20 focus-visible:outline-destructive",
         outline:
-          "border border-[var(--color-border-button-default)] bg-[var(--color-background-primary-default)] text-foreground shadow-[var(--shadow-surface)] hover:bg-[var(--color-background-primary-hover)] hover:border-[var(--color-border-button-hover)] active:border-[var(--color-border-button-active)]",
+          "font-normal border border-[var(--color-border-button-default)] bg-[var(--color-background-primary-default)] text-foreground shadow-[var(--shadow-surface)] hover:bg-[var(--color-background-primary-hover)] hover:border-[var(--color-border-button-hover)] active:border-[var(--color-border-button-active)]",
         secondary:
           "bg-[var(--color-background-secondary-default)] text-foreground hover:bg-[var(--color-background-secondary-hover)]",
         ghost:
           "text-muted-foreground hover:bg-[var(--color-background-secondary-default)] hover:text-foreground",
-        link: "text-[var(--color-border-focus-ring)] underline-offset-4 hover:underline",
+        link: "text-[var(--fn-text-brand,var(--primary))] underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-3.5 py-2",

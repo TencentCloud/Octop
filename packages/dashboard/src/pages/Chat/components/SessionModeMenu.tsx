@@ -41,32 +41,44 @@ export function SessionModeMenu({
   onChange: (modeId: string) => void;
 }) {
   return (
-    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-[8rem] flex-col p-1 group-[]/flyout:p-0">
+    <div className="flex w-[280px] max-w-[min(320px,calc(100vw-48px))] min-w-[260px] flex-col gap-0.5 p-1.5 group-[]/flyout:w-full group-[]/flyout:min-w-0 group-[]/flyout:p-0">
       {modes.map((mode) => {
         const Icon = sessionModeIcon(mode.id);
         const active = modeId === mode.id;
+        const hint = acpSessionModeText(mode, language, "hint");
         return (
           <button
             key={mode.id}
             type="button"
             className={cn(
-              "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-accent",
-              active && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
+              "flex w-full cursor-pointer select-none flex-col items-start gap-0.5 rounded-[8px] border-0 bg-transparent px-2.5 py-2 text-left text-[13px] leading-[1.35] outline-none transition-colors duration-[120ms] hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+              active &&
+                "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]",
             )}
             onClick={() => onChange(mode.id)}
           >
-            <Icon size={16} className="shrink-0" />
-            <span
-              className={cn(
-                "shrink-0 font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]",
-                active && "text-primary",
-              )}
-            >
-              {acpSessionModeText(mode, language, "name")}
+            <span className="flex items-center gap-2">
+              <Icon
+                size={15}
+                className={cn(
+                  "shrink-0 text-muted-foreground",
+                  active && "text-primary",
+                )}
+              />
+              <span
+                className={cn(
+                  "font-medium text-foreground",
+                  active && "text-primary",
+                )}
+              >
+                {acpSessionModeText(mode, language, "name")}
+              </span>
             </span>
-            <span className="min-w-0 truncate text-[11px] leading-4 text-muted-foreground">
-              {acpSessionModeText(mode, language, "hint")}
-            </span>
+            {hint ? (
+              <span className="pl-[23px] text-[11.5px] leading-[1.4] text-muted-foreground">
+                {hint}
+              </span>
+            ) : null}
           </button>
         );
       })}

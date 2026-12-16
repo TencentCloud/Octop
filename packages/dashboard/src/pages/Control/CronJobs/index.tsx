@@ -55,8 +55,8 @@ function CronJobsEmptyState({
   const { t } = useTranslation();
 
   return (
-    <div className="px-6 pt-16 pb-12 text-center max-md:px-4 max-md:pt-3 max-md:pb-6 flex flex-col items-center">
-      <div className="mb-5 leading-none">
+    <div className="px-6 pt-7 pb-10 text-center max-md:px-4 max-md:pt-3 max-md:pb-6 flex flex-col items-center">
+      <div className="mb-3 leading-none">
         <OctopEmptyMascot />
       </div>
       <h2 className="mx-0 mt-0 mb-1.5 text-[18px] font-semibold text-foreground">
@@ -312,7 +312,7 @@ function CronJobsPage() {
         />
       ) : null}
       {showToolbar ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-0 pt-1 pb-0">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3 px-0 pt-0 pb-0">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[13px] text-muted-foreground">
               {t("cronJobs.totalItems", { count: filteredJobs.length })}
@@ -410,7 +410,7 @@ function CronJobsPage() {
               />
             </div>
           ) : showCardView ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 px-0 pt-1 pb-10 max-[640px]:grid-cols-1 max-[640px]:gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 px-0 pt-1 pb-9 max-[640px]:grid-cols-1 max-[640px]:gap-3">
               {filteredJobs.map((job) => (
                 <CronJobCard
                   key={job.id}

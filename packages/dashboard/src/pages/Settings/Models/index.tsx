@@ -43,7 +43,7 @@ import { SearchSettingsPanel } from "../SearchConfig";
 import { DecisionSettingsPanel } from "./components/DecisionSettingsPanel";
 
 const PROVIDER_CARDS_CLASS =
-  "mb-4 grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-3 gap-y-4 max-md:grid-cols-1";
+  "mb-4 grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 max-md:grid-cols-1 max-md:gap-3";
 
 type ModelCategory =
   | "chat"

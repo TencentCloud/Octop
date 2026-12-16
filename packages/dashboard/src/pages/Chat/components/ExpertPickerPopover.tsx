@@ -147,14 +147,14 @@ export default function ExpertPickerPopover({
           <div
             key={agent.agent_id}
             className={cn(
-              "group/expert-row flex w-full cursor-pointer items-center gap-0 rounded-sm border-0 bg-transparent p-0 text-left text-sm transition-colors hover:bg-accent",
+              "group/expert-row flex w-full cursor-pointer items-center gap-0 rounded-lg border-0 bg-transparent p-0 text-left text-sm transition-colors hover:bg-accent focus-within:bg-accent",
               active &&
                 "bg-[rgba(245,158,11,0.1)] hover:bg-[rgba(245,158,11,0.14)]",
             )}
           >
             <button
               type="button"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent py-1.5 pr-1 pl-2 text-left text-inherit"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent py-1.5 pr-1 pl-2 text-left text-inherit outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => onSelect(agent)}
             >
               <ExpertAgentAvatar

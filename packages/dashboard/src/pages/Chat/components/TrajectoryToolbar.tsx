@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 
 const TOGGLE_CLASS =
-  "inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[3px] border-0 bg-transparent px-[7px] [font:inherit] text-xs leading-none text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:outline-offset-1 aria-[pressed=true]:text-foreground";
+  "inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[3px] border-0 bg-transparent px-[7px] font-[inherit] text-xs leading-none text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:outline-offset-1 aria-[pressed=true]:text-foreground";
 
 export interface TrajectoryToolbarProps {
   durationOn: boolean;
@@ -120,7 +120,7 @@ export default function TrajectoryToolbar({
         />
         <input
           type="search"
-          className="m-0 h-full min-w-0 flex-auto appearance-none border-0 bg-transparent p-0 [font:inherit] text-xs leading-none text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden"
+          className="m-0 h-full min-w-0 flex-auto appearance-none border-0 bg-transparent p-0 font-[inherit] text-xs leading-none text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden"
           value={searchQuery}
           placeholder={searchLabel}
           aria-label={searchLabel}

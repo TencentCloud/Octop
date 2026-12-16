@@ -76,12 +76,8 @@ export default function RemotePhoneIdleGuide({
 
   return (
     <StreamSetupGuide
-      icon={
-        <OctopEmptyMascot
-          size={120}
-          className="block h-[120px] w-[120px] object-contain select-none [-webkit-user-drag:none]"
-        />
-      }
+      plain
+      icon={<OctopEmptyMascot />}
       title={
         ready
           ? isShell

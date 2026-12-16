@@ -43,7 +43,6 @@ import {
   CARD_ACTIONS_CLASS,
   CARD_ACTIONS_LEFT_CLASS,
   CARD_ACTIONS_RIGHT_CLASS,
-  CARD_ACTIONS_STATUS_CLASS,
   CARD_CONTENT_CLASS,
   CARD_HEADER_CLASS,
   CARD_INFO_CLASS,
@@ -375,7 +374,7 @@ export function LocalServiceCard({
               )}
               <span title={preset.name}>{preset.name}</span>
               {isOnnx ? (
-                <Tag className="!m-0 !ml-1.5 !rounded-[3px] !px-[5px] !py-0 align-middle !text-[10px] !leading-4 font-medium">
+                <Tag className="!m-0 !ml-1.5 !rounded-[4px] !px-1.5 !py-0 align-middle !text-[11.5px] !leading-[18px] font-medium">
                   {t("models.laneLocal")}
                 </Tag>
               ) : null}
@@ -459,9 +458,9 @@ export function LocalServiceCard({
                     onClick={(_, e) => e.stopPropagation()}
                   />
                 </Tooltip>
-                <span className={CARD_ACTIONS_STATUS_CLASS}>
+                <OctopCardState tone={serviceTone}>
                   {t("models.localServiceLabel")}
-                </span>
+                </OctopCardState>
               </>
             )}
           </div>

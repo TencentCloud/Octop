@@ -10,21 +10,23 @@ import { fileTreeIcon } from "../../../../utils/fileTreeIcon";
 import { workspaceEntryPath } from "../../../../utils/workspacePath";
 
 const TREE_PANE_CLASS =
-  "flex min-h-0 w-[220px] shrink-0 flex-col border-r border-border bg-muted";
+  "flex min-h-0 w-[224px] shrink-0 flex-col border-r border-border bg-muted/35";
 const TREE_HEADER_CLASS =
-  "flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border pr-2 pl-3";
+  "flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border/80 pr-2 pl-3.5";
 const TREE_HEADER_TITLE_CLASS =
-  "min-w-0 flex-1 overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap text-foreground";
+  "min-w-0 flex-1 overflow-hidden text-xs font-semibold text-ellipsis whitespace-nowrap text-muted-foreground";
 const TREE_HEADER_TOGGLE_CLASS =
-  "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground transition-[background-color,color] duration-150 ease-in-out hover:bg-accent hover:text-foreground";
-const TREE_SCROLL_CLASS = "min-h-0 flex-1 overflow-auto px-2.5 py-2";
+  "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-[background-color,color] duration-150 ease-in-out hover:bg-accent hover:text-foreground";
+const TREE_SCROLL_CLASS = "min-h-0 flex-1 overflow-auto px-2 py-2";
 const TREE_EMPTY_CLASS =
   "flex items-center justify-center px-2 py-6 text-xs text-muted-foreground";
-const TREE_NODE_TITLE_CLASS = "inline-flex w-full min-w-0 items-center gap-1.5";
+const TREE_NODE_TITLE_CLASS =
+  "inline-flex w-full min-w-0 items-center gap-1.5 text-[13px]";
 const TREE_FILE_ICON_CLASS = "inline-flex shrink-0 items-center leading-none";
 const TREE_NODE_NAME_CLASS =
   "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
-const TREE_NODE_SIZE_CLASS = "shrink-0 text-[10px] text-muted-foreground";
+const TREE_NODE_SIZE_CLASS =
+  "shrink-0 text-[11px] tabular-nums text-muted-foreground";
 
 interface FileInfo {
   path: string;

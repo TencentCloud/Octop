@@ -198,7 +198,7 @@ function SummaryPane({
               {canJump ? (
                 <button
                   type="button"
-                  className="m-0 inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 [font:inherit] text-[13px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+                  className="m-0 inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 font-[inherit] text-[13px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
                   data-testid="trajectory-source-jump"
                   onClick={() => onSelectEvent(sourceId)}
                 >
@@ -440,7 +440,7 @@ export default function TrajectoryInspector({
   ].filter(Boolean);
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden [&_[data-slot=tabs]]:flex [&_[data-slot=tabs]]:h-full [&_[data-slot=tabs]]:min-h-0 [&_[data-slot=tabs]]:flex-1 [&_[data-slot=tabs]]:flex-col [&_[data-slot=tabs-content]]:min-h-0 [&_[data-slot=tabs-content]]:flex-1 [&_[data-slot=tabs-content]]:overflow-hidden [&_[data-slot=tabs-header]]:min-w-0 [&_[data-slot=tabs-header]]:flex-none [&_[data-slot=tabs-list]]:min-w-0 [&_[data-slot=tabs-panel]]:h-full [&_[data-slot=tabs-panel]]:overflow-hidden [&_[data-slot=tabs-panel][data-state=active]]:flex [&_[data-slot=tabs-panel][data-state=active]]:h-full [&_[data-slot=tabs-panel][data-state=active]]:flex-col">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden [&_[data-slot=tabs]]:flex [&_[data-slot=tabs]]:h-full [&_[data-slot=tabs]]:min-h-0 [&_[data-slot=tabs]]:flex-1 [&_[data-slot=tabs]]:flex-col [&_[data-slot=tabs-content]]:min-h-0 [&_[data-slot=tabs-content]]:flex-1 [&_[data-slot=tabs-content]]:overflow-hidden [&_[data-slot=tabs-header]]:min-w-0 [&_[data-slot=tabs-header]]:flex-none [&_[data-slot=tabs-list]]:min-w-0 [&_[data-slot=tabs-panel]]:h-full [&_[data-slot=tabs-panel]]:overflow-hidden [&_[data-slot=tabs-panel]:not([hidden])]:flex [&_[data-slot=tabs-panel]:not([hidden])]:h-full [&_[data-slot=tabs-panel]:not([hidden])]:flex-col">
       <header className="mb-1 flex min-w-0 flex-none items-center justify-between gap-2 border-b border-border px-0 pt-0 pb-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <span

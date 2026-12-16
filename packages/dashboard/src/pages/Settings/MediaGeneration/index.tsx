@@ -59,14 +59,15 @@ const ROUTE_FIELD_CLASS =
 const ROUTE_FIELD_LABEL_CLASS =
   "mb-[9px] flex items-center gap-[7px] text-[13px] font-semibold text-muted-foreground [&_svg]:text-muted-foreground";
 const CATALOG_LOGO_CLASS = "block size-full object-contain";
-const DETAIL_LIST_CLASS = "mx-5 mt-2 mb-3 flex min-w-0 flex-col gap-1.5";
+const DETAIL_LIST_CLASS = "mx-4 mt-2.5 mb-3.5 flex min-w-0 flex-col gap-1.5";
 const DETAIL_ROW_CLASS =
   "grid min-w-0 grid-cols-[76px_minmax(0,1fr)] items-center gap-2 max-md:grid-cols-[70px_minmax(0,1fr)]";
 const DETAIL_LABEL_CLASS =
   "flex min-w-0 items-center gap-[5px] whitespace-nowrap text-xs text-muted-foreground [&_svg]:shrink-0";
 const DETAIL_VALUE_CLASS =
   "min-w-0 truncate font-mono text-xs leading-[1.5] text-muted-foreground";
-const ICON_BTN_CLASS = "!size-7 inline-flex items-center justify-center !p-0";
+const ICON_BTN_CLASS =
+  "!size-[30px] inline-flex items-center justify-center !rounded-md border border-input bg-card !p-0 text-muted-foreground transition-[background-color,color,border-color,box-shadow] duration-150 hover:enabled:border-[var(--border-strong)] hover:enabled:bg-muted hover:enabled:text-foreground hover:enabled:shadow-xs";
 
 const { Text } = Typography;
 
@@ -1049,7 +1050,7 @@ export function MediaGenerationSettingsPanel() {
         onCancel={() => setProviderModalOpen(false)}
         width={640}
         footer={
-          <div className="flex items-center justify-end gap-1.5">
+          <div className="flex items-center justify-end gap-2">
             <Button onClick={() => setProviderModalOpen(false)}>
               {t("common.cancel")}
             </Button>
@@ -1248,7 +1249,7 @@ export function MediaGenerationSettingsPanel() {
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button
               icon={<RefreshCw size={14} />}
               loading={fetchingModels}

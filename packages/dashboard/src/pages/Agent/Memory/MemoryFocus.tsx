@@ -224,7 +224,7 @@ export default function MemoryFocus({
         <Input
           className={styles.search}
           type="search"
-          prefix={<Search size={15} />}
+          prefix={<Search size={14} />}
           allowClear
           aria-label={tr("搜索主题或记忆正文", "Search topics or memories")}
           placeholder={tr("搜索主题或记忆正文", "Search topics or memories")}
@@ -243,7 +243,7 @@ export default function MemoryFocus({
         </div>
         <Button
           className={styles.createAction}
-          icon={<Plus size={15} aria-hidden />}
+          icon={<Plus size={14} aria-hidden />}
           aria-haspopup="dialog"
           aria-label={createLabel}
           title={createLabel}
@@ -254,7 +254,7 @@ export default function MemoryFocus({
         </Button>
         <Button
           className={styles.manageAction}
-          icon={<Settings2 size={15} aria-hidden />}
+          icon={<Settings2 size={14} aria-hidden />}
           aria-haspopup="dialog"
           onClick={() => {
             createGate.begin();

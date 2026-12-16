@@ -26,7 +26,7 @@ export const MEMORY_LIBRARY_SURFACE_CLASS =
 export const MEMORY_LIBRARY_SURFACE_BODY_CLASS = "p-0";
 
 export const MEMORY_LIBRARY_PAGE_TITLE_CLASS =
-  "mt-px mb-[13px] flex items-baseline gap-2 text-[19px] leading-[1.4] font-[650] text-[var(--mem-ink)] @max-[551px]/memory:mb-[9px] @max-[551px]/memory:text-[17px] [&_small]:text-[13px] [&_small]:font-[450] [&_small]:tabular-nums [&_small]:text-[var(--mem-muted)]";
+  "m-0 mb-3 flex items-center gap-2 text-sm leading-[1.4] font-semibold text-foreground @max-[551px]/memory:mb-2 [&_small]:text-xs [&_small]:font-normal [&_small]:tabular-nums [&_small]:text-muted-foreground";
 
 export const MEMORY_LIBRARY_TOOLBAR_CLASS =
   "mb-3 flex flex-wrap items-center gap-x-[15px] gap-y-[7px] pt-[3px] pb-2 @max-[551px]/memory:items-end @max-[551px]/memory:gap-2 [&_label]:inline-flex [&_label]:min-w-0 [&_label]:items-center [&_label]:gap-[7px] [&_label]:text-[13px] [&_label]:text-[var(--mem-muted)] @max-[551px]/memory:[&_label]:flex-col @max-[551px]/memory:[&_label]:items-start @max-[551px]/memory:[&_label]:gap-[3px] [&>button]:ms-auto @max-[551px]/memory:[&>button]:m-0";
@@ -43,7 +43,7 @@ export const MEMORY_LIBRARY_ROW_CLASS =
   "flex items-center gap-x-3 gap-y-1 border-b border-[var(--mem-line)] py-2";
 
 export const MEMORY_LIBRARY_RECORD_CLASS =
-  "group block min-w-0 flex-1 cursor-pointer border-0 bg-transparent py-1 text-start [font:inherit] text-inherit";
+  "group block min-w-0 flex-1 cursor-pointer border-0 bg-transparent py-1 text-start font-[inherit] text-inherit";
 
 export const MEMORY_LIBRARY_STATEMENT_CLASS =
   "line-clamp-2 text-pretty [overflow-wrap:anywhere] text-sm leading-[1.6] font-[550] text-[var(--mem-ink)] group-hover:text-[var(--mem-accent)] group-focus-visible:text-[var(--mem-accent)]";
@@ -61,13 +61,13 @@ export const MEMORY_LIBRARY_PAGINATION_CLASS =
   "mt-[14px] flex flex-wrap justify-end";
 
 export const MEMORY_LIBRARY_BACK_CLASS =
-  "mt-0 mb-2 cursor-pointer border-0 bg-transparent px-0 py-1 [font:inherit] text-[13px] text-[var(--mem-accent)]";
+  "mt-0 mb-2 cursor-pointer border-0 bg-transparent px-0 py-1 font-[inherit] text-[13px] text-[var(--mem-accent)]";
 
 export const MEMORY_LIBRARY_ADOPT_CLASS =
   "border-transparent bg-[var(--mem-wash)] text-[var(--mem-accent)] shadow-none hover:not-disabled:border-[var(--mem-brand)] hover:not-disabled:bg-[var(--mem-wash)] hover:not-disabled:text-[var(--mem-accent)]";
 
 export const MEMORY_LIBRARY_FILES_CLASS =
-  "flex flex-wrap items-stretch gap-2 @max-[551px]/memory:flex-nowrap [&_button]:flex [&_button]:min-h-9 [&_button]:cursor-pointer [&_button]:flex-wrap [&_button]:items-center [&_button]:gap-x-2 [&_button]:gap-y-[3px] [&_button]:rounded-[7px] [&_button]:border [&_button]:border-[var(--mem-line)] [&_button]:bg-[var(--mem-sheet)] [&_button]:px-3 [&_button]:py-[7px] [&_button]:[font:inherit] [&_button]:text-[var(--mem-muted)] [&_button[aria-pressed='true']]:border-[var(--mem-edge)] [&_button[aria-pressed='true']]:bg-[var(--mem-wash)] [&_button[aria-pressed='true']]:text-[var(--mem-accent)] [&_button:disabled]:cursor-wait [&_button_code]:text-[11px] @max-[551px]/memory:[&_button]:flex-1 @max-[551px]/memory:[&_button]:flex-col @max-[551px]/memory:[&_button]:items-start";
+  "flex flex-wrap items-stretch gap-2 @max-[551px]/memory:flex-nowrap [&_button]:flex [&_button]:min-h-9 [&_button]:cursor-pointer [&_button]:flex-wrap [&_button]:items-center [&_button]:gap-x-2 [&_button]:gap-y-[3px] [&_button]:rounded-[7px] [&_button]:border [&_button]:border-[var(--mem-line)] [&_button]:bg-[var(--mem-sheet)] [&_button]:px-3 [&_button]:py-[7px] [&_button]:font-[inherit] [&_button]:text-[var(--mem-muted)] [&_button[aria-pressed='true']]:border-[var(--mem-edge)] [&_button[aria-pressed='true']]:bg-[var(--mem-wash)] [&_button[aria-pressed='true']]:text-[var(--mem-accent)] [&_button:disabled]:cursor-wait [&_button_code]:text-[11px] @max-[551px]/memory:[&_button]:flex-1 @max-[551px]/memory:[&_button]:flex-col @max-[551px]/memory:[&_button]:items-start";
 
 export const MEMORY_LIBRARY_DRAFT_CLASS = "text-[11px]";
 
@@ -77,7 +77,7 @@ export const MEMORY_LIBRARY_HELP_CLASS =
 export const MEMORY_LIBRARY_DAY_CLASS = "mt-2 mb-[18px]";
 
 export const MEMORY_LIBRARY_THREAD_LINK_CLASS =
-  "grid w-full cursor-pointer gap-0.5 border-0 bg-transparent p-0 text-start [font:inherit] text-[var(--mem-ink)] [&>*]:overflow-hidden [&>*]:text-ellipsis [&>*]:whitespace-nowrap [&_small]:text-[11px] [&_small]:text-[var(--mem-muted)] hover:[&_span]:text-[var(--mem-accent)]";
+  "grid w-full cursor-pointer gap-0.5 border-0 bg-transparent p-0 text-start font-[inherit] text-[var(--mem-ink)] [&>*]:overflow-hidden [&>*]:text-ellipsis [&>*]:whitespace-nowrap [&_small]:text-[11px] [&_small]:text-[var(--mem-muted)] hover:[&_span]:text-[var(--mem-accent)]";
 
 export const MEMORY_SETTINGS_PAGE_CLASS = cn(
   MEMORY_COLOR_VARS,
@@ -85,29 +85,30 @@ export const MEMORY_SETTINGS_PAGE_CLASS = cn(
 );
 
 export const MEMORY_SETTINGS_HEADER_CLASS =
-  "flex items-center gap-3.5 pt-0 pb-[7px] [&_h2]:mt-0 [&_h2]:mb-1 [&_h2]:text-[22px] [&_h2]:tracking-[-0.03em] [&_h2]:text-[var(--mem-ink)] [&_p]:m-0 [&_p]:text-[13px] [&_p]:leading-[1.6] [&_p]:text-[var(--mem-muted)]";
+  "flex items-center gap-3 pt-0 pb-1.5 [&_h2]:mt-0 [&_h2]:mb-0.5 [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:text-foreground [&_p]:m-0 [&_p]:text-xs [&_p]:leading-[1.55] [&_p]:text-muted-foreground";
 
 export const MEMORY_SETTINGS_HEADER_ICON_CLASS =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-[13px] bg-[var(--mem-canvas)] text-[var(--mem-muted)]";
+  "inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-secondary text-muted-foreground";
 
-export const MEMORY_SETTINGS_CARD_CLASS = "rounded-xl";
+export const MEMORY_SETTINGS_CARD_CLASS =
+  "rounded-[14px] border border-border bg-card shadow-[var(--shadow-surface)]";
 
 export const MEMORY_SETTINGS_HEADING_CLASS = "flex items-center gap-3";
 
 export const MEMORY_SETTINGS_ICON_CLASS =
-  "inline-flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[var(--mem-canvas)] text-[var(--mem-muted)]";
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground";
 
 export const MEMORY_SETTINGS_TITLE_CLASS =
-  "text-base font-semibold text-[var(--mem-ink)]";
+  "text-sm font-semibold text-foreground";
 
 export const MEMORY_SETTINGS_DESC_CLASS =
-  "mt-[3px] text-xs leading-[1.6] text-[var(--mem-muted)]";
+  "mt-0.5 text-xs leading-[1.5] text-muted-foreground";
 
 export const MEMORY_MORE_LINK_CLASS =
-  "inline-flex cursor-pointer items-center gap-[5px] border-0 bg-transparent px-0 py-1 [font:inherit] text-[13px] text-[var(--mem-accent)] hover:underline";
+  "inline-flex cursor-pointer items-center gap-[5px] border-0 bg-transparent px-0 py-1 font-[inherit] text-[13px] text-[var(--mem-accent)] hover:underline";
 
 export const MEMORY_DIGEST_ROW_CLASS =
-  "mx-[var(--digest-pad)] grid grid-cols-[minmax(94px,15%)_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 border-t border-[var(--mem-line)] py-[11px] data-[section='profile']:border-t-0 @max-[621px]/memory:grid-cols-[minmax(0,1fr)] @max-[621px]/memory:gap-0 @max-[621px]/memory:py-2 [&>h3]:m-0 [&>h3]:inline-flex [&>h3]:items-center [&>h3]:gap-2 [&>h3]:py-1.5 [&>h3]:text-[13px] [&>h3]:leading-[1.6] [&>h3]:font-[570] [&>h3]:text-[var(--mem-muted)] @max-[621px]/memory:[&>h3]:gap-1.5 @max-[621px]/memory:[&>h3]:pt-1 @max-[621px]/memory:[&>h3]:pb-px [&>h3_svg]:box-content [&>h3_svg]:flex-none [&>h3_svg]:rounded-lg [&>h3_svg]:bg-[var(--mem-canvas)] [&>h3_svg]:p-[5px] [&>h3_svg]:[stroke-width:1.65] [&>h3_svg]:text-[var(--mem-muted)] @max-[621px]/memory:[&>h3_svg]:w-[15px] data-[section='profile']:[&>h3_svg]:bg-[var(--mem-wash)] data-[section='profile']:[&>h3_svg]:text-[var(--mem-accent)] [&_p]:my-[5px] [&_p]:text-[13px] [&_p]:text-[var(--mem-muted)] [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0 [&_ol]:m-0 [&_ol]:list-none [&_ol]:p-0";
+  "mx-[var(--digest-pad)] grid grid-cols-[minmax(108px,15%)_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 border-t border-border/80 py-3.5 data-[section='profile']:border-t-0 @max-[621px]/memory:grid-cols-[minmax(0,1fr)] @max-[621px]/memory:gap-1.5 @max-[621px]/memory:py-3 [&>h3]:m-0 [&>h3]:inline-flex [&>h3]:items-center [&>h3]:gap-2 [&>h3]:py-1 [&>h3]:text-[13px] [&>h3]:leading-[1.5] [&>h3]:font-medium [&>h3]:text-muted-foreground @max-[621px]/memory:[&>h3]:gap-1.5 @max-[621px]/memory:[&>h3]:py-0.5 [&>h3_svg]:box-content [&>h3_svg]:flex-none [&>h3_svg]:rounded-lg [&>h3_svg]:bg-secondary [&>h3_svg]:p-[5px] [&>h3_svg]:[stroke-width:1.75] [&>h3_svg]:text-muted-foreground @max-[621px]/memory:[&>h3_svg]:w-[15px] data-[section='profile']:[&>h3_svg]:bg-[var(--mem-wash)] data-[section='profile']:[&>h3_svg]:text-[var(--mem-accent)] [&_p]:my-1 [&_p]:text-[13px] [&_p]:text-muted-foreground [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0 [&_ol]:m-0 [&_ol]:list-none [&_ol]:p-0";
 
 export const libraryStyles = {
   workspace: cn(
@@ -116,11 +117,11 @@ export const libraryStyles = {
   ),
   page: cn(
     MEMORY_LIBRARY_PAGE_CLASS,
-    "p-[clamp(14px,2vw,20px)] border border-[var(--mem-line)] bg-[var(--mem-sheet)] has-[>.toolbar_.atomTools]:grid has-[>.toolbar_.atomTools]:grid-cols-[minmax(0,1fr)_auto] has-[>.toolbar_.atomTools]:items-center",
+    "rounded-[14px] border border-border bg-card p-5 shadow-[var(--shadow-surface)] @max-[621px]/memory:p-4 has-[>.toolbar_.atomTools]:grid has-[>.toolbar_.atomTools]:grid-cols-[minmax(0,1fr)_auto] has-[>.toolbar_.atomTools]:items-center",
   ),
   surface: cn(
     MEMORY_LIBRARY_SURFACE_CLASS,
-    "p-[clamp(14px,2vw,20px)] [&>.octop-card-body]:p-0",
+    "p-[clamp(14px,2vw,20px)] [&_[data-slot=card-content]]:p-0 [&>.octop-card-body]:p-0",
   ),
   pageTitle: MEMORY_LIBRARY_PAGE_TITLE_CLASS,
   toolbar: MEMORY_LIBRARY_TOOLBAR_CLASS,
@@ -156,12 +157,12 @@ export const libraryStyles = {
   atomEntry:
     "grid grid-cols-[fit-content(12rem)_minmax(0,1fr)_auto] [grid-template-areas:'body_body_date'_'context_quote_.'] items-baseline gap-x-2 gap-y-1 @max-[841px]/memory:grid-cols-[minmax(0,1fr)_auto] @max-[841px]/memory:[grid-template-areas:'body_body'_'quote_quote'_'context_date']",
   atomText:
-    "line-clamp-4 min-w-0 [overflow-wrap:anywhere] font-[Georgia,'Songti_SC',serif] text-base leading-[1.55] text-[var(--mem-ink)] [grid-area:body]",
+    "line-clamp-4 min-w-0 [overflow-wrap:anywhere] text-[13.5px] leading-[1.6] font-medium text-foreground [grid-area:body]",
   atomContext:
-    "flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs leading-normal font-normal text-[var(--mem-muted)] [overflow-wrap:anywhere] [grid-area:context]",
+    "flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs leading-normal font-normal text-muted-foreground [overflow-wrap:anywhere] [grid-area:context]",
   atomDate:
-    "text-xs leading-normal font-normal whitespace-nowrap tabular-nums text-[var(--mem-muted)] [grid-area:date]",
+    "text-xs leading-normal font-normal whitespace-nowrap tabular-nums text-muted-foreground [grid-area:date]",
   atomQuote:
-    "line-clamp-2 min-w-0 border-s-2 border-[var(--mem-line)] ps-1.5 text-[13px] leading-normal text-[var(--mem-muted)] [overflow-wrap:anywhere] [grid-area:quote]",
+    "line-clamp-2 min-w-0 border-s-2 border-border ps-2 text-xs leading-[1.55] text-muted-foreground [overflow-wrap:anywhere] [grid-area:quote]",
   quoteLabel: "me-[3px]",
 };

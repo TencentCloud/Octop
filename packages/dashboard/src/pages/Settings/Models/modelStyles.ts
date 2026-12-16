@@ -44,7 +44,7 @@ export const INFO_ROW_CLASS =
   "flex items-center gap-2 text-[13px] text-muted-foreground max-md:flex-wrap max-md:gap-1.5";
 
 export const INFO_ROW_MODELS_CLASS =
-  "flex flex-col items-stretch gap-1.5 text-[13px] text-muted-foreground";
+  "flex items-center gap-2 text-[13px] text-muted-foreground max-md:flex-wrap max-md:gap-1.5";
 
 export const INFO_LABEL_CLASS =
   "min-w-[70px] shrink-0 text-xs font-medium text-muted-foreground max-md:min-w-[56px]";
@@ -86,10 +86,10 @@ export const CARD_ACTIONS_STATUS_CLASS =
   "text-xs leading-none text-muted-foreground";
 
 export const CARD_ACTIONS_RIGHT_CLASS =
-  "ml-auto flex min-w-0 flex-auto flex-nowrap items-center justify-end gap-0.5";
+  "ml-auto flex min-w-0 flex-auto flex-nowrap items-center justify-end gap-1.5";
 
 export const CARD_ACTION_BTN_CLASS =
-  "inline-flex !size-7 shrink-0 items-center justify-center !p-0";
+  "inline-flex !size-[30px] shrink-0 items-center justify-center !rounded-md !p-0";
 
 export const POOL_SECTION_CLASS =
   "mb-8 rounded-lg border border-border bg-background p-6 shadow-sm transition-[border-color,box-shadow] duration-[350ms] ease-in-out max-md:mb-5 max-md:p-4";
@@ -124,8 +124,7 @@ export const POOL_GROUP_HEADER_LEFT_CLASS = "flex min-w-0 items-center gap-2";
 export const POOL_GROUP_NAME_CLASS =
   "text-[13px] font-semibold text-foreground";
 
-export const POOL_GROUP_KIND_CLASS =
-  "!m-0 shrink-0 !text-[11px] !leading-[18px]";
+export const POOL_GROUP_KIND_CLASS = "!m-0 shrink-0 !text-xs !leading-[18px]";
 
 export const POOL_GROUP_COUNT_CLASS = "text-xs text-muted-foreground";
 

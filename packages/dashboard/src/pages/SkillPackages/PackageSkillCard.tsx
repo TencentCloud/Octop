@@ -61,7 +61,7 @@ export function PackageSkillCard({
             <PackageIcon
               iconUrl={iconUrl}
               size={44}
-              imageClassName="block size-full object-cover"
+              imageClassName="block size-full rounded-[inherit] object-cover"
             />
           ) : emoji ? (
             <span style={{ fontSize: 26, lineHeight: 1 }}>{emoji}</span>
@@ -105,6 +105,7 @@ export function PackageSkillCard({
               onConfirm={onDelete}
             >
               <OctopCardIconBtn
+                danger
                 onClick={(e) => e.stopPropagation()}
                 aria-label={t("common.delete")}
               >

@@ -24,6 +24,7 @@ import {
   storeUpdateStatus,
 } from "../../../utils/updateStatusCache";
 import { TabPanelHeader } from "./TabPanelHeader";
+import { PANEL_SHELL_CLASS } from "../../../layouts/tabPanelLayout";
 import DesktopUpdatePanel from "./DesktopUpdatePanel";
 import { isDesktopShell } from "../../../utils/desktopBridge";
 
@@ -157,10 +158,13 @@ function UpgradeGuide() {
 
   return (
     <section
-      className={cn(UPDATE_PANEL_CLASS, "flex flex-col")}
+      className={cn(
+        UPDATE_PANEL_CLASS,
+        "flex h-full min-h-0 flex-col overflow-hidden max-[960px]:h-auto max-[960px]:overflow-visible",
+      )}
       aria-label={t("advancedSettings.update.guideTitle")}
     >
-      <div className={UPDATE_PANEL_TITLE_ROW_CLASS}>
+      <div className={cn(UPDATE_PANEL_TITLE_ROW_CLASS, "shrink-0")}>
         <span className={UPDATE_PANEL_TITLE_ICON_CLASS}>
           <BookOpen size={16} />
         </span>
@@ -168,13 +172,13 @@ function UpgradeGuide() {
           {t("advancedSettings.update.guideTitle")}
         </h3>
       </div>
-      <p className={PANEL_DESC_CLASS}>
+      <p className={cn(PANEL_DESC_CLASS, "shrink-0")}>
         {t("advancedSettings.update.guideIntro")}
       </p>
-      <p className="mt-0 mb-3.5 rounded-lg border border-[color-mix(in_srgb,var(--primary)_20%,transparent)] bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] px-3 py-2.5 text-[12.5px] leading-[1.55] text-muted-foreground">
+      <p className="mt-0 mb-3.5 shrink-0 rounded-lg border border-[color-mix(in_srgb,var(--primary)_20%,transparent)] bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] px-3 py-2.5 text-[12.5px] leading-[1.55] text-muted-foreground">
         {t("advancedSettings.update.guideDataNote")}
       </p>
-      <div className="flex flex-col gap-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1.5 [scrollbar-gutter:stable] max-[960px]:flex-none max-[960px]:overflow-visible max-[960px]:pr-0">
         {GUIDE_METHOD_ORDER.map((key) => {
           const code = codeFor(key);
           return (
@@ -377,17 +381,20 @@ function ServerUpdateConfig() {
   const restartUiLocked = restartPhase !== "idle" && restartPhase !== "timeout";
 
   return (
-    <div className="w-full min-w-0">
+    <div className={cn(PANEL_SHELL_CLASS, "w-full")}>
       <TabPanelHeader
         icon={<RefreshCw size={22} />}
         title={t("advancedSettings.update.title")}
         description={t("advancedSettings.update.description")}
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-5 max-[960px]:grid-cols-1">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] grid-rows-[minmax(0,1fr)] items-stretch gap-5 overflow-hidden pr-3 pb-3 max-[960px]:flex max-[960px]:flex-col max-[960px]:overflow-y-auto max-md:flex-none max-md:overflow-visible max-md:p-0">
         {/* In-place version check & upgrade */}
         <section
-          className={UPDATE_PANEL_CLASS}
+          className={cn(
+            UPDATE_PANEL_CLASS,
+            "max-h-full self-start overflow-y-auto max-[960px]:max-h-none max-[960px]:self-stretch max-[960px]:overflow-visible",
+          )}
           aria-label={t("advancedSettings.update.panelTitle")}
         >
           <div className={UPDATE_PANEL_TITLE_ROW_CLASS}>

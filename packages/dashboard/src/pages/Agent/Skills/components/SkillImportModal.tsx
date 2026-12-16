@@ -6,7 +6,7 @@ import { cn } from "@octop/ui";
 import { parseSkillZip, type ParsedZipSkill } from "./parseSkillZip";
 
 const IMPORT_HINT_BLOCK_CLASS =
-  "mb-4 rounded-md border border-border bg-muted px-4 py-3";
+  "mb-4 rounded-md border border-border bg-muted px-3.5 py-3";
 const IMPORT_HINT_TITLE_CLASS =
   "m-0 text-[13px] font-medium text-muted-foreground";
 const IMPORT_HINT_EXAMPLES_CLASS = "mt-2 flex flex-col gap-1.5";
@@ -248,7 +248,7 @@ export function SkillImportModal({
           </div>
 
           <input
-            className="h-11 w-full rounded-md border border-input bg-background px-3.5 py-0 text-base text-foreground outline-none transition-all duration-150 focus:border-ring focus:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)]"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 py-0 text-sm text-foreground outline-none transition-all duration-150 focus:border-ring focus:ring-2 focus:ring-ring/25"
             value={importUrl}
             onChange={(e) => handleUrlChange(e.target.value)}
             placeholder={t("skills.enterSkillUrl")}

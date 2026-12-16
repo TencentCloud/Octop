@@ -245,7 +245,7 @@ export function AcpHostPanel({
                 }),
               }))}
             />
-            <pre className="m-0 max-h-[140px] overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap break-words">
+            <pre className="m-0 max-h-[140px] overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-mono text-xs leading-[1.55] whitespace-pre-wrap break-words">
               {selectedScript}
             </pre>
             <div className={HOST_ACTIONS_CLASS}>

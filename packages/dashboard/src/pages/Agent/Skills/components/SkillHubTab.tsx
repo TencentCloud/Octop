@@ -1,7 +1,8 @@
 // dashboard/src/pages/Agent/Skills/components/SkillHubTab.tsx
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Button, Input, Spin, Segmented } from "@/ui";
+import { Button, Input, Spin } from "@/ui";
 import { message } from "@/utils/message";
+import PillScroller from "../../../../components/PillScroller";
 
 import { CircleCheck, Download, Link, RefreshCw, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -382,49 +383,52 @@ export default function SkillHubTab({
 
   return (
     <div className="flex flex-col gap-0">
-      <div className="mb-2 flex items-center gap-2">
-        <Input
-          className="max-w-[480px] flex-1"
-          placeholder={t("skills.searchSkillHub")}
-          value={searchKeyword}
-          onChange={(e) => setSearchKeyword(e.target.value)}
-          allowClear
-          suffix={searching ? <Spin size="small" /> : undefined}
-        />
-        <Button
-          icon={<Link size={14} />}
-          href="https://skillhub.tencent.com/"
-          target="_blank"
-          type="text"
-          size="small"
-          style={{ color: "var(--muted-foreground)" }}
-        >
-          {t("skills.skillHub")}
-        </Button>
-        <Button
-          icon={<RefreshCw size={14} />}
-          type="text"
-          size="small"
-          style={{ color: "var(--muted-foreground)" }}
-          onClick={() => void fetchRankings(true)}
-        >
-          {t("common.refresh")}
-        </Button>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        {!searchKeyword ? (
+          <PillScroller
+            className="m-0 min-w-0 flex-1"
+            options={RANKING_TABS.map(({ key, labelKey }) => ({
+              value: key,
+              label: t(labelKey),
+            }))}
+            active={activeRanking}
+            onSelect={(v) => setActiveRanking(v as RankingType)}
+            prevLabel={t("experts.marketScenePrev")}
+            nextLabel={t("experts.marketSceneNext")}
+          />
+        ) : (
+          <div className="min-w-0 flex-1" />
+        )}
+        <div className="flex flex-none flex-wrap items-center gap-2 max-md:w-full">
+          <Input
+            className="w-[240px] max-md:w-auto max-md:flex-[1_1_180px]"
+            placeholder={t("skills.searchSkillHub")}
+            value={searchKeyword}
+            onChange={(e) => setSearchKeyword(e.target.value)}
+            allowClear
+            suffix={searching ? <Spin size="small" /> : undefined}
+          />
+          <Button
+            icon={<Link size={14} />}
+            href="https://skillhub.tencent.com/"
+            target="_blank"
+            type="text"
+            size="small"
+            style={{ color: "var(--muted-foreground)" }}
+          >
+            {t("skills.skillHub")}
+          </Button>
+          <Button
+            icon={<RefreshCw size={14} />}
+            type="text"
+            size="small"
+            style={{ color: "var(--muted-foreground)" }}
+            onClick={() => void fetchRankings(true)}
+          >
+            {t("common.refresh")}
+          </Button>
+        </div>
       </div>
-
-      {!searchKeyword && (
-        <Segmented
-          block
-          size="large"
-          value={activeRanking}
-          onChange={(v) => setActiveRanking(v as RankingType)}
-          options={RANKING_TABS.map(({ key, labelKey }) => ({
-            value: key,
-            label: t(labelKey),
-          }))}
-          className="mb-4 w-full"
-        />
-      )}
       {displaySkills.length === 0 ? (
         <div
           style={{
@@ -473,12 +477,7 @@ export default function SkillHubTab({
                     <OctopCardNameRow>
                       <OctopCardName>{skill.name}</OctopCardName>
                       {installed ? (
-                        <OctopCardState
-                          style={{
-                            color: "#52c41a",
-                            background: "rgba(82, 196, 26, 0.12)",
-                          }}
-                        >
+                        <OctopCardState tone="success">
                           {t("skills.installed")}
                         </OctopCardState>
                       ) : null}

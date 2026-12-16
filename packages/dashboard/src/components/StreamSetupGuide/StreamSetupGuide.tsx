@@ -80,61 +80,35 @@ export default function StreamSetupGuide({
   notice,
   className,
   wide,
-  plain,
+  plain = true,
 }: StreamSetupGuideProps) {
   const hasActions =
     primaryAction || secondaryAction || extraAction || moreActions?.length;
+  void wide;
+  void plain;
   return (
     <div
       className={cn(
-        "box-border flex items-center justify-center",
-        plain
-          ? "size-full items-start justify-center px-6 pt-16 pb-12 max-md:px-4 max-md:pt-3 max-md:pb-6"
-          : "h-full min-h-[240px] w-full p-6 max-md:items-start max-md:px-4 max-md:pt-3 max-md:pb-4",
+        "box-border flex size-full items-start justify-center px-6 pt-6 pb-7 max-md:px-4 max-md:pt-3 max-md:pb-6",
         className,
       )}
     >
-      <div
-        className={cn(
-          "flex flex-col items-center text-center",
-          plain
-            ? "w-[min(100%,440px)] gap-3 rounded-none border-0 bg-transparent p-0 shadow-none"
-            : cn(
-                "gap-4 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] max-md:px-4 max-md:py-5",
-                wide ? "w-[min(100%,480px)]" : "w-[min(100%,420px)]",
-              ),
-        )}
-      >
+      <div className="flex w-[min(100%,520px)] flex-col items-center gap-3 rounded-none border-0 bg-transparent px-4 py-0 text-center shadow-none max-md:px-0">
         <div className="flex items-center justify-center text-muted-foreground/70">
           {icon}
         </div>
         {title ? (
-          <h3
-            className={cn(
-              "m-0 text-lg leading-[1.25] font-semibold text-foreground",
-              plain && "mt-2 max-md:mt-0",
-            )}
-          >
+          <h3 className="m-0 mt-2 text-lg leading-[1.25] font-semibold text-balance text-foreground max-md:mt-0">
             {title}
           </h3>
         ) : null}
         {description ? (
-          <p
-            className={cn(
-              "m-0 text-sm leading-[1.6] text-muted-foreground",
-              plain && "mb-2",
-            )}
-          >
+          <p className="m-0 mb-2 text-sm leading-[1.6] text-balance text-muted-foreground">
             {description}
           </p>
         ) : null}
         {steps.length > 0 ? (
-          <ol
-            className={cn(
-              "m-0 flex w-full list-none flex-col gap-2.5 p-0 text-left",
-              plain ? "my-2" : "mt-1",
-            )}
-          >
+          <ol className="m-0 my-2 flex w-full list-none flex-col gap-2.5 p-0 text-left">
             {steps.map((step, index) => (
               <li key={index} className="flex items-start gap-2.5">
                 <span className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary dark:bg-primary/15">

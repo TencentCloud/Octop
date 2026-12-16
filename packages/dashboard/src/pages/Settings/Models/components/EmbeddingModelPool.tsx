@@ -253,7 +253,7 @@ export function EmbeddingModelPool({
                         {model.name || model.id}
                       </span>
                       {model.id !== model.name && model.name ? (
-                        <span className="overflow-hidden font-mono text-[11px] text-ellipsis whitespace-nowrap text-muted-foreground">
+                        <span className="overflow-hidden font-mono text-xs text-ellipsis whitespace-nowrap text-muted-foreground">
                           {model.id}
                         </span>
                       ) : null}

@@ -31,13 +31,13 @@ html[data-theme="light"] {
 
   /* ---- Foregrounds & Icons (Light) ---- */
   --color-foreground-full: #ffffff;
-  --color-foreground-icon-primary: #0a0a0a;
+  --color-foreground-icon-primary: #111827;
   --color-foreground-icon-hover: #000000;
-  --color-foreground-icon-secondary: #737373;
+  --color-foreground-icon-secondary: #525252;
 
   /* ---- Text (Light) ---- */
-  --color-text-primary: #0a0a0a;
-  --color-text-secondary: #737373;
+  --color-text-primary: #111827;
+  --color-text-secondary: #525252;
   --color-text-tertiary: #a3a3a3;
 
   /* ---- Borders & Separators (Light) ---- */

@@ -12,6 +12,10 @@ import {
 import { updateApi } from "../../../api/modules/update";
 import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
+import {
+  PANEL_BODY_CLASS,
+  PANEL_SHELL_CLASS,
+} from "../../../layouts/tabPanelLayout";
 
 const RESTART_BLOCK_CLASS = "mt-1 flex flex-col gap-2.5 [&_p]:m-0";
 
@@ -206,177 +210,184 @@ export function HttpsSettingsPanel() {
   ];
 
   return (
-    <div className="w-full max-w-[880px] min-w-0">
+    <div className={PANEL_SHELL_CLASS}>
       <TabPanelHeader
         icon={<Lock size={22} />}
         title={t("tls.title")}
         description={t("tls.subtitle")}
       />
 
-      {loading && !status ? (
-        <div className="flex justify-center py-12">
-          <Spin />
-        </div>
-      ) : (
-        <>
-          <div className="mb-5 flex flex-col gap-3">
-            {tlsEnabled && status?.tls.expires_at && (
-              <Alert
-                type="success"
-                showIcon
-                icon={<ShieldCheck size={16} />}
-                message={t("tls.activeCert", {
-                  expires: status.tls.expires_at,
-                  httpPort: status.tls.http_port,
-                })}
-              />
-            )}
-
-            {taskState === "restart_required" && (
-              <Alert
-                type="warning"
-                showIcon
-                message={t("tls.restartRequired")}
-                description={
-                  serviceMode ? (
-                    <div className={RESTART_BLOCK_CLASS}>
-                      <p>{t("tls.restartRequiredHint")}</p>
-                      <span>
-                        <Button
-                          type="primary"
-                          icon={<Power size={14} />}
-                          onClick={requestRestart}
-                          disabled={
-                            restartPhase !== "idle" &&
-                            restartPhase !== "timeout"
-                          }
-                        >
-                          {t("advancedSettings.update.restartServiceBtn")}
-                        </Button>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className={RESTART_BLOCK_CLASS}>
-                      <p>{t("tls.restartRequiredHint")}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 [&_code]:rounded [&_code]:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-[var(--font-mono, 'SFMono-Regular', Consolas, monospace)] [&_code]:text-xs">
-                        <code>octop service restart</code>
-                        <span className="text-xs text-muted-foreground">/</span>
-                        <code>octop run</code>
-                      </div>
-                    </div>
-                  )
-                }
-              />
-            )}
-
-            {taskState === "failed" && status?.task.error && (
-              <Alert type="error" showIcon message={status.task.error} />
-            )}
-
-            {!eligible && !tlsEnabled && (
-              <Alert
-                type="info"
-                showIcon
-                message={
-                  desktopShell
-                    ? t("tls.notEligibleDesktop")
-                    : t("tls.notEligible")
-                }
-              />
-            )}
-
-            {status?.tls.dual_listeners && (
-              <Alert
-                type="info"
-                showIcon
-                message={t("tls.dualPortActive", {
-                  httpPort: status.tls.http_port,
-                  httpsPort: status.tls.https_port ?? 443,
-                })}
-              />
-            )}
-          </div>
-
-          <div className="min-w-0 rounded-xl border border-border bg-muted px-[22px] py-5">
-            <Steps
-              className="mb-[22px] pb-1"
-              current={stepsCurrent(taskState)}
-              status={stepsStatus(taskState)}
-              size="small"
-              items={[
-                { title: t("tls.stepPreflight") },
-                { title: t("tls.stepChallenge") },
-                { title: t("tls.stepIssue") },
-                { title: t("tls.stepInstall") },
-                { title: t("tls.stepRestart") },
-                { title: t("tls.stepActive") },
-              ]}
-            />
-
-            <div className="mb-4 flex max-w-[520px] flex-col gap-2">
-              <p className="m-0 text-[13px] font-semibold text-foreground">
-                {t("tls.domainLabel")}
-              </p>
-              <Input
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                placeholder={t("tls.domainPlaceholder")}
-                disabled={formLocked}
-              />
+      <div className={PANEL_BODY_CLASS}>
+        <div className="w-full max-w-[880px] min-w-0">
+          {loading && !status ? (
+            <div className="flex justify-center py-12">
+              <Spin />
             </div>
+          ) : (
+            <>
+              <div className="mb-5 flex flex-col gap-3">
+                {tlsEnabled && status?.tls.expires_at && (
+                  <Alert
+                    type="success"
+                    showIcon
+                    icon={<ShieldCheck size={16} />}
+                    message={t("tls.activeCert", {
+                      expires: status.tls.expires_at,
+                      httpPort: status.tls.http_port,
+                    })}
+                  />
+                )}
 
-            <div className="mb-[18px] flex max-w-[640px] items-start gap-2.5">
-              <Switch
-                checked={staging}
-                onChange={setStaging}
-                disabled={formLocked}
-              />
-              <p className="m-0 text-[13px] leading-[1.5] text-muted-foreground">
-                {t("tls.stagingHint")}
-              </p>
-            </div>
+                {taskState === "restart_required" && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message={t("tls.restartRequired")}
+                    description={
+                      serviceMode ? (
+                        <div className={RESTART_BLOCK_CLASS}>
+                          <p>{t("tls.restartRequiredHint")}</p>
+                          <span>
+                            <Button
+                              type="primary"
+                              icon={<Power size={14} />}
+                              onClick={requestRestart}
+                              disabled={
+                                restartPhase !== "idle" &&
+                                restartPhase !== "timeout"
+                              }
+                            >
+                              {t("advancedSettings.update.restartServiceBtn")}
+                            </Button>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className={RESTART_BLOCK_CLASS}>
+                          <p>{t("tls.restartRequiredHint")}</p>
+                          <div className="flex flex-wrap items-center gap-1.5 [&_code]:rounded [&_code]:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-[var(--font-mono, 'SFMono-Regular', Consolas, monospace)] [&_code]:text-xs">
+                            <code>octop service restart</code>
+                            <span className="text-xs text-muted-foreground">
+                              /
+                            </span>
+                            <code>octop run</code>
+                          </div>
+                        </div>
+                      )
+                    }
+                  />
+                )}
 
-            <div className="mb-1 flex flex-wrap gap-2.5">
-              <Button
-                onClick={() => void handlePreflight()}
-                loading={checking}
-                disabled={formLocked}
-              >
-                {t("tls.runPreflight")}
-              </Button>
-              <Button
-                type="primary"
-                onClick={() => void handleIssue()}
-                loading={issuing || busy}
-                disabled={!eligible || (!preflightOk && checks.length > 0)}
-              >
-                {renewal ? t("tls.renewCert") : t("tls.startIssue")}
-              </Button>
-              <Button
-                icon={<RefreshCw size={14} />}
-                onClick={() => void fetchStatus()}
-              >
-                {t("tls.refresh")}
-              </Button>
-            </div>
+                {taskState === "failed" && status?.task.error && (
+                  <Alert type="error" showIcon message={status.task.error} />
+                )}
 
-            {checks.length > 0 && (
-              <div className="mt-5 border-t border-border pt-[18px]">
-                <p className="mt-0 mb-3 text-[13px] font-semibold text-foreground">
-                  {t("tls.checksTitle")}
-                </p>
-                <Table
-                  size="small"
-                  rowKey="id"
-                  pagination={false}
-                  columns={checkColumns}
-                  dataSource={checks}
-                />
+                {!eligible && !tlsEnabled && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={
+                      desktopShell
+                        ? t("tls.notEligibleDesktop")
+                        : t("tls.notEligible")
+                    }
+                  />
+                )}
+
+                {status?.tls.dual_listeners && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={t("tls.dualPortActive", {
+                      httpPort: status.tls.http_port,
+                      httpsPort: status.tls.https_port ?? 443,
+                    })}
+                  />
+                )}
               </div>
-            )}
-          </div>
-        </>
-      )}
+
+              <div className="min-w-0 rounded-xl border border-border bg-muted px-[22px] py-5">
+                <Steps
+                  className="mb-[22px] pb-1"
+                  current={stepsCurrent(taskState)}
+                  status={stepsStatus(taskState)}
+                  size="small"
+                  items={[
+                    { title: t("tls.stepPreflight") },
+                    { title: t("tls.stepChallenge") },
+                    { title: t("tls.stepIssue") },
+                    { title: t("tls.stepInstall") },
+                    { title: t("tls.stepRestart") },
+                    { title: t("tls.stepActive") },
+                  ]}
+                />
+
+                <div className="mb-4 flex max-w-[520px] flex-col gap-2">
+                  <p className="m-0 text-[13px] font-semibold text-foreground">
+                    {t("tls.domainLabel")}
+                  </p>
+                  <Input
+                    value={domain}
+                    onChange={(e) => setDomain(e.target.value)}
+                    placeholder={t("tls.domainPlaceholder")}
+                    disabled={formLocked}
+                  />
+                </div>
+
+                <div className="mb-[18px] flex max-w-[640px] items-start gap-2.5">
+                  <Switch
+                    checked={staging}
+                    onChange={setStaging}
+                    disabled={formLocked}
+                  />
+                  <p className="m-0 text-[13px] leading-[1.5] text-muted-foreground">
+                    {t("tls.stagingHint")}
+                  </p>
+                </div>
+
+                <div className="mb-1 flex flex-wrap gap-2.5">
+                  <Button
+                    onClick={() => void handlePreflight()}
+                    loading={checking}
+                    disabled={formLocked}
+                  >
+                    {t("tls.runPreflight")}
+                  </Button>
+                  <Button
+                    type="primary"
+                    onClick={() => void handleIssue()}
+                    loading={issuing || busy}
+                    disabled={!eligible || (!preflightOk && checks.length > 0)}
+                  >
+                    {renewal ? t("tls.renewCert") : t("tls.startIssue")}
+                  </Button>
+                  <Button
+                    icon={<RefreshCw size={14} />}
+                    onClick={() => void fetchStatus()}
+                  >
+                    {t("tls.refresh")}
+                  </Button>
+                </div>
+
+                {checks.length > 0 && (
+                  <div className="mt-5 border-t border-border pt-[18px]">
+                    <p className="mt-0 mb-3 text-[13px] font-semibold text-foreground">
+                      {t("tls.checksTitle")}
+                    </p>
+                    <Table
+                      size="small"
+                      rowKey="id"
+                      scroll={{ x: "max-content" }}
+                      pagination={false}
+                      columns={checkColumns}
+                      dataSource={checks}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

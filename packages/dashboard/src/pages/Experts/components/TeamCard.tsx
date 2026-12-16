@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Dropdown, Switch, Tooltip } from "@/ui";
@@ -320,7 +321,7 @@ export const TeamCard = memo(function TeamCard({
             owned={isOwner}
             ownerName={agent.owner_username}
           >
-            <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent leading-none text-primary [&_img]:size-full [&_img]:block [&_img]:object-cover [&_svg]:block [&_svg]:size-[22px] [&_svg]:shrink-0">
+            <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-muted/70 leading-none text-primary after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.10] dark:after:border-white/[0.16] has-[[data-avatar-frame]]:!bg-transparent has-[[data-avatar-frame]]:after:hidden [&_img]:block [&_img]:size-full [&_img]:object-cover [&_svg]:block [&_svg]:size-[22px] [&_svg]:shrink-0">
               <ExpertIcon
                 iconUrl={teamPortraitUrl(agent.icon_url)}
                 iconName={TEAM_ICON_NAME}
@@ -335,7 +336,7 @@ export const TeamCard = memo(function TeamCard({
           <div className={AGENT_CARD2_TITLE_BLOCK_CLASS}>
             <div className={AGENT_CARD2_NAME_ROW_CLASS}>
               <div className={AGENT_CARD2_NAME_CLASS}>{agent.name}</div>
-              <span className="inline-flex h-4 shrink-0 items-center gap-[3px] rounded-none bg-transparent p-0 text-[10px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-primary">
+              <span className="inline-flex h-[18px] shrink-0 items-center gap-[3px] rounded-none bg-transparent p-0 text-[11.5px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-primary">
                 <Users size={10} strokeWidth={2.4} aria-hidden />
                 {t("chat.teamBadge")}
               </span>
@@ -444,17 +445,23 @@ export const TeamCard = memo(function TeamCard({
               >
                 <ManagedAvatarMark runner={member.runner}>
                   <div
-                    className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[color-mix(in_srgb,currentColor_22%,transparent)] text-[10px] font-semibold"
+                    className={cn(
+                      "flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold",
+                      !member.iconUrl &&
+                        "border border-[color-mix(in_srgb,currentColor_22%,transparent)]",
+                    )}
                     style={{
                       color: member.color,
-                      background: `${member.color}1a`,
+                      background: member.iconUrl
+                        ? undefined
+                        : `${member.color}1a`,
                     }}
                   >
                     {member.iconUrl || member.iconName ? (
                       <ExpertIcon
                         iconUrl={member.iconUrl}
                         iconName={member.iconName}
-                        size={member.iconUrl ? 22 : 13}
+                        size={member.iconUrl ? 28 : 13}
                       />
                     ) : (
                       member.name.slice(0, 1)
