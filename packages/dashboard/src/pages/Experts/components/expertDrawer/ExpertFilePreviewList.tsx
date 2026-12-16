@@ -1,4 +1,4 @@
-import { Collapse, Button, Tooltip, theme } from "@/ui";
+import { Collapse, Button, Tooltip } from "@/ui";
 
 import { useTextOverflow } from "./useTextOverflow";
 
@@ -56,7 +56,6 @@ export default function ExpertFilePreviewList({
   /** Keys expanded by default; defaults to all (single-level preview). */
   defaultActiveKeys?: string[];
 }) {
-  const { token } = theme.useToken();
   if (files.length === 0) return null;
 
   return (
@@ -71,9 +70,8 @@ export default function ExpertFilePreviewList({
         styles: {
           body: {
             paddingBlock: 6,
-            // Small Collapse positions its leading arrow at paddingSM.
-            paddingInlineStart: token.paddingSM,
-            paddingInlineEnd: token.paddingXS,
+            paddingInlineStart: 12,
+            paddingInlineEnd: 8,
           },
         },
         label: (

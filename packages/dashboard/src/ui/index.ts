@@ -137,12 +137,6 @@ export {
   type TreeSelectProps,
 } from "./components/tree";
 export { Tour, type TourProps, type TourStepProps } from "./components/tour";
-export {
-  App,
-  ConfigProvider,
-  theme,
-  type AppProps,
-  type ConfigProviderProps,
-} from "./components/providers";
+export { App, type AppProps } from "./components/providers";
 export { message, notification } from "./components/toast";
 export { cn } from "./lib/utils";
