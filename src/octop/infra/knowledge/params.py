@@ -19,7 +19,7 @@ DEFAULT_RERANK_SCORE_THRESHOLD = 0.0
 DEFAULT_GRAPH_MAX_FACTS = 8
 
 PDF_PARSE_MODES = frozenset({"auto_per_page", "text_only", "force_ocr"})
-RETRIEVAL_MODES = frozenset({"vector"})
+RETRIEVAL_MODES = frozenset({"vector", "keyword", "hybrid"})
 KB_CONFIG_PRESETS = frozenset({"general", "strict_qa", "scanned_docs", "custom"})
 
 KB_PRESET_CONFIGS: dict[str, dict[str, Any]] = {
