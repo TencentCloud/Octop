@@ -109,10 +109,7 @@ export default function TrajectoryMetricsBar({
           return (
             <span key={entry.key} className="inline-flex items-baseline">
               {index > 0 ? (
-                <span
-                  className="mx-2 text-muted-foreground"
-                  aria-hidden
-                >
+                <span className="mx-2 text-muted-foreground" aria-hidden>
                   ·
                 </span>
               ) : null}

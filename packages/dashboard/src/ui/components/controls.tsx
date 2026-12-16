@@ -468,7 +468,10 @@ Radio.Group = function RadioGroup({
             const raw = optionValueMap.get(key) ?? key;
             select(raw);
           }}
-          className={cn("flex flex-wrap items-center gap-x-4 gap-y-2", className)}
+          className={cn(
+            "flex flex-wrap items-center gap-x-4 gap-y-2",
+            className,
+          )}
           style={style}
         >
           {itemsNode}
@@ -583,8 +586,8 @@ export function Slider({
               ? [...next]
               : [Number(next)]
             : Array.isArray(next)
-              ? next[0]
-              : Number(next);
+            ? next[0]
+            : Number(next);
           if (value === undefined) setInner(resolved);
           onChange?.(resolved);
         }}
@@ -594,8 +597,8 @@ export function Slider({
               ? [...next]
               : [Number(next)]
             : Array.isArray(next)
-              ? next[0]
-              : Number(next);
+            ? next[0]
+            : Number(next);
           onChangeComplete?.(resolved);
         }}
       />
@@ -1015,7 +1018,10 @@ function RangePicker({
   defaultValue,
   onChange,
   format = "YYYY-MM-DD",
-  placeholder = [uiText("开始日期", "Start date"), uiText("结束日期", "End date")],
+  placeholder = [
+    uiText("开始日期", "Start date"),
+    uiText("结束日期", "End date"),
+  ],
   disabled,
   allowClear = true,
   disabledDate,

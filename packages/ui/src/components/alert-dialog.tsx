@@ -102,8 +102,7 @@ function AlertDialogAction({
   variant = "default",
   size = "default",
   ...props
-}: AlertDialogPrimitive.Close.Props &
-  Pick<ButtonProps, "variant" | "size">) {
+}: AlertDialogPrimitive.Close.Props & Pick<ButtonProps, "variant" | "size">) {
   return (
     <AlertDialogPrimitive.Close
       data-slot="alert-dialog-action"
@@ -118,8 +117,7 @@ function AlertDialogCancel({
   variant = "outline",
   size = "default",
   ...props
-}: AlertDialogPrimitive.Close.Props &
-  Pick<ButtonProps, "variant" | "size">) {
+}: AlertDialogPrimitive.Close.Props & Pick<ButtonProps, "variant" | "size">) {
   return (
     <AlertDialogPrimitive.Close
       data-slot="alert-dialog-cancel"

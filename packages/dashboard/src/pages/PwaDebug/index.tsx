@@ -547,8 +547,7 @@ export default function PwaDebugPage() {
               padding: "10px 12px",
               borderRadius: 10,
               background: "var(--muted)",
-              border:
-                "1px solid var(--border)",
+              border: "1px solid var(--border)",
             }}
           >
             <StatusDot status={c.status} />

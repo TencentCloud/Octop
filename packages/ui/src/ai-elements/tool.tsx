@@ -58,10 +58,10 @@ function ToolStateBadge({
     state === "output-available"
       ? "Completed"
       : state === "output-error"
-        ? "Error"
-        : state === "input-streaming"
-          ? "Pending"
-          : "Running";
+      ? "Error"
+      : state === "input-streaming"
+      ? "Pending"
+      : "Running";
 
   const icon =
     state === "output-available" ? (
@@ -76,8 +76,8 @@ function ToolStateBadge({
     state === "output-available"
       ? "bg-[var(--success-surface)] text-success-foreground"
       : state === "output-error"
-        ? "bg-[var(--destructive-surface)] text-destructive-foreground"
-        : "bg-[var(--info-surface)] text-info-foreground";
+      ? "bg-[var(--destructive-surface)] text-destructive-foreground"
+      : "bg-[var(--info-surface)] text-info-foreground";
 
   return (
     <Badge
@@ -114,7 +114,9 @@ function ToolHeader({
       {children ?? (
         <>
           <div className="flex min-w-0 items-center gap-2">
-            {icon ?? <WrenchIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+            {icon ?? (
+              <WrenchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            )}
             <span className="truncate font-medium">{title}</span>
             <ToolStateBadge state={state} label={stateLabel} />
           </div>
@@ -193,8 +195,8 @@ function ToolOutput({
     (typeof output === "string"
       ? output
       : output !== undefined
-        ? JSON.stringify(output, null, 2)
-        : "");
+      ? JSON.stringify(output, null, 2)
+      : "");
 
   return (
     <div

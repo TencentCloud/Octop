@@ -22,8 +22,7 @@ const GIT_STATUS_TONE_CLASS: Record<string, string> = {
   U: "text-[#8250df]",
 };
 
-const GIT_ROW_DIR_CLASS =
-  "min-w-0 flex-1 truncate text-muted-foreground";
+const GIT_ROW_DIR_CLASS = "min-w-0 flex-1 truncate text-muted-foreground";
 
 const STATUS_KEY: Record<string, string> = {
   modified: "git.statusModified",

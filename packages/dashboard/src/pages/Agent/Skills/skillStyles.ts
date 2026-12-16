@@ -33,7 +33,8 @@ export const SHRINK_CARD_CLASS = "min-w-0";
 export const SKILLS_TABLE_CLASS =
   "w-full [&_.octop-ant-table-wrapper]:overflow-x-clip [&_.octop-ant-table]:!w-full [&_.octop-ant-table]:!min-w-0 [&_.octop-ant-table-container]:!overflow-x-hidden [&_.octop-ant-table-content]:!overflow-x-hidden [&_.octop-ant-table-body]:!overflow-x-hidden [&_table]:!w-full [&_table]:table-fixed";
 
-export const TABLE_ACTIONS_CLASS = "inline-flex items-center justify-center gap-1";
+export const TABLE_ACTIONS_CLASS =
+  "inline-flex items-center justify-center gap-1";
 
 export const TABLE_ACTION_BTN_CLASS =
   "inline-flex cursor-pointer items-center justify-center rounded-sm border border-border bg-transparent px-1.5 py-1 text-xs text-muted-foreground transition-[color,border-color,background-color] duration-150 hover:bg-accent hover:text-muted-foreground";

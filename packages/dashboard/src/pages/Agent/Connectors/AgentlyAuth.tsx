@@ -111,12 +111,7 @@ export function AgentlyAuth({
   };
 
   return (
-    <div
-      className={cn(
-        FEISHU_USER_AUTH_BOX_CLASS,
-        "border border-border",
-      )}
-    >
+    <div className={cn(FEISHU_USER_AUTH_BOX_CLASS, "border border-border")}>
       <div className={FEISHU_USER_AUTH_TITLE_CLASS}>
         {dingtalk
           ? t("connectors.dingtalkAuthTitle", "钉钉账号授权")

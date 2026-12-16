@@ -145,7 +145,11 @@ function AgentChip({
           : "border-border bg-secondary text-secondary-foreground hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] hover:bg-accent hover:text-accent-foreground",
         disconnected && "opacity-65",
       )}
-      style={accent ? ({ "--chip-accent": accent } as React.CSSProperties) : undefined}
+      style={
+        accent
+          ? ({ "--chip-accent": accent } as React.CSSProperties)
+          : undefined
+      }
       onClick={() => onSelect(agent.agent_id)}
       title={title}
     >
@@ -305,7 +309,10 @@ export default function AgentSelector({
   if (loading) {
     return (
       <div
-        className={cn("flex w-full min-w-0 flex-col items-stretch gap-2", className)}
+        className={cn(
+          "flex w-full min-w-0 flex-col items-stretch gap-2",
+          className,
+        )}
         style={style}
       >
         <Spin size="small" />
@@ -386,7 +393,10 @@ export default function AgentSelector({
   ) => {
     const groupKey = `${group.key}-${group.label}`;
     return (
-      <div key={groupKey} className="flex shrink-0 flex-nowrap items-center gap-1.5">
+      <div
+        key={groupKey}
+        className="flex shrink-0 flex-nowrap items-center gap-1.5"
+      >
         {showGroupLabels ? (
           <span
             className="shrink-0 text-[11px] leading-none font-medium tracking-[0.02em] whitespace-nowrap text-muted-foreground"
@@ -413,7 +423,10 @@ export default function AgentSelector({
 
   return (
     <div
-      className={cn("flex w-full min-w-0 flex-col items-stretch gap-2", className)}
+      className={cn(
+        "flex w-full min-w-0 flex-col items-stretch gap-2",
+        className,
+      )}
       style={style}
     >
       <div className="flex min-w-0 items-center gap-3">

@@ -29,8 +29,7 @@ const COLOR_OPTION_ACTIVE_CLASS =
   "border-primary outline-1 outline-offset-1 outline-ring";
 const ICON_OPTION_CLASS =
   "grid h-9 min-w-0 cursor-pointer place-items-center rounded-[6px] border border-border bg-background text-muted-foreground hover:border-primary hover:bg-accent";
-const ICON_OPTION_ACTIVE_CLASS =
-  "border-primary bg-primary/10 text-primary";
+const ICON_OPTION_ACTIVE_CLASS = "border-primary bg-primary/10 text-primary";
 import {
   filterQuickPrompts,
   normalizeQuickPrompts,

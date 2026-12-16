@@ -318,7 +318,8 @@
   }
 
   .octop-markdown-streaming > pre:last-child::after,
-  .octop-markdown-streaming > .octop-markdown-codeblock-wrapper:last-child::after {
+  .octop-markdown-streaming
+    > .octop-markdown-codeblock-wrapper:last-child::after {
     display: none;
   }
 
@@ -607,16 +608,13 @@
 
 @keyframes octop-nav-pulse {
   0% {
-    box-shadow: 0 0 0 0
-      color-mix(in srgb, var(--primary) 45%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 45%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 5px
-      color-mix(in srgb, var(--primary) 0%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 0%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 0
-      color-mix(in srgb, var(--primary) 0%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent);
   }
 }
 

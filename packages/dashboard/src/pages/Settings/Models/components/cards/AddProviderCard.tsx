@@ -60,8 +60,7 @@ export function AddProviderCard({
         !isHover && PROVIDER_CARD_NORMAL_CLASS,
         isHover && PROVIDER_CARD_HOVER_CLASS,
         "group min-h-[148px] border-dashed border-input bg-muted hover:border-primary hover:bg-primary/10",
-        isHover &&
-          "border-primary bg-primary/10",
+        isHover && "border-primary bg-primary/10",
       )}
       classNames={{ body: "flex flex-col" }}
     >

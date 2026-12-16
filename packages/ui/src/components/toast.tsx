@@ -53,8 +53,8 @@ function ToastList({ position }: { position: ToastPosition }) {
       data.icon !== undefined
         ? data.icon
         : type !== "default"
-          ? toastTypeIcon[type]
-          : null;
+        ? toastTypeIcon[type]
+        : null;
     const closable = data.closable ?? !isTop;
     const isRich = Boolean(toast.description || data.action);
 

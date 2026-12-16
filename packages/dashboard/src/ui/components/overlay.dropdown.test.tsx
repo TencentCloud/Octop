@@ -25,7 +25,9 @@ describe("Dropdown click trigger", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "更多" }));
 
-    expect(screen.getByRole("menuitem", { name: "重命名" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "重命名" }),
+    ).toBeInTheDocument();
     expect(onRowClick).not.toHaveBeenCalled();
   });
 });

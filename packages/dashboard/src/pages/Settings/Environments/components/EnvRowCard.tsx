@@ -44,8 +44,7 @@ export function EnvRowCard({
     <div
       className={cn(
         "flex flex-col gap-2.5 border-b border-border bg-background p-3 transition-[background] duration-150 last:border-b-0",
-        checked &&
-          "border-l-[3px] border-l-primary bg-primary/5",
+        checked && "border-l-[3px] border-l-primary bg-primary/5",
       )}
     >
       <div className="flex items-center justify-between gap-2">

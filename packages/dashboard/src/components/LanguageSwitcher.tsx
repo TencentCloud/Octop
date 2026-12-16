@@ -55,9 +55,7 @@ export default function LanguageSwitcher() {
                 border: "none",
                 borderRadius: "9999px",
                 background: active ? "var(--popover)" : "transparent",
-                color: active
-                  ? "var(--foreground)"
-                  : "var(--muted-foreground)",
+                color: active ? "var(--foreground)" : "var(--muted-foreground)",
                 boxShadow: active ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
                 cursor: "pointer",
                 transition: "all 0.2s ease",

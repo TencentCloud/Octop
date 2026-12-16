@@ -889,9 +889,7 @@ export default function SkillPackagesPage() {
             data-split-divider=""
             className={cn(
               "relative z-[2] m-0 shrink-0 self-stretch bg-transparent",
-              listPanelCollapsed
-                ? "w-0"
-                : "w-[9px] border-l border-border",
+              listPanelCollapsed ? "w-0" : "w-[9px] border-l border-border",
             )}
           >
             {!listPanelCollapsed ? (
@@ -1187,210 +1185,213 @@ export default function SkillPackagesPage() {
                 {t("skillPackages.createPackageHint")}
               </Typography.Paragraph>
             ) : null}
-        <Form
-          form={packageForm}
-          layout="vertical"
-          requiredMark={false}
-          onValuesChange={(changed) => {
-            if (!("copy_policy" in changed)) return;
-            packageForm.setFieldValue(
-              "allow_download",
-              changed.copy_policy === "snapshot",
-            );
-          }}
-        >
-          <Form.Item name="icon_name" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="icon_url" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            label={t("skillPackages.iconName")}
-            className={avatarPickerStyles.formItem}
-          >
-            <ResourceAvatarPicker
-              imageUrl={
-                iconUrl?.trim() &&
-                (isUploadedAvatarUrl(iconUrl) ||
-                  Boolean(pendingAvatarFile) ||
-                  iconUrl.startsWith("blob:") ||
-                  /^https?:\/\//i.test(iconUrl))
-                  ? iconUrl
-                  : null
-              }
-              presetId={iconName || null}
-              presets={SKILL_PACKAGE_AVATAR_PRESETS}
-              disabled={avatarBusy}
-              onPick={(file) => {
-                if (editingPackageId) {
-                  void (async () => {
-                    setAvatarBusy(true);
-                    try {
-                      const result = await skillPackagesApi.uploadAvatar(
-                        editingPackageId,
-                        file,
-                      );
-                      packageForm.setFieldsValue({
-                        icon_url: result.icon_url,
-                      });
-                      setPendingAvatarFile(null);
-                    } catch (err) {
-                      message.error(
-                        apiErrorMessage(
-                          err,
-                          t("experts.avatarUploadFailed"),
-                          t,
-                        ),
-                      );
-                      throw err;
-                    } finally {
-                      setAvatarBusy(false);
-                    }
-                  })();
-                  return;
-                }
-                setPendingAvatarFile(file);
-                packageForm.setFieldsValue({
-                  icon_url: URL.createObjectURL(file),
-                });
+            <Form
+              form={packageForm}
+              layout="vertical"
+              requiredMark={false}
+              onValuesChange={(changed) => {
+                if (!("copy_policy" in changed)) return;
+                packageForm.setFieldValue(
+                  "allow_download",
+                  changed.copy_policy === "snapshot",
+                );
               }}
-              onSelectPreset={(presetId) => {
-                void (async () => {
-                  setPendingAvatarFile(null);
-                  const nextName = presetId ?? "package";
-                  if (editingPackageId && isUploadedAvatarUrl(iconUrl)) {
-                    setAvatarBusy(true);
-                    try {
-                      await skillPackagesApi.deleteAvatar(editingPackageId);
-                    } catch {
-                      // Preset still applied locally / on save.
-                    } finally {
-                      setAvatarBusy(false);
-                    }
+            >
+              <Form.Item name="icon_name" hidden>
+                <Input />
+              </Form.Item>
+              <Form.Item name="icon_url" hidden>
+                <Input />
+              </Form.Item>
+              <Form.Item
+                label={t("skillPackages.iconName")}
+                className={avatarPickerStyles.formItem}
+              >
+                <ResourceAvatarPicker
+                  imageUrl={
+                    iconUrl?.trim() &&
+                    (isUploadedAvatarUrl(iconUrl) ||
+                      Boolean(pendingAvatarFile) ||
+                      iconUrl.startsWith("blob:") ||
+                      /^https?:\/\//i.test(iconUrl))
+                      ? iconUrl
+                      : null
                   }
-                  packageForm.setFieldsValue({
-                    icon_name: nextName,
-                    icon_url: "",
-                  });
-                })();
-              }}
-              onRemove={
-                iconUrl || pendingAvatarFile
-                  ? () => {
+                  presetId={iconName || null}
+                  presets={SKILL_PACKAGE_AVATAR_PRESETS}
+                  disabled={avatarBusy}
+                  onPick={(file) => {
+                    if (editingPackageId) {
                       void (async () => {
-                        setPendingAvatarFile(null);
-                        if (editingPackageId && isUploadedAvatarUrl(iconUrl)) {
-                          setAvatarBusy(true);
-                          try {
-                            await skillPackagesApi.deleteAvatar(
-                              editingPackageId,
-                            );
-                          } catch (err) {
-                            message.error(
-                              apiErrorMessage(
-                                err,
-                                t("experts.avatarRemoveFailed"),
-                                t,
-                              ),
-                            );
-                          } finally {
-                            setAvatarBusy(false);
-                          }
+                        setAvatarBusy(true);
+                        try {
+                          const result = await skillPackagesApi.uploadAvatar(
+                            editingPackageId,
+                            file,
+                          );
+                          packageForm.setFieldsValue({
+                            icon_url: result.icon_url,
+                          });
+                          setPendingAvatarFile(null);
+                        } catch (err) {
+                          message.error(
+                            apiErrorMessage(
+                              err,
+                              t("experts.avatarUploadFailed"),
+                              t,
+                            ),
+                          );
+                          throw err;
+                        } finally {
+                          setAvatarBusy(false);
                         }
-                        packageForm.setFieldsValue({ icon_url: "" });
                       })();
+                      return;
                     }
-                  : undefined
-              }
-            />
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label={t("skillPackages.packageName")}
-            rules={[
-              {
-                required: true,
-                whitespace: true,
-                message: t("skillPackages.packageNameRequired"),
-              },
-            ]}
-          >
-            <Input
-              autoFocus
-              placeholder={t("skillPackages.packageNamePlaceholder")}
-            />
-          </Form.Item>
-          <Form.Item
-            name="description"
-            label={t("skillPackages.packageDescription")}
-            className="!mb-1"
-          >
-            <Input.TextArea
-              autoSize={{ minRows: 2, maxRows: 5 }}
-              placeholder={t("skillPackages.packageDescriptionPlaceholder")}
-            />
-          </Form.Item>
-          <TextAssistBar
-            kind="skill_package.description"
-            getName={() => String(packageForm.getFieldValue("name") ?? "")}
-            getText={() =>
-              String(packageForm.getFieldValue("description") ?? "")
-            }
-            onApply={(text) =>
-              packageForm.setFieldsValue({ description: text })
-            }
-          />
-          <Form.Item
-            name="copy_policy"
-            label={t("skillPackages.copyPolicy")}
-            tooltip={t("skillPackages.copyPolicyHint")}
-          >
-            <Radio.Group
-              options={[
-                {
-                  value: "snapshot",
-                  label: t("skillPackages.copyPolicySnapshot"),
-                },
-                { value: "lock", label: t("skillPackages.copyPolicyLock") },
-                { value: "deny", label: t("skillPackages.copyPolicyDeny") },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item
-            name="allow_download"
-            label={t("skillPackages.allowDownload")}
-            tooltip={t("skillPackages.allowDownloadHint")}
-            valuePropName="checked"
-          >
-            <Switch />
-          </Form.Item>
-          <ResourceVisibilityGate allowOwner visibility={packageVisibility}>
-            <div className="mt-1 flex flex-col gap-0 overflow-hidden rounded-md border border-border">
-              <div className="flex flex-col items-stretch gap-2.5 bg-background px-3.5 py-3">
-                <div className="flex min-w-0 flex-none flex-col gap-1">
-                  <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
-                    {t("resourceVisibility.label")}
-                  </span>
-                  <span className="text-xs leading-[1.5] text-muted-foreground">
-                    {t("skillPackages.visibilityHint")}
-                  </span>
-                </div>
-                <ResourceVisibilityFields
-                  allowOwner
-                  visibility={packageVisibility}
-                  groupIds={packageGroupIds}
-                  onChange={(next) => {
-                    setPackageVisibility(next.visibility);
-                    setPackageGroupIds(
-                      next.visibility === "groups" ? next.groupIds : [],
-                    );
+                    setPendingAvatarFile(file);
+                    packageForm.setFieldsValue({
+                      icon_url: URL.createObjectURL(file),
+                    });
                   }}
+                  onSelectPreset={(presetId) => {
+                    void (async () => {
+                      setPendingAvatarFile(null);
+                      const nextName = presetId ?? "package";
+                      if (editingPackageId && isUploadedAvatarUrl(iconUrl)) {
+                        setAvatarBusy(true);
+                        try {
+                          await skillPackagesApi.deleteAvatar(editingPackageId);
+                        } catch {
+                          // Preset still applied locally / on save.
+                        } finally {
+                          setAvatarBusy(false);
+                        }
+                      }
+                      packageForm.setFieldsValue({
+                        icon_name: nextName,
+                        icon_url: "",
+                      });
+                    })();
+                  }}
+                  onRemove={
+                    iconUrl || pendingAvatarFile
+                      ? () => {
+                          void (async () => {
+                            setPendingAvatarFile(null);
+                            if (
+                              editingPackageId &&
+                              isUploadedAvatarUrl(iconUrl)
+                            ) {
+                              setAvatarBusy(true);
+                              try {
+                                await skillPackagesApi.deleteAvatar(
+                                  editingPackageId,
+                                );
+                              } catch (err) {
+                                message.error(
+                                  apiErrorMessage(
+                                    err,
+                                    t("experts.avatarRemoveFailed"),
+                                    t,
+                                  ),
+                                );
+                              } finally {
+                                setAvatarBusy(false);
+                              }
+                            }
+                            packageForm.setFieldsValue({ icon_url: "" });
+                          })();
+                        }
+                      : undefined
+                  }
                 />
-              </div>
-            </div>
-          </ResourceVisibilityGate>
-        </Form>
+              </Form.Item>
+              <Form.Item
+                name="name"
+                label={t("skillPackages.packageName")}
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: t("skillPackages.packageNameRequired"),
+                  },
+                ]}
+              >
+                <Input
+                  autoFocus
+                  placeholder={t("skillPackages.packageNamePlaceholder")}
+                />
+              </Form.Item>
+              <Form.Item
+                name="description"
+                label={t("skillPackages.packageDescription")}
+                className="!mb-1"
+              >
+                <Input.TextArea
+                  autoSize={{ minRows: 2, maxRows: 5 }}
+                  placeholder={t("skillPackages.packageDescriptionPlaceholder")}
+                />
+              </Form.Item>
+              <TextAssistBar
+                kind="skill_package.description"
+                getName={() => String(packageForm.getFieldValue("name") ?? "")}
+                getText={() =>
+                  String(packageForm.getFieldValue("description") ?? "")
+                }
+                onApply={(text) =>
+                  packageForm.setFieldsValue({ description: text })
+                }
+              />
+              <Form.Item
+                name="copy_policy"
+                label={t("skillPackages.copyPolicy")}
+                tooltip={t("skillPackages.copyPolicyHint")}
+              >
+                <Radio.Group
+                  options={[
+                    {
+                      value: "snapshot",
+                      label: t("skillPackages.copyPolicySnapshot"),
+                    },
+                    { value: "lock", label: t("skillPackages.copyPolicyLock") },
+                    { value: "deny", label: t("skillPackages.copyPolicyDeny") },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item
+                name="allow_download"
+                label={t("skillPackages.allowDownload")}
+                tooltip={t("skillPackages.allowDownloadHint")}
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+              <ResourceVisibilityGate allowOwner visibility={packageVisibility}>
+                <div className="mt-1 flex flex-col gap-0 overflow-hidden rounded-md border border-border">
+                  <div className="flex flex-col items-stretch gap-2.5 bg-background px-3.5 py-3">
+                    <div className="flex min-w-0 flex-none flex-col gap-1">
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                        {t("resourceVisibility.label")}
+                      </span>
+                      <span className="text-xs leading-[1.5] text-muted-foreground">
+                        {t("skillPackages.visibilityHint")}
+                      </span>
+                    </div>
+                    <ResourceVisibilityFields
+                      allowOwner
+                      visibility={packageVisibility}
+                      groupIds={packageGroupIds}
+                      onChange={(next) => {
+                        setPackageVisibility(next.visibility);
+                        setPackageGroupIds(
+                          next.visibility === "groups" ? next.groupIds : [],
+                        );
+                      }}
+                    />
+                  </div>
+                </div>
+              </ResourceVisibilityGate>
+            </Form>
           </div>
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
             <Button onClick={() => setPackageDrawerOpen(false)}>

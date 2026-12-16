@@ -91,11 +91,7 @@ function CronJobsEmptyState({
           ))}
         </div>
       ) : null}
-      <Button
-        type="primary"
-        onClick={onCreate}
-        className="h-9 min-w-[120px]"
-      >
+      <Button type="primary" onClick={onCreate} className="h-9 min-w-[120px]">
         + {t("cronJobs.createJob")}
       </Button>
     </div>
@@ -323,7 +319,9 @@ function CronJobsPage() {
               {contentBusy ? (
                 <span className="text-xs text-muted-foreground">
                   {" · "}
-                  {listStale ? t("cronJobs.loadingJobs") : t("cronJobs.syncing")}
+                  {listStale
+                    ? t("cronJobs.loadingJobs")
+                    : t("cronJobs.syncing")}
                 </span>
               ) : null}
             </span>

@@ -336,85 +336,90 @@ export function StorageBrowseDrawer({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
           {loading && treeData.length === 0 ? (
-        <div className="flex items-center justify-center p-[60px]">
-          <Spin />
-        </div>
-      ) : treeData.length === 0 ? (
-        <Empty
-          description={
-            loadError ? t("storage.browseFailed") : t("storage.browseEmpty")
-          }
-        />
-      ) : (
-        <Tree
-          showLine
-          blockNode
-          loadData={onLoadData}
-          treeData={treeData}
-          expandedKeys={expandedKeys}
-          selectedKeys={previewPath ? [nodeKey(previewPath, false)] : []}
-          onExpand={(keys) => setExpandedKeys(keys.map(String))}
-          onSelect={(keys) => {
-            if (!keys.length) return;
-            const { path, is_dir } = pathFromKey(String(keys[0]));
-            if (is_dir) return;
-            void openFile(path);
-          }}
-          className="text-[13px]"
-        />
-      )}
-      <Modal
-        title={previewName}
-        open={previewPath != null}
-        onCancel={closePreview}
-        destroyOnHidden
-        width={fillPreview ? "min(900px, 92vw)" : 640}
-        footer={
-          <Button
-            icon={<ArrowDownToLine size={14} />}
-            onClick={() => {
-              if (previewPath) void downloadFile(previewPath);
-            }}
-          >
-            {t("common.download")}
-          </Button>
-        }
-      >
-        {previewPath && backend ? (
-          <div
-            className={
-              fillPreview
-                ? "flex h-[70vh] min-h-[320px] flex-col overflow-hidden"
-                : "max-h-[70vh] overflow-auto"
+            <div className="flex items-center justify-center p-[60px]">
+              <Spin />
+            </div>
+          ) : treeData.length === 0 ? (
+            <Empty
+              description={
+                loadError ? t("storage.browseFailed") : t("storage.browseEmpty")
+              }
+            />
+          ) : (
+            <Tree
+              showLine
+              blockNode
+              loadData={onLoadData}
+              treeData={treeData}
+              expandedKeys={expandedKeys}
+              selectedKeys={previewPath ? [nodeKey(previewPath, false)] : []}
+              onExpand={(keys) => setExpandedKeys(keys.map(String))}
+              onSelect={(keys) => {
+                if (!keys.length) return;
+                const { path, is_dir } = pathFromKey(String(keys[0]));
+                if (is_dir) return;
+                void openFile(path);
+              }}
+              className="text-[13px]"
+            />
+          )}
+          <Modal
+            title={previewName}
+            open={previewPath != null}
+            onCancel={closePreview}
+            destroyOnHidden
+            width={fillPreview ? "min(900px, 92vw)" : 640}
+            footer={
+              <Button
+                icon={<ArrowDownToLine size={14} />}
+                onClick={() => {
+                  if (previewPath) void downloadFile(previewPath);
+                }}
+              >
+                {t("common.download")}
+              </Button>
             }
           >
-            <FileViewer
-              path={previewPath}
-              fetchUrl={storageFileUrl(backend.id, previewPath, "download", {
-                preview: true,
-              })}
-              editMode={false}
-              value={content}
-              onChange={setContent}
-              fileLoading={fileLoading}
-              previewMode={defaultPreviewMode(previewPath)}
-            />
-          </div>
-        ) : null}
-      </Modal>
-      <Modal
-        title={downloadName}
-        open={downloadPrompt != null}
-        onCancel={() => setDownloadPrompt(null)}
-        okText={t("common.download")}
-        cancelText={t("common.cancel")}
-        onOk={() => {
-          if (downloadPrompt) void downloadFile(downloadPrompt);
-          setDownloadPrompt(null);
-        }}
-      >
-        {t("storage.browseDownloadOnly")}
-      </Modal>
+            {previewPath && backend ? (
+              <div
+                className={
+                  fillPreview
+                    ? "flex h-[70vh] min-h-[320px] flex-col overflow-hidden"
+                    : "max-h-[70vh] overflow-auto"
+                }
+              >
+                <FileViewer
+                  path={previewPath}
+                  fetchUrl={storageFileUrl(
+                    backend.id,
+                    previewPath,
+                    "download",
+                    {
+                      preview: true,
+                    },
+                  )}
+                  editMode={false}
+                  value={content}
+                  onChange={setContent}
+                  fileLoading={fileLoading}
+                  previewMode={defaultPreviewMode(previewPath)}
+                />
+              </div>
+            ) : null}
+          </Modal>
+          <Modal
+            title={downloadName}
+            open={downloadPrompt != null}
+            onCancel={() => setDownloadPrompt(null)}
+            okText={t("common.download")}
+            cancelText={t("common.cancel")}
+            onOk={() => {
+              if (downloadPrompt) void downloadFile(downloadPrompt);
+              setDownloadPrompt(null);
+            }}
+          >
+            {t("storage.browseDownloadOnly")}
+          </Modal>
         </div>
       </SheetContent>
     </Sheet>

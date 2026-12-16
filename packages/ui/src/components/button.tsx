@@ -40,7 +40,10 @@ export type ButtonProps = ButtonPrimitive.Props &
   };
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, loading = false, children, onClick, ...props }, ref) => {
+  (
+    { className, variant, size, loading = false, children, onClick, ...props },
+    ref,
+  ) => {
     const innerRef = React.useRef<HTMLElement | null>(null);
     const prevWidthRef = React.useRef<number>(0);
     const textContent = typeof children === "string" ? children : undefined;

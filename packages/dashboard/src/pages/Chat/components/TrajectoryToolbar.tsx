@@ -42,7 +42,12 @@ export default function TrajectoryToolbar({
           aria-label={durationLabel}
           onClick={() => onDurationOnChange(!durationOn)}
         >
-          <Clock size={12} strokeWidth={1.75} aria-hidden className="flex-none" />
+          <Clock
+            size={12}
+            strokeWidth={1.75}
+            aria-hidden
+            className="flex-none"
+          />
           <span
             className="relative inline-block h-2.5 w-5 flex-none rounded-[5px] bg-[var(--border)] transition-colors duration-[120ms] ease-in-out data-[on=true]:bg-primary"
             data-on={durationOn ? "true" : "false"}

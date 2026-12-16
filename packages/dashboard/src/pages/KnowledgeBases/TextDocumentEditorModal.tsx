@@ -160,105 +160,105 @@ export default function TextDocumentEditorModal({
               <DocumentPreviewLoading phase="file" />
             </div>
           ) : (
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          className="flex h-full min-h-0 flex-1 flex-col"
-          initialValues={{
-            name: initialName,
-            format: initialFormat,
-            content: initialContent,
-          }}
-        >
-          {mode === "create" ? (
-            <div className="flex flex-none items-start gap-3 px-5 pt-4 pb-0 max-[768px]:flex-col max-[768px]:gap-0">
-              <Form.Item
-                name="name"
-                label={t("knowledgeBases.filename")}
-                rules={[
-                  {
-                    required: true,
-                    message: t("knowledgeBases.filenameRequired"),
-                  },
-                ]}
-                className="mb-3 min-w-0 flex-1"
-              >
-                <Input
-                  size="large"
-                  placeholder={t("knowledgeBases.filenamePlaceholder")}
-                />
-              </Form.Item>
-              <Form.Item
-                name="format"
-                label={t("knowledgeBases.fileFormat")}
-                rules={[{ required: true }]}
-                className="mb-3 flex-[0_0_200px] max-[768px]:w-full max-[768px]:flex-none"
-              >
-                <Select
-                  size="large"
-                  options={[
-                    { value: "md", label: "Markdown (.md)" },
-                    { value: "txt", label: "Text (.txt)" },
-                  ]}
-                />
-              </Form.Item>
-            </div>
-          ) : null}
-
-          <div className="mx-5 mt-0 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-background max-[768px]:mx-3 max-[768px]:mt-0 max-[768px]:mb-3">
-            <div className="flex flex-none items-center justify-between gap-3 border-b border-border bg-muted px-3.5 py-2.5">
-              <span className="text-[13px] font-medium text-muted-foreground">
-                {t("knowledgeBases.fileContent")}
-              </span>
-              {format === "md" ? (
-                <Segmented
-                  size="small"
-                  value={mdView}
-                  onChange={(value) => setMdView(value as MdViewMode)}
-                  options={[
-                    {
-                      value: "edit",
-                      icon: <Pencil size={12} />,
-                      label: t("common.edit"),
-                    },
-                    {
-                      value: "preview",
-                      icon: <Eye size={12} />,
-                      label: t("common.preview"),
-                    },
-                  ]}
-                />
-              ) : null}
-            </div>
-
-            <div className="relative min-h-0 flex-1">
-              <div
-                className="absolute inset-0 [&[hidden]]:!hidden"
-                hidden={format === "md" && mdView === "preview"}
-              >
-                <Form.Item name="content" noStyle>
-                  <Input.TextArea
-                    className="!absolute !inset-0 !h-full !max-h-none !min-h-0 !w-full !resize-none !rounded-none !border-0 !bg-transparent !px-[18px] !py-4 font-mono text-[13.5px] leading-[1.65] !shadow-none hover:!border-0 hover:!shadow-none focus:!border-0 focus:!shadow-none"
-                    placeholder={t("knowledgeBases.fileContentPlaceholder")}
-                  />
-                </Form.Item>
-              </div>
-              {format === "md" && mdView === "preview" ? (
-                <div className="absolute inset-0 overflow-auto px-[22px] pt-[18px] pb-7">
-                  {content.trim() ? (
-                    <Markdown content={content} />
-                  ) : (
-                    <span className="block pt-2 text-[13px] text-muted-foreground">
-                      {t("knowledgeBases.previewEmpty")}
-                    </span>
-                  )}
+            <Form
+              form={form}
+              layout="vertical"
+              requiredMark={false}
+              className="flex h-full min-h-0 flex-1 flex-col"
+              initialValues={{
+                name: initialName,
+                format: initialFormat,
+                content: initialContent,
+              }}
+            >
+              {mode === "create" ? (
+                <div className="flex flex-none items-start gap-3 px-5 pt-4 pb-0 max-[768px]:flex-col max-[768px]:gap-0">
+                  <Form.Item
+                    name="name"
+                    label={t("knowledgeBases.filename")}
+                    rules={[
+                      {
+                        required: true,
+                        message: t("knowledgeBases.filenameRequired"),
+                      },
+                    ]}
+                    className="mb-3 min-w-0 flex-1"
+                  >
+                    <Input
+                      size="large"
+                      placeholder={t("knowledgeBases.filenamePlaceholder")}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="format"
+                    label={t("knowledgeBases.fileFormat")}
+                    rules={[{ required: true }]}
+                    className="mb-3 flex-[0_0_200px] max-[768px]:w-full max-[768px]:flex-none"
+                  >
+                    <Select
+                      size="large"
+                      options={[
+                        { value: "md", label: "Markdown (.md)" },
+                        { value: "txt", label: "Text (.txt)" },
+                      ]}
+                    />
+                  </Form.Item>
                 </div>
               ) : null}
-            </div>
-          </div>
-        </Form>
-      )}
+
+              <div className="mx-5 mt-0 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-background max-[768px]:mx-3 max-[768px]:mt-0 max-[768px]:mb-3">
+                <div className="flex flex-none items-center justify-between gap-3 border-b border-border bg-muted px-3.5 py-2.5">
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {t("knowledgeBases.fileContent")}
+                  </span>
+                  {format === "md" ? (
+                    <Segmented
+                      size="small"
+                      value={mdView}
+                      onChange={(value) => setMdView(value as MdViewMode)}
+                      options={[
+                        {
+                          value: "edit",
+                          icon: <Pencil size={12} />,
+                          label: t("common.edit"),
+                        },
+                        {
+                          value: "preview",
+                          icon: <Eye size={12} />,
+                          label: t("common.preview"),
+                        },
+                      ]}
+                    />
+                  ) : null}
+                </div>
+
+                <div className="relative min-h-0 flex-1">
+                  <div
+                    className="absolute inset-0 [&[hidden]]:!hidden"
+                    hidden={format === "md" && mdView === "preview"}
+                  >
+                    <Form.Item name="content" noStyle>
+                      <Input.TextArea
+                        className="!absolute !inset-0 !h-full !max-h-none !min-h-0 !w-full !resize-none !rounded-none !border-0 !bg-transparent !px-[18px] !py-4 font-mono text-[13.5px] leading-[1.65] !shadow-none hover:!border-0 hover:!shadow-none focus:!border-0 focus:!shadow-none"
+                        placeholder={t("knowledgeBases.fileContentPlaceholder")}
+                      />
+                    </Form.Item>
+                  </div>
+                  {format === "md" && mdView === "preview" ? (
+                    <div className="absolute inset-0 overflow-auto px-[22px] pt-[18px] pb-7">
+                      {content.trim() ? (
+                        <Markdown content={content} />
+                      ) : (
+                        <span className="block pt-2 text-[13px] text-muted-foreground">
+                          {t("knowledgeBases.previewEmpty")}
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </Form>
+          )}
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <Button onClick={onCancel} disabled={busy}>

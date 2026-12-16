@@ -186,10 +186,7 @@ export default function LocalExecutionBar({
               }}
             >
               <span
-                className={cn(
-                  MODE_MENU_TITLE_CLASS,
-                  !local && "text-primary",
-                )}
+                className={cn(MODE_MENU_TITLE_CLASS, !local && "text-primary")}
               >
                 <CloudCog size={16} />
                 {t("chat.remoteExpert.executionCloud")}
@@ -214,10 +211,7 @@ export default function LocalExecutionBar({
               }}
             >
               <span
-                className={cn(
-                  MODE_MENU_TITLE_CLASS,
-                  local && "text-primary",
-                )}
+                className={cn(MODE_MENU_TITLE_CLASS, local && "text-primary")}
               >
                 <MonitorCog size={16} />
                 {t("chat.remoteExpert.executionLocal")}

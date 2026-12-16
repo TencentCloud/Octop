@@ -43,12 +43,7 @@ function DimensionBar({
 
   return (
     <div className="mb-1.5 flex items-center gap-1.5">
-      <span
-        className={cn(
-          DIM_LABEL_BASE_CLASS,
-          isLeft && "text-foreground",
-        )}
-      >
+      <span className={cn(DIM_LABEL_BASE_CLASS, isLeft && "text-foreground")}>
         {leftLabel}
       </span>
       <div className="relative h-1.5 flex-1 rounded-[3px] bg-muted">
@@ -65,12 +60,7 @@ function DimensionBar({
           style={{ left: `${position}%`, background: color }}
         />
       </div>
-      <span
-        className={cn(
-          DIM_LABEL_BASE_CLASS,
-          !isLeft && "text-foreground",
-        )}
-      >
+      <span className={cn(DIM_LABEL_BASE_CLASS, !isLeft && "text-foreground")}>
         {rightLabel}
       </span>
       <span className="w-8 shrink-0 text-right text-[11px] font-semibold text-muted-foreground">
@@ -243,9 +233,7 @@ function TypeDetail({
                   <span className="mr-1 font-semibold text-muted-foreground after:content-['\0020']">
                     {behaviorLabels[key]}
                   </span>
-                  <span className="text-muted-foreground">
-                    {value}
-                  </span>
+                  <span className="text-muted-foreground">{value}</span>
                 </div>
               );
             })}

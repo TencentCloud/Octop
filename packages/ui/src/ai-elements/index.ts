@@ -49,9 +49,5 @@ export {
   type ToolInputProps,
   type ToolOutputProps,
 } from "./tool";
-export {
-  Suggestions,
-  Suggestion,
-  type SuggestionProps,
-} from "./suggestion";
+export { Suggestions, Suggestion, type SuggestionProps } from "./suggestion";
 export { Loader, Shimmer, type LoaderProps } from "./loader";

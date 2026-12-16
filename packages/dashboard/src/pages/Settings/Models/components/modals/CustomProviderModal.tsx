@@ -293,177 +293,187 @@ export function CustomProviderModal({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           {embeddingLane ? <SetupDrawerSteps current={setupStep} /> : null}
-      <Form
-        form={form}
-        layout="vertical"
-        style={embeddingLane ? undefined : { marginTop: 16 }}
-      >
-        <Form.Item
-          name="name"
-          label={t("models.nameLabel")}
-          rules={[{ required: true, message: t("models.pleaseEnterName") }]}
-        >
-          <Input
-            placeholder={
-              embeddingLane
-                ? t("models.embeddingNamePlaceholder")
-                : t("models.namePlaceholder")
-            }
-          />
-        </Form.Item>
-
-        <Form.Item
-          name="display_name"
-          label={t("models.displayNameLabel")}
-          extra={t("models.displayNameHint", {
-            name: name?.trim() || t("models.namePlaceholder"),
-          })}
-        >
-          <Input
-            placeholder={name?.trim() || t("models.namePlaceholder")}
-            maxLength={100}
-            allowClear
-          />
-        </Form.Item>
-
-        <Form.Item
-          name="kind"
-          label={t("models.kindLabel")}
-          rules={[{ required: true, message: t("models.pleaseSelectKind") }]}
-        >
-          <Select
-            options={kinds.map((k) => ({
-              value: k.value,
-              label:
-                k.value === "openai"
-                  ? t("models.kindOpenaiCompat")
-                  : k.value === "anthropic"
-                  ? "Anthropic"
-                  : "AWS Bedrock",
-            }))}
-          />
-        </Form.Item>
-
-        <Form.Item
-          name="base_url"
-          label="Base URL"
-          extra={
-            <>
-              <div>
-                {embeddingLane
-                  ? t("models.embeddingBaseUrlExtra")
-                  : t("models.baseUrlExtra")}
-              </div>
-              {magpieShaped ? <div>{t("models.magpieAddressHint")}</div> : null}
-            </>
-          }
-        >
-          <Input placeholder="https://api.openai.com/v1" />
-        </Form.Item>
-
-        <Form.Item name="api_key" label="API Key">
-          <Input.Password placeholder="sk-..." visibilityToggle />
-        </Form.Item>
-
-        {kind === "openai" && (
-          <Form.Item style={{ marginBottom: 12 }}>
-            <Button
-              icon={<Download size={14} />}
-              loading={fetchingModels}
-              onClick={() => void handleFetchModels()}
-            >
-              {fetchingModels
-                ? t("models.fetchingModels")
-                : t("models.fetchModels")}
-            </Button>
-          </Form.Item>
-        )}
-
-        <Form.Item name="note" label={t("models.noteLabel")}>
-          <Input.TextArea rows={2} placeholder={t("models.notePlaceholder")} />
-        </Form.Item>
-
-        {kind === "openai" && !embeddingLane ? <StreamUsageAdvanced /> : null}
-      </Form>
-
-      <div style={{ marginBottom: 16 }}>
-        <Button
-          size="small"
-          icon={<Zap size={12} />}
-          loading={testing}
-          onClick={async () => {
-            try {
-              setTesting(true);
-              const modelId =
-                models.find((m) => m.enabled !== false)?.id || models[0]?.id;
-              if (!modelId) {
-                message.warning(t("models.testDraftNeedModel"));
-                return;
-              }
-              const result = await testDraftModel(
-                modelId,
-                models.find((m) => m.id === modelId)?.api_mode,
-                models.find((m) => m.id === modelId)?.api_fallback,
-              );
-              if (result.ok) {
-                if (result.fallback_used) {
-                  message.warning(t("models.apiFallbackTestUsed"));
-                } else {
-                  const latency =
-                    result.latency_ms != null
-                      ? t("models.testConnectionLatency", {
-                          time: result.latency_ms,
-                        })
-                      : "";
-                  message.success(
-                    t("models.testConnectionSuccess", {
-                      name: name || "draft",
-                      latency,
-                    }),
-                  );
-                }
-              } else {
-                message.error(
-                  t("models.testConnectionFailed", {
-                    error: result.error ?? "unknown",
-                  }),
-                );
-              }
-            } finally {
-              setTesting(false);
-            }
-          }}
-        >
-          {t("models.testConnection")}
-        </Button>
-        {kind === "openai" && (
-          <Button
-            size="small"
-            icon={<Download size={12} />}
-            loading={fetchingModels}
-            onClick={() => void handleFetchModels()}
-            style={{ marginLeft: 8 }}
+          <Form
+            form={form}
+            layout="vertical"
+            style={embeddingLane ? undefined : { marginTop: 16 }}
           >
-            {t("models.fetchModels")}
-          </Button>
-        )}
-        {kind === "openai" && !embeddingLane ? <TestStreamHint /> : null}
-      </div>
+            <Form.Item
+              name="name"
+              label={t("models.nameLabel")}
+              rules={[{ required: true, message: t("models.pleaseEnterName") }]}
+            >
+              <Input
+                placeholder={
+                  embeddingLane
+                    ? t("models.embeddingNamePlaceholder")
+                    : t("models.namePlaceholder")
+                }
+              />
+            </Form.Item>
 
-      <Divider orientation="left" style={{ fontSize: 13 }}>
-        {t("models.manageModels")}
-      </Divider>
-      <ModelListEditor
-        provider={draftProvider}
-        models={models}
-        onModelsChange={setModels}
-        apiPrefix={apiPrefix}
-        canTest={canTest}
-        forcePurpose={embeddingLane ? "embedding" : undefined}
-        onTestModel={(modelId, _modelName, apiMode, apiFallback) =>
-          testDraftModel(modelId, apiMode, apiFallback)
-        }
-      />
+            <Form.Item
+              name="display_name"
+              label={t("models.displayNameLabel")}
+              extra={t("models.displayNameHint", {
+                name: name?.trim() || t("models.namePlaceholder"),
+              })}
+            >
+              <Input
+                placeholder={name?.trim() || t("models.namePlaceholder")}
+                maxLength={100}
+                allowClear
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="kind"
+              label={t("models.kindLabel")}
+              rules={[
+                { required: true, message: t("models.pleaseSelectKind") },
+              ]}
+            >
+              <Select
+                options={kinds.map((k) => ({
+                  value: k.value,
+                  label:
+                    k.value === "openai"
+                      ? t("models.kindOpenaiCompat")
+                      : k.value === "anthropic"
+                      ? "Anthropic"
+                      : "AWS Bedrock",
+                }))}
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="base_url"
+              label="Base URL"
+              extra={
+                <>
+                  <div>
+                    {embeddingLane
+                      ? t("models.embeddingBaseUrlExtra")
+                      : t("models.baseUrlExtra")}
+                  </div>
+                  {magpieShaped ? (
+                    <div>{t("models.magpieAddressHint")}</div>
+                  ) : null}
+                </>
+              }
+            >
+              <Input placeholder="https://api.openai.com/v1" />
+            </Form.Item>
+
+            <Form.Item name="api_key" label="API Key">
+              <Input.Password placeholder="sk-..." visibilityToggle />
+            </Form.Item>
+
+            {kind === "openai" && (
+              <Form.Item style={{ marginBottom: 12 }}>
+                <Button
+                  icon={<Download size={14} />}
+                  loading={fetchingModels}
+                  onClick={() => void handleFetchModels()}
+                >
+                  {fetchingModels
+                    ? t("models.fetchingModels")
+                    : t("models.fetchModels")}
+                </Button>
+              </Form.Item>
+            )}
+
+            <Form.Item name="note" label={t("models.noteLabel")}>
+              <Input.TextArea
+                rows={2}
+                placeholder={t("models.notePlaceholder")}
+              />
+            </Form.Item>
+
+            {kind === "openai" && !embeddingLane ? (
+              <StreamUsageAdvanced />
+            ) : null}
+          </Form>
+
+          <div style={{ marginBottom: 16 }}>
+            <Button
+              size="small"
+              icon={<Zap size={12} />}
+              loading={testing}
+              onClick={async () => {
+                try {
+                  setTesting(true);
+                  const modelId =
+                    models.find((m) => m.enabled !== false)?.id ||
+                    models[0]?.id;
+                  if (!modelId) {
+                    message.warning(t("models.testDraftNeedModel"));
+                    return;
+                  }
+                  const result = await testDraftModel(
+                    modelId,
+                    models.find((m) => m.id === modelId)?.api_mode,
+                    models.find((m) => m.id === modelId)?.api_fallback,
+                  );
+                  if (result.ok) {
+                    if (result.fallback_used) {
+                      message.warning(t("models.apiFallbackTestUsed"));
+                    } else {
+                      const latency =
+                        result.latency_ms != null
+                          ? t("models.testConnectionLatency", {
+                              time: result.latency_ms,
+                            })
+                          : "";
+                      message.success(
+                        t("models.testConnectionSuccess", {
+                          name: name || "draft",
+                          latency,
+                        }),
+                      );
+                    }
+                  } else {
+                    message.error(
+                      t("models.testConnectionFailed", {
+                        error: result.error ?? "unknown",
+                      }),
+                    );
+                  }
+                } finally {
+                  setTesting(false);
+                }
+              }}
+            >
+              {t("models.testConnection")}
+            </Button>
+            {kind === "openai" && (
+              <Button
+                size="small"
+                icon={<Download size={12} />}
+                loading={fetchingModels}
+                onClick={() => void handleFetchModels()}
+                style={{ marginLeft: 8 }}
+              >
+                {t("models.fetchModels")}
+              </Button>
+            )}
+            {kind === "openai" && !embeddingLane ? <TestStreamHint /> : null}
+          </div>
+
+          <Divider orientation="left" style={{ fontSize: 13 }}>
+            {t("models.manageModels")}
+          </Divider>
+          <ModelListEditor
+            provider={draftProvider}
+            models={models}
+            onModelsChange={setModels}
+            apiPrefix={apiPrefix}
+            canTest={canTest}
+            forcePurpose={embeddingLane ? "embedding" : undefined}
+            onTestModel={(modelId, _modelName, apiMode, apiFallback) =>
+              testDraftModel(modelId, apiMode, apiFallback)
+            }
+          />
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <div className={MODAL_FOOTER_CLASS}>

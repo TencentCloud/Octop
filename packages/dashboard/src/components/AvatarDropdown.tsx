@@ -7,15 +7,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import {
-  Form,
-  Input,
-  Button,
-  Tag,
-  Divider,
-  Segmented,
-  Tooltip,
-} from "@/ui";
+import { Form, Input, Button, Tag, Divider, Segmented, Tooltip } from "@/ui";
 import {
   Menu,
   MenuContent,
@@ -382,13 +374,21 @@ export default function AvatarDropdown({
           window.open(HELP_FEEDBACK_URL, "_blank", "noopener,noreferrer");
         }}
       >
-        <CircleHelp size={16} strokeWidth={1.8} className="text-muted-foreground" />
+        <CircleHelp
+          size={16}
+          strokeWidth={1.8}
+          className="text-muted-foreground"
+        />
         <span>{t("account.helpFeedback")}</span>
       </MenuItem>
 
       {onOpenOnboarding ? (
         <MenuItem className="mt-1.5" onClick={openOnboarding}>
-          <Compass size={16} strokeWidth={1.8} className="text-muted-foreground" />
+          <Compass
+            size={16}
+            strokeWidth={1.8}
+            className="text-muted-foreground"
+          />
           <span>{t("account.onboarding")}</span>
         </MenuItem>
       ) : null}
@@ -405,18 +405,30 @@ export default function AvatarDropdown({
 
       {onCustomizeNav ? (
         <MenuItem onClick={openCustomizeNav}>
-          <SlidersHorizontal size={16} strokeWidth={1.8} className="text-muted-foreground" />
+          <SlidersHorizontal
+            size={16}
+            strokeWidth={1.8}
+            className="text-muted-foreground"
+          />
           <span>{t("nav.customize")}</span>
         </MenuItem>
       ) : null}
 
       <MenuItem onClick={openSettings}>
-        <Settings size={16} strokeWidth={1.8} className="text-muted-foreground" />
+        <Settings
+          size={16}
+          strokeWidth={1.8}
+          className="text-muted-foreground"
+        />
         <span>{t("account.settings")}</span>
       </MenuItem>
 
       <MenuItem onClick={openSecurity}>
-        <ShieldCheck size={16} strokeWidth={1.8} className="text-muted-foreground" />
+        <ShieldCheck
+          size={16}
+          strokeWidth={1.8}
+          className="text-muted-foreground"
+        />
         <span>{t("account.security")}</span>
       </MenuItem>
 
@@ -427,7 +439,11 @@ export default function AvatarDropdown({
             navigate("/admin/advanced?tab=updates");
           }}
         >
-          <RefreshCw size={16} strokeWidth={1.8} className="text-muted-foreground" />
+          <RefreshCw
+            size={16}
+            strokeWidth={1.8}
+            className="text-muted-foreground"
+          />
           <span>{t("account.checkUpdates")}</span>
         </MenuItem>
       )}

@@ -21,10 +21,8 @@ import { AcpSectionToggle } from "./AcpSectionToggle";
 
 const HOST_STATUS_CLASS =
   "flex items-start gap-2 text-[13px] leading-[1.5] text-muted-foreground";
-const HOST_SECTION_CLASS =
-  "flex flex-col gap-2 border-t border-border pt-2.5";
-const HOST_SECTION_TITLE_CLASS =
-  "text-[13px] font-semibold text-foreground";
+const HOST_SECTION_CLASS = "flex flex-col gap-2 border-t border-border pt-2.5";
+const HOST_SECTION_TITLE_CLASS = "text-[13px] font-semibold text-foreground";
 const HOST_SECTION_DESC_CLASS =
   "m-0 text-xs leading-[1.5] text-muted-foreground";
 const HOST_ACTIONS_CLASS = "flex flex-wrap items-center gap-2";

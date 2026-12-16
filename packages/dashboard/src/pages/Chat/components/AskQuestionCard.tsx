@@ -277,112 +277,114 @@ function AskQuestionCard({
     <Tray className="octop-blur-in box-border w-full max-w-none">
       <TrayCard className="w-full gap-0 py-0 transition-[border-color,background-color,box-shadow] duration-200 ease-[var(--octop-ease)]">
         <CardContent className="p-4 max-md:p-3">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-sm font-semibold text-foreground">
-            {t("chat.ask.title")}
-          </span>
-          <span className="flex items-center gap-2">
-            <Badge variant="secondary" className="rounded-full tabular-nums">
-              {reviewing ? t("chat.ask.reviewTag") : `${current + 1} / ${total}`}
-            </Badge>
-            {onDismiss ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-7 text-muted-foreground hover:text-foreground"
-                onClick={onDismiss}
-                title={t("chat.ask.dismiss")}
-                aria-label={t("chat.ask.dismiss")}
-              >
-                <X className="size-4" />
-              </Button>
-            ) : null}
-          </span>
-        </div>
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-sm font-semibold text-foreground">
+              {t("chat.ask.title")}
+            </span>
+            <span className="flex items-center gap-2">
+              <Badge variant="secondary" className="rounded-full tabular-nums">
+                {reviewing
+                  ? t("chat.ask.reviewTag")
+                  : `${current + 1} / ${total}`}
+              </Badge>
+              {onDismiss ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground hover:text-foreground"
+                  onClick={onDismiss}
+                  title={t("chat.ask.dismiss")}
+                  aria-label={t("chat.ask.dismiss")}
+                >
+                  <X className="size-4" />
+                </Button>
+              ) : null}
+            </span>
+          </div>
 
-        <div
-          className={
-            docked
-              ? "max-h-[min(420px,max(96px,calc(100dvh-360px-var(--keyboard-offset,0px))))] overflow-y-auto overscroll-contain"
-              : "max-h-[min(420px,42vh)] overflow-y-auto"
-          }
-        >
-          {reviewing ? (
-            effectiveQuestions.map((question, index) => (
+          <div
+            className={
+              docked
+                ? "max-h-[min(420px,max(96px,calc(100dvh-360px-var(--keyboard-offset,0px))))] overflow-y-auto overscroll-contain"
+                : "max-h-[min(420px,42vh)] overflow-y-auto"
+            }
+          >
+            {reviewing ? (
+              effectiveQuestions.map((question, index) => (
+                <QuestionCard
+                  key={index}
+                  question={question}
+                  index={index}
+                  state="done"
+                  answer={answers[index] ?? { picked: [], other: "" }}
+                  onAnswer={(answer, changed) =>
+                    setAnswerAt(index, answer, changed)
+                  }
+                />
+              ))
+            ) : (
               <QuestionCard
-                key={index}
-                question={question}
-                index={index}
-                state="done"
-                answer={answers[index] ?? { picked: [], other: "" }}
+                key={current}
+                question={effectiveQuestions[current]!}
+                index={current}
+                state="current"
+                answer={answers[current] ?? { picked: [], other: "" }}
                 onAnswer={(answer, changed) =>
-                  setAnswerAt(index, answer, changed)
+                  setAnswerAt(current, answer, changed)
                 }
               />
-            ))
-          ) : (
-            <QuestionCard
-              key={current}
-              question={effectiveQuestions[current]!}
-              index={current}
-              state="current"
-              answer={answers[current] ?? { picked: [], other: "" }}
-              onAnswer={(answer, changed) =>
-                setAnswerAt(current, answer, changed)
-              }
-            />
-          )}
-        </div>
+            )}
+          </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3 max-md:gap-1.5">
-          {reviewing ? (
-            <>
-              <Button type="button" size="sm" onClick={submit}>
-                {t("chat.ask.submit")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setReviewing(false)}
-              >
-                {t("chat.ask.back")}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                disabled={currentAnswer === null}
-                onClick={advance}
-              >
-                {isLast ? t("chat.ask.review") : t("chat.ask.next")}
-              </Button>
-              {current > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3 max-md:gap-1.5">
+            {reviewing ? (
+              <>
+                <Button type="button" size="sm" onClick={submit}>
+                  {t("chat.ask.submit")}
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setCurrent((value) => value - 1)}
+                  onClick={() => setReviewing(false)}
                 >
                   {t("chat.ask.back")}
                 </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="ml-auto text-muted-foreground"
-                onClick={skip}
-              >
-                {t("chat.ask.skip")}
-              </Button>
-            </>
-          )}
-        </div>
-      </CardContent>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={currentAnswer === null}
+                  onClick={advance}
+                >
+                  {isLast ? t("chat.ask.review") : t("chat.ask.next")}
+                </Button>
+                {current > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrent((value) => value - 1)}
+                  >
+                    {t("chat.ask.back")}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto text-muted-foreground"
+                  onClick={skip}
+                >
+                  {t("chat.ask.skip")}
+                </Button>
+              </>
+            )}
+          </div>
+        </CardContent>
       </TrayCard>
     </Tray>
   );

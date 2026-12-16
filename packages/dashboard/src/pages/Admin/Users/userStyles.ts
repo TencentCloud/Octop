@@ -16,8 +16,7 @@ export const ROLE_LEGEND_TEXT_CLASS =
 export const ROLE_TOOLBAR_CLASS =
   "flex flex-wrap items-center justify-end gap-2";
 
-export const ROLE_VIEW_MODE_LABEL_CLASS =
-  "inline-flex items-center gap-[5px]";
+export const ROLE_VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-[5px]";
 
 export const ROLE_CARD_LOADING_CLASS = "grid min-h-[180px] place-items-center";
 
@@ -30,17 +29,14 @@ export const CARD_BODY_SECTION_CLASS =
 export const CARD_BODY_ROW_CLASS =
   "flex min-w-0 flex-wrap items-center gap-1.5 leading-5";
 
-export const GROUP_MEMBER_STACK_CLASS =
-  "inline-flex min-w-0 items-center";
+export const GROUP_MEMBER_STACK_CLASS = "inline-flex min-w-0 items-center";
 
 export const GROUP_MEMBER_AVATAR_CLASS =
   "-ml-1.5 inline-flex size-[22px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted shadow-[0_0_0_2px_var(--background)] first:ml-0 [&_img]:size-full [&_svg]:size-3";
 
-export const GROUP_MEMBER_MORE_CLASS =
-  "ml-1.5 text-xs text-muted-foreground";
+export const GROUP_MEMBER_MORE_CLASS = "ml-1.5 text-xs text-muted-foreground";
 
-export const USER_SEARCH_ROW_CLASS =
-  "flex min-w-0 flex-1 items-center gap-3";
+export const USER_SEARCH_ROW_CLASS = "flex min-w-0 flex-1 items-center gap-3";
 
 export const USER_SEARCH_CLASS = "w-[min(320px,100%)]";
 
@@ -75,8 +71,7 @@ export const ROLE_SELECT_ICON_CLASS =
 
 export const ROLE_SELECT_NAME_CLASS = "min-w-0 truncate";
 
-export const CREATE_USER_FOOTER_CLASS =
-  "flex items-center justify-end gap-2";
+export const CREATE_USER_FOOTER_CLASS = "flex items-center justify-end gap-2";
 
 export const TEXT_ASSIST_FIELD_CLASS = "!mb-1";
 
@@ -136,14 +131,12 @@ export const SSO_STATUS_DOT_OFF_CLASS =
 export const SSO_GUIDE_CLASS =
   "m-0 rounded-lg border border-border bg-muted px-4 py-3.5";
 
-export const SSO_GUIDE_LIST_CLASS =
-  "m-0 flex list-none flex-col gap-2 p-0";
+export const SSO_GUIDE_LIST_CLASS = "m-0 flex list-none flex-col gap-2 p-0";
 
 export const SSO_GUIDE_ITEM_CLASS =
   "group/guide flex items-start gap-2 text-xs leading-[1.45] text-muted-foreground";
 
-export const SSO_GUIDE_CURRENT_CLASS =
-  "font-medium text-foreground";
+export const SSO_GUIDE_CURRENT_CLASS = "font-medium text-foreground";
 
 export const SSO_GUIDE_DONE_CLASS = "text-muted-foreground";
 
@@ -173,8 +166,7 @@ export const SSO_PREVIEW_BTN_MUTED_CLASS = "opacity-55";
 export const SSO_PREVIEW_HINT_CLASS =
   "mt-1.5 mb-0 text-xs text-muted-foreground";
 
-export const SSO_SECRET_LABEL_CLASS =
-  "inline-flex items-center gap-2";
+export const SSO_SECRET_LABEL_CLASS = "inline-flex items-center gap-2";
 
 export const SSO_SECRET_TAG_CLASS =
   "!m-0 !inline-flex items-center gap-1 !rounded-[4px] !border-0 !bg-primary/10 !px-1.5 !py-0 !text-[11px] !leading-[18px] !text-[var(--primary)]";
@@ -191,17 +183,14 @@ export const SSO_REDIRECT_ROW_CLASS = "w-full";
 export const SSO_REDIRECT_INPUT_CLASS =
   "font-['ui-monospace','SFMono-Regular','Menlo','Monaco','Consolas',monospace] text-xs";
 
-export const SSO_REDIRECT_DOCS_CLASS =
-  "!mt-2.5 !mb-0 !text-xs leading-[1.5]";
+export const SSO_REDIRECT_DOCS_CLASS = "!mt-2.5 !mb-0 !text-xs leading-[1.5]";
 
 export const SSO_FOOTER_CLASS =
   "sticky bottom-0 z-[2] mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-border bg-[linear-gradient(to_top,var(--background)_70%,color-mix(in_srgb,var(--background)_80%,transparent))] pt-3.5 pb-1 max-[640px]:static max-[640px]:flex-col max-[640px]:items-stretch [[data-sso-collapse]_&]:static [[data-sso-collapse]_&]:mt-1 [[data-sso-collapse]_&]:bg-none [[data-sso-collapse]_&]:px-0 [[data-sso-collapse]_&]:pt-4 [[data-sso-collapse]_&]:pb-0";
 
-export const SSO_FOOTER_ACTIONS_CLASS =
-  "flex flex-wrap items-center gap-2";
+export const SSO_FOOTER_ACTIONS_CLASS = "flex flex-wrap items-center gap-2";
 
-export const SSO_FOOTER_META_CLASS =
-  "min-w-0 flex-1 text-xs leading-[1.5]";
+export const SSO_FOOTER_META_CLASS = "min-w-0 flex-1 text-xs leading-[1.5]";
 
 export const SSO_DIRTY_HINT_CLASS = "text-[#d48806]";
 

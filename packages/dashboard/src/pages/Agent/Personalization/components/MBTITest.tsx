@@ -332,8 +332,7 @@ export default function MBTITest({
                     <span
                       className={cn(
                         OPTION_LETTER_BASE_CLASS,
-                        currentAnswer === "A" &&
-                          "bg-primary text-white",
+                        currentAnswer === "A" && "bg-primary text-white",
                       )}
                     >
                       A
@@ -350,8 +349,7 @@ export default function MBTITest({
                     <span
                       className={cn(
                         OPTION_LETTER_BASE_CLASS,
-                        currentAnswer === "B" &&
-                          "bg-primary text-white",
+                        currentAnswer === "B" && "bg-primary text-white",
                       )}
                     >
                       B

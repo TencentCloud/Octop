@@ -823,9 +823,7 @@ export default function DesktopPanel({
     if (installPhase === "install_success") {
       return (
         <Result
-          icon={
-            <CheckCircle2 size={40} color="var(--success)" />
-          }
+          icon={<CheckCircle2 size={40} color="var(--success)" />}
           title={t("remoteDesktop.installSuccess", "桌面环境已就绪")}
           subTitle={t("remoteDesktop.installSuccessHint")}
           style={{ padding: "8px 0" }}
@@ -907,9 +905,7 @@ export default function DesktopPanel({
       return (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Result
-            icon={
-              <CheckCircle2 size={40} color="var(--success)" />
-            }
+            icon={<CheckCircle2 size={40} color="var(--success)" />}
             title={t("remoteDesktop.envReady", "桌面环境已就绪")}
             subTitle={
               envStatus?.display
@@ -1081,10 +1077,7 @@ export default function DesktopPanel({
         onClick: openEnvModal,
         icon:
           envReady && !envLoading ? (
-            <CheckCircle2
-              size={14}
-              style={{ color: "var(--success)" }}
-            />
+            <CheckCircle2 size={14} style={{ color: "var(--success)" }} />
           ) : (
             <Monitor size={14} />
           ),

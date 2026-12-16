@@ -141,11 +141,7 @@ export default function ChatNavScopeTabs({
         {CHAT_NAV_SCOPES.map((scope) => {
           const meta = NAV_SCOPE_LABELS[scope];
           return (
-            <TabsTrigger
-              key={scope}
-              value={scope}
-              className="text-xs"
-            >
+            <TabsTrigger key={scope} value={scope} className="text-xs">
               {t(meta.key, meta.fallback)}
             </TabsTrigger>
           );

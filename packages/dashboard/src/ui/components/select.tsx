@@ -557,7 +557,8 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
             variant !== "filled" &&
             "border border-input bg-card shadow-[var(--shadow-surface)] dark:bg-card dark:hover:bg-[var(--chip)]",
           borderless && "border border-transparent bg-transparent shadow-none",
-          variant === "filled" && "border border-transparent bg-muted shadow-none",
+          variant === "filled" &&
+            "border border-transparent bg-muted shadow-none",
           open &&
             !borderless &&
             "border-[var(--border-strong)] ring-[3px] ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]",

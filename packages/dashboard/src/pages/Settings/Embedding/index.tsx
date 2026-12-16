@@ -16,18 +16,15 @@ import {
 const PAGE_CLASS = "mx-auto max-w-[900px] p-6 max-md:px-3 max-md:py-4";
 const CARD_CLASS =
   "mb-6 rounded-lg border border-border bg-background p-6 transition-all duration-200 hover:border-input hover:shadow-md max-md:p-4";
-const SECTION_TITLE_CLASS =
-  "mt-0 mb-4 text-base font-semibold text-foreground";
+const SECTION_TITLE_CLASS = "mt-0 mb-4 text-base font-semibold text-foreground";
 const APPLIED_ITEM_CLASS =
   "flex flex-col gap-1.5 rounded-md border border-border bg-muted px-3.5 py-3";
 const RADIO_OPTION_CLASS =
   "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-muted px-4 py-3.5 transition-all duration-150 hover:border-primary hover:bg-accent";
 const RADIO_CONTENT_CLASS =
   "flex flex-1 flex-col gap-1 transition-all duration-150 peer-checked:text-primary peer-checked:[&>span:first-child]:font-semibold peer-checked:[&>span:first-child]:text-primary";
-const RADIO_LABEL_CLASS =
-  "text-[15px] font-medium text-foreground";
-const RADIO_DESC_CLASS =
-  "text-[13px] leading-[1.4] text-muted-foreground";
+const RADIO_LABEL_CLASS = "text-[15px] font-medium text-foreground";
+const RADIO_DESC_CLASS = "text-[13px] leading-[1.4] text-muted-foreground";
 const FORM_GROUP_CLASS = "mb-4 flex flex-col gap-2 last:mb-0";
 const LABEL_CLASS = "text-sm font-medium text-foreground";
 const INPUT_CLASS =
@@ -251,7 +248,8 @@ export default function EmbeddingPage() {
           <span
             className={cn(
               STATUS_BADGE_BASE,
-              STATUS_BADGE_VARIANTS[appliedStatus] ?? STATUS_BADGE_VARIANTS.idle,
+              STATUS_BADGE_VARIANTS[appliedStatus] ??
+                STATUS_BADGE_VARIANTS.idle,
             )}
           >
             {appliedStatus === "loading"

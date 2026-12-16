@@ -51,8 +51,7 @@ import {
 import { LayaLocalInstall } from "./LayaLocalInstall";
 
 const PANEL_CLASS = "w-full";
-const INTRO_CLASS =
-  "mt-0 mb-4 text-sm leading-[1.6] text-muted-foreground";
+const INTRO_CLASS = "mt-0 mb-4 text-sm leading-[1.6] text-muted-foreground";
 const SECTION_LABEL_CLASS =
   "mt-[22px] mb-2.5 text-[13px] font-semibold text-muted-foreground";
 const HOST_FLAG_CLASS =
@@ -61,8 +60,7 @@ const HOST_CLOUD_CLASS =
   "text-primary bg-primary/10 border-[color-mix(in_srgb,var(--primary)_28%,transparent)]";
 const HOST_LOCAL_CLASS =
   "text-[#047857] bg-success/10 border-[color-mix(in_srgb,#10b981_22%,transparent)]";
-const HOST_OWN_CLASS =
-  "text-muted-foreground bg-muted border-border";
+const HOST_OWN_CLASS = "text-muted-foreground bg-muted border-border";
 const TASK_CARD_CLASS =
   "flex cursor-pointer flex-col items-start gap-1 rounded-lg border border-border bg-background p-3 text-left";
 const TASK_CARD_ON_CLASS =

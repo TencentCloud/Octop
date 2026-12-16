@@ -259,7 +259,8 @@ export function DefaultToolRenderer({
           {(hasResult || (!isStreaming && hasMediaPreview)) && !mediaOnly && (
             <ToolOutput
               output={
-                formattedOutput || `[${t("chatUsage.mediaOutput", "Media output")}]`
+                formattedOutput ||
+                `[${t("chatUsage.mediaOutput", "Media output")}]`
               }
               label={t("chatUsage.result", "Result")}
               className={INLINE_TOOL_SECTION_CLASS}

@@ -68,11 +68,7 @@ export function ResourceAvatar({
       {photo ? (
         <img src={src} alt="" />
       ) : portrait ? (
-        <img
-          src={preset.src}
-          alt=""
-          className="block size-full object-cover"
-        />
+        <img src={preset.src} alt="" className="block size-full object-cover" />
       ) : PresetIcon ? (
         <PresetIcon />
       ) : null}

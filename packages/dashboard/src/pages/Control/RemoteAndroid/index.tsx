@@ -77,13 +77,11 @@ const SIDE_PANEL_TITLE_CLASS =
   "m-0 min-w-0 flex-1 text-sm font-semibold text-foreground";
 const INFO_LIST_CLASS = "m-0 flex flex-col gap-3.5";
 const INFO_ROW_CLASS = "m-0 flex flex-col gap-1";
-const INFO_LABEL_CLASS =
-  "text-xs text-muted-foreground";
+const INFO_LABEL_CLASS = "text-xs text-muted-foreground";
 const INFO_LABEL_WITH_ICON_CLASS = "inline-flex items-center gap-1.5";
 const INFO_VALUE_CLASS =
   "m-0 flex flex-col gap-0.5 text-[13px] break-all text-foreground tabular-nums";
-const INFO_SUB_CLASS =
-  "text-xs break-words text-muted-foreground";
+const INFO_SUB_CLASS = "text-xs break-words text-muted-foreground";
 
 export type RemotePhoneViewTab = "screen" | "shell";
 
@@ -1529,7 +1527,8 @@ export default function RemoteAndroidPage({
                 <div
                   className={cn(
                     PHONE_TAB_PANEL_CLASS,
-                    desktopShellOpen && "max-w-full min-w-0 flex-none border-l-0",
+                    desktopShellOpen &&
+                      "max-w-full min-w-0 flex-none border-l-0",
                   )}
                   style={{
                     display: showShellPanel ? "flex" : "none",
