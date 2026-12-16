@@ -24,7 +24,7 @@ from octop.infra.db.lease import (
 from octop.infra.db.repos.settings import SettingsRepo
 
 DESIRED_KEY = "tailscale.desired"
-# Legacy JSON blob key from the pre-v30 settings lease; drop on claim/release.
+# Legacy JSON blob key from the pre-table settings lease; drop on claim/release.
 _LEGACY_LEASE_KEY = "tailscale.runtime_lease"
 _SINGLETON_ID = 1
 

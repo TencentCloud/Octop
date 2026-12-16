@@ -183,6 +183,13 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "name": "desktop",
         "description": "Remote OS desktop stream and input injection (admin only).",
     },
+    {
+        "name": "computer-use",
+        "description": (
+            "Let an expert see and operate desktop apps on the Octop host: "
+            "runtime status, macOS permissions, per-expert switch."
+        ),
+    },
     {"name": "ollama", "description": "Local Ollama model discovery and download management."},
     {
         "name": "onnx",

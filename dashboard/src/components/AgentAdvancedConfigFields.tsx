@@ -332,7 +332,7 @@ export function AgentAdvancedConfigFields({
                   "compaction",
                   "trigger_fraction",
                 ]);
-                const limit = typeof trigger === "number" ? trigger : 0.85;
+                const limit = typeof trigger === "number" ? trigger : 0.8;
                 if (value >= limit) {
                   return Promise.reject(
                     new Error(t("agentConfig.compaction.keepBelowTrigger")),

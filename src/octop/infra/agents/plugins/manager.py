@@ -344,6 +344,21 @@ def parse_plugin_group(plugin_dir: Path) -> str | None:
     return group
 
 
+def parse_plugin_author(plugin_dir: Path) -> str:
+    """Optional ``author`` from ``plugin.yaml`` (empty means Octop official)."""
+    try:
+        data = _read_plugin_yaml(plugin_dir)
+    except Exception:
+        return ""
+    raw = data.get("author")
+    if not isinstance(raw, str):
+        return ""
+    author = raw.strip()
+    if not author or len(author) > 128:
+        return ""
+    return author
+
+
 def parse_plugin_icon(
     plugin_dir: Path,
     *,
@@ -703,6 +718,7 @@ class PluginManager:
         )
         icon = item.get("icon")
         group = item.get("group")
+        author = item.get("author")
         raw_requires = item.get("requires")
         requires = raw_requires if isinstance(raw_requires, list) else []
         return {
@@ -711,6 +727,7 @@ class PluginManager:
             "name": pick_localized(item.get("name"), language) or plugin_id,
             "kind": str(item.get("kind") or "tool"),
             "description": pick_localized(item.get("description"), language),
+            "author": author.strip() if isinstance(author, str) and author.strip() else "",
             "icon": icon.strip() if isinstance(icon, str) and icon.strip() else None,
             "group": group.strip() if isinstance(group, str) and group.strip() else None,
             "requires": [
@@ -954,6 +971,7 @@ class PluginManager:
                     "name": manifest.name,
                     "kind": manifest.kind,
                     "description": manifest.description,
+                    "author": parse_plugin_author(plugin_dir),
                     "icon": parse_plugin_icon(plugin_dir),
                     "group": parse_plugin_group(plugin_dir),
                     "requires": parse_plugin_requires(plugin_dir),

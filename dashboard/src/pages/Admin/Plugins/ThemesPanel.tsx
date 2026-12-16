@@ -58,7 +58,11 @@ function ThemeCard({
             {active ? <Tag color="blue">{t("adminThemes.active")}</Tag> : null}
           </div>
           <p className={styles.meta}>
-            {[theme.id, theme.version ? `v${theme.version}` : "", theme.author]
+            {[
+              theme.id,
+              theme.version ? `v${theme.version}` : "",
+              theme.author?.trim() || t("plugins.officialAuthor"),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>

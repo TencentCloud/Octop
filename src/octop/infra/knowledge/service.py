@@ -5,6 +5,7 @@ Visibility is owner or instance-wide ``shared``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -12,6 +13,7 @@ from typing import Any, cast
 from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.infra.db.repos.knowledge import KnowledgeBaseRow, KnowledgeDocumentRow
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.knowledge import jobs
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
@@ -29,6 +31,7 @@ from octop.infra.knowledge.ocr import (
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
+from octop.infra.knowledge.web import WebPage, WebSourceConflict
 from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
@@ -366,6 +369,8 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         if document.content_type not in _TEXT_CONTENT_TYPES:
             raise ValueError("unsupported knowledge document content type: not editable text")
+        if document.source_url:
+            raise PermissionError("web snapshots are read-only")
         encoded = content.encode("utf-8")
         limit = self._max_document_bytes()
         if len(encoded) > limit:
@@ -429,6 +434,7 @@ class KnowledgeService:
         content: bytes,
         is_admin: bool = False,
         path: str | None = None,
+        source_url: str = "",
     ) -> KnowledgeDocumentRow:
         assert_knowledge_usable(
             self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
@@ -457,6 +463,7 @@ class KnowledgeService:
             content_type=resolved_type,
             byte_size=len(content),
             max_documents=base.max_documents,
+            source_url=source_url,
         )
         try:
             self._blobs().write(kb_id, document.id, name, content)
@@ -464,6 +471,134 @@ class KnowledgeService:
             self._repo.delete_document(document.id)
             raise
         return cast(KnowledgeDocumentRow, document)
+
+    def create_web_document(
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        page: WebPage,
+        folder: str | None = None,
+        is_admin: bool = False,
+    ) -> KnowledgeDocumentRow:
+        """Store a fetched web page; a taken name gets a numbered suffix."""
+        parent = normalize_kb_path(folder or "")
+        relative = self._free_path(kb_id, f"{parent}/{page.filename}" if parent else page.filename)
+        return self.upload_document(
+            kb_id,
+            actor_user_id=actor_user_id,
+            filename=path_basename(relative),
+            content_type=page.content_type,
+            content=page.content,
+            is_admin=is_admin,
+            path=relative,
+            source_url=page.url,
+        )
+
+    def web_document(
+        self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
+    ) -> KnowledgeDocumentRow:
+        """A writable document that was fetched from a web page."""
+        self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        document = self._repo.get_document(doc_id)
+        if document is None or document.kb_id != kb_id or document.is_dir:
+            raise LookupError("knowledge document not found")
+        if not document.source_url:
+            raise ValueError("invalid knowledge web url: document has no web source")
+        return cast(KnowledgeDocumentRow, document)
+
+    async def refresh_web_document(
+        self,
+        previous: KnowledgeDocumentRow,
+        *,
+        actor_user_id: int,
+        page: WebPage,
+        is_admin: bool = False,
+    ) -> tuple[KnowledgeDocumentRow, bool]:
+        """Serialize with normal indexing. The old snapshot stays searchable during embedding."""
+        async with jobs.index_slot():
+            row, changed = await asyncio.to_thread(
+                self._replace_web_document, previous, actor_user_id, page, is_admin
+            )
+        if changed:
+            await jobs.refresh_document_graph(self._services, row.kb_id, row.id)
+        return row, changed
+
+    def _replace_web_document(
+        self,
+        previous: KnowledgeDocumentRow,
+        actor_user_id: int,
+        page: WebPage,
+        is_admin: bool,
+    ) -> tuple[KnowledgeDocumentRow, bool]:
+        assert_knowledge_usable(
+            self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
+        )
+        kb_id, doc_id = previous.kb_id, previous.id
+        document = self.web_document(kb_id, doc_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        if (
+            document != previous
+            or document.source_url != page.url
+            or document.status not in {"ready", "failed"}
+        ):
+            raise WebSourceConflict
+        limit = self._max_document_bytes()
+        if len(page.content) > limit:
+            raise ValueError(f"knowledge document size exceeds maximum of {limit} bytes")
+        text = page.content.decode()
+        digest = jobs.web_index_hash(self._services, text)
+        index = open_knowledge_index(self._services, kb_id)
+        blobs = self._blobs()
+        try:
+            old = blobs.read_bytes(kb_id, doc_id, document.filename)
+        except FileNotFoundError:
+            old = None
+        if (
+            document.status == "ready"
+            and document.content_hash == digest
+            and old == page.content
+            and document.chunk_count > 0
+            and len(index.list_doc_chunks(doc_id)) == document.chunk_count
+        ):
+            return document, False
+        chunks, embeddings, metadata = jobs.PreparedIndex.from_text(self._services, text)
+        if jobs.web_index_hash(self._services, text) != digest:
+            raise WebSourceConflict
+        with self._repo.publish_web_document(
+            document,
+            content_hash=digest,
+            byte_size=len(page.content),
+            chunk_count=len(chunks),
+            embedding_dim=len(embeddings[0]),
+        ) as claimed:
+            if not claimed:
+                raise WebSourceConflict
+            blobs.write(kb_id, doc_id, document.filename, page.content)
+            try:
+                index.replace_doc_chunks(doc_id, chunks, embeddings, metadata=metadata)
+            except Exception:
+                if old is None:
+                    blobs.delete(kb_id, doc_id, document.filename)
+                else:
+                    blobs.write(kb_id, doc_id, document.filename, old)
+                raise
+        refreshed = self._repo.get_document(doc_id)
+        if refreshed is None:
+            raise LookupError("knowledge document not found")
+        return refreshed, True
+
+    def _free_path(self, kb_id: str, relative: str) -> str:
+        rel = normalize_kb_path(relative)
+        if self._repo.get_document_by_path(kb_id, rel) is None:
+            return rel
+        parent, name = path_parent(rel), path_basename(rel)
+        stem, suffix = Path(name).stem, Path(name).suffix
+        for index in range(2, 100):
+            candidate = f"{stem} ({index}){suffix}"
+            candidate = normalize_kb_path(f"{parent}/{candidate}" if parent else candidate)
+            if self._repo.get_document_by_path(kb_id, candidate) is None:
+                return candidate
+        raise ValueError("a knowledge document with this name already exists")
 
     def delete_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
