@@ -72,12 +72,14 @@ from octop.infra.knowledge.params import (
     resolve_kb_config,
     set_advanced_settings,
     validate_kb_config,
+    validate_kb_query_override,
 )
 from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
     set_rerank_settings,
 )
+from octop.infra.knowledge.retrieve import retrieve_diagnostics
 from octop.infra.knowledge.service import (
     MAX_BASES_PER_OWNER,
     MAX_DOCS_PER_KB,
@@ -338,6 +340,26 @@ class UpdateBaseBody(BaseModel):
     @classmethod
     def _check_config(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
         return validate_kb_config(value) if value is not None else None
+
+
+class HitTestBody(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    include_filtered: bool = True
+    config_override: dict[str, Any] | None = None
+
+    @field_validator("query")
+    @classmethod
+    def _query_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query must not be empty")
+        return value
+
+    @field_validator("config_override")
+    @classmethod
+    def _check_config_override(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validate_kb_query_override(value)
 
 
 class RenameDocumentBody(BaseModel):
@@ -1105,6 +1127,44 @@ async def get_base(
                 kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
             ),
         )
+    except Exception as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+
+
+@router.post("/{kb_id}/hit-test", summary="Run diagnostic retrieval against one knowledge base")
+async def hit_test(
+    kb_id: str,
+    body: HitTestBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    try:
+        base = _knowledge_service(server).get_readable_base(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        diag = await retrieve_diagnostics(
+            server.services,
+            user_id=user.id,
+            is_admin=_is_admin(user),
+            query=body.query.strip(),
+            knowledge_base_ids=[kb_id],
+            locale=resolve_request_locale(request),
+            visible_bases=[base],
+            config_override=body.config_override,
+            include_filtered=body.include_filtered,
+        )
+        return {
+            "kb_id": kb_id,
+            "query": body.query.strip(),
+            "effective_config": diag.effective_config,
+            "timings_ms": diag.timings_ms.to_dict(),
+            "hits": [hit.to_dict() for hit in diag.hits],
+            "facts": diag.facts,
+            "formatted_context_chars": len(diag.formatted_context),
+        }
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server

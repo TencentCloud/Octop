@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.knowledge import KnowledgeRepo
@@ -353,3 +355,327 @@ def test_retrieve_context_applies_kb_thresholds_and_toggles(tmp_path, monkeypatc
     assert "high match passage" in context
     assert "mid vector low rerank" not in context
     assert "orthogonal noise" not in context
+
+
+def _settings_snapshot(pool: SqlitePool) -> list[tuple[str, str]]:
+    with pool.connect() as conn:
+        rows = conn.execute("SELECT key, value FROM settings ORDER BY key").fetchall()
+    return [(str(row["key"]), str(row["value"])) for row in rows]
+
+
+def test_retrieve_diagnostics_propagates_retrieval_errors(monkeypatch) -> None:
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("knowledge feature is disabled")
+
+    monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", boom)
+    services = SimpleNamespace(settings_repo=SimpleNamespace(get=lambda _key: None))
+    kwargs = {
+        "user_id": 1,
+        "is_admin": False,
+        "query": "hello",
+        "knowledge_base_ids": ["kb-1"],
+    }
+
+    assert asyncio.run(retrieve_module.retrieve_context(services, **kwargs)) == ""
+    with pytest.raises(RuntimeError, match="disabled"):
+        asyncio.run(retrieve_module.retrieve_diagnostics(services, **kwargs))
+
+
+def test_retrieve_diagnostics_matches_context_and_reports_graph(tmp_path, monkeypatch) -> None:
+    services, owner, base = _graph_services(tmp_path, monkeypatch)
+    services.settings_repo.set("knowledge_graph_enabled", "true")
+
+    def diagnose(**kwargs):  # type: ignore[no-untyped-def]
+        return asyncio.run(
+            retrieve_module.retrieve_diagnostics(
+                services,
+                user_id=owner,
+                is_admin=False,
+                query="Who funds Apollo?",
+                knowledge_base_ids=[base.id],
+                **kwargs,
+            )
+        )
+
+    context = _retrieve(services, owner, base, k=4)
+    diag = diagnose(k=4, include_filtered=True)
+
+    assert diag.formatted_context == context
+    kept = [hit for hit in diag.hits if hit.status == "kept"]
+    cursor = 0
+    for hit in kept:
+        found = diag.formatted_context.find(hit.text.strip(), cursor)
+        assert found >= cursor
+        cursor = found + len(hit.text.strip())
+    graph_hits = [hit for hit in kept if hit.source == "graph"]
+    assert len(graph_hits) == 1
+    assert graph_hits[0].text == "Budget rules"
+    assert graph_hits[0].vector_score is None
+    assert graph_hits[0].rerank_score is None
+    assert graph_hits[0].keyword_score is None
+    assert graph_hits[0].to_dict()["source"] == "graph"
+    assert any("is funded by" in fact for fact in diag.facts)
+    displaced = [hit for hit in diag.hits if hit.text == "Apollo team"]
+    assert [(hit.status, hit.source) for hit in displaced] == [("over_budget", "vector")]
+    assert diag.effective_config["graph_enabled"] is True
+    assert diag.effective_config["rerank_enabled"] is False
+    assert diag.effective_config["rerank_candidate_k"] is None
+    assert set(diag.timings_ms.to_dict()) == {
+        "embed_ms",
+        "search_ms",
+        "graph_ms",
+        "rerank_ms",
+        "total_ms",
+    }
+
+    hidden = diagnose(k=4, include_filtered=False)
+    assert [hit.chunk_id for hit in hidden.hits] == [hit.chunk_id for hit in kept]
+    assert hidden.formatted_context == context
+
+    broad = diagnose(k=8, include_filtered=True)
+    assert any(hit.status == "deduplicated" and hit.source == "graph" for hit in broad.hits)
+    assert any(
+        hit.text == "Budget rules" and hit.status == "kept" and hit.source == "vector"
+        for hit in broad.hits
+    )
+
+
+def test_retrieve_diagnostics_reports_filter_reasons(tmp_path, monkeypatch) -> None:
+    from octop.infra.knowledge.params import dump_kb_config
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    services = SimpleNamespace(
+        knowledge_repo=KnowledgeRepo(pool),
+        settings_repo=SettingsRepo(pool),
+        user_repo=UserRepo(pool),
+    )
+    user_id = services.user_repo.create(username="u", password_hash="h", role="user")
+    kb = services.knowledge_repo.create_base(
+        owner_user_id=user_id,
+        name="Strict",
+        config_json=dump_kb_config(
+            {
+                "query": {
+                    "score_threshold": 0.8,
+                    "rerank_enabled": True,
+                    "rerank_score_threshold": 0.6,
+                    "graph_enabled": False,
+                }
+            }
+        ),
+    )
+    doc = services.knowledge_repo.create_document(
+        kb_id=kb.id,
+        filename="guide.md",
+        content_type="text/markdown",
+        byte_size=10,
+        status="ready",
+    )
+    KnowledgeIndex(kb.id).replace_doc_chunks(
+        doc.id,
+        [
+            "high match passage",
+            "budget loser " * 20,
+            "mid vector low rerank",
+            "orthogonal noise",
+        ],
+        [[1.0, 0.0], [0.95, 0.3122498999], [0.9, 0.43589], [0.0, 1.0]],
+    )
+    monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_a: None)
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", lambda _s, _t: [[1.0, 0.0]])
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_a: {"usable": True})
+
+    def _fake_rerank(_services, _query, texts):  # type: ignore[no-untyped-def]
+        scores = []
+        for text in texts:
+            if "high match" in text:
+                scores.append(0.9)
+            elif "budget loser" in text:
+                scores.append(0.8)
+            else:
+                scores.append(0.2)
+        return scores
+
+    monkeypatch.setattr(retrieve_module, "rerank_scores", _fake_rerank)
+
+    def diagnose(*, include_filtered: bool):  # type: ignore[no-untyped-def]
+        return asyncio.run(
+            retrieve_module.retrieve_diagnostics(
+                services,
+                user_id=user_id,
+                is_admin=False,
+                query="high match",
+                knowledge_base_ids=[kb.id],
+                char_budget=120,
+                include_filtered=include_filtered,
+            )
+        )
+
+    diag = diagnose(include_filtered=True)
+    context = asyncio.run(
+        retrieve_module.retrieve_context(
+            services,
+            user_id=user_id,
+            is_admin=False,
+            query="high match",
+            knowledge_base_ids=[kb.id],
+            char_budget=120,
+        )
+    )
+
+    assert diag.formatted_context == context
+    assert [(hit.text.split()[0], hit.status) for hit in diag.hits] == [
+        ("high", "kept"),
+        ("budget", "over_budget"),
+        ("mid", "filtered_rerank"),
+        ("orthogonal", "filtered_score"),
+    ]
+    by_status = {hit.status: hit for hit in diag.hits}
+    assert by_status["filtered_score"].vector_score == 0.0
+    assert by_status["filtered_score"].rerank_score is None
+    assert by_status["filtered_rerank"].rerank_score == 0.2
+    assert by_status["filtered_rerank"].vector_score is not None
+    assert by_status["kept"].keyword_score is None
+    assert "high match passage" in diag.formatted_context
+    assert "budget loser" not in diag.formatted_context
+    assert "mid vector low rerank" not in diag.formatted_context
+
+    hidden = diagnose(include_filtered=False)
+    assert [hit.status for hit in hidden.hits] == ["kept"]
+    assert hidden.formatted_context == context
+
+
+def test_config_override_does_not_persist(tmp_path, monkeypatch) -> None:
+    from octop.infra.knowledge.params import dump_kb_config, resolve_kb_config
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    services = SimpleNamespace(
+        knowledge_repo=KnowledgeRepo(pool),
+        settings_repo=SettingsRepo(pool),
+        user_repo=UserRepo(pool),
+    )
+    user_id = services.user_repo.create(username="u", password_hash="h", role="user")
+    stored = dump_kb_config(
+        {"query": {"score_threshold": 0.1, "retrieval_k": 4, "graph_enabled": False}}
+    )
+    kb = services.knowledge_repo.create_base(
+        owner_user_id=user_id, name="Local", config_json=stored
+    )
+    doc = services.knowledge_repo.create_document(
+        kb_id=kb.id,
+        filename="notes.md",
+        content_type="text/markdown",
+        byte_size=10,
+        status="ready",
+    )
+    KnowledgeIndex(kb.id).replace_doc_chunks(
+        doc.id,
+        ["visible passage", "borderline passage"],
+        [[1.0, 0.0], [0.5, 0.86602540378]],
+    )
+    monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_a: None)
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", lambda _s, _t: [[1.0, 0.0]])
+    before = services.knowledge_repo.get_base(kb.id)
+    settings_before = _settings_snapshot(pool)
+    override = {"score_threshold": 0.95}
+
+    diag = asyncio.run(
+        retrieve_module.retrieve_diagnostics(
+            services,
+            user_id=user_id,
+            is_admin=False,
+            query="visible",
+            knowledge_base_ids=[kb.id],
+            config_override=override,
+        )
+    )
+
+    assert services.knowledge_repo.get_base(kb.id) == before
+    assert _settings_snapshot(pool) == settings_before
+    expected = resolve_kb_config(
+        services.settings_repo.get, stored, overrides={"query": override}
+    ).to_dict()["query"]
+    expected["rerank_enabled"] = False
+    expected["graph_enabled"] = False
+    expected["rerank_candidate_k"] = None
+    assert diag.effective_config == expected
+    assert {hit.text: hit.status for hit in diag.hits} == {
+        "visible passage": "kept",
+        "borderline passage": "filtered_score",
+    }
+    plain = asyncio.run(
+        retrieve_module.retrieve_diagnostics(
+            services,
+            user_id=user_id,
+            is_admin=False,
+            query="visible",
+            knowledge_base_ids=[kb.id],
+            include_filtered=False,
+        )
+    )
+    assert "borderline passage" in plain.formatted_context
+    assert "borderline passage" not in diag.formatted_context
+
+
+def test_effective_config_reports_runtime_rerank(tmp_path, monkeypatch) -> None:
+    from octop.infra.knowledge.params import dump_kb_config
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    services = SimpleNamespace(
+        knowledge_repo=KnowledgeRepo(pool),
+        settings_repo=SettingsRepo(pool),
+        user_repo=UserRepo(pool),
+    )
+    user_id = services.user_repo.create(username="u", password_hash="h", role="user")
+    kb = services.knowledge_repo.create_base(
+        owner_user_id=user_id,
+        name="Ranked",
+        config_json=dump_kb_config({"query": {"retrieval_k": 4, "graph_enabled": False}}),
+    )
+    doc = services.knowledge_repo.create_document(
+        kb_id=kb.id,
+        filename="notes.md",
+        content_type="text/markdown",
+        byte_size=8,
+        status="ready",
+    )
+    KnowledgeIndex(kb.id).replace_doc_chunks(doc.id, ["ranked passage"], [[1.0, 0.0]])
+    monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_a: None)
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", lambda _s, _t: [[1.0, 0.0]])
+
+    def diagnose(**kwargs):  # type: ignore[no-untyped-def]
+        return asyncio.run(
+            retrieve_module.retrieve_diagnostics(
+                services,
+                user_id=user_id,
+                is_admin=False,
+                query="ranked passage",
+                knowledge_base_ids=[kb.id],
+                **kwargs,
+            )
+        )
+
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_a: {"usable": False})
+    blocked = diagnose(config_override={"rerank_enabled": True, "rerank_candidate_k": 10})
+    assert blocked.effective_config["rerank_enabled"] is False
+    assert blocked.effective_config["rerank_candidate_k"] is None
+    assert blocked.effective_config["graph_enabled"] is False
+
+    seen: list[list[str]] = []
+
+    def scores(_services, _query, texts):  # type: ignore[no-untyped-def]
+        seen.append(list(texts))
+        return [0.9 for _text in texts]
+
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_a: {"usable": True})
+    monkeypatch.setattr(retrieve_module, "rerank_scores", scores)
+    running = diagnose(config_override={"rerank_enabled": True, "rerank_candidate_k": 10})
+    assert running.effective_config["rerank_enabled"] is True
+    assert running.effective_config["rerank_candidate_k"] == 10
+    assert seen == [["ranked passage"]]

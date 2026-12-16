@@ -325,6 +325,19 @@ def validate_kb_config(raw: Mapping[str, Any] | None) -> dict[str, Any]:
     return normalized
 
 
+def validate_kb_query_override(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Validate a flat hit-test query override and return the normalized query fields.
+
+    Unknown keys and out-of-range values raise ``ValueError``, the same rules as
+    ``validate_kb_config`` for the ``query`` section.
+    """
+    if raw is None:
+        return {}
+    normalized = validate_kb_config({"query": raw})
+    query = normalized.get("query")
+    return dict(query) if isinstance(query, dict) else {}
+
+
 def dump_kb_config(raw: Mapping[str, Any] | None) -> str:
     """Validate and serialize a per-KB config into compact JSON."""
     normalized = validate_kb_config(raw)
