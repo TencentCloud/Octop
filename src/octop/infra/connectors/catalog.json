@@ -674,7 +674,7 @@
       "icon": "open-computer-use",
       "color": "#2563eb",
       "phase": "available",
-      "mcp_mode": "stdio",
+      "mcp_mode": "internal",
       "category": "productivity",
       "auth_hint": {
         "en": "No credentials needed. It controls the logged-in desktop of the computer running Octop. The Octop desktop app bundles the runtime; elsewhere install it with npm install -g open-computer-use. On macOS, grant Accessibility and Screen Recording to the app running Octop (\"Octop\" for the desktop app); the expert's Computer use card in Tools shows the status and opens the right settings.",

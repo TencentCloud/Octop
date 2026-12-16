@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from octop.infra.control import ocu_launch
 from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,9 @@ COMPUTER_USE_SKILL = "open-computer-use"
 COMPUTER_USE_CONNECTOR_KIND = "open-computer-use"
 # Keep the runtime inside the caller's process so macOS attributes it to Octop.
 OCU_ENV: dict[str, str] = {"OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY": "1"}
+
+# Linux reads app UIs over AT-SPI; this D-Bus service comes with ``at-spi2-core``.
+_A11Y_BUS_SERVICE = Path("/usr/share/dbus-1/services/org.a11y.Bus.service")
 
 MacPermission = Literal["accessibility", "screenRecording"]
 _PRIVACY_PANES: dict[str, str] = {
@@ -52,11 +56,26 @@ class ComputerUseStatus:
     accessibility: bool | None = None
     screen_recording: bool | None = None
     missing_permissions: list[str] = field(default_factory=list)
+    # Linux only: the X display it operates, and whether that is Octop's virtual
+    # remote desktop (``True``) or the session Octop itself runs in (``False``).
+    display: str | None = None
+    remote_desktop: bool | None = None
+    # Linux only: every desktop it could operate, when there is a choice to make
+    # (Octop's own session and its virtual remote desktop), and the user's pick.
+    desktops: list[dict[str, Any]] = field(default_factory=list)
+    target: str | None = None
+    # Linux only: what the host still lacks ("desktop", "at-spi2-core").
+    missing_components: list[str] = field(default_factory=list)
     error: str | None = None
 
     @property
     def ready(self) -> bool:
-        return self.installed and not self.missing_permissions and self.error is None
+        return (
+            self.installed
+            and not self.missing_permissions
+            and not self.missing_components
+            and self.error is None
+        )
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -65,13 +84,59 @@ class ComputerUseStatus:
 
 
 def ocu_mcp_spec() -> dict[str, Any]:
-    """Stdio MCP spec for upstream's own server entry point (command is fixed)."""
+    """Stdio MCP spec for upstream's own server entry point (command is fixed).
+
+    On Linux the server starts through :mod:`octop.infra.control.ocu_launch`, which
+    points it at the desktop the remote desktop page shows (Octop's virtual
+    desktop on a headless server) when it spawns.
+    """
+    if _platform() != "linux":
+        return {
+            "transport": "stdio",
+            "command": OCU_COMMAND,
+            "args": ["mcp"],
+            "env": dict(OCU_ENV),
+        }
+    env = dict(OCU_ENV)
+    env["OCTOP_HOME"] = str(PathLayout.from_env().root)
+    for key in ocu_launch.SESSION_ENV_KEYS:
+        value = os.environ.get(key)
+        if value:
+            env[key] = value
     return {
         "transport": "stdio",
-        "command": OCU_COMMAND,
-        "args": ["mcp"],
-        "env": dict(OCU_ENV),
+        "command": sys.executable,
+        "args": ["-m", "octop.infra.control.ocu_launch", "mcp"],
+        "env": env,
     }
+
+
+def _streamed_displays() -> set[str | None]:
+    from octop.infra.control.desktop.session import active_displays  # noqa: PLC0415
+
+    return active_displays()
+
+
+def _linux_desktop(status: ComputerUseStatus) -> None:
+    desktops = ocu_launch.available_desktops(os.environ)
+    streamed = _streamed_displays()
+    status.desktops = [
+        {
+            "id": key,
+            "display": display,
+            # Someone is watching it on the remote desktop page right now.
+            "connected": display in streamed,
+        }
+        for key, display in desktops.items()
+    ]
+    status.target = ocu_launch.read_target(os.environ)
+    display, is_virtual = ocu_launch.target_desktop(os.environ)
+    status.display = display
+    status.remote_desktop = is_virtual if display else None
+    if display is None:
+        status.missing_components.append("desktop")
+    if not _A11Y_BUS_SERVICE.is_file():
+        status.missing_components.append("at-spi2-core")
 
 
 def _platform() -> str:
@@ -93,9 +158,35 @@ def _run(binary: str, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def set_target(target: ocu_launch.Target) -> None:
+    """Pick the desktop computer use operates when Octop can reach two (Linux).
+
+    Read by :mod:`ocu_launch` when the runtime starts, so the next computer use
+    session uses it without reloading experts.
+    """
+    path = PathLayout.from_env().root / "desktop" / ocu_launch.TARGET_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({"target": target}), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def picked_remote_display() -> str | None:
+    """The virtual remote desktop's display when the user pointed computer use at it.
+
+    Only set on Linux when Octop also runs in its own desktop session and the user
+    picked the remote desktop; the remote desktop page then shows that display.
+    """
+    if _platform() != "linux" or ocu_launch.read_target(os.environ) != "remote":
+        return None
+    return ocu_launch.available_desktops(os.environ).get("remote")
+
+
 def computer_use_status() -> ComputerUseStatus:
     """Probe the runtime (blocking: call through ``asyncio.to_thread``)."""
     status = ComputerUseStatus(platform=_platform(), installed=False)
+    if status.platform == "linux":
+        _linux_desktop(status)
     binary = shutil.which(OCU_COMMAND)
     if binary is None:
         return status
@@ -261,5 +352,7 @@ __all__ = [
     "computer_use_status",
     "ocu_mcp_spec",
     "open_mac_privacy_pane",
+    "picked_remote_display",
     "request_mac_permissions",
+    "set_target",
 ]

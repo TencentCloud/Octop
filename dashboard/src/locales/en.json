@@ -2302,7 +2302,30 @@
     "permissionHint": "Permissions go to the app running Octop: \"Octop\" for the desktop app, or your terminal when started from the command line. Click Request access, turn on \"Octop\" in System Settings, then check again.",
     "requestPermissions": "Request access",
     "recheck": "Check again",
-    "recheckHint": "Refresh after granting access or installing"
+    "recheckHint": "Refresh after granting access or installing",
+    "desktop": "Desktop",
+    "desktopRemote": "Octop remote desktop ({{display}})",
+    "desktopSession": "Current desktop session ({{display}})",
+    "desktopMissing": "No desktop found",
+    "openRemoteDesktop": "Open remote desktop",
+    "desktopHint": "This Linux server has no desktop. Install and start the Octop remote desktop under Remote desktop first; the expert works inside it and you can watch live on the remote desktop page.",
+    "atspiHint": "The accessibility component at-spi2-core is missing, so the expert cannot read app UIs. Run apt install at-spi2-core (or dnf install at-spi2-core), then restart the remote desktop.",
+    "desktopLocal": "This computer ({{display}})",
+    "changeTarget": "Change",
+    "connected": "Connected",
+    "targetTitle": "Which computer should computer use operate?",
+    "targetLead": "This machine has both its own desktop and an Octop remote desktop. Pick the one the expert operates from chat; you can switch any time on the card.",
+    "targetConfirm": "Turn on computer use",
+    "target": {
+      "local": {
+        "title": "This computer",
+        "desc": "Operates the screen of the computer running Octop, using the mouse and keyboard you are using."
+      },
+      "remote": {
+        "title": "Octop remote desktop",
+        "desc": "Works inside the separate remote desktop without disturbing this computer. Watch live on the Remote desktop page and take over any time."
+      }
+    }
   },
   "toolSettings": {
     "title": "Tool settings",

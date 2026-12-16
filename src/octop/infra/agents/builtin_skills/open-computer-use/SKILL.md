@@ -8,8 +8,8 @@ metadata:
       zh: "电脑操控"
       en: "Computer use"
     summary:
-      zh: "查看并操作这台电脑上的桌面应用：读取界面、截图、点击、输入和滚动（需本机桌面会话）。"
-      en: "See and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll (needs a local desktop session)."
+      zh: "查看并操作这台电脑上的桌面应用：读取界面、截图、点击、输入和滚动（需桌面会话；Linux 服务器上操作 Octop 远程桌面）。"
+      en: "See and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll (needs a desktop session; on a Linux server, the Octop remote desktop)."
 ---
 
 # Open Computer Use
@@ -36,6 +36,12 @@ controls by text and/or role without rendering a tree or taking a screenshot.
 On macOS and Windows, `list_windows` lists a running app's windows with their `window_id`.
 Pass an ID to `get_app_state` as `window_id` to read and act on that window.
 See [references/usage.md](references/usage.md#choosing-a-window).
+
+## In Octop
+
+- Octop already runs the MCP server for you: call the Computer Use tools (`list_apps`, `get_app_state`, `click` …) directly. Do not install the CLI or run `open-computer-use` from a shell; a shell does not reach the desktop the tools operate.
+- On a Linux server the tools operate the Octop remote desktop (a virtual X display with an XFCE panel). The user can watch it live on the Remote desktop page.
+- Only running apps are visible. To start one there, call `get_app_state` on `xfdesktop` (the desktop) and double-click an icon at its screenshot coordinates (`click` with `x`, `y`, `click_count: 2`).
 
 ## Core Workflow
 

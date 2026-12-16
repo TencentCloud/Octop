@@ -2302,7 +2302,30 @@
     "permissionHint": "权限授予运行 Octop 的应用：桌面客户端是「Octop」，命令行启动时是对应的终端。点「请求授权」后在系统设置里打开「Octop」，再回来重新检测。",
     "requestPermissions": "请求授权",
     "recheck": "重新检测",
-    "recheckHint": "授权或安装后点这里刷新状态"
+    "recheckHint": "授权或安装后点这里刷新状态",
+    "desktop": "操控桌面",
+    "desktopRemote": "Octop 远程桌面（{{display}}）",
+    "desktopSession": "当前桌面会话（{{display}}）",
+    "desktopMissing": "未检测到桌面",
+    "openRemoteDesktop": "打开远程桌面",
+    "desktopHint": "这台 Linux 服务器没有桌面。先到「远程桌面」安装并启动 Octop 远程桌面，专家就会在里面操作，你可以在远程桌面页面实时观看。",
+    "atspiHint": "缺少辅助功能组件 at-spi2-core，专家读不到应用界面。请执行 apt install at-spi2-core（或 dnf install at-spi2-core），然后重启远程桌面。",
+    "desktopLocal": "本机桌面（{{display}}）",
+    "changeTarget": "切换",
+    "connected": "已连接",
+    "targetTitle": "电脑操控要操作哪台电脑？",
+    "targetLead": "检测到这台机器上同时有本机桌面和 Octop 远程桌面。选择专家在对话里要操控的那一台，之后可以在卡片上随时切换。",
+    "targetConfirm": "开启电脑操控",
+    "target": {
+      "local": {
+        "title": "本机",
+        "desc": "操作运行 Octop 的这台电脑当前的屏幕，会动到你正在用的鼠标和键盘。"
+      },
+      "remote": {
+        "title": "Octop 远程桌面",
+        "desc": "在独立的远程桌面里操作，不打扰本机。可以在「远程桌面」页面实时观看，随时接手。"
+      }
+    }
   },
   "toolSettings": {
     "title": "工具设置",

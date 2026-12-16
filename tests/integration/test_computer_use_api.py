@@ -59,3 +59,17 @@ async def test_requires_desktop_permission(env_with_provider: Any) -> None:
     member = await create_user(client, auth, username="cu-member")
     r = await client.get("/api/computer-use/status", headers=member)
     assert r.status_code == 403, r.text
+
+
+async def test_target_route(env_with_provider: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _srv, auth = env_with_provider
+    monkeypatch.setattr(host.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(host, "_platform", lambda: "linux")
+    r = await client.put("/api/computer-use/target", headers=auth, json={"target": "remote"})
+    assert r.status_code == 200, r.text
+    assert r.json()["target"] == "remote"
+    r = await client.put("/api/computer-use/target", headers=auth, json={"target": "nope"})
+    assert r.status_code == 422, r.text
+    member = await create_user(client, auth, username="cu-target-member")
+    r = await client.put("/api/computer-use/target", headers=member, json={"target": "local"})
+    assert r.status_code == 403, r.text
