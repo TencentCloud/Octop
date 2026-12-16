@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -21,6 +22,7 @@ from octop.infra.knowledge.graph_store import (
     SqliteKnowledgeGraphStore,
 )
 from octop.infra.knowledge.index import Hit, KnowledgeIndex
+from octop.infra.knowledge.params import dump_kb_config
 
 
 def test_retrieve_context_filters_unreadable_knowledge_base(tmp_path, monkeypatch) -> None:
@@ -150,17 +152,176 @@ def _graph_services(tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
     return services, owner, base
 
 
-def _retrieve(services, owner, base, **kwargs):  # type: ignore[no-untyped-def]
+def _retrieve(services, owner, base, *, query="Who funds Apollo?", **kwargs):  # type: ignore[no-untyped-def]
     return asyncio.run(
         retrieve_module.retrieve_context(
             services,
             user_id=owner,
             is_admin=False,
-            query="Who funds Apollo?",
+            query=query,
             knowledge_base_ids=[base.id],
             **kwargs,
         )
     )
+
+
+@pytest.mark.parametrize("query", ["ERR-9527", "知识库配置", "配置"])
+def test_keyword_retrieval_skips_embedding_and_cosine_threshold(
+    tmp_path, monkeypatch, query
+) -> None:
+    services, owner, base = _graph_services(tmp_path, monkeypatch)
+    services.knowledge_repo.update_base(
+        base.id,
+        config_json=dump_kb_config(
+            {"query": {"retrieval_mode": "keyword", "score_threshold": 1.0}}
+        ),
+    )
+    doc = services.knowledge_repo.list_documents(base.id)[0]
+    index = KnowledgeIndex(base.id)
+    index.replace_doc_chunks(doc.id, ["检查知识库配置 ERR-9527", "irrelevant"], [[0, 1], [1, 0]])
+    index.replace_doc_chunks("deleted", [query], [[1, 0]])
+    embed = Mock(side_effect=AssertionError("keyword search must not embed the query"))
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", embed)
+
+    context = _retrieve(services, owner, base, query=query, k=1)
+
+    embed.assert_not_called()
+    assert "检查知识库配置 ERR-9527" in context
+    assert "plan.md" in context and "irrelevant" not in context
+
+
+def test_hybrid_retrieval_thresholds_vectors_before_fusion_and_reranking(
+    tmp_path, monkeypatch
+) -> None:
+    services, owner, base = _graph_services(tmp_path, monkeypatch)
+    services.knowledge_repo.update_base(
+        base.id,
+        config_json=dump_kb_config(
+            {"query": {"retrieval_mode": "hybrid", "score_threshold": 0.9, "rerank_enabled": True}}
+        ),
+    )
+    doc = services.knowledge_repo.list_documents(base.id)[0]
+    KnowledgeIndex(base.id).replace_doc_chunks(
+        doc.id,
+        ["vector only", "ERR-9527", "keyword only ERR-9527", "weak vector"],
+        [[1, 0], [0.99, 0.1], [0, 1], [0.6, 0.8]],
+    )
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_: {"usable": True})
+    rerank = Mock(return_value=[0.8, 0.7, 0.9])
+    monkeypatch.setattr(retrieve_module, "rerank_scores", rerank)
+
+    context = _retrieve(services, owner, base, query="ERR-9527", k=4)
+
+    # The shared result outranks either single-arm match, even with a lower cosine.
+    rerank.assert_called_once_with(
+        services, "ERR-9527", ["ERR-9527", "vector only", "keyword only ERR-9527"]
+    )
+    assert context.index("keyword only ERR-9527") < context.index("vector only")
+    assert "weak vector" not in context
+
+
+def test_mixed_retrieval_modes_share_one_query_embedding(tmp_path, monkeypatch) -> None:
+    services, owner, vector_base = _graph_services(tmp_path, monkeypatch)
+    repo = services.knowledge_repo
+    ids = []
+    for mode in ("keyword", "hybrid"):
+        base = repo.create_base(
+            owner_user_id=owner,
+            name=mode,
+            config_json=dump_kb_config({"query": {"retrieval_mode": mode, "score_threshold": 0.9}}),
+        )
+        doc = repo.create_document(
+            kb_id=base.id,
+            filename=f"{mode}.md",
+            content_type="text/markdown",
+            byte_size=1,
+            status="ready",
+        )
+        KnowledgeIndex(base.id).replace_doc_chunks(
+            doc.id, [f"{mode} ERR-9527", f"{mode} synonym"], [[0, 1], [1, 0]]
+        )
+        ids.append(base.id)
+
+    embed = Mock(return_value=[[1, 0]])
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", embed)
+    context = asyncio.run(
+        retrieve_module.retrieve_context(
+            services,
+            user_id=owner,
+            is_admin=False,
+            query=" ERR-9527 ",
+            knowledge_base_ids=[*ids, vector_base.id],
+            k=10,
+        )
+    )
+    embed.assert_called_once_with(services, ["ERR-9527"])
+    assert "Apollo overview" in context
+    assert "keyword ERR-9527" in context and "keyword synonym" not in context
+    assert "hybrid ERR-9527" in context and "hybrid synonym" in context
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "vector"])
+def test_cross_base_rank_fusion_only_for_different_modes(tmp_path, monkeypatch, mode) -> None:
+    services, owner, vector_base = _graph_services(tmp_path, monkeypatch)
+    repo = services.knowledge_repo
+    doc = repo.list_documents(vector_base.id)[0]
+    KnowledgeIndex(vector_base.id).replace_doc_chunks(
+        doc.id, ["strong vector", "weak vector"], [[1, 0], [0.2, 0.98]]
+    )
+    other = repo.create_base(
+        owner_user_id=owner,
+        name="Other",
+        config_json=dump_kb_config({"query": {"retrieval_mode": mode}}),
+    )
+    other_doc = repo.create_document(
+        kb_id=other.id,
+        filename="other.md",
+        content_type="text/markdown",
+        byte_size=1,
+        status="ready",
+    )
+    KnowledgeIndex(other.id).replace_doc_chunks(other_doc.id, ["exact ERR-9527"], [[0.1, 0.99]])
+
+    context = asyncio.run(
+        retrieve_module.retrieve_context(
+            services,
+            user_id=owner,
+            is_admin=False,
+            query="ERR-9527",
+            knowledge_base_ids=[vector_base.id, other.id],
+            k=2,
+        )
+    )
+
+    assert "strong vector" in context
+    if mode == "hybrid":
+        # Rank 1 from both lists beats the vector list's second result (cosine ~0.2).
+        assert "exact ERR-9527" in context and "weak vector" not in context
+    else:
+        assert "weak vector" in context and "exact ERR-9527" not in context
+
+
+def test_rrf_fuses_groups_once_per_arm_and_keeps_bases_distinct() -> None:
+    base = SimpleNamespace(id="a")
+    other = SimpleNamespace(id="b")
+    doc = SimpleNamespace(id="doc")
+    first = Hit("doc:0", "doc", 0, "intro answer", 0.95, {"semantic_group": 0}, "intro")
+    sibling = Hit("doc:1", "doc", 1, "intro answer", 1.15, {"semantic_group": 0}, "answer")
+    second = Hit("doc:2", "doc", 2, "other", 0.99, {})
+
+    fused = retrieve_module._fuse_rrf(
+        [(base, second, doc), (base, first, doc)],
+        [(base, sibling, doc), (other, sibling, doc), (base, first, doc)],
+    )
+
+    assert [(kb.id, hit.chunk_id) for kb, hit, _ in fused] == [
+        ("a", "doc:0"),
+        ("a", "doc:2"),
+        ("b", "doc:1"),
+    ]
+    assert [hit.score for _, hit, _ in fused] == pytest.approx([1 / 62 + 1 / 61, 1 / 61, 1 / 62])
+    assert fused[0][1].matched_text == "intro"
+    assert first.score == 0.95
 
 
 def test_retrieve_context_uses_saved_defaults(tmp_path, monkeypatch) -> None:
@@ -281,8 +442,6 @@ def test_group_neighbors_do_not_crowd_out_the_matched_unit(tmp_path, monkeypatch
 
 
 def test_retrieve_context_applies_kb_thresholds_and_toggles(tmp_path, monkeypatch) -> None:
-    from octop.infra.knowledge.params import dump_kb_config
-
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
     pool = SqlitePool(tmp_path / "octop.db")
     run_migrations(pool)
@@ -679,3 +838,75 @@ def test_effective_config_reports_runtime_rerank(tmp_path, monkeypatch) -> None:
     assert running.effective_config["rerank_enabled"] is True
     assert running.effective_config["rerank_candidate_k"] == 10
     assert seen == [["ranked passage"]]
+
+
+def test_diagnostics_report_keyword_and_hybrid_sources(tmp_path, monkeypatch) -> None:
+    from octop.infra.knowledge.params import dump_kb_config
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    services = SimpleNamespace(
+        knowledge_repo=KnowledgeRepo(pool),
+        settings_repo=SettingsRepo(pool),
+        user_repo=UserRepo(pool),
+    )
+    user_id = services.user_repo.create(username="u", password_hash="h", role="user")
+    kb = services.knowledge_repo.create_base(
+        owner_user_id=user_id,
+        name="HybridDiag",
+        config_json=dump_kb_config(
+            {"query": {"retrieval_mode": "hybrid", "score_threshold": 0.5, "graph_enabled": False}}
+        ),
+    )
+    doc = services.knowledge_repo.create_document(
+        kb_id=kb.id,
+        filename="errors.md",
+        content_type="text/markdown",
+        byte_size=30,
+        status="ready",
+    )
+    KnowledgeIndex(kb.id).replace_doc_chunks(
+        doc.id,
+        ["ERR-9527 both vector and keyword", "ERR-9527 keyword only", "semantic vector only"],
+        [[1.0, 0.0], [0.0, 1.0], [0.9, 0.43589]],
+    )
+    monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_a: None)
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_a: {"usable": False})
+    monkeypatch.setattr(retrieve_module, "embed_knowledge_texts", lambda _s, _t: [[1.0, 0.0]])
+
+    hybrid = retrieve_module.retrieve_diagnostics_sync(
+        services,
+        user_id=user_id,
+        is_admin=False,
+        query="ERR-9527",
+        knowledge_base_ids=[kb.id],
+    )
+    by_text = {hit.text: hit for hit in hybrid.hits if hit.status == "kept"}
+    assert by_text["ERR-9527 both vector and keyword"].source == "hybrid"
+    assert by_text["ERR-9527 both vector and keyword"].vector_score is not None
+    assert by_text["ERR-9527 both vector and keyword"].keyword_score is not None
+    assert by_text["ERR-9527 keyword only"].source == "keyword"
+    assert by_text["ERR-9527 keyword only"].vector_score is None
+    assert by_text["ERR-9527 keyword only"].keyword_score is not None
+    assert by_text["semantic vector only"].source == "vector"
+    assert by_text["semantic vector only"].vector_score is not None
+    assert by_text["semantic vector only"].keyword_score is None
+
+    monkeypatch.setattr(
+        retrieve_module,
+        "embed_knowledge_texts",
+        lambda *_a: (_ for _ in ()).throw(AssertionError("keyword mode must skip embedding")),
+    )
+    keyword_only = retrieve_module.retrieve_diagnostics_sync(
+        services,
+        user_id=user_id,
+        is_admin=False,
+        query="ERR-9527",
+        knowledge_base_ids=[kb.id],
+        config_override={"retrieval_mode": "keyword"},
+    )
+    assert keyword_only.effective_config["retrieval_mode"] == "keyword"
+    assert keyword_only.timings_ms.embed_ms == 0
+    assert all(hit.source == "keyword" for hit in keyword_only.hits)
+    assert all(hit.keyword_score is not None for hit in keyword_only.hits)

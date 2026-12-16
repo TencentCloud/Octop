@@ -102,6 +102,20 @@ def test_validate_kb_config_accepts_layered_fields_and_rejects_invalid() -> None
         params.validate_kb_config({"query": {"retrieval_k": 10, "rerank_candidate_k": 5}})
 
 
+@pytest.mark.parametrize("mode", ["vector", "keyword", "hybrid"])
+def test_retrieval_mode_survives_validation_storage_and_overrides(mode: str) -> None:
+    config = {"query": {"retrieval_mode": mode}}
+    assert params.validate_kb_config(config) == config
+    assert params.resolve_kb_config({}.get, params.dump_kb_config(config)).retrieval_mode == mode
+    assert params.resolve_kb_config({}.get, overrides=config).retrieval_mode == mode
+
+
+def test_retrieval_mode_defaults_to_vector_and_rejects_unknown_modes() -> None:
+    assert params.resolve_kb_config({}.get).retrieval_mode == "vector"
+    with pytest.raises(ValueError, match="retrieval_mode"):
+        params.validate_kb_config({"query": {"retrieval_mode": "unknown"}})
+
+
 def test_resolve_kb_config_merges_global_kb_and_overrides() -> None:
     global_settings = {
         "knowledge_chunk_size": "1000",
