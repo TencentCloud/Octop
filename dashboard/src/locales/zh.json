@@ -8685,6 +8685,8 @@
     "colVersion": "版本",
     "colKind": "类型",
     "colGroup": "分组",
+    "colAuthor": "提供方",
+    "officialAuthor": "官方",
     "colStatus": "状态",
     "colTools": "工具",
     "colActions": "操作",
