@@ -1165,8 +1165,8 @@ export default function WorkspaceDrawer({
         </span>
       )}
       <Space
-        size={isMobile ? 4 : 8}
-        className="shrink-0 [&_button]:inline-flex [&_button]:items-center [&_button]:justify-center max-md:[&_button]:min-w-8 max-md:[&_button]:px-2 @max-[520px]/workspace-embed:[&_button]:gap-0 @max-[520px]/workspace-embed:[&_button]:text-[0px]"
+        size={isMobile || embedded ? 4 : 6}
+        className="shrink-0 [&_button]:inline-flex [&_button]:h-[26px] [&_button]:items-center [&_button]:justify-center [&_button]:px-2 [&_button]:text-xs max-md:[&_button]:min-w-[26px] max-md:[&_button]:px-1.5 @max-[520px]/workspace-embed:[&_button]:w-[26px] @max-[520px]/workspace-embed:[&_button]:gap-0 @max-[520px]/workspace-embed:[&_button]:px-0 @max-[520px]/workspace-embed:[&_button]:text-[0px]"
       >
         <Tooltip
           title={
@@ -1180,7 +1180,7 @@ export default function WorkspaceDrawer({
         >
           <Button
             size="small"
-            icon={<RefreshCw size={13} />}
+            icon={<RefreshCw size={12} />}
             onClick={() => void refreshRoot()}
             aria-label={t("common.refresh")}
           >
@@ -1190,7 +1190,7 @@ export default function WorkspaceDrawer({
         <Tooltip title={t("workspace.exportArchive")}>
           <Button
             size="small"
-            icon={<Download size={13} />}
+            icon={<Download size={12} />}
             loading={archiveExporting}
             onClick={() => void exportArchive()}
             aria-label={t("workspace.exportArchive")}
@@ -1210,7 +1210,7 @@ export default function WorkspaceDrawer({
           <Tooltip title={t("workspace.importArchive")}>
             <Button
               size="small"
-              icon={<Archive size={13} />}
+              icon={<Archive size={12} />}
               aria-label={t("workspace.importArchive")}
             >
               {isMobile ? null : t("workspace.importArchive")}
@@ -1221,7 +1221,7 @@ export default function WorkspaceDrawer({
           <Tooltip title={t("common.upload")}>
             <Button
               size="small"
-              icon={<UploadIcon size={13} />}
+              icon={<UploadIcon size={12} />}
               aria-label={t("common.upload")}
             >
               {isMobile ? null : t("common.upload")}

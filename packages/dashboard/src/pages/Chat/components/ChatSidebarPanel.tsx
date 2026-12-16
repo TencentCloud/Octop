@@ -206,12 +206,7 @@ export default function ChatSidebarPanel({
             : undefined
         }
       >
-        <div
-          className="flex h-full min-h-0 flex-1 shrink-0 flex-col overflow-hidden"
-          style={{ width: sidebarWidth, minWidth: sidebarWidth }}
-        >
-          {sessionList}
-        </div>
+        {sessionList}
       </div>
 
       {sidebarOpen && (
@@ -221,7 +216,6 @@ export default function ChatSidebarPanel({
           side="end"
           showLine
           placement="center"
-          className="-right-1"
           lineClassName="top-2 bottom-2"
           showToggle={false}
           onResizeStart={onSidebarResizeStart}
