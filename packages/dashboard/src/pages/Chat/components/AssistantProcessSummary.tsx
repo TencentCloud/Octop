@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, LoaderCircle, Scale } from "lucide-react";
+import { ChevronRight, CircleCheck, LoaderCircle, Scale } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
@@ -121,7 +121,7 @@ export function DecisionToolRow({ notice }: { notice: DecisionNotice }) {
   const title = decisionTitle(notice, t);
   const parts = notice.empty ? [] : notice.parts;
   return (
-    <Tool open={expanded} onOpenChange={setExpanded} className="mt-2">
+    <Tool open={expanded} onOpenChange={setExpanded}>
       <ToolHeader
         title={title}
         icon={
@@ -347,15 +347,20 @@ function AssistantProcessSummary({
           data-status={liveHint ? "running" : undefined}
           className="flex w-fit max-w-full min-w-0 items-center gap-2 text-sm"
         >
-          {liveHint && (
-            <span
-              data-slot="trace-icon"
-              aria-hidden="true"
-              className="flex size-4 shrink-0 items-center justify-center"
-            >
+          <span
+            data-slot="trace-icon"
+            aria-hidden="true"
+            className="flex size-4 shrink-0 items-center justify-center"
+          >
+            {liveHint ? (
               <LoaderCircle className="size-4 animate-spin" />
-            </span>
-          )}
+            ) : (
+              <CircleCheck
+                className="size-4 text-muted-foreground/75"
+                strokeWidth={1.75}
+              />
+            )}
+          </span>
           <span data-slot="trace-title" className="min-w-0 truncate">
             {liveHint ? (
               <Shimmer className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
@@ -372,22 +377,61 @@ function AssistantProcessSummary({
           className="size-4 shrink-0 transition-transform group-data-open/reasoning:rotate-90"
         />
       </ReasoningTrigger>
-      <ReasoningContent className="flex flex-col gap-2">
-        {split.processSteps.map((step, idx) =>
-          step.kind === "decision" ? (
-            <DecisionToolRow key="decision" notice={step.notice} />
-          ) : step.kind === "thinking" ? (
-            <div
-              key={`${step.item.messageId}-thinking-${idx}`}
-              className="chat-thinking-text min-w-0 max-w-full leading-relaxed wrap-break-word wrap-break-word"
-            >
-              <Markdown
-                content={step.item.content}
-                isStreaming={!!step.item.isStreaming && isStreaming}
+      <ReasoningContent className="flex flex-col gap-1.5">
+        {split.processSteps.map((step, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === split.processSteps.length - 1;
+          const dotY = step.kind === "thinking" ? 12.5 : 16;
+          const rail = (
+            <>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-[7.5px] w-px bg-border/80"
+                style={{
+                  top: isFirst ? -8 : 0,
+                  height: dotY + (isFirst ? 8 : 0),
+                }}
               />
-            </div>
-          ) : (
-            <div key={step.message.id} className="min-w-0">
+              {!isLast ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-1.5 left-[7.5px] w-px bg-border/80"
+                  style={{ top: dotY }}
+                />
+              ) : null}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-[5.5px] z-1 size-[5px] -translate-y-1/2 rounded-full bg-muted-foreground/50 ring-[3px] ring-background"
+                style={{ top: dotY }}
+              />
+            </>
+          );
+          if (step.kind === "decision") {
+            return (
+              <div key="decision" className="relative min-w-0 pl-6">
+                {rail}
+                <DecisionToolRow notice={step.notice} />
+              </div>
+            );
+          }
+          if (step.kind === "thinking") {
+            return (
+              <div
+                key={`${step.item.messageId}-thinking-${idx}`}
+                className="relative min-w-0 max-w-full py-0.5 pl-6 text-[13px] leading-[1.6] text-muted-foreground break-words [overflow-wrap:break-word]"
+              >
+                {rail}
+                <Markdown
+                  content={step.item.content}
+                  isStreaming={!!step.item.isStreaming && isStreaming}
+                  className="!text-[13px] !leading-[1.6] !text-muted-foreground"
+                />
+              </div>
+            );
+          }
+          return (
+            <div key={step.message.id} className="relative min-w-0 pl-6">
+              {rail}
               {step.message.toolData && (
                 <ToolDetailsInline
                   toolData={step.message.toolData}
@@ -400,8 +444,8 @@ function AssistantProcessSummary({
                 />
               )}
             </div>
-          ),
-        )}
+          );
+        })}
       </ReasoningContent>
     </Reasoning>
   );

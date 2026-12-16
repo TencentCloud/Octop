@@ -271,7 +271,11 @@ export function WorkspaceDrawerBody({
       data-split-divider=""
       className={cn(
         "relative z-2 shrink-0 self-stretch transition-[width] duration-360 ease-(--octop-ease) motion-reduce:transition-none",
-        treeCollapsed ? "m-0 w-0 bg-transparent" : "-mx-px w-2 bg-(--border)",
+        treeCollapsed
+          ? "m-0 w-0 bg-transparent"
+          : embedded
+            ? "-mx-0.5 w-1 bg-transparent"
+            : "-mx-px w-2 bg-(--border)",
       )}
     >
       {!treeCollapsed && (
@@ -423,7 +427,7 @@ export function WorkspaceDrawerBody({
                 treeResizing && "transition-none!",
                 embedded && !isMobile
                   ? "rounded-none border-y-0 border-l-0 border-r border-border bg-background"
-                  : "rounded-l-lg rounded-r-none border border-border bg-muted",
+                  : "rounded-l-lg rounded-r-none border border-border bg-background",
                 isMobile && "w-full flex-1 rounded-none border-x-0",
                 !isMobile && treeCollapsed && "border-0",
               )}
@@ -480,7 +484,7 @@ export function WorkspaceDrawerBody({
                 "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
                 embedded
                   ? "rounded-none border-0 bg-background"
-                  : "rounded-r-lg rounded-l-none border border-l-0 border-border bg-muted",
+                  : "rounded-r-lg rounded-l-none border border-l-0 border-border bg-background",
                 !embedded &&
                   isMobile &&
                   "rounded-none border-l border-l-border",
@@ -581,11 +585,11 @@ export function WorkspaceDrawerBody({
                         <Empty description={t("workspace.dirListingEmpty")} />
                       </div>
                     ) : (
-                      <div className="pt-2 pb-4">
+                      <div className="pt-0 pb-4">
                         <div
                           className={cn(
                             DIR_LISTING_GRID_CLASS,
-                            "sticky top-0 z-1 border-b border-border bg-card text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase",
+                            "sticky top-0 z-1 border-b border-border bg-background py-1.75 text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase",
                           )}
                         >
                           <span>{t("workspace.dirColName")}</span>

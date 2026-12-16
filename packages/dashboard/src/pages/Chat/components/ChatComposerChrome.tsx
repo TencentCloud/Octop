@@ -14,8 +14,10 @@ export default function ChatComposerChrome({
   }
 
   return (
-    <div className="run-usage-bar relative z-1 mx-auto mt-2 -mb-1 flex w-[calc(100%-2*var(--chat-column-pad-x,32px))] max-w-(--chat-column-max,960px) shrink-0 box-border items-center gap-1.5 px-0.5 py-0 text-[12px] text-muted-foreground select-none max-md:mb-0 max-md:w-[calc(100%-24px)] max-md:text-[13px]">
-      {t("chatUsage.sessionTotal")}: {sessionUsageLabel}
+    <div className="run-usage-dock box-border w-full shrink-0 bg-background px-(--chat-column-pad-x,24px) pt-1.5 pb-0 max-md:px-3 max-md:pt-1">
+      <div className="run-usage-bar relative z-1 mx-auto box-border flex w-full max-w-(--chat-column-max,960px) min-w-0 items-center gap-1.5 px-1 py-0 text-xs text-muted-foreground opacity-[0.72] transition-[opacity,color] duration-200 select-none hover:text-foreground/80 hover:opacity-95 max-md:text-[13px]">
+        {t("chatUsage.sessionTotal")}: {sessionUsageLabel}
+      </div>
     </div>
   );
 }

@@ -131,31 +131,31 @@ export function buildChatInputMenus(outer: Record<string, any>) {
   ) : null;
 
   const modelMenu = (
-    <div className="flex max-w-[min(620px,calc(100vw-32px))] items-stretch p-1 group-[]/flyout:box-border group-[]/flyout:flex-col group-[]/flyout:min-w-[8rem] group-[]/flyout:max-w-[min(440px,calc(100vw-48px))] group-[]/flyout:p-0">
+    <div className="flex max-w-[min(620px,calc(100vw-32px))] items-stretch p-1 group-[]/flyout:box-border group-[]/flyout:flex-col group-[]/flyout:min-w-[8rem] group-[]/flyout:max-w-[min(336px,calc(100vw-48px))] group-[]/flyout:p-0">
       {!reasoningMenu && (
-        <div className="flex min-w-32 max-w-[min(440px,calc(100vw-32px))] flex-col group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none">
-          <div className="relative border-b border-border px-2 py-1.5 group-[]/flyout:shrink-0">
+        <div className="flex min-w-32 max-w-[min(336px,calc(100vw-32px))] flex-col group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none">
+          <div className="group/search relative mx-1.5 mt-1.5 mb-0.5 group-[]/flyout:shrink-0">
             <input
               type="search"
-              className="w-full border-0 bg-transparent pr-6.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+              className="box-border h-8 w-full rounded-lg border border-input bg-popover pr-2.5 pl-[30px] text-[13px] leading-[1.4] text-foreground transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground hover:not-focus:border-(--border-strong) focus:border-primary/40 focus:ring-2 focus:ring-primary/12"
               placeholder={outer.t("chat.modelPickerSearch", "Search models")}
               value={outer.modelQuery}
               onChange={(event) => outer.setModelQuery(event.target.value)}
             />
             <Search
-              size={15}
-              className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground"
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors duration-150 group-focus-within/search:text-foreground/80"
               aria-hidden
             />
           </div>
-          <div className="flex max-h-70 min-w-32 max-w-[min(440px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto pt-1 group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="flex max-h-70 min-w-32 max-w-[min(336px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto pt-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {outer.showAutoModel ? (
               <button
                 type="button"
                 className={cn(
-                  "relative flex w-full cursor-pointer select-none flex-col items-start gap-0.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent",
+                  "relative flex w-full cursor-pointer select-none flex-col items-start gap-0.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   !outer.selectedModel &&
-                    "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary",
+                    "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]",
                 )}
                 onClick={() => {
                   outer.modelChange?.(null);
@@ -187,14 +187,14 @@ export function buildChatInputMenus(outer: Record<string, any>) {
                 <div
                   key={value}
                   className={cn(
-                    "flex w-full items-stretch rounded-sm transition-colors hover:bg-accent",
+                    "flex w-full items-stretch rounded-lg transition-colors hover:bg-accent focus-within:bg-accent",
                     active &&
-                      "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary",
+                      "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]",
                   )}
                 >
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent py-1.5 pr-1.5 pl-2 text-left text-sm"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent py-1.5 pr-1.5 pl-2 text-left text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                     onClick={() => {
                       outer.modelChange?.(active ? null : value);
                       outer.closePlusMenu();
@@ -278,7 +278,7 @@ export function buildChatInputMenus(outer: Record<string, any>) {
           <button
             type="button"
             className={cn(
-              "flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground group-[]/flyout:shrink-0",
+              "flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-[]/flyout:shrink-0",
               outer.remoteManaged &&
                 "cursor-default text-muted-foreground hover:bg-transparent hover:text-muted-foreground",
             )}
@@ -318,7 +318,7 @@ export function buildChatInputMenus(outer: Record<string, any>) {
           disabled={outer.isStreaming || outer.disabled}
           variant="popover"
           itemsGridClassName="grid grid-cols-2 gap-x-1.5 gap-y-[3px] px-0.5 pt-0 pb-1 min-[520px]:grid-cols-3"
-          itemClassName="flex min-w-0 cursor-pointer items-start gap-1.5 rounded-sm border-0 bg-transparent px-1.5 py-[5px] text-left transition-[background] duration-150 ease-[ease] hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+          itemClassName="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left outline-none transition-[background] duration-150 ease-[ease] hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
           activeClassName=""
           categoryClassName="col-span-full px-1 pt-[5px] pb-[3px] text-[10px] font-semibold tracking-[0.04em] text-muted-foreground uppercase [&:not(:first-child)]:mt-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-1.5"
           labelClassName="flex min-w-0 flex-1 flex-col gap-0.5"

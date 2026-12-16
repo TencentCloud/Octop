@@ -71,7 +71,7 @@ export default function KnowledgePickerPopover({
           <div
             key={knowledgeBase.id}
             className={cn(
-              "box-border flex w-full items-center gap-2 rounded-sm bg-transparent px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
+              "box-border flex w-full items-center gap-2 rounded-lg bg-transparent px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-within:bg-accent",
               active &&
                 "bg-[rgba(37,99,235,0.08)] hover:bg-[rgba(37,99,235,0.12)]",
             )}

@@ -382,7 +382,10 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
             >
               <button
                 type="button"
-                className="inline-flex h-full min-w-0 shrink cursor-pointer items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-[13px] font-medium leading-[1.3] text-inherit [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-inherit"
+                className={cn(
+                  "inline-flex h-full min-w-0 shrink cursor-pointer items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-[13px] leading-[1.3] text-inherit [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-inherit",
+                  selected ? "font-medium" : "font-normal",
+                )}
                 onClick={() => onSelectTab(tab.id)}
               >
                 {label}

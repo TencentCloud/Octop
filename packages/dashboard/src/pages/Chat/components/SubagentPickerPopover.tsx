@@ -70,7 +70,7 @@ export default function SubagentPickerPopover({
             key={subagent.slug}
             type="button"
             className={cn(
-              "flex w-full cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
+              "flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               active &&
                 "bg-[rgba(13,148,136,0.1)] hover:bg-[rgba(13,148,136,0.14)]",
             )}

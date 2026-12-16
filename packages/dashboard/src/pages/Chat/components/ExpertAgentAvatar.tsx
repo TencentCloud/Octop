@@ -66,13 +66,18 @@ export default function ExpertAgentAvatar({
     <span
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full leading-none shadow-none",
+        !photo && "ring-1 ring-inset ring-black/[0.07] dark:ring-white/[0.14]",
         className,
       )}
       style={{
         width: size,
         height: size,
         color: accent,
-        background: muted ? "rgba(148, 163, 184, 0.14)" : `${accent}1a`,
+        background: photo
+          ? undefined
+          : muted
+          ? "rgba(148, 163, 184, 0.14)"
+          : `${accent}1a`,
       }}
       aria-hidden
     >

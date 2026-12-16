@@ -436,7 +436,7 @@ export default function TrajectoryInspector({
   ].filter(Boolean);
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden **:data-[slot=tabs]:flex **:data-[slot=tabs]:h-full **:data-[slot=tabs]:min-h-0 **:data-[slot=tabs]:flex-1 **:data-[slot=tabs]:flex-col **:data-[slot=tabs-content]:min-h-0 **:data-[slot=tabs-content]:flex-1 **:data-[slot=tabs-content]:overflow-hidden **:data-[slot=tabs-header]:min-w-0 **:data-[slot=tabs-header]:flex-none **:data-[slot=tabs-list]:min-w-0 **:data-[slot=tabs-panel]:h-full **:data-[slot=tabs-panel]:overflow-hidden [&_[data-slot=tabs-panel][data-state=active]]:flex [&_[data-slot=tabs-panel][data-state=active]]:h-full [&_[data-slot=tabs-panel][data-state=active]]:flex-col">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden **:data-[slot=tabs]:flex **:data-[slot=tabs]:h-full **:data-[slot=tabs]:min-h-0 **:data-[slot=tabs]:flex-1 **:data-[slot=tabs]:flex-col **:data-[slot=tabs-content]:min-h-0 **:data-[slot=tabs-content]:flex-1 **:data-[slot=tabs-content]:overflow-hidden **:data-[slot=tabs-header]:min-w-0 **:data-[slot=tabs-header]:flex-none **:data-[slot=tabs-list]:min-w-0 **:data-[slot=tabs-panel]:h-full **:data-[slot=tabs-panel]:overflow-hidden [&_[data-slot=tabs-panel]:not([hidden])]:flex [&_[data-slot=tabs-panel]:not([hidden])]:h-full [&_[data-slot=tabs-panel]:not([hidden])]:flex-col">
       <header className="mb-1 flex min-w-0 flex-none items-center justify-between gap-2 border-b border-border px-0 pt-0 pb-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <span

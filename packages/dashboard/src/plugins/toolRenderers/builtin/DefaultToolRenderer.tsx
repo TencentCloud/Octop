@@ -151,7 +151,11 @@ export function DefaultToolRenderer({
   );
 
   return (
-    <div data-slot="ai-tool" className="mt-2 border-t-0 p-0">
+    <div
+      data-slot="ai-tool"
+      data-open={expanded ? "" : undefined}
+      className="mt-2 border-t-0 p-0"
+    >
       <button
         type="button"
         data-slot="ai-tool-header"

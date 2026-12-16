@@ -54,10 +54,10 @@ export const ERROR_RETRY_BTN_CLASS =
   "h-7 gap-1.5 border-primary/35 text-xs text-primary hover:bg-primary/10 hover:text-primary";
 
 export const ASSISTANT_MSG_ACTION_BTN_CLASS =
-  "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:size-3.5!";
+  "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:size-[13px]!";
 
 export const USER_MSG_ACTION_BTN_CLASS =
-  "ml-0 size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 disabled:opacity-35 [&_svg]:size-3.5!";
+  "ml-0 size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 disabled:opacity-35 [&_svg]:size-[13px]!";
 
 function formatTokenCount(value: number, unit: string): string {
   return `${new Intl.NumberFormat("en-US").format(value)} ${unit}`;

@@ -578,7 +578,7 @@ export default function TurnFileChangeCard({
                 >
                   <button
                     type="button"
-                    className="group/row-main flex flex-1 min-w-0 cursor-pointer items-center gap-2 overflow-hidden border-0 bg-transparent p-0 text-left [font:inherit] text-[13px] leading-[1.4] text-inherit *:shrink-0"
+                    className="group/row-main flex flex-1 min-w-0 cursor-pointer items-center gap-2 overflow-hidden border-0 bg-transparent p-0 text-left font-[inherit] text-[13px] leading-[1.4] text-inherit *:shrink-0"
                     title={file.displayPath}
                     onClick={() => void openTurnDiff(file)}
                   >

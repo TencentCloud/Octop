@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 
 const TOGGLE_CLASS =
-  "inline-flex h-5.5 cursor-pointer items-center gap-1 rounded-[3px] border-0 bg-transparent px-1.75 [font:inherit] text-xs leading-none text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:outline-offset-1 aria-pressed:text-foreground";
+  "inline-flex h-5.5 cursor-pointer items-center gap-1 rounded-[3px] border-0 bg-transparent px-1.75 font-[inherit] text-xs leading-none text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:outline-offset-1 aria-pressed:text-foreground";
 
 export interface TrajectoryToolbarProps {
   durationOn: boolean;

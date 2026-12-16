@@ -279,7 +279,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
         aria-label={outer.t("chat.composerMore", "更多工具")}
         data-testid="composer-plus"
       >
-        <Plus size={18} strokeWidth={1.5} />
+        <Plus size={16} strokeWidth={1.7} />
         {outer.overflowBadgeCount > 0 && (
           <span className="pointer-events-none absolute -top-0.75 -right-0.75 h-3.75 min-w-3.75 rounded-full bg-[#2563eb] px-1 py-0 text-center text-[10px] leading-3.75 font-semibold text-white shadow-[0_0_0_1.5px_var(--popover)]">
             {outer.overflowBadgeCount}
@@ -291,23 +291,23 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
     const overflowIcon = (key: CompactPickerKey) => {
       switch (key) {
         case "mode":
-          return <outer.ModeIcon size={16} />;
+          return <outer.ModeIcon size={16} strokeWidth={1.7} />;
         case "model":
-          return <Cpu size={16} />;
+          return <Cpu size={16} strokeWidth={1.7} />;
         case "connector":
-          return <Link2 size={16} />;
+          return <Link2 size={16} strokeWidth={1.7} />;
         case "knowledge":
-          return <BookOpen size={16} />;
+          return <BookOpen size={16} strokeWidth={1.7} />;
         case "skill":
-          return <Sparkles size={16} />;
+          return <Sparkles size={16} strokeWidth={1.7} />;
         case "expert":
-          return <GraduationCap size={16} />;
+          return <GraduationCap size={16} strokeWidth={1.7} />;
         case "subagent":
-          return <Bot size={16} />;
+          return <Bot size={16} strokeWidth={1.7} />;
         case "shortcut":
-          return <Zap size={16} />;
+          return <Zap size={16} strokeWidth={1.7} />;
         case "upload":
-          return <Paperclip size={16} />;
+          return <Paperclip size={16} strokeWidth={1.7} />;
       }
     };
 
@@ -447,7 +447,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 type="button"
                 aria-label={outer.t("shortcut.title", "快捷指令")}
               >
-                <Zap size={18} strokeWidth={1.5} />
+                <Zap size={16} strokeWidth={1.7} />
               </button>
             </Tooltip>
           </Popover>
@@ -472,7 +472,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 aria-label={outer.t("upload.tooltip", "Upload")}
                 aria-haspopup="menu"
               >
-                <Paperclip size={18} strokeWidth={1.5} />
+                <Paperclip size={16} strokeWidth={1.7} />
               </button>
             </Tooltip>
           </Popover>
@@ -527,7 +527,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
               onClick={outer.onNewChat}
               size="icon"
             >
-              <MessageSquarePlus size={15} strokeWidth={1.6} />
+              <MessageSquarePlus size={16} strokeWidth={1.7} />
             </PromptInputButton>
           </Tooltip>
         ) : (
@@ -541,7 +541,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 onClick={outer.onNewChat}
                 size="icon"
               >
-                <MessageSquarePlus size={15} strokeWidth={1.6} />
+                <MessageSquarePlus size={16} strokeWidth={1.7} />
               </PromptInputButton>
             </Tooltip>
             <Tooltip
@@ -555,8 +555,8 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 disabled={outer.polishDisabled}
               >
                 <Wand2
-                  size={15}
-                  strokeWidth={1.6}
+                  size={16}
+                  strokeWidth={1.7}
                   className={
                     outer.polishing ? outer.SPIN_ICON_CLASS : undefined
                   }
@@ -625,7 +625,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 : undefined
             }
           >
-            <Mic size={18} strokeWidth={1.5} />
+            <Mic size={16} strokeWidth={1.7} />
           </button>
         </Tooltip>
         {(outer.onStartBrowserRecording || outer.onStopBrowserRecording) &&
@@ -652,9 +652,9 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 }
               >
                 {outer.browserRecording ? (
-                  <Square size={14} strokeWidth={1.6} />
+                  <Square size={14} strokeWidth={1.7} />
                 ) : (
-                  <CircleDot size={17} strokeWidth={1.5} />
+                  <CircleDot size={16} strokeWidth={1.7} />
                 )}
               </button>
             </Tooltip>
@@ -691,12 +691,12 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
               >
                 {outer.browserReplayBusy ? (
                   <Loader2
-                    size={17}
-                    strokeWidth={1.5}
+                    size={16}
+                    strokeWidth={1.7}
                     className={outer.SPIN_ICON_CLASS}
                   />
                 ) : (
-                  <Play size={17} strokeWidth={1.5} />
+                  <Play size={16} strokeWidth={1.7} />
                 )}
               </button>
             </Tooltip>
@@ -745,7 +745,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
                 }
                 aria-label={outer.t("chat.stop", "Stop")}
               >
-                <Square size={13} strokeWidth={2} />
+                <Square size={13} strokeWidth={2} className="!size-[13px]" />
               </PromptInputSubmit>
             </Tooltip>
           )
