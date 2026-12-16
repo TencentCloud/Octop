@@ -56,10 +56,12 @@ Octop runs `tailscaled` in userspace networking mode, so there is no kernel rout
 ssh -F "$TS_HOME/ssh_config" -o ConnectTimeout=20 user@hostname 'uname -a'
 ```
 
-Password login, only when the user gave you the password:
+**Prefer SSH keys.** Do not echo passwords in replies or paste them into chat. Password login is a last resort only when the user already gave you the password and key auth is unavailable:
 
 ```sh
-export SSHPASS='…'
+# Prefer: ssh -i ~/.ssh/id_ed25519 -F "$TS_HOME/ssh_config" …
+# Fallback only (sshpass may be flagged by enterprise baselines):
+export SSHPASS='…'   # never print or repeat this value
 sshpass -e ssh -F "$TS_HOME/ssh_config" -o ConnectTimeout=20 user@hostname 'hostname; uname -a'
 ```
 

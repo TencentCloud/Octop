@@ -705,14 +705,16 @@
 
         const auth = document.getElementById("auth");
         const link = document.getElementById("auth-link");
-        if (status.auth_url) {
+        if (status.auth_url && String(status.auth_url).startsWith("https://")) {
           auth.hidden = false;
           link.href = status.auth_url;
           link.textContent = status.auth_url;
         } else {
           auth.hidden = true;
           link.removeAttribute("href");
-          link.textContent = "";
+          link.textContent = status.auth_url && !String(status.auth_url).startsWith("https://")
+            ? String(status.auth_url)
+            : "";
         }
 
         document.getElementById("footer-hint").hidden = online;
@@ -778,16 +780,19 @@
       async function refresh() {
         const status = await apiRequest("/tailscale/status");
         render(status);
-        if ((status.auth_url && !status.online) || status.online) startPoll();
+        if (status.auth_url && !status.online) startPoll(2500);
+        else if (status.online) startPoll(20000);
         else stopPoll();
         return status;
       }
 
-      function startPoll() {
-        if (pollTimer) return;
+      function startPoll(intervalMs) {
+        if (pollTimer && pollTimer._ms === intervalMs) return;
+        stopPoll();
         pollTimer = setInterval(() => {
           refresh().catch(() => {});
-        }, 2500);
+        }, intervalMs);
+        pollTimer._ms = intervalMs;
       }
       function stopPoll() {
         if (!pollTimer) return;
@@ -821,8 +826,12 @@
           const status = await apiRequest("/tailscale/connect", "POST");
           window.__tsBusy = false;
           render(status);
-          if (status.auth_url && !status.online) {
-            startPoll();
+          if (
+            status.auth_url &&
+            !status.online &&
+            String(status.auth_url).startsWith("https://")
+          ) {
+            startPoll(2500);
             try {
               window.open(status.auth_url, "_blank", "noopener,noreferrer");
             } catch (_) {}

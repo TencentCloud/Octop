@@ -19,7 +19,7 @@ with Octop but stays off until someone with plugin-management rights enables it.
 | SSH | OpenSSH `ProxyCommand` through `tailscale nc` |
 | Expert hint | Plugin skill `tailscale-reachability` and `$OCTOP_HOME/tailscale/AGENT.md` |
 | Platforms | Docker and Linux servers (amd64, arm64) |
-| K8s | Only the pod that holds the lease runs the node |
+| K8s | Only the pod that holds the `tailscale_runtime` DB lease runs the node |
 | Disconnect | Leave the tailnet and stop the daemon; keep the downloaded binaries |
 
 ## Why the plugin lives in the repository
@@ -67,10 +67,11 @@ after each recreate.
    cancels the login, and starting another one invalidates the URL already
    shown. A second Connect therefore returns the same URL.
 5. On boot, when the plugin is enabled and Connect was requested before, the
-   lease owner starts `tailscaled` on the same `state/`. No login is needed
-   while the node key is valid.
+   lease owner resumes `tailscaled` in a background task on the same `state/`
+   (so NeedsLogin cannot block control-plane start). No login is needed while
+   the node key is valid.
 6. **Disable** stops the daemon and releases the lease but remembers the
-   request, so enabling the plugin again resumes after a restart.
+   request; enabling the plugin again schedules the same background resume.
 7. **Disconnect**, or uninstalling the plugin, runs `tailscale logout`, stops
    the daemon and forgets the request.
 

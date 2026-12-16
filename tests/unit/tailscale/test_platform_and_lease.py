@@ -12,6 +12,7 @@ from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.tailscale.daemon import summarize_status
 from octop.infra.tailscale.hostname import DEFAULT_HOSTNAME, resolve_hostname
 from octop.infra.tailscale.lease import (
+    LeaseClaim,
     claim_tailscale_lease,
     is_desired,
     release_tailscale_lease,
@@ -58,6 +59,18 @@ def test_ensure_ssh_config_writes_hint(tmp_path: Path) -> None:
     hint = paths.agent_hint.read_text(encoding="utf-8")
     assert "do **not** apt-install" in hint
     assert str(paths.tailscale) in hint
+
+
+def test_ssh_config_quotes_paths_with_spaces(tmp_path: Path) -> None:
+    root = tmp_path / "octop home"
+    paths = TailscalePaths.from_layout(PathLayout(root))
+    paths.ensure()
+    (paths.bin_dir / "tailscale").write_text("", encoding="utf-8")
+    body = render_ssh_config(paths)
+    assert (
+        f'ProxyCommand "{paths.tailscale}"' in body or f"ProxyCommand '{paths.tailscale}'" in body
+    )
+    assert f'UserKnownHostsFile "{paths.root / "known_hosts"}"' in body
 
 
 def test_summarize_status_running() -> None:
@@ -129,6 +142,33 @@ def test_lease_claim_renew_release(tmp_path: Path) -> None:
     assert is_desired(settings) is True
     set_desired(settings, False)
     assert is_desired(settings) is False
+
+
+def test_lease_claim_is_exclusive_across_pools(tmp_path: Path) -> None:
+    path = tmp_path / "octop.db"
+    first = SqlitePool(path)
+    run_migrations(first)
+    second = SqlitePool(path)
+    settings_a = SettingsRepo(first)
+    settings_b = SettingsRepo(second)
+
+    held = claim_tailscale_lease(settings_a, owner="instance-a")
+    assert held is not None
+    assert claim_tailscale_lease(settings_b, owner="instance-b") is None
+    assert (
+        renew_tailscale_lease(
+            settings_b,
+            LeaseClaim(owner="instance-b", token="other", until=held.until),
+        )
+        is None
+    )
+
+    with second.transaction() as conn:
+        conn.execute("UPDATE tailscale_runtime SET lease_until = 1 WHERE singleton = 1")
+    taken = claim_tailscale_lease(settings_b, owner="instance-b")
+    assert taken is not None
+    assert taken.owner == "instance-b"
+    assert renew_tailscale_lease(settings_a, held) is None
 
 
 def test_platform_helpers_are_consistent() -> None:

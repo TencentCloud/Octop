@@ -2182,6 +2182,30 @@ def _ensure_invite_expert_template_schema(db: DatabasePool) -> None:
     _ensure_column(db, "user_invites", "expert_template_id", "TEXT")
 
 
+def _ensure_tailscale_runtime_schema(db: DatabasePool) -> None:
+    """Singleton Tailscale owner lease row (v30). Idempotent."""
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    singleton = "SMALLINT" if db.dialect == "postgresql" else "INTEGER"
+    with db.transaction() as conn:
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS tailscale_runtime (
+              singleton   {singleton} PRIMARY KEY CHECK (singleton = 1),
+              lease_owner TEXT,
+              lease_token TEXT,
+              lease_until {until}
+            )
+            """
+        )
+        if db.dialect == "postgresql":
+            conn.execute(
+                "INSERT INTO tailscale_runtime (singleton) VALUES (1) "
+                "ON CONFLICT (singleton) DO NOTHING"
+            )
+        else:
+            conn.execute("INSERT OR IGNORE INTO tailscale_runtime (singleton) VALUES (1)")
+
+
 def _ensure_invite_redemptions_schema(db: DatabasePool) -> None:
     """Repair v26, backfill the cumulative count, and remove legacy fields."""
     columns = _table_columns(db, "user_invites")
@@ -2588,6 +2612,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_invite_redemptions_schema(db)
             if max_version >= 29:
                 _ensure_invite_expert_template_schema(db)
+            if max_version >= 30:
+                _ensure_tailscale_runtime_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2642,6 +2668,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
     if max_version >= 26:
         _ensure_invite_redemptions_schema(db)
     _ensure_invite_expert_template_schema(db)
+    if max_version >= 30:
+        _ensure_tailscale_runtime_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2830,6 +2858,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 29:
         _ensure_invite_expert_template_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 30:
+        _ensure_tailscale_runtime_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
@@ -3064,6 +3097,11 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
+        if version == 30:
+            _ensure_tailscale_runtime_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
             with db.connect() as conn, conn.transaction():
@@ -3122,6 +3160,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_care_generation_schema(db)
     _ensure_invite_redemptions_schema(db)
     _ensure_invite_expert_template_schema(db)
+    _ensure_tailscale_runtime_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)

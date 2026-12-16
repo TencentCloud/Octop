@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Renew failures are often transient DB blips; only stop after sustained loss.
+_RENEW_FAILURE_LIMIT = 3
+
 
 class TailscaleManager:
     def __init__(
@@ -47,6 +50,7 @@ class TailscaleManager:
         self._lease: LeaseClaim | None = None
         self._renew_task: asyncio.Task[None] | None = None
         self._watch_task: asyncio.Task[None] | None = None
+        self._resume_task: asyncio.Task[None] | None = None
         self._auth_url: str | None = None
         self._lock = asyncio.Lock()
 
@@ -63,8 +67,9 @@ class TailscaleManager:
         self._plugin_manager = plugin_manager
 
     async def on_plugin_enabled_changed(self, enabled: bool) -> None:
-        """Stop the daemon when the built-in plugin is disabled."""
+        """Stop on disable; resume in the background when re-enabled."""
         if enabled:
+            self.schedule_resume()
             return
         async with self._lock:
             self._auth_url = None
@@ -111,14 +116,12 @@ class TailscaleManager:
                     "control-plane database is not ready",
                 )
 
-            claim = claim_tailscale_lease(self._settings)
+            claim = await self._acquire_lease()
             if claim is None:
                 raise OctopError(
                     ErrorCode.TAILSCALE_NOT_OWNER,
                     "another Octop replica owns the Tailscale lease",
                 )
-            self._lease = claim
-            self._ensure_renew_loop()
 
             try:
                 await asyncio.to_thread(ensure_binaries, self._ts_paths)
@@ -179,6 +182,8 @@ class TailscaleManager:
             logger.info("Tailscale login completed; node is Running")
         except Exception:
             logger.exception("Tailscale login watch ended without Running")
+            self._auth_url = None
+            await asyncio.to_thread(self._daemon.stop_login)
 
     async def disconnect(self) -> dict[str, Any]:
         async with self._lock:
@@ -192,52 +197,92 @@ class TailscaleManager:
             await self._release_lease()
             return await self.status()
 
+    def schedule_resume(self) -> None:
+        """Boot / re-enable hook: resume in the background so start is not blocked."""
+        if self._resume_task is not None and not self._resume_task.done():
+            return
+        self._resume_task = asyncio.create_task(
+            self._resume_in_background(),
+            name="tailscale-resume",
+        )
+
+    async def _resume_in_background(self) -> None:
+        with contextlib.suppress(Exception):
+            await self.resume_if_needed()
+
     async def resume_if_needed(self) -> None:
-        """Boot hook: start daemon when plugin enabled, desired, and we own the lease."""
-        if not self.plugin_enabled or not platform_supported():
-            return
-        if self._settings is None or not is_desired(self._settings):
-            return
-        if not binaries_ready(self._ts_paths):
-            logger.warning("tailscale desired but binaries missing; skip resume")
-            return
-        claim = claim_tailscale_lease(self._settings)
-        if claim is None:
-            logger.info("tailscale lease held by another replica; skip resume")
-            return
-        self._lease = claim
-        self._ensure_renew_loop()
-        try:
-            await asyncio.to_thread(self._daemon.start)
-            logger.info("resumed tailscaled under userspace networking")
-            # After a restart the daemon can sit in NeedsLogin with no AuthURL
-            # until Connect is clicked again — re-issue login so the admin UI
-            # has something actionable immediately.
-            current = await asyncio.to_thread(self._daemon.status_json)
-            state = str(current.get("BackendState") or "")
-            if state == "Running":
-                self._auth_url = None
-                await asyncio.to_thread(self._daemon.apply_stable_hostname)
-                await asyncio.to_thread(ensure_ssh_config, self._ts_paths)
-            elif state in {"NeedsLogin", "NoState", ""}:
-                progress = await self._daemon.start_login()
-                if progress.error:
-                    logger.warning("resume login failed: %s", progress.error)
-                else:
-                    self._auth_url = None if progress.done else progress.auth_url
-                    if not progress.done:
-                        self._start_login_watch()
-        except Exception:
-            logger.exception("failed to resume tailscaled")
-            # No lease without a daemon, and no daemon without a lease.
-            await asyncio.to_thread(self._daemon.stop)
-            await self._release_lease()
+        """Start daemon when plugin enabled, desired, and we own the lease."""
+        async with self._lock:
+            if not self.plugin_enabled or not platform_supported():
+                return
+            if self._settings is None or not is_desired(self._settings):
+                return
+            if not binaries_ready(self._ts_paths):
+                logger.warning("tailscale desired but binaries missing; skip resume")
+                return
+            claim = await self._acquire_lease()
+            if claim is None:
+                logger.info("tailscale lease held by another replica; skip resume")
+                return
+            try:
+                await asyncio.to_thread(self._daemon.start)
+                logger.info("resumed tailscaled under userspace networking")
+                # After a restart the daemon can sit in NeedsLogin with no AuthURL
+                # until Connect is clicked again — re-issue login so the admin UI
+                # has something actionable immediately.
+                current = await asyncio.to_thread(self._daemon.status_json)
+                state = str(current.get("BackendState") or "")
+                if state == "Running":
+                    self._auth_url = None
+                    await asyncio.to_thread(self._daemon.apply_stable_hostname)
+                    await asyncio.to_thread(ensure_ssh_config, self._ts_paths)
+                elif state in {"NeedsLogin", "NoState", ""}:
+                    progress = await self._daemon.start_login()
+                    if progress.error:
+                        logger.warning("resume login failed: %s", progress.error)
+                        self._auth_url = None
+                        await asyncio.to_thread(self._daemon.stop_login)
+                    else:
+                        self._auth_url = None if progress.done else progress.auth_url
+                        if progress.done:
+                            await asyncio.to_thread(self._daemon.apply_stable_hostname)
+                            await asyncio.to_thread(ensure_ssh_config, self._ts_paths)
+                        else:
+                            self._start_login_watch()
+            except Exception:
+                logger.exception("failed to resume tailscaled")
+                # No lease without a daemon, and no daemon without a lease.
+                await asyncio.to_thread(self._daemon.stop)
+                await self._release_lease()
 
     async def shutdown(self) -> None:
         async with self._lock:
+            task = self._resume_task
+            self._resume_task = None
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
             self._cancel_login_watch()
             await asyncio.to_thread(self._daemon.stop)
             await self._release_lease()
+
+    async def _acquire_lease(self) -> LeaseClaim | None:
+        """Renew an in-process claim, otherwise claim a free/expired lease."""
+        assert self._settings is not None
+        if self._lease is not None:
+            updated = renew_tailscale_lease(self._settings, self._lease)
+            if updated is not None:
+                self._lease = updated
+                self._ensure_renew_loop()
+                return updated
+            self._lease = None
+        claim = claim_tailscale_lease(self._settings)
+        if claim is None:
+            return None
+        self._lease = claim
+        self._ensure_renew_loop()
+        return claim
 
     def _ensure_renew_loop(self) -> None:
         if self._renew_task is not None and not self._renew_task.done():
@@ -245,22 +290,50 @@ class TailscaleManager:
         self._renew_task = asyncio.create_task(self._renew_loop(), name="tailscale-lease-renew")
 
     async def _renew_loop(self) -> None:
+        failures = 0
         try:
             while self._lease is not None and self._settings is not None:
                 await asyncio.sleep(RENEW_SECONDS)
                 if self._lease is None or self._settings is None:
                     return
-                updated = renew_tailscale_lease(self._settings, self._lease)
+                try:
+                    updated = renew_tailscale_lease(self._settings, self._lease)
+                except Exception:
+                    failures += 1
+                    logger.exception(
+                        "tailscale lease renew failed (%s/%s)",
+                        failures,
+                        _RENEW_FAILURE_LIMIT,
+                    )
+                    if failures < _RENEW_FAILURE_LIMIT:
+                        continue
+                    logger.warning("tailscale lease renew failed repeatedly; stopping daemon")
+                    await asyncio.to_thread(self._daemon.stop)
+                    self._lease = None
+                    return
                 if updated is None:
+                    # Renew's token fence failed — confirm before stopping.
+                    snap = lease_snapshot(self._settings)
+                    if snap.get("held") and snap.get("owner") == self._lease.owner:
+                        failures += 1
+                        logger.warning(
+                            "tailscale renew returned None while snapshot still ours "
+                            "(%s/%s); retrying",
+                            failures,
+                            _RENEW_FAILURE_LIMIT,
+                        )
+                        if failures < _RENEW_FAILURE_LIMIT:
+                            continue
                     logger.warning("lost Tailscale lease; stopping daemon")
                     await asyncio.to_thread(self._daemon.stop)
                     self._lease = None
                     return
                 self._lease = updated
+                failures = 0
         except asyncio.CancelledError:
             return
         except Exception:
-            logger.exception("tailscale lease renew failed")
+            logger.exception("tailscale lease renew loop crashed")
 
     async def _release_lease(self) -> None:
         task = self._renew_task

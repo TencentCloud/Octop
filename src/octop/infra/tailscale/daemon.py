@@ -37,6 +37,7 @@ class TailscaleDaemon:
         self._hostname = resolve_hostname(hostname)
         self._proc: subprocess.Popen[bytes] | None = None
         self._up_proc: subprocess.Popen[str] | None = None
+        self._up_drain_task: asyncio.Task[None] | None = None
         self._log_fh: Any = None
 
     @property
@@ -86,8 +87,15 @@ class TailscaleDaemon:
         with contextlib.suppress(OSError):
             ensure_ssh_config(self._paths)
 
+    def _cancel_up_drain(self) -> None:
+        task = self._up_drain_task
+        self._up_drain_task = None
+        if task is not None and not task.done():
+            task.cancel()
+
     def stop_login(self) -> None:
         """Stop a pending ``tailscale up`` waiter without stopping the daemon."""
+        self._cancel_up_drain()
         up = self._up_proc
         self._up_proc = None
         if up is None:
@@ -102,6 +110,9 @@ class TailscaleDaemon:
                     up.kill()
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     up.wait(timeout=3)
+        if up.stdout is not None:
+            with contextlib.suppress(OSError):
+                up.stdout.close()
 
     def stop(self) -> None:
         self.stop_login()
@@ -251,7 +262,9 @@ class TailscaleDaemon:
                         await asyncio.to_thread(self.stop_login)
                         return progress
                     if progress.auth_url:
-                        # Leave ``up`` running so browser OAuth can finish.
+                        # Leave ``up`` running so browser OAuth can finish,
+                        # but keep draining stdout so the pipe cannot fill.
+                        self._start_up_drain(proc, buffer)
                         return progress
         except Exception:
             await asyncio.to_thread(self.stop_login)
@@ -259,6 +272,8 @@ class TailscaleDaemon:
         if progress.error:
             return progress
         if progress.auth_url or progress.done:
+            if progress.auth_url and not progress.done:
+                self._start_up_drain(proc, buffer)
             return progress
         # Read the state before ``stop_login`` terminates the child.
         timed_out = proc.poll() is None
@@ -272,6 +287,24 @@ class TailscaleDaemon:
             ErrorCode.TAILSCALE_DAEMON_FAILED,
             "tailscale up exited without AuthURL",
         )
+
+    def _start_up_drain(self, proc: subprocess.Popen[str], _leftover: str) -> None:
+        """Read remaining ``tailscale up`` stdout so PIPE cannot block the child."""
+        self._cancel_up_drain()
+
+        async def _drain() -> None:
+            assert proc.stdout is not None
+            try:
+                while True:
+                    line = await asyncio.to_thread(proc.stdout.readline)
+                    if line == "":
+                        return
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                logger.debug("tailscale up stdout drain ended", exc_info=True)
+
+        self._up_drain_task = asyncio.create_task(_drain(), name="tailscale-up-drain")
 
     def apply_stable_hostname(self) -> None:
         """Best-effort rename for an already-joined node (no re-auth)."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 from octop.infra.tailscale.paths import TailscalePaths
@@ -10,14 +11,18 @@ from octop.infra.tailscale.paths import TailscalePaths
 def render_ssh_config(paths: TailscalePaths) -> str:
     """Return an OpenSSH fragment that dials peers via ``tailscale nc``."""
     known = paths.root / "known_hosts"
+    proxy = (
+        f"{shlex.quote(str(paths.tailscale))} "
+        f"--socket={shlex.quote(str(paths.socket_path))} nc %h %p"
+    )
     return (
         "# Managed by Octop Tailscale plugin — do not edit by hand.\n"
         "# userspace-networking has no kernel TUN; OpenSSH must dial through\n"
         "# the LocalAPI via ``tailscale nc``. Use with ``ssh -F <this file>``.\n"
         "Host *\n"
-        f"  ProxyCommand {paths.tailscale} --socket={paths.socket_path} nc %h %p\n"
+        f"  ProxyCommand {proxy}\n"
         "  StrictHostKeyChecking accept-new\n"
-        f"  UserKnownHostsFile {known}\n"
+        f'  UserKnownHostsFile "{known}"\n'
     )
 
 

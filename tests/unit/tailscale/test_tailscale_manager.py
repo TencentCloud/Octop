@@ -262,6 +262,28 @@ async def test_login_url_clears_once_the_browser_sign_in_completes(
     assert _daemon(manager).login_pending is False
 
 
+async def test_login_watch_clears_auth_url_and_stops_login_on_timeout(
+    manager: TailscaleManager,
+) -> None:
+    await manager.connect()
+    assert (await manager.status())["auth_url"] == AUTH_URL
+
+    async def fail_wait(*, timeout: float = 300.0) -> dict[str, Any]:
+        del timeout
+        raise OctopError(ErrorCode.TAILSCALE_AUTH_TIMEOUT, "timed out")
+
+    # The first watch is already blocked on login_finished; replace and restart.
+    manager._cancel_login_watch()
+    _daemon(manager).wait_until_running = fail_wait  # type: ignore[method-assign]
+    manager._start_login_watch()
+    watcher = manager._watch_task
+    assert watcher is not None
+    await asyncio.wait_for(watcher, timeout=5)
+
+    assert manager._auth_url is None
+    assert "stop_login" in _daemon(manager).calls
+
+
 async def test_connect_to_an_already_joined_node_needs_no_login(
     manager: TailscaleManager,
 ) -> None:
@@ -338,8 +360,28 @@ async def test_disabling_the_plugin_stops_the_node_but_remembers_intent(
     assert "logout" not in _daemon(manager).calls
 
 
-async def test_enabling_the_plugin_does_not_start_anything(manager: TailscaleManager) -> None:
+async def test_enabling_the_plugin_schedules_resume_when_desired(
+    manager: TailscaleManager, settings: SettingsRepo
+) -> None:
+    set_desired(settings, True)
+    _daemon(manager).state = "Running"
+
     await manager.on_plugin_enabled_changed(True)
+    task = manager._resume_task
+    assert task is not None
+    await asyncio.wait_for(task, timeout=5)
+
+    assert "start" in _daemon(manager).calls
+    assert (await manager.status())["online"] is True
+
+
+async def test_enabling_the_plugin_without_desired_starts_nothing(
+    manager: TailscaleManager,
+) -> None:
+    await manager.on_plugin_enabled_changed(True)
+    task = manager._resume_task
+    assert task is not None
+    await asyncio.wait_for(task, timeout=5)
 
     assert _daemon(manager).calls == []
 

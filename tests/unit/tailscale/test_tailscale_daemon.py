@@ -23,9 +23,13 @@ AUTH_URL = "https://login.tailscale.example/a/abc123"
 class FakeStdout:
     def __init__(self, lines: list[str]) -> None:
         self._lines = list(lines)
+        self.closed = False
 
     def readline(self) -> str:
         return self._lines.pop(0) if self._lines else ""
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class FakeProcess:

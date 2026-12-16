@@ -817,8 +817,8 @@ class OctopServer:
     async def _resume_tailscale(self) -> None:
         if self.tailscale_manager is None:
             return
-        with suppress(Exception):
-            await self.tailscale_manager.resume_if_needed()
+        # NeedsLogin can wait up to AuthURL timeout; do not block control-plane boot.
+        self.tailscale_manager.schedule_resume()
 
     def _apply_plugin_channels(self) -> None:
         """Register plugin-contributed channel kinds with the gateway.
