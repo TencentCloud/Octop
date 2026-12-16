@@ -86,8 +86,7 @@ import {
 
 const PRESET_CHIP_CLASS =
   "inline-flex h-7 cursor-pointer items-center rounded-full border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-[border-color,background,color] duration-150 hover:border-border hover:text-foreground";
-const PRESET_CHIP_ACTIVE_CLASS =
-  "border-primary/45 bg-primary/10 text-primary";
+const PRESET_CHIP_ACTIVE_CLASS = "border-primary/45 bg-primary/10 text-primary";
 
 interface SsoFormValues {
   enabled: boolean;
@@ -387,7 +386,9 @@ export default function SsoPanel() {
                 >
                   <span
                     className={
-                      enabled ? SSO_STATUS_DOT_ON_CLASS : SSO_STATUS_DOT_OFF_CLASS
+                      enabled
+                        ? SSO_STATUS_DOT_ON_CLASS
+                        : SSO_STATUS_DOT_OFF_CLASS
                     }
                   />
                   {statusLabel}

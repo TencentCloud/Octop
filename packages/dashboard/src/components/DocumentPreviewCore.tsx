@@ -226,10 +226,7 @@ function neutralizeDocxPreviewChrome(root: HTMLElement): void {
     const text = style.textContent;
     if (!text || !/background:\s*gray/i.test(text)) continue;
     style.textContent = text
-      .replace(
-        /background:\s*gray/gi,
-        "background: var(--card)",
-      )
+      .replace(/background:\s*gray/gi, "background: var(--card)")
       .replace(
         /box-shadow:\s*0 0 10px rgba\(0,\s*0,\s*0,\s*0\.5\)/gi,
         "box-shadow: none",
@@ -238,11 +235,7 @@ function neutralizeDocxPreviewChrome(root: HTMLElement): void {
   for (const el of root.querySelectorAll<HTMLElement>(
     ".docx-doc-wrapper, .docx-wrapper",
   )) {
-    el.style.setProperty(
-      "background",
-      "var(--card)",
-      "important",
-    );
+    el.style.setProperty("background", "var(--card)", "important");
   }
 }
 

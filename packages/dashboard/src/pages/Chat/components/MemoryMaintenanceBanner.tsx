@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { MemoryMaintenanceStatus } from "../hooks/useMemoryMaintenance";
 
 const META_CLASS = "text-xs text-muted-foreground";
-const HINT_CLASS =
-  "mt-1 mb-2 text-xs leading-[1.45] text-muted-foreground";
+const HINT_CLASS = "mt-1 mb-2 text-xs leading-[1.45] text-muted-foreground";
 
 function formatBytes(n?: number | null): string {
   if (!n || n <= 0) return "";

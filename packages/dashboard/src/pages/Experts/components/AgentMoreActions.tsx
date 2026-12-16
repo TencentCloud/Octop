@@ -45,8 +45,8 @@ export default function AgentMoreActions({
   const nonDangerExtra = (extraItems ?? []).filter(
     (item) => !(item && "danger" in item && item.danger),
   );
-  const dangerExtra = (extraItems ?? []).filter(
-    (item) => Boolean(item && "danger" in item && item.danger),
+  const dangerExtra = (extraItems ?? []).filter((item) =>
+    Boolean(item && "danger" in item && item.danger),
   );
 
   const items: MenuProps["items"] = [

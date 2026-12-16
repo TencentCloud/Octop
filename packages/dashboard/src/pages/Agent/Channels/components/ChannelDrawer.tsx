@@ -60,8 +60,7 @@ const QR_STEP_CLASS =
   "flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-muted py-1 pr-2.5 pl-[5px] text-xs text-muted-foreground";
 const QR_DOT_CLASS =
   "inline-flex size-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white";
-const QR_STEP_DIVIDER_CLASS =
-  "h-px w-5 shrink-0 bg-[var(--border)]";
+const QR_STEP_DIVIDER_CLASS = "h-px w-5 shrink-0 bg-[var(--border)]";
 import {
   clearFormDraft,
   loadFormDraft,
@@ -1856,7 +1855,9 @@ export function ChannelDrawer({
               <QRCodeSVG value={qrValue} size={200} />
             </div>
           </div>
-          <p className={QR_SCAN_HINT_CLASS}>{t("channels.yuanbaoQrScanHint")}</p>
+          <p className={QR_SCAN_HINT_CLASS}>
+            {t("channels.yuanbaoQrScanHint")}
+          </p>
           <Button
             size="small"
             onClick={() => void startYuanbaoCreator()}
@@ -1950,192 +1951,197 @@ export function ChannelDrawer({
           )}
         >
           {loadingConfig ? (
-        <div style={{ display: "flex", justifyContent: "center", padding: 60 }}>
-          <Spin />
-        </div>
-      ) : (
-        <Form<ChannelFormValues>
-          form={form}
-          layout="vertical"
-          initialValues={initialValues}
-          onFinish={handleFinish}
-          onValuesChange={(changed, all) => {
-            if (changed.kind) {
-              resetQr();
-              setSelectedKind(changed.kind as ChannelKey);
-              // A kind switch must not overwrite the outgoing kind's draft.
-              return;
-            }
-            if (!restoringDraftRef.current && draftScope) {
-              saveFormDraft(
-                draftScope,
-                all as unknown as Record<string, unknown>,
-              );
-            }
-          }}
-        >
-          {supportsQuickConfig && !isQuickOnly && !isEdit && (
-            <Segmented
-              className="mb-3"
-              block
-              value={configMode}
-              onChange={(v) => {
-                resetQr();
-                setConfigMode(v as "quick" | "manual");
+            <div
+              style={{ display: "flex", justifyContent: "center", padding: 60 }}
+            >
+              <Spin />
+            </div>
+          ) : (
+            <Form<ChannelFormValues>
+              form={form}
+              layout="vertical"
+              initialValues={initialValues}
+              onFinish={handleFinish}
+              onValuesChange={(changed, all) => {
+                if (changed.kind) {
+                  resetQr();
+                  setSelectedKind(changed.kind as ChannelKey);
+                  // A kind switch must not overwrite the outgoing kind's draft.
+                  return;
+                }
+                if (!restoringDraftRef.current && draftScope) {
+                  saveFormDraft(
+                    draftScope,
+                    all as unknown as Record<string, unknown>,
+                  );
+                }
               }}
-              options={[
-                { label: t("channels.quickConfig"), value: "quick" },
-                { label: t("channels.manualConfig"), value: "manual" },
-              ]}
-            />
-          )}
-
-          <Form.Item name="kind" hidden>
-            <Input />
-          </Form.Item>
-
-          {(configMode === "quick" || isQuickOnly) &&
-            supportsQuickConfig &&
-            !isEdit && (
-              <>
-                {selectedKind === "qq" && renderQqPanel()}
-                {selectedKind === "wecom" && renderWecomPanel()}
-                {selectedKind === "weixin" && renderWeixinPanel()}
-                {selectedKind === "dingtalk" && renderDingtalkPanel()}
-                {selectedKind === "feishu" && renderFeishuPanel()}
-                {selectedKind === "yuanbao" && renderYuanbaoPanel()}
-              </>
-            )}
-
-          {(configMode === "manual" || isEdit || !supportsQuickConfig) && (
-            <>
-              {(introUrl || CHANNEL_DESCRIPTIONS[selectedKind]) && (
-                <div className="relative mb-3.5 overflow-hidden rounded-lg border border-primary/35 bg-primary/10 px-3.5 py-3 before:pointer-events-none before:absolute before:-top-5 before:-right-5 before:size-20 before:rounded-full before:bg-primary before:opacity-[0.06] before:content-['']">
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-2 text-[13px] leading-[1.55] text-muted-foreground">
-                      {CHANNEL_DESCRIPTIONS[selectedKind] ||
-                        t(`channels.intro_${selectedKind}`, kindLabel)}
-                    </div>
-                    {introUrl && (
-                      <a
-                        href={introUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="group inline-flex items-center gap-[5px] text-[13px] font-semibold tracking-[-0.01em] text-primary no-underline transition-all duration-150 hover:gap-[7px] hover:text-primary"
-                      >
-                        {t(
-                          isPluginChannelKind(selectedKind)
-                            ? "channels.viewPluginConfig"
-                            : "channels.getCredentials",
-                        )}
-                        <span className="text-sm transition-transform duration-150 group-hover:translate-x-0.5">
-                          &#8250;
-                        </span>
-                      </a>
-                    )}
-                  </div>
-                </div>
+            >
+              {supportsQuickConfig && !isQuickOnly && !isEdit && (
+                <Segmented
+                  className="mb-3"
+                  block
+                  value={configMode}
+                  onChange={(v) => {
+                    resetQr();
+                    setConfigMode(v as "quick" | "manual");
+                  }}
+                  options={[
+                    { label: t("channels.quickConfig"), value: "quick" },
+                    { label: t("channels.manualConfig"), value: "manual" },
+                  ]}
+                />
               )}
 
-              <Form.Item
-                name="kind"
-                label={t("channels.channelType")}
-                rules={[{ required: true }]}
-              >
-                <Select
-                  disabled={isEdit}
-                  options={CHANNEL_KEYS.map((k) => ({
-                    value: k,
-                    label: CHANNEL_LABELS[k],
-                  }))}
-                />
+              <Form.Item name="kind" hidden>
+                <Input />
               </Form.Item>
 
-              {isEdit && editing && (
-                <Form.Item label="Channel ID">
-                  <Input value={editing.id} readOnly />
-                </Form.Item>
-              )}
+              {(configMode === "quick" || isQuickOnly) &&
+                supportsQuickConfig &&
+                !isEdit && (
+                  <>
+                    {selectedKind === "qq" && renderQqPanel()}
+                    {selectedKind === "wecom" && renderWecomPanel()}
+                    {selectedKind === "weixin" && renderWeixinPanel()}
+                    {selectedKind === "dingtalk" && renderDingtalkPanel()}
+                    {selectedKind === "feishu" && renderFeishuPanel()}
+                    {selectedKind === "yuanbao" && renderYuanbaoPanel()}
+                  </>
+                )}
 
-              {selectedKind === "discord" && (
-                <Alert
-                  type="info"
-                  showIcon
-                  message={t("channels.discordSetupHelp")}
-                  style={{ marginBottom: 16 }}
-                />
-              )}
-              {selectedKind === "telegram" && (
-                <Alert
-                  type="info"
-                  showIcon
-                  message={t("channels.telegramSetupHelp")}
-                  style={{ marginBottom: 16 }}
-                />
-              )}
-              {hasSchema ? (
-                fields!.map((f) => (
-                  <FormItemForField
-                    key={f.name}
-                    field={f}
-                    editing={isEdit}
-                    helpInTooltip={
-                      selectedKind === "slack" || selectedKind === "whatsapp"
-                    }
-                    secretKept={secretsSet.includes(f.name)}
-                    disabled={
-                      (selectedKind === "discord" &&
-                        f.name === "allowed_channel_ids" &&
-                        allowAllDiscordChannels) ||
-                      (selectedKind === "slack" &&
-                        f.name === "reply_broadcast" &&
-                        !slackReplyInThread)
-                    }
-                  />
-                ))
-              ) : (
-                <Form.Item
-                  name="__raw_config"
-                  label="Config (JSON)"
-                  tooltip={t("channels.rawConfigTooltip")}
-                  rules={[
-                    {
-                      validator: (_, value) => {
-                        if (!value) return Promise.resolve();
-                        try {
-                          const parsed = JSON.parse(value);
-                          if (
-                            !parsed ||
-                            typeof parsed !== "object" ||
-                            Array.isArray(parsed)
-                          ) {
-                            return Promise.reject(
-                              new Error(t("channels.jsonMustBeObject")),
-                            );
-                          }
-                          return Promise.resolve();
-                        } catch {
-                          return Promise.reject(
-                            new Error(t("channels.invalidJson")),
-                          );
+              {(configMode === "manual" || isEdit || !supportsQuickConfig) && (
+                <>
+                  {(introUrl || CHANNEL_DESCRIPTIONS[selectedKind]) && (
+                    <div className="relative mb-3.5 overflow-hidden rounded-lg border border-primary/35 bg-primary/10 px-3.5 py-3 before:pointer-events-none before:absolute before:-top-5 before:-right-5 before:size-20 before:rounded-full before:bg-primary before:opacity-[0.06] before:content-['']">
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-2 text-[13px] leading-[1.55] text-muted-foreground">
+                          {CHANNEL_DESCRIPTIONS[selectedKind] ||
+                            t(`channels.intro_${selectedKind}`, kindLabel)}
+                        </div>
+                        {introUrl && (
+                          <a
+                            href={introUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="group inline-flex items-center gap-[5px] text-[13px] font-semibold tracking-[-0.01em] text-primary no-underline transition-all duration-150 hover:gap-[7px] hover:text-primary"
+                          >
+                            {t(
+                              isPluginChannelKind(selectedKind)
+                                ? "channels.viewPluginConfig"
+                                : "channels.getCredentials",
+                            )}
+                            <span className="text-sm transition-transform duration-150 group-hover:translate-x-0.5">
+                              &#8250;
+                            </span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  <Form.Item
+                    name="kind"
+                    label={t("channels.channelType")}
+                    rules={[{ required: true }]}
+                  >
+                    <Select
+                      disabled={isEdit}
+                      options={CHANNEL_KEYS.map((k) => ({
+                        value: k,
+                        label: CHANNEL_LABELS[k],
+                      }))}
+                    />
+                  </Form.Item>
+
+                  {isEdit && editing && (
+                    <Form.Item label="Channel ID">
+                      <Input value={editing.id} readOnly />
+                    </Form.Item>
+                  )}
+
+                  {selectedKind === "discord" && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      message={t("channels.discordSetupHelp")}
+                      style={{ marginBottom: 16 }}
+                    />
+                  )}
+                  {selectedKind === "telegram" && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      message={t("channels.telegramSetupHelp")}
+                      style={{ marginBottom: 16 }}
+                    />
+                  )}
+                  {hasSchema ? (
+                    fields!.map((f) => (
+                      <FormItemForField
+                        key={f.name}
+                        field={f}
+                        editing={isEdit}
+                        helpInTooltip={
+                          selectedKind === "slack" ||
+                          selectedKind === "whatsapp"
                         }
-                      },
-                    },
-                  ]}
-                >
-                  <Input.TextArea
-                    rows={6}
-                    placeholder='{"app_id": "…", "app_secret": "…"}'
-                  />
-                </Form.Item>
+                        secretKept={secretsSet.includes(f.name)}
+                        disabled={
+                          (selectedKind === "discord" &&
+                            f.name === "allowed_channel_ids" &&
+                            allowAllDiscordChannels) ||
+                          (selectedKind === "slack" &&
+                            f.name === "reply_broadcast" &&
+                            !slackReplyInThread)
+                        }
+                      />
+                    ))
+                  ) : (
+                    <Form.Item
+                      name="__raw_config"
+                      label="Config (JSON)"
+                      tooltip={t("channels.rawConfigTooltip")}
+                      rules={[
+                        {
+                          validator: (_, value) => {
+                            if (!value) return Promise.resolve();
+                            try {
+                              const parsed = JSON.parse(value);
+                              if (
+                                !parsed ||
+                                typeof parsed !== "object" ||
+                                Array.isArray(parsed)
+                              ) {
+                                return Promise.reject(
+                                  new Error(t("channels.jsonMustBeObject")),
+                                );
+                              }
+                              return Promise.resolve();
+                            } catch {
+                              return Promise.reject(
+                                new Error(t("channels.invalidJson")),
+                              );
+                            }
+                          },
+                        },
+                      ]}
+                    >
+                      <Input.TextArea
+                        rows={6}
+                        placeholder='{"app_id": "…", "app_secret": "…"}'
+                      />
+                    </Form.Item>
+                  )}
+                </>
               )}
-            </>
-          )}
 
-          <DisplaySettingsFields />
-          {selectedKind === "qq" && <QqGroupContextPolicyFields form={form} />}
-        </Form>
-      )}
+              <DisplaySettingsFields />
+              {selectedKind === "qq" && (
+                <QqGroupContextPolicyFields form={form} />
+              )}
+            </Form>
+          )}
         </div>
         {!loadingConfig ? (
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">

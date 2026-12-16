@@ -20,8 +20,7 @@ export const PROVIDER_CARD_ENABLED_HOVER_CLASS =
 export const PROVIDER_CARD_PRESET_CLASS =
   "border border-dashed border-input bg-background shadow-none";
 
-export const PROVIDER_CARD_PRESET_HOVER_CLASS =
-  "border-solid border-primary";
+export const PROVIDER_CARD_PRESET_HOVER_CLASS = "border-solid border-primary";
 
 export const CARD_CONTENT_CLASS = "flex flex-1 flex-col";
 
@@ -56,8 +55,7 @@ export const INFO_LABEL_MODELS_CLASS =
 export const INFO_VALUE_CLASS =
   "min-w-0 max-w-[calc(100%-80px)] flex-1 overflow-hidden text-left font-mono text-xs break-all text-ellipsis whitespace-nowrap text-foreground max-md:max-w-full max-md:break-words max-md:whitespace-normal";
 
-export const INFO_EMPTY_CLASS =
-  "text-xs text-muted-foreground italic";
+export const INFO_EMPTY_CLASS = "text-xs text-muted-foreground italic";
 
 export const STATUS_CONTAINER_CLASS =
   "flex shrink-0 items-center gap-1.5 max-md:whitespace-nowrap";
@@ -75,8 +73,7 @@ export const STATUS_DOT_INACTIVE_CLASS = "bg-[var(--input)]";
 
 export const STATUS_TEXT_CLASS = "text-xs font-medium";
 export const STATUS_TEXT_ENABLED_CLASS = "text-success";
-export const STATUS_TEXT_CONFIGURED_CLASS =
-  "text-info";
+export const STATUS_TEXT_CONFIGURED_CLASS = "text-info";
 export const STATUS_TEXT_DISABLED_CLASS = "text-muted-foreground";
 
 export const CARD_ACTIONS_CLASS =
@@ -107,8 +104,7 @@ export const POOL_HEADER_LEFT_CLASS = "flex min-w-0 items-center gap-2";
 export const SLOT_TITLE_CLASS =
   "m-0 text-base font-semibold tracking-[-0.01em] text-foreground";
 
-export const POOL_INFO_ICON_CLASS =
-  "cursor-help text-sm text-muted-foreground";
+export const POOL_INFO_ICON_CLASS = "cursor-help text-sm text-muted-foreground";
 
 export const POOL_COUNT_TAG_CLASS = "text-xs font-medium";
 
@@ -131,8 +127,7 @@ export const POOL_GROUP_NAME_CLASS =
 export const POOL_GROUP_KIND_CLASS =
   "!m-0 shrink-0 !text-[11px] !leading-[18px]";
 
-export const POOL_GROUP_COUNT_CLASS =
-  "text-xs text-muted-foreground";
+export const POOL_GROUP_COUNT_CLASS = "text-xs text-muted-foreground";
 
 export const POOL_GROUP_MODELS_CLASS = "flex flex-col";
 

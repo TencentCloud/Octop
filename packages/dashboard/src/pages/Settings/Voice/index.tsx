@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Button,
-  Divider,
-  Form,
-  Input,
-  Select,
-  Switch,
-  Typography,
-} from "@/ui";
+import { Button, Divider, Form, Input, Select, Switch, Typography } from "@/ui";
 import {
   Sheet,
   SheetContent,
@@ -392,115 +384,119 @@ export function VoiceSettingsPanel() {
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
             <Form layout="vertical">
-          {configure?.preset.kind === "tencent" && (
-            <>
-              <div className={DRAWER_HINT_CLASS}>{t("voice.tencentHint")}</div>
-              <Form.Item label="SecretId" required>
-                <Input
-                  placeholder="SecretId"
-                  value={secretId}
-                  onChange={(e) => setSecretId(e.target.value)}
-                />
-              </Form.Item>
-              <Form.Item label="SecretKey" required>
-                <Input.Password
-                  placeholder="SecretKey"
-                  value={secretKey}
-                  onChange={(e) => setSecretKey(e.target.value)}
-                />
-              </Form.Item>
-              <Form.Item
-                label={t("voice.realtimeStt")}
-                style={{ marginBottom: 8 }}
-              >
-                <Switch checked={realtimeStt} onChange={setRealtimeStt} />
-              </Form.Item>
-              <Form.Item label="AppID" required={realtimeStt}>
-                <Input
-                  placeholder="1300000000"
-                  value={appId}
-                  disabled={!realtimeStt}
-                  inputMode="numeric"
-                  onChange={(e) => setAppId(e.target.value)}
-                />
-              </Form.Item>
-              {realtimeStt && (
-                <div className={DRAWER_HINT_CLASS}>
-                  {t("voice.realtimeSttHint")}
-                </div>
+              {configure?.preset.kind === "tencent" && (
+                <>
+                  <div className={DRAWER_HINT_CLASS}>
+                    {t("voice.tencentHint")}
+                  </div>
+                  <Form.Item label="SecretId" required>
+                    <Input
+                      placeholder="SecretId"
+                      value={secretId}
+                      onChange={(e) => setSecretId(e.target.value)}
+                    />
+                  </Form.Item>
+                  <Form.Item label="SecretKey" required>
+                    <Input.Password
+                      placeholder="SecretKey"
+                      value={secretKey}
+                      onChange={(e) => setSecretKey(e.target.value)}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    label={t("voice.realtimeStt")}
+                    style={{ marginBottom: 8 }}
+                  >
+                    <Switch checked={realtimeStt} onChange={setRealtimeStt} />
+                  </Form.Item>
+                  <Form.Item label="AppID" required={realtimeStt}>
+                    <Input
+                      placeholder="1300000000"
+                      value={appId}
+                      disabled={!realtimeStt}
+                      inputMode="numeric"
+                      onChange={(e) => setAppId(e.target.value)}
+                    />
+                  </Form.Item>
+                  {realtimeStt && (
+                    <div className={DRAWER_HINT_CLASS}>
+                      {t("voice.realtimeSttHint")}
+                    </div>
+                  )}
+                </>
               )}
-            </>
-          )}
-          {configure?.preset.kind === "openai" && (
-            <>
-              <div className={DRAWER_HINT_CLASS}>{t("voice.openaiHint")}</div>
-              <Form.Item label="API Key" required>
-                <Input.Password
-                  placeholder="API Key"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                />
-              </Form.Item>
-              <Form.Item label={t("voice.mimoEndpoint")}>
-                <Select
-                  value="https://api.openai.com/v1"
-                  disabled
-                  options={[
-                    {
-                      value: "https://api.openai.com/v1",
-                      label: "OpenAI API",
-                    },
-                  ]}
-                />
-              </Form.Item>
-            </>
-          )}
-          {configure?.preset.kind === "mimo" && (
-            <>
-              <div className={DRAWER_HINT_CLASS}>{t("voice.mimoHint")}</div>
-              <Form.Item label={t("voice.mimoEndpoint")} required>
-                <Select
-                  value={mimoEndpoint}
-                  onChange={(v) => setMimoEndpoint(v)}
-                  options={[
-                    {
-                      value: "payg",
-                      label: t("voice.mimoEndpointPayg"),
-                    },
-                    {
-                      value: "tokenplan",
-                      label: t("voice.mimoEndpointTokenplan"),
-                    },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item label="API Key" required>
-                <Input.Password
-                  placeholder="API Key (sk-... / tp-...)"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                />
-              </Form.Item>
-              {configure.preset.capability === "tts" && (
-                <Form.Item label={t("voice.mimoVoice")}>
-                  <Select
-                    value={mimoVoiceId}
-                    onChange={(v) => setMimoVoiceId(v)}
-                    options={[
-                      { value: "冰糖", label: "冰糖 (中文·女)" },
-                      { value: "茉莉", label: "茉莉 (中文·女)" },
-                      { value: "苏打", label: "苏打 (中文·男)" },
-                      { value: "白桦", label: "白桦 (中文·男)" },
-                      { value: "Mia", label: "Mia (EN·Female)" },
-                      { value: "Chloe", label: "Chloe (EN·Female)" },
-                      { value: "Milo", label: "Milo (EN·Male)" },
-                      { value: "Dean", label: "Dean (EN·Male)" },
-                    ]}
-                  />
-                </Form.Item>
+              {configure?.preset.kind === "openai" && (
+                <>
+                  <div className={DRAWER_HINT_CLASS}>
+                    {t("voice.openaiHint")}
+                  </div>
+                  <Form.Item label="API Key" required>
+                    <Input.Password
+                      placeholder="API Key"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                    />
+                  </Form.Item>
+                  <Form.Item label={t("voice.mimoEndpoint")}>
+                    <Select
+                      value="https://api.openai.com/v1"
+                      disabled
+                      options={[
+                        {
+                          value: "https://api.openai.com/v1",
+                          label: "OpenAI API",
+                        },
+                      ]}
+                    />
+                  </Form.Item>
+                </>
               )}
-            </>
-          )}
+              {configure?.preset.kind === "mimo" && (
+                <>
+                  <div className={DRAWER_HINT_CLASS}>{t("voice.mimoHint")}</div>
+                  <Form.Item label={t("voice.mimoEndpoint")} required>
+                    <Select
+                      value={mimoEndpoint}
+                      onChange={(v) => setMimoEndpoint(v)}
+                      options={[
+                        {
+                          value: "payg",
+                          label: t("voice.mimoEndpointPayg"),
+                        },
+                        {
+                          value: "tokenplan",
+                          label: t("voice.mimoEndpointTokenplan"),
+                        },
+                      ]}
+                    />
+                  </Form.Item>
+                  <Form.Item label="API Key" required>
+                    <Input.Password
+                      placeholder="API Key (sk-... / tp-...)"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                    />
+                  </Form.Item>
+                  {configure.preset.capability === "tts" && (
+                    <Form.Item label={t("voice.mimoVoice")}>
+                      <Select
+                        value={mimoVoiceId}
+                        onChange={(v) => setMimoVoiceId(v)}
+                        options={[
+                          { value: "冰糖", label: "冰糖 (中文·女)" },
+                          { value: "茉莉", label: "茉莉 (中文·女)" },
+                          { value: "苏打", label: "苏打 (中文·男)" },
+                          { value: "白桦", label: "白桦 (中文·男)" },
+                          { value: "Mia", label: "Mia (EN·Female)" },
+                          { value: "Chloe", label: "Chloe (EN·Female)" },
+                          { value: "Milo", label: "Milo (EN·Male)" },
+                          { value: "Dean", label: "Dean (EN·Male)" },
+                        ]}
+                      />
+                    </Form.Item>
+                  )}
+                </>
+              )}
             </Form>
           </div>
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">

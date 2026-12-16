@@ -23,7 +23,8 @@ const KPI_ICON_CLASS =
   "inline-flex h-[22px] w-[22px] flex-none items-center justify-center rounded-[6px] bg-muted text-foreground/80";
 const KPI_VALUE_CLASS =
   "[font-family:var(--sc-mono)] text-[30px] leading-[1.15] font-semibold tracking-[-1px] text-foreground tabular-nums max-[1280px]:text-[27px] max-[760px]:text-[26px]";
-const KPI_UNIT_CLASS = "ml-[5px] text-xs font-normal tracking-normal text-muted-foreground";
+const KPI_UNIT_CLASS =
+  "ml-[5px] text-xs font-normal tracking-normal text-muted-foreground";
 const KPI_FOOT_CLASS =
   "mt-[9px] flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground";
 const MINI_TAG_CLASS =
@@ -32,7 +33,8 @@ const PANEL_CLASS =
   "flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-card p-0 shadow-xs";
 const PANEL_HEAD_CLASS =
   "flex items-center justify-between gap-2.5 px-4 pt-3.5 pb-2.5";
-const PANEL_TITLE_CLASS = "m-0 text-[13px] font-[650] tracking-[-0.1px] text-foreground";
+const PANEL_TITLE_CLASS =
+  "m-0 text-[13px] font-[650] tracking-[-0.1px] text-foreground";
 const PANEL_SUB_CLASS = "mt-[3px] mb-0 text-xs text-muted-foreground";
 const SEG_BTN_CLASS =
   "cursor-pointer rounded-[4px] border-0 bg-transparent px-2.5 py-1 text-xs leading-[1.3] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";

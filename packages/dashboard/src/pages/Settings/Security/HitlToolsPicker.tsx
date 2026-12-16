@@ -62,7 +62,10 @@ export default function HitlToolsPicker({
   return (
     <div className="flex w-full flex-col gap-2.5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <Text type="secondary" className="min-w-[220px] flex-1 text-xs leading-[1.5]">
+        <Text
+          type="secondary"
+          className="min-w-[220px] flex-1 text-xs leading-[1.5]"
+        >
           {t("security.hitlToolsPickerHint")}
         </Text>
         <Space size={4} wrap>

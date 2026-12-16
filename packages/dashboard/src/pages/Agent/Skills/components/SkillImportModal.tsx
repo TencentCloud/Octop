@@ -261,7 +261,9 @@ export function SkillImportModal({
       ) : (
         <>
           <div className={IMPORT_HINT_BLOCK_CLASS}>
-            <p className={IMPORT_HINT_TITLE_CLASS}>{t("skills.zipHintTitle")}</p>
+            <p className={IMPORT_HINT_TITLE_CLASS}>
+              {t("skills.zipHintTitle")}
+            </p>
             <div className={IMPORT_HINT_EXAMPLES_CLASS}>
               <code className={IMPORT_HINT_CODE_CLASS}>skill-a/SKILL.md</code>
               <code className={IMPORT_HINT_CODE_CLASS}>skill-b/SKILL.md</code>

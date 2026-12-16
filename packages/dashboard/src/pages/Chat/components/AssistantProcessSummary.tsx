@@ -295,9 +295,7 @@ function AssistantProcessSummary({
     ) : null;
   }
 
-  const elapsedSeconds = !isStreaming
-    ? formatElapsedSeconds(durationMs)
-    : null;
+  const elapsedSeconds = !isStreaming ? formatElapsedSeconds(durationMs) : null;
   const summaryText = elapsedSeconds
     ? t("chat.replyElapsed", {
         seconds: elapsedSeconds,

@@ -10,7 +10,10 @@ function Suggestions({
   return (
     <div
       data-slot="ai-suggestions"
-      className={cn("flex flex-wrap items-center justify-center gap-2", className)}
+      className={cn(
+        "flex flex-wrap items-center justify-center gap-2",
+        className,
+      )}
       {...props}
     >
       {children}

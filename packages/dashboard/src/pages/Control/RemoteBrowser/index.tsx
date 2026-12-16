@@ -877,10 +877,7 @@ export default function RemoteBrowserPage({
 
   const renderViewportUninstallProgress = () => (
     <div className={INSTALL_PROGRESS_CLASS}>
-      <RefreshCw
-        size={32}
-        className="animate-spin text-muted-foreground"
-      />
+      <RefreshCw size={32} className="animate-spin text-muted-foreground" />
       <div className={INSTALL_PROGRESS_TITLE_CLASS}>
         {t("remoteBrowser.uninstalling", "正在卸载…")}
       </div>
@@ -896,10 +893,7 @@ export default function RemoteBrowserPage({
 
   const renderViewportInstallProgress = () => (
     <div className={INSTALL_PROGRESS_CLASS}>
-      <RefreshCw
-        size={32}
-        className="animate-spin text-muted-foreground"
-      />
+      <RefreshCw size={32} className="animate-spin text-muted-foreground" />
       <div className={INSTALL_PROGRESS_TITLE_CLASS}>
         {t("remoteBrowser.installProgress", "正在安装中…")}
       </div>
@@ -936,9 +930,7 @@ export default function RemoteBrowserPage({
     if (installPhase === "install_success") {
       return (
         <Result
-          icon={
-            <CheckCircle2 size={40} color="var(--success)" />
-          }
+          icon={<CheckCircle2 size={40} color="var(--success)" />}
           title={t("remoteBrowser.installSuccess", "安装成功")}
           subTitle={t(
             "remoteBrowser.installSuccessHint",
@@ -1003,9 +995,7 @@ export default function RemoteBrowserPage({
     if (envReady) {
       return (
         <Result
-          icon={
-            <CheckCircle2 size={40} color="var(--success)" />
-          }
+          icon={<CheckCircle2 size={40} color="var(--success)" />}
           title={t("remoteBrowser.browserAlreadyInstalled", "浏览器已就绪")}
           subTitle={t(
             "remoteBrowser.envReady",
@@ -1188,10 +1178,7 @@ export default function RemoteBrowserPage({
     onClick: openEnvModal,
     icon:
       envReady && !envLoading ? (
-        <CheckCircle2
-          size={14}
-          style={{ color: "var(--success)" }}
-        />
+        <CheckCircle2 size={14} style={{ color: "var(--success)" }} />
       ) : (
         <Globe size={14} />
       ),

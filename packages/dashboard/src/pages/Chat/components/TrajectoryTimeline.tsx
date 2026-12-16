@@ -580,9 +580,7 @@ export default function TrajectoryTimeline({
           className="relative border-r border-border text-[10px] leading-none text-muted-foreground"
           aria-hidden="true"
         >
-          <span className={cn(LABEL_CLASS, "top-[7px]")}>
-            {laneName.input}
-          </span>
+          <span className={cn(LABEL_CLASS, "top-[7px]")}>{laneName.input}</span>
           <span className={cn(LABEL_CLASS, "top-[21px]")}>
             {laneName.model}
           </span>

@@ -461,10 +461,7 @@ export function Collapse({
                 {item.label}
               </span>
               {item.extra ? (
-                <span
-                  className="shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
                   {item.extra}
                 </span>
               ) : null}

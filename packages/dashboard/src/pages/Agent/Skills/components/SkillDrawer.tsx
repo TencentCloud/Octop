@@ -5,13 +5,7 @@ import { message } from "@/utils/message";
 import { MinusCircle, PanelLeftOpen, Plus, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "@/ui";
-import {
-  cn,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@octop/ui";
+import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import EmojiPicker from "../../../../components/EmojiPicker";
 import Markdown from "../../../../components/Markdown/LazyMarkdown";
 import { TextAssistBar } from "../../../../components/TextAssistBar";
@@ -41,8 +35,7 @@ const BODY_TEXTAREA_CLASS =
   'm-0 min-h-[160px] w-full flex-[1_1_auto] resize-y rounded-md border border-input bg-background px-[11px] py-2 [font-family:"SF_Mono","Menlo","Consolas",monospace] text-[13px] leading-[1.6] text-foreground outline-none transition-[border-color,box-shadow] duration-150 focus:border-ring focus:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground';
 const CONTENT_VIEW_BLOCK_CLASS = "mt-1 flex flex-col gap-3";
 const CONTENT_VIEW_HEADER_CLASS = "flex items-center justify-between gap-3";
-const CONTENT_VIEW_LABEL_CLASS =
-  "text-sm font-medium text-foreground";
+const CONTENT_VIEW_LABEL_CLASS = "text-sm font-medium text-foreground";
 const VIEW_SCROLL_CLASS = "h-full min-h-0 overflow-y-auto p-6";
 const SIBLING_EMPTY_CLASS =
   "min-h-[200px] p-3 text-[13px] text-muted-foreground";
@@ -853,7 +846,9 @@ export function SkillDrawer({
   const viewContentBlock = (
     <div className={CONTENT_VIEW_BLOCK_CLASS}>
       <div className={CONTENT_VIEW_HEADER_CLASS}>
-        <span className={CONTENT_VIEW_LABEL_CLASS}>{t("skills.bodyLabel")}</span>
+        <span className={CONTENT_VIEW_LABEL_CLASS}>
+          {t("skills.bodyLabel")}
+        </span>
         <Segmented
           size="small"
           value={viewTab}
@@ -1033,104 +1028,108 @@ export function SkillDrawer({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-0 text-sm">
           <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto]">
-        <div
-          className={
-            showFileTree
-              ? "flex min-h-0 overflow-hidden"
-              : "flex min-h-0 flex-col overflow-hidden"
-          }
-        >
-          {showFileTree && skillRoot && !fileTreeCollapsed ? (
-            <SkillFileTree
-              source={
-                packageId && editingSkill
-                  ? {
-                      type: "package",
-                      packageId,
-                      slug: editingSkill.slug,
-                      skillRoot,
-                    }
-                  : {
-                      type: "workspace",
-                      agentId: agentId ?? "",
-                      skillRoot,
-                      workspaceReady,
-                    }
+            <div
+              className={
+                showFileTree
+                  ? "flex min-h-0 overflow-hidden"
+                  : "flex min-h-0 flex-col overflow-hidden"
               }
-              selectedPath={selectedFilePath}
-              onSelectPath={handleSelectFilePath}
-              onCollapse={toggleFileTreeCollapsed}
-              selectionDisabled={isEdit}
-            />
-          ) : null}
-          <div
-            className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-              showFileTree && fileTreeCollapsed && "pl-[52px]",
-            )}
-          >
-            {showFileTree && fileTreeCollapsed ? (
-              <Tooltip title={t("skills.fileTreeShow")}>
-                <button
-                  type="button"
-                  className="absolute top-4 left-3 z-[1] inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-background p-0 text-muted-foreground shadow-sm transition-[background-color,color,border-color] duration-150 ease-in-out hover:border-border hover:bg-accent hover:text-foreground"
-                  onClick={toggleFileTreeCollapsed}
-                  aria-label={t("skills.fileTreeShow")}
-                >
-                  <PanelLeftOpen size={16} strokeWidth={1.8} />
-                </button>
-              </Tooltip>
-            ) : null}
-            {mainPanel}
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-border bg-background px-6 py-3">
-          {isCreate ? (
-            <>
-              <Button onClick={onClose}>{t("common.cancel")}</Button>
-              <Button type="primary" onClick={() => form.submit()}>
-                {t("common.create")}
-              </Button>
-            </>
-          ) : isEdit ? (
-            <>
-              <Button onClick={resetToViewForm}>{t("common.cancel")}</Button>
-              <Button type="primary" onClick={() => form.submit()}>
-                {t("skills.saveSkill")}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button onClick={onClose}>{t("common.close")}</Button>
-              {canEditSkill && viewingSkillMd ? (
-                <>
-                  {onPushToPackage && editingSkill.kind === "workspace" ? (
-                    <Button
-                      icon={<Upload size={14} />}
-                      onClick={() => onPushToPackage(editingSkill)}
+            >
+              {showFileTree && skillRoot && !fileTreeCollapsed ? (
+                <SkillFileTree
+                  source={
+                    packageId && editingSkill
+                      ? {
+                          type: "package",
+                          packageId,
+                          slug: editingSkill.slug,
+                          skillRoot,
+                        }
+                      : {
+                          type: "workspace",
+                          agentId: agentId ?? "",
+                          skillRoot,
+                          workspaceReady,
+                        }
+                  }
+                  selectedPath={selectedFilePath}
+                  onSelectPath={handleSelectFilePath}
+                  onCollapse={toggleFileTreeCollapsed}
+                  selectionDisabled={isEdit}
+                />
+              ) : null}
+              <div
+                className={cn(
+                  "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                  showFileTree && fileTreeCollapsed && "pl-[52px]",
+                )}
+              >
+                {showFileTree && fileTreeCollapsed ? (
+                  <Tooltip title={t("skills.fileTreeShow")}>
+                    <button
+                      type="button"
+                      className="absolute top-4 left-3 z-[1] inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-background p-0 text-muted-foreground shadow-sm transition-[background-color,color,border-color] duration-150 ease-in-out hover:border-border hover:bg-accent hover:text-foreground"
+                      onClick={toggleFileTreeCollapsed}
+                      aria-label={t("skills.fileTreeShow")}
                     >
-                      {t("skills.pushToSkillPackage")}
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="primary"
-                    onClick={() => {
-                      if (editingSkill) {
-                        setSelectedFilePath(skillManifestPath(editingSkill));
-                      }
-                      setEditorTab("form");
-                      setLocalEditMode(true);
-                    }}
-                  >
-                    {t("skills.editSkill")}
+                      <PanelLeftOpen size={16} strokeWidth={1.8} />
+                    </button>
+                  </Tooltip>
+                ) : null}
+                {mainPanel}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-border bg-background px-6 py-3">
+              {isCreate ? (
+                <>
+                  <Button onClick={onClose}>{t("common.cancel")}</Button>
+                  <Button type="primary" onClick={() => form.submit()}>
+                    {t("common.create")}
                   </Button>
                 </>
-              ) : null}
-            </>
-          )}
-        </div>
-      </div>
+              ) : isEdit ? (
+                <>
+                  <Button onClick={resetToViewForm}>
+                    {t("common.cancel")}
+                  </Button>
+                  <Button type="primary" onClick={() => form.submit()}>
+                    {t("skills.saveSkill")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button onClick={onClose}>{t("common.close")}</Button>
+                  {canEditSkill && viewingSkillMd ? (
+                    <>
+                      {onPushToPackage && editingSkill.kind === "workspace" ? (
+                        <Button
+                          icon={<Upload size={14} />}
+                          onClick={() => onPushToPackage(editingSkill)}
+                        >
+                          {t("skills.pushToSkillPackage")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="primary"
+                        onClick={() => {
+                          if (editingSkill) {
+                            setSelectedFilePath(
+                              skillManifestPath(editingSkill),
+                            );
+                          }
+                          setEditorTab("form");
+                          setLocalEditMode(true);
+                        }}
+                      >
+                        {t("skills.editSkill")}
+                      </Button>
+                    </>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

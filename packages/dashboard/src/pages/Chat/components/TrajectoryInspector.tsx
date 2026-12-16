@@ -19,10 +19,8 @@ import { cn } from "@octop/ui";
 
 const FIELD_CLASS =
   "m-0 grid min-w-0 grid-cols-[minmax(4.5em,34%)_minmax(0,1fr)] items-baseline gap-2";
-const DT_CLASS =
-  "m-0 [overflow-wrap:anywhere] text-xs text-muted-foreground";
-const DD_CLASS =
-  "m-0 [overflow-wrap:anywhere] text-[13px] text-foreground";
+const DT_CLASS = "m-0 [overflow-wrap:anywhere] text-xs text-muted-foreground";
+const DD_CLASS = "m-0 [overflow-wrap:anywhere] text-[13px] text-foreground";
 const PREVIEW_PLAIN_CLASS =
   "m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-card px-3 py-2.5 font-mono text-xs leading-[1.5] break-words whitespace-pre-wrap text-foreground";
 const SUMMARY_DL_CLASS = "m-0 flex flex-col gap-2 pt-1 pr-1 pb-0 pl-0";
@@ -32,8 +30,7 @@ const HEADER_KIND_COLOR: Record<string, string> = {
   assistant: "text-[color-mix(in_srgb,#a855f7_55%,#e11d48)]",
   compacted: "text-[color-mix(in_srgb,#a855f7_55%,#e11d48)]",
   user: "text-[color-mix(in_srgb,var(--success)_72%,var(--muted-foreground))]",
-  context:
-    "text-[color-mix(in_srgb,#0891b2_78%,var(--muted-foreground))]",
+  context: "text-[color-mix(in_srgb,#0891b2_78%,var(--muted-foreground))]",
 };
 
 export interface TrajectoryInspectorProps {
@@ -100,10 +97,7 @@ function TimingSection({ event }: { event: TrajectoryEvent }) {
   if (!hasTiming) return null;
 
   return (
-    <details
-      className="group/section m-0 border-t border-border pt-2"
-      open
-    >
+    <details className="group/section m-0 border-t border-border pt-2" open>
       <summary className="mb-2 cursor-pointer list-none text-xs font-semibold text-muted-foreground select-none before:mr-1.5 before:inline-block before:text-muted-foreground before:transition-transform before:duration-[120ms] before:ease-in-out before:content-['▸'] group-open/section:before:rotate-90 [&::-webkit-details-marker]:hidden">
         {t("chat.trajectoryInspectorTiming", "Request Timing")}
       </summary>
@@ -209,7 +203,10 @@ function SummaryPane({
                   onClick={() => onSelectEvent(sourceId)}
                 >
                   {`Request #${event.request_seq}`}
-                  <span className="text-sm leading-none text-inherit" aria-hidden>
+                  <span
+                    className="text-sm leading-none text-inherit"
+                    aria-hidden
+                  >
                     ›
                   </span>
                 </button>

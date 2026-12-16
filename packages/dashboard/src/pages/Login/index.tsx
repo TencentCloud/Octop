@@ -574,104 +574,104 @@ export default function LoginPage() {
         <Tray className="octop-blur-in w-full max-w-sm rounded-[24px]">
           <TrayCard className="w-full gap-0 rounded-[18px] py-0 shadow-[var(--shadow-surface)]">
             <CardContent className="flex flex-col items-center gap-5 px-8 pt-10 pb-8">
-            {logo}
-            <h2 className="m-0 text-center text-xl font-semibold tracking-tight text-foreground">
-              {t("login.mfaTitle")}
-            </h2>
-            {mfaChallenge.user_hint ? (
-              <p className="m-0 text-center text-sm text-muted-foreground">
-                {mfaChallenge.user_hint}
+              {logo}
+              <h2 className="m-0 text-center text-xl font-semibold tracking-tight text-foreground">
+                {t("login.mfaTitle")}
+              </h2>
+              {mfaChallenge.user_hint ? (
+                <p className="m-0 text-center text-sm text-muted-foreground">
+                  {mfaChallenge.user_hint}
+                </p>
+              ) : null}
+              <p className="m-0 text-center text-sm leading-relaxed text-muted-foreground">
+                {t(mfaHintKey(methods, mfaMode))}
               </p>
-            ) : null}
-            <p className="m-0 text-center text-sm leading-relaxed text-muted-foreground">
-              {t(mfaHintKey(methods, mfaMode))}
-            </p>
 
-            {showCodeField ? (
-              <>
-                <div className="relative w-full">
-                  <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                  <Input
-                    placeholder={codePlaceholder}
-                    aria-label={codeLabel}
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void handleMfaVerify();
-                    }}
-                    autoFocus
-                    autoComplete="one-time-code"
-                    className="h-10 rounded-lg pl-9"
-                  />
-                </div>
+              {showCodeField ? (
+                <>
+                  <div className="relative w-full">
+                    <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                    <Input
+                      placeholder={codePlaceholder}
+                      aria-label={codeLabel}
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void handleMfaVerify();
+                      }}
+                      autoFocus
+                      autoComplete="one-time-code"
+                      className="h-10 rounded-lg pl-9"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="h-11 w-full rounded-lg font-medium"
+                    onClick={() => void handleMfaVerify()}
+                    disabled={loading || !mfaCode.trim()}
+                  >
+                    {loading ? <Spinner className="size-4" /> : null}
+                    {t("login.mfaVerify")}
+                  </Button>
+                </>
+              ) : null}
+
+              {mfaMode === "passkey" && showPasskey ? (
                 <Button
                   type="button"
                   size="lg"
                   className="h-11 w-full rounded-lg font-medium"
-                  onClick={() => void handleMfaVerify()}
-                  disabled={loading || !mfaCode.trim()}
+                  disabled={loading}
+                  onClick={() => void handleMfaPasskey()}
                 >
-                  {loading ? <Spinner className="size-4" /> : null}
-                  {t("login.mfaVerify")}
-                </Button>
-              </>
-            ) : null}
-
-            {mfaMode === "passkey" && showPasskey ? (
-              <Button
-                type="button"
-                size="lg"
-                className="h-11 w-full rounded-lg font-medium"
-                disabled={loading}
-                onClick={() => void handleMfaPasskey()}
-              >
-                {loading ? (
-                  <Spinner className="size-4" />
-                ) : (
-                  <Fingerprint className="size-4" />
-                )}
-                {t("login.mfaUsePasskey")}
-              </Button>
-            ) : null}
-
-            <div className="flex w-full flex-col gap-1.5">
-              {showTotp && mfaMode !== "totp" ? (
-                <Button
-                  type="button"
-                  variant="link"
-                  onClick={() => setMfaMode("totp")}
-                >
-                  {t("login.mfaUseTotp")}
-                </Button>
-              ) : null}
-              {showRecovery && mfaMode !== "recovery" ? (
-                <Button
-                  type="button"
-                  variant="link"
-                  onClick={() => setMfaMode("recovery")}
-                >
-                  {t("login.mfaUseRecovery")}
-                </Button>
-              ) : null}
-              {showPasskey && mfaMode !== "passkey" ? (
-                <Button
-                  type="button"
-                  variant="link"
-                  onClick={() => setMfaMode("passkey")}
-                >
-                  <Fingerprint className="size-4" />
+                  {loading ? (
+                    <Spinner className="size-4" />
+                  ) : (
+                    <Fingerprint className="size-4" />
+                  )}
                   {t("login.mfaUsePasskey")}
                 </Button>
               ) : null}
-              {showPasskey && !passkeyAvailable ? (
-                <p className="m-0 text-center text-xs leading-normal text-muted-foreground">
-                  {t("login.mfaPasskeyUnavailable")}
-                </p>
-              ) : null}
-              <Button type="button" variant="link" onClick={clearMfaStep}>
-                {t("login.mfaBack")}
-              </Button>
-            </div>
+
+              <div className="flex w-full flex-col gap-1.5">
+                {showTotp && mfaMode !== "totp" ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    onClick={() => setMfaMode("totp")}
+                  >
+                    {t("login.mfaUseTotp")}
+                  </Button>
+                ) : null}
+                {showRecovery && mfaMode !== "recovery" ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    onClick={() => setMfaMode("recovery")}
+                  >
+                    {t("login.mfaUseRecovery")}
+                  </Button>
+                ) : null}
+                {showPasskey && mfaMode !== "passkey" ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    onClick={() => setMfaMode("passkey")}
+                  >
+                    <Fingerprint className="size-4" />
+                    {t("login.mfaUsePasskey")}
+                  </Button>
+                ) : null}
+                {showPasskey && !passkeyAvailable ? (
+                  <p className="m-0 text-center text-xs leading-normal text-muted-foreground">
+                    {t("login.mfaPasskeyUnavailable")}
+                  </p>
+                ) : null}
+                <Button type="button" variant="link" onClick={clearMfaStep}>
+                  {t("login.mfaBack")}
+                </Button>
+              </div>
             </CardContent>
           </TrayCard>
         </Tray>
@@ -684,204 +684,206 @@ export default function LoginPage() {
       <Tray className="octop-blur-in w-full max-w-sm rounded-[24px]">
         <TrayCard className="w-full gap-0 rounded-[18px] py-0 shadow-[var(--shadow-surface)]">
           <CardContent className="flex flex-col items-center gap-5 px-8 pt-10 pb-8">
-          {logo}
+            {logo}
 
-          <h2 className="m-0 text-center text-xl font-semibold tracking-tight text-foreground">
-            {t("login.title")}
-          </h2>
+            <h2 className="m-0 text-center text-xl font-semibold tracking-tight text-foreground">
+              {t("login.title")}
+            </h2>
 
-          <div className="relative w-full">
-            <User className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              placeholder={t("login.username")}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete={passwordlessLogin ? "username webauthn" : "username"}
-              name="username"
-              autoFocus
-              className="h-10 rounded-lg pl-9"
-            />
-          </div>
-
-          <div className="relative w-full">
-            <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              type={passwordVisible ? "text" : "password"}
-              placeholder={t("login.password")}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void handleLogin();
-              }}
-              autoComplete="current-password"
-              name="password"
-              className="h-10 rounded-lg pr-9 pl-9"
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={passwordVisible ? "hide password" : "show password"}
-              onClick={() => setPasswordVisible((prev) => !prev)}
-              className="login-eye absolute top-1/2 right-3 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center transition-colors"
-            >
-              {passwordVisible ? (
-                <EyeOff className="size-4" />
-              ) : (
-                <Eye className="size-4" />
-              )}
-            </button>
-          </div>
-
-          {ldap?.enabled && (
-            <p className="-mt-2 mb-0 w-full text-center text-xs leading-normal text-muted-foreground">
-              {t("login.ldapHint", {
-                name: ldap.display_name.trim() || t("adminSso.ldap.kind"),
-              })}
-            </p>
-          )}
-
-          <CaptchaField
-            ref={captchaRef}
-            config={captcha}
-            resetKey={captchaResetKey}
-            slideHint={t("login.slideHint")}
-            slideVerifiedLabel={t("login.slideVerified")}
-            unsupportedLabel={t("login.unsupportedCaptcha")}
-            onReadyChange={setCaptchaReady}
-          />
-
-          <div className="flex w-full items-center justify-between gap-3">
-            <Label
-              htmlFor="login-remember"
-              className="cursor-pointer font-normal text-muted-foreground"
-            >
-              <Checkbox
-                id="login-remember"
-                aria-label={t("login.remember")}
-                checked={remember}
-                onCheckedChange={(checked) => setRemember(checked)}
+            <div className="relative w-full">
+              <User className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                placeholder={t("login.username")}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete={
+                  passwordlessLogin ? "username webauthn" : "username"
+                }
+                name="username"
+                autoFocus
+                className="h-10 rounded-lg pl-9"
               />
-              <span>{t("login.remember")}</span>
-            </Label>
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              data-testid="login-forgot-password-toggle"
-              onClick={() => setShowForgotHelp(true)}
-              className="h-auto shrink-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
-            >
-              {t("login.forgotPassword", "Forgot password?")}
-            </Button>
-          </div>
-          <ForgotPasswordModal
-            open={showForgotHelp}
-            onClose={() => setShowForgotHelp(false)}
-          />
-
-          <Button
-            type="button"
-            size="lg"
-            className="h-11 w-full rounded-lg font-medium"
-            onClick={() => void handleLogin()}
-            disabled={loading || !username || !password || !captchaReady}
-          >
-            {loading ? <Spinner className="size-4" /> : null}
-            {spacedTwoHan(t("login.submit"))}
-          </Button>
-
-          {passwordlessLogin ? (
-            passkeyAvailable && !passkeyIpHost ? (
-              conditionalOk ? (
-                <Button
-                  type="button"
-                  variant="link"
-                  className="h-9 w-full font-medium"
-                  disabled={loading}
-                  onClick={() => void handlePasskeyLogin()}
-                >
-                  {loading ? (
-                    <Spinner className="size-4" />
-                  ) : (
-                    <Fingerprint className="size-4" />
-                  )}
-                  {t("login.passkeySignIn")}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11 w-full rounded-lg font-medium"
-                  disabled={loading}
-                  onClick={() => void handlePasskeyLogin()}
-                >
-                  {loading ? (
-                    <Spinner className="size-4" />
-                  ) : (
-                    <Fingerprint className="size-4" />
-                  )}
-                  {t("login.passkeySignIn")}
-                </Button>
-              )
-            ) : (
-              <p className="-mt-2 mb-0 w-full text-center text-xs leading-normal text-muted-foreground">
-                {passkeyIpHost
-                  ? t("apiErrors.WEBAUTHN_INVALID_DOMAIN")
-                  : t("login.passkeyHttpsRequired")}
-              </p>
-            )
-          ) : null}
-
-          {(showCreateLocal || providers.length > 0) && (
-            <div className="flex w-full items-center gap-3 text-xs text-muted-foreground">
-              <Separator className="flex-1" />
-              <span>{t("login.or")}</span>
-              <Separator className="flex-1" />
             </div>
-          )}
 
-          {showCreateLocal && (
+            <div className="relative w-full">
+              <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                type={passwordVisible ? "text" : "password"}
+                placeholder={t("login.password")}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleLogin();
+                }}
+                autoComplete="current-password"
+                name="password"
+                className="h-10 rounded-lg pr-9 pl-9"
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={passwordVisible ? "hide password" : "show password"}
+                onClick={() => setPasswordVisible((prev) => !prev)}
+                className="login-eye absolute top-1/2 right-3 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center transition-colors"
+              >
+                {passwordVisible ? (
+                  <EyeOff className="size-4" />
+                ) : (
+                  <Eye className="size-4" />
+                )}
+              </button>
+            </div>
+
+            {ldap?.enabled && (
+              <p className="-mt-2 mb-0 w-full text-center text-xs leading-normal text-muted-foreground">
+                {t("login.ldapHint", {
+                  name: ldap.display_name.trim() || t("adminSso.ldap.kind"),
+                })}
+              </p>
+            )}
+
+            <CaptchaField
+              ref={captchaRef}
+              config={captcha}
+              resetKey={captchaResetKey}
+              slideHint={t("login.slideHint")}
+              slideVerifiedLabel={t("login.slideVerified")}
+              unsupportedLabel={t("login.unsupportedCaptcha")}
+              onReadyChange={setCaptchaReady}
+            />
+
+            <div className="flex w-full items-center justify-between gap-3">
+              <Label
+                htmlFor="login-remember"
+                className="cursor-pointer font-normal text-muted-foreground"
+              >
+                <Checkbox
+                  id="login-remember"
+                  aria-label={t("login.remember")}
+                  checked={remember}
+                  onCheckedChange={(checked) => setRemember(checked)}
+                />
+                <span>{t("login.remember")}</span>
+              </Label>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                data-testid="login-forgot-password-toggle"
+                onClick={() => setShowForgotHelp(true)}
+                className="h-auto shrink-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
+              >
+                {t("login.forgotPassword", "Forgot password?")}
+              </Button>
+            </div>
+            <ForgotPasswordModal
+              open={showForgotHelp}
+              onClose={() => setShowForgotHelp(false)}
+            />
+
             <Button
               type="button"
-              variant="outline"
               size="lg"
-              data-testid="login-create-local"
               className="h-11 w-full rounded-lg font-medium"
-              disabled={localLoading}
-              onClick={() => void handleLocalAccount()}
+              onClick={() => void handleLogin()}
+              disabled={loading || !username || !password || !captchaReady}
             >
-              {localLoading ? <Spinner className="size-4" /> : null}
-              {t(
-                localAccountExists
-                  ? "login.signInLocalAccount"
-                  : "login.createLocalAccount",
-              )}
+              {loading ? <Spinner className="size-4" /> : null}
+              {spacedTwoHan(t("login.submit"))}
             </Button>
-          )}
 
-          {providers.length > 0 && (
-            <>
-              {providers.map((provider) => (
-                <Button
-                  key={provider.kind}
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11 w-full rounded-lg font-medium"
-                  disabled={ssoLoadingKind === provider.kind}
-                  onClick={() => void onSso(provider.kind)}
-                >
-                  {ssoLoadingKind === provider.kind ? (
-                    <Spinner className="size-4" />
-                  ) : (
-                    providerIcon(provider)
-                  )}
-                  {t("login.oidcWith", { name: providerLabel(provider, t) })}
-                </Button>
-              ))}
-            </>
-          )}
+            {passwordlessLogin ? (
+              passkeyAvailable && !passkeyIpHost ? (
+                conditionalOk ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-9 w-full font-medium"
+                    disabled={loading}
+                    onClick={() => void handlePasskeyLogin()}
+                  >
+                    {loading ? (
+                      <Spinner className="size-4" />
+                    ) : (
+                      <Fingerprint className="size-4" />
+                    )}
+                    {t("login.passkeySignIn")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="h-11 w-full rounded-lg font-medium"
+                    disabled={loading}
+                    onClick={() => void handlePasskeyLogin()}
+                  >
+                    {loading ? (
+                      <Spinner className="size-4" />
+                    ) : (
+                      <Fingerprint className="size-4" />
+                    )}
+                    {t("login.passkeySignIn")}
+                  </Button>
+                )
+              ) : (
+                <p className="-mt-2 mb-0 w-full text-center text-xs leading-normal text-muted-foreground">
+                  {passkeyIpHost
+                    ? t("apiErrors.WEBAUTHN_INVALID_DOMAIN")
+                    : t("login.passkeyHttpsRequired")}
+                </p>
+              )
+            ) : null}
+
+            {(showCreateLocal || providers.length > 0) && (
+              <div className="flex w-full items-center gap-3 text-xs text-muted-foreground">
+                <Separator className="flex-1" />
+                <span>{t("login.or")}</span>
+                <Separator className="flex-1" />
+              </div>
+            )}
+
+            {showCreateLocal && (
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                data-testid="login-create-local"
+                className="h-11 w-full rounded-lg font-medium"
+                disabled={localLoading}
+                onClick={() => void handleLocalAccount()}
+              >
+                {localLoading ? <Spinner className="size-4" /> : null}
+                {t(
+                  localAccountExists
+                    ? "login.signInLocalAccount"
+                    : "login.createLocalAccount",
+                )}
+              </Button>
+            )}
+
+            {providers.length > 0 && (
+              <>
+                {providers.map((provider) => (
+                  <Button
+                    key={provider.kind}
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="h-11 w-full rounded-lg font-medium"
+                    disabled={ssoLoadingKind === provider.kind}
+                    onClick={() => void onSso(provider.kind)}
+                  >
+                    {ssoLoadingKind === provider.kind ? (
+                      <Spinner className="size-4" />
+                    ) : (
+                      providerIcon(provider)
+                    )}
+                    {t("login.oidcWith", { name: providerLabel(provider, t) })}
+                  </Button>
+                ))}
+              </>
+            )}
           </CardContent>
         </TrayCard>
       </Tray>

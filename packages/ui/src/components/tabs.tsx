@@ -4,17 +4,20 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "../lib/utils";
 
-const tabsListVariants = cva("group/tabs-list relative inline-flex items-center", {
-  variants: {
-    variant: {
-      plain: "gap-5 border-b border-[var(--color-separator-border)]",
-      pill: "h-9 w-fit items-stretch justify-center gap-0.5 rounded-[8px] bg-[var(--color-background-secondary-default)] p-[3px] text-[var(--color-text-secondary)]",
+const tabsListVariants = cva(
+  "group/tabs-list relative inline-flex items-center",
+  {
+    variants: {
+      variant: {
+        plain: "gap-5 border-b border-[var(--color-separator-border)]",
+        pill: "h-9 w-fit items-stretch justify-center gap-0.5 rounded-[8px] bg-[var(--color-background-secondary-default)] p-[3px] text-[var(--color-text-secondary)]",
+      },
+    },
+    defaultVariants: {
+      variant: "pill",
     },
   },
-  defaultVariants: {
-    variant: "pill",
-  },
-});
+);
 
 const tabsTriggerVariants = cva(
   "relative z-[1] inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium outline-none transition-[color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus-ring)] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50",

@@ -62,7 +62,10 @@ const KPI_STAT_ROW_CLASS =
   "mt-[11px] flex justify-between gap-1.5 border-t border-border pt-2 text-[11px] text-muted-foreground max-[520px]:text-[11px] [&_strong]:ml-0.5 [&_strong]:font-medium [&_strong]:text-foreground/85";
 const KPI_UPDATE_CLASS =
   "mt-[5px] flex items-center gap-1 text-[11px] leading-[1.3] text-muted-foreground max-[520px]:text-[11px]";
-const KPI_UPDATE_DOT_CLASS = cn(DOT_CLASS, "h-[3px] w-[3px] text-muted-foreground/70");
+const KPI_UPDATE_DOT_CLASS = cn(
+  DOT_CLASS,
+  "h-[3px] w-[3px] text-muted-foreground/70",
+);
 const PANEL_CLASS =
   "min-w-0 overflow-hidden rounded-[9px] border border-border bg-card";
 const MINI_PANEL_CLASS = cn(
@@ -824,7 +827,9 @@ export default function NodeDetailView({
           </div>
           <div className={KPI_UPDATE_CLASS}>
             <i className={KPI_UPDATE_DOT_CLASS} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true, timeZone)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
 
@@ -854,7 +859,9 @@ export default function NodeDetailView({
           </div>
           <div className={KPI_UPDATE_CLASS}>
             <i className={KPI_UPDATE_DOT_CLASS} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true, timeZone)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
 
@@ -891,7 +898,9 @@ export default function NodeDetailView({
           </div>
           <div className={KPI_UPDATE_CLASS}>
             <i className={KPI_UPDATE_DOT_CLASS} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true, timeZone)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
 
@@ -983,7 +992,9 @@ export default function NodeDetailView({
           </div>
           <div className="mt-[3px] flex items-center gap-1 text-[11px] leading-[1.3] text-[#727b8b] max-[520px]:text-[11px]">
             <i className={KPI_UPDATE_DOT_CLASS} />
-            {sampleEnd ? `最新采样 ${clock(sampleEnd, true, timeZone)}` : "暂无采样"}
+            {sampleEnd
+              ? `最新采样 ${clock(sampleEnd, true, timeZone)}`
+              : "暂无采样"}
           </div>
         </article>
       </section>
@@ -1569,7 +1580,9 @@ export default function NodeDetailView({
                   : "当前采样未达到 60%"}
               </p>
               <time className={MONO_CLASS}>
-                {sampleEnd ? `${dateTime(sampleEnd, timeZone)} · 实时采样` : "—"}
+                {sampleEnd
+                  ? `${dateTime(sampleEnd, timeZone)} · 实时采样`
+                  : "—"}
               </time>
             </div>
           </div>

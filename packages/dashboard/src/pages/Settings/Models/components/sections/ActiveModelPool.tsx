@@ -333,7 +333,9 @@ export function ActiveModelPool({
                 <span className={POOL_GROUP_NAME_CLASS}>
                   {group.providerDisplayName}
                 </span>
-                <Tag className={POOL_GROUP_KIND_CLASS}>{group.providerKind}</Tag>
+                <Tag className={POOL_GROUP_KIND_CLASS}>
+                  {group.providerKind}
+                </Tag>
               </div>
               <span className={POOL_GROUP_COUNT_CLASS}>
                 {group.models.length} {t("models.modelUnit")}
@@ -356,8 +358,7 @@ export function ActiveModelPool({
                     key={key}
                     className={cn(
                       POOL_MODEL_ROW_CLASS,
-                      isPreferred &&
-                        "bg-success/10",
+                      isPreferred && "bg-success/10",
                     )}
                   >
                     <Tooltip
@@ -373,8 +374,7 @@ export function ActiveModelPool({
                         loading={isLoading}
                         className={cn(
                           "shrink-0 !text-base !text-[var(--muted-foreground)] hover:!text-[var(--warning)]",
-                          isPreferred &&
-                            "!text-[var(--warning)]",
+                          isPreferred && "!text-[var(--warning)]",
                         )}
                         onClick={() => void handleSetPreferred(m)}
                         icon={

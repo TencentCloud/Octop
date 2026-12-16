@@ -77,7 +77,10 @@ function ReasoningTrigger({
                 <CircleCheckIcon className="size-4" />
               )}
             </span>
-            <span data-slot="trace-title" className="min-w-0 truncate tabular-nums">
+            <span
+              data-slot="trace-title"
+              className="min-w-0 truncate tabular-nums"
+            >
               {isStreaming ? (
                 <Shimmer>{title ?? "Thinking"}</Shimmer>
               ) : (

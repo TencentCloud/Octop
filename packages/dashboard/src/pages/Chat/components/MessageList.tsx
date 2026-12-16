@@ -10,7 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, cn, Conversation, ConversationContent, Loader } from "@octop/ui";
+import {
+  Button,
+  cn,
+  Conversation,
+  ConversationContent,
+  Loader,
+} from "@octop/ui";
 import type { HitlDecisionHandler } from "../../../api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
@@ -902,10 +908,7 @@ export default function MessageList(props: MessageListProps) {
   }
 
   return (
-    <Conversation
-      ref={wrapperRef}
-      className="message-list-wrapper"
-    >
+    <Conversation ref={wrapperRef} className="message-list-wrapper">
       <TurnTimelineRail
         messages={messages}
         messageGroups={messageGroups}
@@ -955,7 +958,9 @@ export default function MessageList(props: MessageListProps) {
         />
       ) : (
         <div className={MESSAGE_LIST_CLASS} ref={bindNonVirtualScroller}>
-          <ConversationContent className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0")}>
+          <ConversationContent
+            className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0")}
+          >
             {historyHeader}
             {messageGroups.map((group, groupIndex) => (
               // Stable key: first message id only. Joining all ids remounts the

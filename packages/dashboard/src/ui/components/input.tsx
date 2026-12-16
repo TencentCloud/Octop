@@ -210,9 +210,12 @@ const InputInner = forwardRef<InputRef, InputProps>(function InputInner(
           !underlined &&
           !filled &&
           "border border-input shadow-[var(--shadow-surface)]",
-        borderless && "border border-transparent bg-transparent px-1 shadow-none dark:bg-transparent",
-        filled && "border border-transparent bg-muted shadow-none dark:bg-muted",
-        underlined && "rounded-none border-0 border-b border-input bg-transparent px-0 shadow-none dark:bg-transparent",
+        borderless &&
+          "border border-transparent bg-transparent px-1 shadow-none dark:bg-transparent",
+        filled &&
+          "border border-transparent bg-muted shadow-none dark:bg-muted",
+        underlined &&
+          "rounded-none border-0 border-b border-input bg-transparent px-0 shadow-none dark:bg-transparent",
         !borderless &&
           "focus-within:border-[var(--border-strong)] focus-within:ring-[3px] focus-within:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]",
         statusClass(status),

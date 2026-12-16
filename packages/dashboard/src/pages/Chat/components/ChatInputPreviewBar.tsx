@@ -195,10 +195,7 @@ export default function ChatInputPreviewBar({
         return (
           <div key={`${attachment.url}-${idx}`} className={PREVIEW_CARD_CLASS}>
             <div className="flex min-w-0 items-center gap-2">
-              <FileText
-                size={14}
-                className="shrink-0 text-muted-foreground"
-              />
+              <FileText size={14} className="shrink-0 text-muted-foreground" />
               <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-foreground">
                 {attachment.filename || attachment.url}
               </span>

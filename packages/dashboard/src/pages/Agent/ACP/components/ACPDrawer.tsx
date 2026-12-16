@@ -177,87 +177,87 @@ export function ACPDrawer({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           <Form form={form} layout="vertical" onFinish={onSubmit}>
-        {intro ? (
-          <p className="m-0 mb-4 text-[13px] leading-[1.5] text-muted-foreground">
-            {intro}
-          </p>
-        ) : null}
-        {isCreateMode ? (
-          <p className="m-0 mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
-            {t("acp.docsHint")}
-          </p>
-        ) : (
-          <AcpHostPanel
-            open={open}
-            runner={activeKey ?? ""}
-            command={String(watchedCommand ?? "")}
-            argsText={String(watchedArgs ?? "")}
-            envText={String(watchedEnv ?? "")}
-          />
-        )}
-
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <div>
-            <div className="text-sm leading-[22px] text-foreground">
-              {t("common.enabled")}
-            </div>
-            {!isCreateMode ? (
-              <div className="mt-1 text-xs leading-[1.5] text-muted-foreground">
-                {t("acp.disableKeepsRunner")}
-              </div>
+            {intro ? (
+              <p className="m-0 mb-4 text-[13px] leading-[1.5] text-muted-foreground">
+                {intro}
+              </p>
             ) : null}
-          </div>
-          <Form.Item name="enabled" valuePropName="checked" noStyle>
-            <Switch />
-          </Form.Item>
-        </div>
+            {isCreateMode ? (
+              <p className="m-0 mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
+                {t("acp.docsHint")}
+              </p>
+            ) : (
+              <AcpHostPanel
+                open={open}
+                runner={activeKey ?? ""}
+                command={String(watchedCommand ?? "")}
+                argsText={String(watchedArgs ?? "")}
+                envText={String(watchedEnv ?? "")}
+              />
+            )}
 
-        {runnerKeyField}
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <div className="text-sm leading-[22px] text-foreground">
+                  {t("common.enabled")}
+                </div>
+                {!isCreateMode ? (
+                  <div className="mt-1 text-xs leading-[1.5] text-muted-foreground">
+                    {t("acp.disableKeepsRunner")}
+                  </div>
+                ) : null}
+              </div>
+              <Form.Item name="enabled" valuePropName="checked" noStyle>
+                <Switch />
+              </Form.Item>
+            </div>
 
-        <AcpSectionToggle
-          label={t("acp.advanced")}
-          open={advancedOpen}
-          onToggle={() => setAdvancedOpen((current) => !current)}
-        >
-          <Form.Item
-            name="command"
-            label={t("acp.command")}
-            rules={[{ required: true, message: t("acp.commandRequired") }]}
-          >
-            <Input placeholder="opencode" />
-          </Form.Item>
-          <Form.Item
-            name="argsText"
-            label={t("acp.args")}
-            tooltip={t("acp.argsHelp")}
-          >
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
-          </Form.Item>
-          <Form.Item
-            name="envText"
-            label={t("acp.env")}
-            tooltip={t("acp.envHelp")}
-          >
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
-          </Form.Item>
-          <Form.Item
-            name="trusted"
-            label={t("acp.trusted")}
-            valuePropName="checked"
-          >
-            <Switch />
-          </Form.Item>
-          <Form.Item name="tool_parse_mode" label={t("acp.toolParseMode")}>
-            <Select options={PARSE_MODES} />
-          </Form.Item>
-          <Form.Item
-            name="stdio_buffer_limit_bytes"
-            label={t("acp.stdioBufferLimit")}
-          >
-            <InputNumber style={{ width: "100%" }} min={1} step={1024} />
-          </Form.Item>
-        </AcpSectionToggle>
-      </Form>
+            {runnerKeyField}
+
+            <AcpSectionToggle
+              label={t("acp.advanced")}
+              open={advancedOpen}
+              onToggle={() => setAdvancedOpen((current) => !current)}
+            >
+              <Form.Item
+                name="command"
+                label={t("acp.command")}
+                rules={[{ required: true, message: t("acp.commandRequired") }]}
+              >
+                <Input placeholder="opencode" />
+              </Form.Item>
+              <Form.Item
+                name="argsText"
+                label={t("acp.args")}
+                tooltip={t("acp.argsHelp")}
+              >
+                <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
+              </Form.Item>
+              <Form.Item
+                name="envText"
+                label={t("acp.env")}
+                tooltip={t("acp.envHelp")}
+              >
+                <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
+              </Form.Item>
+              <Form.Item
+                name="trusted"
+                label={t("acp.trusted")}
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+              <Form.Item name="tool_parse_mode" label={t("acp.toolParseMode")}>
+                <Select options={PARSE_MODES} />
+              </Form.Item>
+              <Form.Item
+                name="stdio_buffer_limit_bytes"
+                label={t("acp.stdioBufferLimit")}
+              >
+                <InputNumber style={{ width: "100%" }} min={1} step={1024} />
+              </Form.Item>
+            </AcpSectionToggle>
+          </Form>
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <div className="flex w-full flex-col gap-2.5">

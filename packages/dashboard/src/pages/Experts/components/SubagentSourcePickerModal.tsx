@@ -117,46 +117,48 @@ export default function SubagentSourcePickerModal({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
           <Input
-        allowClear
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t("subagents.searchPlaceholder")}
-        style={{ marginBottom: 16 }}
-      />
-      {loading ? (
-        <div style={{ textAlign: "center", padding: 32 }}>
-          <Spin />
-        </div>
-      ) : filtered.length === 0 ? (
-        <Empty description={t("experts.noSubagentCatalog")} />
-      ) : (
-        <List
-          dataSource={filtered}
-          renderItem={(item) => {
-            const name = pickLocale(item.name, lang) || item.slug;
-            return (
-              <List.Item
-                key={item.slug}
-                actions={[
-                  <Button
-                    key="pick"
-                    type="link"
-                    loading={pickingSlug === item.slug}
-                    onClick={() => void handlePick(item)}
+            allowClear
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("subagents.searchPlaceholder")}
+            style={{ marginBottom: 16 }}
+          />
+          {loading ? (
+            <div style={{ textAlign: "center", padding: 32 }}>
+              <Spin />
+            </div>
+          ) : filtered.length === 0 ? (
+            <Empty description={t("experts.noSubagentCatalog")} />
+          ) : (
+            <List
+              dataSource={filtered}
+              renderItem={(item) => {
+                const name = pickLocale(item.name, lang) || item.slug;
+                return (
+                  <List.Item
+                    key={item.slug}
+                    actions={[
+                      <Button
+                        key="pick"
+                        type="link"
+                        loading={pickingSlug === item.slug}
+                        onClick={() => void handlePick(item)}
+                      >
+                        {t("experts.pickSkill")}
+                      </Button>,
+                    ]}
                   >
-                    {t("experts.pickSkill")}
-                  </Button>,
-                ]}
-              >
-                <List.Item.Meta
-                  title={`${item.emoji ? `${item.emoji} ` : ""}${name}`}
-                  description={pickLocale(item.description, lang) || item.slug}
-                />
-              </List.Item>
-            );
-          }}
-        />
-      )}
+                    <List.Item.Meta
+                      title={`${item.emoji ? `${item.emoji} ` : ""}${name}`}
+                      description={
+                        pickLocale(item.description, lang) || item.slug
+                      }
+                    />
+                  </List.Item>
+                );
+              }}
+            />
+          )}
         </div>
       </SheetContent>
     </Sheet>
