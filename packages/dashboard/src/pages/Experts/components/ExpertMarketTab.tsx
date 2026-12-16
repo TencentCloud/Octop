@@ -547,7 +547,7 @@ export default function ExpertMarketTab({
                       </div>
                       <Button
                         size="small"
-                        type="primary"
+                        type="default"
                         className={MARKET_CREATE_BTN_CLASS}
                         onClick={(e) => {
                           e.stopPropagation();

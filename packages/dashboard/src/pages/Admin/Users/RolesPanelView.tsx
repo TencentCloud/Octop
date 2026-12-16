@@ -57,6 +57,8 @@ import {
   CARD_BODY_SECTION_CLASS,
   CREATE_USER_PERM_ITEM_CLASS,
   PAGE_TOP_CLASS,
+  PANEL_BODY_CLASS,
+  PANEL_SHELL_CLASS,
   PERM_ADMIN_HINT_CLASS,
   PERM_SECTION_HINT_CLASS,
   ROLE_CARD_AVATAR_CLASS,
@@ -121,7 +123,7 @@ export function RolesPanelView() {
   } = useRolesContext();
 
   return (
-    <>
+    <div className={PANEL_SHELL_CLASS}>
       <div className={PAGE_TOP_CLASS}>
         <div className={ROLE_LEGEND_CLASS} role="note">
           <span className={ROLE_LEGEND_LABEL_CLASS}>
@@ -166,7 +168,8 @@ export function RolesPanelView() {
         </div>
       </div>
 
-      {showCardView ? (
+      <div className={PANEL_BODY_CLASS}>
+        {showCardView ? (
         loading && rows.length === 0 ? (
           <div className={ROLE_CARD_LOADING_CLASS}>
             <Spin />
@@ -257,6 +260,7 @@ export function RolesPanelView() {
                           mouseEnterDelay={0.5}
                         >
                           <OctopCardIconBtn
+                            danger
                             disabled={!row.deletable}
                             aria-label={t("common.delete")}
                           >
@@ -276,6 +280,7 @@ export function RolesPanelView() {
           storageKey="admin-user-roles"
           rowKey="user_role_id"
           size="middle"
+          scroll={{ x: "max-content" }}
           loading={loading}
           dataSource={rows}
           pagination={false}
@@ -405,7 +410,8 @@ export function RolesPanelView() {
             },
           ]}
         />
-      )}
+        )}
+      </div>
 
       <Sheet
         open={editor !== null}
@@ -624,6 +630,6 @@ export function RolesPanelView() {
           </SheetFooter>
         </SheetContent>
       </Sheet>
-    </>
+    </div>
   );
 }

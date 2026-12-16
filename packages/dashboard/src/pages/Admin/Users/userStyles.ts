@@ -2,7 +2,12 @@
  * Shared Tailwind v4 utility class constants for Admin/Users panels and drawers.
  */
 
-export const PAGE_TOP_CLASS = "mb-4 flex flex-col gap-2.5";
+export {
+  PANEL_BODY_CLASS,
+  PANEL_SHELL_CLASS,
+} from "../../../layouts/tabPanelLayout";
+
+export const PAGE_TOP_CLASS = "mb-3 flex shrink-0 flex-col gap-2.5";
 
 export const ROLE_LEGEND_CLASS =
   "box-border grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-md border border-border bg-muted px-3 py-2.25 max-[560px]:grid-cols-1";
@@ -21,7 +26,7 @@ export const ROLE_VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-1.25";
 export const ROLE_CARD_LOADING_CLASS = "grid min-h-45 place-items-center";
 
 export const ROLE_CARD_AVATAR_CLASS =
-  "inline-flex size-full shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent text-muted-foreground [&_img]:size-full [&_img]:object-cover [&_svg]:size-6.5";
+  "inline-flex size-full shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-muted-foreground [&_img]:size-full [&_img]:object-cover [&_svg]:size-6.5";
 
 export const CARD_BODY_SECTION_CLASS =
   "mx-5 mt-2 mb-3 flex min-w-0 flex-col gap-1";
@@ -96,13 +101,13 @@ export const SSO_STANDALONE_META_CLASS =
   "flex min-w-0 flex-wrap items-center gap-2.5";
 
 export const SSO_KIND_BADGE_CLASS =
-  "inline-flex h-5 items-center rounded-full bg-muted px-2 text-[11px] font-semibold tracking-[0.04em] uppercase text-muted-foreground";
+  "inline-flex h-[22px] items-center rounded-full bg-muted px-2 text-xs font-semibold tracking-[0.04em] uppercase text-muted-foreground";
 
 export const SSO_LAYOUT_CLASS =
   "grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] min-[1100px]:gap-6";
 
 export const SSO_ASIDE_CLASS =
-  "order-[-1] flex min-w-0 flex-col gap-3 min-[1100px]:sticky min-[1100px]:top-2 min-[1100px]:order-0 min-[1100px]:col-start-2 min-[1100px]:row-start-1";
+  "order-[-1] flex min-w-0 flex-col gap-3 min-[1100px]:sticky min-[1100px]:top-0 min-[1100px]:order-0 min-[1100px]:col-start-2 min-[1100px]:row-start-1";
 
 export const SSO_FORM_CLASS =
   "min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-1";
@@ -174,16 +179,16 @@ export const SSO_SECRET_TAG_CLASS =
 export const SSO_ADVANCED_CLASS = "mb-4";
 
 export const SSO_REDIRECT_CARD_CLASS =
-  "m-0 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3.5 in-data-sso-collapse:mb-1";
+  "m-0 flex flex-col gap-2.5 rounded-[12px] border border-border bg-muted/50 p-4 in-data-sso-collapse:mb-1";
 
-export const SSO_REDIRECT_HEADER_CLASS = "mb-3";
+export const SSO_REDIRECT_HEADER_CLASS = "mb-0";
 
 export const SSO_REDIRECT_ROW_CLASS = "w-full";
 
 export const SSO_REDIRECT_INPUT_CLASS =
   "font-['ui-monospace','SFMono-Regular','Menlo','Monaco','Consolas',monospace] text-xs";
 
-export const SSO_REDIRECT_DOCS_CLASS = "mt-2.5! mb-0! text-xs! leading-normal";
+export const SSO_REDIRECT_DOCS_CLASS = "m-0! text-xs! leading-[1.5]";
 
 export const SSO_FOOTER_CLASS =
   "sticky bottom-0 z-2 mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-border bg-[linear-gradient(to_top,var(--background)_70%,color-mix(in_srgb,var(--background)_80%,transparent))] pt-3.5 pb-1 max-sm:static max-sm:flex-col max-sm:items-stretch in-data-sso-collapse:static in-data-sso-collapse:mt-1 in-data-sso-collapse:bg-none in-data-sso-collapse:px-0 in-data-sso-collapse:pt-4 in-data-sso-collapse:pb-0";

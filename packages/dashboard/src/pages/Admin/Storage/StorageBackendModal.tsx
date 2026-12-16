@@ -73,7 +73,7 @@ function JsonConfigEditor({
   onChange?: (next: string) => void;
 }) {
   return (
-    <div className="flex h-55 w-full flex-col overflow-hidden rounded-md border border-border bg-card">
+    <div className="flex h-55 w-full flex-col overflow-hidden rounded-md border border-border bg-card [&>div]:h-[218px] [&>div]:min-h-[218px]">
       <CodeEditor
         path="storage-backend-config.json"
         language="json"
@@ -697,7 +697,7 @@ export function StorageBackendDrawer({
             <Collapse
               ghost
               destroyOnHidden
-              className="mb-4"
+              className="mb-4 [&_[data-slot=accordion-item]]:border-0 [&_[data-slot=collapse-header]]:px-0 [&_[data-slot=collapse-header]]:py-1.5 [&_[data-slot=accordion-content]>div]:px-0 [&_[data-slot=accordion-content]>div]:pt-2 [&_[data-slot=accordion-content]>div]:pb-0"
               items={[
                 {
                   key: "advanced",

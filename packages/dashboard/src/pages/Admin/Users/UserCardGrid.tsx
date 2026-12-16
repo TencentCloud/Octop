@@ -146,7 +146,7 @@ export function UserCardGrid({
                   icon={row.avatar_icon}
                   kind="user"
                   className={cn(
-                    "flex size-full shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent [&_img]:size-full [&_img]:object-cover [&_svg]:size-6.5",
+                    "flex size-full shrink-0 items-center justify-center overflow-hidden rounded-[10px] [&_img]:size-full [&_img]:object-cover [&_svg]:size-6.5",
                     row.disabled && "grayscale-[0.35]",
                   )}
                 />

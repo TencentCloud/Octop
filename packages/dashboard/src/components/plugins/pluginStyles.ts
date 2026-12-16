@@ -20,10 +20,10 @@ export const PLUGIN_TOOLBAR_COUNT_CLASS =
 export const PLUGIN_TOOLBAR_RIGHT_CLASS = "flex flex-wrap items-center gap-2";
 
 export const PLUGIN_GROUP_TABS_WRAP_CLASS =
-  "mb-3.5 flex flex-wrap items-center gap-2";
+  "mt-0 mb-2.5 flex shrink-0 flex-wrap items-center gap-2";
 
 export const PLUGIN_CARD_GRID_CLASS =
-  "grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-1 pb-10 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3";
+  "grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 pt-1 pb-9 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3";
 
 export const PLUGIN_CARD_DISABLED_CLASS = "opacity-70";
 
@@ -33,7 +33,7 @@ export const PLUGIN_DRAWER_SECTION_CLASS =
   "mb-6 flex flex-col gap-2.5 last:mb-0";
 
 export const PLUGIN_DRAWER_SECTION_TITLE_CLASS =
-  "m-0 text-[11px] font-semibold tracking-[0.6px] text-muted-foreground uppercase";
+  "m-0 text-xs font-semibold tracking-[0.4px] text-muted-foreground uppercase";
 
 export const PLUGIN_REQUIRES_TAGS_CLASS = "inline-flex flex-wrap gap-1";
 

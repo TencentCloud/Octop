@@ -386,7 +386,7 @@ export function InstalledPluginsPanel() {
           {
             key: "guide",
             label: (
-              <span className="inline-flex items-center gap-2 font-medium">
+              <span className="inline-flex h-[22px] items-center gap-2 leading-none font-medium [&_svg]:block [&_svg]:shrink-0">
                 <BookOpen size={15} />
                 {t("plugins.guideTitle")}
               </span>

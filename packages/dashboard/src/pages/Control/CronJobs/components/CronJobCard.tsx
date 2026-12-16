@@ -237,9 +237,9 @@ export function CronJobCard({
         </OctopCardHeaderActions>
       </OctopCardHeader>
 
-      <div className="mx-4 mt-2.5 mb-0 flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="mx-[18px] mt-2.5 mb-0 flex min-w-0 flex-wrap items-center gap-1.5">
         <span
-          className="inline-flex h-6 min-w-0 max-w-full shrink-0 items-center gap-1.25 rounded-[6px] border border-(--fn-border-secondary) bg-(--fn-bg-secondary) pr-1.5 pl-2 text-(--fn-text-secondary)"
+          className="inline-flex h-6 min-w-0 max-w-full shrink-0 items-center gap-1.25 rounded-md border border-border bg-muted/60 pr-1.5 pl-2 text-xs leading-[18px] text-muted-foreground"
           title={scheduleTitle}
         >
           <Clock
@@ -248,7 +248,7 @@ export function CronJobCard({
             aria-hidden
           />
           <span
-            className={`min-w-0 truncate px-0.5 text-xs leading-[18px] text-[var(--fn-text-secondary)] ${
+            className={`min-w-0 truncate px-0.5 ${
               scheduleIsRawExpr
                 ? "[font-family:ui-monospace,SFMono-Regular,Menlo,monospace]"
                 : ""
@@ -261,7 +261,7 @@ export function CronJobCard({
           >
             <button
               type="button"
-              className="inline-flex h-4.5 w-4.5 shrink-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-(--fn-text-tertiary) hover:text-(--fn-text-secondary)"
+              className="inline-flex h-4.5 w-4.5 shrink-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               aria-label={t("cronJobs.form.cronTooltip")}
             >
               <CircleHelp size={12} />
@@ -269,7 +269,7 @@ export function CronJobCard({
           </Tooltip>
         </span>
         <span
-          className="inline-flex h-6 min-w-0 max-w-full items-center truncate rounded-[6px] bg-(--fn-bg-tertiary) px-2 text-xs leading-4.5 text-(--fn-text-secondary)"
+          className="inline-flex h-6 min-w-0 max-w-full items-center truncate rounded-md bg-secondary px-2 text-xs leading-[18px] text-secondary-foreground"
           title={`${t("cronJobs.cardMessageType")}: ${taskTypeLabel}`}
         >
           {taskTypeLabel}
@@ -278,7 +278,7 @@ export function CronJobCard({
 
       <OctopCardDesc
         compact
-        className="mx-4 mt-2.5 mb-3.5 min-h-5.5"
+        className="mt-2.5 mb-3.5 min-h-5.5"
         title={prompt || undefined}
       >
         {prompt || "\u00a0"}
@@ -299,7 +299,7 @@ export function CronJobCard({
           ) : null}
           {lastStatus === "error" && lastError ? (
             <Tooltip title={lastError}>
-              <span className="inline-flex text-destructive">
+              <span className="inline-flex shrink-0 cursor-help items-center justify-center text-destructive">
                 <AlertCircle size={13} />
               </span>
             </Tooltip>

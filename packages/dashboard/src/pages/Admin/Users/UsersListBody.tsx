@@ -45,6 +45,8 @@ import {
 } from "../../Experts/expertStyles";
 import {
   PAGE_TOP_CLASS,
+  PANEL_BODY_CLASS,
+  PANEL_SHELL_CLASS,
   USER_CARD_ICON_BTN_CLASS,
   USER_CARD_ICON_BTN_DANGER_CLASS,
   USER_CELL_AVATAR_CLASS,
@@ -114,7 +116,7 @@ export function UsersListBody() {
   } = useUsersListContext();
 
   return (
-    <>
+    <div className={PANEL_SHELL_CLASS}>
       <div className={PAGE_TOP_CLASS}>
         <RoleLegend />
         <div className={GRID_TOOLBAR_CLASS}>
@@ -195,7 +197,7 @@ export function UsersListBody() {
 
       {selectedIds.length > 0 ? (
         <div
-          className="-mt-1 mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-md border border-border bg-[color-mix(in_srgb,var(--primary)_6%,var(--background))] px-3 py-2.5"
+          className="-mt-1 mb-3.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-md border border-border bg-[color-mix(in_srgb,var(--primary)_6%,var(--background))] px-3 py-2.5"
           role="toolbar"
         >
           <span className="text-[13px] font-semibold text-foreground">
@@ -256,7 +258,8 @@ export function UsersListBody() {
         </div>
       ) : null}
 
-      {showCardView ? (
+      <div className={PANEL_BODY_CLASS}>
+        {showCardView ? (
         <UserCardGrid
           rows={filteredRows}
           loading={loading}
@@ -415,7 +418,7 @@ export function UsersListBody() {
               width: 205,
               render: (ts: number | undefined) => (
                 <span
-                  className={cn(USER_CELL_MUTED_CLASS, "whitespace-nowrap")}
+                  className={cn(USER_CELL_MUTED_CLASS, "whitespace-nowrap tabular-nums")}
                 >
                   {formatUserTs(ts, timeZone)}
                 </span>
@@ -521,7 +524,8 @@ export function UsersListBody() {
             },
           ]}
         />
-      )}
+        )}
+      </div>
 
       <Sheet
         open={agentDrawerUser !== null}
@@ -587,6 +591,6 @@ export function UsersListBody() {
       />
 
       <InviteDrawer open={inviteOpen} onClose={() => setInviteOpen(false)} />
-    </>
+    </div>
   );
 }

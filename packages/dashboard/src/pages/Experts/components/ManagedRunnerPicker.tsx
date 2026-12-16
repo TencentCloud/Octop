@@ -53,7 +53,7 @@ export default function ManagedRunnerPicker({
         placeholder={t("experts.managed.runnerSearch")}
       />
       {filtered.length === 0 ? (
-        <div className="px-2 py-5 text-center text-xs text-muted-foreground">
+        <div className="rounded-lg border border-dashed border-border bg-muted/60 px-3.5 py-3 text-center text-xs leading-[1.5] text-muted-foreground">
           {rows.length === 0
             ? t("experts.managed.noRunners")
             : t("experts.managed.runnerSearchEmpty")}

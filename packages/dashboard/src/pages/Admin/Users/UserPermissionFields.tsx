@@ -211,7 +211,7 @@ export function PermissionCheckboxPicker({
                     title={t("adminUsers.permAlwaysOn")}
                   >
                     <span className={PERM_CHIP_LABEL_CLASS}>{chip.label}</span>
-                    <span className="shrink-0 text-[11px] leading-[1.2] text-muted-foreground">
+                    <span className="shrink-0 text-xs leading-[1.2] text-muted-foreground">
                       {t("adminUsers.permAlwaysOn")}
                     </span>
                   </div>

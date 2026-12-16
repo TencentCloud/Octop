@@ -34,12 +34,12 @@ export function ExecuteNowModal({
       width={416}
       maskClosable={!loading}
     >
-      <div className="flex flex-col items-center px-1 pt-1 pb-0 text-center">
+      <div className="pt-1">
         <p className="m-0 text-sm leading-[1.55] text-muted-foreground">
           {t("cronJobs.executeNowConfirmContent")}
         </p>
         {job?.name ? (
-          <div className="mt-4 w-full rounded-[10px] border border-border bg-muted px-3.5 py-2.5 text-sm wrap-break-word text-foreground">
+          <div className="mt-3 w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium wrap-break-word text-foreground">
             {job.name}
           </div>
         ) : null}

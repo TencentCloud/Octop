@@ -99,7 +99,7 @@ export default function NodeDetailDrawer({
     <Sheet open={Boolean(node)} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="right"
-        className="w-[min(405px,100%)] overflow-y-auto bg-card p-6 max-[520px]:p-5"
+        className="w-[min(405px,100%)] gap-4 overflow-y-auto bg-card p-6 max-[520px]:p-5"
       >
         <SheetHeader className="p-0 text-left">
           <div className="[font-family:var(--sc-mono)] text-[10px] tracking-widest text-muted-foreground">

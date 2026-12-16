@@ -23,11 +23,11 @@ export default function ExpertDrawerSection({
       className={
         compact
           ? "px-6 not-first:mt-0 not-first:pt-2"
-          : "px-6 not-first:mt-1 not-first:pt-4"
+          : "px-6 not-first:mt-0 not-first:pt-3"
       }
     >
       {title ? (
-        <h4 className="m-0 mb-(--ed-space-title,12px) text-(length:--ed-fs-body,14px) font-semibold text-foreground">
+        <h4 className="m-0 mb-(--ed-space-title,10px) text-(length:--ed-fs-body,14px) font-semibold text-foreground">
           {title}
         </h4>
       ) : null}
