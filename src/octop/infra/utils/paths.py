@@ -113,6 +113,11 @@ class PathLayout:
         return self.root / "plugins"
 
     @property
+    def office_preview_dir(self) -> Path:
+        """LibreOffice Kit helper + engine: ``~/.octop/office-preview/``."""
+        return self.root / "office-preview"
+
+    @property
     def themes_dir(self) -> Path:
         """User-installed frontend themes: ``~/.octop/themes/``."""
         return self.root / "themes"

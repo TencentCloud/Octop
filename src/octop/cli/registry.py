@@ -43,4 +43,9 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
         "migrate",
         "Migrate an OpenClaw or Hermes Agent setup into an expert.",
     ),
+    "office-preview": (
+        ".commands.office_preview",
+        "office_preview",
+        "Install and probe Office-to-PDF preview (LibreOffice Kit).",
+    ),
 }
