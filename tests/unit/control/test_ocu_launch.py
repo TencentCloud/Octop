@@ -91,7 +91,8 @@ def test_linux_spec_starts_through_launcher(monkeypatch: pytest.MonkeyPatch) -> 
     assert spec["command"] == sys.executable
     assert spec["args"] == ["-m", "octop.infra.control.ocu_launch", "mcp"]
     assert spec["env"]["OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY"] == "1"
-    assert spec["env"]["OCTOP_HOME"] == "/data/.octop"
+    # PathLayout resolves the home with the host's path rules (backslashes on Windows).
+    assert spec["env"]["OCTOP_HOME"] == str(Path("/data/.octop"))
     # The MCP client drops the parent environment; Octop's own session goes along.
     assert spec["env"]["DISPLAY"] == ":0"
     assert "XAUTHORITY" not in spec["env"]
