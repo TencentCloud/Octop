@@ -14,25 +14,28 @@
   color: var(--fn-text-primary);
   cursor: pointer;
   background: var(--fn-bg-primary);
-  border: 1px solid var(--fn-border-secondary);
-  border-radius: 8px;
+  border: 1px solid var(--fn-border-primary, #e5e7eb);
+  border-radius: var(--fn-radius-md, 8px);
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
 
 .trigger:hover:not(:disabled) {
-  border-color: var(--fn-color-brand);
+  border-color: var(--fn-border-strong, #d1d5db);
 }
 
 .trigger:focus-visible {
-  outline: 2px solid var(--fn-color-brand);
-  outline-offset: 1px;
+  border-color: var(--fn-border-focus, var(--fn-color-brand));
+  outline: none;
+  box-shadow: 0 0 0 2px var(--fn-color-brand-shadow);
 }
 
 .triggerDisabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  background: var(--fn-bg-secondary);
+  border-color: var(--fn-border-primary, #e5e7eb);
+  color: var(--fn-text-tertiary);
 }
 
 .triggerMain {

@@ -224,10 +224,15 @@ export const OctopCardOutlineBtn = forwardRef<
 
 export function OctopCardIconBtn({
   className,
+  danger,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean }) {
   return (
-    <button type="button" className={cx(styles.iconBtn, className)} {...rest} />
+    <button
+      type="button"
+      className={cx(styles.iconBtn, danger && styles.iconBtnDanger, className)}
+      {...rest}
+    />
   );
 }
 

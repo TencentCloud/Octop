@@ -7,6 +7,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage
 
+from octop.infra.agents.providers import KIND_TO_PROTOCOL
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model
 from octop.infra.agents.providers.probe import build_probe_chat_model
 from octop.infra.agents.providers.reasoning import (
@@ -40,6 +41,10 @@ _MAX_LABEL_CHARS = 60
 _MAX_DESCRIPTION_CHARS = 300
 # A full reply (15 entities, 20 relations, one sentence each) fits well within this.
 MAX_OUTPUT_TOKENS = 4096
+# Seconds one extraction attempt may take. The shared LLM default (600 s, retried by
+# the SDK) lets one stuck passage hold a worker for half an hour; a passage that
+# times out is skipped and sent again on the next build.
+CALL_TIMEOUT_S = 180.0
 
 _PROMPT = """You extract a knowledge graph from one passage of a document.
 
@@ -249,8 +254,12 @@ class GraphExtractor:
         if not capability["usable"]:
             raise RuntimeError("knowledge graph extraction is not ready")
         provider = _provider(services.provider_repo, capability["provider_id"])
+        assert provider is not None  # "usable" means the provider is there and ready
         model = build_probe_chat_model(provider, model_id=capability["model"])
         options = extraction_options(provider, capability["model"], model)
+        # The OpenAI and Anthropic adapters take a per-request timeout; Bedrock does not.
+        if KIND_TO_PROTOCOL.get(provider.kind, provider.kind) != "bedrock":
+            options["timeout"] = CALL_TIMEOUT_S
         self._model = model.bind(**options) if options else model
 
     def __call__(self, *, filename: str, ordinal: int, text: str) -> ChunkGraph:

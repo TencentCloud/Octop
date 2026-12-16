@@ -22,6 +22,7 @@ from octop.infra.knowledge.index import Hit
 from octop.infra.knowledge.params import get_advanced_settings
 from octop.infra.knowledge.plane import open_knowledge_index
 from octop.infra.knowledge.rerank import candidate_count, get_rerank_capability, rerank_scores
+from octop.infra.knowledge.segments import GraphPassages, group_start
 
 # Share of the returned passages, and of the character budget, the graph may claim.
 _GRAPH_PASSAGE_DIVISOR = 4
@@ -165,22 +166,37 @@ def _with_graph_passages(
     slots = k // _GRAPH_PASSAGE_DIVISOR
     if slots <= 0 or not related:
         return top
-    present = {hit.chunk_id for _, hit, _ in top}
-    texts: dict[str, dict[int, str]] = {}
+    present = {
+        (base.id, hit.doc_id, group_start(hit.ordinal, hit.metadata)) for base, hit, _ in top
+    }
+    texts: dict[tuple[str, str], GraphPassages] = {}
     extra: list[tuple[Any, Hit, Any]] = []
     for base, document, ordinal in related:
+        key = (base.id, document.id)
+        if key not in texts:
+            texts[key] = open_knowledge_index(services, base.id).graph_passages(document.id)
+        passages = texts[key]
+        first = passages.starts.get(ordinal)
+        if first is None or (*key, first) in present:
+            continue
+        text = dict(passages.chunks)[first]
+        present.add((*key, first))
         chunk_id = f"{document.id}:{ordinal}"
-        if chunk_id in present:
-            continue
-        if document.id not in texts:
-            texts[document.id] = dict(
-                open_knowledge_index(services, base.id).list_doc_chunks(document.id)
+        extra.append(
+            (
+                base,
+                Hit(
+                    chunk_id,
+                    document.id,
+                    ordinal,
+                    text,
+                    0.0,
+                    {"semantic_group": first},
+                    passages.units[ordinal],
+                ),
+                document,
             )
-        text = texts[document.id].get(ordinal)
-        if text is None:
-            continue
-        present.add(chunk_id)
-        extra.append((base, Hit(chunk_id, document.id, ordinal, text, 0.0, {}), document))
+        )
         if len(extra) == slots:
             break
     return top[: max(k - len(extra), 0)] + extra
@@ -218,17 +234,32 @@ def _format_context(
         facts, limit=char_budget // _GRAPH_FACT_BUDGET_DIVISOR, locale=locale
     )
     remaining = char_budget - len(fact_block)
-    for base, hit, document in ranked:
-        citation = tr(
+    # Reserve the actual matched text before spending remaining space on
+    # neighbors. Do not let a long group push another hit out of context.
+    citations = [
+        tr(
             "knowledge.retrieval.citation",
             locale,
             name=base.name,
             filename=document.filename,
             ordinal=hit.ordinal + 1,
         )
+        for base, hit, document in ranked
+    ]
+    reserve = sum(
+        len(citation) + len((hit.matched_text or hit.text).strip())
+        for citation, (_, hit, _) in zip(citations, ranked, strict=True)
+    )
+    for citation, (base, hit, document) in zip(citations, ranked, strict=True):
         if remaining <= len(citation):
             break
-        text = hit.text.strip()[: remaining - len(citation)]
+        core = (hit.matched_text or hit.text).strip()
+        reserve -= len(citation) + len(core)
+        budget = remaining - len(citation)
+        text = hit.text.strip()
+        if hit.matched_text and len(text) > budget - reserve:
+            text = core
+        text = text[:budget]
         if not text:
             continue
         section = f"{citation}{text}"

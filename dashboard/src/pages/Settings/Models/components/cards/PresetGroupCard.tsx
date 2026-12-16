@@ -8,6 +8,18 @@ import { useMemo, useState } from "react";
 import { Card, Drawer, Tag } from "antd";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../../../components/OctopCard";
 import type { ProviderPreset, ProviderRow } from "../../useProviders";
 import {
   findConfiguredProvider,
@@ -30,6 +42,8 @@ interface PresetGroupCardProps {
   isHover: boolean;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
+  /** Expert-style catalog card. */
+  catalog?: boolean;
 }
 
 function VariantPickerDrawer({
@@ -97,6 +111,7 @@ export function PresetGroupCard({
   isHover,
   onMouseEnter,
   onMouseLeave,
+  catalog = false,
 }: PresetGroupCardProps) {
   const { t } = useTranslation();
   const [variantPickerOpen, setVariantPickerOpen] = useState(false);
@@ -153,7 +168,7 @@ export function PresetGroupCard({
             />
           )}
           <span className={styles.presetGroupTitle}>{group.groupName}</span>
-          <Tag color="default" style={{ fontSize: 11, marginLeft: "auto" }}>
+          <Tag color="default" style={{ fontSize: 12, marginLeft: "auto" }}>
             {configuredEntries.length}/{group.presets.length}
           </Tag>
         </div>
@@ -175,6 +190,7 @@ export function PresetGroupCard({
           </div>
         )}
         <ProviderCard
+          catalog={catalog}
           provider={activeEntry.provider}
           onSaved={onSaved}
           isHover={isHover}
@@ -193,6 +209,64 @@ export function PresetGroupCard({
         </div>
         {variantDrawer}
       </div>
+    );
+  }
+
+  if (catalog) {
+    return (
+      <>
+        <OctopCard
+          clickable
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onClick={() => setVariantPickerOpen(true)}
+        >
+          <OctopCardHeader centered>
+            <OctopCardIcon style={{ background: "transparent" }}>
+              <img
+                src={logo}
+                alt={group.groupName}
+                className={styles.catalogLogo}
+              />
+            </OctopCardIcon>
+            <OctopCardTitleBlock>
+              <OctopCardNameRow>
+                <OctopCardName>{group.groupName}</OctopCardName>
+                <OctopCardState>
+                  {t("models.presetNotConfigured")}
+                </OctopCardState>
+              </OctopCardNameRow>
+            </OctopCardTitleBlock>
+          </OctopCardHeader>
+          <div className={styles.catalogFacts}>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>
+                {group.presets[0]?.protocol}
+              </span>
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>{t("models.sites")}:</span>
+              <span className={styles.infoValue}>
+                {t("models.sitesCount", { count: group.presets.length })}
+              </span>
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>{t("models.model")}:</span>
+              <span className={styles.infoValue}>
+                {t("models.chooseSiteFirst")}
+              </span>
+            </div>
+          </div>
+          <OctopCardFooter>
+            <OctopCardFooterStart>
+              <OctopCardHint>
+                {t("models.setupPreset", { name: group.groupName })}
+              </OctopCardHint>
+            </OctopCardFooterStart>
+          </OctopCardFooter>
+        </OctopCard>
+        {variantDrawer}
+      </>
     );
   }
 
@@ -248,7 +322,7 @@ export function PresetGroupCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {group.presets[0]?.protocol}
             </Tag>
           </div>

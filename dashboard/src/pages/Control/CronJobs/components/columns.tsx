@@ -16,10 +16,10 @@ import {
   truncatePromptPreview,
 } from "../cronDisplay";
 import {
-  formatTriggerText,
   lastRunStatusTag,
   oneShotPhase,
   oneShotPhaseLabelKey,
+  resolveScheduleDisplay,
 } from "../onceSchedule";
 import styles from "../index.module.less";
 
@@ -204,14 +204,21 @@ export const createColumns = (
       dataIndex: ["schedule", "cron"],
       key: "trigger",
       width: 160,
-      render: (trigger: string) => (
-        <code style={{ fontSize: 12 }}>
-          {formatTriggerText(trigger, {
-            mail: handlers.t("cronJobs.form.agentlyNewMail"),
-            once: handlers.t("cronJobs.form.scheduleModeOnce"),
-          })}
-        </code>
-      ),
+      render: (trigger: string) => {
+        const { display, title, isRawCron } = resolveScheduleDisplay(
+          trigger,
+          handlers.t,
+        );
+        return isRawCron ? (
+          <code style={{ fontSize: 12 }} title={title}>
+            {display}
+          </code>
+        ) : (
+          <span style={{ fontSize: 12 }} title={title}>
+            {display}
+          </span>
+        );
+      },
     },
     {
       title: handlers.t("cronJobs.col.taskType"),
@@ -229,7 +236,7 @@ export const createColumns = (
             ? handlers.t("cronJobs.form.taskTypeScriptShort")
             : handlers.t("cronJobs.form.taskTypeAgent");
         return (
-          <Tag style={{ fontSize: 11, whiteSpace: "nowrap" }}>{label}</Tag>
+          <Tag style={{ fontSize: 12, whiteSpace: "nowrap" }}>{label}</Tag>
         );
       },
     },
@@ -255,12 +262,19 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.col.lastRunAt"),
       key: "last_run_at",
-      width: 168,
+      width: 200,
       render: (_: unknown, record: CronJob) => {
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const ts = meta.octop_last_run_at;
         return (
-          <span style={{ fontSize: 12, color: "var(--fn-text-secondary)" }}>
+          <span
+            style={{
+              fontSize: 12,
+              color: "var(--fn-text-secondary)",
+              whiteSpace: "nowrap",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
             {formatCronTimestamp(
               typeof ts === "number" ? ts : null,
               handlers.timeZone,
@@ -285,7 +299,7 @@ export const createColumns = (
         }
         const known = lastRunStatusTag(status);
         const tag = (
-          <Tag color={known?.color ?? "default"} style={{ fontSize: 11 }}>
+          <Tag color={known?.color ?? "default"} style={{ fontSize: 12 }}>
             {known ? handlers.t(known.labelKey) : status}
           </Tag>
         );
@@ -303,7 +317,7 @@ export const createColumns = (
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const fresh = Boolean(meta.octop_fresh_thread);
         return (
-          <Tag style={{ fontSize: 11 }}>
+          <Tag style={{ fontSize: 12 }}>
             {fresh
               ? handlers.t("cronJobs.col.freshThreadOn")
               : handlers.t("cronJobs.col.freshThreadOff")}

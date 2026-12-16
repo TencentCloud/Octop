@@ -1467,6 +1467,7 @@ function EditAgentDrawerBody({
       )}
       <WorkspaceDrawer
         agentId={agent.agent_id}
+        agent={agent}
         open={workspaceDrawerOpen}
         onClose={() => setWorkspaceDrawerOpen(false)}
       />

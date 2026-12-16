@@ -79,6 +79,12 @@ from octop.infra.knowledge.service import (
     MAX_DOCUMENT_BYTES,
     KnowledgeService,
 )
+from octop.infra.knowledge.web import (
+    WebFetchError,
+    WebSourceConflict,
+    fetch_web_page,
+    normalize_web_url,
+)
 from octop.infra.server import OctopServer
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 from octop.infra.users.identity import User
@@ -162,6 +168,13 @@ class GraphStats(BaseModel):
             "to the model."
         ),
     )
+    passages_failed: int = Field(
+        default=0,
+        description=(
+            "Passages that the last finished attempt on their document could not extract. "
+            "Building again retries them."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -222,6 +235,27 @@ class GraphEntityResponse(BaseModel):
 
 class GraphBuildResponse(BaseModel):
     enqueued: int = Field(description="Documents queued for extraction.")
+
+
+class WebPageRequest(BaseModel):
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Public https page to fetch. A missing scheme means https.",
+    )
+
+
+class AddWebPageBody(WebPageRequest):
+    preview_hash: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        description="Require the same content as the preview.",
+    )
+    path: str | None = Field(
+        default=None,
+        max_length=1024,
+        description="Folder to store the page in; the root when omitted.",
+    )
 
 
 class OnnxDownloadBody(BaseModel):
@@ -459,6 +493,17 @@ def _map_knowledge_error(
         return _missing_provider_error(exc, locale)
     if isinstance(exc, OctopError):
         return exc
+    if isinstance(exc, WebSourceConflict):
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_CONFLICT, locale)
+    if isinstance(exc, WebFetchError):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED,
+            locale,
+            details={"cause": str(exc)},
+            cause=str(exc),
+        )
+    if "invalid knowledge web url" in str(exc).lower():
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_URL_INVALID, locale)
     if isinstance(exc, (LookupError, FileNotFoundError)):
         return OctopError.localized(ErrorCode.KNOWLEDGE_NOT_FOUND, locale)
     if isinstance(exc, PermissionError):
@@ -1310,6 +1355,114 @@ async def upload_document(
         assert server.services is not None
         enqueue_index_document(server.services, kb_id, document.id)
         return _row_payload(document, server=server)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web/preview", summary="Preview a web page without saving or indexing it"
+)
+async def preview_web_page(
+    kb_id: str,
+    body: WebPageRequest,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, str]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        await asyncio.to_thread(
+            _knowledge_service(server).get_writable_base,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        return {
+            "filename": page.filename,
+            "excerpt": page.content.decode()[:1200],
+            "preview_hash": page.digest,
+        }
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web",
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a web page as a knowledge document",
+    description=(
+        "Fetches the page server-side (https only; private and local addresses are refused), "
+        "stores a snapshot named after the page title and indexes it. The document keeps "
+        "`source_url` so it can be fetched again."
+    ),
+)
+async def add_web_page(
+    kb_id: str,
+    body: AddWebPageBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        await asyncio.to_thread(
+            service.get_writable_base, kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        if body.preview_hash and body.preview_hash != page.digest:
+            raise WebSourceConflict
+        document = await asyncio.to_thread(
+            service.create_web_document,
+            kb_id,
+            actor_user_id=user.id,
+            page=page,
+            folder=body.path,
+            is_admin=_is_admin(user),
+        )
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, document.id)
+        return _row_payload(document, has_original=True)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/{doc_id}/refetch",
+    summary="Fetch a web document again and reindex it",
+)
+async def refetch_web_page(
+    kb_id: str,
+    doc_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        document = await asyncio.to_thread(
+            service.web_document, kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        if document.status not in {"ready", "failed"}:
+            raise WebSourceConflict
+        page = await fetch_web_page(
+            normalize_web_url(document.source_url), max_bytes=_max_upload_bytes(server)
+        )
+        refreshed, changed = await asyncio.shield(
+            service.refresh_web_document(
+                document, actor_user_id=user.id, page=page, is_admin=_is_admin(user)
+            )
+        )
+        return {**_row_payload(refreshed, has_original=True), "changed": changed}
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 

@@ -4,6 +4,9 @@ build/
 !desktop/src/build/
 !desktop/src/build/**
 dist/
+# Example themes ship a built dist/index.html.
+!examples/**/dist/
+!examples/**/dist/**
 
 # OS
 .DS_Store

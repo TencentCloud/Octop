@@ -63,6 +63,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 import { useCardTableView } from "../../../hooks/useCardTableView";
 import { fetchFilesystemDefaults } from "../../Experts/components/agentBackendForm";
 import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
+import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import styles from "./index.module.less";
 import { ProfileAvatar, ProfileAvatarPicker } from "./ProfileAvatar";
 import {
@@ -428,128 +429,280 @@ export default function RolesPanel() {
 
   return (
     <>
-      <div className={styles.pageTop}>
-        <div className={styles.roleLegend} role="note">
-          <span className={styles.roleLegendLabel}>
-            {t("adminUsers.tabRoles")}
-          </span>
-          <p className={styles.roleLegendText}>
-            {t("adminUsers.roleTemplateHint")}
-          </p>
-        </div>
-        <div className={styles.roleToolbar}>
-          <Segmented
-            size="small"
-            value={viewMode}
-            onChange={(value) => setViewMode(value as "table" | "card")}
-            options={[
-              {
-                value: "card",
-                label: (
-                  <span className={styles.roleViewModeLabel}>
-                    <LayoutGrid size={14} />
-                    {t("adminUsers.viewCard")}
-                  </span>
-                ),
-              },
-              {
-                value: "table",
-                label: (
-                  <span className={styles.roleViewModeLabel}>
-                    <List size={14} />
-                    {t("adminUsers.viewTable")}
-                  </span>
-                ),
-              },
-            ]}
-          />
-          <Button icon={<RefreshCw size={14} />} onClick={() => void refresh()}>
-            {t("common.refresh")}
-          </Button>
-          <Button type="primary" icon={<Plus size={14} />} onClick={openCreate}>
-            {t("adminUsers.roleCreate")}
-          </Button>
-        </div>
-      </div>
-
-      {showCardView ? (
-        loading && rows.length === 0 ? (
-          <div className={styles.roleCardLoading}>
-            <Spin />
+      <div className={tabStyles.panelShell}>
+        <div className={styles.pageTop}>
+          <div className={styles.roleLegend} role="note">
+            <span className={styles.roleLegendLabel}>
+              {t("adminUsers.tabRoles")}
+            </span>
+            <p className={styles.roleLegendText}>
+              {t("adminUsers.roleTemplateHint")}
+            </p>
           </div>
-        ) : rows.length === 0 ? (
-          <Empty description={t("adminUsers.roleEmpty")} />
+          <div className={styles.roleToolbar}>
+            <Segmented
+              size="small"
+              value={viewMode}
+              onChange={(value) => setViewMode(value as "table" | "card")}
+              options={[
+                {
+                  value: "card",
+                  label: (
+                    <span className={styles.roleViewModeLabel}>
+                      <LayoutGrid size={14} />
+                      {t("adminUsers.viewCard")}
+                    </span>
+                  ),
+                },
+                {
+                  value: "table",
+                  label: (
+                    <span className={styles.roleViewModeLabel}>
+                      <List size={14} />
+                      {t("adminUsers.viewTable")}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <Button
+              icon={<RefreshCw size={14} />}
+              onClick={() => void refresh()}
+            >
+              {t("common.refresh")}
+            </Button>
+            <Button
+              type="primary"
+              icon={<Plus size={14} />}
+              onClick={openCreate}
+            >
+              {t("adminUsers.roleCreate")}
+            </Button>
+          </div>
+        </div>
+
+        {showCardView ? (
+          <div className={tabStyles.panelBody}>
+            {loading && rows.length === 0 ? (
+              <div className={styles.roleCardLoading}>
+                <Spin />
+              </div>
+            ) : rows.length === 0 ? (
+              <Empty description={t("adminUsers.roleEmpty")} />
+            ) : (
+              <OctopCardGrid className={styles.roleCardGrid}>
+                {rows.map((row) => {
+                  const limited =
+                    Boolean(row.workspace_root_dir) ||
+                    row.token_quota != null ||
+                    row.max_agents != null ||
+                    (row.allowed_backend_types?.length ?? 0) > 0;
+                  const memberCount =
+                    membersByRole.get(row.user_role_id)?.length ?? 0;
+                  const footNote = [
+                    t("adminUsers.roleMemberCount", { count: memberCount }),
+                    row.system_role === "admin"
+                      ? t("adminUsers.permAll")
+                      : t("adminUsers.permCount", {
+                          count: row.permissions.length,
+                        }),
+                    limited
+                      ? t("adminUsers.rolePolicyLimited")
+                      : t("adminUsers.rolePolicyUnlimited"),
+                  ].join(" · ");
+                  return (
+                    <OctopCard key={row.user_role_id}>
+                      <OctopCardHeader>
+                        <OctopCardIcon>
+                          <ProfileAvatar
+                            url={row.avatar_url}
+                            icon={row.avatar_icon}
+                            kind="role"
+                            className={styles.roleCardAvatar}
+                          />
+                        </OctopCardIcon>
+                        <OctopCardTitleBlock>
+                          <OctopCardNameRow>
+                            <OctopCardName>
+                              {userRoleLabel(row, t)}
+                            </OctopCardName>
+                            {!row.deletable ? (
+                              <OctopCardFlag>
+                                {t("adminUsers.roleBuiltin")}
+                              </OctopCardFlag>
+                            ) : null}
+                          </OctopCardNameRow>
+                          <OctopCardId
+                            value={row.user_role_id}
+                            label={t("skills.idLabel")}
+                            copyTitle={t("skills.copyId")}
+                          />
+                        </OctopCardTitleBlock>
+                      </OctopCardHeader>
+                      <OctopCardDesc
+                        compact
+                        title={userRoleDescription(row, t)}
+                      >
+                        {userRoleDescription(row, t)}
+                      </OctopCardDesc>
+                      <div className={styles.cardBodySection}>
+                        <div className={styles.cardBodyRow}>
+                          <RoleMemberFaces
+                            ids={membersByRole.get(row.user_role_id) ?? []}
+                            usersById={usersById}
+                          />
+                        </div>
+                      </div>
+                      <OctopCardFooter>
+                        <OctopCardFooterStart>
+                          <OctopCardHint title={footNote}>
+                            {footNote}
+                          </OctopCardHint>
+                        </OctopCardFooterStart>
+                        <OctopCardFooterRight>
+                          <Tooltip
+                            title={t("common.edit")}
+                            mouseEnterDelay={0.5}
+                          >
+                            <OctopCardIconBtn
+                              onClick={() => openEdit(row)}
+                              aria-label={t("common.edit")}
+                            >
+                              <Pencil size={14} />
+                            </OctopCardIconBtn>
+                          </Tooltip>
+                          <Popconfirm
+                            title={t("adminUsers.roleDeleteConfirm", {
+                              name: userRoleLabel(row, t),
+                            })}
+                            onConfirm={() => void onDelete(row)}
+                            disabled={!row.deletable}
+                          >
+                            <Tooltip
+                              title={t("common.delete")}
+                              mouseEnterDelay={0.5}
+                            >
+                              <OctopCardIconBtn
+                                disabled={!row.deletable}
+                                aria-label={t("common.delete")}
+                              >
+                                <Trash2 size={14} />
+                              </OctopCardIconBtn>
+                            </Tooltip>
+                          </Popconfirm>
+                        </OctopCardFooterRight>
+                      </OctopCardFooter>
+                    </OctopCard>
+                  );
+                })}
+              </OctopCardGrid>
+            )}
+          </div>
         ) : (
-          <OctopCardGrid className={styles.roleCardGrid}>
-            {rows.map((row) => {
-              const limited =
-                Boolean(row.workspace_root_dir) ||
-                row.token_quota != null ||
-                row.max_agents != null ||
-                (row.allowed_backend_types?.length ?? 0) > 0;
-              const memberCount =
-                membersByRole.get(row.user_role_id)?.length ?? 0;
-              const footNote = [
-                t("adminUsers.roleMemberCount", { count: memberCount }),
-                row.system_role === "admin"
-                  ? t("adminUsers.permAll")
-                  : t("adminUsers.permCount", {
-                      count: row.permissions.length,
-                    }),
-                limited
-                  ? t("adminUsers.rolePolicyLimited")
-                  : t("adminUsers.rolePolicyUnlimited"),
-              ].join(" · ");
-              return (
-                <OctopCard key={row.user_role_id}>
-                  <OctopCardHeader>
-                    <OctopCardIcon>
+          <div className={tabStyles.panelBody}>
+            <ResizableTable
+              storageKey="admin-user-roles"
+              rowKey="user_role_id"
+              size="middle"
+              loading={loading}
+              dataSource={rows}
+              pagination={false}
+              scroll={{ x: "max-content" }}
+              locale={{
+                emptyText: <Empty description={t("adminUsers.roleEmpty")} />,
+              }}
+              columns={[
+                {
+                  title: t("adminUsers.roleColName"),
+                  dataIndex: "user_role_name",
+                  width: 260,
+                  render: (_name: string, row) => (
+                    <div className={styles.userCell}>
                       <ProfileAvatar
                         url={row.avatar_url}
                         icon={row.avatar_icon}
                         kind="role"
-                        className={styles.roleCardAvatar}
+                        className={styles.roleCellAvatar}
                       />
-                    </OctopCardIcon>
-                    <OctopCardTitleBlock>
-                      <OctopCardNameRow>
-                        <OctopCardName>{userRoleLabel(row, t)}</OctopCardName>
-                        {!row.deletable ? (
-                          <OctopCardFlag>
-                            {t("adminUsers.roleBuiltin")}
-                          </OctopCardFlag>
-                        ) : null}
-                      </OctopCardNameRow>
-                      <OctopCardId
-                        value={row.user_role_id}
-                        label={t("skills.idLabel")}
-                        copyTitle={t("skills.copyId")}
-                      />
-                    </OctopCardTitleBlock>
-                  </OctopCardHeader>
-                  <OctopCardDesc compact title={userRoleDescription(row, t)}>
-                    {userRoleDescription(row, t)}
-                  </OctopCardDesc>
-                  <div className={styles.cardBodySection}>
-                    <div className={styles.cardBodyRow}>
-                      <RoleMemberFaces
-                        ids={membersByRole.get(row.user_role_id) ?? []}
-                        usersById={usersById}
-                      />
+                      <span className={styles.userCellText}>
+                        <span
+                          className={styles.roleIdMeta}
+                          title={row.user_role_id}
+                        >
+                          {row.user_role_id}
+                        </span>
+                        <span className={styles.userCellName}>
+                          {userRoleLabel(row, t)}
+                          {!row.deletable ? (
+                            <Tag>{t("adminUsers.roleBuiltin")}</Tag>
+                          ) : null}
+                        </span>
+                      </span>
                     </div>
-                  </div>
-                  <OctopCardFooter>
-                    <OctopCardFooterStart>
-                      <OctopCardHint title={footNote}>{footNote}</OctopCardHint>
-                    </OctopCardFooterStart>
-                    <OctopCardFooterRight>
-                      <Tooltip title={t("common.edit")} mouseEnterDelay={0.5}>
-                        <OctopCardIconBtn
+                  ),
+                },
+                {
+                  title: t("adminUsers.roleDescription"),
+                  dataIndex: "description",
+                  ellipsis: true,
+                  render: (_description: string | null, row) =>
+                    userRoleDescription(row, t),
+                },
+                {
+                  title: t("adminUsers.roleMembers"),
+                  width: 200,
+                  render: (_, row) => {
+                    const ids = membersByRole.get(row.user_role_id) ?? [];
+                    return (
+                      <Space size={8}>
+                        <RoleMemberFaces ids={ids} usersById={usersById} />
+                        <span className={styles.userCellMuted}>
+                          {t("adminUsers.roleMemberCount", {
+                            count: ids.length,
+                          })}
+                        </span>
+                      </Space>
+                    );
+                  },
+                },
+                {
+                  title: t("adminUsers.colPermissions"),
+                  width: 160,
+                  render: (_, row) =>
+                    row.system_role === "admin"
+                      ? t("adminUsers.permAll")
+                      : t("adminUsers.permCount", {
+                          count: row.permissions.length,
+                        }),
+                },
+                {
+                  title: t("adminUsers.roleColPolicy"),
+                  width: 140,
+                  render: (_, row) => {
+                    const limited =
+                      Boolean(row.workspace_root_dir) ||
+                      row.token_quota != null ||
+                      row.max_agents != null ||
+                      (row.allowed_backend_types?.length ?? 0) > 0;
+                    return limited
+                      ? t("adminUsers.rolePolicyLimited")
+                      : t("adminUsers.rolePolicyUnlimited");
+                  },
+                },
+                {
+                  title: t("adminUsers.colActions"),
+                  width: 100,
+                  render: (_, row) => (
+                    <Space size={4}>
+                      <Tooltip title={t("common.edit")}>
+                        <button
+                          type="button"
+                          className={styles.userCardIconBtn}
                           onClick={() => openEdit(row)}
                           aria-label={t("common.edit")}
                         >
                           <Pencil size={14} />
-                        </OctopCardIconBtn>
+                        </button>
                       </Tooltip>
                       <Popconfirm
                         title={t("adminUsers.roleDeleteConfirm", {
@@ -559,159 +712,33 @@ export default function RolesPanel() {
                         disabled={!row.deletable}
                       >
                         <Tooltip
-                          title={t("common.delete")}
-                          mouseEnterDelay={0.5}
+                          title={
+                            row.deletable
+                              ? t("common.delete")
+                              : t("adminUsers.roleDeleteBuiltin")
+                          }
                         >
-                          <OctopCardIconBtn
+                          <button
+                            type="button"
+                            className={cx(
+                              styles.userCardIconBtn,
+                              styles.userCardIconBtnDanger,
+                            )}
                             disabled={!row.deletable}
                             aria-label={t("common.delete")}
                           >
                             <Trash2 size={14} />
-                          </OctopCardIconBtn>
+                          </button>
                         </Tooltip>
                       </Popconfirm>
-                    </OctopCardFooterRight>
-                  </OctopCardFooter>
-                </OctopCard>
-              );
-            })}
-          </OctopCardGrid>
-        )
-      ) : (
-        <ResizableTable
-          storageKey="admin-user-roles"
-          rowKey="user_role_id"
-          size="middle"
-          loading={loading}
-          dataSource={rows}
-          pagination={false}
-          locale={{
-            emptyText: <Empty description={t("adminUsers.roleEmpty")} />,
-          }}
-          columns={[
-            {
-              title: t("adminUsers.roleColName"),
-              dataIndex: "user_role_name",
-              width: 260,
-              render: (_name: string, row) => (
-                <div className={styles.userCell}>
-                  <ProfileAvatar
-                    url={row.avatar_url}
-                    icon={row.avatar_icon}
-                    kind="role"
-                    className={styles.roleCellAvatar}
-                  />
-                  <span className={styles.userCellText}>
-                    <span
-                      className={styles.roleIdMeta}
-                      title={row.user_role_id}
-                    >
-                      {row.user_role_id}
-                    </span>
-                    <span className={styles.userCellName}>
-                      {userRoleLabel(row, t)}
-                      {!row.deletable ? (
-                        <Tag>{t("adminUsers.roleBuiltin")}</Tag>
-                      ) : null}
-                    </span>
-                  </span>
-                </div>
-              ),
-            },
-            {
-              title: t("adminUsers.roleDescription"),
-              dataIndex: "description",
-              ellipsis: true,
-              render: (_description: string | null, row) =>
-                userRoleDescription(row, t),
-            },
-            {
-              title: t("adminUsers.roleMembers"),
-              width: 200,
-              render: (_, row) => {
-                const ids = membersByRole.get(row.user_role_id) ?? [];
-                return (
-                  <Space size={8}>
-                    <RoleMemberFaces ids={ids} usersById={usersById} />
-                    <span className={styles.userCellMuted}>
-                      {t("adminUsers.roleMemberCount", { count: ids.length })}
-                    </span>
-                  </Space>
-                );
-              },
-            },
-            {
-              title: t("adminUsers.colPermissions"),
-              width: 160,
-              render: (_, row) =>
-                row.system_role === "admin"
-                  ? t("adminUsers.permAll")
-                  : t("adminUsers.permCount", {
-                      count: row.permissions.length,
-                    }),
-            },
-            {
-              title: t("adminUsers.roleColPolicy"),
-              width: 140,
-              render: (_, row) => {
-                const limited =
-                  Boolean(row.workspace_root_dir) ||
-                  row.token_quota != null ||
-                  row.max_agents != null ||
-                  (row.allowed_backend_types?.length ?? 0) > 0;
-                return limited
-                  ? t("adminUsers.rolePolicyLimited")
-                  : t("adminUsers.rolePolicyUnlimited");
-              },
-            },
-            {
-              title: t("adminUsers.colActions"),
-              width: 100,
-              render: (_, row) => (
-                <Space size={4}>
-                  <Tooltip title={t("common.edit")}>
-                    <button
-                      type="button"
-                      className={styles.userCardIconBtn}
-                      onClick={() => openEdit(row)}
-                      aria-label={t("common.edit")}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  </Tooltip>
-                  <Popconfirm
-                    title={t("adminUsers.roleDeleteConfirm", {
-                      name: userRoleLabel(row, t),
-                    })}
-                    onConfirm={() => void onDelete(row)}
-                    disabled={!row.deletable}
-                  >
-                    <Tooltip
-                      title={
-                        row.deletable
-                          ? t("common.delete")
-                          : t("adminUsers.roleDeleteBuiltin")
-                      }
-                    >
-                      <button
-                        type="button"
-                        className={cx(
-                          styles.userCardIconBtn,
-                          styles.userCardIconBtnDanger,
-                        )}
-                        disabled={!row.deletable}
-                        aria-label={t("common.delete")}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </Tooltip>
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-      )}
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        )}
+      </div>
 
       <Drawer
         title={

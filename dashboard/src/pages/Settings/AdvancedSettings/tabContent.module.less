@@ -1,3 +1,51 @@
+.tabContent {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  @media (max-width: 767px) {
+    flex: none;
+    display: block;
+    overflow: visible;
+  }
+}
+
+.panelShell {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  @media (max-width: 767px) {
+    flex: none;
+    display: block;
+    overflow: visible;
+  }
+}
+
+.panelBody {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding-right: 12px;
+  padding-bottom: 16px;
+
+  @media (max-width: 767px) {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+    padding-bottom: 0;
+  }
+}
+
 .panel {
   width: 100%;
   min-width: 0;
@@ -18,20 +66,19 @@
 }
 
 .panelHeader {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  /* Breathing room under PageShell.Tabbed ink bar (plain TabBar zeros most
-     of Ant Design's default nav margin). */
-  margin-top: 4px;
-  margin-bottom: 20px;
+  gap: 10px;
+  margin-top: 0;
+  margin-bottom: 14px;
 }
 
 .panelHeaderIcon {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--fn-text-secondary);
 }
 
@@ -42,26 +89,50 @@
 
 .panelHeaderRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.panelHeaderTitleGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.panelHeaderMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panelHeaderActions {
   display: flex;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 10px;
 }
 
 .panelHeader {
   .sectionTitle {
+    line-height: 22px;
     margin-bottom: 0;
   }
 
   .sectionDesc {
-    margin-top: 8px;
+    margin-top: 3px;
     margin-bottom: 0;
+    font-size: 13px;
+    line-height: 1.5;
   }
 }
 
