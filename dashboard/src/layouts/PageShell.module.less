@@ -9,7 +9,7 @@
 .agentBar {
   flex-shrink: 0;
   min-width: 0;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   padding: 10px 16px;
   background: var(--fn-bg-container, var(--fn-bg-elevated));
   border: 1px solid var(--fn-border-secondary);
@@ -75,7 +75,8 @@
 
   :global(.octop-tabs-nav .octop-tabs-tab),
   :global(.ant-tabs-nav .ant-tabs-tab) {
-    padding-top: 6px;
+    padding-top: 8px;
+    padding-bottom: 10px;
   }
 
   :global(.octop-tabs-content-holder),
@@ -83,6 +84,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+    scrollbar-gutter: stable;
     /* Keep rightmost cards clear of the vertical scrollbar. */
     padding-right: 12px;
   }
@@ -141,7 +143,10 @@
 .tabbedBody {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   /* Keep card tops / hover translateY inside the scrollport (margin on
      the tab bar sits outside this box and cannot prevent clipping). */
   padding-top: 8px;
@@ -152,6 +157,19 @@
     flex: none;
     overflow: visible;
     padding-top: 0;
+    padding-right: 0;
+  }
+}
+
+.tabbedBodyPinned {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-right: 0;
+
+  @media (max-width: 767px) {
+    display: block;
+    overflow: visible;
     padding-right: 0;
   }
 }

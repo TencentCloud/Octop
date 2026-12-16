@@ -68,10 +68,11 @@
     "mode": "新建应用（new）或绑定已有 Topic（existing）",
     "binding": "输入 Topic ID（topic）或选择已有应用（list）",
     "topic_required": "请通过 --topic-id 指定已有 Trace Topic。",
+    "restart_required": "请重启 Octop 服务使已保存的配置生效。",
     "switch_backend": "保存此次配置会把当前追踪后端从 Langfuse 切换为 CLS。",
-    "bound": "已绑定 {region} 的 Trace Topic {topic}，CLS 上报已启用。",
-    "created": "已在 {region} 新建应用 {name}，CLS 已开始向 Topic {topic} 上报。",
-    "reused": "已复用 {region} 的同名应用 {name}，CLS 已启用向 Topic {topic} 上报。"
+    "bound": "已绑定 {region} 的 Trace Topic {topic}。",
+    "created": "已在 {region} 新建应用 {name}，Trace Topic 为 {topic}。",
+    "reused": "已复用 {region} 的同名应用 {name}，Trace Topic 为 {topic}。"
   },
   "slash": {
     "error": {
@@ -482,6 +483,7 @@
   },
   "errors": {
     "AUTH_FAILED": "认证失败。",
+    "INVALID_CREDENTIALS": "用户名或密码错误。",
     "MISSING_CREDENTIALS": "需要登录。",
     "TOKEN_EXPIRED": "登录已过期，请重新登录。",
     "SETUP_REQUIRED": "需要完成初始设置。",
@@ -623,6 +625,9 @@
     "KNOWLEDGE_MOVE_NAME_TAKEN": "目标文件夹中已有同名项目。",
     "KNOWLEDGE_RERANK_NOT_READY": "所选的重排序模型不可用，请选择已启用且提供重排序模型的供应商。",
     "KNOWLEDGE_MOVE_BUSY": "其中有文档正在建立索引，完成后再移动到其他知识库。",
+    "KNOWLEDGE_WEB_CONFLICT": "网页已变化或正在处理，请刷新后重试。",
+    "KNOWLEDGE_WEB_URL_INVALID": "请输入公网可访问的 https 网址，内网和本机地址无法抓取。",
+    "KNOWLEDGE_WEB_FETCH_FAILED": "网页抓取失败：{cause}",
     "AVATAR_INVALID": "头像须为 PNG、JPEG、WebP 或 GIF 图片。",
     "AVATAR_TOO_LARGE": "头像超过 5 MB 大小限制。",
     "INVITE_INVALID": "邀请码无效。",
@@ -776,6 +781,18 @@
     "acp_runner": "外部智能体协作",
     "external-agent": "托管智能体",
     "browser_use": "使用浏览器",
+    "computer_use_list_apps": "列出应用",
+    "computer_use_get_app_state": "查看应用界面",
+    "computer_use_click": "点击",
+    "computer_use_perform_secondary_action": "执行次要操作",
+    "computer_use_scroll": "滚动",
+    "computer_use_drag": "拖拽",
+    "computer_use_type_text": "输入文字",
+    "computer_use_press_key": "按键",
+    "computer_use_set_value": "填写内容",
+    "computer_use_select_text": "选中文字",
+    "computer_use_query": "查找界面元素",
+    "computer_use_list_windows": "列出窗口",
     "browser_control": "浏览器控制",
     "send_file_to_user": "发送文件",
     "mobile_screenshot": "手机截图",
@@ -1333,7 +1350,23 @@
     "query_required": "请提供检索问题。",
     "datasets_required": "请先通过 list_datasets 选择 dataset_ids，或配置默认知识库 ID，再进行检索。",
     "invalid_id": "请提供有效的 {field}。",
-    "unknown_tool": "未知的 RAGFlow 工具：{name}"
+    "unknown_tool": "未知的 RAGFlow 工具：{name}",
+    "title_required": "请提供文档标题。",
+    "content_required": "请提供要归档的正文。",
+    "content_too_large": "正文不能超过 {max} 个字符。",
+    "dataset_required": "请传入 dataset_id，或在连接器中只配置一个默认知识库 ID。",
+    "dataset_choice_required": "此连接器配置了多个默认知识库 ID，请传入 dataset_id 并选择其中一个。",
+    "dataset_not_allowed": "dataset_id 不在此连接器配置的默认知识库 ID 范围内。"
+  },
+  "weknora": {
+    "title_required": "请提供文档标题。",
+    "content_required": "请提供要归档的正文。",
+    "content_too_large": "正文不能超过 {max} 个字符。",
+    "knowledge_base_required": "请传入 knowledge_base_id，或在连接器中只配置一个默认知识库 ID。",
+    "knowledge_base_choice_required": "此连接器配置了多个默认知识库 ID，请传入 knowledge_base_id 并选择其中一个。",
+    "knowledge_base_not_allowed": "knowledge_base_id 不在此连接器配置的默认知识库 ID 范围内。",
+    "invalid_id": "请提供有效的 {field}。",
+    "invalid_response": "WeKnora 返回了无效的接口响应。"
   },
   "gitea": {
     "invalid_base_url": "Gitea 实例地址不能包含用户名、密码、查询参数或片段。",
@@ -1445,5 +1478,25 @@
   },
   "workspace_archive": {
     "skipped_sqlite_shm": "已跳过 {count} 个 SQLite 共享内存文件，SQLite 会根据数据库和 WAL 重新生成。"
+  },
+  "providerReference": {
+    "agent_default_model": "专家「{name}」的默认模型正在使用它。请打开该专家，更换默认模型或改回自动。",
+    "agent_providers": "专家「{name}」的可用供应商包含它。请打开该专家，从可用供应商里移出。",
+    "active_model": "全局对话模型正在使用它。请先在模型设置里改成其他供应商。",
+    "aux_model_global": "全局记忆辅助模型正在使用它。请在记忆设置里更换，或改回跟随。",
+    "aux_model_agent": "专家「{name}」的记忆辅助模型正在使用它。请在该专家的记忆设置里更换，或改回跟随。",
+    "thread_model": "会话「{name}」记住的模型正在使用它。请打开该会话并更换模型。",
+    "care_model": "专家「{name}」的主动关心模型正在使用它（{model}）。请打开该专家的记忆设置，更换主动关心模型，或改回跟随记忆提取模型。",
+    "knowledge_embedding": "知识库的向量模型正在使用它（{model}）。请在知识库设置里改用其他供应商，或改用本地 ONNX。",
+    "knowledge_ocr": "知识库 OCR 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 OCR。",
+    "knowledge_rerank": "知识库 Rerank 正在使用它（{model}）。请在知识库设置里改用其他供应商，或关掉 Rerank。",
+    "knowledge_graph": "知识库图谱的抽取模型正在使用它（{model}）。请在知识库设置的「抽取模型」里改用其他供应商，或关掉知识图谱。",
+    "missing_embedding": "供应商 {provider_id} 已不存在，向量模型 {model} 无法使用。请在知识库设置里另选供应商，或改用本地 ONNX。",
+    "missing_ocr": "供应商 {provider_id} 已不存在，OCR 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 OCR。",
+    "missing_rerank": "供应商 {provider_id} 已不存在，Rerank 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 Rerank。",
+    "missing_graph": "供应商 {provider_id} 已不存在，抽取模型 {model} 无法使用。请在知识库设置的「抽取模型」里另选，或关掉知识图谱。"
+  },
+  "computer_use": {
+    "activity": "正在{action}"
   }
 }

@@ -68,6 +68,7 @@ from octop.infra.knowledge.ocr import (
     validate_ocr_settings,
 )
 from octop.infra.knowledge.params import set_advanced_settings
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
     set_rerank_settings,
@@ -77,6 +78,12 @@ from octop.infra.knowledge.service import (
     MAX_DOCS_PER_KB,
     MAX_DOCUMENT_BYTES,
     KnowledgeService,
+)
+from octop.infra.knowledge.web import (
+    WebFetchError,
+    WebSourceConflict,
+    fetch_web_page,
+    normalize_web_url,
 )
 from octop.infra.server import OctopServer
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
@@ -161,6 +168,13 @@ class GraphStats(BaseModel):
             "to the model."
         ),
     )
+    passages_failed: int = Field(
+        default=0,
+        description=(
+            "Passages that the last finished attempt on their document could not extract. "
+            "Building again retries them."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -221,6 +235,27 @@ class GraphEntityResponse(BaseModel):
 
 class GraphBuildResponse(BaseModel):
     enqueued: int = Field(description="Documents queued for extraction.")
+
+
+class WebPageRequest(BaseModel):
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Public https page to fetch. A missing scheme means https.",
+    )
+
+
+class AddWebPageBody(WebPageRequest):
+    preview_hash: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        description="Require the same content as the preview.",
+    )
+    path: str | None = Field(
+        default=None,
+        max_length=1024,
+        description="Folder to store the page in; the root when omitted.",
+    )
 
 
 class OnnxDownloadBody(BaseModel):
@@ -404,11 +439,71 @@ def _max_upload_bytes(server: OctopServer) -> int:
     return MAX_DOCUMENT_BYTES
 
 
+def _slot_text(value: str | None) -> str:
+    return (value or "").strip()
+
+
+def _unchanged_missing_provider(
+    current: dict[str, Any],
+    *,
+    enabled: bool,
+    provider_id: str | None,
+    model: str | None,
+    enabled_key: str = "enabled",
+    provider_key: str = "provider_id",
+    model_key: str = "model",
+) -> bool:
+    """True when the client resubmits a slot whose provider row is already gone."""
+    return (
+        current.get("stale_reason") == "provider_not_found"
+        and bool(current.get(enabled_key)) == enabled
+        and _slot_text(str(current.get(provider_key) or "")) == _slot_text(provider_id)
+        and _slot_text(str(current.get(model_key) or "")) == _slot_text(model)
+    )
+
+
+def _missing_provider_error(exc: KnowledgeProviderMissing, locale: str) -> OctopError:
+    code = {
+        "graph": ErrorCode.KNOWLEDGE_GRAPH_NOT_READY,
+        "rerank": ErrorCode.KNOWLEDGE_RERANK_NOT_READY,
+    }.get(exc.slot, ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED)
+    reason = tr(
+        f"providerReference.missing_{exc.slot}",
+        locale,
+        provider_id=exc.provider_id or "—",
+        model=exc.model or "—",
+        name="—",
+    )
+    return OctopError.localized(
+        code,
+        locale,
+        details={
+            "slot": exc.slot,
+            "provider_id": exc.provider_id,
+            "model": exc.model,
+            "reason": reason,
+        },
+    )
+
+
 def _map_knowledge_error(
     exc: Exception, *, locale: str, server: OctopServer | None = None
 ) -> OctopError:
+    if isinstance(exc, KnowledgeProviderMissing):
+        return _missing_provider_error(exc, locale)
     if isinstance(exc, OctopError):
         return exc
+    if isinstance(exc, WebSourceConflict):
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_CONFLICT, locale)
+    if isinstance(exc, WebFetchError):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED,
+            locale,
+            details={"cause": str(exc)},
+            cause=str(exc),
+        )
+    if "invalid knowledge web url" in str(exc).lower():
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_URL_INVALID, locale)
     if isinstance(exc, (LookupError, FileNotFoundError)):
         return OctopError.localized(ErrorCode.KNOWLEDGE_NOT_FOUND, locale)
     if isinstance(exc, PermissionError):
@@ -702,6 +797,12 @@ async def put_feature(
     previous_ocr = get_ocr_capability(
         server.services.settings_repo.get, server.services.provider_repo
     )
+    previous_rerank = get_rerank_capability(
+        server.services.settings_repo.get, server.services.provider_repo
+    )
+    previous_graph = get_graph_capability(
+        server.services.settings_repo.get, server.services.provider_repo
+    )
     selected_backend = (body.backend or "onnx").strip().lower()
     if body.enabled and selected_backend == "onnx":
         try:
@@ -710,7 +811,17 @@ async def put_feature(
             raise _map_knowledge_error(
                 exc, locale=resolve_request_locale(request), server=server
             ) from exc
-    if body.ocr_enabled:
+    ocr_unchanged_missing = body.ocr_enabled is not None and _unchanged_missing_provider(
+        previous_ocr,
+        enabled=bool(body.ocr_enabled),
+        provider_id=body.ocr_provider_id,
+        model=body.ocr_model,
+    )
+    if body.ocr_backend is not None and _slot_text(body.ocr_backend) != _slot_text(
+        str(previous_ocr.get("backend") or "")
+    ):
+        ocr_unchanged_missing = False
+    if body.ocr_enabled and not ocr_unchanged_missing:
         try:
             await ensure_ocr_deps_async(backend=(body.ocr_backend or "onnx").strip().lower())
             validate_ocr_settings(
@@ -735,7 +846,12 @@ async def put_feature(
 
     try:
         # Stage all setting writes first so validation failure never leaves a partial update.
-        if body.rerank_enabled is not None:
+        if body.rerank_enabled is not None and not _unchanged_missing_provider(
+            previous_rerank,
+            enabled=bool(body.rerank_enabled),
+            provider_id=body.rerank_provider_id,
+            model=body.rerank_model,
+        ):
             set_rerank_settings(
                 _stage_setting,
                 enabled=body.rerank_enabled,
@@ -743,7 +859,12 @@ async def put_feature(
                 model=body.rerank_model,
                 provider_repo=server.services.provider_repo,
             )
-        if body.graph_enabled is not None:
+        if body.graph_enabled is not None and not _unchanged_missing_provider(
+            previous_graph,
+            enabled=bool(body.graph_enabled),
+            provider_id=body.graph_provider_id,
+            model=body.graph_model,
+        ):
             set_graph_settings(
                 _stage_setting,
                 enabled=body.graph_enabled,
@@ -751,16 +872,32 @@ async def put_feature(
                 model=body.graph_model,
                 provider_repo=server.services.provider_repo,
             )
-        set_feature_enabled(
-            server.services.settings_repo.get,
-            _stage_setting,
+        embedding_unchanged_missing = _unchanged_missing_provider(
+            previous,
             enabled=body.enabled,
-            backend=body.backend,
-            model=body.model,
-            provider_id=body.provider_id,
-            provider_repo=server.services.provider_repo,
+            provider_id=body.provider_id
+            if body.provider_id is not None
+            else previous.get("provider_id"),
+            model=body.model if body.model is not None else previous.get("selected_model"),
+            enabled_key="feature_enabled",
+            model_key="selected_model",
         )
-        if body.ocr_enabled is not None:
+        # A backend change is a new selection even when the old provider id is still sent.
+        if body.backend is not None and _slot_text(body.backend) != _slot_text(
+            str(previous.get("backend") or "")
+        ):
+            embedding_unchanged_missing = False
+        if not embedding_unchanged_missing:
+            set_feature_enabled(
+                server.services.settings_repo.get,
+                _stage_setting,
+                enabled=body.enabled,
+                backend=body.backend,
+                model=body.model,
+                provider_id=body.provider_id,
+                provider_repo=server.services.provider_repo,
+            )
+        if body.ocr_enabled is not None and not ocr_unchanged_missing:
             set_ocr_settings(
                 _stage_setting,
                 enabled=body.ocr_enabled,
@@ -1218,6 +1355,114 @@ async def upload_document(
         assert server.services is not None
         enqueue_index_document(server.services, kb_id, document.id)
         return _row_payload(document, server=server)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web/preview", summary="Preview a web page without saving or indexing it"
+)
+async def preview_web_page(
+    kb_id: str,
+    body: WebPageRequest,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, str]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        await asyncio.to_thread(
+            _knowledge_service(server).get_writable_base,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        return {
+            "filename": page.filename,
+            "excerpt": page.content.decode()[:1200],
+            "preview_hash": page.digest,
+        }
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web",
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a web page as a knowledge document",
+    description=(
+        "Fetches the page server-side (https only; private and local addresses are refused), "
+        "stores a snapshot named after the page title and indexes it. The document keeps "
+        "`source_url` so it can be fetched again."
+    ),
+)
+async def add_web_page(
+    kb_id: str,
+    body: AddWebPageBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        await asyncio.to_thread(
+            service.get_writable_base, kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        if body.preview_hash and body.preview_hash != page.digest:
+            raise WebSourceConflict
+        document = await asyncio.to_thread(
+            service.create_web_document,
+            kb_id,
+            actor_user_id=user.id,
+            page=page,
+            folder=body.path,
+            is_admin=_is_admin(user),
+        )
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, document.id)
+        return _row_payload(document, has_original=True)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/{doc_id}/refetch",
+    summary="Fetch a web document again and reindex it",
+)
+async def refetch_web_page(
+    kb_id: str,
+    doc_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        document = await asyncio.to_thread(
+            service.web_document, kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        if document.status not in {"ready", "failed"}:
+            raise WebSourceConflict
+        page = await fetch_web_page(
+            normalize_web_url(document.source_url), max_bytes=_max_upload_bytes(server)
+        )
+        refreshed, changed = await asyncio.shield(
+            service.refresh_web_document(
+                document, actor_user_id=user.id, page=page, is_admin=_is_admin(user)
+            )
+        )
+        return {**_row_payload(refreshed, has_original=True), "changed": changed}
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 

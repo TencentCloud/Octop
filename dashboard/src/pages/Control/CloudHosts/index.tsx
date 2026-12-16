@@ -1167,7 +1167,10 @@ export default function CloudHostsPage({
                           rowKey={(row) => `${row.region}:${row.instance_id}`}
                           dataSource={filteredInstances}
                           loading={loading}
-                          pagination={{ pageSize: 20, showSizeChanger: true }}
+                          pagination={{
+                            defaultPageSize: 20,
+                            showSizeChanger: true,
+                          }}
                           scroll={{ x: "max-content" }}
                           rowClassName={(row) =>
                             selected?.instance_id === row.instance_id &&

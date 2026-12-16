@@ -26,6 +26,12 @@ import {
 } from "../../../api/modules/userRoles";
 import { RoleSelectLabel } from "./ProfileAvatar";
 import {
+  DEFAULT_EXPERT_TEMPLATE_ID,
+  defaultExpertTemplateId,
+  ExpertTemplatePicker,
+  useExpertTemplates,
+} from "./ExpertTemplatePicker";
+import {
   invitesApi,
   localInviteUrl,
   type InviteRow,
@@ -44,7 +50,12 @@ const { Text } = Typography;
 
 const PAGE_SIZE = 5;
 const MAX_INVITE_USES = 2_147_483_647;
-const DEFAULT_INVITE_FIELDS = { expires_in_days: 7, max_uses: 1 };
+const DEFAULT_INVITE_FIELDS = {
+  expires_in_days: 7,
+  max_uses: 1,
+  create_default_expert: true,
+  expert_template_id: DEFAULT_EXPERT_TEMPLATE_ID,
+};
 
 const STATUS_COLOR: Record<InviteStatus, string> = {
   active: "processing",
@@ -62,6 +73,8 @@ interface InviteFormValues {
   expires_in_days: number;
   max_uses: number;
   role?: string;
+  create_default_expert?: boolean;
+  expert_template_id?: string;
 }
 
 function presetInviteRoleId(
@@ -93,6 +106,12 @@ export default function InviteDrawer({ open, onClose }: InviteDrawerProps) {
   const usersRequest = useRef(0);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [form] = Form.useForm<InviteFormValues>();
+  const { options: expertTemplates, loading: expertTemplatesLoading } =
+    useExpertTemplates(open, form);
+  const expertTemplateLabelById = useMemo(
+    () => new Map(expertTemplates.map((item) => [item.id, item.label])),
+    [expertTemplates],
+  );
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -145,10 +164,15 @@ export default function InviteDrawer({ open, onClose }: InviteDrawerProps) {
         expires_in_days: values.expires_in_days,
         max_uses: values.max_uses,
         role: values.role,
+        create_default_expert: Boolean(values.create_default_expert),
+        expert_template_id: values.create_default_expert
+          ? values.expert_template_id || DEFAULT_EXPERT_TEMPLATE_ID
+          : null,
       });
       message.success(t("adminUsers.inviteCreateSuccess"));
       form.setFieldsValue({
         ...DEFAULT_INVITE_FIELDS,
+        expert_template_id: defaultExpertTemplateId(expertTemplates),
         note: undefined,
         role: presetInviteRoleId(roles, actorIsAdmin),
       });
@@ -326,6 +350,44 @@ export default function InviteDrawer({ open, onClose }: InviteDrawerProps) {
             style={{ width: "100%" }}
           />
         </Form.Item>
+        <Form.Item
+          label={t("adminUsers.createDefaultExpert")}
+          name="create_default_expert"
+          valuePropName="checked"
+          extra={t("adminUsers.inviteDefaultExpertHint")}
+        >
+          <Switch />
+        </Form.Item>
+        <Form.Item
+          noStyle
+          shouldUpdate={(prev, cur) =>
+            prev.create_default_expert !== cur.create_default_expert
+          }
+        >
+          {({ getFieldValue }) =>
+            getFieldValue("create_default_expert") ? (
+              <Form.Item
+                label={t("adminUsers.expertTemplate")}
+                name="expert_template_id"
+                rules={
+                  expertTemplates.length > 0
+                    ? [
+                        {
+                          required: true,
+                          message: t("adminUsers.expertTemplateRequired"),
+                        },
+                      ]
+                    : []
+                }
+              >
+                <ExpertTemplatePicker
+                  options={expertTemplates}
+                  loading={expertTemplatesLoading}
+                />
+              </Form.Item>
+            ) : null
+          }
+        </Form.Item>
         <Button
           type="primary"
           htmlType="submit"
@@ -422,6 +484,19 @@ export default function InviteDrawer({ open, onClose }: InviteDrawerProps) {
                       </>
                     ) : null}
                     {row.note ? ` · ${row.note}` : ""}
+                  </Text>
+                  <Text type="secondary" className={styles.inviteNote}>
+                    {row.create_default_expert === false
+                      ? t("adminUsers.inviteNoDefaultExpert")
+                      : t("adminUsers.inviteDefaultExpertTag", {
+                          name:
+                            expertTemplateLabelById.get(
+                              row.expert_template_id ||
+                                DEFAULT_EXPERT_TEMPLATE_ID,
+                            ) ??
+                            (row.expert_template_id ||
+                              DEFAULT_EXPERT_TEMPLATE_ID),
+                        })}
                   </Text>
                   <Button
                     type="link"

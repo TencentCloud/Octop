@@ -180,81 +180,88 @@ export default function ToolGuardRulesPanel() {
         }
       />
 
-      <div className={styles.yamlEditor}>
-        <div className={styles.yamlEditorHeader}>
-          <Text strong>{t("security.toolGuardYamlEditor")}</Text>
-          <div className={styles.yamlActions}>
-            <Button
-              type="primary"
-              loading={saving}
-              disabled={!yamlDirty}
-              onClick={() => void handleSaveYaml()}
-            >
-              {t("security.toolGuardSaveRules")}
-            </Button>
-            <Popconfirm
-              title={t("security.toolGuardResetConfirm")}
-              onConfirm={() => void handleReset()}
-            >
-              <Button loading={resetting}>
-                {t("security.toolGuardResetRules")}
-              </Button>
-            </Popconfirm>
-          </div>
-        </div>
-        <TextArea
-          className={styles.yamlTextArea}
-          rows={16}
-          value={yamlDraft}
-          onChange={(e) => {
-            setYamlDraft(e.target.value);
-            setYamlDirty(true);
+      <div className={styles.rulesWorkspace}>
+        <Table
+          size="small"
+          rowKey="id"
+          className={styles.rulesTable}
+          pagination={{
+            defaultPageSize: 6,
+            size: "small",
+            hideOnSinglePage: rules.length <= 6,
           }}
-          spellCheck={false}
+          columns={columns}
+          dataSource={rules}
+          scroll={{ x: "max-content" }}
+          expandable={{
+            expandedRowRender: (row) => (
+              <div className={styles.ruleDetail}>
+                {row.remediation ? (
+                  <Paragraph>
+                    <Text strong>{t("security.toolGuardRemediation")}: </Text>
+                    {row.remediation}
+                  </Paragraph>
+                ) : null}
+                <Collapse
+                  size="small"
+                  items={[
+                    {
+                      key: "patterns",
+                      label: t("security.toolGuardAllPatterns", {
+                        count: row.patterns.length,
+                      }),
+                      children: (
+                        <ul className={styles.patternList}>
+                          {row.patterns.map((pat) => (
+                            <li key={pat}>
+                              <Text code>{pat}</Text>
+                            </li>
+                          ))}
+                        </ul>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            ),
+          }}
         />
-      </div>
 
-      <Table
-        size="small"
-        rowKey="id"
-        className={styles.rulesTable}
-        pagination={{ pageSize: 10, hideOnSinglePage: true }}
-        columns={columns}
-        dataSource={rules}
-        scroll={{ x: "max-content" }}
-        expandable={{
-          expandedRowRender: (row) => (
-            <div className={styles.ruleDetail}>
-              {row.remediation ? (
-                <Paragraph>
-                  <Text strong>{t("security.toolGuardRemediation")}: </Text>
-                  {row.remediation}
-                </Paragraph>
-              ) : null}
-              <Collapse
+        <div className={styles.yamlEditor}>
+          <div className={styles.yamlEditorHeader}>
+            <Text strong>{t("security.toolGuardYamlEditor")}</Text>
+            <div className={styles.yamlActions}>
+              <Button
                 size="small"
-                items={[
-                  {
-                    key: "patterns",
-                    label: t("security.toolGuardAllPatterns", {
-                      count: row.patterns.length,
-                    }),
-                    children: (
-                      <ul className={styles.patternList}>
-                        {row.patterns.map((pat) => (
-                          <li key={pat}>
-                            <Text code>{pat}</Text>
-                          </li>
-                        ))}
-                      </ul>
-                    ),
-                  },
-                ]}
-              />
+                type="primary"
+                loading={saving}
+                disabled={!yamlDirty}
+                onClick={() => void handleSaveYaml()}
+              >
+                {t("security.toolGuardSaveRules")}
+              </Button>
+              <Popconfirm
+                title={t("security.toolGuardResetConfirm")}
+                onConfirm={() => void handleReset()}
+              >
+                <Button size="small" loading={resetting}>
+                  {t("security.toolGuardResetRules")}
+                </Button>
+              </Popconfirm>
             </div>
-          ),
-        }}
-      />
+          </div>
+          <TextArea
+            className={styles.yamlTextArea}
+            rows={12}
+            value={yamlDraft}
+            onChange={(e) => {
+              setYamlDraft(e.target.value);
+              setYamlDirty(true);
+            }}
+            spellCheck={false}
+          />
+        </div>
+      </div>
     </div>
   );
 }

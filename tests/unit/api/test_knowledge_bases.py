@@ -1284,6 +1284,106 @@ async def test_put_feature_saves_graph_settings() -> None:
     assert saved["knowledge_graph_model"] == "chat-1"
 
 
+def _graph_server(saved: dict[str, str]) -> SimpleNamespace:
+    provider = _chat_provider()
+
+    def get_provider(provider_id: int) -> SimpleNamespace | None:
+        return provider if provider_id == provider.id else None
+
+    return SimpleNamespace(
+        services=SimpleNamespace(
+            settings_repo=SimpleNamespace(get=saved.get, set=saved.__setitem__),
+            provider_repo=SimpleNamespace(get=get_provider, list_all=lambda: [provider]),
+            config=None,
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_put_feature_keeps_an_unchanged_missing_graph_provider() -> None:
+    from octop.api.routers import knowledge_bases
+
+    saved = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "99",
+        "knowledge_graph_model": "Qwen/Qwen3.5-35B-A3B",
+    }
+    server = _graph_server(saved)
+
+    capability = await knowledge_bases.put_feature(
+        knowledge_bases.FeatureBody(
+            enabled=False,
+            graph_enabled=True,
+            graph_provider_id="99",
+            graph_model="Qwen/Qwen3.5-35B-A3B",
+        ),
+        request=_request(),
+        server=server,
+        _admin=object(),
+    )
+
+    assert capability["graph"]["stale_reason"] == "provider_not_found"
+    assert saved["knowledge_graph_provider_id"] == "99"
+    assert saved["knowledge_bases_enabled"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_put_feature_still_rejects_a_changed_missing_graph_provider() -> None:
+    from octop.api.routers import knowledge_bases
+
+    saved = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "99",
+        "knowledge_graph_model": "Qwen/Qwen3.5-35B-A3B",
+    }
+    before = dict(saved)
+    server = _graph_server(saved)
+
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.put_feature(
+            knowledge_bases.FeatureBody(
+                enabled=False,
+                graph_enabled=True,
+                graph_provider_id="99",
+                graph_model="other-model",
+            ),
+            request=_request(),
+            server=server,
+            _admin=object(),
+        )
+
+    assert raised.value.code == ErrorCode.KNOWLEDGE_GRAPH_NOT_READY
+    assert raised.value.details["provider_id"] == "99"
+    assert "99" in str(raised.value.details["reason"])
+    assert saved == before
+
+
+@pytest.mark.asyncio
+async def test_put_feature_can_turn_graph_off_after_its_provider_was_deleted() -> None:
+    from octop.api.routers import knowledge_bases
+
+    saved = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "99",
+        "knowledge_graph_model": "Qwen/Qwen3.5-35B-A3B",
+    }
+    server = _graph_server(saved)
+
+    await knowledge_bases.put_feature(
+        knowledge_bases.FeatureBody(
+            enabled=False,
+            graph_enabled=False,
+            graph_provider_id="99",
+            graph_model="Qwen/Qwen3.5-35B-A3B",
+        ),
+        request=_request(),
+        server=server,
+        _admin=object(),
+    )
+
+    assert saved["knowledge_graph_enabled"] == "false"
+
+
 @pytest.mark.asyncio
 async def test_get_graph_passes_limit_and_search(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.api.routers import knowledge_bases
@@ -1423,3 +1523,169 @@ async def test_delete_graph_requires_write_access(monkeypatch: pytest.MonkeyPatc
         )
 
     assert raised.value.code == ErrorCode.KNOWLEDGE_FORBIDDEN
+
+
+def _web_page() -> object:
+    from octop.infra.knowledge.web import WebPage
+
+    return WebPage(
+        url="https://example.com/guide",
+        filename="Guide.md",
+        content_type="text/markdown",
+        content=b"hi",
+    )
+
+
+@pytest.mark.asyncio
+async def test_add_web_page_fetches_stores_and_indexes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    fetched: list[str] = []
+    stored: list[dict[str, object]] = []
+    calls: list[tuple[str, str]] = []
+
+    async def fetch(url: str, *, max_bytes: int) -> object:
+        fetched.append(url)
+        return _web_page()
+
+    def create(kb_id: str, **kwargs: object) -> _Document:
+        stored.append(kwargs)
+        return _Document(filename="Guide.md", path="web/Guide.md")
+
+    service = SimpleNamespace(
+        get_writable_base=lambda *_a, **_k: _Base(), create_web_document=create
+    )
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+    monkeypatch.setattr(
+        knowledge_bases,
+        "enqueue_index_document",
+        lambda _services, kb_id, doc_id: calls.append((kb_id, doc_id)),
+    )
+
+    response = await knowledge_bases.add_web_page(
+        "kb-1",
+        knowledge_bases.AddWebPageBody(url="example.com/guide#top", path="web"),
+        request=_request(),
+        server=SimpleNamespace(services=_services()),
+        user=SimpleNamespace(id=1, is_admin=False),
+    )
+
+    assert fetched == ["https://example.com/guide"]
+    assert stored[0]["folder"] == "web"
+    assert response["path"] == "web/Guide.md"
+    assert calls == [("kb-1", "doc-1")]
+
+
+@pytest.mark.asyncio
+async def test_add_web_page_maps_unsafe_and_failed_fetches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.knowledge.web import WebFetchError
+
+    service = SimpleNamespace(get_writable_base=lambda *_a, **_k: _Base())
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+
+    async def unsafe(_url: str, **_k: object) -> None:
+        raise ValueError("invalid knowledge web url: private or reserved IP addresses")
+
+    async def broken(_url: str, **_k: object) -> None:
+        raise WebFetchError("web page returned HTTP 404")
+
+    for fetch, code in (
+        (unsafe, ErrorCode.KNOWLEDGE_WEB_URL_INVALID),
+        (broken, ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED),
+    ):
+        monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+        with pytest.raises(OctopError) as raised:
+            await knowledge_bases.add_web_page(
+                "kb-1",
+                knowledge_bases.AddWebPageBody(url="https://10.0.0.1/"),
+                request=_request(),
+                server=SimpleNamespace(services=_services()),
+                user=SimpleNamespace(id=1, is_admin=False),
+            )
+        assert raised.value.code == code
+
+
+@pytest.mark.asyncio
+async def test_refetch_web_page_uses_the_stored_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    fetched: list[str] = []
+
+    async def fetch(url: str, *, max_bytes: int) -> object:
+        fetched.append(url)
+        return _web_page()
+
+    async def refresh(*args: object, **kwargs: object) -> tuple[_Document, bool]:
+        return _Document(status="ready"), False
+
+    service = SimpleNamespace(
+        web_document=lambda *_a, **_k: SimpleNamespace(
+            status="ready", source_url="https://example.com/guide"
+        ),
+        refresh_web_document=refresh,
+    )
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+    monkeypatch.setattr(
+        knowledge_bases,
+        "enqueue_index_document",
+        lambda *_: pytest.fail("unexpected reindex"),
+    )
+
+    response = await knowledge_bases.refetch_web_page(
+        "kb-1",
+        "doc-1",
+        request=_request(),
+        server=SimpleNamespace(services=_services()),
+        user=SimpleNamespace(id=1, is_admin=False),
+    )
+
+    assert fetched == ["https://example.com/guide"]
+    assert response["status"] == "ready" and response["changed"] is False
+
+
+@pytest.mark.asyncio
+async def test_web_preview_rechecks_body_and_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.knowledge.web import WebPage
+
+    calls: list[str] = []
+
+    async def fetch(url: str, **kwargs: object) -> WebPage:
+        calls.append(url)
+        return WebPage(url=url, filename="Intro.md", content=str(len(calls)).encode())
+
+    service = SimpleNamespace(get_writable_base=lambda *_a, **_k: _Base())
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "fetch_web_page", fetch)
+    server = SimpleNamespace(services=_services())
+    user = SimpleNamespace(id=1, is_admin=False)
+    body = knowledge_bases.WebPageRequest(url="example.com")
+    preview = await knowledge_bases.preview_web_page("kb-1", body, _request(), server, user)
+    assert preview["excerpt"] == "1"
+    with pytest.raises(OctopError) as raised:
+        await knowledge_bases.add_web_page(
+            "kb-1",
+            knowledge_bases.AddWebPageBody(url=body.url, preview_hash=preview["preview_hash"]),
+            _request(),
+            server,
+            user,
+        )
+    assert raised.value.code == ErrorCode.KNOWLEDGE_WEB_CONFLICT
+
+    def denied(*args: object, **kwargs: object) -> None:
+        raise PermissionError
+
+    service.get_writable_base = denied
+    with pytest.raises(OctopError) as denied_request:
+        await knowledge_bases.preview_web_page("kb-1", body, _request(), server, user)
+    assert denied_request.value.code == ErrorCode.KNOWLEDGE_FORBIDDEN
+    assert calls == ["https://example.com"] * 2

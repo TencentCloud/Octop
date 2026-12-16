@@ -45,6 +45,7 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  Globe,
   LayoutGrid,
   List as ListIcon,
   ListTree,
@@ -56,6 +57,7 @@ import {
   PencilLine,
   Plus,
   RefreshCw,
+  ExternalLink,
   Search,
   Settings,
   Signpost,
@@ -322,6 +324,51 @@ function ReadinessRow({
   );
 }
 
+function MissingProviderNotice({
+  stale,
+  storedId,
+  draftId,
+  model,
+  hintKey,
+}: {
+  stale?: string;
+  storedId?: string;
+  draftId?: string;
+  model: string;
+  hintKey:
+    | "providerMissingEmbedding"
+    | "providerMissingOcr"
+    | "providerMissingRerank"
+    | "providerMissingGraph";
+}) {
+  const { t } = useTranslation();
+  if (stale !== "provider_not_found" || !storedId || draftId !== storedId) {
+    return null;
+  }
+  return (
+    <Alert
+      type="error"
+      showIcon
+      style={{ marginBottom: 12 }}
+      message={t(`knowledgeBases.${hintKey}`, { model: model || "—" })}
+    />
+  );
+}
+
+function withMissingProviderOption(
+  options: { value: string; label: string }[],
+  stale: string | undefined,
+  storedId: string | undefined,
+  draftId: string | undefined,
+  missingLabel: string,
+) {
+  if (stale !== "provider_not_found" || !storedId || draftId !== storedId) {
+    return options;
+  }
+  if (options.some((option) => option.value === storedId)) return options;
+  return [{ value: storedId, label: missingLabel }, ...options];
+}
+
 function KnowledgeMemoryTab() {
   const { t } = useTranslation();
   const { activeAgentId, agents } = useAgent();
@@ -407,6 +454,13 @@ export default function KnowledgeBasesPage() {
     KNOWLEDGE_DOC_TREE_ROOT,
   ]);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
+  const [webModalOpen, setWebModalOpen] = useState(false);
+  const [webUrl, setWebUrl] = useState("");
+  const [webAction, setWebAction] = useState<"preview" | "add" | null>(null);
+  const [webPreview, setWebPreview] = useState<Awaited<
+    ReturnType<typeof knowledgeBasesApi.previewWebPage>
+  > | null>(null);
+  const [refreshingPage, setRefreshingPage] = useState<string | null>(null);
   const [folderName, setFolderName] = useState("");
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<KnowledgeDocument | null>(
@@ -1842,6 +1896,68 @@ export default function KnowledgeBasesPage() {
     }
   };
 
+  const addWebPage = async (action: "preview" | "add" = "add") => {
+    if (!selected || webAction) return;
+    const url = webUrl.trim();
+    if (!url) return;
+    setWebAction(action);
+    try {
+      if (action === "preview") {
+        const preview = await knowledgeBasesApi.previewWebPage(
+          selected.id,
+          url,
+        );
+        if (selectedIdRef.current === selected.id) setWebPreview(preview);
+        return;
+      }
+      await knowledgeBasesApi.addWebPage(selected.id, {
+        preview_hash: webPreview?.preview_hash,
+        url,
+        ...(currentFolder ? { path: currentFolder } : {}),
+      });
+      message.success(t("knowledgeBases.addWebPageSuccess"));
+      setWebModalOpen(false);
+      setWebUrl("");
+      if (selectedIdRef.current === selected.id)
+        await loadDetail(selected.id, { silent: true });
+    } catch (error) {
+      setWebPreview(null);
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.addWebPageFailed"), t),
+      );
+    } finally {
+      setWebAction(null);
+    }
+  };
+
+  const refetchWebPage = async (documentId: string) => {
+    if (!selected || refreshingPage) return;
+    setRefreshingPage(documentId);
+    const done = message.loading(t("knowledgeBases.refetchWebPagePending"), 0);
+    try {
+      const { changed } = await knowledgeBasesApi.refetchWebPage(
+        selected.id,
+        documentId,
+      );
+      message.success(
+        t(
+          changed
+            ? "knowledgeBases.refetchWebPageSuccess"
+            : "knowledgeBases.refetchWebPageUnchanged",
+        ),
+      );
+      if (selectedIdRef.current === selected.id)
+        await loadDetail(selected.id, { silent: true });
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.refetchWebPageFailed"), t),
+      );
+    } finally {
+      done();
+      setRefreshingPage(null);
+    }
+  };
+
   const openRenameFolder = (document: KnowledgeDocument) => {
     setRenameTarget(document);
     setRenameName(knowledgeBasename(document.path || document.filename));
@@ -2274,7 +2390,20 @@ export default function KnowledgeBasesPage() {
   const documentMenuItems = (
     document: KnowledgeDocument,
   ): MenuProps["items"] => {
-    if (!canWriteSelected) return [];
+    const sourceItems: MenuProps["items"] = [];
+    if (!document.is_dir && document.source_url?.startsWith("https://")) {
+      const sourceUrl = document.source_url;
+      sourceItems.push({
+        key: "source",
+        icon: <ExternalLink size={14} />,
+        label: t("knowledgeBases.openSourcePage"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          window.open(sourceUrl, "_blank", "noopener,noreferrer");
+        },
+      });
+    }
+    if (!canWriteSelected) return sourceItems;
     const confirmDelete = () => {
       modal.confirm({
         title: document.is_dir
@@ -2315,6 +2444,22 @@ export default function KnowledgeBasesPage() {
           });
         },
       });
+    }
+    if (sourceItems.length) {
+      items.push(
+        {
+          key: "refetch",
+          disabled:
+            !!refreshingPage || !["ready", "failed"].includes(document.status),
+          icon: <Globe size={14} />,
+          label: t("knowledgeBases.refetchWebPage"),
+          onClick: ({ domEvent }) => {
+            domEvent.stopPropagation();
+            void refetchWebPage(document.id);
+          },
+        },
+        ...sourceItems,
+      );
     }
     items.push(
       {
@@ -2785,6 +2930,19 @@ export default function KnowledgeBasesPage() {
                                   }}
                                 >
                                   {t("knowledgeBases.createFolder")}
+                                </Button>
+                              ) : null}
+                              {canWriteSelected ? (
+                                <Button
+                                  icon={<Globe size={14} />}
+                                  disabled={isAtDocumentLimit}
+                                  onClick={() => {
+                                    setWebPreview(null);
+                                    setWebUrl("");
+                                    setWebModalOpen(true);
+                                  }}
+                                >
+                                  {t("knowledgeBases.addWebPage")}
                                 </Button>
                               ) : null}
                               {canWriteSelected ? (
@@ -3977,6 +4135,60 @@ export default function KnowledgeBasesPage() {
       </Modal>
 
       <Modal
+        title={t("knowledgeBases.addWebPage")}
+        open={webModalOpen}
+        onCancel={() => !webAction && setWebModalOpen(false)}
+        closable={!webAction}
+        cancelButtonProps={{ disabled: !!webAction }}
+        onOk={() => void addWebPage()}
+        okText={t("knowledgeBases.addWebPageOk")}
+        cancelText={t("common.cancel")}
+        okButtonProps={{
+          loading: webAction === "add",
+          disabled: !webUrl.trim() || !!webAction,
+        }}
+        destroyOnHidden
+      >
+        <Input
+          value={webUrl}
+          disabled={!!webAction}
+          maxLength={2048}
+          aria-label={t("knowledgeBases.webPageUrl")}
+          onChange={(event) => {
+            setWebPreview(null);
+            setWebUrl(event.target.value);
+          }}
+          placeholder="https://example.com/docs/page"
+          inputMode="url"
+          autoFocus
+          onPressEnter={(event) => {
+            if (!isImeComposing(event)) void addWebPage();
+          }}
+        />
+        <p className={styles.settingsHint}>
+          {t("knowledgeBases.addWebPageHint")}
+        </p>
+        <Button
+          icon={<Eye size={14} />}
+          onClick={() => void addWebPage("preview")}
+          loading={webAction === "preview"}
+          disabled={!!webAction || !webUrl.trim()}
+        >
+          {t("knowledgeBases.previewWebPage")}
+        </Button>
+        {webPreview ? (
+          <div aria-live="polite">
+            <Typography.Paragraph strong ellipsis={{ tooltip: true }}>
+              {webPreview.filename}
+            </Typography.Paragraph>
+            <pre className={styles.previewBody} style={{ maxHeight: "32vh" }}>
+              {webPreview.excerpt}
+            </pre>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
         title={t("knowledgeBases.createFolder")}
         open={folderModalOpen}
         onCancel={() => setFolderModalOpen(false)}
@@ -4406,6 +4618,13 @@ export default function KnowledgeBasesPage() {
               </Radio.Group>
               {featureBackend === "remote" ? (
                 <div className={styles.featureFields}>
+                  <MissingProviderNotice
+                    stale={capability?.stale_reason}
+                    storedId={capability?.provider_id}
+                    draftId={featureProviderId}
+                    model={capability?.selected_model || ""}
+                    hintKey="providerMissingEmbedding"
+                  />
                   <Select
                     value={featureProviderId}
                     onChange={(id) => {
@@ -4413,12 +4632,20 @@ export default function KnowledgeBasesPage() {
                       setFeatureModel(undefined);
                     }}
                     placeholder={t("knowledgeBases.selectProvider")}
-                    options={remoteProviders.map((provider) => ({
-                      value: provider.provider_id,
-                      label:
-                        provider.provider_display_name?.trim() ||
-                        provider.provider_name,
-                    }))}
+                    options={withMissingProviderOption(
+                      remoteProviders.map((provider) => ({
+                        value: provider.provider_id,
+                        label:
+                          provider.provider_display_name?.trim() ||
+                          provider.provider_name,
+                      })),
+                      capability?.stale_reason,
+                      capability?.provider_id,
+                      featureProviderId,
+                      t("knowledgeBases.providerMissingOption", {
+                        id: capability?.provider_id || "",
+                      }),
+                    )}
                     notFoundContent={t("knowledgeBases.noProviders")}
                   />
                   <div className={styles.onnxModelList}>
@@ -4446,6 +4673,10 @@ export default function KnowledgeBasesPage() {
                       );
                     })}
                     {featureProviderId &&
+                    !(
+                      capability?.stale_reason === "provider_not_found" &&
+                      featureProviderId === capability.provider_id
+                    ) &&
                     (remoteProviders.find(
                       (provider) => provider.provider_id === featureProviderId,
                     )?.models.length ?? 0) === 0 ? (
@@ -4645,6 +4876,13 @@ export default function KnowledgeBasesPage() {
                           showIcon
                           message={t("knowledgeBases.ocrRemotePrivacy")}
                         />
+                        <MissingProviderNotice
+                          stale={capability?.ocr.stale_reason}
+                          storedId={capability?.ocr.provider_id}
+                          draftId={ocrProviderId}
+                          model={capability?.ocr.model || ""}
+                          hintKey="providerMissingOcr"
+                        />
                         <Select
                           value={ocrProviderId}
                           onChange={(id) => {
@@ -4652,12 +4890,20 @@ export default function KnowledgeBasesPage() {
                             setOcrModel(undefined);
                           }}
                           placeholder={t("knowledgeBases.selectProvider")}
-                          options={ocrRemoteProviders.map((provider) => ({
-                            value: provider.provider_id,
-                            label:
-                              provider.provider_display_name?.trim() ||
-                              provider.provider_name,
-                          }))}
+                          options={withMissingProviderOption(
+                            ocrRemoteProviders.map((provider) => ({
+                              value: provider.provider_id,
+                              label:
+                                provider.provider_display_name?.trim() ||
+                                provider.provider_name,
+                            })),
+                            capability?.ocr.stale_reason,
+                            capability?.ocr.provider_id,
+                            ocrProviderId,
+                            t("knowledgeBases.providerMissingOption", {
+                              id: capability?.ocr.provider_id || "",
+                            }),
+                          )}
                           notFoundContent={t("knowledgeBases.ocrNoProviders")}
                         />
                         <Select
@@ -4701,6 +4947,13 @@ export default function KnowledgeBasesPage() {
                 </div>
                 {rerankEnabledDraft ? (
                   <div className={styles.featureFields}>
+                    <MissingProviderNotice
+                      stale={capability?.rerank?.stale_reason}
+                      storedId={capability?.rerank?.provider_id}
+                      draftId={rerankProviderId}
+                      model={capability?.rerank?.model || ""}
+                      hintKey="providerMissingRerank"
+                    />
                     <Select
                       value={rerankProviderId}
                       onChange={(id) => {
@@ -4708,12 +4961,20 @@ export default function KnowledgeBasesPage() {
                         setRerankModel(undefined);
                       }}
                       placeholder={t("knowledgeBases.selectProvider")}
-                      options={rerankProviders.map((provider) => ({
-                        value: provider.provider_id,
-                        label:
-                          provider.provider_display_name?.trim() ||
-                          provider.provider_name,
-                      }))}
+                      options={withMissingProviderOption(
+                        rerankProviders.map((provider) => ({
+                          value: provider.provider_id,
+                          label:
+                            provider.provider_display_name?.trim() ||
+                            provider.provider_name,
+                        })),
+                        capability?.rerank?.stale_reason,
+                        capability?.rerank?.provider_id,
+                        rerankProviderId,
+                        t("knowledgeBases.providerMissingOption", {
+                          id: capability?.rerank?.provider_id || "",
+                        }),
+                      )}
                       notFoundContent={t("knowledgeBases.rerankNoProviders")}
                     />
                     <Select
@@ -4760,6 +5021,13 @@ export default function KnowledgeBasesPage() {
                     <div className={styles.settingsFieldLabel}>
                       {t("knowledgeBases.graphModelLabel")}
                     </div>
+                    <MissingProviderNotice
+                      stale={capability?.graph?.stale_reason}
+                      storedId={capability?.graph?.provider_id}
+                      draftId={graphProviderId}
+                      model={capability?.graph?.model || ""}
+                      hintKey="providerMissingGraph"
+                    />
                     <Select
                       value={graphProviderId}
                       onChange={(id) => {
@@ -4767,12 +5035,20 @@ export default function KnowledgeBasesPage() {
                         setGraphModel(undefined);
                       }}
                       placeholder={t("knowledgeBases.selectProvider")}
-                      options={graphProviders.map((provider) => ({
-                        value: provider.provider_id,
-                        label:
-                          provider.provider_display_name?.trim() ||
-                          provider.provider_name,
-                      }))}
+                      options={withMissingProviderOption(
+                        graphProviders.map((provider) => ({
+                          value: provider.provider_id,
+                          label:
+                            provider.provider_display_name?.trim() ||
+                            provider.provider_name,
+                        })),
+                        capability?.graph?.stale_reason,
+                        capability?.graph?.provider_id,
+                        graphProviderId,
+                        t("knowledgeBases.providerMissingOption", {
+                          id: capability?.graph?.provider_id || "",
+                        }),
+                      )}
                       notFoundContent={t("knowledgeBases.graphNoProviders")}
                     />
                     <div className={styles.onnxModelList}>
@@ -4799,6 +5075,11 @@ export default function KnowledgeBasesPage() {
                         </button>
                       ))}
                       {graphProviderId &&
+                      !(
+                        capability?.graph?.stale_reason ===
+                          "provider_not_found" &&
+                        graphProviderId === capability.graph.provider_id
+                      ) &&
                       (graphProviders.find(
                         (provider) => provider.provider_id === graphProviderId,
                       )?.models.length ?? 0) === 0 ? (

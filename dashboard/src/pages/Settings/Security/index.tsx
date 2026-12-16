@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, Form, Input, Select, Switch, Typography } from "antd";
 import { message } from "@/utils/antdMessage";
 import { showConfirmModal } from "@/utils/confirmModal";
@@ -226,15 +226,20 @@ export default function SecuritySettingsPage() {
   );
 
   const renderPolicyTab = () => {
+    let header: ReactNode = null;
+    let body: ReactNode = null;
+
     switch (activeTab) {
       case "hitl":
-        return (
+        header = (
+          <TabPanelHeader
+            icon={<UserCheck size={22} />}
+            title={t("security.tabHitl")}
+            description={t("security.hitlDesc")}
+          />
+        );
+        body = (
           <>
-            <TabPanelHeader
-              icon={<UserCheck size={22} />}
-              title={t("security.tabHitl")}
-              description={t("security.hitlDesc")}
-            />
             <div className={tabStyles.formFields}>
               <Form.Item
                 name="hitl_enabled"
@@ -267,83 +272,86 @@ export default function SecuritySettingsPage() {
                 />
               </Form.Item>
             </div>
-            {saveFooter}
           </>
         );
+        break;
       case "filesystem":
-        return (
-          <>
-            <TabPanelHeader
-              icon={<FolderLock size={22} />}
-              title={t("security.tabFilesystem")}
-              description={t("security.fsDesc")}
-            />
-            <div className={tabStyles.formFieldsWide}>
-              <Form.Item
-                name="fs_enabled"
-                label={t("security.fsEnable")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item
-                name="fs_paths"
-                label={t("security.fsPaths")}
-                extra={t("security.fsHint")}
-              >
-                <TextArea
-                  rows={10}
-                  className={styles.pathTextArea}
-                  placeholder={"/etc/**\n/root/**"}
-                />
-              </Form.Item>
-            </div>
-            {saveFooter}
-          </>
+        header = (
+          <TabPanelHeader
+            icon={<FolderLock size={22} />}
+            title={t("security.tabFilesystem")}
+            description={t("security.fsDesc")}
+          />
         );
+        body = (
+          <div className={tabStyles.formFieldsWide}>
+            <Form.Item
+              name="fs_enabled"
+              label={t("security.fsEnable")}
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              name="fs_paths"
+              label={t("security.fsPaths")}
+              extra={t("security.fsHint")}
+            >
+              <TextArea
+                rows={10}
+                className={styles.pathTextArea}
+                placeholder={"/etc/**\n/root/**"}
+              />
+            </Form.Item>
+          </div>
+        );
+        break;
       case "pii":
-        return (
-          <>
-            <TabPanelHeader
-              icon={<EyeOff size={22} />}
-              title={t("security.tabPii")}
-              description={t("security.piiDesc")}
-            />
-            <div className={tabStyles.formFields}>
-              <Form.Item
-                name="pii_enabled"
-                label={t("security.piiEnable")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item name="pii_strategy" label={t("security.piiStrategy")}>
-                <Select
-                  options={[
-                    { value: "mask", label: t("security.piiMask") },
-                    { value: "redact", label: t("security.piiRedact") },
-                    { value: "block", label: t("security.piiBlock") },
-                    { value: "hash", label: t("security.piiHash") },
-                  ]}
-                />
-              </Form.Item>
-            </div>
-            {saveFooter}
-          </>
+        header = (
+          <TabPanelHeader
+            icon={<EyeOff size={22} />}
+            title={t("security.tabPii")}
+            description={t("security.piiDesc")}
+          />
         );
+        body = (
+          <div className={tabStyles.formFields}>
+            <Form.Item
+              name="pii_enabled"
+              label={t("security.piiEnable")}
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item name="pii_strategy" label={t("security.piiStrategy")}>
+              <Select
+                options={[
+                  { value: "mask", label: t("security.piiMask") },
+                  { value: "redact", label: t("security.piiRedact") },
+                  { value: "block", label: t("security.piiBlock") },
+                  { value: "hash", label: t("security.piiHash") },
+                ]}
+              />
+            </Form.Item>
+          </div>
+        );
+        break;
       case "tool_guard":
-        return (
+        header = (
+          <TabPanelHeader
+            icon={<ShieldAlert size={22} />}
+            title={t("security.tabToolGuard")}
+            description={t("security.toolGuardDesc")}
+          />
+        );
+        body = (
           <>
-            <TabPanelHeader
-              icon={<ShieldAlert size={22} />}
-              title={t("security.tabToolGuard")}
-              description={t("security.toolGuardDesc")}
-            />
-            <div className={tabStyles.formFields}>
+            <div className={styles.toolGuardTopRow}>
               <Form.Item
                 name="tool_guard_enabled"
                 label={t("security.toolGuardEnable")}
                 valuePropName="checked"
+                className={styles.toolGuardEnableItem}
               >
                 <Switch />
               </Form.Item>
@@ -351,6 +359,7 @@ export default function SecuritySettingsPage() {
                 name="tool_guard_mode"
                 label={t("security.toolGuardMode")}
                 extra={t("security.toolGuardHint")}
+                className={styles.toolGuardModeItem}
               >
                 <Select
                   options={[
@@ -373,47 +382,58 @@ export default function SecuritySettingsPage() {
               </h4>
               <ToolGuardRulesPanel />
             </div>
-            {saveFooter}
           </>
         );
+        break;
       case "skill_scan":
-        return (
-          <>
-            <TabPanelHeader
-              icon={<FileSearch size={22} />}
-              title={t("security.tabSkillScan")}
-              description={t("security.skillScanDesc")}
-            />
-            <div className={tabStyles.formFields}>
-              <Form.Item
-                name="skill_scan_mode"
-                label={t("security.skillScanMode")}
-                extra={t("security.skillScanHint")}
-              >
-                <Select
-                  options={[
-                    { value: "off", label: t("security.skillScanOff") },
-                    { value: "warn", label: t("security.skillScanWarn") },
-                    {
-                      value: "block",
-                      label: t("security.skillScanBlock"),
-                    },
-                  ]}
-                />
-              </Form.Item>
-            </div>
-            {saveFooter}
-          </>
+        header = (
+          <TabPanelHeader
+            icon={<FileSearch size={22} />}
+            title={t("security.tabSkillScan")}
+            description={t("security.skillScanDesc")}
+          />
         );
+        body = (
+          <div className={tabStyles.formFields}>
+            <Form.Item
+              name="skill_scan_mode"
+              label={t("security.skillScanMode")}
+              extra={t("security.skillScanHint")}
+            >
+              <Select
+                options={[
+                  { value: "off", label: t("security.skillScanOff") },
+                  { value: "warn", label: t("security.skillScanWarn") },
+                  {
+                    value: "block",
+                    label: t("security.skillScanBlock"),
+                  },
+                ]}
+              />
+            </Form.Item>
+          </div>
+        );
+        break;
       default:
         return null;
     }
+
+    return (
+      <>
+        {header}
+        <div className={tabStyles.panelBody}>
+          {body}
+          {saveFooter}
+        </div>
+      </>
+    );
   };
 
   if (forbidden) return <ForbiddenPage />;
 
   return (
     <PageShell.Tabbed
+      pinBody
       title={t("pageShell.security.title")}
       subtitle={t("pageShell.security.subtitle")}
       tabBar={
@@ -426,7 +446,7 @@ export default function SecuritySettingsPage() {
       }
     >
       {activeTab === "audit" ? (
-        <div className={styles.panel}>
+        <div className={`${styles.panel} ${tabStyles.panelShell}`}>
           <TabPanelHeader
             icon={<ScrollText size={22} />}
             title={t("security.tabAudit")}
@@ -440,7 +460,7 @@ export default function SecuritySettingsPage() {
         form={form}
         layout="vertical"
         disabled={loading}
-        className={styles.panel}
+        className={`${styles.panel} ${tabStyles.panelShell}`}
         hidden={activeTab === "audit"}
         preserve
       >
