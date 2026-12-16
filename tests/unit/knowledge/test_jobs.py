@@ -56,6 +56,134 @@ def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPat
     assert peak == 1
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_first", [False, True])
+async def test_same_document_waits_without_blocking_another_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_first: bool
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setattr(jobs, "INDEX_CONCURRENCY", 2)
+    jobs.reset_index_semaphore_for_tests()
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    started_newer = threading.Event()
+
+    def process(text: str, kb: str, doc: str) -> None:
+        if text == "older":
+            entered.set()
+            assert release.wait(10)
+        elif text == "newer":
+            started_newer.set()
+        KnowledgeIndex(kb).replace_doc_chunks(doc, [text], [[1.0, 0.0]])
+        if text == "older":
+            finished.set()
+
+    monkeypatch.setattr(jobs, "process_document", process)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    first = jobs.enqueue_index_document("older", "kb", "doc")
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        if cancel_first:
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+        second = jobs.enqueue_index_document("newer", "kb", "doc")
+        other = jobs.enqueue_index_document("other", "another-kb", "doc")
+        # The duplicate must not consume the spare slot while waiting.
+        await asyncio.wait_for(other, 3)
+        overlapped = started_newer.is_set()
+    finally:
+        release.set()
+    if not cancel_first:
+        await first
+    await asyncio.wait_for(second, 3)
+    assert await asyncio.to_thread(finished.wait, 3)
+    assert KnowledgeIndex("kb").list_doc_chunks("doc") == [(0, "newer")]
+    assert not overlapped
+
+
+@pytest.mark.asyncio
+async def test_cancelled_indexer_keeps_global_slot_until_thread_returns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs.reset_index_semaphore_for_tests()
+    entered = threading.Event()
+    release = threading.Event()
+
+    def process(*_: object) -> None:
+        entered.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(jobs, "process_document", process)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    first = jobs.enqueue_index_document(None, "kb", "doc")
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert jobs.index_slot().locked()
+    finally:
+        release.set()
+    await asyncio.wait_for(jobs.enqueue_index_document(None, "kb", "other"), 3)
+
+
+@pytest.mark.asyncio
+async def test_failed_indexer_releases_document_and_slot_for_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs.reset_index_semaphore_for_tests()
+
+    def process(fail: bool, _kb: str, _doc: str) -> None:
+        if fail:
+            raise RuntimeError("embedding failed")
+
+    monkeypatch.setattr(jobs, "process_document", process)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    first = jobs.enqueue_index_document(True, "kb", "doc")
+    retry = jobs.enqueue_index_document(False, "kb", "doc")
+    with pytest.raises(RuntimeError, match="embedding failed"):
+        await first
+    await asyncio.wait_for(retry, 3)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_waiters_do_not_block_the_next_index_job() -> None:
+    jobs.reset_index_semaphore_for_tests()
+
+    def queue() -> asyncio.Task[str]:
+        return asyncio.create_task(jobs.run_index_job("kb", "doc", lambda: "done"))
+
+    async with jobs.index_slot():
+        slot_waiter, lock_waiter, retry = queue(), queue(), queue()
+        await asyncio.sleep(0)  # First task waits for the slot, others for its document.
+        for waiter in (lock_waiter, slot_waiter):
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+    assert await asyncio.wait_for(retry, 3) == "done"
+
+
+@pytest.mark.asyncio
+async def test_index_submit_failure_releases_slot_and_idle_locks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs.reset_index_semaphore_for_tests()
+
+    def reject(*_: object) -> None:
+        raise RuntimeError("executor closed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(asyncio.get_running_loop(), "run_in_executor", reject)
+        with pytest.raises(RuntimeError, match="executor closed"):
+            await jobs.run_index_job("kb", "0", lambda: None)
+
+    work = (jobs.run_index_job("kb", str(i), lambda: None) for i in range(30))
+    await asyncio.wait_for(asyncio.gather(*work), 5)
+    assert not jobs._document_locks
+
+
 def test_process_document_marks_empty_extract_as_failed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -6,7 +6,11 @@ import asyncio
 import hashlib
 import json
 import logging
+from collections.abc import Callable
+from contextlib import ExitStack
+from contextvars import copy_context
 from typing import Any, NamedTuple
+from weakref import WeakValueDictionary
 
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.chunk import units
@@ -23,20 +27,46 @@ logger = logging.getLogger(__name__)
 
 # Parsing/OCR also consumes memory; only one document should be in flight.
 INDEX_CONCURRENCY = 1
-_index_semaphore: asyncio.Semaphore | None = None
+_index_slots: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    WeakValueDictionary()
+)
+_document_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, str, str], asyncio.Lock] = (
+    WeakValueDictionary()
+)
 
 
 def reset_index_semaphore_for_tests() -> None:
     """Drop the cached semaphore so tests can change INDEX_CONCURRENCY."""
-    global _index_semaphore
-    _index_semaphore = None
+    _index_slots.clear()
+    _document_locks.clear()
 
 
 def index_slot() -> asyncio.Semaphore:
-    global _index_semaphore
-    if _index_semaphore is None:
-        _index_semaphore = asyncio.Semaphore(INDEX_CONCURRENCY)
-    return _index_semaphore
+    return _index_slots.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(INDEX_CONCURRENCY))
+
+
+async def run_index_job[T](kb_id: str, doc_id: str, work: Callable[[], T]) -> T:
+    """Serialize writes to one document without reserving a slot for waiting duplicates."""
+    loop = asyncio.get_running_loop()
+    lock = _document_locks.setdefault((loop, kb_id, doc_id), asyncio.Lock())
+    with ExitStack() as stack:
+        await lock.acquire()
+        stack.callback(lock.release)
+        slot = index_slot()
+        await slot.acquire()
+        stack.callback(slot.release)
+        future = loop.run_in_executor(None, copy_context().run, work)
+        # Before submission, cancellation or a failed submit unwinds the stack.
+        # Once submitted, only the actual worker's completion may release it.
+        held = stack.pop_all()
+
+    def finished(done: asyncio.Future[T]) -> None:
+        held.close()
+        if not done.cancelled():
+            done.exception()  # Observe errors even if the caller stopped waiting.
+
+    future.add_done_callback(finished)
+    return await asyncio.shield(future)
 
 
 def web_index_hash(services: Any, text: str) -> str:
@@ -114,12 +144,9 @@ class PreparedIndex(NamedTuple):
 
 def enqueue_index_document(services: Any, kb_id: str, doc_id: str) -> asyncio.Task[None]:
     """Schedule CPU- and I/O-bound indexing outside the event loop."""
-    loop = asyncio.get_running_loop()
-    sem = index_slot()
 
     async def _run() -> None:
-        async with sem:
-            await loop.run_in_executor(None, process_document, services, kb_id, doc_id)
+        await run_index_job(kb_id, doc_id, lambda: process_document(services, kb_id, doc_id))
         await refresh_document_graph(services, kb_id, doc_id)
 
     return asyncio.create_task(_run())

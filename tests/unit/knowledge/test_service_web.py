@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -96,6 +98,39 @@ async def test_refresh_publishes_to_same_document_and_rejects_stale_fetch(
     assert "version two" in KnowledgeIndex(kb_id).search([1.0, 0.0], 1)[0].text
     with pytest.raises(PermissionError):
         service.update_text_document(kb_id, doc.id, actor_user_id=owner, content="edit")
+
+
+@pytest.mark.asyncio
+async def test_web_refresh_waits_for_indexing_of_the_same_document(
+    service: KnowledgeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, kb_id = _owner_and_base(service)
+    doc = service.create_web_document(kb_id, actor_user_id=owner, page=_page())
+    jobs.process_document(service._services, kb_id, doc.id)
+    ready = service.web_document(kb_id, doc.id, actor_user_id=owner)
+    monkeypatch.setattr(jobs, "INDEX_CONCURRENCY", 2)
+    jobs.reset_index_semaphore_for_tests()
+    entered = threading.Event()
+    release = threading.Event()
+
+    def hold(*_: object) -> None:
+        entered.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(jobs, "process_document", hold)
+    first = jobs.enqueue_index_document(service._services, kb_id, doc.id)
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        refresh = asyncio.create_task(
+            service.refresh_web_document(ready, actor_user_id=owner, page=_page("new"))
+        )
+        await asyncio.sleep(0)  # Let refresh reach the document lock.
+        assert not jobs.index_slot().locked()  # The spare slot stays available.
+    finally:
+        release.set()
+        await first
+    _, changed = await asyncio.wait_for(refresh, 3)
+    assert changed
 
 
 @pytest.mark.asyncio
