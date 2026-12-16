@@ -5,6 +5,7 @@ import { Network } from "lucide-react";
 import PageShell from "../../../layouts/PageShell";
 import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
 import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
+import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import RolesPanel from "./RolesPanel";
 import GroupsPanel from "./GroupsPanel";
 import UsersListPanel from "./UsersListPanel";
@@ -70,13 +71,15 @@ function OauthTabPanel({ kind }: { kind: OauthAppKind }) {
   if (!provider) return null;
 
   return (
-    <div className={styles.ssoPanel}>
+    <div className={`${tabStyles.panelShell} ${styles.ssoPanel}`}>
       <TabPanelHeader
         icon={<BrandPanelIcon src={OAUTH_BRAND_ICONS[kind]} />}
         title={t(provider.titleKey)}
         description={t(provider.descKey)}
       />
-      <OauthProviderCard provider={provider} standalone />
+      <div className={tabStyles.panelBody}>
+        <OauthProviderCard provider={provider} standalone />
+      </div>
     </div>
   );
 }
@@ -107,24 +110,28 @@ function AdminUsersPageBody() {
     body = <GroupsPanel />;
   } else if (activeTab === "oidc") {
     body = (
-      <div className={styles.ssoPanel}>
+      <div className={`${tabStyles.panelShell} ${styles.ssoPanel}`}>
         <TabPanelHeader
           icon={<BrandPanelIcon src={openidIcon} />}
           title={t("adminSso.oidcTitle")}
           description={t("adminSso.oidcDesc")}
         />
-        <SsoPanel />
+        <div className={tabStyles.panelBody}>
+          <SsoPanel />
+        </div>
       </div>
     );
   } else if (activeTab === "ldap") {
     body = (
-      <div className={styles.ssoPanel}>
+      <div className={`${tabStyles.panelShell} ${styles.ssoPanel}`}>
         <TabPanelHeader
           icon={<Network size={22} />}
           title={t("adminSso.ldapTitle")}
           description={t("adminSso.ldapDesc")}
         />
-        <LdapPanel />
+        <div className={tabStyles.panelBody}>
+          <LdapPanel />
+        </div>
       </div>
     );
   } else if (
@@ -137,6 +144,7 @@ function AdminUsersPageBody() {
 
   return (
     <PageShell.Tabbed
+      pinBody
       title={t("pageShell.adminUsers.title")}
       subtitle={t("pageShell.adminUsers.subtitle")}
       tabBar={

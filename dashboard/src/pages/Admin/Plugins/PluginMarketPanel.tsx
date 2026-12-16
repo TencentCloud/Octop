@@ -173,13 +173,23 @@ export function PluginMarketPanel() {
   return (
     <div className={styles.panel}>
       {!catalogFailed && (
-        <div className={styles.toolbar}>
-          <div className={styles.toolbarLeft}>
+        <div className={cx(styles.toolbar, styles.marketToolbar)}>
+          <div className={styles.marketToolbarLeft}>
             {loading ? null : (
               <span className={styles.toolbarCount}>
                 {t("plugins.totalMarket", { count: filtered.length })}
               </span>
             )}
+            {!keyword.trim() && groupOptions.length > 1 ? (
+              <PillScroller
+                className={styles.marketGroupScroller}
+                options={groupOptions}
+                active={activeGroup}
+                onSelect={setActiveGroup}
+                prevLabel={t("experts.marketScenePrev")}
+                nextLabel={t("experts.marketSceneNext")}
+              />
+            ) : null}
           </div>
           <div className={cx(styles.toolbarRight, styles.marketToolbarRight)}>
             <Input
@@ -200,17 +210,6 @@ export function PluginMarketPanel() {
           </div>
         </div>
       )}
-
-      {!catalogFailed && !keyword.trim() && groupOptions.length > 1 ? (
-        <PillScroller
-          className={styles.marketGroupScroller}
-          options={groupOptions}
-          active={activeGroup}
-          onSelect={setActiveGroup}
-          prevLabel={t("experts.marketScenePrev")}
-          nextLabel={t("experts.marketSceneNext")}
-        />
-      ) : null}
 
       <div className={styles.listScroll}>
         {loading ? (

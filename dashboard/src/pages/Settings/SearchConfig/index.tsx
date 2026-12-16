@@ -627,22 +627,8 @@ export default function SearchConfigPage() {
                 <OctopCardTitleBlock>
                   <OctopCardNameRow>
                     <OctopCardName>{provider.name}</OctopCardName>
-                    <OctopCardState
-                      style={
-                        needsSetup
-                          ? {
-                              color: "#fa8c16",
-                              background: "rgba(250, 140, 22, 0.12)",
-                            }
-                          : {
-                              color: "#52c41a",
-                              background: "rgba(82, 196, 26, 0.12)",
-                            }
-                      }
-                    >
-                      {isActive ? (
-                        <Check size={11} style={{ marginRight: 4 }} />
-                      ) : null}
+                    <OctopCardState tone={needsSetup ? "warning" : "success"}>
+                      {isActive ? <Check size={12} /> : null}
                       {statusLabel}
                     </OctopCardState>
                   </OctopCardNameRow>

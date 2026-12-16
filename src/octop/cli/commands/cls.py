@@ -1,12 +1,14 @@
-"""Manage a running server's Tencent Cloud CLS tracing configuration."""
+"""Manage Tencent Cloud CLS tracing configuration."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import locale
 import os
 import sys
-from typing import Any
+from collections.abc import Coroutine
+from typing import TYPE_CHECKING, Any
 
 import click
 import httpx
@@ -15,6 +17,9 @@ from octop.cli.support.ctx import json_output_enabled
 from octop.i18n import lookup, normalize_locale, tr
 from octop.infra.agents.settings.cls_observability import parse_cls_endpoint
 from octop.infra.errors import OctopError
+
+if TYPE_CHECKING:
+    from octop.infra.agents.manager import AgentManager
 
 
 def _locale() -> str:
@@ -40,11 +45,16 @@ class _ClsGroup(click.Group):
     envvar="OCTOP_SERVER_URL",
     default="http://127.0.0.1:8088",
     show_default=True,
-    help="Octop server URL (OCTOP_SERVER_URL).",
+    help="Octop server URL. Pass this option explicitly to configure a running server.",
 )
 @click.pass_context
 def cls_group(ctx: click.Context, server_url: str) -> None:
-    """Manage Tencent Cloud CLS tracing on a running Octop server."""
+    """Manage Tencent Cloud CLS tracing."""
+    if ctx.invoked_subcommand in {"config", "configure"} and (
+        ctx.get_parameter_source("server_url") != click.core.ParameterSource.COMMANDLINE
+    ):
+        ctx.obj = None
+        return
     ctx.obj = ctx.with_resource(
         httpx.Client(base_url=server_url, timeout=60.0, headers={"Accept-Language": _locale()})
     )
@@ -128,10 +138,10 @@ def _credentials(
     *,
     auth_mode: str | None,
     api_key: str | None,
+    env_aksk: dict[str, str],
     new_app: bool,
 ) -> tuple[str, dict[str, str]]:
     supplied_api_key = (api_key or "").strip()
-    env_aksk = _env_aksk_credentials()
 
     # Precedence follows Tencent Cloud CLS docs: API Key > AK/SK, unless --new or --auth-mode aksk.
     if auth_mode == "api_key" or (not new_app and auth_mode is None and supplied_api_key):
@@ -201,16 +211,35 @@ def _credentials(
     }
 
 
+def _run_cls_action[T](action: Coroutine[Any, Any, T]) -> T:
+    try:
+        return asyncio.run(action)
+    except OctopError as exc:
+        raise click.ClickException(exc.message) from exc
+
+
 def _choose_application(
-    client: httpx.Client, region: str, credentials: dict[str, str], access_type: str | None
+    target: httpx.Client | AgentManager,
+    region: str,
+    credentials: dict[str, str],
+    access_type: str | None,
 ) -> dict[str, Any]:
-    result = _request(
-        client,
-        "POST",
-        "/applications/list",
-        {"region": region, "access_type": access_type, **credentials},
-    )
-    apps = [app for app in result["applications"] if app["topic_id"]]
+    if isinstance(target, httpx.Client):
+        result = _request(
+            target,
+            "POST",
+            "/applications/list",
+            {"region": region, "access_type": access_type, **credentials},
+        )
+        applications = result["applications"]
+    else:
+        apps_from_cloud = _run_cls_action(
+            target.cls_observability.list_applications(
+                region=region, access_type=access_type, **credentials
+            )
+        )
+        applications = [app.to_dict() for app in apps_from_cloud]
+    apps = [app for app in applications if app["topic_id"]]
     if not apps:
         raise click.ClickException(_msg("no_apps"))
     for index, app in enumerate(apps, 1):
@@ -274,8 +303,7 @@ def configure(
     internal: bool | None,
     mask_content: bool | None,
 ) -> None:
-    """Enable CLS tracing. Omit the mode to use the interactive wizard."""
-    client: httpx.Client = ctx.obj
+    """Save CLS settings locally for the next Octop start. Omit the mode for the wizard."""
     if new_app and existing:
         raise click.UsageError(_msg("mode_conflict"))
     if new_app and topic_id is not None:
@@ -323,10 +351,26 @@ def configure(
             internal = parsed_ep.use_internal_endpoint
 
     wizard = not (new_app or existing or topic_id is not None)
-    stored = _request(client, "GET")
-    current = (
-        _request(client, "GET", "/effective") if stored["active_backend"] == "cls_env" else stored
-    )
+    # Take the invoking process's credentials before loading the service environment.
+    env_aksk = _env_aksk_credentials()
+    target: httpx.Client | AgentManager
+    if ctx.obj is None:
+        from octop.cli.support.db import open_cli_services
+        from octop.infra.agents.manager import AgentManager
+
+        services = ctx.with_resource(open_cli_services())
+        target = AgentManager(repos=services.repos, paths=services.paths, config=services.config)
+        stored = target.cls_observability.load().to_dict()
+        backend, effective = target.effective_cls_settings()
+        current = effective.to_dict()
+        if endpoint_override is None and effective.custom_endpoint:
+            endpoint_override = effective.custom_endpoint
+            region = effective.region
+    else:
+        target = ctx.obj
+        stored = _request(ctx.obj, "GET")
+        backend = stored["active_backend"]
+        current = _request(ctx.obj, "GET", "/effective") if backend == "cls_env" else stored
     if wizard:
         if auth_mode == "api_key" or (auth_mode is None and cleaned_api_key):
             new_app = False
@@ -346,7 +390,12 @@ def configure(
     else:
         region = (region or default_region).strip().lower()
     resolved_auth_mode, credentials = _credentials(
-        stored, wizard, auth_mode=auth_mode, api_key=cleaned_api_key, new_app=new_app
+        stored,
+        wizard,
+        auth_mode=auth_mode,
+        api_key=cleaned_api_key,
+        env_aksk=env_aksk,
+        new_app=new_app,
     )
     default_name = current["application_name"]
     if new_app and wizard and app_name is None:
@@ -366,7 +415,7 @@ def configure(
                     err=True,
                 )
                 if method == "list":
-                    app = _choose_application(client, region, credentials, access_type)
+                    app = _choose_application(target, region, credentials, access_type)
                     app_id, topic_id = app["application_id"], app["topic_id"]
                     app_name, access_type = app["application_name"], app["access_type"]
                 else:
@@ -377,7 +426,7 @@ def configure(
         if not app_id and topic_id == old_topic:
             app_id = current["application_id"]
 
-    if current["active_backend"] == "langfuse":
+    if backend == "langfuse":
         click.echo(_msg("switch_backend"), err=True)
     body: dict[str, Any] = {
         "enabled": True,
@@ -394,7 +443,16 @@ def configure(
     }
     if endpoint_override is not None:
         body["endpoint"] = endpoint_override
-    saved = _request(client, "PUT", body=body)
+    if isinstance(target, httpx.Client):
+        saved = _request(target, "PUT", body=body)
+    else:
+        cfg, provisioned = _run_cls_action(target.save_cls(**body))
+        saved = {
+            **cfg.to_dict(),
+            "active_backend": target.active_observability_backend(),
+            "application_created": bool(provisioned and provisioned.created),
+            "restart_required": True,
+        }
     action = "bound"
     if new_app:
         action = "created" if saved["application_created"] else "reused"
@@ -409,6 +467,9 @@ def configure(
                 topic=saved["topic_id"],
             )
         )
+
+        if not isinstance(target, httpx.Client):
+            click.echo(_msg("restart_required"))
 
 
 @cls_group.command("create-api-key")

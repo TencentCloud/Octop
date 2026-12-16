@@ -16,6 +16,7 @@ from octop.infra.agents.providers.onnx_service import (
 )
 from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 from octop.infra.utils.host_dirs import running_in_container
 
 logger = logging.getLogger(__name__)
@@ -84,7 +85,7 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
         else embedding_prerequisites_ok_for_model(selected_model)
     )
     feature_enabled = _as_bool(settings_get(_FEATURE_ENABLED_KEY))
-    return {
+    payload: dict[str, Any] = {
         "feature_enabled": feature_enabled,
         "selected_model": selected_model,
         "backend": backend,
@@ -99,6 +100,11 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
         },
         **get_advanced_settings(settings_get),
     }
+    if backend == "remote":
+        missing = stale_reason(provider_repo, provider_id)
+        if missing:
+            payload["stale_reason"] = missing
+    return payload
 
 
 def docker_full_image_hint() -> str:
@@ -165,6 +171,8 @@ def set_feature_enabled(
     if selected_backend == "remote":
         selected_provider_id = (provider_id or "").strip()
         provider = _provider_for_settings(provider_repo, selected_provider_id)
+        if provider is None:
+            raise KnowledgeProviderMissing("embedding", selected_provider_id, selected_model)
         if not _remote_ready(provider, selected_model):
             raise ValueError(
                 _remote_embedding_error(provider, selected_provider_id, selected_model)

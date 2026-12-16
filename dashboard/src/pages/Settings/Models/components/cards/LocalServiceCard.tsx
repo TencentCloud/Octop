@@ -80,6 +80,7 @@ export function LocalServiceCard({
   const [depsAvailable, setDepsAvailable] = useState(true);
   const [ensuring, setEnsuring] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const onnxSettingsOpen = isOnnx && modalOpen;
   const [row, setRow] = useState<ProviderRow | null>(provider);
 
   useEffect(() => {
@@ -87,6 +88,8 @@ export function LocalServiceCard({
   }, [provider]);
 
   useEffect(() => {
+    // The open ONNX dialog refreshes status itself, including after downloads.
+    if (onnxSettingsOpen) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -113,7 +116,7 @@ export function LocalServiceCard({
     return () => {
       cancelled = true;
     };
-  }, [isOnnx, provider?.id]);
+  }, [isOnnx, onnxSettingsOpen, provider?.id]);
 
   const ensureProvider = async (): Promise<ProviderRow> => {
     if (row) return row;
@@ -195,6 +198,17 @@ export function LocalServiceCard({
     ? "info"
     : "neutral";
 
+  const configModal = row && (
+    <ProviderConfigModal
+      provider={row}
+      open={modalOpen}
+      onClose={() => setModalOpen(false)}
+      onSaved={onSaved}
+      onOnnxDepsChange={setDepsAvailable}
+      apiPrefix="/admin/providers"
+    />
+  );
+
   if (catalog) {
     return (
       <>
@@ -204,7 +218,7 @@ export function LocalServiceCard({
           onMouseLeave={onMouseLeave}
           onClick={() => void handleOpenSettings()}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -290,17 +304,7 @@ export function LocalServiceCard({
             </OctopCardFooterRight>
           </OctopCardFooter>
         </OctopCard>
-        {row && (
-          <ProviderConfigModal
-            provider={row}
-            open={modalOpen}
-            onClose={() => setModalOpen(false)}
-            onSaved={async () => {
-              await onSaved();
-            }}
-            apiPrefix="/admin/providers"
-          />
-        )}
+        {configModal}
       </>
     );
   }
@@ -415,9 +419,15 @@ export function LocalServiceCard({
                     onClick={(_, e) => e.stopPropagation()}
                   />
                 </Tooltip>
-                <span className={styles.cardActionsStatus}>
-                  {t("models.localServiceLabel")}
-                </span>
+                {serviceEnabled ? (
+                  <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                    {t("models.localServiceLabel")}
+                  </OctopCardState>
+                ) : (
+                  <span className={styles.cardActionsStatus}>
+                    {t("models.localServiceLabel")}
+                  </span>
+                )}
               </>
             )}
           </div>
@@ -439,17 +449,7 @@ export function LocalServiceCard({
         </div>
       </Card>
 
-      {row && (
-        <ProviderConfigModal
-          provider={row}
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          onSaved={async () => {
-            await onSaved();
-          }}
-          apiPrefix="/admin/providers"
-        />
-      )}
+      {configModal}
     </>
   );
 }

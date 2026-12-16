@@ -68,10 +68,11 @@
     "mode": "Create an application (new) or bind a topic (existing)",
     "binding": "Enter a Topic ID (topic) or select an application (list)",
     "topic_required": "Supply --topic-id to bind an existing Trace Topic.",
+    "restart_required": "Restart Octop to apply the saved configuration.",
     "switch_backend": "Saving this configuration switches the active tracing backend from Langfuse to CLS.",
-    "bound": "Bound Trace Topic {topic} in {region}. CLS tracing is enabled.",
-    "created": "Created {name} in {region}. CLS tracing is enabled for Topic {topic}.",
-    "reused": "Reused {name} in {region}. CLS tracing is enabled for Topic {topic}."
+    "bound": "Bound Trace Topic {topic} in {region}.",
+    "created": "Created {name} in {region} with Trace Topic {topic}.",
+    "reused": "Reused {name} in {region} with Trace Topic {topic}."
   },
   "slash": {
     "error": {
@@ -482,6 +483,7 @@
   },
   "errors": {
     "AUTH_FAILED": "Authentication failed.",
+    "INVALID_CREDENTIALS": "Incorrect username or password.",
     "MISSING_CREDENTIALS": "Sign-in is required.",
     "TOKEN_EXPIRED": "Session expired. Please sign in again.",
     "SETUP_REQUIRED": "Initial setup is required.",
@@ -1333,7 +1335,23 @@
     "query_required": "A search query is required.",
     "datasets_required": "Choose dataset_ids from list_datasets or configure default dataset IDs before searching.",
     "invalid_id": "A valid {field} is required.",
-    "unknown_tool": "Unknown RAGFlow tool: {name}"
+    "unknown_tool": "Unknown RAGFlow tool: {name}",
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "dataset_required": "Pass dataset_id, or configure exactly one default dataset ID.",
+    "dataset_choice_required": "This connector has more than one default dataset ID. Pass dataset_id and choose one of them.",
+    "dataset_not_allowed": "dataset_id is outside the default dataset IDs configured on this connector."
+  },
+  "weknora": {
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "knowledge_base_required": "Pass knowledge_base_id, or configure exactly one default knowledge-base ID.",
+    "knowledge_base_choice_required": "This connector has more than one default knowledge-base ID. Pass knowledge_base_id and choose one of them.",
+    "knowledge_base_not_allowed": "knowledge_base_id is outside the default knowledge-base IDs configured on this connector.",
+    "invalid_id": "A valid {field} is required.",
+    "invalid_response": "WeKnora returned an invalid API response."
   },
   "gitea": {
     "invalid_base_url": "Gitea instance URL must not contain credentials, a query string, or a fragment.",
@@ -1445,5 +1463,22 @@
   },
   "workspace_archive": {
     "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
+  },
+  "providerReference": {
+    "agent_default_model": "Expert \"{name}\" uses it as the default model. Open that expert and choose another model or switch back to automatic.",
+    "agent_providers": "Expert \"{name}\" lists it as an available provider. Open that expert and remove it from the provider list.",
+    "active_model": "The global chat model uses it. Choose another provider in model settings first.",
+    "aux_model_global": "The global memory helper model uses it. Change it in memory settings, or switch back to follow the default.",
+    "aux_model_agent": "Expert \"{name}\" uses it as the memory helper model. Change that expert's memory settings, or switch back to follow the default.",
+    "thread_model": "Chat \"{name}\" remembers this model. Open that chat and choose another model.",
+    "care_model": "Expert \"{name}\" uses it as the proactive-care model ({model}). Open that expert's memory settings and choose another model, or switch back to follow the memory model.",
+    "knowledge_embedding": "The knowledge-base embedding model uses it ({model}). In knowledge-base settings, choose another provider or switch to local ONNX.",
+    "knowledge_ocr": "Knowledge-base OCR uses it ({model}). In knowledge-base settings, choose another provider or turn OCR off.",
+    "knowledge_rerank": "Knowledge-base reranking uses it ({model}). In knowledge-base settings, choose another provider or turn reranking off.",
+    "knowledge_graph": "The knowledge-graph extraction model uses it ({model}). In knowledge-base settings, choose another provider under Extraction model, or turn the knowledge graph off.",
+    "missing_embedding": "Provider {provider_id} no longer exists, so embedding model {model} cannot be used. Choose another provider in knowledge-base settings, or switch to local ONNX.",
+    "missing_ocr": "Provider {provider_id} no longer exists, so OCR model {model} cannot be used. Choose another provider in knowledge-base settings, or turn OCR off.",
+    "missing_rerank": "Provider {provider_id} no longer exists, so rerank model {model} cannot be used. Choose another provider in knowledge-base settings, or turn reranking off.",
+    "missing_graph": "Provider {provider_id} no longer exists, so extraction model {model} cannot be used. Choose another provider under Extraction model, or turn the knowledge graph off."
   }
 }

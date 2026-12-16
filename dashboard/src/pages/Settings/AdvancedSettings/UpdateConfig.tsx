@@ -26,6 +26,7 @@ import {
 import { TabPanelHeader } from "./TabPanelHeader";
 import DesktopUpdatePanel from "./DesktopUpdatePanel";
 import { isDesktopShell } from "../../../utils/desktopBridge";
+import tabStyles from "./tabContent.module.less";
 import styles from "./UpdateConfig.module.less";
 
 /** Shell snippets shown in the manual upgrade guide (commands are locale-agnostic). */
@@ -326,7 +327,7 @@ function ServerUpdateConfig() {
   const restartUiLocked = restartPhase !== "idle" && restartPhase !== "timeout";
 
   return (
-    <div className={styles.container}>
+    <div className={cx(tabStyles.panelShell, styles.container)}>
       <TabPanelHeader
         icon={<RefreshCw size={22} />}
         title={t("advancedSettings.update.title")}
@@ -336,7 +337,7 @@ function ServerUpdateConfig() {
       <div className={styles.layout}>
         {/* In-place version check & upgrade */}
         <section
-          className={styles.panel}
+          className={cx(styles.panel, styles.serverPanel)}
           aria-label={t("advancedSettings.update.panelTitle")}
         >
           <div className={styles.panelTitleRow}>

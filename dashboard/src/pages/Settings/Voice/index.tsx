@@ -24,6 +24,7 @@ import {
   OctopCardIcon,
   OctopCardName,
   OctopCardNameRow,
+  OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
 } from "../../../components/OctopCard";
@@ -281,13 +282,8 @@ export function VoiceSettingsPanel() {
             <OctopCardNameRow>
               <OctopCardName>{preset.name}</OctopCardName>
               {isActive ? (
-                <OctopCardState
-                  style={{
-                    color: "#52c41a",
-                    background: "rgba(82, 196, 26, 0.12)",
-                  }}
-                >
-                  <Check size={11} style={{ marginRight: 4 }} />
+                <OctopCardState tone="success">
+                  <Check size={12} />
                   {t("voice.active")}
                 </OctopCardState>
               ) : null}
@@ -298,12 +294,7 @@ export function VoiceSettingsPanel() {
                 <OctopCardState>{t("voice.limitedFree")}</OctopCardState>
               ) : null}
               {needsSetup ? (
-                <OctopCardState
-                  style={{
-                    color: "#fa8c16",
-                    background: "rgba(250, 140, 22, 0.12)",
-                  }}
-                >
+                <OctopCardState tone="warning">
                   {t("voice.notConfigured")}
                 </OctopCardState>
               ) : null}
@@ -322,9 +313,7 @@ export function VoiceSettingsPanel() {
           </OctopCardFooterStart>
           {!needsSetup ? (
             <OctopCardFooterRight>
-              <Button
-                size="small"
-                type={isActive ? "default" : "primary"}
+              <OctopCardOutlineBtn
                 disabled={isActive}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -332,7 +321,7 @@ export function VoiceSettingsPanel() {
                 }}
               >
                 {isActive ? t("voice.current") : t("voice.setActive")}
-              </Button>
+              </OctopCardOutlineBtn>
             </OctopCardFooterRight>
           ) : null}
         </OctopCardFooter>

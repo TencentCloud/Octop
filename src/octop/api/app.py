@@ -11,14 +11,22 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from scalar_fastapi import get_scalar_api_reference
 
 from octop.api.middleware.jwt_auth import install as install_jwt_auth
 from octop.api.middleware.setup_lockdown import install as install_setup_lockdown
 from octop.api.openapi_meta import API_DESCRIPTION, OPENAPI_TAGS, configure_openapi
+from octop.config import DEFAULT_THEME
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
+from octop.infra.themes import (
+    SERVICE_WORKER_RESET_JS,
+    active_theme_env_override,
+    read_persisted_theme,
+    render_theme_error_html,
+    resolve_active_theme,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
@@ -219,6 +227,7 @@ def build_app(server: OctopServer) -> FastAPI:
     )
     configure_openapi(app)
     app.state.octop_server = server
+    app.state.active_theme = cfg.theme if cfg else DEFAULT_THEME
     # The octop_api agent tool calls this app in-process as the conversation's user.
     from octop.infra.agents.octop_api import bind_loopback_app
 
@@ -321,6 +330,7 @@ def build_app(server: OctopServer) -> FastAPI:
         teams,
         terminal,
         text_assist,
+        themes,
         update,
         uploads,
         usage,
@@ -382,6 +392,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(voice.router, "/api/voice", ["voice"]),
             _RouterMount(admin.router, "/api/admin", ["admin"]),
             _RouterMount(app_config.router, "/api", ["admin"]),
+            _RouterMount(themes.router, "/api", ["admin"]),
             _RouterMount(backup.router, "/api/admin", ["admin"]),
             _RouterMount(admin_providers_router, "/api/admin/providers", ["admin"]),
             _RouterMount(admin_voice_router, "/api/admin/voice/providers", ["admin"]),
@@ -456,34 +467,94 @@ def build_app(server: OctopServer) -> FastAPI:
             )
 
     if enable_dashboard:
-        dashboard_dir = Path(__file__).parent.parent / "dashboard"
-        index_file = dashboard_dir / "index.html"
-        if index_file.exists():
+        builtin_dashboard_dir = Path(__file__).parent.parent / "dashboard"
+        config_mtime_cache: list[int | None] = [None]
 
-            @app.get("/{full_path:path}", include_in_schema=False)
-            async def spa_fallback(request: Request, full_path: str) -> FileResponse:
-                if full_path.startswith(("api/", "ws/")):
-                    raise HTTPException(status_code=404, detail="Not Found")
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa_fallback(request: Request, full_path: str) -> Response:
+            if full_path.startswith(("api/", "ws/")):
+                raise HTTPException(status_code=404, detail="Not Found")
 
-                accept_encoding = request.headers.get("accept-encoding", "")
-                # Sidecars are selected by negotiation. A direct ``.js.br`` URL
-                # would execute compressed bytes as a script.
-                if is_precompressed_sidecar(full_path):
-                    raise HTTPException(status_code=404, detail="Not Found")
-
-                if full_path:
-                    raw_path = Path(full_path)
-                    # Reject absolute paths and parent-dir references before
-                    # joining, so user input never drives a path expression.
-                    if raw_path.is_absolute() or ".." in raw_path.parts:
-                        return _dashboard_fallback(index_file, full_path, accept_encoding)
-                    candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
+            env_theme = active_theme_env_override()
+            if env_theme is not None:
+                active_theme = env_theme
+            else:
+                cluster_theme = getattr(server, "cluster_active_theme", None)
+                if isinstance(cluster_theme, str) and cluster_theme:
+                    active_theme = cluster_theme
+                else:
                     try:
-                        candidate.relative_to(dashboard_dir.resolve())
-                    except ValueError:
-                        return _dashboard_fallback(index_file, full_path, accept_encoding)
-                    if candidate.is_file():
-                        return _dashboard_response(candidate, full_path, accept_encoding)
-                return _dashboard_fallback(index_file, full_path, accept_encoding)
+                        mtime = server.paths.config.stat().st_mtime_ns
+                    except OSError:
+                        mtime = None
+                    if mtime != config_mtime_cache[0]:
+                        config_mtime_cache[0] = mtime
+                        request.app.state.active_theme = read_persisted_theme(
+                            server.paths.config,
+                            fallback=getattr(request.app.state, "active_theme", DEFAULT_THEME)
+                            or DEFAULT_THEME,
+                        )
+                    active_theme = (
+                        getattr(request.app.state, "active_theme", DEFAULT_THEME) or DEFAULT_THEME
+                    )
+            resolution = resolve_active_theme(
+                active_theme,
+                server.paths.themes_dir,
+                builtin_dashboard_dir,
+            )
+            if not resolution.valid or resolution.dashboard_dir is None:
+                if full_path == "sw.js" and active_theme != DEFAULT_THEME:
+                    return Response(
+                        SERVICE_WORKER_RESET_JS,
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "no-store", "Service-Worker-Allowed": "/"},
+                    )
+                if (
+                    active_theme == DEFAULT_THEME
+                    and not (builtin_dashboard_dir / "index.html").is_file()
+                ):
+                    raise HTTPException(status_code=404, detail="Not Found")
+                return HTMLResponse(
+                    render_theme_error_html(
+                        active_theme,
+                        resolution.error or "Configured theme could not be loaded",
+                        server.paths.config,
+                    ),
+                    status_code=503,
+                    headers={"Cache-Control": "no-store"},
+                )
+
+            dashboard_dir = resolution.dashboard_dir
+            if (
+                full_path == "sw.js"
+                and active_theme != DEFAULT_THEME
+                and not (dashboard_dir / "sw.js").is_file()
+            ):
+                return Response(
+                    SERVICE_WORKER_RESET_JS,
+                    media_type="application/javascript",
+                    headers={"Cache-Control": "no-store", "Service-Worker-Allowed": "/"},
+                )
+            index_file = dashboard_dir / "index.html"
+            accept_encoding = request.headers.get("accept-encoding", "")
+            # Sidecars are selected by negotiation. A direct ``.js.br`` URL
+            # would execute compressed bytes as a script.
+            if is_precompressed_sidecar(full_path):
+                raise HTTPException(status_code=404, detail="Not Found")
+
+            if full_path:
+                raw_path = Path(full_path)
+                # Reject absolute paths and parent-dir references before
+                # joining, so user input never drives a path expression.
+                if raw_path.is_absolute() or ".." in raw_path.parts:
+                    return _dashboard_fallback(index_file, full_path, accept_encoding)
+                candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
+                try:
+                    candidate.relative_to(dashboard_dir.resolve())
+                except ValueError:
+                    return _dashboard_fallback(index_file, full_path, accept_encoding)
+                if candidate.is_file():
+                    return _dashboard_response(candidate, full_path, accept_encoding)
+            return _dashboard_fallback(index_file, full_path, accept_encoding)
 
     return app

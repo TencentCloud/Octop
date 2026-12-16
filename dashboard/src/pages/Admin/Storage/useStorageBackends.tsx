@@ -22,7 +22,9 @@ function storageBrandIcon(kind: string): ReactNode {
         display: "block",
         borderRadius: "inherit",
         objectFit:
-          kind === "opensandbox" || kind === "cubesandbox"
+          kind === "opensandbox" ||
+          kind === "cubesandbox" ||
+          kind === "e2b_compat"
             ? "contain"
             : "cover",
       }}
@@ -77,6 +79,7 @@ export const AGENT_RESOLVABLE_STORAGE_KINDS = new Set([
   "docker",
   "opensandbox",
   "cubesandbox",
+  "e2b_compat",
 ]);
 
 export function isAgentResolvableStorageKind(kind: string): boolean {
@@ -472,6 +475,21 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     ],
   },
   {
+    kind: "e2b_compat",
+    nameKey: "storage.kindE2bCompat",
+    descKey: "storage.descE2bCompat",
+    color: "#ff3001",
+    icon: storageBrandIcon("e2b_compat"),
+    fields: [
+      {
+        key: "bucket",
+        labelKey: "storage.e2bCompatTemplateLabel",
+        required: false,
+        placeholder: "base",
+      },
+    ],
+  },
+  {
     kind: "webdav",
     nameKey: "storage.kindWebdav",
     descKey: "storage.descWebdav",
@@ -505,6 +523,12 @@ export const STORAGE_KINDS = STORAGE_TYPE_DEFS.map((t) => ({
   labelKey: t.nameKey,
 }));
 
+/** Look up metadata across preset storage backend types. */
+export function findStorageTypeDef(kind: string): StorageTypeDef | undefined {
+  const normalized = kind.toLowerCase();
+  return STORAGE_TYPE_DEFS.find((d) => d.kind === normalized);
+}
+
 export interface StorageTypeGroup {
   id: string;
   titleKey: string;
@@ -525,7 +549,7 @@ export const STORAGE_TYPE_GROUPS: StorageTypeGroup[] = [
   {
     id: "sandbox",
     titleKey: "storage.groupSandbox",
-    kinds: ["docker", "opensandbox", "cubesandbox"],
+    kinds: ["docker", "opensandbox", "cubesandbox", "e2b_compat"],
   },
   {
     id: "database",

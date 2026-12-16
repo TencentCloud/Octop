@@ -655,6 +655,7 @@ export function InstalledPluginsPanel() {
               skills={detail.skills}
               hooks={detail.hooks}
               uiWindows={detail.ui_windows}
+              apps={detail.apps}
             />
 
             <section className={styles.drawerSection}>

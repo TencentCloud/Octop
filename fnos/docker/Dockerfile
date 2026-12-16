@@ -16,6 +16,7 @@
 # 另外用 bake-desktop.sh 装入虚拟桌面和系统 Chromium，但不启动。
 # 桌面组件已包含浏览器，不再另下 Playwright Chromium。
 # 运行时带 Node.js 20（node / npm / npx），供依赖 Node 的技能使用。
+# 另装网络探测工具：ping、nc、telnet，以及 dnsutils（dig / nslookup / host）。
 # 飞牛 Docker 版安装包不构建本文件，而是拉取由 deploy/docker/Dockerfile 打出的镜像；
 # 两份 Dockerfile 的 Node 运行时保持一致。
 # Laya 不打进镜像：CPU 版 PyTorch 加多语言检查点大约要 4 GB 磁盘。
@@ -84,6 +85,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         git \
         postgresql-client \
         ripgrep \
+        dnsutils \
+        iputils-ping \
+        netcat-openbsd \
+        telnet \
     && rm -rf /var/lib/apt/lists/*
 
 # 技能和专家 shell 会调用 node / npm / npx。从前端构建阶段复用 Node 20。
