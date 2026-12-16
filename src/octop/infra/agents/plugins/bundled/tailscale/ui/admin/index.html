@@ -507,6 +507,7 @@
 
       const pending = new Map();
       let pollTimer = null;
+      let pollIntervalMs = 0;
       let locale = "en";
 
       function L() {
@@ -787,17 +788,18 @@
       }
 
       function startPoll(intervalMs) {
-        if (pollTimer && pollTimer._ms === intervalMs) return;
+        if (pollTimer && pollIntervalMs === intervalMs) return;
         stopPoll();
+        pollIntervalMs = intervalMs;
         pollTimer = setInterval(() => {
           refresh().catch(() => {});
         }, intervalMs);
-        pollTimer._ms = intervalMs;
       }
       function stopPoll() {
         if (!pollTimer) return;
         clearInterval(pollTimer);
         pollTimer = null;
+        pollIntervalMs = 0;
       }
 
       document.getElementById("btn-refresh").onclick = () => {

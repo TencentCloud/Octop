@@ -37,6 +37,7 @@ class FakeDaemon:
         self.running = False
         self.login_pending = False
         self.login_error: str | None = None
+        self.login_hang: asyncio.Event | None = None
         self.login_finished = asyncio.Event()
         self.calls: list[str] = []
 
@@ -70,6 +71,9 @@ class FakeDaemon:
             return UpProgress(error=self.login_error)
         if self.state == "Running":
             return UpProgress(backend_state="Running", done=True)
+        if self.login_hang is not None:
+            self.login_pending = True
+            await self.login_hang.wait()
         self.login_pending = True
         return UpProgress(auth_url=AUTH_URL, backend_state="NeedsLogin")
 
@@ -358,6 +362,29 @@ async def test_disabling_the_plugin_stops_the_node_but_remembers_intent(
     # Disable pauses the node; only Disconnect forgets it.
     assert is_desired(settings) is True
     assert "logout" not in _daemon(manager).calls
+
+
+async def test_shutdown_cancels_a_resume_blocked_in_start_login(
+    manager: TailscaleManager, settings: SettingsRepo
+) -> None:
+    """shutdown must not wait on ``_lock`` before it can cancel resume."""
+    set_desired(settings, True)
+    hang = asyncio.Event()
+    _daemon(manager).login_hang = hang
+
+    manager.schedule_resume()
+    # Let resume take the lock and block inside start_login.
+    for _ in range(50):
+        if "start_login" in _daemon(manager).calls:
+            break
+        await asyncio.sleep(0.02)
+    assert "start_login" in _daemon(manager).calls
+
+    await asyncio.wait_for(manager.shutdown(), timeout=2)
+
+    assert manager._resume_task is None
+    assert _daemon(manager).running is False
+    assert lease_snapshot(settings) == {"held": False}
 
 
 async def test_enabling_the_plugin_schedules_resume_when_desired(

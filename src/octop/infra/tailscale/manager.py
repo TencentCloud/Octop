@@ -207,8 +207,14 @@ class TailscaleManager:
         )
 
     async def _resume_in_background(self) -> None:
-        with contextlib.suppress(Exception):
+        try:
             await self.resume_if_needed()
+        except asyncio.CancelledError:
+            # Must propagate so shutdown's await-after-cancel can finish while
+            # resume still holds ``_lock`` inside start_login.
+            raise
+        except Exception:
+            logger.exception("background Tailscale resume failed")
 
     async def resume_if_needed(self) -> None:
         """Start daemon when plugin enabled, desired, and we own the lease."""
@@ -249,6 +255,9 @@ class TailscaleManager:
                             await asyncio.to_thread(ensure_ssh_config, self._ts_paths)
                         else:
                             self._start_login_watch()
+            except asyncio.CancelledError:
+                await asyncio.to_thread(self._daemon.stop_login)
+                raise
             except Exception:
                 logger.exception("failed to resume tailscaled")
                 # No lease without a daemon, and no daemon without a lease.
@@ -256,13 +265,15 @@ class TailscaleManager:
                 await self._release_lease()
 
     async def shutdown(self) -> None:
+        # Cancel resume outside the lock: resume_if_needed may be blocked in
+        # start_login (AuthURL wait) while holding ``_lock``.
+        task = self._resume_task
+        self._resume_task = None
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
         async with self._lock:
-            task = self._resume_task
-            self._resume_task = None
-            if task is not None and not task.done():
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await task
             self._cancel_login_watch()
             await asyncio.to_thread(self._daemon.stop)
             await self._release_lease()
