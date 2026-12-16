@@ -2,9 +2,10 @@ export const memorySettingsStyles = {
   settingsPage: "flex w-full min-w-0 flex-col gap-4 pb-6",
   sharingBody:
     "grid grid-cols-[minmax(0,1fr)] gap-4 before:hidden after:hidden [&>.overrideHeader]:border-b [&>.overrideHeader]:border-[var(--fn-border-secondary)] [&>.overrideHeader]:pb-3.5 [&_.settingIdentity]:flex-[1_1_260px] [&_.settingIdentity]:[overflow-wrap:anywhere]",
-  settingCard: "rounded-xl [&_.octop-card-body]:p-[clamp(14px,2vw,20px)]",
+  settingCard:
+    "rounded-[14px] border border-border bg-card shadow-[var(--shadow-surface)] [&_[data-slot=card-content]]:p-5 @max-[621px]/memory:[&_[data-slot=card-content]]:p-4",
   advancedSettings:
-    "rounded-xl bg-[var(--fn-bg-elevated)] [&>.octop-collapse-item>.octop-collapse-header]:items-center! [&>.octop-collapse-item>.octop-collapse-header]:p-[clamp(14px,2vw,20px)]! [&>.octop-collapse-item>.octop-collapse-content>.octop-collapse-content-box]:p-[clamp(14px,2vw,20px)]! [&_.strategyFields]:mt-0",
+    "rounded-[14px] border border-border bg-card shadow-[var(--shadow-surface)] [&>.octop-collapse-item>.octop-collapse-header]:items-center! [&>.octop-collapse-item>.octop-collapse-header]:p-5! @max-[621px]/memory:[&>.octop-collapse-item>.octop-collapse-header]:p-4! [&>.octop-collapse-item>.octop-collapse-content>.octop-collapse-content-box]:p-5! @max-[621px]/memory:[&>.octop-collapse-item>.octop-collapse-content>.octop-collapse-content-box]:p-4! [&_.strategyFields]:mt-0",
   callParameterDetail: "w-full max-w-[720px]",
   settingRow: "flex items-center justify-between gap-3 max-[767px]:items-start",
   sectionHeading: "flex items-center gap-3",

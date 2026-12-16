@@ -92,35 +92,42 @@ export default function MemoryPortrait({
       {!loading && selected && (
         <div className={styles.evidence}>
           <div aria-live="polite" aria-atomic="true" className={styles.detail}>
-            <span className={styles.caption}>
-              {t("memory.portrait.evidence", "记忆依据")}
-            </span>
+            <div className={styles.evidenceHeader}>
+              <div className={styles.evidenceMeta}>
+                <span className={styles.caption}>
+                  {t("memory.portrait.evidence", "记忆依据")}
+                </span>
+                {sourceDate && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <time
+                      dateTime={selected.occurred_at || selected.created_at}
+                    >
+                      {t(
+                        selected.occurred_at
+                          ? "memory.portrait.occurred"
+                          : "memory.portrait.recorded",
+                        { date: sourceDate },
+                      )}
+                    </time>
+                  </>
+                )}
+              </div>
+              <button
+                className={styles.link}
+                type="button"
+                onClick={() => onOpen(selected)}
+              >
+                {t("memory.portrait.details", "查看记忆详情")}{" "}
+                <ArrowUpRight size={13} aria-hidden />
+              </button>
+            </div>
             {quote ? (
               <blockquote>{quote}</blockquote>
             ) : (
               <p>{t("memory.portrait.noQuote", "这条记忆没有附带原话。")}</p>
             )}
-            {sourceDate && (
-              <time dateTime={selected.occurred_at || selected.created_at}>
-                {t(
-                  selected.occurred_at
-                    ? "memory.portrait.occurred"
-                    : "memory.portrait.recorded",
-                  {
-                    date: sourceDate,
-                  },
-                )}
-              </time>
-            )}
           </div>
-          <button
-            className={styles.link}
-            type="button"
-            onClick={() => onOpen(selected)}
-          >
-            {t("memory.portrait.details", "查看记忆详情")}{" "}
-            <ArrowUpRight size={14} aria-hidden />
-          </button>
         </div>
       )}
     </div>
