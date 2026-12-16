@@ -210,7 +210,7 @@ export function PresetGroupCard({
           <span className="text-sm font-semibold text-foreground">
             {group.groupName}
           </span>
-          <Tag color="default" style={{ fontSize: 11, marginLeft: "auto" }}>
+          <Tag color="default" style={{ fontSize: 12, marginLeft: "auto" }}>
             {configuredEntries.length}/{group.presets.length}
           </Tag>
         </div>
@@ -368,7 +368,7 @@ export function PresetGroupCard({
 
         <div className={CARD_ACTIONS_CLASS}>
           <div className={CARD_ACTIONS_LEFT_CLASS}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {group.presets[0]?.protocol}
             </Tag>
           </div>

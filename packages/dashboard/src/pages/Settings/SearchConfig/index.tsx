@@ -639,7 +639,7 @@ export default function SearchConfigPage() {
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+      <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 pt-1 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
         {sortedProviders.map((provider) => {
           const isActive = activeSource?.id === provider.id;
           const needsSetup = !provider.configured;

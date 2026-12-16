@@ -25,11 +25,11 @@ function ModelTileBody({ model }: { model: ProviderPresetModel }) {
         {model.name}
       </span>
       {model.name !== model.id && (
-        <span className="font-mono text-[11px] leading-[1.3] break-all text-muted-foreground">
+        <span className="font-mono text-xs leading-[1.3] break-all text-muted-foreground">
           {model.id}
         </span>
       )}
-      <span className="line-clamp-2 min-h-[2.8em] text-[11px] leading-[1.4] text-muted-foreground">
+      <span className="line-clamp-2 min-h-[2.9em] text-xs leading-[1.45] text-muted-foreground">
         {meta.description}
       </span>
       <ModelMetaTags
