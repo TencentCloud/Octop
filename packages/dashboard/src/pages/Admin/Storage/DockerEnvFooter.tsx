@@ -20,11 +20,9 @@ import { copyText } from "../../../utils/copyText";
 const STATUS_ROW_CLASS =
   "flex items-start gap-2 rounded-sm border border-border bg-background px-3 py-2.5";
 const STATUS_TEXT_CLASS = "text-[13px] leading-[1.5] text-muted-foreground";
-const SECTION_CLASS =
-  "flex flex-col gap-2 border-t border-border pt-3";
+const SECTION_CLASS = "flex flex-col gap-2 border-t border-border pt-3";
 const SECTION_TITLE_CLASS = "text-[13px] font-semibold text-foreground";
-const SECTION_DESC_CLASS =
-  "m-0 text-xs leading-[1.55] text-muted-foreground";
+const SECTION_DESC_CLASS = "m-0 text-xs leading-[1.55] text-muted-foreground";
 const ACTIONS_CLASS = "flex flex-wrap items-center gap-2";
 const PRE_BLOCK_BASE_CLASS =
   "m-0 max-h-[160px] overflow-auto rounded-sm border border-border bg-background px-3 py-2.5 leading-[1.55] break-words whitespace-pre-wrap text-muted-foreground";
@@ -240,11 +238,11 @@ export function DockerEnvFooter() {
         <div className={SECTION_TITLE_CLASS}>
           {t("storage.dockerEnv.sectionOctop")}
         </div>
-        <p className={SECTION_DESC_CLASS}>
-          {t("storage.dockerEnv.octopDesc")}
-        </p>
+        <p className={SECTION_DESC_CLASS}>{t("storage.dockerEnv.octopDesc")}</p>
         {env?.agent_prompt ? (
-          <pre className={`${PRE_BLOCK_BASE_CLASS} [font-family:inherit] text-xs`}>
+          <pre
+            className={`${PRE_BLOCK_BASE_CLASS} [font-family:inherit] text-xs`}
+          >
             {env.agent_prompt}
           </pre>
         ) : null}

@@ -20,8 +20,7 @@ const badgeVariants = cva(
           "border-transparent bg-[var(--warning-surface)] text-warning-foreground",
         error:
           "border-transparent bg-[var(--destructive-surface)] text-destructive-foreground",
-        destructive:
-          "border-transparent bg-destructive text-white",
+        destructive: "border-transparent bg-destructive text-white",
       },
     },
     defaultVariants: {

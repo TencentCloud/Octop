@@ -20,8 +20,7 @@ import {
 } from "../../../styles/themePalettes";
 
 const BODY_BLOCK_CLASS = "flex min-h-[220px] flex-auto flex-col gap-2";
-const BODY_LABEL_CLASS =
-  "text-sm font-medium text-foreground";
+const BODY_LABEL_CLASS = "text-sm font-medium text-foreground";
 const BODY_REQUIRED_CLASS =
   "mr-1 text-destructive [font-family:SimSun,sans-serif]";
 const BODY_TEXTAREA_CLASS =
@@ -252,135 +251,135 @@ export function SubagentDrawer({
               onFinish={handleSubmit}
             >
               <div className="flex h-full min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-4">
-              <div className="flex shrink-0 justify-end">
-                <Segmented
-                  size="small"
-                  value={editorTab}
-                  onChange={(value) =>
-                    handleEditorTabChange(value as EditorTab)
-                  }
-                  options={[
-                    { value: "form", label: t("subagents.editorForm") },
-                    { value: "source", label: t("subagents.editorSource") },
-                  ]}
-                />
-              </div>
+                <div className="flex shrink-0 justify-end">
+                  <Segmented
+                    size="small"
+                    value={editorTab}
+                    onChange={(value) =>
+                      handleEditorTabChange(value as EditorTab)
+                    }
+                    options={[
+                      { value: "form", label: t("subagents.editorForm") },
+                      { value: "source", label: t("subagents.editorSource") },
+                    ]}
+                  />
+                </div>
 
-              {editorTab === "form" ? (
-                <>
-                  <div className="min-w-0 shrink-0">
-                    <Form.Item
-                      name="slug"
-                      label={t("subagents.slugLabel")}
-                      extra={isCreate ? t("subagents.slugHint") : undefined}
-                      rules={
-                        isCreate
-                          ? [
-                              {
-                                required: true,
-                                message: t("subagents.pleaseInputSlug"),
-                              },
-                              {
-                                pattern: SUBAGENT_SLUG_PATTERN,
-                                message: t("subagents.slugPattern"),
-                              },
-                            ]
-                          : undefined
-                      }
-                    >
-                      <Input
-                        placeholder={t("subagents.slugPlaceholder")}
-                        disabled={!isCreate}
-                      />
-                    </Form.Item>
-                    <Form.Item
-                      name="name"
-                      label={t("subagents.nameLabel")}
-                      rules={[
-                        {
-                          required: true,
-                          message: t("subagents.pleaseInputName"),
-                        },
-                      ]}
-                    >
-                      <Input placeholder={t("subagents.namePlaceholder")} />
-                    </Form.Item>
-                    <Form.Item
-                      name="description"
-                      label={t("subagents.descriptionLabel")}
-                      rules={[
-                        {
-                          required: true,
-                          message: t("subagents.pleaseInputDescription"),
-                        },
-                      ]}
-                    >
-                      <Input.TextArea
-                        placeholder={t("subagents.descriptionPlaceholder")}
-                        autoSize={{ minRows: 2, maxRows: 4 }}
-                      />
-                    </Form.Item>
-                    <Form.Item
-                      name="emoji"
-                      label={t("subagents.emojiLabel")}
-                      extra={t("subagents.emojiHint")}
-                    >
-                      <EmojiPicker />
-                    </Form.Item>
-                    <Form.Item
-                      name="color"
-                      label={t("subagents.colorLabel")}
-                      extra={t("subagents.colorHint")}
-                    >
-                      <SubagentColorField />
-                    </Form.Item>
-                  </div>
+                {editorTab === "form" ? (
+                  <>
+                    <div className="min-w-0 shrink-0">
+                      <Form.Item
+                        name="slug"
+                        label={t("subagents.slugLabel")}
+                        extra={isCreate ? t("subagents.slugHint") : undefined}
+                        rules={
+                          isCreate
+                            ? [
+                                {
+                                  required: true,
+                                  message: t("subagents.pleaseInputSlug"),
+                                },
+                                {
+                                  pattern: SUBAGENT_SLUG_PATTERN,
+                                  message: t("subagents.slugPattern"),
+                                },
+                              ]
+                            : undefined
+                        }
+                      >
+                        <Input
+                          placeholder={t("subagents.slugPlaceholder")}
+                          disabled={!isCreate}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        name="name"
+                        label={t("subagents.nameLabel")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("subagents.pleaseInputName"),
+                          },
+                        ]}
+                      >
+                        <Input placeholder={t("subagents.namePlaceholder")} />
+                      </Form.Item>
+                      <Form.Item
+                        name="description"
+                        label={t("subagents.descriptionLabel")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("subagents.pleaseInputDescription"),
+                          },
+                        ]}
+                      >
+                        <Input.TextArea
+                          placeholder={t("subagents.descriptionPlaceholder")}
+                          autoSize={{ minRows: 2, maxRows: 4 }}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        name="emoji"
+                        label={t("subagents.emojiLabel")}
+                        extra={t("subagents.emojiHint")}
+                      >
+                        <EmojiPicker />
+                      </Form.Item>
+                      <Form.Item
+                        name="color"
+                        label={t("subagents.colorLabel")}
+                        extra={t("subagents.colorHint")}
+                      >
+                        <SubagentColorField />
+                      </Form.Item>
+                    </div>
+                    <div className={BODY_BLOCK_CLASS}>
+                      <div className={BODY_LABEL_CLASS}>
+                        <span className={BODY_REQUIRED_CLASS}>*</span>
+                        {t("subagents.bodyLabel")}
+                      </div>
+                      <Form.Item
+                        name="body"
+                        noStyle
+                        rules={[
+                          {
+                            required: true,
+                            message: t("subagents.pleaseInputBody"),
+                          },
+                        ]}
+                      >
+                        <textarea
+                          className={BODY_TEXTAREA_CLASS}
+                          placeholder={t("subagents.bodyPlaceholder")}
+                        />
+                      </Form.Item>
+                    </div>
+                  </>
+                ) : (
                   <div className={BODY_BLOCK_CLASS}>
                     <div className={BODY_LABEL_CLASS}>
                       <span className={BODY_REQUIRED_CLASS}>*</span>
-                      {t("subagents.bodyLabel")}
+                      {t("subagents.fullSourceLabel")}
                     </div>
                     <Form.Item
-                      name="body"
+                      name="content"
                       noStyle
                       rules={[
                         {
                           required: true,
-                          message: t("subagents.pleaseInputBody"),
+                          message: t("subagents.sourceEmpty"),
                         },
                       ]}
                     >
                       <textarea
                         className={BODY_TEXTAREA_CLASS}
-                        placeholder={t("subagents.bodyPlaceholder")}
+                        placeholder={t("subagents.fullSourcePlaceholder")}
+                        spellCheck={false}
                       />
                     </Form.Item>
                   </div>
-                </>
-              ) : (
-                <div className={BODY_BLOCK_CLASS}>
-                  <div className={BODY_LABEL_CLASS}>
-                    <span className={BODY_REQUIRED_CLASS}>*</span>
-                    {t("subagents.fullSourceLabel")}
-                  </div>
-                  <Form.Item
-                    name="content"
-                    noStyle
-                    rules={[
-                      {
-                        required: true,
-                        message: t("subagents.sourceEmpty"),
-                      },
-                    ]}
-                  >
-                    <textarea
-                      className={BODY_TEXTAREA_CLASS}
-                      placeholder={t("subagents.fullSourcePlaceholder")}
-                      spellCheck={false}
-                    />
-                  </Form.Item>
-                </div>
-              )}
+                )}
               </div>
             </Form>
           )}

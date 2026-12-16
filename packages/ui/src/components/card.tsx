@@ -28,7 +28,10 @@ function Tray({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   );
 }
 
-function TrayCard({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+function TrayCard({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       data-slot="tray-card"

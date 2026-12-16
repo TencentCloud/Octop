@@ -461,7 +461,9 @@ export const AgentCard = memo(function AgentCard({
         </div>
 
         {/* Description */}
-        <p className={AGENT_CARD2_DESC_CLASS}>{agent.description || "\u00a0"}</p>
+        <p className={AGENT_CARD2_DESC_CLASS}>
+          {agent.description || "\u00a0"}
+        </p>
 
         {/* Error */}
         {localState === "failed" && friendlyError && (
@@ -472,7 +474,10 @@ export const AgentCard = memo(function AgentCard({
               overlayStyle={{ maxWidth: 360 }}
             >
               <div className={AGENT_CARD_ERROR_CLASS}>
-                <AlertCircle size={13} className={AGENT_CARD_ERROR_ICON_CLASS} />
+                <AlertCircle
+                  size={13}
+                  className={AGENT_CARD_ERROR_ICON_CLASS}
+                />
                 <span className={AGENT_CARD_ERROR_TEXT_CLASS}>{cardError}</span>
               </div>
             </Tooltip>

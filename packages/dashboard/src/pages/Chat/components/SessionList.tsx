@@ -272,10 +272,7 @@ const SessionItem = memo(function SessionItem({
 
   return (
     <div
-      className={cn(
-        SESSION_ROW_CLASS,
-        isActive && SESSION_ROW_ACTIVE_CLASS,
-      )}
+      className={cn(SESSION_ROW_CLASS, isActive && SESSION_ROW_ACTIVE_CLASS)}
       onClick={() => {
         if (!isEditing) onSelect(session.id);
       }}

@@ -17,8 +17,7 @@ export const PLUGIN_TOOLBAR_LEFT_CLASS =
 export const PLUGIN_TOOLBAR_COUNT_CLASS =
   "whitespace-nowrap text-[13px] text-muted-foreground";
 
-export const PLUGIN_TOOLBAR_RIGHT_CLASS =
-  "flex flex-wrap items-center gap-2";
+export const PLUGIN_TOOLBAR_RIGHT_CLASS = "flex flex-wrap items-center gap-2";
 
 export const PLUGIN_GROUP_TABS_WRAP_CLASS =
   "mb-3.5 flex flex-wrap items-center gap-2";

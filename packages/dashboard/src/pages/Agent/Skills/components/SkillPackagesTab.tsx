@@ -76,11 +76,7 @@ function PackageSkillIcon({
 }) {
   if (iconUrl) {
     return (
-      <img
-        src={iconUrl}
-        alt=""
-        className="size-8 rounded-sm object-cover"
-      />
+      <img src={iconUrl} alt="" className="size-8 rounded-sm object-cover" />
     );
   }
   const figurative = resolveFigurativeSkillIcon(slug ?? "", emoji, name, 32);
@@ -445,125 +441,127 @@ export default function SkillPackagesTab({
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
             {detailLoading ? (
-          <Spin className={SKILL_PACKAGES_LOADING_CLASS} />
-        ) : !detailPackage ? null : (
-          <>
-            {detailPackage.description ? (
-              <p className="m-0 mb-3 text-muted-foreground">
-                {detailPackage.description}
-              </p>
-            ) : null}
-            {!detailMounted ? (
-              <p className="m-0 mb-4 text-muted-foreground">
-                {t("skills.mountPackageToToggleSkills")}
-              </p>
-            ) : null}
-            {detailPackage.skills.length === 0 ? (
-              <StreamSetupGuide
-                plain
-                icon={<OctopEmptyMascot />}
-                title={t("skillPackages.emptySkillsTitle")}
-                description={t("skillPackages.emptySkillsDesc")}
-                steps={[
-                  {
-                    label: t("skillPackages.emptySkillsStepAdd"),
-                    detail: t("skillPackages.emptySkillsStepAddDetail"),
-                  },
-                  {
-                    label: t("skillPackages.emptySkillsStepMarket"),
-                    detail: t("skillPackages.emptySkillsStepMarketDetail"),
-                  },
-                  {
-                    label: t("skillPackages.emptySkillsStepMount"),
-                    detail: t("skillPackages.emptySkillsStepMountDetail"),
-                  },
-                ]}
-                primaryAction={{
-                  label: t("skills.openSkillPackages"),
-                  onClick: () => navigate("/skill-packages"),
-                  icon: <Plus size={14} />,
-                }}
-              />
-            ) : (
-              <div className="flex flex-col gap-2">
-                {detailPackage.skills.map((packageSkill) => {
-                  const installed = skillsBySlug.get(packageSkill.slug);
-                  const { iconUrl, emoji } = resolvePackageSkillIcon(
-                    packageSkill,
-                    installed,
-                  );
-                  const displayName = packageSkill.name || packageSkill.slug;
-                  const figurative = resolveFigurativeSkillIcon(
-                    packageSkill.slug,
-                    emoji,
-                    displayName,
-                    32,
-                  );
-                  const displayDesc =
-                    packageSkill.description || t("skills.noDescription");
-                  const shadows = workspaceSlugs.has(packageSkill.slug);
-                  const canToggle = detailMounted && !!installed && !shadows;
+              <Spin className={SKILL_PACKAGES_LOADING_CLASS} />
+            ) : !detailPackage ? null : (
+              <>
+                {detailPackage.description ? (
+                  <p className="m-0 mb-3 text-muted-foreground">
+                    {detailPackage.description}
+                  </p>
+                ) : null}
+                {!detailMounted ? (
+                  <p className="m-0 mb-4 text-muted-foreground">
+                    {t("skills.mountPackageToToggleSkills")}
+                  </p>
+                ) : null}
+                {detailPackage.skills.length === 0 ? (
+                  <StreamSetupGuide
+                    plain
+                    icon={<OctopEmptyMascot />}
+                    title={t("skillPackages.emptySkillsTitle")}
+                    description={t("skillPackages.emptySkillsDesc")}
+                    steps={[
+                      {
+                        label: t("skillPackages.emptySkillsStepAdd"),
+                        detail: t("skillPackages.emptySkillsStepAddDetail"),
+                      },
+                      {
+                        label: t("skillPackages.emptySkillsStepMarket"),
+                        detail: t("skillPackages.emptySkillsStepMarketDetail"),
+                      },
+                      {
+                        label: t("skillPackages.emptySkillsStepMount"),
+                        detail: t("skillPackages.emptySkillsStepMountDetail"),
+                      },
+                    ]}
+                    primaryAction={{
+                      label: t("skills.openSkillPackages"),
+                      onClick: () => navigate("/skill-packages"),
+                      icon: <Plus size={14} />,
+                    }}
+                  />
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {detailPackage.skills.map((packageSkill) => {
+                      const installed = skillsBySlug.get(packageSkill.slug);
+                      const { iconUrl, emoji } = resolvePackageSkillIcon(
+                        packageSkill,
+                        installed,
+                      );
+                      const displayName =
+                        packageSkill.name || packageSkill.slug;
+                      const figurative = resolveFigurativeSkillIcon(
+                        packageSkill.slug,
+                        emoji,
+                        displayName,
+                        32,
+                      );
+                      const displayDesc =
+                        packageSkill.description || t("skills.noDescription");
+                      const shadows = workspaceSlugs.has(packageSkill.slug);
+                      const canToggle =
+                        detailMounted && !!installed && !shadows;
 
-                  return (
-                    <div key={packageSkill.slug}>
-                      <div className="flex w-full items-stretch overflow-hidden rounded-md border border-border bg-background transition-[border-color,box-shadow] duration-150 hover:border-primary hover:shadow-sm">
-                        <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
-                          <div
-                            className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm"
-                            style={{
-                              color: "#059669",
-                              background:
-                                iconUrl || figurative
-                                  ? "transparent"
-                                  : "#0596691a",
-                            }}
-                          >
-                            <PackageSkillIcon
-                              iconUrl={iconUrl}
-                              emoji={emoji}
-                              slug={packageSkill.slug}
-                              name={displayName}
-                            />
-                          </div>
-                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <div className="overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap text-foreground">
-                              {displayName}
+                      return (
+                        <div key={packageSkill.slug}>
+                          <div className="flex w-full items-stretch overflow-hidden rounded-md border border-border bg-background transition-[border-color,box-shadow] duration-150 hover:border-primary hover:shadow-sm">
+                            <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
+                              <div
+                                className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+                                style={{
+                                  color: "#059669",
+                                  background:
+                                    iconUrl || figurative
+                                      ? "transparent"
+                                      : "#0596691a",
+                                }}
+                              >
+                                <PackageSkillIcon
+                                  iconUrl={iconUrl}
+                                  emoji={emoji}
+                                  slug={packageSkill.slug}
+                                  name={displayName}
+                                />
+                              </div>
+                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <div className="overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap text-foreground">
+                                  {displayName}
+                                </div>
+                                <div
+                                  className="overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-muted-foreground"
+                                  title={displayDesc}
+                                >
+                                  {displayDesc}
+                                </div>
+                              </div>
                             </div>
-                            <div
-                              className="overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-muted-foreground"
-                              title={displayDesc}
-                            >
-                              {displayDesc}
+                            <div className="inline-flex shrink-0 items-center justify-center border-l border-border px-3">
+                              <Switch
+                                size="small"
+                                checked={installed?.enabled ?? true}
+                                disabled={!canToggle}
+                                onChange={() => {
+                                  if (canToggle && installed) {
+                                    void toggleEnabled(installed);
+                                  }
+                                }}
+                              />
                             </div>
                           </div>
+                          {shadows ? (
+                            <small className="my-1.5 mb-3 block text-warning">
+                              {t("skills.packageConflictHint", {
+                                slug: packageSkill.slug,
+                              })}
+                            </small>
+                          ) : null}
                         </div>
-                        <div className="inline-flex shrink-0 items-center justify-center border-l border-border px-3">
-                          <Switch
-                            size="small"
-                            checked={installed?.enabled ?? true}
-                            disabled={!canToggle}
-                            onChange={() => {
-                              if (canToggle && installed) {
-                                void toggleEnabled(installed);
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
-                      {shadows ? (
-                        <small className="my-1.5 mb-3 block text-warning">
-                          {t("skills.packageConflictHint", {
-                            slug: packageSkill.slug,
-                          })}
-                        </small>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
           </div>
         </SheetContent>
       </Sheet>

@@ -97,7 +97,9 @@ export default function SsoAppProviderShell({
     <div className={SSO_LAYOUT_CLASS}>
       <aside className={SSO_ASIDE_CLASS}>
         <div className={SSO_GUIDE_CLASS}>
-          <div className={SSO_ASIDE_TITLE_CLASS}>{t("adminSso.guideTitle")}</div>
+          <div className={SSO_ASIDE_TITLE_CLASS}>
+            {t("adminSso.guideTitle")}
+          </div>
           <ol className={SSO_GUIDE_LIST_CLASS}>
             {OAUTH_GUIDE_STEPS.map((key, index) => {
               const done = guideStep > index;
@@ -105,7 +107,9 @@ export default function SsoAppProviderShell({
               return (
                 <li
                   key={key}
-                  data-guide-state={done ? "done" : current ? "current" : undefined}
+                  data-guide-state={
+                    done ? "done" : current ? "current" : undefined
+                  }
                   className={cn(
                     SSO_GUIDE_ITEM_CLASS,
                     done && SSO_GUIDE_DONE_CLASS,

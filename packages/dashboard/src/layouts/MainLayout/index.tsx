@@ -121,86 +121,89 @@ export default function MainLayout() {
     writeNavCollapsed(next);
   }, []);
 
-  const handleNavResizeStart = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
+  const handleNavResizeStart = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
 
-    const fromCollapsed = collapsedRef.current;
-    const origin = fromCollapsed ? COLLAPSED_WIDTH : navWidthRef.current;
-    const savedExpandedWidth = navWidthRef.current;
-    const handle = e.currentTarget;
-    if (navRailRef.current) navRailRef.current.style.transition = "none";
-    setNavResizing(true);
-    navResizeStartRef.current = { x: e.clientX, width: origin };
-    navPendingWidthRef.current = origin;
-    let lastX = e.clientX;
+      const fromCollapsed = collapsedRef.current;
+      const origin = fromCollapsed ? COLLAPSED_WIDTH : navWidthRef.current;
+      const savedExpandedWidth = navWidthRef.current;
+      const handle = e.currentTarget;
+      if (navRailRef.current) navRailRef.current.style.transition = "none";
+      setNavResizing(true);
+      navResizeStartRef.current = { x: e.clientX, width: origin };
+      navPendingWidthRef.current = origin;
+      let lastX = e.clientX;
 
-    const previewWidth = (clientX: number) => {
-      const raw = origin + clientX - navResizeStartRef.current.x;
-      return Math.min(NAV_WIDTH_MAX, Math.max(COLLAPSED_WIDTH, raw));
-    };
+      const previewWidth = (clientX: number) => {
+        const raw = origin + clientX - navResizeStartRef.current.x;
+        return Math.min(NAV_WIDTH_MAX, Math.max(COLLAPSED_WIDTH, raw));
+      };
 
-    beginPointerDragSession({
-      pointerId: e.pointerId,
-      target: handle,
-      cursor: "col-resize",
-      onMove: (clientX) => {
-        lastX = clientX;
-        const next = previewWidth(clientX);
-        navPendingWidthRef.current = next;
-        if (!navRailShowsCollapsed(next)) navWidthRef.current = next;
-        applyNavRailWidth(navRailRef.current, next);
-        const showCollapsed = navRailShowsCollapsed(next);
-        if (showCollapsed !== collapsedRef.current) {
-          collapsedRef.current = showCollapsed;
-          setCollapsed(showCollapsed);
-        }
-      },
-      onEnd: () => {
-        const decision = resolveNavEdgeDrag({
-          originWidth: origin,
-          deltaX: lastX - navResizeStartRef.current.x,
-        });
-        const rail = navRailRef.current;
-        const target = decision.collapsed
-          ? COLLAPSED_WIDTH
-          : (decision.width ?? savedExpandedWidth);
-        const preview = navPendingWidthRef.current ?? origin;
-        const commit = () => {
-          setNavResizing(false);
-          if (decision.collapsed) {
-            navWidthRef.current = savedExpandedWidth;
-            persistNavCollapsed(true);
+      beginPointerDragSession({
+        pointerId: e.pointerId,
+        target: handle,
+        cursor: "col-resize",
+        onMove: (clientX) => {
+          lastX = clientX;
+          const next = previewWidth(clientX);
+          navPendingWidthRef.current = next;
+          if (!navRailShowsCollapsed(next)) navWidthRef.current = next;
+          applyNavRailWidth(navRailRef.current, next);
+          const showCollapsed = navRailShowsCollapsed(next);
+          if (showCollapsed !== collapsedRef.current) {
+            collapsedRef.current = showCollapsed;
+            setCollapsed(showCollapsed);
+          }
+        },
+        onEnd: () => {
+          const decision = resolveNavEdgeDrag({
+            originWidth: origin,
+            deltaX: lastX - navResizeStartRef.current.x,
+          });
+          const rail = navRailRef.current;
+          const target = decision.collapsed
+            ? COLLAPSED_WIDTH
+            : decision.width ?? savedExpandedWidth;
+          const preview = navPendingWidthRef.current ?? origin;
+          const commit = () => {
+            setNavResizing(false);
+            if (decision.collapsed) {
+              navWidthRef.current = savedExpandedWidth;
+              persistNavCollapsed(true);
+              return;
+            }
+            persistNavCollapsed(false);
+            const width = decision.width ?? savedExpandedWidth;
+            navWidthRef.current = width;
+            setNavWidth(width);
+            writeNavWidth(width);
+          };
+          const reduceMotion = window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+          ).matches;
+          // Width already matches the settled size: commit immediately.
+          // A snap arms the transition first so the next width change eases.
+          if (!rail || reduceMotion || preview === target) {
+            commit();
             return;
           }
-          persistNavCollapsed(false);
-          const width = decision.width ?? savedExpandedWidth;
-          navWidthRef.current = width;
-          setNavWidth(width);
-          writeNavWidth(width);
-        };
-        const reduceMotion = window.matchMedia(
-          "(prefers-reduced-motion: reduce)",
-        ).matches;
-        // Width already matches the settled size: commit immediately.
-        // A snap arms the transition first so the next width change eases.
-        if (!rail || reduceMotion || preview === target) {
-          commit();
-          return;
-        }
-        rail.style.transition = NAV_RAIL_SIZE_TRANSITION;
-        // One frame with the curve applied, then the width change, so the
-        // snap eases instead of jumping in the same style update.
-        requestAnimationFrame(() => {
-          applyNavRailWidth(rail, target);
+          rail.style.transition = NAV_RAIL_SIZE_TRANSITION;
+          // One frame with the curve applied, then the width change, so the
+          // snap eases instead of jumping in the same style update.
           requestAnimationFrame(() => {
-            commit();
+            applyNavRailWidth(rail, target);
+            requestAnimationFrame(() => {
+              commit();
+            });
           });
-        });
-      },
-    });
-  }, [persistNavCollapsed]);
+        },
+      });
+    },
+    [persistNavCollapsed],
+  );
 
   // A content swap re-renders the rail at the collapsed or expanded width.
   // Put the in-progress drag width back before paint.

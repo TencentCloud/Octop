@@ -300,10 +300,7 @@ const PreviewSessionRow = memo(function PreviewSessionRow({
 
   return (
     <div
-      className={cn(
-        MINIMAL_ROW_CLASS,
-        isActive && MINIMAL_ROW_ACTIVE_CLASS,
-      )}
+      className={cn(MINIMAL_ROW_CLASS, isActive && MINIMAL_ROW_ACTIVE_CLASS)}
       onClick={() => {
         if (!isEditing) onSelect(session.id);
       }}

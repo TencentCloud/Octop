@@ -14,12 +14,7 @@ import {
   getCoreRowModel,
   getSortedRowModel,
 } from "@tanstack/react-table/legacy";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsUpDown,
-  ChevronRight,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, ChevronRight } from "lucide-react";
 
 import { cn } from "../lib/utils";
 import { uiText } from "../lib/locale";
@@ -469,9 +464,7 @@ export function Table<T extends object = any>({
                             } else {
                               const keys = pageRows
                                 .filter((row) => isSelectable(row.original))
-                                .map((row) =>
-                                  getKey(row.original, row.index),
-                                );
+                                .map((row) => getKey(row.original, row.index));
                               const merged = Array.from(
                                 new Set([...selectedKeys, ...keys]),
                               );
@@ -654,7 +647,9 @@ export function Table<T extends object = any>({
                         }}
                       >
                         {rowSelection ? (
-                          <UiTableCell className={cn("align-middle", cellPadding)}>
+                          <UiTableCell
+                            className={cn("align-middle", cellPadding)}
+                          >
                             {rowSelection.type === "radio" ? (
                               <span className="relative inline-flex size-4 items-center justify-center align-middle">
                                 <input
@@ -692,7 +687,9 @@ export function Table<T extends object = any>({
                           </UiTableCell>
                         ) : null}
                         {expandable ? (
-                          <UiTableCell className={cn("align-middle", cellPadding)}>
+                          <UiTableCell
+                            className={cn("align-middle", cellPadding)}
+                          >
                             {canExpand ? (
                               expandable.expandIcon ? (
                                 expandable.expandIcon({

@@ -560,121 +560,127 @@ export function CustomMcpDrawer({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           {loading ? (
-        <div className={LOADING_STATE_CLASS}>
-          <Spin />
-        </div>
-      ) : (
-        <CustomMcpServerCard
-          card={card}
-          probing={probing}
-          authorizing={authorizing}
-          oauthAvailable={oauthAvailable}
-          oauthClientRequired={oauthClientRequired}
-          probeTools={probeTools}
-          transportOptions={transportOptions}
-          embedded
-          nameLocked={editing}
-          avatarUrl={photoUrl}
-          onUpdate={updateCard}
-          onToggleEnabled={(enabled) => {
-            if (
-              (oauthAvailable || oauthClientRequired) &&
-              !card.oauthConfigured &&
-              enabled
-            ) {
-              message.warning(
-                t(
-                  "connectors.customMcp.oauthBeforeEnable",
-                  "请先完成 OAuth 授权后再启用",
-                ),
-              );
-              return;
-            }
-            updateCard(card.key, {
-              enabled,
-              ...(enabled ? {} : { defaultOpen: false }),
-            });
-          }}
-          onRemove={() => undefined}
-          onProbe={() => void handleProbe()}
-          onAuthorize={() => void handleOAuth()}
-          onPickAvatar={(file) => {
-            setPendingFile(file);
-            setRemovePhoto(false);
-            setPhotoUrl(URL.createObjectURL(file));
-            updateCard(card.key, { avatarIcon: "" });
-          }}
-          onSelectAvatarPreset={(presetId) => {
-            setPendingFile(null);
-            setPhotoUrl(null);
-            setRemovePhoto(true);
-            updateCard(card.key, { avatarIcon: presetId ?? "" });
-          }}
-          onRemoveAvatar={() => {
-            setPendingFile(null);
-            setPhotoUrl(null);
-            setRemovePhoto(true);
-          }}
-        />
-      )}
-      {!loading ? (
-        <div className="mt-1">
-          <button
-            type="button"
-            className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent px-0 py-1 text-[13px] font-medium text-muted-foreground hover:text-foreground"
-            aria-expanded={jsonOpen}
-            onClick={() => {
-              setJsonOpen((opened) => {
-                if (!opened) {
-                  setJsonDraft(null);
-                  setJsonError(null);
+            <div className={LOADING_STATE_CLASS}>
+              <Spin />
+            </div>
+          ) : (
+            <CustomMcpServerCard
+              card={card}
+              probing={probing}
+              authorizing={authorizing}
+              oauthAvailable={oauthAvailable}
+              oauthClientRequired={oauthClientRequired}
+              probeTools={probeTools}
+              transportOptions={transportOptions}
+              embedded
+              nameLocked={editing}
+              avatarUrl={photoUrl}
+              onUpdate={updateCard}
+              onToggleEnabled={(enabled) => {
+                if (
+                  (oauthAvailable || oauthClientRequired) &&
+                  !card.oauthConfigured &&
+                  enabled
+                ) {
+                  message.warning(
+                    t(
+                      "connectors.customMcp.oauthBeforeEnable",
+                      "请先完成 OAuth 授权后再启用",
+                    ),
+                  );
+                  return;
                 }
-                return !opened;
-              });
-            }}
-          >
-            {jsonOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            {t("connectors.customMcp.jsonToggle", "JSON")}
-          </button>
-          {jsonOpen ? (
-            <div className={CUSTOM_MCP_JSON_EDITOR_CLASS}>
-              <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
-                {t(
-                  "connectors.customMcp.jsonHint",
-                  "当前连接器的原始 JSON。修改后会同步到上方表单。",
-                )}
-              </p>
-              <Input.TextArea
-                className={CUSTOM_MCP_JSON_AREA_CLASS}
-                value={jsonText}
-                autoSize={{ minRows: 8, maxRows: 16 }}
-                spellCheck={false}
-                onFocus={() => {
-                  jsonFocused.current = true;
-                }}
-                onBlur={() => {
-                  jsonFocused.current = false;
-                  setJsonDraft((draft) => {
-                    if (draft == null) return null;
-                    try {
-                      applyServerJson(draft, card, { nameLocked: editing });
+                updateCard(card.key, {
+                  enabled,
+                  ...(enabled ? {} : { defaultOpen: false }),
+                });
+              }}
+              onRemove={() => undefined}
+              onProbe={() => void handleProbe()}
+              onAuthorize={() => void handleOAuth()}
+              onPickAvatar={(file) => {
+                setPendingFile(file);
+                setRemovePhoto(false);
+                setPhotoUrl(URL.createObjectURL(file));
+                updateCard(card.key, { avatarIcon: "" });
+              }}
+              onSelectAvatarPreset={(presetId) => {
+                setPendingFile(null);
+                setPhotoUrl(null);
+                setRemovePhoto(true);
+                updateCard(card.key, { avatarIcon: presetId ?? "" });
+              }}
+              onRemoveAvatar={() => {
+                setPendingFile(null);
+                setPhotoUrl(null);
+                setRemovePhoto(true);
+              }}
+            />
+          )}
+          {!loading ? (
+            <div className="mt-1">
+              <button
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent px-0 py-1 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+                aria-expanded={jsonOpen}
+                onClick={() => {
+                  setJsonOpen((opened) => {
+                    if (!opened) {
+                      setJsonDraft(null);
                       setJsonError(null);
-                      return null;
-                    } catch (error) {
-                      setJsonError(jsonMessage(error));
-                      return draft;
                     }
+                    return !opened;
                   });
                 }}
-                onChange={(event) => onJsonChange(event.target.value)}
-              />
-              {jsonError ? (
-                <div className={CUSTOM_MCP_JSON_ERROR_CLASS}>{jsonError}</div>
+              >
+                {jsonOpen ? (
+                  <ChevronDown size={14} />
+                ) : (
+                  <ChevronRight size={14} />
+                )}
+                {t("connectors.customMcp.jsonToggle", "JSON")}
+              </button>
+              {jsonOpen ? (
+                <div className={CUSTOM_MCP_JSON_EDITOR_CLASS}>
+                  <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+                    {t(
+                      "connectors.customMcp.jsonHint",
+                      "当前连接器的原始 JSON。修改后会同步到上方表单。",
+                    )}
+                  </p>
+                  <Input.TextArea
+                    className={CUSTOM_MCP_JSON_AREA_CLASS}
+                    value={jsonText}
+                    autoSize={{ minRows: 8, maxRows: 16 }}
+                    spellCheck={false}
+                    onFocus={() => {
+                      jsonFocused.current = true;
+                    }}
+                    onBlur={() => {
+                      jsonFocused.current = false;
+                      setJsonDraft((draft) => {
+                        if (draft == null) return null;
+                        try {
+                          applyServerJson(draft, card, { nameLocked: editing });
+                          setJsonError(null);
+                          return null;
+                        } catch (error) {
+                          setJsonError(jsonMessage(error));
+                          return draft;
+                        }
+                      });
+                    }}
+                    onChange={(event) => onJsonChange(event.target.value)}
+                  />
+                  {jsonError ? (
+                    <div className={CUSTOM_MCP_JSON_ERROR_CLASS}>
+                      {jsonError}
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           ) : null}
-        </div>
-      ) : null}
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <div className="flex w-full flex-wrap items-center justify-between gap-3">

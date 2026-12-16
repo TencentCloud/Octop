@@ -2,7 +2,9 @@ import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 
 import { cn } from "../lib/utils";
 
-export type SliderProps = SliderPrimitive.Root.Props<number | readonly number[]>;
+export type SliderProps = SliderPrimitive.Root.Props<
+  number | readonly number[]
+>;
 
 function Slider({
   className,
@@ -15,8 +17,8 @@ function Slider({
   const thumbValues = Array.isArray(value)
     ? value
     : Array.isArray(defaultValue)
-      ? defaultValue
-      : [value ?? defaultValue ?? min];
+    ? defaultValue
+    : [value ?? defaultValue ?? min];
 
   return (
     <SliderPrimitive.Root

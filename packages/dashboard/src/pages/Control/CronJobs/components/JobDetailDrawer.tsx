@@ -118,183 +118,190 @@ export function JobDetailDrawer({
           </SheetTitle>
         </SheetHeader>
         <div
-          className={`min-h-0 flex-1 overflow-y-auto px-4 text-sm${agentPrompt ? "" : " pb-4"}`}
+          className={`min-h-0 flex-1 overflow-y-auto px-4 text-sm${
+            agentPrompt ? "" : " pb-4"
+          }`}
         >
           {/* Basic information */}
-      <Divider
-        orientation="left"
-        orientationMargin={0}
-        style={{ fontSize: 13, fontWeight: 600, marginTop: 0 }}
-      >
-        {t("cronJobs.form.sectionBasic")}
-      </Divider>
-      <Descriptions
-        column={1}
-        size="small"
-        labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
-      >
-        <Descriptions.Item label={t("cronJobs.col.id")}>
-          <Text copyable style={{ fontSize: 12, fontFamily: "monospace" }}>
-            {job.id}
-          </Text>
-        </Descriptions.Item>
-        <Descriptions.Item label={t("cronJobs.col.name")}>
-          {job.name || "—"}
-        </Descriptions.Item>
-        <Descriptions.Item label={t("common.enabled")}>
-          {phase ? (
-            <Tag
-              color={
-                phase === "pending"
-                  ? "success"
-                  : phase === "failed"
-                  ? "error"
-                  : phase === "missed"
-                  ? "warning"
-                  : "default"
-              }
-            >
-              {t(oneShotPhaseLabelKey(phase))}
-            </Tag>
-          ) : job.enabled ? (
-            <Tag color="success">{t("common.enabled")}</Tag>
-          ) : (
-            <Tag color="default">{t("common.disabled")}</Tag>
-          )}
-        </Descriptions.Item>
-      </Descriptions>
-
-      {/* Schedule settings */}
-      <Divider
-        orientation="left"
-        orientationMargin={0}
-        style={{ fontSize: 13, fontWeight: 600 }}
-      >
-        {t("cronJobs.form.sectionSchedule")}
-      </Divider>
-      <Descriptions
-        column={1}
-        size="small"
-        labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
-      >
-        <Descriptions.Item label={t("cronJobs.col.trigger")}>
-          <Text code style={{ fontSize: 12 }}>
-            {triggerLabel}
-          </Text>
-        </Descriptions.Item>
-        <Descriptions.Item label={t("cronJobs.form.timezone")}>
-          {job.schedule?.timezone || "—"}
-        </Descriptions.Item>
-        <Descriptions.Item label={t("cronJobs.col.lastRunAt")}>
-          {formatCronTimestamp(
-            typeof meta.octop_last_run_at === "number"
-              ? meta.octop_last_run_at
-              : null,
-            timeZone,
-          )}
-        </Descriptions.Item>
-        <Descriptions.Item label={t("cronJobs.col.lastStatus")}>
-          {lastStatus ? (
-            <Tag color={statusTag?.color ?? "default"}>
-              {statusTag ? t(statusTag.labelKey) : lastStatus}
-            </Tag>
-          ) : (
-            "—"
-          )}
-        </Descriptions.Item>
-        {lastError && (
-          <Descriptions.Item label={t("cronJobs.col.lastError")}>
-            <Alert
-              type="error"
-              showIcon
-              message={
-                <Text style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>
-                  {lastError}
-                </Text>
-              }
-              style={{ padding: "8px 12px" }}
-            />
-          </Descriptions.Item>
-        )}
-      </Descriptions>
-
-      <Divider
-        orientation="left"
-        orientationMargin={0}
-        style={{ fontSize: 13, fontWeight: 600 }}
-      >
-        {t("cronJobs.form.sectionTask")}
-      </Divider>
-      <Descriptions
-        column={1}
-        size="small"
-        labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
-      >
-        <Descriptions.Item label={t("cronJobs.col.taskType")}>
-          {job.task_type === "text"
-            ? t("cronJobs.form.taskTypeText")
-            : job.task_type === "script"
-            ? t("cronJobs.form.taskTypeScript")
-            : t("cronJobs.form.taskTypeAgent")}
-        </Descriptions.Item>
-        {job.task_type === "agent" ? (
-          <Descriptions.Item label={t("cronJobs.form.allowAll")}>
-            {meta.octop_allow_all
-              ? t("cronJobs.col.freshThreadOn")
-              : t("cronJobs.col.freshThreadOff")}
-          </Descriptions.Item>
-        ) : null}
-        {job.task_type === "script" ? (
-          <Descriptions.Item label={t("cronJobs.form.scriptLang")}>
-            {String(meta.octop_script_lang || "python")}
-          </Descriptions.Item>
-        ) : null}
-        {agentPrompt && (
-          <Descriptions.Item label={t("cronJobs.col.prompt")}>
-            <Text style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>
-              {agentPrompt}
-            </Text>
-          </Descriptions.Item>
-        )}
-        {job.model || meta.octop_model ? (
-          <Descriptions.Item label={t("cronJobs.form.model")}>
-            {String(job.model || meta.octop_model)}
-          </Descriptions.Item>
-        ) : null}
-        <Descriptions.Item label={t("cronJobs.col.freshThread")}>
-          {meta.octop_fresh_thread
-            ? t("cronJobs.col.freshThreadOn")
-            : t("cronJobs.col.freshThreadOff")}
-        </Descriptions.Item>
-      </Descriptions>
-
-      <Divider
-        orientation="left"
-        orientationMargin={0}
-        style={{ fontSize: 13, fontWeight: 600 }}
-      >
-        {t("cronJobs.form.sectionRouting")}
-      </Divider>
-      <Descriptions
-        column={1}
-        size="small"
-        labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
-      >
-        <Descriptions.Item label={t("cronJobs.col.dispatchChannel")}>
-          {channel}
-        </Descriptions.Item>
-        {sessionKey && (
-          <Descriptions.Item label={t("cronJobs.col.sessionKey")}>
-            {pinned ? (
-              `${t("cronJobs.form.sessionKeyHistory")} · ${pinned.slice(-6)}`
-            ) : (
+          <Divider
+            orientation="left"
+            orientationMargin={0}
+            style={{ fontSize: 13, fontWeight: 600, marginTop: 0 }}
+          >
+            {t("cronJobs.form.sectionBasic")}
+          </Divider>
+          <Descriptions
+            column={1}
+            size="small"
+            labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
+          >
+            <Descriptions.Item label={t("cronJobs.col.id")}>
               <Text copyable style={{ fontSize: 12, fontFamily: "monospace" }}>
-                {sessionKey}
+                {job.id}
               </Text>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("cronJobs.col.name")}>
+              {job.name || "—"}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("common.enabled")}>
+              {phase ? (
+                <Tag
+                  color={
+                    phase === "pending"
+                      ? "success"
+                      : phase === "failed"
+                      ? "error"
+                      : phase === "missed"
+                      ? "warning"
+                      : "default"
+                  }
+                >
+                  {t(oneShotPhaseLabelKey(phase))}
+                </Tag>
+              ) : job.enabled ? (
+                <Tag color="success">{t("common.enabled")}</Tag>
+              ) : (
+                <Tag color="default">{t("common.disabled")}</Tag>
+              )}
+            </Descriptions.Item>
+          </Descriptions>
+
+          {/* Schedule settings */}
+          <Divider
+            orientation="left"
+            orientationMargin={0}
+            style={{ fontSize: 13, fontWeight: 600 }}
+          >
+            {t("cronJobs.form.sectionSchedule")}
+          </Divider>
+          <Descriptions
+            column={1}
+            size="small"
+            labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
+          >
+            <Descriptions.Item label={t("cronJobs.col.trigger")}>
+              <Text code style={{ fontSize: 12 }}>
+                {triggerLabel}
+              </Text>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("cronJobs.form.timezone")}>
+              {job.schedule?.timezone || "—"}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("cronJobs.col.lastRunAt")}>
+              {formatCronTimestamp(
+                typeof meta.octop_last_run_at === "number"
+                  ? meta.octop_last_run_at
+                  : null,
+                timeZone,
+              )}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("cronJobs.col.lastStatus")}>
+              {lastStatus ? (
+                <Tag color={statusTag?.color ?? "default"}>
+                  {statusTag ? t(statusTag.labelKey) : lastStatus}
+                </Tag>
+              ) : (
+                "—"
+              )}
+            </Descriptions.Item>
+            {lastError && (
+              <Descriptions.Item label={t("cronJobs.col.lastError")}>
+                <Alert
+                  type="error"
+                  showIcon
+                  message={
+                    <Text style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>
+                      {lastError}
+                    </Text>
+                  }
+                  style={{ padding: "8px 12px" }}
+                />
+              </Descriptions.Item>
             )}
-          </Descriptions.Item>
-        )}
-      </Descriptions>
+          </Descriptions>
+
+          <Divider
+            orientation="left"
+            orientationMargin={0}
+            style={{ fontSize: 13, fontWeight: 600 }}
+          >
+            {t("cronJobs.form.sectionTask")}
+          </Divider>
+          <Descriptions
+            column={1}
+            size="small"
+            labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
+          >
+            <Descriptions.Item label={t("cronJobs.col.taskType")}>
+              {job.task_type === "text"
+                ? t("cronJobs.form.taskTypeText")
+                : job.task_type === "script"
+                ? t("cronJobs.form.taskTypeScript")
+                : t("cronJobs.form.taskTypeAgent")}
+            </Descriptions.Item>
+            {job.task_type === "agent" ? (
+              <Descriptions.Item label={t("cronJobs.form.allowAll")}>
+                {meta.octop_allow_all
+                  ? t("cronJobs.col.freshThreadOn")
+                  : t("cronJobs.col.freshThreadOff")}
+              </Descriptions.Item>
+            ) : null}
+            {job.task_type === "script" ? (
+              <Descriptions.Item label={t("cronJobs.form.scriptLang")}>
+                {String(meta.octop_script_lang || "python")}
+              </Descriptions.Item>
+            ) : null}
+            {agentPrompt && (
+              <Descriptions.Item label={t("cronJobs.col.prompt")}>
+                <Text style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>
+                  {agentPrompt}
+                </Text>
+              </Descriptions.Item>
+            )}
+            {job.model || meta.octop_model ? (
+              <Descriptions.Item label={t("cronJobs.form.model")}>
+                {String(job.model || meta.octop_model)}
+              </Descriptions.Item>
+            ) : null}
+            <Descriptions.Item label={t("cronJobs.col.freshThread")}>
+              {meta.octop_fresh_thread
+                ? t("cronJobs.col.freshThreadOn")
+                : t("cronJobs.col.freshThreadOff")}
+            </Descriptions.Item>
+          </Descriptions>
+
+          <Divider
+            orientation="left"
+            orientationMargin={0}
+            style={{ fontSize: 13, fontWeight: 600 }}
+          >
+            {t("cronJobs.form.sectionRouting")}
+          </Divider>
+          <Descriptions
+            column={1}
+            size="small"
+            labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
+          >
+            <Descriptions.Item label={t("cronJobs.col.dispatchChannel")}>
+              {channel}
+            </Descriptions.Item>
+            {sessionKey && (
+              <Descriptions.Item label={t("cronJobs.col.sessionKey")}>
+                {pinned ? (
+                  `${t("cronJobs.form.sessionKeyHistory")} · ${pinned.slice(
+                    -6,
+                  )}`
+                ) : (
+                  <Text
+                    copyable
+                    style={{ fontSize: 12, fontFamily: "monospace" }}
+                  >
+                    {sessionKey}
+                  </Text>
+                )}
+              </Descriptions.Item>
+            )}
+          </Descriptions>
         </div>
         {agentPrompt ? (
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">

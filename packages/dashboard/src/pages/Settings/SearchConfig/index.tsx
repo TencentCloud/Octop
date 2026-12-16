@@ -1,13 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import {
-  App,
-  Button,
-  Form,
-  Input,
-  Radio,
-  Typography,
-  Spin,
-} from "@/ui";
+import { App, Button, Form, Input, Radio, Typography, Spin } from "@/ui";
 
 import { Activity, Check, CheckCircle, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -397,83 +389,89 @@ function ConfigureDrawer({
           <div className="mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
             {t(provider.descriptionKey)}
           </div>
-      <Form form={form} layout="vertical" requiredMark={false}>
-        {provider.settingsFields.map((field) => {
-          if (field.type === "radio") {
-            return (
-              <Form.Item
-                key={field.name}
-                name={field.name}
-                label={t(field.labelKey)}
-                initialValue={field.defaultValue}
-                extra={field.hintKey ? t(field.hintKey) : undefined}
-              >
-                <Radio.Group>
-                  {field.options.map((option) => (
-                    <Radio key={option.value} value={option.value}>
-                      {t(option.labelKey)}
-                    </Radio>
-                  ))}
-                </Radio.Group>
-              </Form.Item>
-            );
-          }
+          <Form form={form} layout="vertical" requiredMark={false}>
+            {provider.settingsFields.map((field) => {
+              if (field.type === "radio") {
+                return (
+                  <Form.Item
+                    key={field.name}
+                    name={field.name}
+                    label={t(field.labelKey)}
+                    initialValue={field.defaultValue}
+                    extra={field.hintKey ? t(field.hintKey) : undefined}
+                  >
+                    <Radio.Group>
+                      {field.options.map((option) => (
+                        <Radio key={option.value} value={option.value}>
+                          {t(option.labelKey)}
+                        </Radio>
+                      ))}
+                    </Radio.Group>
+                  </Form.Item>
+                );
+              }
 
-          const fieldLabel = field.labelKey ? t(field.labelKey) : field.name;
-          const docsLink = activeDocsUrl ? (
-            <a href={activeDocsUrl} target="_blank" rel="noopener noreferrer">
-              {t("setupWizard.search.getApiKey")}
-            </a>
-          ) : null;
-          const extra = field.hintKey ? (
-            <span>
-              {t(field.hintKey)}
-              {docsLink ? (
-                <>
-                  {" · "}
-                  {docsLink}
-                </>
-              ) : null}
-            </span>
-          ) : field.name === firstSecretFieldName ? (
-            docsLink ?? undefined
-          ) : undefined;
+              const fieldLabel = field.labelKey
+                ? t(field.labelKey)
+                : field.name;
+              const docsLink = activeDocsUrl ? (
+                <a
+                  href={activeDocsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t("setupWizard.search.getApiKey")}
+                </a>
+              ) : null;
+              const extra = field.hintKey ? (
+                <span>
+                  {t(field.hintKey)}
+                  {docsLink ? (
+                    <>
+                      {" · "}
+                      {docsLink}
+                    </>
+                  ) : null}
+                </span>
+              ) : field.name === firstSecretFieldName ? (
+                docsLink ?? undefined
+              ) : undefined;
 
-          return (
-            <Form.Item
-              key={field.name}
-              name={field.name}
-              label={fieldLabel}
-              rules={[
-                {
-                  required: true,
-                  message: t("setupWizard.search.required", {
-                    key: fieldLabel,
-                  }),
-                },
-              ]}
-              extra={extra}
+              return (
+                <Form.Item
+                  key={field.name}
+                  name={field.name}
+                  label={fieldLabel}
+                  rules={[
+                    {
+                      required: true,
+                      message: t("setupWizard.search.required", {
+                        key: fieldLabel,
+                      }),
+                    },
+                  ]}
+                  extra={extra}
+                >
+                  <Input.Password
+                    placeholder={t("setupWizard.search.required", {
+                      key: fieldLabel,
+                    })}
+                    autoComplete="off"
+                  />
+                </Form.Item>
+              );
+            })}
+          </Form>
+          {provider.configured ? (
+            <Button
+              danger
+              icon={<Trash2 size={14} />}
+              loading={revoking}
+              onClick={handleRevoke}
             >
-              <Input.Password
-                placeholder={t("setupWizard.search.required", {
-                  key: fieldLabel,
-                })}
-                autoComplete="off"
-              />
-            </Form.Item>
-          );
-        })}
-      </Form>
-      {provider.configured ? (
-        <Button
-          danger
-          icon={<Trash2 size={14} />}
-          loading={revoking}
-          onClick={handleRevoke}
-        >
-          {t("setupWizard.search.revoke")}
-        </Button>
-      ) : null}
+              {t("setupWizard.search.revoke")}
+            </Button>
+          ) : null}
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <Button onClick={onClose}>{t("common.cancel")}</Button>
@@ -596,9 +594,7 @@ export default function SearchConfigPage() {
         <span
           className={cn(
             "mt-px flex shrink-0",
-            activeSource
-              ? "text-[#047857]"
-              : "text-muted-foreground",
+            activeSource ? "text-[#047857]" : "text-muted-foreground",
           )}
           aria-hidden="true"
         >
@@ -608,9 +604,7 @@ export default function SearchConfigPage() {
           <p
             className={cn(
               "mt-0 mb-1 text-sm leading-[1.4] font-semibold",
-              activeSource
-                ? "text-[#065f46]"
-                : "text-foreground",
+              activeSource ? "text-[#065f46]" : "text-foreground",
             )}
           >
             {activeSource

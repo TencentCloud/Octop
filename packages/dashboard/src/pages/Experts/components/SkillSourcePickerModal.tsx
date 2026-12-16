@@ -197,103 +197,103 @@ export default function SkillSourcePickerModal({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
           <Segmented
-        block
-        value={tab}
-        onChange={(value) => setTab(value === "agents" ? "agents" : "hub")}
-        options={[
-          { label: t("experts.addSkillFromHub"), value: "hub" },
-          { label: t("experts.addSkillFromAgent"), value: "agents" },
-        ]}
-        style={{ marginBottom: 16 }}
-      />
-      {tab === "hub" ? (
-        <SkillHubTab
-          target={{ type: "browse" }}
-          onPick={handlePickHub}
-          pickedSlugs={excludeSlugs}
-        />
-      ) : selectedAgentId ? (
-        <>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 8,
-              marginBottom: 12,
-            }}
-          >
-            <Button
-              type="link"
-              style={{ padding: 0 }}
-              onClick={() => setSelectedAgentId(null)}
-            >
-              {t("experts.backToAgents")}
-            </Button>
-            <Input
-              allowClear
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("experts.searchAgentSkills")}
-              style={{ maxWidth: 240 }}
+            block
+            value={tab}
+            onChange={(value) => setTab(value === "agents" ? "agents" : "hub")}
+            options={[
+              { label: t("experts.addSkillFromHub"), value: "hub" },
+              { label: t("experts.addSkillFromAgent"), value: "agents" },
+            ]}
+            style={{ marginBottom: 16 }}
+          />
+          {tab === "hub" ? (
+            <SkillHubTab
+              target={{ type: "browse" }}
+              onPick={handlePickHub}
+              pickedSlugs={excludeSlugs}
             />
-          </div>
-          {skillsLoading ? (
-            <div style={{ textAlign: "center", padding: 32 }}>
-              <Spin />
-            </div>
-          ) : filteredSkills.length === 0 ? (
-            <Empty description={t("experts.noAgentSkills")} />
-          ) : (
-            <List
-              dataSource={filteredSkills}
-              renderItem={(skill) => {
-                const slug = skill.slug ?? skill.name;
-                return (
-                  <List.Item
-                    key={slug}
-                    actions={[
-                      <Button
-                        key="pick"
-                        type="link"
-                        loading={copyingSlug === slug}
-                        onClick={() => void handleCopySkill(skill)}
-                      >
-                        {t("experts.pickSkill")}
-                      </Button>,
-                    ]}
-                  >
-                    <List.Item.Meta
-                      title={skill.name || slug}
-                      description={skill.description || slug}
-                    />
-                  </List.Item>
-                );
-              }}
-            />
-          )}
-        </>
-      ) : selectableAgents.length === 0 ? (
-        <Empty description={t("experts.noOtherAgents")} />
-      ) : (
-        <div className={FILE_LIST_CLASS}>
-          {selectableAgents.map((agent) => (
-            <button
-              key={agent.agent_id}
-              type="button"
-              className={FILE_ITEM_MAIN_CLASS}
-              style={{ width: "100%", marginBottom: 8 }}
-              onClick={() => setSelectedAgentId(agent.agent_id)}
-            >
-              <div className={FILE_META_CLASS}>
-                <div className={FILE_LABEL_CLASS}>{agent.name}</div>
-                <div className={FILE_PATH_CLASS}>
-                  {agent.description || agent.agent_id}
-                </div>
+          ) : selectedAgentId ? (
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  marginBottom: 12,
+                }}
+              >
+                <Button
+                  type="link"
+                  style={{ padding: 0 }}
+                  onClick={() => setSelectedAgentId(null)}
+                >
+                  {t("experts.backToAgents")}
+                </Button>
+                <Input
+                  allowClear
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("experts.searchAgentSkills")}
+                  style={{ maxWidth: 240 }}
+                />
               </div>
-            </button>
-          ))}
-        </div>
-      )}
+              {skillsLoading ? (
+                <div style={{ textAlign: "center", padding: 32 }}>
+                  <Spin />
+                </div>
+              ) : filteredSkills.length === 0 ? (
+                <Empty description={t("experts.noAgentSkills")} />
+              ) : (
+                <List
+                  dataSource={filteredSkills}
+                  renderItem={(skill) => {
+                    const slug = skill.slug ?? skill.name;
+                    return (
+                      <List.Item
+                        key={slug}
+                        actions={[
+                          <Button
+                            key="pick"
+                            type="link"
+                            loading={copyingSlug === slug}
+                            onClick={() => void handleCopySkill(skill)}
+                          >
+                            {t("experts.pickSkill")}
+                          </Button>,
+                        ]}
+                      >
+                        <List.Item.Meta
+                          title={skill.name || slug}
+                          description={skill.description || slug}
+                        />
+                      </List.Item>
+                    );
+                  }}
+                />
+              )}
+            </>
+          ) : selectableAgents.length === 0 ? (
+            <Empty description={t("experts.noOtherAgents")} />
+          ) : (
+            <div className={FILE_LIST_CLASS}>
+              {selectableAgents.map((agent) => (
+                <button
+                  key={agent.agent_id}
+                  type="button"
+                  className={FILE_ITEM_MAIN_CLASS}
+                  style={{ width: "100%", marginBottom: 8 }}
+                  onClick={() => setSelectedAgentId(agent.agent_id)}
+                >
+                  <div className={FILE_META_CLASS}>
+                    <div className={FILE_LABEL_CLASS}>{agent.name}</div>
+                    <div className={FILE_PATH_CLASS}>
+                      {agent.description || agent.agent_id}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

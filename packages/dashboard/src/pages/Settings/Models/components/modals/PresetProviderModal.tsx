@@ -387,110 +387,113 @@ export function PresetProviderModal({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           {isCodexOAuth ? (
-        <CodexOAuthConnect
-          onSuccess={async () => {
-            await onSaved();
-            onClose();
-          }}
-        />
-      ) : (
-        <>
-          <SetupDrawerSteps current={setupStep} />
-          {isMagpie ? <MagpieServerNotice /> : null}
-          <Form form={form} layout="vertical">
-            <Form.Item
-              name="name"
-              label={t("models.nameLabel")}
-              rules={[{ required: true }]}
-            >
-              <Input placeholder={preset.name} />
-            </Form.Item>
+            <CodexOAuthConnect
+              onSuccess={async () => {
+                await onSaved();
+                onClose();
+              }}
+            />
+          ) : (
+            <>
+              <SetupDrawerSteps current={setupStep} />
+              {isMagpie ? <MagpieServerNotice /> : null}
+              <Form form={form} layout="vertical">
+                <Form.Item
+                  name="name"
+                  label={t("models.nameLabel")}
+                  rules={[{ required: true }]}
+                >
+                  <Input placeholder={preset.name} />
+                </Form.Item>
 
-            <Form.Item
-              name="display_name"
-              label={t("models.displayNameLabel")}
-              extra={t("models.displayNameHint", { name: preset.name })}
-            >
-              <Input placeholder={preset.name} maxLength={100} allowClear />
-            </Form.Item>
+                <Form.Item
+                  name="display_name"
+                  label={t("models.displayNameLabel")}
+                  extra={t("models.displayNameHint", { name: preset.name })}
+                >
+                  <Input placeholder={preset.name} maxLength={100} allowClear />
+                </Form.Item>
 
-            <Form.Item name="kind" label={t("models.kindLabel")}>
-              <Input disabled style={{ color: "var(--muted-foreground)" }} />
-            </Form.Item>
+                <Form.Item name="kind" label={t("models.kindLabel")}>
+                  <Input
+                    disabled
+                    style={{ color: "var(--muted-foreground)" }}
+                  />
+                </Form.Item>
 
-            <Form.Item
-              name="base_url"
-              label="Base URL"
-              extra={
-                isMagpie
-                  ? t("models.magpieAddressHint")
-                  : t("models.baseUrlExtra")
-              }
-            >
-              <Input placeholder={preset.base_url || "https://..."} />
-            </Form.Item>
+                <Form.Item
+                  name="base_url"
+                  label="Base URL"
+                  extra={
+                    isMagpie
+                      ? t("models.magpieAddressHint")
+                      : t("models.baseUrlExtra")
+                  }
+                >
+                  <Input placeholder={preset.base_url || "https://..."} />
+                </Form.Item>
 
-            <Form.Item
-              name="api_key"
-              label="API Key"
-              extra={
-                isMagpie && !isMagpieDefaultBaseUrl(baseUrlValue)
-                  ? t("models.magpieRemoteKey")
-                  : undefined
-              }
-              rules={[
-                {
-                  required: true,
-                  message: t("models.pleaseEnterApiKey"),
-                },
-              ]}
-            >
-              <Input.Password
-                placeholder={apiKeyPlaceholder}
-                visibilityToggle
+                <Form.Item
+                  name="api_key"
+                  label="API Key"
+                  extra={
+                    isMagpie && !isMagpieDefaultBaseUrl(baseUrlValue)
+                      ? t("models.magpieRemoteKey")
+                      : undefined
+                  }
+                  rules={[
+                    {
+                      required: true,
+                      message: t("models.pleaseEnterApiKey"),
+                    },
+                  ]}
+                >
+                  <Input.Password
+                    placeholder={apiKeyPlaceholder}
+                    visibilityToggle
+                  />
+                </Form.Item>
+
+                {preset.protocol === "openai" ? <StreamUsageAdvanced /> : null}
+              </Form>
+
+              <div style={{ marginBottom: 16 }}>
+                <Button
+                  icon={<Zap size={14} />}
+                  loading={testing}
+                  onClick={() => void handleTest()}
+                >
+                  {t("models.testConnection")}
+                </Button>
+                <Button
+                  icon={<Download size={14} />}
+                  loading={fetchingModels}
+                  onClick={() => void handleFetchModels()}
+                  style={{ marginLeft: 8 }}
+                >
+                  {t("models.fetchModels")}
+                </Button>
+                {preset.protocol === "openai" && !embeddingLane ? (
+                  <TestStreamHint />
+                ) : null}
+              </div>
+
+              <Divider orientation="left" style={{ fontSize: 13 }}>
+                {t("models.manageModels")}
+              </Divider>
+              <ModelListEditor
+                provider={draftProvider}
+                models={draftModels}
+                onModelsChange={setDraftModels}
+                apiPrefix="/admin/providers"
+                canTest={canTest}
+                forcePurpose={embeddingLane ? "embedding" : undefined}
+                onTestModel={(modelId, _modelName, apiMode, apiFallback) =>
+                  testDraftModel(modelId, apiMode, apiFallback)
+                }
               />
-            </Form.Item>
-
-            {preset.protocol === "openai" ? <StreamUsageAdvanced /> : null}
-          </Form>
-
-          <div style={{ marginBottom: 16 }}>
-            <Button
-              icon={<Zap size={14} />}
-              loading={testing}
-              onClick={() => void handleTest()}
-            >
-              {t("models.testConnection")}
-            </Button>
-            <Button
-              icon={<Download size={14} />}
-              loading={fetchingModels}
-              onClick={() => void handleFetchModels()}
-              style={{ marginLeft: 8 }}
-            >
-              {t("models.fetchModels")}
-            </Button>
-            {preset.protocol === "openai" && !embeddingLane ? (
-              <TestStreamHint />
-            ) : null}
-          </div>
-
-          <Divider orientation="left" style={{ fontSize: 13 }}>
-            {t("models.manageModels")}
-          </Divider>
-          <ModelListEditor
-            provider={draftProvider}
-            models={draftModels}
-            onModelsChange={setDraftModels}
-            apiPrefix="/admin/providers"
-            canTest={canTest}
-            forcePurpose={embeddingLane ? "embedding" : undefined}
-            onTestModel={(modelId, _modelName, apiMode, apiFallback) =>
-              testDraftModel(modelId, apiMode, apiFallback)
-            }
-          />
-        </>
-      )}
+            </>
+          )}
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           {isCodexOAuth ? (

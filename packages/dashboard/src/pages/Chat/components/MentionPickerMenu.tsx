@@ -197,8 +197,7 @@ export default function MentionPickerMenu({
           <div
             className={cn(
               MENTION_CATEGORY_CLASS,
-              sectionIdx > 0 &&
-                "mt-1 border-t border-border pt-1.5",
+              sectionIdx > 0 && "mt-1 border-t border-border pt-1.5",
             )}
           >
             {section.title}
@@ -254,9 +253,7 @@ export default function MentionPickerMenu({
                 onMouseEnter={() => onHover(idx)}
                 onClick={() => onSelect(item)}
               >
-                <span className="flex text-muted-foreground">
-                  {icon}
-                </span>
+                <span className="flex text-muted-foreground">{icon}</span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                     {item.label}
@@ -278,8 +275,7 @@ export default function MentionPickerMenu({
             <div
               className={cn(
                 MENTION_CATEGORY_CLASS,
-                sections.length > 0 &&
-                  "mt-1 border-t border-border pt-1.5",
+                sections.length > 0 && "mt-1 border-t border-border pt-1.5",
               )}
             >
               {fileSection}

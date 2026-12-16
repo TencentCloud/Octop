@@ -4,8 +4,7 @@ import { cn } from "@octop/ui";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-const SECTION_TITLE_CLASS =
-  "mb-4 text-sm font-semibold text-foreground";
+const SECTION_TITLE_CLASS = "mb-4 text-sm font-semibold text-foreground";
 const ITEM_CLASS =
   "inline-flex max-w-full cursor-pointer items-baseline self-start rounded-[6px] border-0 bg-transparent px-2.5 py-[5px] text-left text-sm leading-[22px] text-foreground transition-[background,color] duration-120 ease-in-out hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const TRIGGER_CLASS =
@@ -185,8 +184,7 @@ export default function RegionPicker({
         type="button"
         className={cn(
           ITEM_CLASS,
-          active &&
-            "bg-accent font-medium text-foreground",
+          active && "bg-accent font-medium text-foreground",
         )}
         aria-pressed={active}
         title={`${item.short} · ${item.id}`}
@@ -273,7 +271,10 @@ export default function RegionPicker({
     >
       <button
         type="button"
-        className={cn(TRIGGER_CLASS, disabled && "cursor-not-allowed opacity-55")}
+        className={cn(
+          TRIGGER_CLASS,
+          disabled && "cursor-not-allowed opacity-55",
+        )}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open && !disabled}

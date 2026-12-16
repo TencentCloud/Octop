@@ -1215,324 +1215,332 @@ export function ProviderConfigModal({
               />
             </div>
           )}
-      {/* ===== Provider connection form ===== */}
-      <Form
-        form={form}
-        layout="vertical"
-        onValuesChange={() => setFormDirty(true)}
-      >
-        <Form.Item
-          name="display_name"
-          label={t("models.displayNameLabel")}
-          extra={t("models.displayNameHint", { name: provider.name })}
-        >
-          <Input placeholder={provider.name} maxLength={100} allowClear />
-        </Form.Item>
-
-        <Form.Item
-          name="kind"
-          label={t("models.kindLabel")}
-          rules={[{ required: true }]}
-        >
-          <Input disabled style={{ color: "var(--muted-foreground)" }} />
-        </Form.Item>
-
-        {!isOnnx && !isCodexOAuth && (
-          <>
-            <Form.Item
-              name="base_url"
-              label="Base URL"
-              extra={
-                isMagpie
-                  ? t("models.magpieAddressHint")
-                  : t("models.baseUrlExtra")
-              }
-            >
-              <Input placeholder="https://api.openai.com/v1" />
-            </Form.Item>
-
-            <Form.Item name="api_key" label="API Key" extra={apiKeyExtra}>
-              <Input.Password
-                placeholder={apiKeyPlaceholder}
-                visibilityToggle
-              />
-            </Form.Item>
-          </>
-        )}
-
-        {/* Default model — Select from the models list, or type freely */}
-        <Form.Item
-          name="model"
-          label={t("models.defaultModelLabel")}
-          extra={
-            isOnnx
-              ? t("models.defaultModelDownloadedOnly")
-              : t(
-                  "models.defaultModelExtra",
-                  "测试连接时使用此模型；留空则使用第一个已启用的模型",
-                )
-          }
-        >
-          {draftModels.length ? (
-            <Select
-              showSearch
-              allowClear
-              placeholder={
-                isOllama || isOnnx
-                  ? t("models.defaultModelDownloadedOnly")
-                  : t("models.defaultModelPlaceholder")
-              }
-              options={defaultModelOptions}
-              notFoundContent={
-                isOllama || isOnnx
-                  ? t("models.defaultModelNeedDownload")
-                  : undefined
-              }
-            />
-          ) : (
-            <Input placeholder={t("models.defaultModelPlaceholder")} />
-          )}
-        </Form.Item>
-
-        <Form.Item name="note" label={t("models.noteLabel")}>
-          <Input.TextArea rows={2} placeholder={t("models.notePlaceholder")} />
-        </Form.Item>
-
-        {!isOnnx && provider.kind === "openai" ? <StreamUsageAdvanced /> : null}
-      </Form>
-
-      <div style={{ marginBottom: 16 }}>
-        <Button
-          size="small"
-          icon={<Zap size={12} />}
-          loading={testing}
-          disabled={needsOAuth || (isCodexOAuth && !draftModels.length)}
-          onClick={handleTest}
-        >
-          {t("models.testConnection")}
-        </Button>
-        {!isCodexOAuth && (
-          <Button
-            size="small"
-            icon={<Download size={12} />}
-            loading={fetchingModels}
-            onClick={() => void handleFetchModels()}
-            style={{ marginLeft: 8 }}
+          {/* ===== Provider connection form ===== */}
+          <Form
+            form={form}
+            layout="vertical"
+            onValuesChange={() => setFormDirty(true)}
           >
-            {isMagpie ? t("models.magpieRefresh") : t("models.fetchModels")}
-          </Button>
-        )}
-        {!isOnnx && provider.kind === "openai" ? <TestStreamHint /> : null}
-      </div>
-
-      {/* ===== Models section ===== */}
-      <Divider orientation="left" style={{ fontSize: 13 }}>
-        {t("models.manageModels")}
-      </Divider>
-
-      <ModelListEditor
-        provider={provider}
-        models={draftModels}
-        onModelsChange={handleModelsChange}
-        catalogManaged={isCodexOAuth}
-        canTest={isCodexOAuth ? !needsOAuth : undefined}
-        apiPrefix={apiPrefix}
-        forcePurpose={
-          provider.purpose === "embedding" || isOnnx ? "embedding" : undefined
-        }
-        localDownload={
-          isOllama || isOnnx
-            ? {
-                downloadedIds,
-                downloadingIds,
-                onDownload: (id) => void handleLocalModelDownload(id),
-                requireDownloadToEnable: true,
-              }
-            : undefined
-        }
-      />
-
-      <Modal
-        open={downloadProgressOpen}
-        title={t("models.localDownloadProgressTitle")}
-        onCancel={dismissDownloadProgressToBackground}
-        closable
-        maskClosable
-        destroyOnHidden={false}
-        footer={
-          <Button onClick={dismissDownloadProgressToBackground}>
-            {t("models.localDownloadContinueBackground")}
-          </Button>
-        }
-      >
-        <div style={{ marginBottom: 8, fontSize: 13 }}>
-          {downloadProgressLabel || downloadProgressModel}
-        </div>
-        <Progress percent={downloadProgress} status="active" />
-        <div
-          style={{
-            marginTop: 8,
-            fontSize: 12,
-            color: "var(--muted-foreground)",
-          }}
-        >
-          {t("models.localDownloadBackgroundHint")}
-        </div>
-      </Modal>
-
-      {/* ===== Ollama local models section ===== */}
-      {isOllama && (
-        <>
-          <Divider orientation="left" style={{ fontSize: 13, marginTop: 24 }}>
-            {t("models.ollamaLocalModels")}
-          </Divider>
-
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, marginBottom: 6 }}>
-              {t("models.ollamaModelsDir")}
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Input
-                value={ollamaModelsDir}
-                onChange={(e) => setOllamaModelsDir(e.target.value)}
-                placeholder={t("models.ollamaModelsDirPlaceholder")}
-              />
-              <Button
-                loading={savingModelsDir || !ollamaServiceLoaded}
-                disabled={!ollamaServiceLoaded}
-                onClick={() => void handleSaveOllamaModelsDir()}
-              >
-                {t("models.ollamaModelsDirApply")}
-              </Button>
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                color: "var(--muted-foreground)",
-                marginTop: 4,
-              }}
+            <Form.Item
+              name="display_name"
+              label={t("models.displayNameLabel")}
+              extra={t("models.displayNameHint", { name: provider.name })}
             >
-              {t("models.ollamaModelsDirHint")}
-            </div>
+              <Input placeholder={provider.name} maxLength={100} allowClear />
+            </Form.Item>
+
+            <Form.Item
+              name="kind"
+              label={t("models.kindLabel")}
+              rules={[{ required: true }]}
+            >
+              <Input disabled style={{ color: "var(--muted-foreground)" }} />
+            </Form.Item>
+
+            {!isOnnx && !isCodexOAuth && (
+              <>
+                <Form.Item
+                  name="base_url"
+                  label="Base URL"
+                  extra={
+                    isMagpie
+                      ? t("models.magpieAddressHint")
+                      : t("models.baseUrlExtra")
+                  }
+                >
+                  <Input placeholder="https://api.openai.com/v1" />
+                </Form.Item>
+
+                <Form.Item name="api_key" label="API Key" extra={apiKeyExtra}>
+                  <Input.Password
+                    placeholder={apiKeyPlaceholder}
+                    visibilityToggle
+                  />
+                </Form.Item>
+              </>
+            )}
+
+            {/* Default model — Select from the models list, or type freely */}
+            <Form.Item
+              name="model"
+              label={t("models.defaultModelLabel")}
+              extra={
+                isOnnx
+                  ? t("models.defaultModelDownloadedOnly")
+                  : t(
+                      "models.defaultModelExtra",
+                      "测试连接时使用此模型；留空则使用第一个已启用的模型",
+                    )
+              }
+            >
+              {draftModels.length ? (
+                <Select
+                  showSearch
+                  allowClear
+                  placeholder={
+                    isOllama || isOnnx
+                      ? t("models.defaultModelDownloadedOnly")
+                      : t("models.defaultModelPlaceholder")
+                  }
+                  options={defaultModelOptions}
+                  notFoundContent={
+                    isOllama || isOnnx
+                      ? t("models.defaultModelNeedDownload")
+                      : undefined
+                  }
+                />
+              ) : (
+                <Input placeholder={t("models.defaultModelPlaceholder")} />
+              )}
+            </Form.Item>
+
+            <Form.Item name="note" label={t("models.noteLabel")}>
+              <Input.TextArea
+                rows={2}
+                placeholder={t("models.notePlaceholder")}
+              />
+            </Form.Item>
+
+            {!isOnnx && provider.kind === "openai" ? (
+              <StreamUsageAdvanced />
+            ) : null}
+          </Form>
+
+          <div style={{ marginBottom: 16 }}>
+            <Button
+              size="small"
+              icon={<Zap size={12} />}
+              loading={testing}
+              disabled={needsOAuth || (isCodexOAuth && !draftModels.length)}
+              onClick={handleTest}
+            >
+              {t("models.testConnection")}
+            </Button>
+            {!isCodexOAuth && (
+              <Button
+                size="small"
+                icon={<Download size={12} />}
+                loading={fetchingModels}
+                onClick={() => void handleFetchModels()}
+                style={{ marginLeft: 8 }}
+              >
+                {isMagpie ? t("models.magpieRefresh") : t("models.fetchModels")}
+              </Button>
+            )}
+            {!isOnnx && provider.kind === "openai" ? <TestStreamHint /> : null}
           </div>
 
-          {ollamaUnavailable ? (
+          {/* ===== Models section ===== */}
+          <Divider orientation="left" style={{ fontSize: 13 }}>
+            {t("models.manageModels")}
+          </Divider>
+
+          <ModelListEditor
+            provider={provider}
+            models={draftModels}
+            onModelsChange={handleModelsChange}
+            catalogManaged={isCodexOAuth}
+            canTest={isCodexOAuth ? !needsOAuth : undefined}
+            apiPrefix={apiPrefix}
+            forcePurpose={
+              provider.purpose === "embedding" || isOnnx
+                ? "embedding"
+                : undefined
+            }
+            localDownload={
+              isOllama || isOnnx
+                ? {
+                    downloadedIds,
+                    downloadingIds,
+                    onDownload: (id) => void handleLocalModelDownload(id),
+                    requireDownloadToEnable: true,
+                  }
+                : undefined
+            }
+          />
+
+          <Modal
+            open={downloadProgressOpen}
+            title={t("models.localDownloadProgressTitle")}
+            onCancel={dismissDownloadProgressToBackground}
+            closable
+            maskClosable
+            destroyOnHidden={false}
+            footer={
+              <Button onClick={dismissDownloadProgressToBackground}>
+                {t("models.localDownloadContinueBackground")}
+              </Button>
+            }
+          >
+            <div style={{ marginBottom: 8, fontSize: 13 }}>
+              {downloadProgressLabel || downloadProgressModel}
+            </div>
+            <Progress percent={downloadProgress} status="active" />
             <div
               style={{
+                marginTop: 8,
                 fontSize: 12,
                 color: "var(--muted-foreground)",
-                padding: "8px 0",
               }}
             >
-              {t("models.ollamaUnavailable")}
+              {t("models.localDownloadBackgroundHint")}
             </div>
-          ) : loadingOllama ? (
-            <div style={{ padding: "8px 0", fontSize: 12 }}>
-              <Loader2 size={12} style={{ marginRight: 6 }} />
-              {t("models.loading")}
-            </div>
-          ) : (
+          </Modal>
+
+          {/* ===== Ollama local models section ===== */}
+          {isOllama && (
             <>
-              {/* Local models list */}
-              {ollamaModels.length > 0 && (
-                <div style={{ marginBottom: 12 }}>
-                  {ollamaModels.map((m) => (
+              <Divider
+                orientation="left"
+                style={{ fontSize: 13, marginTop: 24 }}
+              >
+                {t("models.ollamaLocalModels")}
+              </Divider>
+
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 13, marginBottom: 6 }}>
+                  {t("models.ollamaModelsDir")}
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Input
+                    value={ollamaModelsDir}
+                    onChange={(e) => setOllamaModelsDir(e.target.value)}
+                    placeholder={t("models.ollamaModelsDirPlaceholder")}
+                  />
+                  <Button
+                    loading={savingModelsDir || !ollamaServiceLoaded}
+                    disabled={!ollamaServiceLoaded}
+                    onClick={() => void handleSaveOllamaModelsDir()}
+                  >
+                    {t("models.ollamaModelsDirApply")}
+                  </Button>
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--muted-foreground)",
+                    marginTop: 4,
+                  }}
+                >
+                  {t("models.ollamaModelsDirHint")}
+                </div>
+              </div>
+
+              {ollamaUnavailable ? (
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--muted-foreground)",
+                    padding: "8px 0",
+                  }}
+                >
+                  {t("models.ollamaUnavailable")}
+                </div>
+              ) : loadingOllama ? (
+                <div style={{ padding: "8px 0", fontSize: 12 }}>
+                  <Loader2 size={12} style={{ marginRight: 6 }} />
+                  {t("models.loading")}
+                </div>
+              ) : (
+                <>
+                  {/* Local models list */}
+                  {ollamaModels.length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      {ollamaModels.map((m) => (
+                        <div
+                          key={m.name}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "6px 0",
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          <div>
+                            <span style={{ fontSize: 13, fontWeight: 500 }}>
+                              {m.name}
+                            </span>
+                            {m.size > 0 && (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  color: "var(--muted-foreground)",
+                                  marginLeft: 8,
+                                }}
+                              >
+                                {formatFileSize(m.size)}
+                              </span>
+                            )}
+                          </div>
+                          <Button
+                            type="text"
+                            size="small"
+                            danger
+                            icon={<Trash2 size={14} />}
+                            onClick={() => handleOllamaDelete(m)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Active download tasks */}
+                  {ollamaTasks.map((task) => (
                     <div
-                      key={m.name}
+                      key={task.task_id}
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "space-between",
+                        gap: 8,
                         padding: "6px 0",
-                        borderBottom:
-                          "1px solid var(--border)",
+                        borderBottom: "1px solid var(--border)",
                       }}
                     >
-                      <div>
-                        <span style={{ fontSize: 13, fontWeight: 500 }}>
-                          {m.name}
-                        </span>
-                        {m.size > 0 && (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              color: "var(--muted-foreground)",
-                              marginLeft: 8,
-                            }}
-                          >
-                            {formatFileSize(m.size)}
-                          </span>
-                        )}
-                      </div>
+                      <Loader2 size={12} />
+                      <span style={{ fontSize: 13, flex: 1 }}>
+                        {t("models.localDownloading", { repo: task.name })}
+                      </span>
                       <Button
                         type="text"
                         size="small"
                         danger
-                        icon={<Trash2 size={14} />}
-                        onClick={() => handleOllamaDelete(m)}
+                        icon={<X size={14} />}
+                        onClick={() => handleCancelOllamaDownload(task)}
                       />
                     </div>
                   ))}
-                </div>
+                </>
               )}
 
-              {/* Active download tasks */}
-              {ollamaTasks.map((task) => (
-                <div
-                  key={task.task_id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "6px 0",
-                    borderBottom:
-                      "1px solid var(--border)",
-                  }}
+              {/* Download form */}
+              <Form
+                form={downloadForm}
+                layout="inline"
+                style={{ marginTop: 12, gap: 8 }}
+              >
+                <Form.Item
+                  name="name"
+                  rules={[{ required: true }]}
+                  style={{ flex: 1 }}
                 >
-                  <Loader2 size={12} />
-                  <span style={{ fontSize: 13, flex: 1 }}>
-                    {t("models.localDownloading", { repo: task.name })}
-                  </span>
-                  <Button
-                    type="text"
-                    size="small"
-                    danger
-                    icon={<X size={14} />}
-                    onClick={() => handleCancelOllamaDownload(task)}
+                  <Input
+                    placeholder={t("models.ollamaModelNamePlaceholder")}
+                    style={{ width: "100%" }}
                   />
-                </div>
-              ))}
+                </Form.Item>
+                <Form.Item>
+                  <Button
+                    type="primary"
+                    icon={<Download size={14} />}
+                    onClick={handleOllamaDownload}
+                  >
+                    {t("models.localDownloadModel")}
+                  </Button>
+                </Form.Item>
+              </Form>
             </>
           )}
-
-          {/* Download form */}
-          <Form
-            form={downloadForm}
-            layout="inline"
-            style={{ marginTop: 12, gap: 8 }}
-          >
-            <Form.Item
-              name="name"
-              rules={[{ required: true }]}
-              style={{ flex: 1 }}
-            >
-              <Input
-                placeholder={t("models.ollamaModelNamePlaceholder")}
-                style={{ width: "100%" }}
-              />
-            </Form.Item>
-            <Form.Item>
-              <Button
-                type="primary"
-                icon={<Download size={14} />}
-                onClick={handleOllamaDownload}
-              >
-                {t("models.localDownloadModel")}
-              </Button>
-            </Form.Item>
-          </Form>
-        </>
-      )}
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
           <div className={MODAL_FOOTER_CLASS}>

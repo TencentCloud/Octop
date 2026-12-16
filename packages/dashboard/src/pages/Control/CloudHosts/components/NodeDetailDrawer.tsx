@@ -191,7 +191,12 @@ export default function NodeDetailDrawer({
         <div className="mt-2 flex items-center justify-between border-t border-border pt-[13px] text-[11px] text-muted-foreground">
           <span>{t("cloud.nodeDrawer.dismissHint")}</span>
           {onOpenFull ? (
-            <Button size="sm" variant="link" className="h-auto p-0 text-[11px]" onClick={onOpenFull}>
+            <Button
+              size="sm"
+              variant="link"
+              className="h-auto p-0 text-[11px]"
+              onClick={onOpenFull}
+            >
               {t("cloud.nodeDrawer.openFullMonitor")}
             </Button>
           ) : (

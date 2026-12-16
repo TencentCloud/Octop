@@ -74,10 +74,7 @@ export default function SkillRecordGuideModal({
     <Modal
       title={
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Sparkles
-            size={18}
-            style={{ color: "var(--primary)" }}
-          />
+          <Sparkles size={18} style={{ color: "var(--primary)" }} />
           <span>{t("skillRecordGuide.title", "技能录制引导")}</span>
         </div>
       }

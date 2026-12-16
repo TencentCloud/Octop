@@ -156,7 +156,7 @@ function Sidebar({
   ...props
 }: SidebarProps) {
   const ctx = useSidebarOptional();
-  const state = collapsible === "none" ? "expanded" : (ctx?.state ?? "expanded");
+  const state = collapsible === "none" ? "expanded" : ctx?.state ?? "expanded";
 
   return (
     <aside
@@ -191,7 +191,10 @@ function SidebarTrigger({
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon"
-      className={cn("size-7 shrink-0 text-muted-foreground hover:text-foreground", className)}
+      className={cn(
+        "size-7 shrink-0 text-muted-foreground hover:text-foreground",
+        className,
+      )}
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented) {
@@ -373,7 +376,10 @@ function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
   return (
     <ul
       data-slot="sidebar-menu"
-      className={cn("flex w-full min-w-0 list-none flex-col gap-1 p-0 m-0", className)}
+      className={cn(
+        "flex w-full min-w-0 list-none flex-col gap-1 p-0 m-0",
+        className,
+      )}
       {...props}
     />
   );
@@ -451,9 +457,7 @@ function SidebarMenuButton({
 
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={button}
-      />
+      <TooltipTrigger render={button} />
       {isCollapsed ? (
         <TooltipContent side="right" align="center">
           {tooltip}

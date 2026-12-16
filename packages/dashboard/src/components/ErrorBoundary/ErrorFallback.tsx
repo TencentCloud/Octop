@@ -48,7 +48,11 @@ export default function ErrorFallback({
 }: ErrorFallbackProps) {
   return (
     <div
-      className={compact ? "box-border flex min-h-0 items-center justify-center p-6" : "box-border flex min-h-dvh items-center justify-center p-6"}
+      className={
+        compact
+          ? "box-border flex min-h-0 items-center justify-center p-6"
+          : "box-border flex min-h-dvh items-center justify-center p-6"
+      }
       role="alert"
     >
       <div className="flex max-w-[460px] flex-col items-center text-center">

@@ -53,10 +53,7 @@ const PAGE_CLASS =
   "flex h-full min-h-0 flex-auto flex-col gap-3.5 overflow-hidden px-0.5 py-1.5 [--sc-accent:#e85d75] [--sc-accent-soft:rgba(232,93,117,0.08)] [--sc-cpu:#ea580c] [--sc-disk:#68b295] [--sc-green:#10b981] [--sc-mem:#5b8def] [--sc-mono:var(--font-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace)] [--sc-radius:10px] [--sc-red:#df5665] [--sc-warn:#d77921] dark:[--sc-accent:#f0708a] dark:[--sc-accent-soft:rgba(240,112,138,0.12)] dark:[--sc-cpu:#fb923c] dark:[--sc-disk:#6ee7b7] dark:[--sc-green:#34d399] dark:[--sc-mem:#7aa2f7] dark:[--sc-red:#ff6b7a] dark:[--sc-warn:#f0a35e] [&_.octop-table]:text-[13px] [&_.octop-table-tbody>tr>td]:border-b-border [&_.octop-table-thead>tr>th]:!bg-transparent [&_.octop-table-thead>tr>th]:text-xs [&_.octop-table-thead>tr>th]:font-medium [&_.octop-table-thead>tr>th]:text-muted-foreground [&_.octop-tag]:m-0 [&_.octop-tag]:rounded-[3px] [&_.octop-tag]:text-xs";
 const NODE_ITEM_BASE_CLASS =
   "flex w-full cursor-pointer items-center gap-2 rounded-[6px] border-0 bg-transparent px-2 py-[7px] text-left font-[inherit] text-inherit transition-[background] duration-120 ease-in-out";
-const NODE_ITEM_CLASS = cn(
-  NODE_ITEM_BASE_CLASS,
-  "hover:bg-muted",
-);
+const NODE_ITEM_CLASS = cn(NODE_ITEM_BASE_CLASS, "hover:bg-muted");
 const NODE_ITEM_ACTIVE_CLASS = cn(
   NODE_ITEM_BASE_CLASS,
   "bg-[color-mix(in_srgb,var(--sc-accent)_11%,transparent)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--sc-accent)_45%,transparent)] hover:bg-[color-mix(in_srgb,var(--sc-accent)_16%,transparent)]",
@@ -232,9 +229,7 @@ function CredentialBadge({
       <RefreshCw
         size={11}
         className={
-          busy
-            ? "animate-[spin_0.9s_linear_infinite] opacity-70"
-            : "opacity-40"
+          busy ? "animate-[spin_0.9s_linear_infinite] opacity-70" : "opacity-40"
         }
       />
     </button>

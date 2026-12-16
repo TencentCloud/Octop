@@ -105,12 +105,13 @@ _SCENE_AVATAR_ALIASES: dict[str, str] = {
 
 
 def bundled_avatars_dir() -> Path | None:
-    """Locate ``dashboard/public/experts/avatars`` relative to this package."""
+    """Locate the workspace or packaged dashboard's bundled avatar assets."""
     # catalog.py → experts → agents → infra → octop → src → Octop/
     for parent in Path(__file__).resolve().parents:
-        candidate = parent / "dashboard" / "public" / "experts" / "avatars"
-        if candidate.is_dir():
-            return candidate
+        for dashboard_dir in ("packages/dashboard", "dashboard"):
+            candidate = parent / dashboard_dir / "public" / "experts" / "avatars"
+            if candidate.is_dir():
+                return candidate
     return None
 
 

@@ -41,8 +41,7 @@ export const KPI_LABEL_CLASS =
 export const KPI_VALUE_HERO_CLASS =
   "text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-foreground tabular-nums max-[480px]:text-[21px]";
 
-export const KPI_SUB_CLASS =
-  "truncate text-xs text-muted-foreground";
+export const KPI_SUB_CLASS = "truncate text-xs text-muted-foreground";
 
 export const LEGEND_DOT_CLASS = "inline-block size-2 shrink-0 rounded-full";
 
@@ -62,8 +61,7 @@ export const THREAD_SHORT_TAG_CLASS =
 
 export const MONO_NUM_CLASS = "font-mono tabular-nums";
 
-export const MONO_NUM_STRONG_CLASS =
-  "font-mono font-semibold tabular-nums";
+export const MONO_NUM_STRONG_CLASS = "font-mono font-semibold tabular-nums";
 
 export const MONO_MUTED_CLASS =
   "font-mono text-[11.5px] text-muted-foreground tabular-nums";
@@ -107,8 +105,7 @@ export const RANK_VALUE_GROUP_CLASS =
 export const RANK_PCT_CLASS =
   "min-w-[36px] text-right text-[11px] text-muted-foreground tabular-nums";
 
-export const RANK_BAR_TRACK_CLASS =
-  "h-1 overflow-hidden rounded-full bg-muted";
+export const RANK_BAR_TRACK_CLASS = "h-1 overflow-hidden rounded-full bg-muted";
 
 export const RANK_BAR_FILL_CLASS =
   "h-full rounded-full transition-[width] duration-[180ms]";

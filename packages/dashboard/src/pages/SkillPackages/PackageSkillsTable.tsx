@@ -76,7 +76,10 @@ export default function PackageSkillsTable({
             >
               <button
                 type="button"
-                className={cn(TABLE_ACTION_BTN_CLASS, TABLE_ACTION_DANGER_CLASS)}
+                className={cn(
+                  TABLE_ACTION_BTN_CLASS,
+                  TABLE_ACTION_DANGER_CLASS,
+                )}
                 aria-label={t("common.delete")}
                 onClick={(e) => e.stopPropagation()}
               >

@@ -119,10 +119,7 @@ export function EnvRow({
           <Plus size={16} />
         </button>
         <button
-          className={cn(
-            ENV_ROW_ICON_BTN_CLASS,
-            ENV_ROW_ICON_BTN_DANGER_CLASS,
-          )}
+          className={cn(ENV_ROW_ICON_BTN_CLASS, ENV_ROW_ICON_BTN_DANGER_CLASS)}
           onClick={() => onRemove(idx)}
           title={t("environments.deleteRow")}
         >

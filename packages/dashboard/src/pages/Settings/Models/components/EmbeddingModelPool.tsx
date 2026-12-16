@@ -161,7 +161,10 @@ export function EmbeddingModelPool({
     }
   };
 
-  const sectionClass = cn(POOL_SECTION_CLASS, flash && POOL_SECTION_FLASH_CLASS);
+  const sectionClass = cn(
+    POOL_SECTION_CLASS,
+    flash && POOL_SECTION_FLASH_CLASS,
+  );
 
   if (entries.length === 0) {
     return (
@@ -227,7 +230,9 @@ export function EmbeddingModelPool({
                 <span className={POOL_GROUP_NAME_CLASS}>
                   {group.providerDisplayName}
                 </span>
-                <Tag className={POOL_GROUP_KIND_CLASS}>{group.providerKind}</Tag>
+                <Tag className={POOL_GROUP_KIND_CLASS}>
+                  {group.providerKind}
+                </Tag>
               </div>
               <span className={POOL_GROUP_COUNT_CLASS}>
                 {group.models.length} {t("models.modelUnit")}

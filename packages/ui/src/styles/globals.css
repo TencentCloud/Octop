@@ -401,7 +401,11 @@ html[data-theme="dark"],
   }
 
   .octop-btn-primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary) 90%, var(--primary-foreground));
+    background: color-mix(
+      in srgb,
+      var(--primary) 90%,
+      var(--primary-foreground)
+    );
   }
 
   .octop-btn-shimmer {

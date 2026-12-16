@@ -25,10 +25,7 @@ export default function ThinkingBubble({
   const elapsed = useElapsedSince(startedAt);
 
   return (
-    <Message
-      from="assistant"
-      className="octop-blur-in mb-4 items-start gap-3"
-    >
+    <Message from="assistant" className="octop-blur-in mb-4 items-start gap-3">
       <MessageAvatar className="size-9 border border-border bg-background [&_img]:size-[22px] [&_img]:object-contain">
         <img
           src={customMark ?? typingSrc}

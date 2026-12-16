@@ -9,13 +9,11 @@ export const CARD_GRID_CLASS =
 export const GRID_TOOLBAR_CLASS =
   "flex flex-wrap items-center justify-between gap-3 pt-1";
 
-export const GRID_TOOLBAR_RIGHT_CLASS =
-  "flex flex-wrap items-center gap-2.5";
+export const GRID_TOOLBAR_RIGHT_CLASS = "flex flex-wrap items-center gap-2.5";
 
 export const VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-1";
 
-export const TITLE_WITH_BETA_CLASS =
-  "inline-flex min-w-0 items-center gap-1.5";
+export const TITLE_WITH_BETA_CLASS = "inline-flex min-w-0 items-center gap-1.5";
 
 export const TOOLBAR_ICON_BTN_CLASS =
   "inline-flex size-8 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:enabled:border-[var(--border-strong)] hover:enabled:bg-[var(--chip)] hover:enabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
@@ -25,8 +23,7 @@ export const TOOLBAR_BTN_PRIMARY_CLASS =
 
 export const SPINNING_CLASS = "animate-[spin_0.9s_linear_infinite]";
 
-export const RUNNER_FIELD_LABEL_CLASS =
-  "flex w-full items-center gap-2";
+export const RUNNER_FIELD_LABEL_CLASS = "flex w-full items-center gap-2";
 
 export const RUNNER_MANAGE_LINK_CLASS =
   "ml-auto text-xs leading-[1.4] font-medium";
@@ -45,8 +42,7 @@ export const AGENT_CARD2_ICON_CLASS =
 export const AGENT_CARD2_ICON_FILL_CLASS =
   "block size-full rounded-[inherit] object-cover";
 
-export const AGENT_CARD2_TITLE_BLOCK_CLASS =
-  "min-w-0 flex-1 overflow-hidden";
+export const AGENT_CARD2_TITLE_BLOCK_CLASS = "min-w-0 flex-1 overflow-hidden";
 
 export const AGENT_CARD2_NAME_ROW_CLASS =
   "flex min-w-0 flex-1 items-center gap-2";
@@ -65,8 +61,7 @@ export const AGENT_CARD2_MORE_CLASS =
 export const AGENT_CARD2_NAME_ACTION_BTN_CLASS =
   "inline-flex cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0.5 text-muted-foreground transition-[color,background] duration-150 hover:bg-accent hover:text-muted-foreground";
 
-export const AGENT_CARD_ID_ROW_CLASS =
-  "mt-1 flex min-w-0 items-center gap-2";
+export const AGENT_CARD_ID_ROW_CLASS = "mt-1 flex min-w-0 items-center gap-2";
 
 export const AGENT_CARD_ID_CLASS =
   "group/agent-id flex min-w-0 flex-[0_1_auto] cursor-pointer items-center gap-1 overflow-hidden border-0 bg-transparent p-0 text-left text-muted-foreground transition-colors duration-150 hover:text-muted-foreground";

@@ -74,12 +74,7 @@ export function KnowledgeAdvancedSettingsForm({
                 : []),
             ]}
           >
-            <InputNumber
-              className="w-full"
-              min={min}
-              max={max}
-              precision={0}
-            />
+            <InputNumber className="w-full" min={min} max={max} precision={0} />
           </Form.Item>
         ))}
       </Form>

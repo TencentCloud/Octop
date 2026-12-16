@@ -401,9 +401,7 @@ export default function AssistantFrame({
                     size="small"
                     type="text"
                     className={
-                      placement === item
-                        ? "bg-accent text-primary"
-                        : undefined
+                      placement === item ? "bg-accent text-primary" : undefined
                     }
                     aria-pressed={placement === item}
                     icon={placementIcon(item)}
@@ -423,9 +421,7 @@ export default function AssistantFrame({
                   size="small"
                   type="text"
                   className={
-                    placement === "right"
-                      ? "bg-accent text-primary"
-                      : undefined
+                    placement === "right" ? "bg-accent text-primary" : undefined
                   }
                   aria-pressed={placement === "right"}
                   icon={<PanelRight size={14} />}

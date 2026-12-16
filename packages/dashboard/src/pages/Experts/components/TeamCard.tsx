@@ -479,7 +479,10 @@ export const TeamCard = memo(function TeamCard({
               overlayStyle={{ maxWidth: 360 }}
             >
               <div className={AGENT_CARD_ERROR_CLASS}>
-                <AlertCircle size={13} className={AGENT_CARD_ERROR_ICON_CLASS} />
+                <AlertCircle
+                  size={13}
+                  className={AGENT_CARD_ERROR_ICON_CLASS}
+                />
                 <span className={AGENT_CARD_ERROR_TEXT_CLASS}>{cardError}</span>
               </div>
             </Tooltip>
