@@ -83,3 +83,9 @@ def test_fetch_uses_verified_cache_and_rejects_stale_offline(
     assert bundle.fetch("asset.zip", digest, tmp_path) == cached
     with pytest.raises(SystemExit, match="missing or stale"):
         bundle.fetch("asset.zip", "0" * 64, tmp_path)
+
+
+def test_script_output_encodes_on_windows_console() -> None:
+    # Windows runners print through cp1252; a non-ASCII character in the
+    # script's output crashed the windows-* desktop package jobs.
+    _SCRIPT.read_text(encoding="utf-8").encode("cp1252")

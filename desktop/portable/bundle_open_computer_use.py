@@ -160,7 +160,7 @@ def main(argv: list[str]) -> int:
     name, expected = ASSETS[plat]
     archive = fetch(name, expected, cache_dir)
     entry = install(plat, archive, staging / "tools")
-    print(f"[ocu] {plat}: Open Computer Use {OCU_VERSION} → {entry.relative_to(staging)}")
+    print(f"[ocu] {plat}: Open Computer Use {OCU_VERSION} -> {entry.relative_to(staging)}")
     return 0
 
 
