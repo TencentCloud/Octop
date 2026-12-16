@@ -37,3 +37,42 @@ it("lists enabled embeddings from a mixed provider on the embedding tab", () => 
   expect(screen.queryByText("Pro/BAAI/bge-m3")).toBeNull();
   expect(screen.queryByText("chat-model")).toBeNull();
 });
+
+it("uses the model switch for ONNX and still requires an enabled cloud provider", () => {
+  const provider = {
+    kind: "openai",
+    enabled: false,
+    note: null,
+    purpose: "embedding" as const,
+  };
+  render(
+    <MemoryRouter>
+      <EmbeddingModelPool
+        providers={[
+          {
+            ...provider,
+            id: 1,
+            name: "ONNX (Local)",
+            api_key: "onnx",
+            base_url: null,
+            models: [
+              { id: "local", name: "local", enabled: true },
+              { id: "off", name: "off", enabled: false },
+            ],
+          },
+          {
+            ...provider,
+            id: 2,
+            name: "Cloud",
+            api_key: "test",
+            base_url: "https://example.test/v1",
+            models: [{ id: "remote", name: "remote", enabled: true }],
+          },
+        ]}
+      />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("local")).toBeInTheDocument();
+  expect(screen.queryByText("off")).toBeNull();
+  expect(screen.queryByText("remote")).toBeNull();
+});

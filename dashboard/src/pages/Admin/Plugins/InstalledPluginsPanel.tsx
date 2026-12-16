@@ -611,6 +611,7 @@ export function InstalledPluginsPanel() {
               name={detail.name}
               id={detail.id}
               description={detail.description}
+              author={detail.author}
               version={detail.version}
               trailing={statusTag(detail, t)}
             >

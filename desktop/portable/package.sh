@@ -14,6 +14,7 @@
 #   Octop-<plat>/
 #     runtime/     portable CPython
 #     packages/    site-packages (uv --target, relocatable)
+#     tools/       Open Computer Use runtime (tools/bin is put on PATH)
 #     start.sh / start.bat
 #     README.txt
 #
@@ -245,6 +246,12 @@ assemble_one() {
   cp "${TEMPLATES}/launch.py" "${staging}/launch.py"
   cp "${TEMPLATES}/README.txt" "${staging}/README.txt"
   chmod +x "${staging}/start.sh"
+
+  # Open Computer Use runtime (pinned upstream release, SHA-256 checked) under
+  # tools/; launch.py puts tools/bin on PATH for the computer-use connector/skill.
+  "$(runtime_python "${staging}/runtime")" \
+    "${REPO_ROOT}/desktop/portable/bundle_open_computer_use.py" \
+    "$plat" "$staging" "${GREEN_CACHE}/ocu"
 
   # Windows: pywin32 DLLs must be findable next to python.exe (or on PATH).
   # --target installs leave them under packages/pywin32_system32 only.

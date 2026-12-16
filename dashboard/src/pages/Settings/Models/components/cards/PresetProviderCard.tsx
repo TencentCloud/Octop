@@ -1,7 +1,8 @@
 /**
  * PresetProviderCard — card for a built-in preset provider.
  *
- * Local runtimes (Ollama / ONNX): always LocalServiceCard — service switch, no create CTA.
+ * Local runtimes (Ollama / ONNX): always LocalServiceCard, no create CTA.
+ * Only Ollama exposes a service switch.
  * Cloud presets:
  *  - Not configured → gray card; click opens PresetProviderModal
  *  - Configured → ProviderCard
