@@ -5,7 +5,6 @@ Visibility is owner or instance-wide ``shared``.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -516,10 +515,11 @@ class KnowledgeService:
         is_admin: bool = False,
     ) -> tuple[KnowledgeDocumentRow, bool]:
         """Serialize with normal indexing. The old snapshot stays searchable during embedding."""
-        async with jobs.index_slot():
-            row, changed = await asyncio.to_thread(
-                self._replace_web_document, previous, actor_user_id, page, is_admin
-            )
+        row, changed = await jobs.run_index_job(
+            previous.kb_id,
+            previous.id,
+            lambda: self._replace_web_document(previous, actor_user_id, page, is_admin),
+        )
         if changed:
             await jobs.refresh_document_graph(self._services, row.kb_id, row.id)
         return row, changed
