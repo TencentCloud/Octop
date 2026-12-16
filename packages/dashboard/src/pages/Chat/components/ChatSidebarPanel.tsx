@@ -206,7 +206,12 @@ export default function ChatSidebarPanel({
             : undefined
         }
       >
-        {sessionList}
+        <div
+          className="flex h-full min-h-0 flex-1 shrink-0 flex-col overflow-hidden"
+          style={{ width: sidebarWidth, minWidth: sidebarWidth }}
+        >
+          {sessionList}
+        </div>
       </div>
 
       {sidebarOpen && (

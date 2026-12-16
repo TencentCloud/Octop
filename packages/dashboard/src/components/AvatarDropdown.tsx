@@ -368,85 +368,87 @@ export default function AvatarDropdown({
         <ThemeSwitcher compact />
       </div>
 
-      <MenuItem
-        onClick={() => {
-          setMenuOpen(false);
-          window.open(HELP_FEEDBACK_URL, "_blank", "noopener,noreferrer");
-        }}
-      >
-        <CircleHelp
-          size={16}
-          strokeWidth={1.8}
-          className="text-muted-foreground"
-        />
-        <span>{t("account.helpFeedback")}</span>
-      </MenuItem>
-
-      {onOpenOnboarding ? (
-        <MenuItem className="mt-1.5" onClick={openOnboarding}>
-          <Compass
-            size={16}
-            strokeWidth={1.8}
-            className="text-muted-foreground"
-          />
-          <span>{t("account.onboarding")}</span>
-        </MenuItem>
-      ) : null}
-
-      <MenuItem
-        onClick={() => {
-          setMenuOpen(false);
-          window.open(GITHUB_URL, "_blank", "noopener,noreferrer");
-        }}
-      >
-        <Github size={16} strokeWidth={1.8} className="text-muted-foreground" />
-        <span>{t("account.projectUrl")}</span>
-      </MenuItem>
-
-      {onCustomizeNav ? (
-        <MenuItem onClick={openCustomizeNav}>
-          <SlidersHorizontal
-            size={16}
-            strokeWidth={1.8}
-            className="text-muted-foreground"
-          />
-          <span>{t("nav.customize")}</span>
-        </MenuItem>
-      ) : null}
-
-      <MenuItem onClick={openSettings}>
-        <Settings
-          size={16}
-          strokeWidth={1.8}
-          className="text-muted-foreground"
-        />
-        <span>{t("account.settings")}</span>
-      </MenuItem>
-
-      <MenuItem onClick={openSecurity}>
-        <ShieldCheck
-          size={16}
-          strokeWidth={1.8}
-          className="text-muted-foreground"
-        />
-        <span>{t("account.security")}</span>
-      </MenuItem>
-
-      {userCan(user, "update") && (
+      <div className="flex flex-col gap-1.5">
         <MenuItem
           onClick={() => {
             setMenuOpen(false);
-            navigate("/admin/advanced?tab=updates");
+            window.open(HELP_FEEDBACK_URL, "_blank", "noopener,noreferrer");
           }}
         >
-          <RefreshCw
+          <CircleHelp
             size={16}
             strokeWidth={1.8}
             className="text-muted-foreground"
           />
-          <span>{t("account.checkUpdates")}</span>
+          <span>{t("account.helpFeedback")}</span>
         </MenuItem>
-      )}
+
+        {onOpenOnboarding ? (
+          <MenuItem onClick={openOnboarding}>
+            <Compass
+              size={16}
+              strokeWidth={1.8}
+              className="text-muted-foreground"
+            />
+            <span>{t("account.onboarding")}</span>
+          </MenuItem>
+        ) : null}
+
+        <MenuItem
+          onClick={() => {
+            setMenuOpen(false);
+            window.open(GITHUB_URL, "_blank", "noopener,noreferrer");
+          }}
+        >
+          <Github size={16} strokeWidth={1.8} className="text-muted-foreground" />
+          <span>{t("account.projectUrl")}</span>
+        </MenuItem>
+
+        {onCustomizeNav ? (
+          <MenuItem onClick={openCustomizeNav}>
+            <SlidersHorizontal
+              size={16}
+              strokeWidth={1.8}
+              className="text-muted-foreground"
+            />
+            <span>{t("nav.customize")}</span>
+          </MenuItem>
+        ) : null}
+
+        <MenuItem onClick={openSettings}>
+          <Settings
+            size={16}
+            strokeWidth={1.8}
+            className="text-muted-foreground"
+          />
+          <span>{t("account.settings")}</span>
+        </MenuItem>
+
+        <MenuItem onClick={openSecurity}>
+          <ShieldCheck
+            size={16}
+            strokeWidth={1.8}
+            className="text-muted-foreground"
+          />
+          <span>{t("account.security")}</span>
+        </MenuItem>
+
+        {userCan(user, "update") && (
+          <MenuItem
+            onClick={() => {
+              setMenuOpen(false);
+              navigate("/admin/advanced?tab=updates");
+            }}
+          >
+            <RefreshCw
+              size={16}
+              strokeWidth={1.8}
+              className="text-muted-foreground"
+            />
+            <span>{t("account.checkUpdates")}</span>
+          </MenuItem>
+        )}
+      </div>
 
       <MenuSeparator />
 

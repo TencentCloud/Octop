@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -76,12 +78,53 @@ export default function ChatDockSplit({
   orientationRef.current = orientation;
   const onCommitSizeRef = useRef(onCommitSize);
   onCommitSizeRef.current = onCommitSize;
-  // Mount collapsed. Opening resizes to the saved size; changing defaultSize
-  // later would re-register the panel.
+  // Capture the initial size on first mount; changing defaultSize later would
+  // re-register the panel.
   const defaultDockSize = useRef<number | null>(null);
   if (dockMounted && defaultDockSize.current == null) {
-    defaultDockSize.current = 0;
+    defaultDockSize.current = active ? dockSize : 0;
   }
+
+  // Changing `active` or `orientation` updates panel constraints / separator
+  // mounting, which makes `Group` re-register asynchronously via state before
+  // resetting the layout from its cached sizes. Queue the target size so we
+  // apply it once `Group` finishes re-registering (in `onLayoutChanged`) or
+  // immediately in `useEffect` when no re-registration occurred.
+  const pendingResizeRef = useRef<number | null>(null);
+
+  const flushPendingResize = useCallback(() => {
+    const target = pendingResizeRef.current;
+    if (target == null) return true;
+    const panel = dockPanelRef.current;
+    if (!panel) return false;
+    pendingResizeRef.current = null;
+    try {
+      // If opening against stale `maxSize: 0` (or closing against stale
+      // `minSize`), `resize` is clamped as a no-op. Check `asPercentage`
+      // (reads the store synchronously, unlike `inPixels` which reads DOM
+      // layout before React commits) and keep pending so `onLayoutChanged`
+      // retries once `Group` commits the updated constraints.
+      panel.resize(target);
+      const pct = panel.getSize().asPercentage;
+      if ((target > 0 && pct <= 0) || (target === 0 && pct > 0)) {
+        pendingResizeRef.current = target;
+        return false;
+      }
+      return true;
+    } catch (error) {
+      pendingResizeRef.current = target;
+      if (!panelLayoutPending(error)) throw error;
+      return false;
+    }
+  }, [dockPanelRef]);
+
+  useLayoutEffect(() => {
+    if (!dockMounted) {
+      pendingResizeRef.current = null;
+      return;
+    }
+    pendingResizeRef.current = active ? dockSizeRef.current : 0;
+  }, [active, dockMounted, dockSize, orientation]);
 
   useEffect(() => {
     if (!dockMounted) return;
@@ -89,29 +132,17 @@ export default function ChatDockSplit({
     if (!root) return;
     let cancelled = false;
 
-    const resizeTo = () => {
-      const panel = dockPanelRef.current;
-      if (!panel) return false;
-      try {
-        panel.resize(active ? dockSizeRef.current : 0);
-        return true;
-      } catch (error) {
-        if (!panelLayoutPending(error)) throw error;
-        return false;
-      }
-    };
-
-    if (resizeTo()) return;
+    if (flushPendingResize()) return;
     const observer = new ResizeObserver(() => {
       if (cancelled) return;
-      if (resizeTo()) observer.disconnect();
+      if (flushPendingResize()) observer.disconnect();
     });
     observer.observe(root);
     return () => {
       cancelled = true;
       observer.disconnect();
     };
-  }, [active, dockMounted, dockSize, orientation, dockPanelRef]);
+  }, [active, dockMounted, dockSize, orientation, flushPendingResize]);
 
   useEffect(() => {
     const root = groupElRef.current;
@@ -146,7 +177,13 @@ export default function ChatDockSplit({
       className="min-h-0 min-w-0 flex-1"
       style={{ overflow: chatOverflow }}
       onLayoutChanged={(_layout, meta) => {
-        if (!meta.isUserInteraction || !activeRef.current) return;
+        if (!meta.isUserInteraction) {
+          if (pendingResizeRef.current != null) {
+            flushPendingResize();
+          }
+          return;
+        }
+        if (!activeRef.current) return;
         const panel = dockPanelRef.current;
         if (!panel) return;
         let px: number;
