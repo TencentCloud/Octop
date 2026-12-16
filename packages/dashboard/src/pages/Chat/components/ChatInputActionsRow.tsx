@@ -99,9 +99,9 @@ const NEW_CHAT_BTN_CLASS =
 const SEND_BTN_CLASS =
   "chat-send-btn octop-btn-primary inline-flex size-8 cursor-pointer items-center justify-center rounded-[10px] border-0 shadow-none transition-[opacity,background-color,box-shadow,transform,filter] duration-150 ease-[var(--octop-ease)] outline-none active:enabled:scale-[0.95] disabled:cursor-not-allowed disabled:!bg-[var(--chip)] disabled:!text-muted-foreground disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2";
 const MOBILE_OVERFLOW_ITEM_CLASS =
-  "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground";
+  "relative flex min-h-9 w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent active:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45";
 const MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS =
-  "bg-primary/10 text-foreground hover:bg-primary/15 active:bg-primary/15";
+  "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]";
 const MOBILE_OVERFLOW_ITEM_MAIN_CLASS =
   "inline-flex flex-none items-center gap-2 whitespace-nowrap font-normal text-foreground [&_svg]:shrink-0";
 const PLUS_MENU_ITEM_CLASS = "px-3 py-2 text-sm leading-5";
@@ -112,7 +112,7 @@ const PLUS_MENU_SUBTRIGGER_MAIN_CLASS =
 const MOBILE_OVERFLOW_ITEM_META_CLASS =
   "inline-flex shrink-0 items-center justify-end gap-2 text-muted-foreground [&_svg]:shrink-0";
 const REASONING_CHOICE_CLASS =
-  "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground";
+  "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const REASONING_CHOICE_ACTIVE_CLASS = "bg-accent text-primary font-medium";
 const REASONING_SECTION_LABEL_CLASS =
   "px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground";
@@ -670,31 +670,31 @@ export default function ChatInputActionsRow({
   ) : null;
 
   const modelMenu = (
-    <div className="flex max-w-[min(620px,calc(100vw-32px))] items-stretch p-1 group-[]/flyout:box-border group-[]/flyout:flex-col group-[]/flyout:min-w-[8rem] group-[]/flyout:max-w-[min(440px,calc(100vw-48px))] group-[]/flyout:p-0">
+    <div className="flex max-w-[min(620px,calc(100vw-32px))] items-stretch p-1 group-[]/flyout:box-border group-[]/flyout:flex-col group-[]/flyout:min-w-[8rem] group-[]/flyout:max-w-[min(336px,calc(100vw-48px))] group-[]/flyout:p-0">
       {!reasoningMenu && (
-        <div className="flex min-w-[8rem] max-w-[min(440px,calc(100vw-32px))] flex-col group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none">
-          <div className="relative border-b border-border px-2 py-1.5 group-[]/flyout:shrink-0">
+        <div className="flex min-w-[8rem] max-w-[min(336px,calc(100vw-32px))] flex-col group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none">
+          <div className="group/search relative mx-1.5 mt-1.5 mb-0.5 group-[]/flyout:shrink-0">
             <input
               type="search"
-              className="w-full border-0 bg-transparent pr-[26px] text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+              className="box-border h-8 w-full rounded-lg border border-input bg-popover pr-2.5 pl-[30px] text-[13px] leading-[1.4] text-foreground transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground hover:not-focus:border-[var(--border-strong)] focus:border-primary/40 focus:ring-2 focus:ring-primary/12"
               placeholder={t("chat.modelPickerSearch", "Search models")}
               value={modelQuery}
               onChange={(event) => setModelQuery(event.target.value)}
             />
             <Search
-              size={15}
-              className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground"
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors duration-150 group-focus-within/search:text-foreground/80"
               aria-hidden
             />
           </div>
-          <div className="flex max-h-[280px] min-w-[8rem] max-w-[min(440px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="flex max-h-[280px] min-w-[8rem] max-w-[min(336px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto pt-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {showAutoModel ? (
               <button
                 type="button"
                 className={cn(
-                  "relative flex w-full cursor-pointer select-none flex-col items-start gap-0.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent",
+                  "relative flex w-full cursor-pointer select-none flex-col items-start gap-0.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   !selectedModel &&
-                    "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary",
+                    "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]",
                 )}
                 onClick={() => {
                   modelChange?.(null);
@@ -726,14 +726,14 @@ export default function ChatInputActionsRow({
                 <div
                   key={value}
                   className={cn(
-                    "flex w-full items-stretch rounded-sm transition-colors hover:bg-accent",
+                    "flex w-full items-stretch rounded-lg transition-colors hover:bg-accent focus-within:bg-accent",
                     active &&
-                      "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary",
+                      "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]",
                   )}
                 >
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent py-1.5 pr-1.5 pl-2 text-left text-sm"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent py-1.5 pr-1.5 pl-2 text-left text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                     onClick={() => {
                       modelChange?.(active ? null : value);
                       closePlusMenu();
@@ -812,7 +812,7 @@ export default function ChatInputActionsRow({
           <button
             type="button"
             className={cn(
-              "flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground group-[]/flyout:shrink-0",
+              "flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-[]/flyout:shrink-0",
               remoteManaged &&
                 "cursor-default text-muted-foreground hover:bg-transparent hover:text-muted-foreground",
             )}
@@ -852,7 +852,7 @@ export default function ChatInputActionsRow({
           disabled={isStreaming || disabled}
           variant="popover"
           itemsGridClassName="grid grid-cols-2 gap-x-1.5 gap-y-[3px] px-0.5 pt-0 pb-1 min-[520px]:grid-cols-3"
-          itemClassName="flex min-w-0 cursor-pointer items-start gap-1.5 rounded-sm border-0 bg-transparent px-1.5 py-[5px] text-left transition-[background] duration-150 ease-[ease] hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+          itemClassName="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left outline-none transition-[background] duration-150 ease-[ease] hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
           activeClassName=""
           categoryClassName="col-span-full px-1 pt-[5px] pb-[3px] text-[10px] font-semibold tracking-[0.04em] text-muted-foreground uppercase [&:not(:first-child)]:mt-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-1.5"
           labelClassName="flex min-w-0 flex-1 flex-col gap-0.5"
@@ -880,7 +880,7 @@ export default function ChatInputActionsRow({
     : conversationModeIcon(conversationMode);
 
   const renderPlusMenu = () => (
-    <div className="flex w-full flex-col p-1">
+    <div className="flex w-full flex-col gap-0.5 p-1.5">
       {showModePicker && (
         <button
           type="button"
@@ -1493,7 +1493,7 @@ export default function ChatInputActionsRow({
         aria-label={t("chat.composerMore", "更多工具")}
         data-testid="composer-plus"
       >
-        <Plus size={18} strokeWidth={1.5} />
+        <Plus size={16} strokeWidth={1.7} />
         {overflowBadgeCount > 0 && (
           <span className="pointer-events-none absolute -top-[3px] -right-[3px] h-[15px] min-w-[15px] rounded-full bg-[#2563eb] px-1 py-0 text-center text-[10px] leading-[15px] font-semibold text-white shadow-[0_0_0_1.5px_var(--popover)]">
             {overflowBadgeCount}
@@ -1505,23 +1505,23 @@ export default function ChatInputActionsRow({
     const overflowIcon = (key: CompactPickerKey) => {
       switch (key) {
         case "mode":
-          return <ModeIcon size={16} />;
+          return <ModeIcon size={16} strokeWidth={1.7} />;
         case "model":
-          return <Cpu size={16} />;
+          return <Cpu size={16} strokeWidth={1.7} />;
         case "connector":
-          return <Link2 size={16} />;
+          return <Link2 size={16} strokeWidth={1.7} />;
         case "knowledge":
-          return <BookOpen size={16} />;
+          return <BookOpen size={16} strokeWidth={1.7} />;
         case "skill":
-          return <Sparkles size={16} />;
+          return <Sparkles size={16} strokeWidth={1.7} />;
         case "expert":
-          return <GraduationCap size={16} />;
+          return <GraduationCap size={16} strokeWidth={1.7} />;
         case "subagent":
-          return <Bot size={16} />;
+          return <Bot size={16} strokeWidth={1.7} />;
         case "shortcut":
-          return <Zap size={16} />;
+          return <Zap size={16} strokeWidth={1.7} />;
         case "upload":
-          return <Paperclip size={16} />;
+          return <Paperclip size={16} strokeWidth={1.7} />;
       }
     };
 
@@ -1655,7 +1655,7 @@ export default function ChatInputActionsRow({
                 type="button"
                 aria-label={t("shortcut.title", "快捷指令")}
               >
-                <Zap size={18} strokeWidth={1.5} />
+                <Zap size={16} strokeWidth={1.7} />
               </button>
             </Tooltip>
           </Popover>
@@ -1680,7 +1680,7 @@ export default function ChatInputActionsRow({
                 aria-label={t("upload.tooltip", "Upload")}
                 aria-haspopup="menu"
               >
-                <Paperclip size={18} strokeWidth={1.5} />
+                <Paperclip size={16} strokeWidth={1.7} />
               </button>
             </Tooltip>
           </Popover>
@@ -1733,7 +1733,7 @@ export default function ChatInputActionsRow({
               onClick={onNewChat}
               size="icon"
             >
-              <MessageSquarePlus size={15} strokeWidth={1.6} />
+              <MessageSquarePlus size={16} strokeWidth={1.7} />
             </PromptInputButton>
           </Tooltip>
         ) : (
@@ -1744,7 +1744,7 @@ export default function ChatInputActionsRow({
                 onClick={onNewChat}
                 size="icon"
               >
-                <MessageSquarePlus size={15} strokeWidth={1.6} />
+                <MessageSquarePlus size={16} strokeWidth={1.7} />
               </PromptInputButton>
             </Tooltip>
             <Tooltip title={t("chat.polish.tooltip")} mouseEnterDelay={0.4}>
@@ -1755,8 +1755,8 @@ export default function ChatInputActionsRow({
                 disabled={polishDisabled}
               >
                 <Wand2
-                  size={15}
-                  strokeWidth={1.6}
+                  size={16}
+                  strokeWidth={1.7}
                   className={polishing ? SPIN_ICON_CLASS : undefined}
                 />
               </PromptInputButton>
@@ -1809,7 +1809,7 @@ export default function ChatInputActionsRow({
                 : undefined
             }
           >
-            <Mic size={18} strokeWidth={1.5} />
+            <Mic size={16} strokeWidth={1.7} />
           </button>
         </Tooltip>
         {(onStartBrowserRecording || onStopBrowserRecording) &&
@@ -1836,9 +1836,9 @@ export default function ChatInputActionsRow({
                 }
               >
                 {browserRecording ? (
-                  <Square size={14} strokeWidth={1.6} />
+                  <Square size={14} strokeWidth={1.7} />
                 ) : (
-                  <CircleDot size={17} strokeWidth={1.5} />
+                  <CircleDot size={16} strokeWidth={1.7} />
                 )}
               </button>
             </Tooltip>
@@ -1872,12 +1872,12 @@ export default function ChatInputActionsRow({
               >
                 {browserReplayBusy ? (
                   <Loader2
-                    size={17}
-                    strokeWidth={1.5}
+                    size={16}
+                    strokeWidth={1.7}
                     className={SPIN_ICON_CLASS}
                   />
                 ) : (
-                  <Play size={17} strokeWidth={1.5} />
+                  <Play size={16} strokeWidth={1.7} />
                 )}
               </button>
             </Tooltip>
@@ -1926,7 +1926,7 @@ export default function ChatInputActionsRow({
                 }
                 aria-label={t("chat.stop", "Stop")}
               >
-                <Square size={13} strokeWidth={2} />
+                <Square size={13} strokeWidth={2} className="!size-[13px]" />
               </PromptInputSubmit>
             </Tooltip>
           )

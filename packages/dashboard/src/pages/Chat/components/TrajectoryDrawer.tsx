@@ -293,7 +293,7 @@ export default function TrajectoryDrawer({
         </p>
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 [font:inherit] text-[13px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+          className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[13px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
           onClick={retry}
         >
           {t("chat.retry", "Retry")}

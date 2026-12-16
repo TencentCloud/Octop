@@ -1116,7 +1116,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           />
         </PromptInput>
         {!isMobile && (
-          <p className="mx-auto mt-2 mb-0 w-full max-w-[var(--chat-column-max,960px)] p-0 text-center text-[11px] leading-snug text-muted-foreground">
+          <p className="mx-auto mt-2 mb-0 w-full max-w-[var(--chat-column-max,960px)] p-0 text-center text-[11px] leading-snug text-muted-foreground select-none">
             {t("chatWelcome.aiDisclaimer")}
           </p>
         )}

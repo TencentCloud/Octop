@@ -86,23 +86,23 @@ const TREE_GIT_BADGE_TONE_CLASS: Record<string, string> = {
   U: "text-[#8250df]",
 };
 const VIEWER_HEADER_CLASS =
-  "flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3.5 py-2.5 max-md:gap-2 max-md:px-2.5 max-md:py-2";
+  "flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3.5 py-2 max-md:gap-2 max-md:px-2.5 max-md:py-2";
 const MOBILE_BACK_BTN_CLASS =
   "mr-1 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground";
 const TOOLBAR_CLASS =
   "flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-md:gap-1";
 const TOOL_BTN_CLASS =
-  "inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] rounded-[6px] border border-border bg-muted px-2.5 text-xs text-muted-foreground transition-[color,border-color,background] duration-150 hover:border-border hover:bg-card hover:text-foreground";
+  "inline-flex h-7 cursor-pointer items-center justify-center gap-[5px] rounded-[7px] border border-border bg-background px-2.5 text-xs text-muted-foreground transition-[color,border-color,background] duration-150 hover:border-[var(--border-strong)] hover:bg-accent hover:text-foreground";
 const TOOL_BTN_PRIMARY_CLASS = cn(
   TOOL_BTN_CLASS,
   "border-[color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)]",
 );
-const TOOL_BTN_ICON_CLASS = cn(TOOL_BTN_CLASS, "w-[30px] px-0");
+const TOOL_BTN_ICON_CLASS = cn(TOOL_BTN_CLASS, "w-7 px-0");
 const VIEWER_LOADING_CLASS = "flex justify-center p-8";
 const VIEWER_EMPTY_CLASS = "flex min-h-0 flex-1 items-center justify-center";
 const VIEWER_BODY_CLASS = "min-h-0 flex-1 overflow-auto overscroll-contain";
 const DIR_LISTING_GRID_CLASS =
-  "grid w-full min-w-0 grid-cols-[minmax(0,2fr)_72px_72px_minmax(0,1fr)] items-center gap-2 px-3.5 py-2 text-left [&>*]:min-w-0 [&>*]:truncate max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden @max-[420px]/workspace-embed:grid-cols-[minmax(0,1fr)_64px_56px] @max-[420px]/workspace-embed:[&>*:nth-child(4)]:hidden";
+  "grid w-full min-w-0 grid-cols-[minmax(0,2fr)_72px_72px_minmax(120px,1fr)] items-center gap-2 px-3.5 py-[9px] text-left [&>*]:min-w-0 [&>*]:truncate max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden @max-[420px]/workspace-embed:grid-cols-[minmax(0,1fr)_64px_56px] @max-[420px]/workspace-embed:[&>*:nth-child(4)]:hidden";
 const DIR_LISTING_META_CLASS = "truncate text-xs text-muted-foreground";
 
 interface FileInfo {
@@ -919,6 +919,8 @@ export default function WorkspaceDrawer({
         "relative z-[2] shrink-0 self-stretch transition-[width] duration-[360ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
         treeCollapsed
           ? "m-0 w-0 bg-transparent"
+          : embedded
+          ? "-mx-0.5 w-1 bg-transparent"
           : "-mx-px w-2 bg-[var(--border)]",
       )}
     >
@@ -1327,7 +1329,7 @@ export default function WorkspaceDrawer({
                 treeResizing && "!transition-none",
                 embedded && !isMobile
                   ? "rounded-none border-y-0 border-l-0 border-r border-border bg-background"
-                  : "rounded-l-lg rounded-r-none border border-border bg-muted",
+                  : "rounded-l-lg rounded-r-none border border-border bg-background",
                 isMobile && "w-full flex-1 rounded-none border-x-0",
                 !isMobile && treeCollapsed && "border-0",
               )}
@@ -1384,7 +1386,7 @@ export default function WorkspaceDrawer({
                 "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
                 embedded
                   ? "rounded-none border-0 bg-background"
-                  : "rounded-r-lg rounded-l-none border border-l-0 border-border bg-muted",
+                  : "rounded-r-lg rounded-l-none border border-l-0 border-border bg-background",
                 !embedded &&
                   isMobile &&
                   "rounded-none border-l border-l-border",
@@ -1485,11 +1487,11 @@ export default function WorkspaceDrawer({
                         <Empty description={t("workspace.dirListingEmpty")} />
                       </div>
                     ) : (
-                      <div className="pt-2 pb-4">
+                      <div className="pt-0 pb-4">
                         <div
                           className={cn(
                             DIR_LISTING_GRID_CLASS,
-                            "sticky top-0 z-[1] border-b border-border bg-card text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase",
+                            "sticky top-0 z-[1] border-b border-border bg-background py-[7px] text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase",
                           )}
                         >
                           <span>{t("workspace.dirColName")}</span>

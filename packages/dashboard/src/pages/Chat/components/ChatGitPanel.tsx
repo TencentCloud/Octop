@@ -302,7 +302,7 @@ export default function ChatGitPanel({
           )}
           <button
             type="button"
-            className="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent px-2.5 pt-1.5 pb-0.5 [font:inherit] text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase hover:text-muted-foreground"
+            className="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent px-2.5 pt-1.5 pb-0.5 font-[inherit] text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase hover:text-muted-foreground"
             onClick={() => {
               setLogOpen((v) => !v);
               if (!logOpen && log === null) void loadLog();

@@ -93,9 +93,9 @@ const TOOL_UI_RENDERER_WRAP_CLASS =
 const ERROR_RETRY_BTN_CLASS =
   "h-7 gap-1.5 border-primary/35 text-xs text-primary hover:bg-primary/10 hover:text-primary";
 const ASSISTANT_MSG_ACTION_BTN_CLASS =
-  "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:!size-3.5";
+  "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:!size-[13px]";
 const USER_MSG_ACTION_BTN_CLASS =
-  "ml-0 size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 disabled:opacity-35 [&_svg]:!size-3.5";
+  "ml-0 size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 disabled:opacity-35 [&_svg]:!size-[13px]";
 import {
   DefaultToolRenderer,
   builtinPluginHost,
@@ -1286,12 +1286,12 @@ function MessageBubble({
               ))) && (
             <div
               className={cn(
-                "mt-1.5 flex w-full max-w-full min-w-0 flex-wrap items-center gap-2 px-0 py-0 text-xs font-medium text-muted-foreground opacity-[0.72] transition-opacity duration-200 group-hover/msg-bubble:opacity-100",
+                "mt-1.5 flex w-full max-w-full min-w-0 flex-wrap items-center gap-2 px-0 py-0 text-xs font-medium text-muted-foreground opacity-[0.72] transition-[opacity,color] duration-200 group-hover/msg-bubble:opacity-95 group-focus-within/msg-bubble:opacity-95",
                 isUser && "flex-nowrap justify-end",
               )}
             >
               {isUser && message.timestamp > 0 && (
-                <span className="hidden whitespace-nowrap select-none group-hover/msg-bubble:inline max-md:inline">
+                <span className="hidden whitespace-nowrap select-none group-hover/msg-bubble:inline group-focus-within/msg-bubble:inline max-md:inline">
                   {formatMessageTime(message.timestamp, serverTimezone)}
                 </span>
               )}
@@ -1301,7 +1301,7 @@ function MessageBubble({
                   onEditUserMessage ||
                   message.steerPending) && (
                   <MessageActions
-                    className="m-0 flex items-center justify-end gap-0.5 p-0"
+                    className="m-0 flex items-center justify-end gap-1 p-0"
                     role="group"
                   >
                     {message.content ? (
@@ -1382,7 +1382,7 @@ function MessageBubble({
                     </MessageAction>
                   )}
                   {showTurnUsage && <TurnUsageInfo message={message} />}
-                  <span className="hidden whitespace-nowrap group-hover/msg-bubble:inline max-md:inline">
+                  <span className="hidden whitespace-nowrap group-hover/msg-bubble:inline group-focus-within/msg-bubble:inline max-md:inline">
                     {formatMessageTime(message.timestamp, serverTimezone)}
                   </span>
                 </div>

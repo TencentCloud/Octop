@@ -11,11 +11,11 @@ import { cn } from "@octop/ui";
 import type { ConversationMode } from "../utils/conversationMode";
 
 const SECONDARY_BTN_CLASS =
-  "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2";
+  "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2";
 const SECONDARY_BTN_MODEL_ACTIVE_CLASS =
-  "!text-[var(--primary)] !bg-primary/10 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:!text-primary hover:!bg-[var(--accent)]";
+  "!text-[var(--primary)] !bg-primary/10 ring-1 ring-inset ring-primary/35 hover:!text-primary hover:!bg-[var(--accent)]";
 const MODE_MENU_ITEM_CLASS =
-  "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-accent";
+  "flex w-full cursor-pointer select-none flex-col items-start gap-0.5 rounded-[8px] border-0 bg-transparent px-2.5 py-2 text-left text-[13px] leading-[1.35] outline-none transition-colors duration-[120ms] hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
 const MODE_OPTIONS: readonly {
   mode: ConversationMode;
@@ -45,7 +45,7 @@ export function conversationModeIcon(mode: ConversationMode): LucideIcon {
 
 function ModeGlyph({ mode }: { mode: ConversationMode }) {
   const Icon = conversationModeIcon(mode);
-  return <Icon size={16} />;
+  return <Icon size={16} strokeWidth={1.7} />;
 }
 
 export function ConversationModeMenu({
@@ -57,7 +57,7 @@ export function ConversationModeMenu({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-[8rem] flex-col p-1 group-[]/flyout:p-0">
+    <div className="flex w-[280px] max-w-[min(320px,calc(100vw-48px))] min-w-[260px] flex-col gap-0.5 p-1.5 group-[]/flyout:w-full group-[]/flyout:min-w-0 group-[]/flyout:p-0">
       {MODE_OPTIONS.map(({ mode, Icon, hintKey }) => {
         const active = conversationMode === mode;
         return (
@@ -66,20 +66,29 @@ export function ConversationModeMenu({
             type="button"
             className={cn(
               MODE_MENU_ITEM_CLASS,
-              active && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
+              active &&
+                "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]",
             )}
             onClick={() => onChange(mode)}
           >
-            <Icon size={16} className="shrink-0" />
-            <span
-              className={cn(
-                "shrink-0 font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]",
-                active && "text-primary",
-              )}
-            >
-              {t(`chat.conversationMode.${mode}`)}
+            <span className="flex items-center gap-2">
+              <Icon
+                size={15}
+                className={cn(
+                  "shrink-0 text-muted-foreground",
+                  active && "text-primary",
+                )}
+              />
+              <span
+                className={cn(
+                  "font-medium text-foreground",
+                  active && "text-primary",
+                )}
+              >
+                {t(`chat.conversationMode.${mode}`)}
+              </span>
             </span>
-            <span className="min-w-0 truncate text-[11px] leading-4 text-muted-foreground">
+            <span className="pl-[23px] text-[11.5px] leading-[1.4] text-muted-foreground">
               {t(hintKey)}
             </span>
           </button>

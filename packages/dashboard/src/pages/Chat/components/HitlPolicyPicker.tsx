@@ -13,14 +13,14 @@ import {
 const MODE_MENU_ITEM_CLASS =
   "flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left transition-[background] duration-150 hover:bg-accent";
 const MODE_MENU_TITLE_CLASS =
-  "flex items-center gap-2 text-[13px] leading-[1.3] font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]";
+  "flex items-center gap-2 text-[13px] leading-[1.3] font-medium text-foreground";
 const MODE_MENU_HINT_CLASS =
   "pl-6 text-[12px] leading-[1.45] text-muted-foreground";
 
 /** Same Lucide shield as the other approval modes, with AI in the center. */
 function ShieldAi({ size = 16 }: { size?: number }) {
   return (
-    <Shield size={size} aria-hidden>
+    <Shield size={size} strokeWidth={1.7} aria-hidden>
       <g
         fill="none"
         stroke="currentColor"
@@ -185,20 +185,20 @@ export default function HitlPolicyPicker({
       >
         <button
           className={cn(
-            "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
+            "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
             bypass &&
-              "!text-[var(--primary)] !bg-primary/10 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:!text-primary hover:!bg-[var(--accent)]",
+              "!text-[var(--primary)] !bg-primary/10 ring-1 ring-inset ring-primary/35 hover:!text-primary hover:!bg-[var(--accent)]",
           )}
           type="button"
           aria-label={`${t("chat.hitl.policy.picker")}: ${triggerLabel}`}
           data-testid="hitl-policy-picker"
         >
           {policy.mode === "ask" ? (
-            <ShieldAlert size={16} />
+            <ShieldAlert size={16} strokeWidth={1.7} />
           ) : policy.mode === "smart" ? (
             <ShieldAi />
           ) : (
-            <ShieldCheck size={16} />
+            <ShieldCheck size={16} strokeWidth={1.7} />
           )}
         </button>
       </Tooltip>

@@ -52,7 +52,7 @@ import "../chat.css";
 const TURN_INSET_CLASS =
   "grid w-full max-w-full min-w-0 box-border justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)] [&>*]:col-start-2 [&>*]:min-w-0 max-md:[&>*]:col-[2/-1]";
 const MESSAGE_LIST_CLASS =
-  "messageList relative flex-1 overflow-y-auto pt-4 pr-0 pb-3.5 max-md:pt-3 max-md:pb-3.5";
+  "messageList relative flex-1 overflow-y-auto pt-5 pr-0 pb-4 max-md:pt-3.5 max-md:pb-3.5";
 const MESSAGE_LIST_INNER_CLASS =
   "messageListInner box-border mx-auto w-full min-w-[280px] px-[var(--chat-column-pad-x,24px)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow,12px)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]";
 
