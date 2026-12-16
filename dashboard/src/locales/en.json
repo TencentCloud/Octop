@@ -1581,6 +1581,17 @@
     "path_outside_root": "The file path is outside this expert's storage root, so it cannot be read or written. Use a path under the storage root, or widen the storage root in expert settings (on Windows, set an explicit drive path such as D:/octop-data)."
   },
   "chat": {
+    "turn": {
+      "waiting": "Connection interrupted. Resuming in about {{seconds}}s ({{current}}/{{max}})",
+      "resuming": "Resuming from checkpoint ({{current}}/{{max}})",
+      "failed": "Failed",
+      "aborted": "Stopped",
+      "limit_reached": "Iteration limit reached",
+      "resume": "Resume from checkpoint",
+      "unconfirmed": "The turn status is unconfirmed. There is no active stream. Check the completed steps.",
+      "limitHint": "No safe model checkpoint is available. Check the completed steps, then adjust the iteration limit or send new instructions.",
+      "newBudget": "Continue with a new budget"
+    },
     "sharedExpert": {
       "banner": "Shared expert · provided by {{name}}"
     },
@@ -4905,6 +4916,8 @@
     }
   },
   "agentConfig": {
+    "turnResumeAttempts": "Automatic resumes per turn",
+    "turnResumeHelp": "Resume from a checkpoint after model retries fail. Set to 0 to disable or start with 1. Requires a compatible Harness release.",
     "runtimeGroups": {
       "modelLimits": "Model and usage limits",
       "toolCallLimit": "Tool call limit",

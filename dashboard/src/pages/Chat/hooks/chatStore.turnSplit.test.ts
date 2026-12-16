@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   appendUserMessage,
   getSnapshot,
+  hydrateTurn,
   ingestHarnessChunk,
   onSharedTurnBusy,
   removeSession,
@@ -108,7 +109,10 @@ class Socket {
       this.onopen?.();
     });
   }
-  send(_data: string) {}
+  sent: string[] = [];
+  send(data: string) {
+    this.sent.push(data);
+  }
   close() {
     this.readyState = 3;
     this.onclose?.();
@@ -255,4 +259,112 @@ it("blocks another user while a shared team member is still speaking", async () 
   ).toEqual(["member", "next"]);
   removeSession(session);
   await sent;
+});
+
+it("shows an unconfirmed status for interrupted history but preserves approvals and live retries", () => {
+  const waiting = {
+    id: "one",
+    status: "running" as const,
+    phase: "waiting",
+    resume_count: 0,
+  };
+  for (const [phase, active, expected] of [
+    ["waiting", false, "unconfirmed"],
+    ["waiting", true, "waiting"],
+    ["waiting_approval", false, "waiting_approval"],
+  ] as const) {
+    hydrateTurn(SESSION, { ...waiting, phase }, active);
+    setMessages(SESSION, []);
+    expect(getSnapshot(SESSION).lastTurn?.phase).toBe(expected);
+  }
+});
+
+it("resumes without sending a new user message and discards the failed draft", async () => {
+  Socket.instances = [];
+  vi.stubGlobal("WebSocket", Socket);
+  const sent = sendTurn(
+    SESSION,
+    "question",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    SESSION,
+  );
+  await Promise.resolve();
+  const socket = Socket.instances[0];
+  socket.frame({ type: "turn.started", turn_id: "one" });
+  socket.frame({ type: "token", turn_id: "one", content: "partial" });
+  socket.frame({
+    type: "turn.retrying",
+    turn_id: "one",
+    phase: "waiting",
+    id: "one",
+    resume_count: 0,
+    status: "running",
+  });
+  expect(getSnapshot(SESSION).lastTurn?.phase).toBe("waiting");
+  expect(getSnapshot(SESSION).messages.map((m) => m.content)).not.toContain(
+    "partial",
+  );
+  socket.frame({
+    type: "turn.ended",
+    turn_id: "one",
+    failed: true,
+    last_turn: { id: "one", status: "failed", can_resume: true },
+  });
+  await sent;
+  const again = sendTurn(
+    SESSION,
+    { resumeTurnId: "one" },
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    SESSION,
+  );
+  await Promise.resolve();
+  const resume = Socket.instances[1];
+  expect(JSON.parse(resume.sent[0])).toEqual({
+    type: "resume_turn",
+    thread_id: SESSION,
+    expected_turn_id: "one",
+  });
+  resume.frame({ type: "turn.started", turn_id: "two" });
+  resume.frame({
+    type: "turn.ended",
+    turn_id: "two",
+    last_turn: { id: "two", status: "done" },
+  });
+  await again;
+  expect(getSnapshot(SESSION).lastTurn?.status).toBe("done");
+});
+
+it("keeps the last turn for a resume button even if error closes the socket", async () => {
+  Socket.instances = [];
+  vi.stubGlobal("WebSocket", Socket);
+  const sent = sendTurn(
+    SESSION,
+    "question",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    SESSION,
+  );
+  await Promise.resolve();
+  const socket = Socket.instances[0];
+  socket.frame({ type: "turn.started", turn_id: "failed-turn" });
+  socket.frame({
+    type: "error",
+    turn_id: "failed-turn",
+    message: "busy",
+    last_turn: { id: "failed-turn", status: "failed", can_resume: true },
+  });
+  await sent;
+  expect(getSnapshot(SESSION).lastTurn?.can_resume).toBe(true);
+  expect(getSnapshot(SESSION).isStreaming).toBe(false);
 });
