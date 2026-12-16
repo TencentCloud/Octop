@@ -18,6 +18,8 @@ export interface InviteRow {
   role_name?: string | null;
   /** Role-template public id applied at redeem time. */
   role?: string | null;
+  create_default_expert?: boolean;
+  expert_template_id?: string | null;
 }
 
 export interface InviteCreateBody {
@@ -25,6 +27,8 @@ export interface InviteCreateBody {
   expires_in_days?: number;
   max_uses?: number;
   role?: string | null;
+  create_default_expert?: boolean;
+  expert_template_id?: string | null;
 }
 
 export interface InviteUserRow {

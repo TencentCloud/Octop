@@ -1,7 +1,8 @@
 """Per-expert automatic context compaction.
 
 Stored on the agent under ``config_json["compaction"]``. Empty means the
-harness defaults: compact at 85% of the context window, keep 10%, and send at
+harness defaults: compact at 80% of the context window or 200k tokens
+(whichever comes first), keep the smaller of 10% and 15k tokens, and send at
 most 8000 tokens of evicted history to the summary model.
 
 Forwarded to ``HarnessAgentConfig`` only when the installed octop-harness
@@ -21,7 +22,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 COMPACTION_CONFIG_KEY = "compaction"
-DEFAULT_TRIGGER_FRACTION = 0.85
+DEFAULT_TRIGGER_FRACTION = 0.80
 DEFAULT_KEEP_FRACTION = 0.10
 DEFAULT_TRIM_TOKENS = 8000
 MIN_TRIM_TOKENS = 1000

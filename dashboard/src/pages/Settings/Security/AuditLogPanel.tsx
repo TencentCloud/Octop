@@ -3,12 +3,19 @@
  * Used as the last tab on Admin → Security.
  */
 
-import { useEffect, useState, useCallback } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 import {
   Table,
   Button,
   Select,
   Space,
+  Tooltip,
   Typography,
   DatePicker,
   Form,
@@ -88,6 +95,45 @@ export default function AuditLogPanel() {
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm<FilterValues>();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const [scrollY, setScrollY] = useState(360);
+
+  useLayoutEffect(() => {
+    if (isMobile) return;
+    const wrap = tableWrapRef.current;
+    if (!wrap) return;
+
+    const update = () => {
+      const wrapHeight = wrap.getBoundingClientRect().height;
+      if (wrapHeight <= 0) return;
+      const headerEl = wrap.querySelector<HTMLElement>(
+        ".octop-table-header, .octop-table-thead, .ant-table-header, .ant-table-thead",
+      );
+      const paginationEl = wrap.querySelector<HTMLElement>(
+        ".octop-table-pagination, .ant-table-pagination",
+      );
+      const headerH = headerEl ? headerEl.getBoundingClientRect().height : 40;
+      let paginationH = 0;
+      if (paginationEl) {
+        const pStyle = getComputedStyle(paginationEl);
+        const marginTop = parseFloat(pStyle.marginTop) || 0;
+        const marginBottom = parseFloat(pStyle.marginBottom) || 0;
+        paginationH =
+          paginationEl.getBoundingClientRect().height +
+          marginTop +
+          marginBottom;
+      }
+      const next = Math.floor(wrapHeight - headerH - paginationH - 4);
+      setScrollY(Math.max(180, next));
+    };
+
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(wrap);
+    return () => {
+      ro.disconnect();
+    };
+  }, [isMobile, rows.length, loading]);
 
   const fetchAudit = useCallback(
     async (values: FilterValues = {}) => {
@@ -187,7 +233,11 @@ export default function AuditLogPanel() {
             name="since"
             getValueFromEvent={(_, s) => s}
           >
-            <DatePicker showTime format="YYYY-MM-DDTHH:mm:ss" />
+            <DatePicker
+              showTime
+              format="YYYY-MM-DDTHH:mm:ss"
+              className={styles.filterDate}
+            />
           </Form.Item>
           <Form.Item label={t("adminAudit.limit")} name="limit">
             <Select
@@ -264,49 +314,64 @@ export default function AuditLogPanel() {
           )}
         </div>
       ) : (
-        <Table<AuditRow>
-          rowKey="id"
-          loading={loading}
-          dataSource={rows}
-          pagination={{ pageSize: 15 }}
-          scroll={{ x: "max-content" }}
-          columns={[
-            {
-              title: t("adminAudit.colTime"),
-              dataIndex: "ts",
-              width: 180,
-              render: (ts: number) => formatTs(ts, timeZone),
-            },
-            {
-              title: t("adminAudit.colActor"),
-              dataIndex: "actor",
-              width: 140,
-              render: (actor: string) => formatActor(actor),
-            },
-            {
-              title: t("adminAudit.colAction"),
-              dataIndex: "action",
-              width: 220,
-              render: (action: string) => <Tag>{formatAction(action)}</Tag>,
-            },
-            {
-              title: t("adminAudit.colTarget"),
-              dataIndex: "target",
-              render: (target: string | null, row: AuditRow) =>
-                formatTarget(target, row.action),
-            },
-            {
-              title: t("adminAudit.colPayload"),
-              dataIndex: "payload",
-              render: (p: string | null, row: AuditRow) =>
-                p && !AGENT_ACTIONS.has(row.action) ? (
-                  <Text code style={{ fontSize: 12 }}>
-                    {p}
-                  </Text>
-                ) : null,
-            },
-          ]}
-        />
+        <div ref={tableWrapRef} className={styles.tableWrap}>
+          <Table<AuditRow>
+            size="small"
+            rowKey="id"
+            loading={loading}
+            dataSource={rows}
+            pagination={{
+              defaultPageSize: 10,
+              size: "small",
+              showSizeChanger: true,
+              hideOnSinglePage: rows.length <= 10,
+            }}
+            scroll={{ x: "max-content", y: scrollY }}
+            columns={[
+              {
+                title: t("adminAudit.colTime"),
+                dataIndex: "ts",
+                width: 205,
+                render: (ts: number) => (
+                  <span className={styles.tableTime}>
+                    {formatTs(ts, timeZone)}
+                  </span>
+                ),
+              },
+              {
+                title: t("adminAudit.colActor"),
+                dataIndex: "actor",
+                width: 120,
+                render: (actor: string) => formatActor(actor),
+              },
+              {
+                title: t("adminAudit.colAction"),
+                dataIndex: "action",
+                width: 200,
+                render: (action: string) => <Tag>{formatAction(action)}</Tag>,
+              },
+              {
+                title: t("adminAudit.colTarget"),
+                dataIndex: "target",
+                render: (target: string | null, row: AuditRow) =>
+                  formatTarget(target, row.action),
+              },
+              {
+                title: t("adminAudit.colPayload"),
+                dataIndex: "payload",
+                ellipsis: { showTitle: false },
+                render: (p: string | null, row: AuditRow) =>
+                  p && !AGENT_ACTIONS.has(row.action) ? (
+                    <Tooltip title={p}>
+                      <Text code className={styles.payloadCode}>
+                        {p}
+                      </Text>
+                    </Tooltip>
+                  ) : null,
+              },
+            ]}
+          />
+        </div>
       )}
     </div>
   );

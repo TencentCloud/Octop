@@ -1,4 +1,4 @@
-import { Modal, Button } from "antd";
+import { Modal } from "antd";
 import { useTranslation } from "react-i18next";
 import type { CronJobSpecOutput } from "../../../../api/types";
 import styles from "../index.module.less";
@@ -11,7 +11,7 @@ interface ExecuteNowModalProps {
   onConfirm: () => void;
 }
 
-/** Polished confirm dialog for the "run task now" action. */
+/** Confirmation dialog for the "run task now" action using standard Modal chrome. */
 export function ExecuteNowModal({
   open,
   job,
@@ -24,13 +24,16 @@ export function ExecuteNowModal({
   return (
     <Modal
       open={open}
+      title={t("cronJobs.executeNowConfirmTitle")}
       onCancel={onCancel}
-      footer={null}
+      onOk={onConfirm}
+      okText={t("cronJobs.executeNowConfirmOk")}
+      cancelText={t("common.cancel")}
+      confirmLoading={loading}
+      cancelButtonProps={{ disabled: loading }}
       centered
-      width={400}
-      closable={false}
-      maskClosable
-      className={styles.executeModal}
+      width={416}
+      maskClosable={!loading}
     >
       <div className={styles.executeModalBody}>
         <p className={styles.executeModalDesc}>
@@ -39,23 +42,6 @@ export function ExecuteNowModal({
         {job?.name ? (
           <div className={styles.executeModalHighlight}>{job.name}</div>
         ) : null}
-      </div>
-      <div className={styles.executeModalActions}>
-        <Button
-          onClick={onCancel}
-          disabled={loading}
-          className={styles.executeModalCancel}
-        >
-          {t("common.cancel")}
-        </Button>
-        <Button
-          type="primary"
-          loading={loading}
-          onClick={onConfirm}
-          className={styles.executeModalOk}
-        >
-          {t("cronJobs.executeNowConfirmOk")}
-        </Button>
       </div>
     </Modal>
   );

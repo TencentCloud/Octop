@@ -7,7 +7,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Segmented,
   Spin,
   Switch,
 } from "antd";
@@ -37,6 +36,7 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
 } from "../../../../components/OctopCard";
+import PillScroller from "../../../../components/PillScroller";
 import { PluginIconView } from "../../../Admin/Plugins/PluginIconView";
 import {
   PLUGIN_GROUP_ORDER,
@@ -268,16 +268,14 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
         <span>{t("plugins.agentPluginHint")}</span>
       </div>
       {groupOptions.length > 1 ? (
-        <div className={pluginStyles.groupTabsWrap}>
-          <Segmented
-            block
-            size="large"
-            value={activeGroup}
-            onChange={(v) => setActiveGroup(String(v))}
-            options={groupOptions}
-            className={pluginStyles.groupTabs}
-          />
-        </div>
+        <PillScroller
+          className={pluginStyles.groupTabsWrap}
+          options={groupOptions}
+          active={activeGroup}
+          onSelect={setActiveGroup}
+          prevLabel={t("experts.marketScenePrev")}
+          nextLabel={t("experts.marketSceneNext")}
+        />
       ) : null}
       {filteredPlugins.length === 0 ? (
         <Empty description={t("plugins.emptyGroup")} />
