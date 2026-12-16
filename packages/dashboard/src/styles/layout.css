@@ -337,6 +337,11 @@ html.octop-chat-open .page-container {
   background: var(--octop-inset-fill, var(--background));
 }
 
+/* Match dark chat column (#151517) across all inset tab pages. */
+html[data-theme="dark"] .octop-inset-frame {
+  --background: #151517;
+}
+
 @media (min-width: 768px) {
   .octop-inset-frame {
     margin: 8px 8px 8px 0;
