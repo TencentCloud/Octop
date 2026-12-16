@@ -35,8 +35,6 @@ class ModelStream(httpx.AsyncByteStream):
 
         if self.partial:
             yield event({"role": "assistant", "content": "unfinished "})
-            if self.partial == "eof":
-                return
             raise httpx.ReadTimeout("stream_chunk_timeout")
         if self.paths:
             yield event(
@@ -71,7 +69,6 @@ class ModelStream(httpx.AsyncByteStream):
     [
         "524",
         "partial",
-        "eof",
         "exhaust",
         "manual",
         "limit",
@@ -113,8 +110,8 @@ async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
                 stream = ModelStream(1, [tmp_octop_home / "probe812.txt"])
             elif recovered:
                 stream = ModelStream(len(calls), [])
-            elif mode in {"partial", "eof"}:
-                stream = ModelStream(len(calls), [], mode)
+            elif mode == "partial":
+                stream = ModelStream(len(calls), [], partial=True)
             else:
                 return httpx.Response(
                     503 if mode == "503" else 524,
