@@ -6,7 +6,7 @@ import {
   type CSSProperties,
   type ComponentType,
 } from "react";
-import { Button, Modal, Tour, theme, type TourStepProps } from "@/ui";
+import { Button, Modal, Tour, type TourStepProps } from "@/ui";
 import {
   ArrowLeft,
   ArrowRight,
@@ -95,7 +95,6 @@ export default function OnboardingGuide({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
-  const { token } = theme.useToken();
   const user = useCurrentUser();
   const steps = useMemo(() => buildOnboardingSteps(user), [user]);
   const [phase, setPhase] = useState<Phase>("intro");
@@ -270,7 +269,7 @@ export default function OnboardingGuide({
         disabledInteraction
         // Same dim as the intro and wrap-up modals, so switching between them
         // does not flicker (Tour's own mask is a fixed 50% black).
-        mask={{ color: token.colorBgMask }}
+        mask={{ color: "rgba(0,0,0,0.5)" }}
         gap={{ offset: 6, radius: 10 }}
         indicatorsRender={(cur, total) => (
           <div className="flex items-center gap-2.5">
