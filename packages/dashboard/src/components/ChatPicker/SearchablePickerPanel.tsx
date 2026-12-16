@@ -102,7 +102,7 @@ export default function SearchablePickerPanel<T>({
       <button
         type="button"
         className={cn(
-          "flex w-full shrink-0 select-none items-center justify-center gap-1.5 border-0 border-t border-border/60 bg-transparent px-3 py-2.5 text-[13px] outline-none transition-colors",
+          "flex w-full shrink-0 select-none items-center justify-center gap-1.5 border-0 border-t border-border/60 bg-transparent px-3 py-2.5 text-[13px] outline-none transition-colors focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           footerMuted
             ? "cursor-default text-muted-foreground"
             : "cursor-pointer text-muted-foreground hover:bg-accent hover:text-foreground",

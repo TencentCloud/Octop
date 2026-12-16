@@ -59,7 +59,7 @@ export function IosGuide({ onClose }: { onClose: () => void }) {
     <Sheet open onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-w-120 rounded-t-2xl px-6 pt-6 pb-8"
+        className="mx-auto max-w-120 gap-4 rounded-t-2xl px-6 pt-6 pb-8"
       >
         <SheetHeader className="p-0 text-left">
           <SheetTitle>{t("pwa.addToHomeScreen", "添加到主屏幕")}</SheetTitle>

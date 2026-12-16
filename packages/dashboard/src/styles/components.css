@@ -36,8 +36,10 @@
   .octop-fill-tabs [data-slot="tabs-content"] {
     flex: 1;
     min-height: 0;
-    overflow: auto;
-    padding-right: 6px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding-right: 12px;
   }
 
   .octop-fill-tabs [data-slot="tabs-panel"]:not([hidden]) {
@@ -55,6 +57,7 @@
     .octop-fill-tabs [data-slot="tabs-content"] {
       flex: none;
       overflow: visible;
+      scrollbar-gutter: auto;
       padding-right: 0;
     }
 

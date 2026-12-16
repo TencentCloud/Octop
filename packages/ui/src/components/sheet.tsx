@@ -20,7 +20,7 @@ function SheetBackdrop({ className, ...props }: SheetPrimitive.Backdrop.Props) {
 }
 
 const sheetVariants = cva(
-  "fixed z-50 flex flex-col gap-4 bg-card text-foreground outline-none",
+  "fixed z-50 flex flex-col gap-0 bg-card text-foreground outline-none",
   {
     variants: {
       side: {

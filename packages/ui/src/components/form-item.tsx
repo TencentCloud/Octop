@@ -197,7 +197,7 @@ export function FormItem({
             </div>
           ) : null}
           {extra ? (
-            <div className="text-[0.8rem] leading-5 text-muted-foreground">
+            <div className="mt-0.5 text-xs leading-[1.5] text-muted-foreground">
               {extra}
             </div>
           ) : null}
@@ -354,7 +354,7 @@ export function FormItem({
                 </div>
               ) : null}
               {extra ? (
-                <div className="text-[0.8rem] leading-5 text-muted-foreground">
+                <div className="mt-0.5 text-xs leading-[1.5] text-muted-foreground">
                   {extra}
                 </div>
               ) : null}

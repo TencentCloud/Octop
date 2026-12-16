@@ -112,13 +112,15 @@ export function resolveSubagentAccent(
   return DEFAULT_SUBAGENT_ACCENT;
 }
 
-/** Icon chrome for subagent cards — color only, no tinted chip. */
+/** Icon chrome for subagent cards — subtle tinted backdrop + hairline inset border. */
 export function subagentAccentIconStyle(accent: string): {
   color: string;
   background: string;
+  boxShadow: string;
 } {
   return {
     color: accent,
-    background: "transparent",
+    background: `color-mix(in srgb, ${accent} 10%, var(--secondary))`,
+    boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${accent} 18%, var(--border))`,
   };
 }

@@ -152,6 +152,7 @@ function ListItem({
   extra,
   className,
   style,
+  ...rest
 }: {
   children?: ReactNode;
   actions?: ReactNode[];
@@ -162,6 +163,7 @@ function ListItem({
 }) {
   return (
     <div
+      {...rest}
       className={cn(
         "flex items-start justify-between gap-3 border-b border-border px-3 py-3 last:border-b-0",
         className,
@@ -313,7 +315,9 @@ export function Steps({
             >
               <div
                 className={cn(
-                  "text-sm font-medium",
+                  size === "small"
+                    ? "text-[13px] font-normal"
+                    : "text-sm font-medium",
                   state === "wait"
                     ? "text-muted-foreground"
                     : "text-foreground",

@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { Tabs, TabsList, TabsTrigger } from "@octop/ui";
+import { Tabs, TabsList, TabsTrigger, cn } from "@octop/ui";
 import AgentSelector from "../components/AgentSelector";
 import RemoteDisconnectBanner from "../components/RemoteDisconnectBanner";
 import { useAgent } from "../context/AgentContext";
@@ -273,9 +273,12 @@ function PageShellTabbed({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:flex-none max-md:overflow-visible">
         {tabBar}
         <div
-          className={`min-h-0 flex-1 pt-2 pr-3 max-md:flex-none max-md:overflow-visible max-md:pt-0 max-md:pr-0 ${
-            pinBody ? "flex flex-col overflow-hidden" : "overflow-auto"
-          }`}
+          className={cn(
+            "min-h-0 min-w-0 flex-1 pt-2 max-md:flex-none max-md:overflow-visible max-md:pr-0",
+            pinBody
+              ? "flex flex-col overflow-hidden pr-0 max-md:block"
+              : "overflow-x-hidden overflow-y-auto pr-3 [scrollbar-gutter:stable] max-md:[scrollbar-gutter:auto]",
+          )}
         >
           {children}
         </div>

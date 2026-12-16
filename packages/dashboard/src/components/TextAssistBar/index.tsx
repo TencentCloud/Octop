@@ -79,8 +79,8 @@ export function TextAssistBar({
       <Button
         type="link"
         size="small"
-        className="h-6.5! shrink-0 px-2! text-xs!"
-        icon={<Wand2 size={14} />}
+        className="h-6.5! shrink-0 rounded-md px-2! text-xs! font-medium text-[var(--fn-text-brand,var(--primary))] hover:bg-accent/65 hover:no-underline"
+        icon={<Wand2 size={13} />}
         loading={loading}
         disabled={disabled || loading}
         onClick={() => void handleClick()}
