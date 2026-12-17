@@ -25,6 +25,7 @@ import {
   Portal,
   useDismiss,
   useFloating,
+  useFloatingPresence,
   type Placement,
 } from "../lib/floating";
 import { Button, type ButtonProps } from "./button";
@@ -189,9 +190,13 @@ export function Tooltip({
             ...(color ? { background: color } : undefined),
             ...overlayStyle,
           }}
-          className={cn("max-w-[320px] px-3 py-1.5", overlayClassName)}
+          className={cn("w-fit", overlayClassName)}
         >
-          <div style={overlayInnerStyle}>{title}</div>
+          {overlayInnerStyle ? (
+            <div style={overlayInnerStyle}>{title}</div>
+          ) : (
+            title
+          )}
         </ShadcnTooltipContent>
       </ShadcnTooltip>
     </ShadcnTooltipProvider>
@@ -413,7 +418,7 @@ export function Popconfirm({
                   {title}
                 </div>
                 {description ? (
-                  <div className="mt-1 text-xs leading-[18px] text-muted-foreground">
+                  <div className="mt-1 text-xs leading-4.5 text-muted-foreground">
                     {description}
                   </div>
                 ) : null}
@@ -527,12 +532,13 @@ export function Dropdown({
   };
   const triggers = Array.isArray(trigger) ? trigger : [trigger];
   const { side, alignEnd } = normalize(placement);
-  const { surfaceRef, style } = useFloating(anchorRef, open, {
+  const { surfaceRef, style, side: actualSide } = useFloating(anchorRef, open, {
     placement: side,
     offset: 6,
     alignEnd,
     minWidth: 176,
   });
+  const { mounted, exiting } = useFloatingPresence(open);
   useDismiss([anchorRef, surfaceRef], () => setOpen(false), open);
 
   const handleItem = (
@@ -671,13 +677,16 @@ export function Dropdown({
       >
         {children}
       </span>
-      {open ? (
+      {mounted ? (
         <Portal>
           <div
             ref={surfaceRef}
+            data-side={actualSide}
+            data-open={exiting ? undefined : ""}
+            data-ending-style={exiting ? "" : undefined}
             style={{ ...style, ...overlayStyle }}
             className={cn(
-              "rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none animate-in",
+              "rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none octop-overlay-motion",
               menu?.className,
               overlayClassName,
             )}

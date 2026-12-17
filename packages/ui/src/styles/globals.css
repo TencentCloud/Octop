@@ -287,6 +287,73 @@ html[data-theme="dark"],
   }
 }
 
+/* HeroUI-style overlay enter/exit motion: opacity + transform only (compositor-friendly). */
+@keyframes octop-overlay-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes octop-overlay-enter-top {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.25rem, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes octop-overlay-enter-bottom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -0.25rem, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes octop-overlay-enter-left {
+  from {
+    opacity: 0;
+    transform: translate3d(0.25rem, 0, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes octop-overlay-enter-right {
+  from {
+    opacity: 0;
+    transform: translate3d(-0.25rem, 0, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes octop-overlay-exit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.95);
+  }
+}
+
 @keyframes ai-shimmer {
   0% {
     background-position: 100% 50%;
@@ -479,6 +546,32 @@ html[data-theme="dark"],
 
 .animate-in {
   animation: octop-animate-in 180ms var(--octop-ease);
+}
+
+.octop-overlay-motion[data-open] {
+  animation: octop-overlay-enter 150ms ease;
+}
+
+.octop-overlay-motion[data-open][data-side="top"] {
+  animation-name: octop-overlay-enter-top;
+}
+
+.octop-overlay-motion[data-open][data-side="bottom"] {
+  animation-name: octop-overlay-enter-bottom;
+}
+
+.octop-overlay-motion[data-open][data-side="left"] {
+  animation-name: octop-overlay-enter-left;
+}
+
+.octop-overlay-motion[data-open][data-side="right"] {
+  animation-name: octop-overlay-enter-right;
+}
+
+.octop-overlay-motion[data-ending-style],
+.octop-overlay-motion[data-ending-style][data-side] {
+  animation: octop-overlay-exit 100ms ease;
+  pointer-events: none;
 }
 
 .octop-msg-in {
@@ -730,6 +823,8 @@ html[data-theme="dark"] [data-slot="sheet-content"][data-side="bottom"] {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-in,
+  .octop-overlay-motion[data-open],
+  .octop-overlay-motion[data-ending-style],
   .animate-ai-shimmer,
   .octop-msg-in,
   .octop-blur-in,

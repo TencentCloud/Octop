@@ -153,6 +153,7 @@ describe("<ProfileOverview />", () => {
     });
 
     const refreshBtn = screen.getByRole("button");
+    await waitFor(() => expect(refreshBtn).toBeEnabled());
     fireEvent.click(refreshBtn);
 
     await waitFor(() => {

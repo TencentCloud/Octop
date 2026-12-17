@@ -12,7 +12,6 @@ import {
   Empty,
   Form,
   Input,
-  List,
   Segmented,
   Spin,
   Switch,
@@ -122,7 +121,7 @@ const CENTERED_CLASS = "flex h-full min-h-[180px] items-center justify-center";
 const RESIZE_HANDLE_CLASS =
   "absolute inset-0 z-[1] cursor-col-resize after:absolute after:top-1/2 after:left-1/2 after:h-9 after:w-0.5 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-[2px] after:bg-[var(--border)] after:opacity-55 after:transition-[opacity,background-color] after:duration-150 after:content-[''] hover:after:bg-[var(--muted-foreground)] hover:after:opacity-100";
 const EDGE_TOGGLE_BASE_CLASS =
-  "absolute top-1/2 z-[3] inline-flex h-11 w-[18px] max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:border-border hover:bg-muted hover:text-foreground";
+  "absolute top-1/2 z-[3] inline-flex h-11 w-[18px] max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[left,transform,background-color,border-color,color] duration-200 ease-out hover:border-border hover:bg-muted hover:text-foreground";
 
 type PackageFormValues = {
   name: string;
@@ -681,7 +680,6 @@ export default function SkillPackagesPage() {
 
   const showListPane = !isMobile || mobilePane === "list";
   const showDetailPane = !isMobile || mobilePane === "detail";
-  const showListPanel = showListPane && (isMobile || !listPanelCollapsed);
   const showEmptyGuide = !loading && packages.length === 0;
 
   const myPackagesContent =
@@ -739,15 +737,30 @@ export default function SkillPackagesPage() {
           } as CSSProperties
         }
       >
-        {showListPanel ? (
+        {showListPane ? (
           <aside
+            aria-hidden={!isMobile && listPanelCollapsed}
             className={cn(
-              "flex min-h-0 flex-col gap-3",
+              "flex min-h-0 flex-col overflow-hidden",
               isMobile
-                ? "w-full flex-1 bg-transparent p-0"
-                : "w-[var(--skill-packages-sidebar-width,280px)] shrink-0 bg-[var(--fn-bg-secondary,var(--muted))] p-4",
+                ? "w-full flex-1 gap-3 bg-transparent p-0"
+                : cn(
+                    "shrink-0 bg-[var(--fn-bg-secondary,var(--muted))]",
+                    !isResizing &&
+                      "transition-[width,opacity] duration-200 ease-out",
+                    listPanelCollapsed
+                      ? "pointer-events-none w-0 opacity-0"
+                      : "w-[var(--skill-packages-sidebar-width,280px)] opacity-100",
+                  ),
             )}
           >
+            <div
+              className={cn(
+                "flex min-h-0 flex-1 flex-col gap-3",
+                !isMobile &&
+                  "w-[var(--skill-packages-sidebar-width,280px)] p-4",
+              )}
+            >
             <div className="flex shrink-0 items-center justify-between gap-2">
               <span className="min-w-0 overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap text-foreground">
                 {t("skillPackages.title")}
@@ -766,27 +779,21 @@ export default function SkillPackagesPage() {
               <div className={CENTERED_CLASS}>
                 <Spin />
               </div>
+            ) : packages.length === 0 ? (
+              <div className="py-8 text-center">
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={t("skillPackages.empty")}
+                />
+              </div>
             ) : (
-              <List
-                className="min-h-0 overflow-y-auto py-1 pr-3 pl-0.5"
-                split={false}
-                dataSource={packages}
-                locale={{
-                  emptyText: (
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description={t("skillPackages.empty")}
-                    />
-                  ),
-                }}
-                renderItem={(item) => (
-                  <List.Item
-                    className="!m-0 !mb-3 !p-0 last:!mb-0"
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1">
+                {packages.map((item) => (
+                  <div
+                    key={item.id}
                     onClick={() => selectPackage(item)}
-                  >
-                    <div
-                      className={cn(
-                        "!flex w-full box-border cursor-pointer flex-col rounded-md !border !border-transparent bg-transparent !p-3 transition-[background-color] duration-150 ease-in-out",
+                    className={cn(
+                      "!flex w-full box-border cursor-pointer flex-col rounded-md !border !border-transparent bg-transparent !p-3 transition-[background-color] duration-150 ease-in-out",
                         item.id === selectedId
                           ? "bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] shadow-none"
                           : "hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)]",
@@ -877,10 +884,10 @@ export default function SkillPackagesPage() {
                         </Tag>
                       </div>
                     </div>
-                  </List.Item>
-                )}
-              />
+                  ))}
+              </div>
             )}
+            </div>
           </aside>
         ) : null}
 
@@ -888,8 +895,11 @@ export default function SkillPackagesPage() {
           <div
             data-split-divider=""
             className={cn(
-              "relative z-[2] m-0 shrink-0 self-stretch bg-transparent",
-              listPanelCollapsed ? "w-0" : "w-[9px] border-l border-border",
+              "relative z-[2] m-0 shrink-0 self-stretch",
+              !isResizing && "transition-[width] duration-200 ease-out",
+              listPanelCollapsed
+                ? "w-0 bg-transparent"
+                : "w-2.25 bg-[linear-gradient(to_right,var(--fn-bg-secondary,var(--muted))_50%,transparent_50%)] before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border before:content-['']",
             )}
           >
             {!listPanelCollapsed ? (
