@@ -231,7 +231,6 @@ export default function ChatSidebarPanel({
           side="end"
           showLine
           placement="center"
-          lineClassName="top-2 bottom-2"
           label={historyLabel}
           hint={historyHint}
           shortcut={railShortcutAria("toggle-history")}

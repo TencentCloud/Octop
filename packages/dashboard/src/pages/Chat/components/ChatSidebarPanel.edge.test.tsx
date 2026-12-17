@@ -53,9 +53,7 @@ describe("ChatSidebarPanel edge", () => {
     expect(edge?.className).toContain("-right-2");
     expect(edge?.className).not.toMatch(/(?:^|\s)-right-1(?:\s|$)/);
     const line = edge?.querySelector('[data-slot="rail-edge-line"]');
-    expect(line?.className).toContain("top-2");
-    expect(line?.className).toContain("bottom-2");
-    expect(line?.className).not.toContain("inset-y-0");
+    expect(line?.className).toContain("inset-y-0");
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 40 });
     expect(onSidebarResizeStart).toHaveBeenCalledTimes(1);
     expect(
