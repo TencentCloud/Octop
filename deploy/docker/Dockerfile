@@ -109,8 +109,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libglib2.0-0 \
         curl \
         git \
+        openssh-client \
         postgresql-client \
         ripgrep \
+        sshpass \
         unzip \
         dnsutils \
         iputils-ping \

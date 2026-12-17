@@ -219,11 +219,13 @@ apps:
   ```html
   <iframe
     src="/api/plugins/{pluginId}/ui/{entry}"
-    sandbox="allow-scripts allow-forms allow-downloads allow-popups"
+    sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox"
     referrerpolicy="no-referrer"
   />
   ```
 - **不赋予 `allow-same-origin`**：iframe 处于 opaque origin，无法读取宿主 `localStorage` 中的主 JWT，无法操作父窗口 DOM。
+- **`allow-popups-to-escape-sandbox`**：插件用 `window.open` 打开的窗口是普通标签页，不继承 iframe 的沙箱。少了它，弹窗会沿用 opaque origin，第三方登录页（Google、Tailscale 等）的脚本会被 CORS 拦下，页面无法操作。代价是弹出的页面不再受沙箱约束，和用户点普通链接打开的新标签页一样；iframe 自身的隔离不变。
+- 沙箱字符串定义在 `dashboard/src/pages/PluginAppPage/sandbox.ts`，改动它会影响所有 iframe 插件应用。
 - 后端返回插件 HTML/静态文件时，附加 `X-Content-Type-Options: nosniff`；若需更严格防护，可附加基础 `Content-Security-Policy`（限制 `frame-ancestors 'self'`）。
 
 #### 宿主 ↔ iframe `postMessage` 桥接协议
