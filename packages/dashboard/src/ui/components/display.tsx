@@ -219,7 +219,7 @@ function TypographyLink({
       href={href}
       onClick={onClick}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1 text-sm text-primary underline-offset-4 hover:underline",
+        "inline-flex cursor-pointer items-center gap-1 text-sm text-primary",
         className,
       )}
       style={style}
@@ -449,7 +449,7 @@ Space.Compact = function SpaceCompact({
         "inline-flex",
         direction === "vertical" ? "flex-col" : "flex-row",
         block && "flex w-full",
-        "[&>*]:rounded-none [&>*:first-child]:rounded-l-md [&>*:last-child]:rounded-r-md [&>*:not(:first-child)]:-ml-px",
+        "[&>*]:rounded-none [&>*_button]:rounded-none [&>*_input]:rounded-none [&>*:first-child]:rounded-l-md [&>*:first-child_button]:rounded-l-md [&>*:first-child_input]:rounded-l-md [&>*:last-child]:rounded-r-md [&>*:last-child_button]:rounded-r-md [&>*:last-child_input]:rounded-r-md [&>*:not(:first-child)]:-ml-px",
         className,
       )}
       style={style}

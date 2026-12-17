@@ -18,7 +18,7 @@ const buttonVariants = cva(
           "bg-[var(--color-background-secondary-default)] text-foreground hover:bg-[var(--color-background-secondary-hover)]",
         ghost:
           "text-muted-foreground hover:bg-[var(--color-background-secondary-default)] hover:text-foreground",
-        link: "text-[var(--color-border-focus-ring)] underline-offset-4 hover:underline",
+        link: "text-[var(--color-border-focus-ring)] hover:opacity-[0.78]",
       },
       size: {
         default: "h-9 px-3.5 py-2",

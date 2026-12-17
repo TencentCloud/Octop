@@ -49,8 +49,7 @@ export function OctopCard({
       }}
       className={cn(
         "octop-rise flex min-h-[196px] min-w-[320px] flex-col overflow-hidden rounded-[14px] border border-border bg-card text-card-foreground shadow-[var(--shadow-surface)] transition-[border-color,background-color,box-shadow,transform] duration-200 ease-[var(--octop-ease)] hover:border-[var(--border-strong)] hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)] max-md:min-w-0",
-        clickable &&
-          "cursor-pointer hover:-translate-y-0.5 active:scale-[0.99]",
+        clickable && "group/card cursor-pointer active:scale-[0.99]",
         className,
       )}
       {...rest}
@@ -258,7 +257,7 @@ export function OctopCardHint({ className, ...rest }: DivProps) {
   return (
     <div
       className={cn(
-        "min-w-0 truncate text-xs leading-5 text-muted-foreground",
+        "min-w-0 truncate text-xs leading-5 text-muted-foreground transition-colors duration-150 group-hover/card:text-foreground",
         className,
       )}
       {...rest}

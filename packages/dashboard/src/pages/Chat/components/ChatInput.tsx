@@ -950,7 +950,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           <PromptInputBody className="relative flex-row items-end gap-2">
             <PromptInputTextarea
               ref={textareaRef}
-              className="min-h-[44px] max-h-40 flex-1 px-0 py-1 text-sm leading-relaxed text-foreground transition-[height] duration-150 placeholder:text-muted-foreground max-md:min-h-10"
+              className="chat-user-text min-h-[44px] max-h-40 flex-1 px-0 py-1 text-base leading-relaxed text-foreground transition-[height] duration-150 placeholder:text-muted-foreground md:text-[15px] max-md:min-h-10"
               value={text}
               onChange={(e) => {
                 userHasEditedRef.current = true;

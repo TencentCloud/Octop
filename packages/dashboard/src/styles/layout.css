@@ -341,9 +341,19 @@ html.octop-chat-open .page-container {
   background: var(--octop-inset-fill, var(--background));
 }
 
-/* Match dark chat column (#151517) across all inset tab pages. */
+/* Match 5173 dark mode tab background (#0e0e0e) across inset tab pages. */
 html[data-theme="dark"] .octop-inset-frame {
-  --background: #151517;
+  --background: #0e0e0e;
+}
+
+/* Match 5173 dark chat surface (#1e1e1e). */
+html[data-theme="dark"].octop-chat-open,
+html[data-theme="dark"].octop-chat-open body,
+html[data-theme="dark"].octop-chat-open #root,
+html[data-theme="dark"].octop-chat-open .octop-inset-frame,
+html[data-theme="dark"].octop-chat-open .page-container {
+  --background: #1e1e1e;
+  background: #1e1e1e;
 }
 
 @media (min-width: 768px) {

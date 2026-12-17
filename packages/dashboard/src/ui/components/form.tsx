@@ -583,7 +583,7 @@ function FormComponent<Values extends FieldValues = Record<string, unknown>>({
             "w-full",
             layout === "inline"
               ? "flex flex-wrap items-end gap-3"
-              : "flex flex-col gap-1",
+              : "flex flex-col gap-4",
             className,
           )}
           style={style}

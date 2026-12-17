@@ -1,8 +1,8 @@
-/* Dark chat column and dock panel sit slightly below the sidebar (#1b1b1c). */
+/* Match 5173 dark chat column and dock panel (#1e1e1e). */
 html[data-theme="dark"] .chat-main,
 html[data-theme="dark"] [data-dock-panel] {
-  --background: #151517;
-  background-color: #151517;
+  --background: #1e1e1e;
+  background-color: #1e1e1e;
 }
 
 @keyframes chatBrowserTakeoverPulse {
@@ -358,6 +358,27 @@ html[data-theme="dark"] [data-dock-panel] {
 
   .chat-assistant-text a {
     color: var(--primary);
+  }
+
+  /* User questions and assistant replies share one body size. */
+  .chat-user-text,
+  .chat-assistant-text .octop-markdown {
+    font-size: 15px;
+  }
+
+  .chat-thinking-text .octop-markdown {
+    font-size: 13px;
+  }
+
+  @media (max-width: 767px) {
+    .chat-user-text,
+    .chat-assistant-text .octop-markdown {
+      font-size: 16px;
+    }
+
+    .chat-thinking-text .octop-markdown {
+      font-size: 14px;
+    }
   }
 
   .chat-dock-tool-ui-body .chat-tool-ui-renderer-wrap,

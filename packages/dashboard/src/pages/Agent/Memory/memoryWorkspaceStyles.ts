@@ -5,7 +5,7 @@ export const memoryWorkspaceStyles = {
   memoryBar:
     "mb-3 flex items-center gap-3 shadow-[inset_0_-1px_var(--fn-border-secondary)] @max-[541px]/memory:flex-wrap @max-[541px]/memory:justify-end @max-[541px]/memory:gap-2 @max-[541px]/memory:shadow-none [&>button]:shrink-0",
   memoryNav:
-    "flex min-w-0 flex-1 overflow-x-auto border-b-0 [scrollbar-width:none] @max-[541px]/memory:basis-full @max-[541px]/memory:shadow-[inset_0_-1px_var(--fn-border-secondary)] [&_a]:mb-0 [&_a]:pb-2.5 [&_a]:text-[length:inherit] [&_a]:no-underline [&_a:focus-visible]:-outline-offset-2 [&_a:last-child]:mr-0 [&_a[aria-current=page]]:font-normal [&_a[aria-current=page]]:[text-shadow:0_0_0.25px_currentColor]",
+    "flex min-w-0 flex-1 overflow-x-auto border-b-0 [scrollbar-width:none] @max-[541px]/memory:basis-full @max-[541px]/memory:shadow-[inset_0_-1px_var(--fn-border-secondary)] [&_a]:mb-0 [&_a]:pb-2.5 [&_a]:text-[15px] [&_a]:leading-[22px] [&_a]:no-underline [&_a:focus-visible]:-outline-offset-2 [&_a:last-child]:mr-0 [&_a[aria-current=page]]:font-normal [&_a[aria-current=page]]:[text-shadow:0_0_0.25px_currentColor]",
   memoryScroll:
     "min-h-0 flex-1 overflow-auto px-[3px] pt-px pb-2.5 pl-px [scrollbar-gutter:stable]",
   settingsContent:

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Select, Input, Button, Spin, Progress, Alert } from "@/ui";
+import { App, Select, Input, Button, Radio, Spin, Progress, Alert } from "@/ui";
 
 import { Download, CheckCircle, AlertCircle } from "lucide-react";
 import { cn } from "@octop/ui";
@@ -301,65 +301,85 @@ export default function EmbeddingPage() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3">
+        <Radio.Group
+          orientation="vertical"
+          name="provider"
+          value={config.provider}
+          onChange={(e) => updateConfig("provider", e.target.value)}
+          className="gap-3"
+        >
           {/* Option 1: None */}
-          <label className={RADIO_OPTION_CLASS}>
-            <input
-              type="radio"
-              name="provider"
-              value="none"
-              className="peer mt-0.5 shrink-0 cursor-pointer"
-              checked={config.provider === "none"}
-              onChange={() => updateConfig("provider", "none")}
-            />
+          <Radio
+            value="none"
+            className={cn(
+              RADIO_OPTION_CLASS,
+              "w-full items-start [&>button]:mt-0.5 [&>label]:flex-1",
+              config.provider === "none" && "border-primary bg-accent",
+            )}
+          >
             <div className={RADIO_CONTENT_CLASS}>
-              <span className={RADIO_LABEL_CLASS}>{t("common.disabled")}</span>
+              <span
+                className={cn(
+                  RADIO_LABEL_CLASS,
+                  config.provider === "none" && "font-semibold text-primary",
+                )}
+              >
+                {t("common.disabled")}
+              </span>
               <span className={RADIO_DESC_CLASS}>
                 {t("embedding.modeNoneDesc")}
               </span>
             </div>
-          </label>
+          </Radio>
 
           {/* Option 2: Local */}
-          <label className={RADIO_OPTION_CLASS}>
-            <input
-              type="radio"
-              name="provider"
-              value="local"
-              className="peer mt-0.5 shrink-0 cursor-pointer"
-              checked={config.provider === "local"}
-              onChange={() => updateConfig("provider", "local")}
-            />
+          <Radio
+            value="local"
+            className={cn(
+              RADIO_OPTION_CLASS,
+              "w-full items-start [&>button]:mt-0.5 [&>label]:flex-1",
+              config.provider === "local" && "border-primary bg-accent",
+            )}
+          >
             <div className={RADIO_CONTENT_CLASS}>
-              <span className={RADIO_LABEL_CLASS}>
+              <span
+                className={cn(
+                  RADIO_LABEL_CLASS,
+                  config.provider === "local" && "font-semibold text-primary",
+                )}
+              >
                 {t("embedding.modeLocal")}
               </span>
               <span className={RADIO_DESC_CLASS}>
                 {t("embedding.modeLocalDesc")}
               </span>
             </div>
-          </label>
+          </Radio>
 
           {/* Option 3: Custom */}
-          <label className={RADIO_OPTION_CLASS}>
-            <input
-              type="radio"
-              name="provider"
-              value="custom"
-              className="peer mt-0.5 shrink-0 cursor-pointer"
-              checked={config.provider === "custom"}
-              onChange={() => updateConfig("provider", "custom")}
-            />
+          <Radio
+            value="custom"
+            className={cn(
+              RADIO_OPTION_CLASS,
+              "w-full items-start [&>button]:mt-0.5 [&>label]:flex-1",
+              config.provider === "custom" && "border-primary bg-accent",
+            )}
+          >
             <div className={RADIO_CONTENT_CLASS}>
-              <span className={RADIO_LABEL_CLASS}>
+              <span
+                className={cn(
+                  RADIO_LABEL_CLASS,
+                  config.provider === "custom" && "font-semibold text-primary",
+                )}
+              >
                 {t("embedding.modeCustom")}
               </span>
               <span className={RADIO_DESC_CLASS}>
                 {t("embedding.modeCustomDesc")}
               </span>
             </div>
-          </label>
-        </div>
+          </Radio>
+        </Radio.Group>
       </div>
 
       {/* Local Mode Section */}

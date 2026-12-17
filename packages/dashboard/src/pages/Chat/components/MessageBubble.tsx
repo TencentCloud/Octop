@@ -1045,7 +1045,7 @@ function MessageBubble({
                 <div className="box-border flex w-[min(560px,70vw)] min-w-[min(320px,100%)] max-w-full flex-col gap-2">
                   <Textarea
                     ref={editTextareaRef}
-                    className="box-border max-h-[360px] min-h-[120px] w-full resize-y overflow-y-auto rounded-xl border-primary bg-background px-3.5 py-3 text-sm leading-relaxed text-foreground"
+                    className="chat-user-text box-border max-h-[360px] min-h-[120px] w-full resize-y overflow-y-auto rounded-xl border-primary bg-background px-3.5 py-3 text-base leading-relaxed text-foreground md:text-[15px]"
                     value={editText}
                     onChange={(e) => setEditText(e.target.value)}
                     autoFocus
@@ -1083,7 +1083,7 @@ function MessageBubble({
                   data-slot="bubble"
                   data-variant="muted"
                   data-align="end"
-                  className="w-fit max-w-full min-w-0 overflow-hidden rounded-xl border border-transparent bg-muted px-3 py-2 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap text-foreground"
+                  className="chat-user-text w-fit max-w-full min-w-0 overflow-hidden rounded-xl border border-transparent bg-muted px-3 py-2 leading-relaxed wrap-break-word whitespace-pre-wrap text-foreground"
                 >
                   {imageAttachments.length > 0 && (
                     <ImageGallery images={imageAttachments} agentId={agentId} />

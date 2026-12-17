@@ -49,7 +49,7 @@ html[data-theme="light"] {
   --warning-surface: #fffbeb;
   --border: var(--color-separator-border);
   --border-strong: var(--color-separator-border-strong);
-  --input: var(--color-border-button-default);
+  --input: rgba(10, 10, 10, 0.08);
   --ring: var(--color-border-focus-ring);
   --focus-accent: var(--color-border-focus-ring);
   --tray: var(--color-background-secondary-default);
@@ -114,7 +114,7 @@ html[data-theme="dark"],
   --warning-surface: rgba(245, 158, 11, 0.14);
   --border: var(--color-separator-border);
   --border-strong: var(--color-separator-border-strong);
-  --input: var(--color-border-button-default);
+  --input: rgba(255, 255, 255, 0.12);
   --ring: var(--color-border-focus-ring);
   --focus-accent: var(--color-border-focus-ring);
   --tray: var(--color-background-secondary-default);
@@ -246,6 +246,15 @@ html[data-theme="dark"],
 
   button:disabled {
     cursor: not-allowed;
+  }
+
+  a {
+    text-decoration: none;
+    transition: opacity 150ms ease;
+  }
+
+  a:hover {
+    opacity: 0.78;
   }
 
   input,

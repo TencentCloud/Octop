@@ -63,7 +63,7 @@ html[data-theme="light"] {
   --fn-border-primary: #e5e5e5;
   --fn-border-secondary: #f5f5f5;
   --fn-border-tertiary: rgba(10, 10, 10, 0.05);
-  --fn-border-input: #e5e5e5;
+  --fn-border-input: rgba(10, 10, 10, 0.08);
   --fn-border-input-alt: #d4d4d4;
   --fn-border-focus: #3b82f6;
   --fn-border: #e5e5e5;
@@ -274,7 +274,7 @@ html[data-theme="dark"] {
   --fn-border-primary: #262626;
   --fn-border-secondary: #1f1f1f;
   --fn-border-tertiary: rgba(255, 255, 255, 0.05);
-  --fn-border-input: #404040;
+  --fn-border-input: rgba(255, 255, 255, 0.12);
   --fn-border-input-alt: #404040;
   --fn-border-focus: #3b82f6;
   --fn-border: #262626;
