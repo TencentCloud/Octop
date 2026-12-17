@@ -171,7 +171,9 @@ describe("<Overview />", () => {
     stubOverview();
     render(<Overview agentId="ZYWZTD" />);
     await waitFor(() => expect(api.statsCounts).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    const refreshBtn = screen.getByRole("button", { name: "刷新" });
+    await waitFor(() => expect(refreshBtn).toBeEnabled());
+    fireEvent.click(refreshBtn);
     await waitFor(() => expect(api.statsCounts).toHaveBeenCalledTimes(2));
     expect(api.getExtractConfig).toHaveBeenCalledTimes(2);
   });
