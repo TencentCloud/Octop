@@ -2,6 +2,25 @@
   "app": {
     "pageTitle": "Octop"
   },
+  "starInvite": {
+    "title": "Finding Octop useful?",
+    "body": "A star on GitHub helps more developers discover Octop.",
+    "open": "Open GitHub",
+    "later": "Later",
+    "already": "Already starred",
+    "stop": "Don’t ask again",
+    "return": "Already starred Octop?",
+    "reopen": "Open again",
+    "close": "Close invitation",
+    "account": "Using GitHub account @{{login}} on this device",
+    "web": "Use browser",
+    "direct": "Star Octop",
+    "busy": "Starring…",
+    "verify": "Check on GitHub",
+    "changed": "Your GitHub account changed. No star was submitted.",
+    "unknown": "We couldn’t confirm the result. You can check on GitHub.",
+    "success": "Octop starred. Thank you!"
+  },
   "layout": {
     "collapsePanel": "Collapse panel",
     "expandPanel": "Expand panel",

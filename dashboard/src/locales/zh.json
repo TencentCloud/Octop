@@ -2,6 +2,25 @@
   "app": {
     "pageTitle": "Octop"
   },
+  "starInvite": {
+    "title": "Octop 帮到你了吗？",
+    "body": "如果喜欢 Octop，欢迎在 GitHub 上点个 Star，让更多开发者发现它。",
+    "open": "去 GitHub 点 Star",
+    "later": "稍后提醒",
+    "already": "我已 Star",
+    "stop": "不再提醒",
+    "return": "已在 GitHub 点过 Star？",
+    "reopen": "再次打开",
+    "close": "关闭邀请",
+    "account": "将使用本机 GitHub 账号 @{{login}}",
+    "web": "改用网页",
+    "direct": "给 Octop 点 Star",
+    "busy": "正在提交…",
+    "verify": "去 GitHub 核对",
+    "changed": "本机 GitHub 账号已切换，未提交 Star。",
+    "unknown": "未能确认是否成功，可以前往 GitHub 核对。",
+    "success": "已给 Octop 点 Star，谢谢支持！"
+  },
   "layout": {
     "collapsePanel": "收起面板",
     "expandPanel": "展开面板",
