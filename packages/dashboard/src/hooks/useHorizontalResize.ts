@@ -59,8 +59,8 @@ export function useHorizontalResize({
         prev instanceof HTMLElement
           ? prev
           : parent?.previousElementSibling instanceof HTMLElement
-          ? parent.previousElementSibling
-          : null;
+            ? parent.previousElementSibling
+            : null;
       // WorkspaceDrawer: resizeHandle is inside splitDivider; tree is
       // splitDivider.previousElementSibling.
       const divider =

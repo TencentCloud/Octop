@@ -20,17 +20,15 @@ const styles = {
   page: "flex w-full flex-col gap-4 pb-6",
   settingCard: "rounded-xl [&_.octop-card-body]:p-[clamp(14px,2vw,20px)]",
   sectionHeading: "flex items-center gap-3",
-  settingTitle:
-    "text-sm leading-[1.4] font-semibold text-[var(--fn-text-primary)]",
+  settingTitle: "text-sm leading-[1.4] font-semibold text-(--fn-text-primary)",
   settingDescription:
-    "mt-[3px] text-xs leading-[1.6] text-[var(--fn-text-secondary)]",
-  fields: "mt-[18px] mb-0 ml-[46px] flex flex-col gap-4 max-[767px]:ml-0",
+    "mt-0.75 text-xs leading-[1.6] text-(--fn-text-secondary)",
+  fields: "mt-4.5 mb-0 ml-11.5 flex flex-col gap-4 max-[767px]:ml-0",
   fieldBlock: "flex flex-col gap-1.5",
-  fieldLabel: "text-[13px] font-medium text-[var(--fn-text-primary)]",
-  fieldHint: "text-xs leading-normal text-[var(--fn-text-tertiary)]",
+  fieldLabel: "text-[13px] font-medium text-(--fn-text-primary)",
+  fieldHint: "text-xs leading-normal text-(--fn-text-tertiary)",
   drawerFooter: "flex justify-end gap-2",
-  subtitle:
-    "mt-0 mb-4 text-[13px] leading-[1.6] text-[var(--fn-text-secondary)]",
+  subtitle: "mt-0 mb-4 text-[13px] leading-[1.6] text-(--fn-text-secondary)",
 };
 
 import MemoryRuleField from "../../Agent/Memory/shared/MemoryRuleField";

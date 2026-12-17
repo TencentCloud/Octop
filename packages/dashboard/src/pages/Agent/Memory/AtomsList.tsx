@@ -395,9 +395,9 @@ export default function AtomsList({
               <span>
                 {topic && a.kind
                   ? kindLabel(a.kind)
-                  : names.get(a.entity_id)?.canonical_name ??
+                  : (names.get(a.entity_id)?.canonical_name ??
                     topic?.name ??
-                    t("memory.list.unnamedTopic", "未命名主题")}
+                    t("memory.list.unnamedTopic", "未命名主题"))}
               </span>
             </span>
             <span className={ui.atomQuote}>
@@ -527,8 +527,8 @@ function ImportanceStars({ importance }: { importance: string }) {
         importance === "high"
           ? "非常重要"
           : importance === "medium"
-          ? "重要"
-          : "一般"
+            ? "重要"
+            : "一般"
       }`}
       style={{
         color: "var(--fn-color-warning)",
@@ -550,8 +550,8 @@ function ConfidenceBar({ confidence }: { confidence: string }) {
     confidence === "high"
       ? "很有把握"
       : confidence === "medium"
-      ? "一般把握"
-      : "不太确定";
+        ? "一般把握"
+        : "不太确定";
   return (
     <div style={{ maxWidth: 320 }}>
       <Progress
@@ -561,8 +561,8 @@ function ConfidenceBar({ confidence }: { confidence: string }) {
           confidence === "high"
             ? "var(--fn-text-brand)"
             : confidence === "medium"
-            ? "var(--fn-color-warning)"
-            : "var(--fn-color-danger)"
+              ? "var(--fn-color-warning)"
+              : "var(--fn-color-danger)"
         }
         format={() => label}
       />

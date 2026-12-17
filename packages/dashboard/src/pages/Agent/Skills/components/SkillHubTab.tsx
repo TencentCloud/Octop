@@ -186,7 +186,9 @@ export default function SkillHubTab({
       try {
         const resp = await request<RankingsResponse>(
           skillHubRankingsPath(browseTarget),
-          { signal: controller.signal },
+          {
+            signal: controller.signal,
+          },
         );
         if (!controller.signal.aborted) {
           const sections = resp?.rankings ?? {};
@@ -329,7 +331,7 @@ export default function SkillHubTab({
   );
 
   const displaySkills = useMemo(() => {
-    const base = searchKeyword ? hubSkills : rankings[activeRanking] ?? [];
+    const base = searchKeyword ? hubSkills : (rankings[activeRanking] ?? []);
     return base.slice().sort((a, b) => {
       const ai = isInstalled(a.slug) ? 0 : 1;
       const bi = isInstalled(b.slug) ? 0 : 1;
@@ -384,7 +386,7 @@ export default function SkillHubTab({
     <div className="flex flex-col gap-0">
       <div className="mb-2 flex items-center gap-2">
         <Input
-          className="max-w-[480px] flex-1"
+          className="max-w-120 flex-1"
           placeholder={t("skills.searchSkillHub")}
           value={searchKeyword}
           onChange={(e) => setSearchKeyword(e.target.value)}

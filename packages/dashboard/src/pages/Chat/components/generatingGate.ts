@@ -93,8 +93,8 @@ export function chatGeneratingPhase(opts: {
   const showFooter = shouldShowGenerating(opts);
   const membersOnly = Boolean(
     showFooter &&
-      opts.hasLiveSpeakers &&
-      (!opts.isStreaming || opts.membersLive),
+    opts.hasLiveSpeakers &&
+    (!opts.isStreaming || opts.membersLive),
   );
   const stillWaiting =
     opts.awaitingVisibleReply ??

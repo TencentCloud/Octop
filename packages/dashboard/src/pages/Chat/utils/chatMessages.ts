@@ -147,9 +147,7 @@ export function formatRunUsage(
   ) {
     const percent =
       typeof usage.input_tokens === "number" && usage.input_tokens > 0
-        ? ` (${Math.round(
-            (usage.cache_read_tokens / usage.input_tokens) * 100,
-          )}%)`
+        ? ` (${Math.round((usage.cache_read_tokens / usage.input_tokens) * 100)}%)`
         : "";
     parts.push(`${usage.cache_read_tokens} ${labels.cacheHit}${percent}`);
   }

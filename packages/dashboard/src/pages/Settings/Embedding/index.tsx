@@ -13,7 +13,7 @@ import {
   getDownloadTransferred,
 } from "../../../utils/embeddingDownload";
 
-const PAGE_CLASS = "mx-auto max-w-[900px] p-6 max-md:px-3 max-md:py-4";
+const PAGE_CLASS = "mx-auto max-w-225 p-6 max-md:px-3 max-md:py-4";
 const CARD_CLASS =
   "mb-6 rounded-lg border border-border bg-background p-6 transition-all duration-200 hover:border-input hover:shadow-md max-md:p-4";
 const SECTION_TITLE_CLASS = "mt-0 mb-4 text-base font-semibold text-foreground";
@@ -219,8 +219,8 @@ export default function EmbeddingPage() {
     appliedProvider === "local"
       ? t("embedding.modeLocal")
       : appliedProvider === "custom"
-      ? t("embedding.modeCustom")
-      : t("common.disabled");
+        ? t("embedding.modeCustom")
+        : t("common.disabled");
 
   return (
     <div className={PAGE_CLASS}>
@@ -228,7 +228,7 @@ export default function EmbeddingPage() {
         <h2 className="mt-0 mb-2 text-2xl leading-[1.3] font-bold text-foreground max-md:text-[19px]">
           {t("embedding.title")}
         </h2>
-        <p className="m-0 text-sm leading-[1.5] text-muted-foreground">
+        <p className="m-0 text-sm leading-normal text-muted-foreground">
           {t("embedding.description")}
         </p>
       </div>
@@ -255,12 +255,12 @@ export default function EmbeddingPage() {
             {appliedStatus === "loading"
               ? t("embedding.loading")
               : appliedStatus === "downloading"
-              ? t("embedding.downloading")
-              : appliedStatus === "done"
-              ? t("embedding.done")
-              : appliedStatus === "failed"
-              ? t("embedding.failed")
-              : t("embedding.idle")}
+                ? t("embedding.downloading")
+                : appliedStatus === "done"
+                  ? t("embedding.done")
+                  : appliedStatus === "failed"
+                    ? t("embedding.failed")
+                    : t("embedding.idle")}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
@@ -268,7 +268,7 @@ export default function EmbeddingPage() {
             <span className="text-xs text-muted-foreground">
               {t("embedding.provider")}
             </span>
-            <span className="text-sm font-semibold break-words text-foreground">
+            <span className="text-sm font-semibold wrap-break-word text-foreground">
               {appliedProviderLabel}
             </span>
           </div>
@@ -276,7 +276,7 @@ export default function EmbeddingPage() {
             <span className="text-xs text-muted-foreground">
               {t("embedding.modelName")}
             </span>
-            <span className="text-sm font-semibold break-words text-foreground">
+            <span className="text-sm font-semibold wrap-break-word text-foreground">
               {appliedModelName}
             </span>
           </div>
@@ -429,12 +429,12 @@ export default function EmbeddingPage() {
                       {displayStatus === "loading"
                         ? t("embedding.loading")
                         : displayStatus === "downloading"
-                        ? t("embedding.downloading")
-                        : displayStatus === "done"
-                        ? t("embedding.done")
-                        : displayStatus === "failed"
-                        ? t("embedding.failed")
-                        : t("embedding.idle")}
+                          ? t("embedding.downloading")
+                          : displayStatus === "done"
+                            ? t("embedding.done")
+                            : displayStatus === "failed"
+                              ? t("embedding.failed")
+                              : t("embedding.idle")}
                     </span>
                   </div>
 
@@ -557,7 +557,7 @@ export default function EmbeddingPage() {
       )}
 
       {/* Save Button */}
-      <div className="mt-8 flex justify-end gap-3 border-t border-border pt-6 [&_button]:h-10 [&_button]:min-w-[120px] [&_button]:rounded-md [&_button]:text-sm max-md:mt-6 max-md:flex-col max-md:gap-2 max-md:pt-4 max-md:[&_button]:w-full">
+      <div className="mt-8 flex justify-end gap-3 border-t border-border pt-6 [&_button]:h-10 [&_button]:min-w-30 [&_button]:rounded-md [&_button]:text-sm max-md:mt-6 max-md:flex-col max-md:gap-2 max-md:pt-4 max-md:[&_button]:w-full">
         <Button
           onClick={handleSaveConfig}
           loading={saving}

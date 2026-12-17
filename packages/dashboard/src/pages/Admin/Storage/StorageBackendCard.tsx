@@ -78,8 +78,8 @@ export function StorageBackendCard({
             backend.kind === "opensandbox"
               ? "storage.opensandboxInstalling"
               : backend.kind === "e2b_compat"
-              ? "storage.e2bCompatProbing"
-              : "storage.dockerPulling",
+                ? "storage.e2bCompatProbing"
+                : "storage.dockerPulling",
           ),
           0,
         );
@@ -162,8 +162,8 @@ export function StorageBackendCard({
   const primaryInfo = backend.bucket || backend.endpoint || "—";
   const primaryLabelKey =
     !backend.bucket && backend.endpoint
-      ? endpointField?.labelKey ?? "storage.endpointLabel"
-      : bucketField?.labelKey ?? "storage.bucketLabel";
+      ? (endpointField?.labelKey ?? "storage.endpointLabel")
+      : (bucketField?.labelKey ?? "storage.bucketLabel");
   const kindLine = [
     typeDef ? t(typeDef.nameKey) : backend.kind,
     group ? t(group.titleKey) : null,

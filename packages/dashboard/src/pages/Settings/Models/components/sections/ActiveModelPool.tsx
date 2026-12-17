@@ -272,8 +272,8 @@ export function ActiveModelPool({
             (preference.mode === "enabled"
               ? t("chat.reasoningEnabled", "开启")
               : preference.mode === "disabled"
-              ? t("chat.reasoningDisabled", "关闭")
-              : t("chat.reasoningAuto", "自动"))}
+                ? t("chat.reasoningDisabled", "关闭")
+                : t("chat.reasoningAuto", "自动"))}
         </Tag>
       </Popover>
     );
@@ -373,8 +373,8 @@ export function ActiveModelPool({
                         size="small"
                         loading={isLoading}
                         className={cn(
-                          "shrink-0 !text-base !text-[var(--muted-foreground)] hover:!text-[var(--warning)]",
-                          isPreferred && "!text-[var(--warning)]",
+                          "shrink-0 text-base! text-(--muted-foreground)! hover:text-(--warning)!",
+                          isPreferred && "text-(--warning)!",
                         )}
                         onClick={() => void handleSetPreferred(m)}
                         icon={
@@ -395,7 +395,7 @@ export function ActiveModelPool({
                           {modelOptionLabel(m)}
                         </span>
                         {isPreferred ? (
-                          <Tag className="me-0 flex-none text-[11px] leading-[18px]">
+                          <Tag className="me-0 flex-none text-[11px] leading-4.5">
                             {t("models.preferredBadge")}
                           </Tag>
                         ) : null}

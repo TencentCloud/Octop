@@ -150,8 +150,8 @@ function TrendTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="min-w-[130px] rounded-[4px] border border-border bg-card px-2.5 py-2 [font-family:var(--sc-mono)] text-[11px] shadow-sm">
-      <div className="mb-[5px] text-[10px] tracking-[0.04em] opacity-50">
+    <div className="min-w-32.5 rounded-[4px] border border-border bg-card px-2.5 py-2 [font-family:var(--sc-mono)] text-[11px] shadow-sm">
+      <div className="mb-1.25 text-[10px] tracking-[0.04em] opacity-50">
         {formatTick(Number(label), range, timeZone)}
       </div>
       {payload.map((item) => (
@@ -160,7 +160,7 @@ function TrendTooltip({
           className="flex items-center gap-1.5 leading-[1.9]"
         >
           <span
-            className="h-[7px] w-[7px] flex-none rounded-full"
+            className="h-1.75 w-1.75 flex-none rounded-full"
             style={{ background: item.color }}
           />
           <span className="flex-1 opacity-70">{item.name}</span>
@@ -242,11 +242,7 @@ export default function MetricTrendChart({
     const from = data[startIndex]?.t;
     const to = data[endIndex]?.t;
     if (from == null || to == null) return "";
-    return `${formatTick(from, range, timeZone)} – ${formatTick(
-      to,
-      range,
-      timeZone,
-    )}`;
+    return `${formatTick(from, range, timeZone)} – ${formatTick(to, range, timeZone)}`;
   }, [data, startIndex, endIndex, isZoomed, range, timeZone]);
 
   const toggle = (key: MetricKey) => {
@@ -276,7 +272,7 @@ export default function MetricTrendChart({
           {isZoomed ? (
             <button
               type="button"
-              className="inline-flex max-w-[190px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[color-mix(in_srgb,var(--sc-accent)_45%,transparent)] bg-transparent px-2 py-0.5 [font-family:var(--sc-mono)] text-[11px] text-[var(--sc-accent)] hover:bg-[var(--sc-accent-soft)]"
+              className="inline-flex max-w-47.5 cursor-pointer items-center gap-1.5 rounded-[3px] border border-[color-mix(in_srgb,var(--sc-accent)_45%,transparent)] bg-transparent px-2 py-0.5 [font-family:var(--sc-mono)] text-[11px] text-(--sc-accent) hover:bg-(--sc-accent-soft)"
               title={focusLabel}
               onClick={() => {
                 setZoom(null);
@@ -299,7 +295,7 @@ export default function MetricTrendChart({
                 onClick={() => toggle(key)}
               >
                 <span
-                  className="h-[7px] w-[7px] flex-none rounded-full"
+                  className="h-1.75 w-1.75 flex-none rounded-full"
                   style={{ background: meta.color }}
                 />
                 <span className="opacity-65">{t(meta.labelKey)}</span>
@@ -444,7 +440,7 @@ export default function MetricTrendChart({
           </AreaChart>
         </ResponsiveContainer>
       ) : (
-        <div className="flex min-h-[120px] items-center justify-center [font-family:var(--sc-mono)] text-[11px] tracking-[0.04em] opacity-50">
+        <div className="flex min-h-30 items-center justify-center [font-family:var(--sc-mono)] text-[11px] tracking-[0.04em] opacity-50">
           {t("cloud.trendNoData")}
         </div>
       )}

@@ -593,7 +593,11 @@ describe("useChatComposerResources — disabled model recovery (#2316)", () => {
     expect(octopThreadsApi.patch).toHaveBeenCalledWith(
       "expertA",
       "thread-existing",
-      { model_ref: null, reasoning_mode: "auto", reasoning_effort: null },
+      {
+        model_ref: null,
+        reasoning_mode: "auto",
+        reasoning_effort: null,
+      },
     );
   });
 

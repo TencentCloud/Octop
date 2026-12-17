@@ -130,9 +130,7 @@ export default function FilePanelContent({
     // Media/doc: viewers fetch themselves and surface 404 locally.
     if (isText) {
       request<{ content: string }>(
-        `/agents/${agentId}/workspace/file?path=${encodeURIComponent(
-          apiFilePath,
-        )}`,
+        `/agents/${agentId}/workspace/file?path=${encodeURIComponent(apiFilePath)}`,
       )
         .then((r) => {
           if (!cancelled) {
@@ -145,9 +143,7 @@ export default function FilePanelContent({
       finishOk();
     } else {
       probeAuthResource(
-        `/agents/${agentId}/workspace/download?path=${encodeURIComponent(
-          apiFilePath,
-        )}`,
+        `/agents/${agentId}/workspace/download?path=${encodeURIComponent(apiFilePath)}`,
       )
         .then(() => finishOk())
         .catch(finishError);
@@ -184,7 +180,10 @@ export default function FilePanelContent({
         `/agents/${agentId}/workspace/file?path=${encodeURIComponent(
           saveFilePath,
         )}&from_workspace=true`,
-        { method: "PUT", body: JSON.stringify({ content }) },
+        {
+          method: "PUT",
+          body: JSON.stringify({ content }),
+        },
       );
       message.success(t("workspace.saved", "已保存"));
       setEditMode(false);
@@ -202,9 +201,7 @@ export default function FilePanelContent({
     if (!resolvedPath) return;
     try {
       const blob = await requestBlob(
-        `/agents/${agentId}/workspace/download?path=${encodeURIComponent(
-          apiFilePath,
-        )}`,
+        `/agents/${agentId}/workspace/download?path=${encodeURIComponent(apiFilePath)}`,
       );
       await saveBlobAsFile(blob, dockFileBasename(resolvedPath) || "download");
     } catch (err: unknown) {
@@ -376,7 +373,7 @@ export default function FilePanelContent({
       >
         {fileMissing ? (
           <div
-            className="flex flex-1 min-h-[180px] flex-col items-center justify-center gap-2 px-4 py-8 text-center"
+            className="flex flex-1 min-h-45 flex-col items-center justify-center gap-2 px-4 py-8 text-center"
             role="status"
           >
             <FileX
@@ -385,7 +382,7 @@ export default function FilePanelContent({
               className="mb-1 text-muted-foreground"
               aria-hidden
             />
-            <p className="m-0 max-w-[360px] text-[14px] leading-[1.55] font-medium text-muted-foreground">
+            <p className="m-0 max-w-90 text-[14px] leading-[1.55] font-medium text-muted-foreground">
               {t(
                 "chat.dockFileMaybeDeleted",
                 "该文件可能为处理过程中的临时文件，当前已经被删除。",

@@ -264,8 +264,8 @@ export function normalizeQqGroupContextConfig(
     typeof parsed.owner_ids === "string"
       ? parsed.owner_ids.split(/[\s,，]+/u)
       : Array.isArray(parsed.owner_ids)
-      ? parsed.owner_ids
-      : [];
+        ? parsed.owner_ids
+        : [];
 
   return {
     ...parsed,
@@ -279,8 +279,8 @@ export function normalizeQqGroupContextConfig(
       visibility === "mention_only"
         ? "none"
         : parsed.history === "none"
-        ? "none"
-        : "recent",
+          ? "none"
+          : "recent",
     history_limit: Number.isFinite(rawLimit)
       ? Math.max(0, Math.trunc(rawLimit))
       : DEFAULT_QQ_GROUP_CONTEXT_CONFIG.history_limit,

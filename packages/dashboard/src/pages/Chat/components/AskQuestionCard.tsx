@@ -18,13 +18,12 @@ const Q_INDEX_CLASS = "shrink-0 tabular-nums text-muted-foreground";
 const Q_TEXT_CLASS = "leading-normal font-medium text-foreground";
 
 const OPTION_CLASS =
-  "flex min-h-[42px] cursor-pointer items-start gap-2.5 rounded-[10px] border border-border bg-card px-3 py-2.5 text-left text-foreground shadow-[var(--shadow-surface)] transition-[border-color,background-color,box-shadow,transform] duration-150 ease-[var(--octop-ease)] hover:enabled:border-[var(--border-strong)] hover:enabled:bg-[var(--chip)]/60 focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2 active:enabled:scale-[0.99] disabled:cursor-default max-md:min-h-[44px]";
-const OPTION_SELECTED_CLASS =
-  "border-[var(--focus-accent)] bg-[var(--info-surface)]/70";
+  "flex min-h-10.5 cursor-pointer items-start gap-2.5 rounded-[10px] border border-border bg-card px-3 py-2.5 text-left text-foreground shadow-(--shadow-surface) transition-[border-color,background-color,box-shadow,transform] duration-150 ease-(--octop-ease) hover:enabled:border-(--border-strong) hover:enabled:bg-(--chip)/60 focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2 active:enabled:scale-[0.99] disabled:cursor-default max-md:min-h-11";
+const OPTION_SELECTED_CLASS = "border-(--focus-accent) bg-(--info-surface)/70";
 const KEY_CLASS =
-  "mt-px inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border border-border bg-[var(--chip)] text-[11px] font-semibold tabular-nums text-muted-foreground";
+  "mt-px inline-flex size-4.5 shrink-0 items-center justify-center rounded-[5px] border border-border bg-(--chip) text-[11px] font-semibold tabular-nums text-muted-foreground";
 const KEY_SELECTED_CLASS =
-  "border-[var(--focus-accent)] bg-[var(--focus-accent)] text-white";
+  "border-(--focus-accent) bg-(--focus-accent) text-white";
 
 /** Sentinel choice that reveals the free-text input for a question. */
 const OTHER = "__other__";
@@ -190,8 +189,8 @@ function AskQuestionCard({
     questions.length > 0
       ? questions
       : interactive
-      ? [{ question: t("chat.ask.openPrompt") }]
-      : [];
+        ? [{ question: t("chat.ask.openPrompt") }]
+        : [];
   const [answers, setAnswers] = useState<Answer[]>(() =>
     effectiveQuestions.map(() => ({ picked: [], other: "" })),
   );
@@ -275,7 +274,7 @@ function AskQuestionCard({
 
   return (
     <Tray className="octop-blur-in box-border w-full max-w-none">
-      <TrayCard className="w-full gap-0 py-0 transition-[border-color,background-color,box-shadow] duration-200 ease-[var(--octop-ease)]">
+      <TrayCard className="w-full gap-0 py-0 transition-[border-color,background-color,box-shadow] duration-200 ease-(--octop-ease)">
         <CardContent className="p-4 max-md:p-3">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm font-semibold text-foreground">

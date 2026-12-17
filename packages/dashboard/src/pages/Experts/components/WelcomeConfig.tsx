@@ -178,7 +178,9 @@ function WelcomeEditor({
       initialValues={{ welcome_message: initialTitle }}
       onFinish={({ welcome_message }) =>
         onApply(
-          welcome_message === initialTitle ? undefined : welcome_message ?? "",
+          welcome_message === initialTitle
+            ? undefined
+            : (welcome_message ?? ""),
           draftPrompts,
         )
       }
@@ -240,9 +242,9 @@ function WelcomeEditor({
                 return (
                   <div
                     key={index}
-                    className="rounded-md border border-border bg-background px-3 has-[[aria-expanded='true']]:border-border"
+                    className="rounded-md border border-border bg-background px-3 has-aria-expanded:border-border"
                   >
-                    <div className="flex min-h-[52px] items-center gap-2">
+                    <div className="flex min-h-13 items-center gap-2">
                       <button
                         type="button"
                         className="group/qp flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 self-stretch border-0 bg-transparent px-0 py-2 text-start text-muted-foreground hover:text-primary"
@@ -540,7 +542,9 @@ const WelcomeConfig = forwardRef<WelcomeConfigRef, WelcomeConfigProps>(
     }>();
     const [appliedPrompts, setAppliedPrompts] = useState<QuickPrompt[]>();
     const currentLoad = loaded?.agentId === agentId ? loaded : undefined;
-    const status = agentId ? currentLoad?.status ?? "loading" : templateStatus;
+    const status = agentId
+      ? (currentLoad?.status ?? "loading")
+      : templateStatus;
     const prompts =
       appliedPrompts ??
       (agentId ? currentLoad?.prompts : initialPrompts) ??

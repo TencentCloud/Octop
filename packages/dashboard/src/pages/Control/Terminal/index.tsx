@@ -40,7 +40,7 @@ import {
 
 const TAB_LEAD_ICON_CLASS = "shrink-0 text-muted-foreground";
 const THEME_MENU_ITEM_CLASS = "flex items-center gap-2 text-[13px]";
-const TAB_ACTION_BTN_CLASS = "size-[22px] min-w-[22px] p-0";
+const TAB_ACTION_BTN_CLASS = "size-5.5 min-w-5.5 p-0";
 
 const AI_PANEL_LAYOUT_KEY = "octop:terminal-ai-layout-v2";
 const TERMINAL_PLACEMENTS = ["bottom", "right", "float"] as const;
@@ -207,7 +207,7 @@ const TerminalTab = memo(function TerminalTab({
 
   return (
     <div
-      className="relative box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden p-1 transition-[background-color] duration-200 ease-[ease] [&_.xterm]:h-full [&_.xterm]:min-h-0 [&_.xterm]:flex-1 [&_.xterm-screen]:!h-full [&_.xterm-viewport]:!overflow-y-auto [&_.xterm-viewport]:!bg-inherit"
+      className="relative box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden p-1 transition-[background-color] duration-200 ease-[ease] [&_.xterm]:h-full [&_.xterm]:min-h-0 [&_.xterm]:flex-1 [&_.xterm-screen]:h-full! [&_.xterm-viewport]:overflow-y-auto! [&_.xterm-viewport]:bg-inherit!"
       style={{ backgroundColor: themeDefinition.theme.background as string }}
     >
       <TerminalView
@@ -485,7 +485,7 @@ export default function TerminalPage({
       {!embedded && (
         <div className="mb-6 flex shrink-0 items-start justify-between gap-3">
           <div className="flex flex-col">
-            <div className="mx-0 mt-0 mb-1 flex items-center text-[20px] leading-[28px] font-semibold tracking-[-0.01em] text-foreground">
+            <div className="mx-0 mt-0 mb-1 flex items-center text-[20px] leading-7 font-semibold tracking-[-0.01em] text-foreground">
               {t("terminal.title")}
             </div>
             <p className="m-0 text-[13px] text-muted-foreground">

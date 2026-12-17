@@ -162,7 +162,9 @@ export const bridgeApi = {
   deleteAvatar: (connectionId: string) =>
     request<void>(
       `/bridge/connections/${encodeURIComponent(connectionId)}/avatar`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   listAgents: (connectionId: string) =>

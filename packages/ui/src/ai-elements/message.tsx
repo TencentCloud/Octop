@@ -95,7 +95,10 @@ function MessageResponse({
   return (
     <div
       data-slot="ai-message-response"
-      className={cn("min-w-0 break-words text-sm leading-relaxed", className)}
+      className={cn(
+        "min-w-0 wrap-break-word text-sm leading-relaxed",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -119,8 +122,9 @@ function MessageActions({
   );
 }
 
-export interface MessageActionProps
-  extends React.ComponentProps<typeof Button> {
+export interface MessageActionProps extends React.ComponentProps<
+  typeof Button
+> {
   label?: string;
   tooltip?: string;
 }

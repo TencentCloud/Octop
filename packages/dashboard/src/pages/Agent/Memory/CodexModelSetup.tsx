@@ -161,8 +161,8 @@ export default function CodexModelSetup({
     mode === "codex"
       ? t("memory.mcp.modeCodex", "Codex 会话复核")
       : mode === "server"
-      ? t("memory.mcp.modeServer", "Memory 服务端提取")
-      : t("memory.mcp.modeOctop", "Octop 委托复核");
+        ? t("memory.mcp.modeServer", "Memory 服务端提取")
+        : t("memory.mcp.modeOctop", "Octop 委托复核");
   const title = t("memory.mcp.codexPromptLabel", "Codex 接入提示词");
   const text =
     view === "model" || busy || loadError ? "" : prompt(token, choice);
@@ -174,7 +174,7 @@ export default function CodexModelSetup({
           {view === "model" && (
             <Typography.Text
               type="secondary"
-              className="flex items-center gap-1.5 [overflow-wrap:anywhere]"
+              className="flex items-center gap-1.5 wrap-anywhere"
             >
               <Terminal size={14} aria-hidden />
               {token.name}
@@ -239,7 +239,7 @@ export default function CodexModelSetup({
           )}
           {view === "model" && !busy && !loadError && (
             <section
-              className="grid gap-1.5 rounded-lg border border-border p-3 [overflow-wrap:anywhere]"
+              className="grid gap-1.5 rounded-lg border border-border p-3 wrap-anywhere"
               aria-label={t("memory.mcp.terminalStatus", "终端应用状态")}
             >
               <div className="flex items-center justify-between">
@@ -261,21 +261,24 @@ export default function CodexModelSetup({
                     confirmed && !dirty && !statusError
                       ? "green"
                       : statusError
-                      ? undefined
-                      : "orange"
+                        ? undefined
+                        : "orange"
                   }
                 >
                   {statusError
                     ? t("memory.mcp.statusUnavailable", "状态暂不可用")
                     : readingStatus && !status
-                    ? t("common.loading", "加载中")
-                    : dirty
-                    ? t("memory.mcp.unpublishedChoice", "所选配置尚未应用")
-                    : confirmed
-                    ? t("memory.mcp.appliedMode", "终端已确认")
-                    : !publishedAt
-                    ? t("memory.mcp.unpublishedChoice", "所选配置尚未应用")
-                    : t("memory.mcp.pendingMode", "等待终端确认")}
+                      ? t("common.loading", "加载中")
+                      : dirty
+                        ? t("memory.mcp.unpublishedChoice", "所选配置尚未应用")
+                        : confirmed
+                          ? t("memory.mcp.appliedMode", "终端已确认")
+                          : !publishedAt
+                            ? t(
+                                "memory.mcp.unpublishedChoice",
+                                "所选配置尚未应用",
+                              )
+                            : t("memory.mcp.pendingMode", "等待终端确认")}
                 </Tag>
                 {observed && (
                   <span>
@@ -313,8 +316,8 @@ export default function CodexModelSetup({
                     {statusError
                       ? t("memory.mcp.statusUnavailable", "状态暂不可用")
                       : readingStatus
-                      ? t("common.loading", "加载中")
-                      : t("memory.mcp.noTerminalRun", "暂无该凭据的执行记录")}
+                        ? t("common.loading", "加载中")
+                        : t("memory.mcp.noTerminalRun", "暂无该凭据的执行记录")}
                   </Typography.Text>
                 )}
               </div>

@@ -120,13 +120,13 @@ export function useChatSend({
         connectorsReady;
       const connectors = restricted
         ? []
-        : overrides?.selectedConnectors ?? selectedConnectors;
+        : (overrides?.selectedConnectors ?? selectedConnectors);
       const mcpServersForTurn = connectorsResolved ? connectors : undefined;
       const knowledgeBaseIds =
         overrides?.selectedKnowledgeBaseIds ?? selectedKnowledgeBaseIds;
       const targetAgents = restricted
         ? []
-        : overrides?.selectedTargetAgents ?? selectedTargetAgents;
+        : (overrides?.selectedTargetAgents ?? selectedTargetAgents);
       const modelSelection =
         overrides?.selectedModel !== undefined
           ? overrides.selectedModel
@@ -305,9 +305,8 @@ export function useChatSend({
                 onAutoRecordingStarted(data.recordingId);
               }
               // Push a system message into the chat about recording started
-              const { generateId } = await import(
-                "../../../utils/messageParser"
-              );
+              const { generateId } =
+                await import("../../../utils/messageParser");
               const pushMsg = {
                 id: generateId(),
                 role: "assistant" as const,

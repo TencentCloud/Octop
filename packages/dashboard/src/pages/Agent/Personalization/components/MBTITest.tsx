@@ -10,11 +10,11 @@ import api from "../../../../api";
 import type { MBTITestQuestion, MBTIType } from "../../../../api/types";
 
 const DISCLAIMER_CLASS =
-  "flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,#f59e0b_20%,transparent)] bg-[color-mix(in_srgb,#f59e0b_8%,transparent)] px-3.5 py-2.5 text-left text-xs leading-[1.5] text-muted-foreground [&_svg]:mt-px [&_svg]:shrink-0 [&_svg]:text-[#f59e0b]";
+  "flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,#f59e0b_20%,transparent)] bg-[color-mix(in_srgb,#f59e0b_8%,transparent)] px-3.5 py-2.5 text-left text-xs leading-normal text-muted-foreground [&_svg]:mt-px [&_svg]:shrink-0 [&_svg]:text-[#f59e0b]";
 const NAV_BTN_CLASS =
   "inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-transparent px-3.5 py-1.5 text-[13px] font-medium text-muted-foreground transition-all duration-150 hover:not-disabled:border-primary hover:not-disabled:text-primary disabled:cursor-not-allowed disabled:opacity-40";
 const OPTION_BTN_BASE_CLASS =
-  "flex cursor-pointer items-center gap-3 rounded-lg border-[1.5px] border-border bg-background px-[18px] py-3.5 text-left text-sm leading-[1.5] text-foreground transition-all duration-150 hover:border-primary hover:bg-[color-mix(in_srgb,var(--primary)_4%,transparent)]";
+  "flex cursor-pointer items-center gap-3 rounded-lg border-[1.5px] border-border bg-background px-4.5 py-3.5 text-left text-sm leading-normal text-foreground transition-all duration-150 hover:border-primary hover:bg-[color-mix(in_srgb,var(--primary)_4%,transparent)]";
 const OPTION_BTN_SELECTED_CLASS =
   "border-primary bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]";
 const OPTION_LETTER_BASE_CLASS =
@@ -90,7 +90,7 @@ function ResultCard({
             </span>
             <div className="h-2 flex-1 overflow-hidden rounded-[4px] bg-muted">
               <div
-                className="h-full rounded-[4px] transition-[width] duration-[600ms] ease-in-out"
+                className="h-full rounded-[4px] transition-[width] duration-600 ease-in-out"
                 style={{
                   width: `${a.data[1]}%`,
                   background: profile.color,
@@ -252,7 +252,7 @@ export default function MBTITest({
           <h2 className="m-0 text-[22px] font-bold text-foreground">
             {t("personalization.mbti.testTitle")}
           </h2>
-          <p className="m-0 max-w-[400px] text-sm leading-[1.7] text-muted-foreground">
+          <p className="m-0 max-w-100 text-sm leading-[1.7] text-muted-foreground">
             {t("personalization.mbti.testIntro")}
           </p>
           <div className={DISCLAIMER_CLASS}>
@@ -270,7 +270,7 @@ export default function MBTITest({
       )}
 
       {stage === "questions" && questions.length > 0 && (
-        <div className="flex min-h-[400px] flex-col">
+        <div className="flex min-h-100 flex-col">
           {/* Progress bar */}
           <div className="h-1 bg-muted">
             <div
@@ -284,7 +284,7 @@ export default function MBTITest({
           </div>
 
           {/* Answer sheet — clickable dot grid */}
-          <div className="flex flex-wrap justify-center gap-1.5 px-6 pt-2 pb-1 max-md:gap-[5px] max-md:px-4 max-md:pt-2 max-md:pb-1">
+          <div className="flex flex-wrap justify-center gap-1.5 px-6 pt-2 pb-1 max-md:gap-1.25 max-md:px-4 max-md:pt-2 max-md:pb-1">
             {questions.map((q, idx) => {
               const answered = !!answers[String(q.id)];
               const isCurrent = idx === currentIdx;
@@ -321,7 +321,7 @@ export default function MBTITest({
                   {questionText}
                 </h3>
 
-                <div className="flex w-full max-w-[440px] flex-col gap-3">
+                <div className="flex w-full max-w-110 flex-col gap-3">
                   <button
                     className={cn(
                       OPTION_BTN_BASE_CLASS,
@@ -398,10 +398,8 @@ export default function MBTITest({
               {submitting
                 ? t("personalization.mbti.submitting")
                 : allAnswered
-                ? t("personalization.mbti.viewResult")
-                : `${t("personalization.mbti.submit")} (${answeredCount}/${
-                    questions.length
-                  })`}
+                  ? t("personalization.mbti.viewResult")
+                  : `${t("personalization.mbti.submit")} (${answeredCount}/${questions.length})`}
             </button>
 
             <button

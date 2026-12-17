@@ -73,7 +73,7 @@ export default function BackendFlag({
     <Tooltip title={label || undefined} mouseEnterDelay={0.3}>
       <span
         className={cn(
-          "inline-flex size-[22px] shrink-0 items-center justify-center rounded-[6px] bg-muted leading-none text-muted-foreground",
+          "inline-flex size-5.5 shrink-0 items-center justify-center rounded-[6px] bg-muted leading-none text-muted-foreground",
           BACKEND_FLAG_KIND_CLASS[kind],
         )}
         role="img"

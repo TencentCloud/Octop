@@ -173,7 +173,7 @@ export default function ToolGuardRulesPanel() {
         showIcon
         message={t("security.toolGuardRulesTitle", { count: rules.length })}
         description={
-          <Paragraph className="!mb-0 whitespace-pre-line">
+          <Paragraph className="mb-0! whitespace-pre-line">
             {t("security.toolGuardRulesMaintain", { path: rulesPath })}
           </Paragraph>
         }
@@ -222,7 +222,7 @@ export default function ToolGuardRulesPanel() {
         scroll={{ x: "max-content" }}
         expandable={{
           expandedRowRender: (row) => (
-            <div className="max-w-[960px]">
+            <div className="max-w-240">
               {row.remediation ? (
                 <Paragraph>
                   <Text strong>{t("security.toolGuardRemediation")}: </Text>
@@ -238,7 +238,7 @@ export default function ToolGuardRulesPanel() {
                       count: row.patterns.length,
                     }),
                     children: (
-                      <ul className="m-0 pl-[18px]">
+                      <ul className="m-0 pl-4.5">
                         {row.patterns.map((pat) => (
                           <li key={pat}>
                             <Text code>{pat}</Text>

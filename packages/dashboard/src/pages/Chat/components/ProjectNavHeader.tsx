@@ -67,7 +67,7 @@ export default function ProjectNavHeader({
         trigger="click"
         placement="bottomRight"
         content={
-          <div className="flex min-w-[180px] flex-col gap-0.5">
+          <div className="flex min-w-45 flex-col gap-0.5">
             <div className="px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">
               {t("chat.projectFilterShow", "显示")}
             </div>
@@ -133,7 +133,7 @@ export default function ProjectNavHeader({
         <button
           type="button"
           className={cn(
-            "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color,color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)] hover:text-foreground",
+            "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-(--shadow-surface) transition-[background-color,border-color,color] duration-150 hover:border-(--border-strong) hover:bg-(--chip) hover:text-foreground",
             narrowed && "border-primary text-primary",
           )}
           aria-label={t("chat.projectFilter", "筛选项目")}

@@ -97,7 +97,7 @@ export function PluginMarketPanel() {
         const rows = await pluginsApi.listMarket();
         setItems(rows);
         setDetail((prev) =>
-          prev ? rows.find((row) => row.id === prev.id) ?? prev : prev,
+          prev ? (rows.find((row) => row.id === prev.id) ?? prev) : prev,
         );
         setLoadFailed(false);
         setNetworkFailure(false);
@@ -214,11 +214,11 @@ export function PluginMarketPanel() {
           <div
             className={cn(
               PLUGIN_TOOLBAR_RIGHT_CLASS,
-              "min-w-0 flex-1 flex-nowrap justify-end max-[640px]:w-full max-[640px]:flex-wrap",
+              "min-w-0 flex-1 flex-nowrap justify-end max-sm:w-full max-sm:flex-wrap",
             )}
           >
             <Input
-              className="w-[280px] min-w-0 max-[640px]:w-auto max-[640px]:flex-1"
+              className="w-70 min-w-0 max-sm:w-auto max-sm:flex-1"
               prefix={<Search size={14} />}
               allowClear
               value={keyword}
@@ -248,7 +248,7 @@ export function PluginMarketPanel() {
             }}
           />
         ) : catalogFailed ? (
-          <div className="flex min-h-[240px] w-full flex-1 items-center justify-center">
+          <div className="flex min-h-60 w-full flex-1 items-center justify-center">
             <Result
               className="p-4"
               icon={<OctopEmptyMascot size={120} />}
@@ -276,8 +276,8 @@ export function PluginMarketPanel() {
               items.length === 0
                 ? t("plugins.marketEmpty")
                 : keyword.trim()
-                ? t("plugins.marketSearchEmpty")
-                : t("plugins.emptyGroup")
+                  ? t("plugins.marketSearchEmpty")
+                  : t("plugins.emptyGroup")
             }
           />
         ) : (

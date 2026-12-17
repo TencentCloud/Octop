@@ -209,8 +209,10 @@ function ModalComponent({
 /*                              imperative host                               */
 /* -------------------------------------------------------------------------- */
 
-export interface ModalFuncProps
-  extends Omit<ModalProps, "open" | "onOk" | "onCancel"> {
+export interface ModalFuncProps extends Omit<
+  ModalProps,
+  "open" | "onOk" | "onCancel"
+> {
   content?: ReactNode;
   icon?: ReactNode;
   type?: "info" | "success" | "error" | "warning" | "confirm";
@@ -317,7 +319,9 @@ function ConfirmHost() {
           cancelText={entry.cancelText ?? uiText("取消", "Cancel")}
           okButtonProps={{
             type:
-              entry.okType === "danger" ? "primary" : entry.okType ?? "primary",
+              entry.okType === "danger"
+                ? "primary"
+                : (entry.okType ?? "primary"),
             danger: entry.okType === "danger",
             ...entry.okButtonProps,
           }}

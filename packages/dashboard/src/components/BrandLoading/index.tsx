@@ -36,7 +36,7 @@ export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
     >
       <div className="flex flex-col items-center animate-[octop-brand-loading-in_420ms_ease-out_both] motion-reduce:animate-none">
         <img
-          className="block h-[72px] w-auto max-w-[min(260px,75vw)] object-contain"
+          className="block h-18 w-auto max-w-[min(260px,75vw)] object-contain"
           src={logoSrc}
           alt="Octop"
           height={72}

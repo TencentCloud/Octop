@@ -378,7 +378,7 @@ const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
       </div>
 
       {/* Footer — control / stream / resolution, then handoff actions */}
-      <div className="flex min-h-[42px] shrink-0 items-center justify-between gap-2.5 border-t border-border/60 px-3 py-2">
+      <div className="flex min-h-10.5 shrink-0 items-center justify-between gap-2.5 border-t border-border/60 px-3 py-2">
         {hasSession ? (
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -412,12 +412,12 @@ const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
               )}
               <Tag
                 className={cn(
-                  "!me-0 rounded-[3px] px-1.5 py-px text-[11px]",
+                  "me-0! rounded-[3px] px-1.5 py-px text-[11px]",
                   isStreaming
                     ? "border-[color-mix(in_srgb,#52c41a_35%,transparent)] bg-[color-mix(in_srgb,#52c41a_16%,var(--muted))] text-[#389e0d]"
                     : "bg-muted text-foreground/80",
                   controlOwner === "user" &&
-                    "!border-[#fa8c16] !bg-[linear-gradient(90deg,#faad14,#fa8c16)] font-semibold !text-white shadow-[0_0_8px_rgba(250,173,20,0.4)] animate-[octop-takeover-pulse_1.5s_ease-in-out_infinite]",
+                    "border-[#fa8c16]! bg-[linear-gradient(90deg,#faad14,#fa8c16)]! font-semibold text-white! shadow-[0_0_8px_rgba(250,173,20,0.4)] animate-[octop-takeover-pulse_1.5s_ease-in-out_infinite]",
                 )}
               >
                 {streamStatusLabel}
@@ -428,7 +428,7 @@ const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                   value={vpMode}
                   onChange={setVpMode}
                   options={viewportSelectOptions}
-                  className="w-[104px]"
+                  className="w-26"
                   aria-label={t("browserWorkspace.resolution")}
                 />
               </Tooltip>

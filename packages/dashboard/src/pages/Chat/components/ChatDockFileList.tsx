@@ -43,7 +43,7 @@ function FolderRow({
   return (
     <button
       type="button"
-      className="box-border flex min-h-[34px] w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 py-0.5 pl-2.5 text-left [font:inherit] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+      className="box-border flex min-h-8.5 w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 py-0.5 pl-2.5 text-left [font:inherit] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
       style={{ paddingLeft: 10 + depth * 14 }}
       onClick={onToggle}
       aria-expanded={expanded}
@@ -80,22 +80,22 @@ function FileRow({
 }) {
   return (
     <div
-      className="group/file-row box-border flex min-h-[36px] items-center gap-2 px-2 py-0.5 pl-2.5 hover:bg-muted focus-within:bg-muted"
+      className="group/file-row box-border flex min-h-9 items-center gap-2 px-2 py-0.5 pl-2.5 hover:bg-muted focus-within:bg-muted"
       style={{ paddingLeft: 10 + depth * 14 }}
     >
       <button
         type="button"
-        className="inline-flex flex-1 min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left [font:inherit] text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]"
+        className="inline-flex flex-1 min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left [font:inherit] text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
         onClick={onOpen}
         title={agentLabel ? `${node.path} · ${agentLabel}` : node.path}
       >
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center text-muted-foreground"
+          className="inline-flex size-4.5 shrink-0 items-center justify-center text-muted-foreground"
           aria-hidden
         >
           {fileTreeIcon(node.path, 15)}
         </span>
-        <span className="flex flex-1 min-w-0 flex-col gap-[1px]">
+        <span className="flex flex-1 min-w-0 flex-col gap-px">
           <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] font-medium">
             {dockFileBasename(node.path)}
           </span>
@@ -109,7 +109,7 @@ function FileRow({
       <Tooltip title={downloadLabel}>
         <button
           type="button"
-          className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-background p-0 text-muted-foreground opacity-100 transition-[opacity,background,color] duration-120 ease-[ease] [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/file-row:pointer-events-auto group-hover/file-row:opacity-100 group-focus-within/file-row:pointer-events-auto group-focus-within/file-row:opacity-100 hover:not-disabled:border-[color-mix(in_srgb,var(--primary)_35%,transparent)] hover:not-disabled:bg-[color-mix(in_srgb,var(--primary)_8%,var(--background))] hover:not-disabled:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[1px] disabled:cursor-not-allowed disabled:opacity-45"
+          className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-background p-0 text-muted-foreground opacity-100 transition-[opacity,background,color] duration-120 ease-[ease] [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/file-row:pointer-events-auto group-hover/file-row:opacity-100 group-focus-within/file-row:pointer-events-auto group-focus-within/file-row:opacity-100 hover:not-disabled:border-[color-mix(in_srgb,var(--primary)_35%,transparent)] hover:not-disabled:bg-[color-mix(in_srgb,var(--primary)_8%,var(--background))] hover:not-disabled:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-45"
           onClick={(e) => {
             e.stopPropagation();
             onDownload();
@@ -261,9 +261,7 @@ export default function ChatDockFileList({
       setDownloading(downloadKey);
       try {
         const blob = await requestBlob(
-          `/agents/${encodeURIComponent(
-            owner,
-          )}/workspace/download?path=${encodeURIComponent(
+          `/agents/${encodeURIComponent(owner)}/workspace/download?path=${encodeURIComponent(
             toDockWorkspaceApiPath(path, owner),
           )}`,
         );
@@ -332,7 +330,7 @@ export default function ChatDockFileList({
     <div className={DOCK_FILE_LIST_CLASS}>
       {listHint}
       <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-border bg-card">
-        <div className="sticky top-0 z-[1] border-b border-border bg-[color-mix(in_srgb,var(--muted)_92%,transparent)] px-3 py-2 text-[13px] font-semibold text-muted-foreground">
+        <div className="sticky top-0 z-1 border-b border-border bg-[color-mix(in_srgb,var(--muted)_92%,transparent)] px-3 py-2 text-[13px] font-semibold text-muted-foreground">
           {t("chat.dockFileListCount", {
             count: refs.length,
             defaultValue: "{{count}} 个文件",

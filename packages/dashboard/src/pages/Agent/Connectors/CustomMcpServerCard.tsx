@@ -159,7 +159,7 @@ export function CustomMcpServerCard({
         !embedded &&
           "hover:border-[color-mix(in_srgb,var(--foreground)_22%,var(--border))]",
         !card.collapsed &&
-          "col-span-full border-[var(--mcp-accent)] shadow-[0_4px_16px_color-mix(in_srgb,var(--mcp-accent)_14%,transparent)]",
+          "col-span-full border-(--mcp-accent) shadow-[0_4px_16px_color-mix(in_srgb,var(--mcp-accent)_14%,transparent)]",
         embedded &&
           "rounded-none border-0 bg-transparent shadow-none hover:border-transparent hover:shadow-none",
         !(card.enabled && !authPending) && "opacity-[0.72]",
@@ -177,7 +177,7 @@ export function CustomMcpServerCard({
         )}
       >
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span className="inline-flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent text-[var(--mcp-accent)]">
+          <span className="inline-flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent text-(--mcp-accent)">
             {card.avatarIcon || avatarUrl ? (
               <ResourceAvatar
                 url={avatarUrl}
@@ -270,7 +270,7 @@ export function CustomMcpServerCard({
         >
           <button
             type="button"
-            className="cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-[var(--mcp-accent)] hover:enabled:underline disabled:cursor-wait disabled:opacity-65"
+            className="cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-(--mcp-accent) hover:enabled:underline disabled:cursor-wait disabled:opacity-65"
             onClick={handleConnectClick}
             disabled={authorizing}
           >

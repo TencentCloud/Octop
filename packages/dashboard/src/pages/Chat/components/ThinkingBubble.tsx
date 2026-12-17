@@ -26,7 +26,7 @@ export default function ThinkingBubble({
 
   return (
     <Message from="assistant" className="octop-blur-in mb-4 items-start gap-3">
-      <MessageAvatar className="size-9 border border-border bg-background [&_img]:size-[22px] [&_img]:object-contain">
+      <MessageAvatar className="size-9 border border-border bg-background [&_img]:size-5.5 [&_img]:object-contain">
         <img
           src={customMark ?? typingSrc}
           alt=""

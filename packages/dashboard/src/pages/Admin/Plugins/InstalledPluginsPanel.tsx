@@ -91,17 +91,17 @@ import { notifyPluginsChanged, PLUGINS_CHANGED_EVENT } from "./pluginsEvents";
 const { Text, Paragraph } = Typography;
 
 const GUIDE_SECTION_CLASS = "flex flex-col gap-1";
-const GUIDE_TEXT_CLASS = "!m-0 text-[13px] leading-[1.6] text-muted-foreground";
+const GUIDE_TEXT_CLASS = "m-0! text-[13px] leading-[1.6] text-muted-foreground";
 const VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-1";
 const EMPTY_WITH_ACTION_CLASS = "flex flex-col items-center gap-2.5";
 const EMPTY_HINT_CLASS =
-  "max-w-[360px] text-[13px] leading-[1.5] text-muted-foreground";
+  "max-w-90 text-[13px] leading-normal text-muted-foreground";
 const DETAIL_ROW_CLASS = "flex min-w-0 flex-col gap-0.5";
 const DETAIL_LABEL_CLASS = "text-xs leading-[1.4] text-muted-foreground";
 const DETAIL_VALUE_CLASS =
-  "min-w-0 text-[13px] leading-[1.5] break-words text-foreground";
+  "min-w-0 text-[13px] leading-normal wrap-break-word text-foreground";
 const DETAIL_MONO_CLASS =
-  "[font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs text-muted-foreground";
+  "font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs text-muted-foreground";
 
 async function syncPluginUis(rows: InstalledPlugin[]): Promise<void> {
   ensureBuiltinToolRenderers();
@@ -140,8 +140,8 @@ function statusPill(row: InstalledPlugin, t: (key: string) => string) {
   const tone = row.error
     ? "danger"
     : row.enabled !== false && row.loaded
-    ? "success"
-    : "neutral";
+      ? "success"
+      : "neutral";
   return <OctopCardState tone={tone}>{label}</OctopCardState>;
 }
 
@@ -424,7 +424,7 @@ export function InstalledPluginsPanel() {
                 </div>
                 <div className={GUIDE_SECTION_CLASS}>
                   <Text strong>{t("plugins.guideExampleTitle")}</Text>
-                  <pre className="mt-1 mb-0 overflow-x-auto rounded-md border border-border bg-muted px-3.5 py-3 [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs leading-[1.55] whitespace-pre-wrap text-foreground">
+                  <pre className="mt-1 mb-0 overflow-x-auto rounded-md border border-border bg-muted px-3.5 py-3 font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs leading-[1.55] whitespace-pre-wrap text-foreground">
                     {t("plugins.guideExampleYaml")}
                   </pre>
                 </div>
@@ -704,7 +704,7 @@ export function InstalledPluginsPanel() {
                       <span className={PLUGIN_DRAWER_SECTION_TITLE_CLASS}>
                         {t("plugins.colEnabled")}
                       </span>
-                      <span className="text-xs leading-[1.5] text-muted-foreground">
+                      <span className="text-xs leading-normal text-muted-foreground">
                         {t("plugins.detailEnableHint")}
                       </span>
                     </div>

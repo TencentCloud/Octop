@@ -59,10 +59,10 @@ export default function ExpertConfigDrawer({
         onClick={onOpen}
       >
         <span className="grid min-w-0 gap-0.5">
-          <span className="text-[length:var(--ed-fs-body,14px)] font-semibold text-foreground">
+          <span className="text-(length:--ed-fs-body,14px) font-semibold text-foreground">
             {title}
           </span>
-          <span className="truncate text-[length:var(--ed-fs-aux,12px)]">
+          <span className="truncate text-(length:--ed-fs-aux,12px)">
             {summary}
           </span>
         </span>

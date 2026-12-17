@@ -103,7 +103,7 @@ export function TokenAnatomyBar({
         </div>
         <div className="flex items-center">
           {activeSeg ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-[3px] text-xs text-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.75 text-xs text-foreground tabular-nums">
               <span
                 className={LEGEND_DOT_CLASS}
                 style={{ backgroundColor: activeSeg.color }}
@@ -115,7 +115,7 @@ export function TokenAnatomyBar({
               </span>
             </span>
           ) : (
-            <span className="rounded-full bg-muted px-2.5 py-[3px] text-xs text-muted-foreground tabular-nums">
+            <span className="rounded-full bg-muted px-2.5 py-0.75 text-xs text-muted-foreground tabular-nums">
               {t("tokenUsage.studio.anatomy.inputOutputRatio", {
                 input: formatCompactCount(totals.input_tokens, locale),
                 output: formatCompactCount(totals.output_tokens, locale),
@@ -139,7 +139,7 @@ export function TokenAnatomyBar({
               return (
                 <div
                   key={seg.key}
-                  className="h-full cursor-pointer transition-opacity duration-[120ms]"
+                  className="h-full cursor-pointer transition-opacity duration-120"
                   style={{
                     width: `${Math.max(seg.percent, 0.8)}%`,
                     backgroundColor: seg.color,
@@ -165,7 +165,7 @@ export function TokenAnatomyBar({
             <div
               key={seg.key}
               className={cn(
-                "cursor-default rounded-lg border px-2.5 py-2 transition-[border-color,background] duration-[120ms]",
+                "cursor-default rounded-lg border px-2.5 py-2 transition-[border-color,background] duration-120",
                 isHovered
                   ? "border-border bg-card"
                   : "border-transparent bg-muted",

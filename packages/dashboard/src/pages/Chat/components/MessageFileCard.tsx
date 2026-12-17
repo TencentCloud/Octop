@@ -96,7 +96,7 @@ export function MessageFileCard({
   }, [previewable, resolvedPath, filePreview, agentId]);
 
   return (
-    <div className="group/file-card inline-flex min-h-9 w-fit max-w-full items-center gap-1 rounded-lg border border-border bg-card py-[3px] pr-1.5 pl-3.5 text-[13px] leading-[1.4] font-medium text-foreground shadow-xs transition-[color,background,border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] hover:bg-accent hover:text-foreground">
+    <div className="group/file-card inline-flex min-h-9 w-fit max-w-full items-center gap-1 rounded-lg border border-border bg-card py-0.75 pr-1.5 pl-3.5 text-[13px] leading-[1.4] font-medium text-foreground shadow-xs transition-[color,background,border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] hover:bg-accent hover:text-foreground">
       <div className="flex min-w-0 items-center gap-2">
         <Paperclip
           size={16}

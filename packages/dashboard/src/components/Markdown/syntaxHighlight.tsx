@@ -23,9 +23,10 @@ let stylePromise: Promise<{
 
 async function getSyntaxHighlighter(): Promise<HighlighterModule> {
   if (!highlighterPromise) {
-    highlighterPromise = import(
-      "react-syntax-highlighter/dist/esm/prism-light"
-    ).then((mod) => mod.default as unknown as HighlighterModule);
+    highlighterPromise =
+      import("react-syntax-highlighter/dist/esm/prism-light").then(
+        (mod) => mod.default as unknown as HighlighterModule,
+      );
   }
   return highlighterPromise;
 }
@@ -51,15 +52,11 @@ async function loadLanguageModule(language: string): Promise<unknown | null> {
       ).default;
     case "typescript":
       return (
-        await import(
-          "react-syntax-highlighter/dist/esm/languages/prism/typescript"
-        )
+        await import("react-syntax-highlighter/dist/esm/languages/prism/typescript")
       ).default;
     case "javascript":
       return (
-        await import(
-          "react-syntax-highlighter/dist/esm/languages/prism/javascript"
-        )
+        await import("react-syntax-highlighter/dist/esm/languages/prism/javascript")
       ).default;
     case "python":
       return (
@@ -88,9 +85,7 @@ async function loadLanguageModule(language: string): Promise<unknown | null> {
       ).default;
     case "markdown":
       return (
-        await import(
-          "react-syntax-highlighter/dist/esm/languages/prism/markdown"
-        )
+        await import("react-syntax-highlighter/dist/esm/languages/prism/markdown")
       ).default;
     case "go":
       return (

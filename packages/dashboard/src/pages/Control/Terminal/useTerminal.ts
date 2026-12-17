@@ -356,7 +356,7 @@ function ensureHydrated() {
     const valid =
       stored.activeId && sessionIds.includes(stored.activeId)
         ? stored.activeId
-        : sessionIds[0] ?? null;
+        : (sessionIds[0] ?? null);
     activeId = valid;
   }
   emitStore();

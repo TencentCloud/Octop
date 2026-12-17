@@ -215,7 +215,7 @@ export default function AuditLogPanel() {
                 { value: "_system", label: t("adminAudit.actorSystem") },
                 { value: "_admin", label: t("adminAudit.actorAdmin") },
               ]}
-              className="min-w-[140px]"
+              className="min-w-35"
             />
           </Form.Item>
           <Form.Item label={t("adminAudit.action")} name="action">
@@ -228,7 +228,7 @@ export default function AuditLogPanel() {
                 label: formatAction(a),
               }))}
               optionFilterProp="label"
-              className="min-w-[200px]"
+              className="min-w-50"
             />
           </Form.Item>
           <Form.Item
@@ -288,7 +288,7 @@ export default function AuditLogPanel() {
                   {formatActor(row.actor)}
                 </span>
               </div>
-              <div className="text-[13px] font-semibold break-words text-foreground">
+              <div className="text-[13px] font-semibold wrap-break-word text-foreground">
                 <Tag>{formatAction(row.action)}</Tag>
               </div>
               {row.target && (
@@ -296,7 +296,7 @@ export default function AuditLogPanel() {
                   <span className={FIELD_LABEL_CLASS}>
                     {t("adminAudit.colTarget")}
                   </span>
-                  <span className="break-words text-muted-foreground">
+                  <span className="wrap-break-word text-muted-foreground">
                     {formatTarget(row.target, row.action)}
                   </span>
                 </div>

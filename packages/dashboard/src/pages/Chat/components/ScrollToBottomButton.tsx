@@ -98,7 +98,7 @@ export default function ScrollToBottomButton({
       {working ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute -inset-[3px] [--octop-spinner-ring-width:3px]"
+          className="pointer-events-none absolute -inset-0.75 [--octop-spinner-ring-width:3px]"
         >
           <span className="absolute inset-0 rounded-full border-[3px] border-[color-mix(in_srgb,var(--primary)_22%,var(--border))]" />
           <span className="octop-spinner-ring absolute inset-0 rounded-full" />

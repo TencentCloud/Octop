@@ -161,9 +161,8 @@ describe.each(["edit", "deprecate"] as const)(
     ])("ignores obsolete feedback after %s and %s", async (change, outcome) => {
       const pending = deferred();
       mutation.mockReturnValueOnce(pending.promise);
-      const { rerender, unmount, confirm, destroy } = await openAtomAction(
-        action,
-      );
+      const { rerender, unmount, confirm, destroy } =
+        await openAtomAction(action);
       const completion = Promise.resolve(confirm());
       expect(mutation).toHaveBeenCalledOnce();
       if (change === "unmount") unmount();

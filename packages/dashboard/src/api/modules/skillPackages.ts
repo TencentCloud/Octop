@@ -107,9 +107,7 @@ export const skillPackagesApi = {
   listSkillTree: (packageId: string, slug: string, path = "") => {
     const qs = path ? `?path=${encodeURIComponent(path)}` : "";
     return request<Array<{ path: string; is_dir?: boolean; size?: number }>>(
-      `/skill-packages/${packageId}/skills/${encodeURIComponent(
-        slug,
-      )}/tree${qs}`,
+      `/skill-packages/${packageId}/skills/${encodeURIComponent(slug)}/tree${qs}`,
     );
   },
 
@@ -142,7 +140,9 @@ export const skillPackagesApi = {
   deleteSkill: (packageId: string, slug: string) =>
     request<void>(
       `/skill-packages/${packageId}/skills/${encodeURIComponent(slug)}`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   importSkill: (

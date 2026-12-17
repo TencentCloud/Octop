@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { HitlToolCatalogItem } from "../../../api/modules/security";
 
 const TILE_CLASS =
-  "!m-0 min-w-0 !items-start overflow-hidden rounded-md border border-border bg-muted px-3 py-2.5 transition-colors duration-150 hover:border-border [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1 [&>span:last-child]:overflow-hidden";
+  "m-0! min-w-0 items-start! overflow-hidden rounded-md border border-border bg-muted px-3 py-2.5 transition-colors duration-150 hover:border-border [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1 [&>span:last-child]:overflow-hidden";
 
 const { Text } = Typography;
 
@@ -64,7 +64,7 @@ export default function HitlToolsPicker({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <Text
           type="secondary"
-          className="min-w-[220px] flex-1 text-xs leading-[1.5]"
+          className="min-w-55 flex-1 text-xs leading-normal"
         >
           {t("security.hitlToolsPickerHint")}
         </Text>

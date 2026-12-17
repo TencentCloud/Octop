@@ -23,8 +23,8 @@ export default function RemoteDisconnectBanner({
       ? t("chat.remoteExpert.waitForPeerNamed", { name })
       : t("chat.remoteExpert.waitForPeer")
     : name
-    ? t("chat.remoteExpert.disconnectedHintNamed", { name })
-    : t("chat.remoteExpert.disconnectedHint");
+      ? t("chat.remoteExpert.disconnectedHintNamed", { name })
+      : t("chat.remoteExpert.disconnectedHint");
   return (
     <Alert
       type="warning"

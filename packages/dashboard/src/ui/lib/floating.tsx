@@ -339,8 +339,8 @@ export function useDismiss(
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
-      const inside = latest.current.refs.some(
-        (ref) => ref.current?.contains(target),
+      const inside = latest.current.refs.some((ref) =>
+        ref.current?.contains(target),
       );
       if (!inside) latest.current.onDismiss();
     };

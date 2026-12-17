@@ -66,9 +66,7 @@ export default function RemoteDesktopPage() {
 
   const desktopVisible = activeTab === "desktop";
   const phoneVisible = activeTab === "phone";
-  const pageTitle = `${t("remoteDesktopHub.title")} / ${t(
-    `remoteDesktopHub.tabs.${activeTab}`,
-  )}`;
+  const pageTitle = `${t("remoteDesktopHub.title")} / ${t(`remoteDesktopHub.tabs.${activeTab}`)}`;
 
   return (
     <PageShell

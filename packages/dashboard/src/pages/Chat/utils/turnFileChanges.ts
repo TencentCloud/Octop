@@ -262,9 +262,7 @@ function ownerId(
 
 function fileKey(path: string, agentId: string | null): string {
   const canonical = canonicalizeDockFilePath(path, agentId);
-  return `${agentId ?? ""}\0${
-    canonical || normalizeDockFilePath(path) || path
-  }`;
+  return `${agentId ?? ""}\0${canonical || normalizeDockFilePath(path) || path}`;
 }
 
 export function summarizeTurnFileChanges(

@@ -108,7 +108,7 @@ export function EmbeddingSettingsPanel({
 
   return (
     <div className="w-full">
-      <Paragraph className="mt-0 mb-4 text-sm leading-[1.5] text-muted-foreground max-md:mb-3">
+      <Paragraph className="mt-0 mb-4 text-sm leading-normal text-muted-foreground max-md:mb-3">
         {t("models.embeddingIntro")}
       </Paragraph>
 
@@ -123,7 +123,7 @@ export function EmbeddingSettingsPanel({
         <>
           <Divider style={{ margin: "24px 0" }} />
           <div ref={servicesRef} className="mb-0">
-            <Title level={5} className="!mt-0 !mb-3">
+            <Title level={5} className="mt-0! mb-3!">
               {t("models.embeddingServicesSection")}
             </Title>
             <div className="mb-4 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 max-md:grid-cols-[minmax(0,1fr)]">

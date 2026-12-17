@@ -12,10 +12,7 @@ import type {
   ComputerUseDesktop,
   ComputerUseTarget,
 } from "../../../api/modules/computerUse";
-<<<<<<<< HEAD:packages/dashboard/src/pages/Agent/Connectors/DesktopTargetModal.tsx
 import styles from "./ComputerUseHostPanel.module.less";
-========
->>>>>>>> 40dbad98 (feat(frontend): migrate the dashboard to the pnpm workspace):packages/dashboard/src/pages/Agent/Tools/DesktopTargetModal.tsx
 
 interface DesktopTargetModalProps {
   open: boolean;
@@ -104,7 +101,7 @@ export default function DesktopTargetModal({
                     </span>
                   ) : null}
                 </span>
-                <span className="text-xs leading-[1.5] text-muted-foreground">
+                <span className="text-xs leading-normal text-muted-foreground">
                   {t(`computerUse.target.${desktop.id}.desc`)}
                 </span>
               </span>

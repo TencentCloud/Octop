@@ -106,7 +106,9 @@ export default function MemoryPortrait({
                   selected.occurred_at
                     ? "memory.portrait.occurred"
                     : "memory.portrait.recorded",
-                  { date: sourceDate },
+                  {
+                    date: sourceDate,
+                  },
                 )}
               </time>
             )}

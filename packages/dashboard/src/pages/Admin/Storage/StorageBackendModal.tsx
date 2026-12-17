@@ -68,7 +68,7 @@ function JsonConfigEditor({
   onChange?: (next: string) => void;
 }) {
   return (
-    <div className="flex h-[220px] w-full flex-col overflow-hidden rounded-md border border-border bg-card">
+    <div className="flex h-55 w-full flex-col overflow-hidden rounded-md border border-border bg-card">
       <CodeEditor
         path="storage-backend-config.json"
         language="json"
@@ -165,8 +165,8 @@ export function StorageBackendDrawer({
             editing.kind === "cubesandbox" || editing.kind === "e2b_compat"
               ? cubeSandboxScope(cfg.sandbox_scope ?? cfg.octop_scope)
               : typeof cfg.sandbox_scope === "string"
-              ? cfg.sandbox_scope
-              : "agent",
+                ? cfg.sandbox_scope
+                : "agent",
           sandbox_prefix:
             typeof cfg.sandbox_prefix === "string"
               ? cfg.sandbox_prefix
@@ -311,10 +311,10 @@ export function StorageBackendDrawer({
             values.kind === "opensandbox"
               ? "storage.opensandboxInstalling"
               : values.kind === "cubesandbox"
-              ? "storage.cubesandboxProbing"
-              : values.kind === "e2b_compat"
-              ? "storage.e2bCompatProbing"
-              : "storage.dockerPulling",
+                ? "storage.cubesandboxProbing"
+                : values.kind === "e2b_compat"
+                  ? "storage.e2bCompatProbing"
+                  : "storage.dockerPulling",
           ),
           0,
         );
@@ -464,8 +464,8 @@ export function StorageBackendDrawer({
   const drawerTitle = isEdit
     ? `${t("common.edit")} — ${editing!.name}`
     : presetKind
-    ? `${t("storage.configure")} ${typeDef ? t(typeDef.nameKey) : presetKind}`
-    : t("storage.addBackend");
+      ? `${t("storage.configure")} ${typeDef ? t(typeDef.nameKey) : presetKind}`
+      : t("storage.addBackend");
 
   return (
     <Sheet
@@ -715,8 +715,8 @@ export function StorageBackendDrawer({
                   activeKind === "cubesandbox"
                     ? t("storage.cubeScopeExtra")
                     : activeKind === "e2b_compat"
-                    ? t("storage.e2bCompatScopeExtra")
-                    : t("storage.sandboxScopeExtra")
+                      ? t("storage.e2bCompatScopeExtra")
+                      : t("storage.sandboxScopeExtra")
                 }
                 initialValue="agent"
               >

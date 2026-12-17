@@ -39,7 +39,7 @@ export function AddProviderCard({
     return (
       <OctopCard
         clickable
-        className="min-h-[196px] cursor-pointer items-center justify-center gap-2 border-dashed text-muted-foreground"
+        className="min-h-49 cursor-pointer items-center justify-center gap-2 border-dashed text-muted-foreground"
         onClick={onClick}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
@@ -59,7 +59,7 @@ export function AddProviderCard({
         PROVIDER_CARD_CLASS,
         !isHover && PROVIDER_CARD_NORMAL_CLASS,
         isHover && PROVIDER_CARD_HOVER_CLASS,
-        "group min-h-[148px] border-dashed border-input bg-muted hover:border-primary hover:bg-primary/10",
+        "group min-h-37 border-dashed border-input bg-muted hover:border-primary hover:bg-primary/10",
         isHover && "border-primary bg-primary/10",
       )}
       classNames={{ body: "flex flex-col" }}

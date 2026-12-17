@@ -138,7 +138,9 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
     try {
       const kinds = await request<PluginChannelKindInfo[]>(
         "/channels/plugin-kinds",
-        { method: "GET" },
+        {
+          method: "GET",
+        },
       );
       if (Array.isArray(kinds)) {
         replacePluginChannelKinds(kinds);
@@ -396,14 +398,14 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
           const toastKey = !enabled
             ? "channels.configSaved"
             : kind === "wecom"
-            ? "channels.qrBindSuccess"
-            : kind === "weixin"
-            ? "channels.weixinQrBindSuccess"
-            : kind === "feishu"
-            ? "channels.feishuBindSuccess"
-            : kind === "yuanbao"
-            ? "channels.yuanbaoBindSuccess"
-            : "channels.channelEnabled";
+              ? "channels.qrBindSuccess"
+              : kind === "weixin"
+                ? "channels.weixinQrBindSuccess"
+                : kind === "feishu"
+                  ? "channels.feishuBindSuccess"
+                  : kind === "yuanbao"
+                    ? "channels.yuanbaoBindSuccess"
+                    : "channels.channelEnabled";
           message.success(t(toastKey));
           setDrawerOpen(false);
           void fetchChannels();
@@ -515,7 +517,7 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
         </div>
       ) : (
         <div className={BODY_CLASS}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-1 pb-10 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-1 pb-10 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
             {visibleChannelKeys.map((key) => {
               const row = channelByKind.get(key);
               return (

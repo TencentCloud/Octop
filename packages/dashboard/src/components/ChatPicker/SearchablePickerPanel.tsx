@@ -49,18 +49,15 @@ export default function SearchablePickerPanel<T>({
   const panelClass = cn(
     "flex flex-col p-1 group-[]/flyout:min-h-0 group-[]/flyout:p-0",
     width === "compact"
-      ? "w-[240px] max-w-[min(240px,calc(100vw-32px))]"
+      ? "w-60 max-w-[min(240px,calc(100vw-32px))]"
       : width === "narrow"
-      ? "w-[280px] max-w-[min(280px,calc(100vw-32px))]"
-      : "w-[360px] max-w-[min(360px,calc(100vw-32px))]",
+        ? "w-70 max-w-[min(280px,calc(100vw-32px))]"
+        : "w-90 max-w-[min(360px,calc(100vw-32px))]",
   );
 
   return (
     <div className={panelClass} data-picker-panel="">
-      <div
-        className="relative shrink-0 px-2.5 pt-2 pb-1"
-        data-picker-search=""
-      >
+      <div className="relative shrink-0 px-2.5 pt-2 pb-1" data-picker-search="">
         <Search
           size={14}
           className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-muted-foreground/70"
@@ -68,7 +65,7 @@ export default function SearchablePickerPanel<T>({
         />
         <input
           type="search"
-          className="box-border h-8 w-full rounded-[8px] border border-border bg-card pr-2.5 pl-[30px] text-[13px] leading-[1.4] text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 hover:not-focus:border-[var(--border-strong)] focus:border-[var(--border-strong)] focus:ring-1 focus:ring-black/[0.18] dark:focus:ring-white/[0.22]"
+          className="box-border h-8 w-full rounded-[8px] border border-border bg-card pr-2.5 pl-7.5 text-[13px] leading-[1.4] text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 hover:not-focus:border-(--border-strong) focus:border-(--border-strong) focus:ring-1 focus:ring-black/18 dark:focus:ring-white/22"
           placeholder={searchPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -76,7 +73,7 @@ export default function SearchablePickerPanel<T>({
       </div>
 
       <div
-        className="flex max-h-[320px] flex-col gap-0.5 overflow-y-auto px-1.5 py-1 group-[]/flyout:max-h-none group-[]/flyout:min-h-0 group-[]/flyout:flex-1"
+        className="flex max-h-80 flex-col gap-0.5 overflow-y-auto px-1.5 py-1 group-[]/flyout:max-h-none group-[]/flyout:min-h-0 group-[]/flyout:flex-1"
         data-picker-list=""
       >
         {filtered.length === 0 ? (
@@ -87,7 +84,7 @@ export default function SearchablePickerPanel<T>({
           filtered.map((item, index) => {
             const groupKey = getGroupKey?.(item) ?? "";
             const prevKey =
-              index > 0 ? getGroupKey?.(filtered[index - 1]) ?? "" : null;
+              index > 0 ? (getGroupKey?.(filtered[index - 1]) ?? "") : null;
             const showHeader =
               Boolean(getGroupKey && renderGroupHeader) && groupKey !== prevKey;
             return (

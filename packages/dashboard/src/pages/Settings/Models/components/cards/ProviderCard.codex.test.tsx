@@ -225,7 +225,9 @@ it("syncs without Save, updates the open drawer and keeps retired models out of 
   expect(onSaved).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledWith(
     "/admin/providers/codex-oauth/sync-models",
-    { method: "POST" },
+    {
+      method: "POST",
+    },
   );
   fireEvent.click(screen.getByRole("button", { name: "common.save" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));

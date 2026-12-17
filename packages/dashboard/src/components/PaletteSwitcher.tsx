@@ -7,7 +7,7 @@ import { PALETTE_SWATCH, VALID_PALETTES } from "../styles/themePalettes";
 
 export const paletteOptionClass = (active: boolean) =>
   cn(
-    "group flex size-[42px] cursor-pointer items-center justify-center rounded-full border-0 p-0 transition-[background-color,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "group flex size-10.5 cursor-pointer items-center justify-center rounded-full border-0 p-0 transition-[background-color,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
     active
       ? "bg-primary/10 dark:bg-primary/15"
       : "bg-transparent hover:bg-accent",
@@ -15,7 +15,7 @@ export const paletteOptionClass = (active: boolean) =>
 
 export const paletteSwatchClass = (active: boolean) =>
   cn(
-    "size-[22px] shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,box-shadow] duration-150 group-hover:scale-[1.08]",
+    "size-5.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,box-shadow] duration-150 group-hover:scale-[1.08]",
     active && "shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--foreground)]",
   );
 

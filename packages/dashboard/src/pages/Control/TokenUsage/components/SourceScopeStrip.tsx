@@ -23,7 +23,7 @@ const SOURCE_DOT_COLOR: Record<UsageSourceFilter, string> = {
 };
 
 const SOURCE_CARD_BASE_CLASS =
-  "flex cursor-pointer flex-col gap-[3px] rounded-[10px] border bg-card px-[13px] py-[11px] text-left transition-all duration-[120ms] hover:border-border hover:bg-muted";
+  "flex cursor-pointer flex-col gap-0.75 rounded-[10px] border bg-card px-3.25 py-2.75 text-left transition-all duration-120 hover:border-border hover:bg-muted";
 
 export function SourceScopeStrip({
   sources,

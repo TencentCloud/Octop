@@ -361,7 +361,10 @@ export const connectorsApi = {
   ) =>
     request<{ credentials: Record<string, unknown> }>(
       `/connectors/auth/${kind}/exchange-code`,
-      { method: "POST", body: JSON.stringify(body) },
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
     ),
 
   startBrowserLogin: (kind: string, baseUrl?: string) =>
@@ -399,7 +402,9 @@ export const connectorsApi = {
   installCli: (kind: string) =>
     request<ConnectorCliInstallResult>(
       `/connectors/${encodeURIComponent(kind)}/install-cli`,
-      { method: "POST" },
+      {
+        method: "POST",
+      },
     ),
 
   agentlyAuth: (
@@ -407,9 +412,7 @@ export const connectorsApi = {
     action: "start" | "status" | "logout" | "refresh",
   ) =>
     request<AgentlyAuthStatus>(
-      `/connector-instances/${encodeURIComponent(
-        instanceId,
-      )}/agently-auth/${action}`,
+      `/connector-instances/${encodeURIComponent(instanceId)}/agently-auth/${action}`,
       { method: action === "status" ? "GET" : "POST" },
     ),
 
@@ -443,9 +446,7 @@ export const connectorsApi = {
 
   feishuUserAuthStartInstance: (instanceId: string) =>
     request<FeishuUserAuthStartResult>(
-      `/connector-instances/${encodeURIComponent(
-        instanceId,
-      )}/feishu-user-auth/start`,
+      `/connector-instances/${encodeURIComponent(instanceId)}/feishu-user-auth/start`,
       { method: "POST" },
     ),
 
@@ -454,9 +455,7 @@ export const connectorsApi = {
     body: { device_code: string; cli_config_key?: string },
   ) =>
     request<FeishuUserAuthCompleteResult>(
-      `/connector-instances/${encodeURIComponent(
-        instanceId,
-      )}/feishu-user-auth/complete`,
+      `/connector-instances/${encodeURIComponent(instanceId)}/feishu-user-auth/complete`,
       {
         method: "POST",
         body: JSON.stringify(body),
@@ -484,7 +483,9 @@ export const connectorsApi = {
   deleteCustomMcpAvatar: (name: string) =>
     request<void>(
       `/connectors/custom-mcp/servers/${encodeURIComponent(name)}/avatar`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   patchCustomMcpServer: (

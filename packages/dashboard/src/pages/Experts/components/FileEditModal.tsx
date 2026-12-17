@@ -77,9 +77,7 @@ export default function FileEditModal({
 
     request<{ content: string }>(
       withFromWorkspace(
-        `/agents/${agentId}/workspace/file?path=${encodeURIComponent(
-          filePath,
-        )}`,
+        `/agents/${agentId}/workspace/file?path=${encodeURIComponent(filePath)}`,
       ),
     )
       .then((data) => {
@@ -131,9 +129,7 @@ export default function FileEditModal({
     try {
       await request(
         withFromWorkspace(
-          `/agents/${agentId}/workspace/file?path=${encodeURIComponent(
-            filePath,
-          )}`,
+          `/agents/${agentId}/workspace/file?path=${encodeURIComponent(filePath)}`,
         ),
         { method: "PUT", body: JSON.stringify({ content: value }) },
       );
@@ -151,8 +147,8 @@ export default function FileEditModal({
   const title = creating
     ? t("experts.addPromptFile")
     : filePath
-    ? t("experts.editFileTitle", { filename: filePath.replace(/^\//, "") })
-    : "";
+      ? t("experts.editFileTitle", { filename: filePath.replace(/^\//, "") })
+      : "";
 
   return (
     <Sheet
@@ -206,7 +202,7 @@ export default function FileEditModal({
             </div>
           ) : (
             <textarea
-              className="m-0 min-h-[240px] w-full flex-1 resize-none border-0 bg-background px-[18px] py-4 font-mono text-[13px] leading-[1.6] text-foreground outline-none [tab-size:2]"
+              className="m-0 min-h-60 w-full flex-1 resize-none border-0 bg-background px-4.5 py-4 font-mono text-[13px] leading-[1.6] text-foreground outline-none tab-2"
               aria-label={title}
               value={value}
               spellCheck={false}

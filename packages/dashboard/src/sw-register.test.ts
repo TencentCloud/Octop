@@ -111,9 +111,8 @@ describe("registerProductionSW", () => {
 
   it("reports no pending update when nothing is waiting", async () => {
     mockRegistration({ waiting: null, controller: null });
-    const { registerProductionSW, hasPendingAppUpdate } = await import(
-      "./sw-register"
-    );
+    const { registerProductionSW, hasPendingAppUpdate } =
+      await import("./sw-register");
     await registerProductionSW();
     expect(hasPendingAppUpdate()).toBe(false);
   });
@@ -134,7 +133,10 @@ describe("registerSW", () => {
     await registerSW();
     expect(navigator.serviceWorker.register).toHaveBeenCalledWith(
       "/notify-sw.js",
-      { scope: "/", updateViaCache: "none" },
+      {
+        scope: "/",
+        updateViaCache: "none",
+      },
     );
   });
 });

@@ -24,10 +24,10 @@ import { incomingShareProps, SharedAvatarMark } from "./SharedResourceBadge";
 import RemoteExpertHint from "../pages/Chat/components/RemoteExpertHint";
 
 const STATE_DOT_CLASS =
-  "size-[5px] shrink-0 rounded-full bg-muted-foreground/70 data-[state=running]:bg-[#22c55e] data-[state=stopped]:bg-[#eab308] data-[state=created]:bg-[#eab308] data-[state=stopping]:bg-[#eab308] data-[state=starting]:bg-[#eab308] data-[state=failed]:bg-[#ef4444] data-[state=error]:bg-[#ef4444]";
+  "size-1.25 shrink-0 rounded-full bg-muted-foreground/70 data-[state=running]:bg-[#22c55e] data-[state=stopped]:bg-[#eab308] data-[state=created]:bg-[#eab308] data-[state=stopping]:bg-[#eab308] data-[state=starting]:bg-[#eab308] data-[state=failed]:bg-[#ef4444] data-[state=error]:bg-[#ef4444]";
 
 const CHIP_ICON_CLASS =
-  "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full leading-none text-[var(--chip-accent,var(--foreground))] [&_img]:block [&_svg]:block";
+  "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full leading-none text-(--chip-accent,var(--foreground)) [&_img]:block [&_svg]:block";
 
 const OPTION_ICON_CLASS =
   "inline-flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-full leading-none [&_img]:block [&_svg]:block";
@@ -129,7 +129,7 @@ function AgentChip({
   const disconnected = Boolean(agent.bridge_disconnected);
   const title = disconnected
     ? `${agent.name} · ${t("agentSelector.disconnected")}`
-    : agent.description ?? agent.name;
+    : (agent.description ?? agent.name);
   return (
     <button
       type="button"
@@ -137,7 +137,7 @@ function AgentChip({
       data-chip-id={measure ? agent.agent_id : undefined}
       data-group-key={measure ? groupKey : undefined}
       className={cn(
-        "inline-flex h-7 max-w-[228px] cursor-pointer items-center gap-[5px] rounded-full border py-[3px] pr-2.5 pl-1.5 text-xs leading-none font-medium transition-[border-color,background-color,color] duration-150",
+        "inline-flex h-7 max-w-57 cursor-pointer items-center gap-1.25 rounded-full border py-0.75 pr-2.5 pl-1.5 text-xs leading-none font-medium transition-[border-color,background-color,color] duration-150",
         active
           ? accent
             ? "border-[color-mix(in_srgb,var(--chip-accent)_45%,transparent)] bg-[color-mix(in_srgb,var(--chip-accent)_12%,var(--background))] text-foreground"
@@ -205,7 +205,7 @@ export default function AgentSelector({
   const { t } = useTranslation();
   const { agents, activeAgentId, setActiveAgent, loading } = useAgent();
   const controlled = onChange !== undefined;
-  const chosenId = controlled ? value ?? null : activeAgentId;
+  const chosenId = controlled ? (value ?? null) : activeAgentId;
   const commit = (id: string) => {
     if (onChange) onChange(id);
     else setActiveAgent(id);
@@ -345,13 +345,13 @@ export default function AgentSelector({
         defaultValue: "当前是团队「{{name}}」，此页请选择专家",
       })
     : activeIsHiddenManaged
-    ? t("agentSelector.managedNeedsExpert", {
-        name: activeAgent?.name ?? "",
-        defaultValue: "当前是托管专家「{{name}}」，此页请选择其他专家",
-      })
-    : soloSelectable.length === 0 && allTeams.length > 0
-    ? t("agentSelector.expertsRequired", "此页需要专家")
-    : null;
+      ? t("agentSelector.managedNeedsExpert", {
+          name: activeAgent?.name ?? "",
+          defaultValue: "当前是托管专家「{{name}}」，此页请选择其他专家",
+        })
+      : soloSelectable.length === 0 && allTeams.length > 0
+        ? t("agentSelector.expertsRequired", "此页需要专家")
+        : null;
   const heading = t("agentSelector.label", "专家");
   const moreLabel = t("agentSelector.more", "更多");
   const hidden = new Set(hiddenIds);
@@ -450,7 +450,7 @@ export default function AgentSelector({
                 {labeledGroups.map((group) => renderGroup(group, true))}
                 <button
                   type="button"
-                  className="inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-0.5 border-0 bg-transparent px-1 text-xs leading-none text-muted-foreground hover:text-foreground/80"
+                  className="inline-flex h-6.5 shrink-0 cursor-pointer items-center gap-0.5 border-0 bg-transparent px-1 text-xs leading-none text-muted-foreground hover:text-foreground/80"
                   data-more-sizer=""
                   tabIndex={-1}
                 >
@@ -468,14 +468,14 @@ export default function AgentSelector({
                 <Dropdown
                   trigger={["click"]}
                   menu={{
-                    className: "max-h-[360px] overflow-y-auto",
+                    className: "max-h-90 overflow-y-auto",
                     items: moreItems,
                     onClick: ({ key }) => commit(key),
                   }}
                 >
                   <button
                     type="button"
-                    className="inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-0.5 border-0 bg-transparent px-1 text-xs leading-none text-muted-foreground hover:text-foreground/80"
+                    className="inline-flex h-6.5 shrink-0 cursor-pointer items-center gap-0.5 border-0 bg-transparent px-1 text-xs leading-none text-muted-foreground hover:text-foreground/80"
                   >
                     {moreLabel}
                     <ChevronDown size={12} aria-hidden />
@@ -486,7 +486,7 @@ export default function AgentSelector({
           ) : null
         ) : (
           <Select
-            className="w-full min-w-[160px] max-w-[280px]"
+            className="w-full min-w-40 max-w-70"
             value={
               currentId &&
               selectable.some((agent) => agent.agent_id === currentId)

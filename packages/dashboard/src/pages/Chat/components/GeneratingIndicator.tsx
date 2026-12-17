@@ -117,7 +117,7 @@ export default function GeneratingIndicator({
   }
 
   return (
-    <div className="grid w-full max-w-full min-w-0 box-border justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)]">
+    <div className="grid w-full max-w-full min-w-0 box-border justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-(--chat-msg-gutter,0px) max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-(--chat-msg-gutter)">
       <div className="contents">
         {showAvatar ? <GeneratingAvatar agentId={agentId} /> : null}
         <div

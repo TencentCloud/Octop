@@ -184,7 +184,9 @@ describe("KnowledgeGraphModal canvas", () => {
     await node("Alice");
     fireEvent.change(
       screen.getByPlaceholderText("knowledgeBases.graphSearch"),
-      { target: { value: " Ber " } },
+      {
+        target: { value: " Ber " },
+      },
     );
 
     await waitFor(() =>

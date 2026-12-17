@@ -115,8 +115,8 @@ export default function LineageStrip({ agentId, atom }: Props) {
   const sourceLabel = correction
     ? t("memory.lineage.originalContext", "原始来源上下文：")
     : rawEvent?.event_type === "manual"
-    ? t("memory.lineage.manualEntry", "人工添加的记忆：")
-    : t("memory.lineage.conversationSource", "来源对话片段：");
+      ? t("memory.lineage.manualEntry", "人工添加的记忆：")
+      : t("memory.lineage.conversationSource", "来源对话片段：");
 
   return (
     <div>

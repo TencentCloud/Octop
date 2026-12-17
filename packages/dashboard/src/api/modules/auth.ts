@@ -197,8 +197,8 @@ function normalizeMfaStatus(raw: Record<string, unknown>): MfaStatus {
       typeof row.credential_id === "string"
         ? row.credential_id
         : typeof row.id === "string"
-        ? row.id
-        : "";
+          ? row.id
+          : "";
     if (!credentialId) continue;
     passkeys.push({
       credential_id: credentialId,

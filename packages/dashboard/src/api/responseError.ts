@@ -58,9 +58,7 @@ export class ApiResponseError extends Error {
   ) {
     super(
       apiError?.message ||
-        `HTTP ${status}${
-          requestId ? ` (Request ID: ${requestId.slice(0, 128)})` : ""
-        }`,
+        `HTTP ${status}${requestId ? ` (Request ID: ${requestId.slice(0, 128)})` : ""}`,
     );
     this.status = status;
     this.apiError = apiError;

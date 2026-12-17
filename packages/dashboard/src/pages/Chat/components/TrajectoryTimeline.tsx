@@ -22,7 +22,7 @@ import {
 } from "../utils/trajectoryTimeline";
 
 const LABEL_CLASS =
-  "absolute right-[3px] flex h-2 items-center justify-end text-right";
+  "absolute right-0.75 flex h-2 items-center justify-end text-right";
 
 const SPAN_BASE_CLASS =
   "absolute top-[calc(var(--trajectory-span-lane)*14px)] left-[calc(var(--trajectory-span-left)+var(--trajectory-span-gap))] m-0 h-2 w-[max(2px,calc(var(--trajectory-span-width)-var(--trajectory-span-gap)-var(--trajectory-span-gap)))] min-w-0.5 cursor-pointer rounded-[1px] border-0 p-0 focus-visible:outline-1 focus-visible:outline-ring focus-visible:outline-offset-1";
@@ -173,7 +173,7 @@ function EarlierHistoryBoundary({
   return (
     <button
       type="button"
-      className="box-border flex h-full w-7 cursor-pointer appearance-none items-center justify-start border-0 [background:linear-gradient(to_right,var(--muted)_0,var(--muted)_38%,transparent_100%)] pl-[3px] text-[13px] leading-none text-muted-foreground opacity-72 outline-none hover:opacity-100 focus-visible:shadow-[inset_0_0_0_1px_var(--border)] disabled:cursor-default aria-[disabled=true]:cursor-default absolute inset-y-0 left-0 z-5"
+      className="box-border flex h-full w-7 cursor-pointer appearance-none items-center justify-start border-0 [background:linear-gradient(to_right,var(--muted)_0,var(--muted)_38%,transparent_100%)] pl-0.75 text-[13px] leading-none text-muted-foreground opacity-72 outline-none hover:opacity-100 focus-visible:shadow-[inset_0_0_0_1px_var(--border)] disabled:cursor-default aria-disabled:cursor-default absolute inset-y-0 left-0 z-5"
       aria-label={label}
       aria-disabled={onLoad === undefined}
       disabled={loading || onLoad === undefined}
@@ -304,9 +304,7 @@ export default function TrajectoryTimeline({
         };
 
   const projectedDomainStyle = {
-    "--trajectory-domain-left": `${
-      (-(domainStart - modelStart) / domainDuration) * 100
-    }%`,
+    "--trajectory-domain-left": `${(-(domainStart - modelStart) / domainDuration) * 100}%`,
     "--trajectory-domain-width": `${(fullDuration / domainDuration) * 100}%`,
   } as CSSProperties;
   const committed =
@@ -558,9 +556,7 @@ export default function TrajectoryTimeline({
       ? undefined
       : ({
           "--trajectory-selection-left": `${visibleRange.start * 100}%`,
-          "--trajectory-selection-width": `${
-            (visibleRange.end - visibleRange.start) * 100
-          }%`,
+          "--trajectory-selection-width": `${(visibleRange.end - visibleRange.start) * 100}%`,
         } as CSSProperties);
   const hoverStyle =
     hover === null
@@ -575,18 +571,14 @@ export default function TrajectoryTimeline({
       className="relative z-1 isolate flex-none border-b border-border select-none"
       aria-label={t("chat.trajectoryTimeline", "Trajectory timeline")}
     >
-      <div className="grid h-[50px] grid-cols-[44px_minmax(0,1fr)] overflow-hidden bg-muted">
+      <div className="grid h-12.5 grid-cols-[44px_minmax(0,1fr)] overflow-hidden bg-muted">
         <div
           className="relative border-r border-border text-[10px] leading-none text-muted-foreground"
           aria-hidden="true"
         >
-          <span className={cn(LABEL_CLASS, "top-[7px]")}>{laneName.input}</span>
-          <span className={cn(LABEL_CLASS, "top-[21px]")}>
-            {laneName.model}
-          </span>
-          <span className={cn(LABEL_CLASS, "top-[35px]")}>
-            {laneName.tools}
-          </span>
+          <span className={cn(LABEL_CLASS, "top-1.75")}>{laneName.input}</span>
+          <span className={cn(LABEL_CLASS, "top-5.25")}>{laneName.model}</span>
+          <span className={cn(LABEL_CLASS, "top-8.75")}>{laneName.tools}</span>
         </div>
         <div
           ref={trackRef}
@@ -633,13 +625,13 @@ export default function TrajectoryTimeline({
           {visibleRange !== null && selectionStyle !== undefined ? (
             <>
               <div
-                className="pointer-events-none absolute inset-y-0 left-[var(--trajectory-selection-left)] z-1 w-[var(--trajectory-selection-width)] min-w-px bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] shadow-[-100vw_0_0_100vw_color-mix(in_srgb,var(--background)_58%,transparent),100vw_0_0_100vw_color-mix(in_srgb,var(--background)_58%,transparent)] data-[dragging=true]:bg-[color-mix(in_srgb,var(--primary)_18%,transparent)]"
+                className="pointer-events-none absolute inset-y-0 left-(--trajectory-selection-left) z-1 w-(--trajectory-selection-width) min-w-px bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] shadow-[-100vw_0_0_100vw_color-mix(in_srgb,var(--background)_58%,transparent),100vw_0_0_100vw_color-mix(in_srgb,var(--background)_58%,transparent)] data-[dragging=true]:bg-[color-mix(in_srgb,var(--primary)_18%,transparent)]"
                 data-dragging={draft !== null || undefined}
                 style={selectionStyle}
                 aria-hidden="true"
               />
               <div
-                className="pointer-events-none absolute inset-y-0 left-[var(--trajectory-selection-left)] z-4 w-[var(--trajectory-selection-width)] min-w-px before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary before:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-[3px] after:bg-primary after:content-[''] data-[dragging=true]:before:w-0.5 data-[dragging=true]:after:w-0.5"
+                className="pointer-events-none absolute inset-y-0 left-(--trajectory-selection-left) z-4 w-(--trajectory-selection-width) min-w-px before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-primary before:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-0.75 after:bg-primary after:content-[''] data-[dragging=true]:before:w-0.5 data-[dragging=true]:after:w-0.5"
                 data-dragging={draft !== null || undefined}
                 style={selectionStyle}
                 aria-hidden="true"
@@ -652,7 +644,7 @@ export default function TrajectoryTimeline({
             </span>
           ) : (
             <div
-              className="absolute inset-y-[7px] left-[var(--trajectory-domain-left,0%)] z-2 w-[var(--trajectory-domain-width,100%)] motion-safe:data-[animate-viewport=true]:transition-[left] motion-safe:data-[animate-viewport=true]:duration-[180ms] motion-safe:data-[animate-viewport=true]:ease-out"
+              className="absolute inset-y-1.75 left-(--trajectory-domain-left,0%) z-2 w-(--trajectory-domain-width,100%) motion-safe:data-[animate-viewport=true]:transition-[left] motion-safe:data-[animate-viewport=true]:duration-180 motion-safe:data-[animate-viewport=true]:ease-out"
               data-animate-viewport={animateViewport || undefined}
               style={projectedDomainStyle}
             >
@@ -684,12 +676,12 @@ export default function TrajectoryTimeline({
                   const opacityClass = isSearchMiss
                     ? "opacity-14"
                     : current || isHoveredNotCurrent
-                    ? "opacity-100"
-                    : isRangeUnselected
-                    ? "opacity-20"
-                    : isOpaqueKind
-                    ? "opacity-100"
-                    : "opacity-78";
+                      ? "opacity-100"
+                      : isRangeUnselected
+                        ? "opacity-20"
+                        : isOpaqueKind
+                          ? "opacity-100"
+                          : "opacity-78";
                   const left = ((span.start - modelStart) / fullDuration) * 100;
                   const width = ((span.end - span.start) / fullDuration) * 100;
                   const label = `${laneName[span.lane]}: ${span.kind}`;
@@ -721,15 +713,15 @@ export default function TrajectoryTimeline({
                           activeRange === null
                             ? undefined
                             : spanIntersects(span, activeRange)
-                            ? "true"
-                            : "false"
+                              ? "true"
+                              : "false"
                         }
                         data-search-match={
                           searchMatchIds === null
                             ? undefined
                             : span.eventIds.some((id) => searchMatchIds.has(id))
-                            ? "true"
-                            : "false"
+                              ? "true"
+                              : "false"
                         }
                         data-hovered={
                           hover?.eventId === eventId ? "true" : undefined
@@ -740,9 +732,7 @@ export default function TrajectoryTimeline({
                           {
                             "--trajectory-span-left": `${left}%`,
                             "--trajectory-span-width": `${width}%`,
-                            "--trajectory-span-gap": `min(${
-                              width * 0.08
-                            }%, 1px)`,
+                            "--trajectory-span-gap": `min(${width * 0.08}%, 1px)`,
                             "--trajectory-span-lane": LANE_INDEX[span.lane],
                           } as CSSProperties
                         }

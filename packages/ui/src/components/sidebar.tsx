@@ -156,7 +156,8 @@ function Sidebar({
   ...props
 }: SidebarProps) {
   const ctx = useSidebarOptional();
-  const state = collapsible === "none" ? "expanded" : ctx?.state ?? "expanded";
+  const state =
+    collapsible === "none" ? "expanded" : (ctx?.state ?? "expanded");
 
   return (
     <aside
@@ -418,7 +419,8 @@ const sidebarMenuButtonVariants = cva(
 );
 
 export interface SidebarMenuButtonProps
-  extends React.ComponentProps<"button">,
+  extends
+    React.ComponentProps<"button">,
     VariantProps<typeof sidebarMenuButtonVariants> {
   isActive?: boolean;
   tooltip?: string | React.ReactNode;

@@ -12,8 +12,9 @@ import {
 import { cn } from "@octop/ui/lib/utils";
 import { Shimmer } from "./loader";
 
-export interface ReasoningProps
-  extends React.ComponentProps<typeof Collapsible> {
+export interface ReasoningProps extends React.ComponentProps<
+  typeof Collapsible
+> {
   isStreaming?: boolean;
 }
 
@@ -35,8 +36,10 @@ function Reasoning({
   );
 }
 
-export interface ReasoningTriggerProps
-  extends Omit<React.ComponentProps<typeof CollapsibleTrigger>, "title"> {
+export interface ReasoningTriggerProps extends Omit<
+  React.ComponentProps<typeof CollapsibleTrigger>,
+  "title"
+> {
   isStreaming?: boolean;
   title?: React.ReactNode;
   duration?: number;
@@ -84,14 +87,14 @@ function ReasoningTrigger({
               {isStreaming ? (
                 <Shimmer>{title ?? "Thinking"}</Shimmer>
               ) : (
-                title ??
+                (title ??
                 (duration !== undefined
                   ? `Thought for ${duration}s`
-                  : "Thought")
+                  : "Thought"))
               )}
             </span>
           </span>
-          <ChevronRightIcon className="size-4 shrink-0 transition-transform duration-200 group-data-[open]/reasoning:rotate-90" />
+          <ChevronRightIcon className="size-4 shrink-0 transition-transform duration-200 group-data-open/reasoning:rotate-90" />
         </>
       )}
     </CollapsibleTrigger>
@@ -106,13 +109,13 @@ function ReasoningContent({
   return (
     <CollapsiblePrimitive.Panel
       data-slot="ai-reasoning-content"
-      className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height,opacity] duration-[320ms] ease-[var(--octop-ease)] data-[ending-style]:h-0 data-[ending-style]:opacity-0 data-[starting-style]:h-0 data-[starting-style]:opacity-0 motion-reduce:transition-none"
+      className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-320 ease-(--octop-ease) data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none"
       {...props}
     >
       <div
         data-slot="ai-reasoning-content-inner"
         className={cn(
-          "mt-2 mb-1 ml-[calc(0.5rem-1px)] min-w-0 border-l pr-1 pl-4 text-sm leading-relaxed wrap-break-word text-muted-foreground",
+          "mt-2 mb-1 ml-1.75 min-w-0 border-l pr-1 pl-4 text-sm leading-relaxed wrap-break-word text-muted-foreground",
           className,
         )}
       >

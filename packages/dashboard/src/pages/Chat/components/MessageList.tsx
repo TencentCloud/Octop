@@ -1,13 +1,10 @@
 import {
-  forwardRef,
   useEffect,
   useRef,
   useCallback,
   useMemo,
   useState,
   useLayoutEffect,
-  type HTMLAttributes,
-  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -17,25 +14,16 @@ import {
   ConversationContent,
   Loader,
 } from "@octop/ui";
-import type { HitlDecisionHandler } from "../../../api/types/hitl";
-import type { ChatMessage } from "../hooks/useChat";
-import type { ComposerTagLookups } from "./UserMessageComposerTags";
-import MessageBubble from "./MessageBubble";
-import AssistantTurnView from "./AssistantTurnView";
 import ScrollToBottomButton from "./ScrollToBottomButton";
 import GeneratingIndicator from "./GeneratingIndicator";
 import TurnTimelineRail from "./TurnTimelineRail";
-import { isLiveAssistantTurn } from "./liveAssistantTurn";
 import {
   awaitingVisibleAssistantReply,
   chatGeneratingPhase,
 } from "./generatingGate";
 import { useAutoScroll } from "../hooks/useAutoScroll";
 import { findLastBrowserTurnGroupIndex } from "../utils/messageContent";
-import {
-  groupConsecutiveAssistantMessages,
-  type MessageGroup,
-} from "../utils/messageGrouping";
+import { groupConsecutiveAssistantMessages } from "../utils/messageGrouping";
 import { resolveLiveSpeakerNames } from "../utils/liveSpeakerLabel";
 import { useAgent } from "../../../context/AgentContext";
 import {
@@ -44,232 +32,22 @@ import {
   shouldReleaseLoadMoreLatch,
 } from "./loadOlderGate";
 import { prependAnchorShift } from "../utils/prependAnchor";
-import { Virtuoso, type Components, type VirtuosoHandle } from "react-virtuoso";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import * as chatStore from "../hooks/chatStore";
 import { shouldBlockHistoryRefresh } from "../hooks/wsResumeGate";
+import {
+  type GroupRenderContext,
+  MESSAGE_LIST_CLASS,
+  MESSAGE_LIST_INNER_CLASS,
+  type MessageListProps,
+  TURN_INSET_CLASS,
+  VIRTUALIZE_THRESHOLD,
+  VIRTUOSO_START_INDEX,
+  type VirtuosoListContext,
+  renderMessageGroup,
+  virtuosoComponents,
+} from "./messageListRender";
 import "../chat.css";
-
-const TURN_INSET_CLASS =
-  "grid w-full max-w-full min-w-0 box-border justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)] [&>*]:col-start-2 [&>*]:min-w-0 max-md:[&>*]:col-[2/-1]";
-const MESSAGE_LIST_CLASS =
-  "messageList relative flex-1 overflow-y-auto pt-4 pr-0 pb-3.5 max-md:pt-3 max-md:pb-3.5";
-const MESSAGE_LIST_INNER_CLASS =
-  "messageListInner box-border mx-auto w-full min-w-[280px] px-[var(--chat-column-pad-x,24px)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow,12px)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]";
-
-/** Virtualize long threads; short chats keep the simpler DOM path. */
-const VIRTUALIZE_THRESHOLD = 30;
-
-/** Virtuoso prepend anchor — count down when older pages are prepended. */
-const VIRTUOSO_START_INDEX = 1_000_000;
-
-interface VirtuosoListContext {
-  historyHeader: ReactNode;
-  footer: ReactNode;
-}
-
-type VirtuosoListProps = HTMLAttributes<HTMLDivElement> & {
-  context?: VirtuosoListContext;
-};
-
-const VirtuosoList = forwardRef<HTMLDivElement, VirtuosoListProps>(
-  function VirtuosoList(
-    { style, children, className, context: _context, ...props },
-    ref,
-  ) {
-    return (
-      <ConversationContent
-        ref={ref}
-        {...props}
-        style={style}
-        className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0", className)}
-      >
-        {children}
-      </ConversationContent>
-    );
-  },
-);
-
-/** Stable identity — avoid remounting Header/Footer on every parent render. */
-const virtuosoComponents: Components<MessageGroup, VirtuosoListContext> = {
-  List: VirtuosoList as Components<MessageGroup, VirtuosoListContext>["List"],
-  Header: ({ context }) =>
-    context?.historyHeader ? <div>{context.historyHeader}</div> : null,
-  Footer: ({ context }) =>
-    context?.footer ? <div>{context.footer}</div> : null,
-};
-
-interface MessageListProps {
-  messages: ChatMessage[];
-  agentId?: string | null;
-  composerLookups?: ComposerTagLookups;
-  loading?: boolean;
-  historyHasMore?: boolean;
-  historyLoadingMore?: boolean;
-  historyRefreshing?: boolean;
-  /** Return false when the load did not start (caller must release any latch). */
-  onLoadMoreHistory?: () => boolean | void | Promise<boolean | void>;
-  onRefreshHistory?: () => void;
-  isStreaming?: boolean;
-  /** Speakers still generating (tool gaps after composer unlock). */
-  liveSpeakers?: ReadonlyArray<string>;
-  thinkingStartedAt?: number | null;
-  sessionKey?: string;
-  onRegenerate?: (messageId: string) => void;
-  onDisableStreamUsage?: () => Promise<boolean>;
-  onEditUserMessage?: (messageId: string, newText: string) => void;
-  onWithdrawSteer?: (messageId: string) => void;
-  onForkAssistantMessage?: (messageId: string) => void;
-  forkDisabled?: boolean;
-  forkDisabledHint?: string;
-  onAcpPermissionSelect?: (message: string) => void;
-  onHitlDecision?: HitlDecisionHandler;
-  onOpenBrowser?: () => void;
-  onEditFile?: () => void;
-  onRunShellCommand?: (code: string) => void;
-  shellCommandDisabled?: boolean;
-  shellCommandDisabledTitle?: string;
-  compactProcess?: boolean;
-  /** Notify chat chrome when the in-thread turn rail is shown (for gutter align). */
-  onTurnRailVisibilityChange?: (visible: boolean) => void;
-  /** Optional inline turn status notice rendered below the last message. */
-  turnStatusNotice?: ReactNode;
-}
-
-interface GroupRenderContext {
-  agentId?: string | null;
-  composerLookups?: ComposerTagLookups;
-  isStreaming?: boolean;
-  liveSpeakers?: ReadonlyArray<string>;
-  lastBrowserGroupIndex: number;
-  lastAssistantGroupIndex: number;
-  lastUserGroupIndex: number;
-  onRegenerate?: (messageId: string) => void;
-  onDisableStreamUsage?: () => Promise<boolean>;
-  onEditUserMessage?: (messageId: string, newText: string) => void;
-  onWithdrawSteer?: (messageId: string) => void;
-  onForkAssistantMessage?: (messageId: string) => void;
-  forkDisabled?: boolean;
-  forkDisabledHint?: string;
-  onAcpPermissionSelect?: (message: string) => void;
-  onHitlDecision?: HitlDecisionHandler;
-  onOpenBrowser?: () => void;
-  onEditFile?: () => void;
-  onRunShellCommand?: (code: string) => void;
-  shellCommandDisabled?: boolean;
-  shellCommandDisabledTitle?: string;
-  compactProcess?: boolean;
-  registerBubbleRef: (messageId: string, el: HTMLDivElement | null) => void;
-}
-
-function renderMessageGroup(
-  group: MessageGroup,
-  groupIndex: number,
-  ctx: GroupRenderContext,
-) {
-  const openBrowserHandler =
-    ctx.onOpenBrowser && groupIndex === ctx.lastBrowserGroupIndex
-      ? ctx.onOpenBrowser
-      : undefined;
-  const afterLatestUser = groupIndex > ctx.lastUserGroupIndex;
-  const isTurnInProgress = isLiveAssistantTurn({
-    isStreaming: Boolean(ctx.isStreaming),
-    groupIndex,
-    lastAssistantGroupIndex: ctx.lastAssistantGroupIndex,
-    lastUserGroupIndex: ctx.lastUserGroupIndex,
-  });
-
-  if (!group.isGroup || group.messages.length === 1) {
-    const msg = group.messages[0];
-    if (msg.role === "assistant") {
-      return (
-        <div
-          data-message-id={msg.id}
-          data-role="assistant"
-          ref={(el) => {
-            ctx.registerBubbleRef(msg.id, el);
-          }}
-        >
-          <AssistantTurnView
-            messages={[msg]}
-            agentId={ctx.agentId}
-            isTurnInProgress={isTurnInProgress}
-            afterLatestUser={afterLatestUser}
-            liveSpeakers={ctx.liveSpeakers}
-            onRegenerate={ctx.onRegenerate}
-            onDisableStreamUsage={ctx.onDisableStreamUsage}
-            onEditUserMessage={ctx.onEditUserMessage}
-            onForkAssistantMessage={ctx.onForkAssistantMessage}
-            forkDisabled={ctx.forkDisabled}
-            forkDisabledHint={ctx.forkDisabledHint}
-            onAcpPermissionSelect={ctx.onAcpPermissionSelect}
-            onHitlDecision={ctx.onHitlDecision}
-            onOpenBrowser={openBrowserHandler}
-            onEditFile={ctx.onEditFile}
-            onRunShellCommand={ctx.onRunShellCommand}
-            shellCommandDisabled={ctx.shellCommandDisabled}
-            shellCommandDisabledTitle={ctx.shellCommandDisabledTitle}
-            compactProcess={ctx.compactProcess}
-          />
-        </div>
-      );
-    }
-    return (
-      <div
-        data-message-id={msg.id}
-        data-role={msg.role}
-        ref={(el) => {
-          ctx.registerBubbleRef(msg.id, el);
-        }}
-      >
-        <MessageBubble
-          message={msg}
-          agentId={ctx.agentId}
-          composerLookups={ctx.composerLookups}
-          onRegenerate={ctx.onRegenerate}
-          onDisableStreamUsage={ctx.onDisableStreamUsage}
-          onEditUserMessage={ctx.onEditUserMessage}
-          onWithdrawSteer={ctx.onWithdrawSteer}
-        />
-      </div>
-    );
-  }
-
-  const groupKey = group.messages[0]?.id ?? "assistant-turn";
-  return (
-    <div
-      key={groupKey}
-      data-message-id={group.messages[0]?.id}
-      data-role="assistant"
-      ref={(el) => {
-        for (const msg of group.messages) {
-          ctx.registerBubbleRef(msg.id, el);
-        }
-      }}
-    >
-      <AssistantTurnView
-        messages={group.messages}
-        agentId={ctx.agentId}
-        isTurnInProgress={isTurnInProgress}
-        afterLatestUser={afterLatestUser}
-        liveSpeakers={ctx.liveSpeakers}
-        onRegenerate={ctx.onRegenerate}
-        onDisableStreamUsage={ctx.onDisableStreamUsage}
-        onEditUserMessage={ctx.onEditUserMessage}
-        onForkAssistantMessage={ctx.onForkAssistantMessage}
-        forkDisabled={ctx.forkDisabled}
-        forkDisabledHint={ctx.forkDisabledHint}
-        onAcpPermissionSelect={ctx.onAcpPermissionSelect}
-        onHitlDecision={ctx.onHitlDecision}
-        onOpenBrowser={openBrowserHandler}
-        onEditFile={ctx.onEditFile}
-        onRunShellCommand={ctx.onRunShellCommand}
-        shellCommandDisabled={ctx.shellCommandDisabled}
-        shellCommandDisabledTitle={ctx.shellCommandDisabledTitle}
-        compactProcess={ctx.compactProcess}
-      />
-    </div>
-  );
-}
 
 export default function MessageList(props: MessageListProps) {
   const {
@@ -302,7 +80,6 @@ export default function MessageList(props: MessageListProps) {
     shellCommandDisabledTitle,
     compactProcess,
     onTurnRailVisibilityChange,
-    turnStatusNotice,
   } = props;
 
   const { t } = useTranslation();
@@ -857,7 +634,7 @@ export default function MessageList(props: MessageListProps) {
     () => (
       <>
         {showGenerating && (
-          <div className="box-border flex min-h-9 w-full min-w-0 max-w-full items-center overflow-hidden px-1 pt-1 pb-2 [&>*]:box-border [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full [&>*]:flex-auto">
+          <div className="box-border flex min-h-9 w-full min-w-0 max-w-full items-center overflow-hidden px-1 pt-1 pb-2 *:box-border *:w-full *:min-w-0 *:max-w-full *:flex-auto">
             <GeneratingIndicator
               startedAt={thinkingStartedAt}
               showElapsed={isAwaitingAssistantReply}
@@ -868,7 +645,6 @@ export default function MessageList(props: MessageListProps) {
             />
           </div>
         )}
-        {turnStatusNotice}
         {refreshFooter}
       </>
     ),
@@ -879,13 +655,11 @@ export default function MessageList(props: MessageListProps) {
       generatingMembersOnly,
       liveSpeakerNames,
       agentId,
-      turnStatusNotice,
       refreshFooter,
     ],
   );
 
-  const hasFooter =
-    showGenerating || Boolean(turnStatusNotice) || Boolean(refreshFooter);
+  const hasFooter = showGenerating || Boolean(refreshFooter);
 
   const virtuosoContext = useMemo<VirtuosoListContext>(
     () => ({

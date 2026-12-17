@@ -1,6 +1,5 @@
 import {
   lazy,
-  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -9,29 +8,12 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@/ui";
-import type { MenuProps } from "@/ui";
-import {
-  ChevronRight,
-  GitFork,
-  Link2,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Search,
-  Share2,
-  Trash2,
-} from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { cn } from "@octop/ui";
 import type { OctopAgent } from "../../../context/AgentContext";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import {
-  confirmDeleteConversation,
-  deleteConversation,
-} from "../utils/deleteConversation";
+import { deleteConversation } from "../utils/deleteConversation";
 import { isAgentChatReady } from "../../../utils/agentError";
-import { isImeComposing } from "../../../utils/ime";
 import { sortSessions, toSession, type Session } from "../hooks/useSessions";
 import { openAgentUnread } from "../utils/openUnreadSession";
 import { saveSessionShared } from "../utils/shareSession";
@@ -61,26 +43,18 @@ import {
   expertVisibleInNavSearch,
   matchesNavQuery,
 } from "../utils/navSessionSearch";
-import {
-  resolveSessionWorkStatus,
-  type SessionWorkStatus,
-} from "../utils/sessionWorkStatus";
+import { resolveSessionWorkStatus } from "../utils/sessionWorkStatus";
 import { ExpertOwnerShareFlag } from "./SharedExpertHint";
 import RemoteExpertHint from "./RemoteExpertHint";
-import SessionShareMark from "./SessionShareMark";
-import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
 import TeamChatBadge from "./TeamChatBadge";
 import { isTeamAgent } from "../../../utils/teamAgent";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
 import { canEditExpertFromChat } from "./canEditExpertFromChat";
+import { PreviewSessionRow } from "./PreviewSessionRow";
 
 const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 
-const MINIMAL_ROW_CLASS =
-  "group/session-row relative flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[6px] border border-transparent py-[5px] pr-2 pl-2 text-muted-foreground transition-[background,color] duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
-const MINIMAL_ROW_ACTIVE_CLASS =
-  "border-transparent bg-sidebar-accent text-sidebar-accent-foreground shadow-none hover:bg-sidebar-accent hover:shadow-none";
 const MINIMAL_EMPTY_CLASS =
   "px-2 pt-1 pb-1.5 text-[12px] leading-[1.35] text-muted-foreground";
 
@@ -153,231 +127,6 @@ interface MinimalAgentSessionNavProps {
   activeForkDisabled?: boolean;
   activeForkDisabledHint?: string;
 }
-
-const PreviewSessionRow = memo(function PreviewSessionRow({
-  session,
-  isActive,
-  workStatus,
-  onSelect,
-  onDelete,
-  onRename,
-  onPin,
-  onFork,
-  onShare,
-  onContribute,
-  shareable,
-  forkDisabled,
-  forkDisabledHint,
-}: {
-  session: Session;
-  isActive: boolean;
-  workStatus: SessionWorkStatus;
-  onSelect: (id: string) => void;
-  onDelete: (
-    id: string,
-    compact: boolean,
-  ) => void | Promise<boolean | null | void>;
-  onRename: (id: string, name: string) => void;
-  onPin: (id: string, pinned: boolean) => void;
-  onFork: (id: string) => void;
-  onShare?: (id: string) => void;
-  onContribute: (id: string, contributed: boolean) => void;
-  shareable: boolean;
-  forkDisabled?: boolean;
-  forkDisabledHint?: string;
-}) {
-  const { t } = useTranslation();
-  const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(session.name);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!isEditing) setEditValue(session.name);
-  }, [session.name, isEditing]);
-
-  useEffect(() => {
-    if (isEditing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [isEditing]);
-
-  const commitEdit = useCallback(() => {
-    const trimmed = editValue.trim();
-    if (trimmed && trimmed !== session.name) {
-      onRename(session.id, trimmed);
-    } else {
-      setEditValue(session.name);
-    }
-    setIsEditing(false);
-  }, [editValue, session.name, session.id, onRename]);
-
-  const itemForkDisabled = Boolean(forkDisabled) || !session.hasActivity;
-  const itemForkHint = !session.hasActivity
-    ? t("chat.forkNoAssistant")
-    : forkDisabledHint;
-  const owned = session.owned !== false;
-
-  const menuItems: MenuProps["items"] = owned
-    ? [
-        ...(onShare
-          ? [
-              {
-                key: "share",
-                label: t("chat.publicShare.action", "分享链接"),
-                icon: <Link2 size={14} />,
-                onClick: ({
-                  domEvent,
-                }: {
-                  domEvent: { stopPropagation(): void };
-                }) => {
-                  domEvent.stopPropagation();
-                  onShare(session.id);
-                },
-              },
-            ]
-          : []),
-        ...(shareable
-          ? [
-              {
-                key: "contribute",
-                label: session.contributed
-                  ? t("chat.uncontribute", "取消共享")
-                  : t("chat.contribute", "共享会话"),
-                icon: <Share2 size={14} />,
-                onClick: (event: { domEvent: { stopPropagation(): void } }) => {
-                  event.domEvent.stopPropagation();
-                  onContribute(session.id, !session.contributed);
-                },
-              },
-            ]
-          : []),
-        {
-          key: "pin",
-          label: session.pinned
-            ? t("chat.unpin", "取消置顶")
-            : t("chat.pin", "置顶"),
-          icon: session.pinned ? <PinOff size={14} /> : <Pin size={14} />,
-          onClick: ({ domEvent }) => {
-            domEvent.stopPropagation();
-            onPin(session.id, !session.pinned);
-          },
-        },
-        {
-          key: "fork",
-          label: t("chat.fork", "分叉"),
-          icon: <GitFork size={14} />,
-          disabled: itemForkDisabled,
-          title: itemForkDisabled && itemForkHint ? itemForkHint : undefined,
-          onClick: ({ domEvent }) => {
-            domEvent.stopPropagation();
-            onFork(session.id);
-          },
-        },
-        {
-          key: "rename",
-          label: t("common.rename"),
-          icon: <Pencil size={14} />,
-          onClick: ({ domEvent }) => {
-            domEvent.stopPropagation();
-            setIsEditing(true);
-          },
-        },
-        {
-          key: "delete",
-          label: t("common.delete", "Delete"),
-          icon: <Trash2 size={14} />,
-          danger: true,
-          onClick: ({ domEvent }) => {
-            domEvent.stopPropagation();
-            confirmDeleteConversation(t, (compact) =>
-              onDelete(session.id, compact),
-            );
-          },
-        },
-      ]
-    : [];
-
-  return (
-    <div
-      className={cn(MINIMAL_ROW_CLASS, isActive && MINIMAL_ROW_ACTIVE_CLASS)}
-      onClick={() => {
-        if (!isEditing) onSelect(session.id);
-      }}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && !isEditing) onSelect(session.id);
-      }}
-    >
-      {isEditing ? (
-        <input
-          ref={inputRef}
-          className="m-0 min-w-0 flex-1 border-0 border-b border-primary bg-transparent px-0.5 py-0 text-[13px] leading-[1.3] font-medium text-foreground outline-none selection:bg-[color-mix(in_srgb,var(--primary)_20%,transparent)]"
-          value={editValue}
-          onChange={(e) => setEditValue(e.target.value)}
-          onBlur={commitEdit}
-          onKeyDown={(e) => {
-            if (isImeComposing(e)) return;
-            if (e.key === "Enter") commitEdit();
-            if (e.key === "Escape") {
-              setEditValue(session.name);
-              setIsEditing(false);
-            }
-          }}
-          onClick={(e) => e.stopPropagation()}
-        />
-      ) : (
-        <>
-          <span className="absolute top-1/2 -left-5 inline-flex size-[14px] shrink-0 -translate-y-1/2 items-center justify-center">
-            <SessionWorkStatusIcon status={workStatus} />
-          </span>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span
-              className={cn(
-                "min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-[1.3] font-normal text-inherit",
-                isActive && "font-medium text-sidebar-accent-foreground",
-              )}
-            >
-              {session.name}
-            </span>
-            <SessionShareMark
-              contributed={session.contributed}
-              owned={session.owned}
-            />
-          </span>
-          {session.pinned ? (
-            <span
-              className="inline-flex shrink-0 items-center justify-center text-muted-foreground opacity-70"
-              title={t("chat.unpin")}
-            >
-              <Pin size={12} strokeWidth={2} />
-            </span>
-          ) : null}
-          {menuItems && menuItems.length > 0 ? (
-            <Dropdown
-              menu={{ items: menuItems }}
-              trigger={["click"]}
-              placement="bottomRight"
-            >
-              <button
-                type="button"
-                className={cn(
-                  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-muted-foreground opacity-0 transition-[opacity,background,color] duration-150 hover:bg-black/[0.06] hover:text-muted-foreground group-hover/session-row:opacity-100",
-                  isActive && "opacity-100",
-                )}
-                aria-label={t("common.more", "More")}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <MoreHorizontal size={15} />
-              </button>
-            </Dropdown>
-          ) : null}
-        </>
-      )}
-    </div>
-  );
-});
 
 export default function MinimalAgentSessionNav({
   agents,
@@ -461,7 +210,7 @@ export default function MinimalAgentSessionNav({
       const own =
         agent.agent_id === activeAgentId && activeSessions.length > 0
           ? activeSessions
-          : catalog.byAgent[agent.agent_id] ?? byAgent[agent.agent_id] ?? [];
+          : (catalog.byAgent[agent.agent_id] ?? byAgent[agent.agent_id] ?? []);
       return expertVisibleInNavSearch(
         agent.name,
         own.map((session) => session.name),
@@ -834,7 +583,7 @@ export default function MinimalAgentSessionNav({
         />
         <input
           type="search"
-          className="box-border h-8 w-full rounded-[9px] border border-input bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-[var(--shadow-surface)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]"
+          className="box-border h-8 w-full rounded-[9px] border border-input bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-(--shadow-surface) outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-(--faint) focus:border-(--border-strong) focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder={t("chat.searchSessions", "搜索会话")}
@@ -893,8 +642,8 @@ export default function MinimalAgentSessionNav({
           ? live && live.length >= catalogList.length
             ? live
             : catalogList.length > 0
-            ? catalogList
-            : preview
+              ? catalogList
+              : preview
           : preview;
         const list = searching
           ? source.filter((session) =>
@@ -908,11 +657,11 @@ export default function MinimalAgentSessionNav({
 
         return (
           <section key={block.key} className="mb-0.5">
-            <div className="group/minimal-header flex min-h-[30px] w-full items-center gap-1.5 rounded-[6px] pl-2 transition-[background] duration-150 hover:bg-accent">
-              <span className="size-[22px] shrink-0">
+            <div className="group/minimal-header flex min-h-7.5 w-full items-center gap-1.5 rounded-[6px] pl-2 transition-[background] duration-150 hover:bg-accent">
+              <span className="size-5.5 shrink-0">
                 <button
                   type="button"
-                  className="inline-flex size-[22px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-muted-foreground hover:text-muted-foreground"
+                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-muted-foreground hover:text-muted-foreground"
                   aria-expanded={expanded}
                   aria-label={
                     expanded ? t("nav.collapseSidebar") : t("nav.expandSidebar")
@@ -978,7 +727,7 @@ export default function MinimalAgentSessionNav({
             </div>
 
             {expanded ? (
-              <div className="flex flex-col gap-0 pt-px pr-1 pb-1 pl-[26px]">
+              <div className="flex flex-col gap-0 pt-px pr-1 pb-1 pl-6.5">
                 {!ready ? (
                   <div className={MINIMAL_EMPTY_CLASS}>
                     {t("chat.agentNotRunningHint")}
@@ -1037,7 +786,7 @@ export default function MinimalAgentSessionNav({
                     {!searching && hasMoreByAgent[agent.agent_id] ? (
                       <button
                         type="button"
-                        className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] border-0 bg-transparent px-2.5 py-[7px] text-[12px] leading-[1.3] font-normal text-muted-foreground transition-[background,color] duration-150 hover:enabled:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:enabled:text-muted-foreground disabled:cursor-default disabled:opacity-70"
+                        className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] border-0 bg-transparent px-2.5 py-1.75 text-[12px] leading-[1.3] font-normal text-muted-foreground transition-[background,color] duration-150 hover:enabled:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:enabled:text-muted-foreground disabled:cursor-default disabled:opacity-70"
                         onClick={() => void loadMore(agent.agent_id)}
                         disabled={loadingMoreByAgent[agent.agent_id]}
                       >

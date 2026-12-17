@@ -314,7 +314,7 @@ export default function TurnTimelineRail({
   return (
     <nav
       className={cn(
-        "pointer-events-none invisible absolute inset-y-0 start-0 z-10 w-12 -translate-x-2 opacity-0 transition-[opacity,transform,visibility] duration-150 ease-out motion-reduce:transition-none",
+        "pointer-events-none invisible absolute inset-y-0 inset-s-0 z-10 w-12 -translate-x-2 opacity-0 transition-[opacity,transform,visibility] duration-150 ease-out motion-reduce:transition-none",
         showRail && "visible translate-x-0 opacity-100",
       )}
       aria-label={t("chat.turnTimeline.label")}
@@ -326,7 +326,7 @@ export default function TurnTimelineRail({
     >
       <div
         ref={railScrollRef}
-        className="pointer-events-auto absolute start-2 top-1/2 max-h-[calc(100%-6rem)] w-10 -translate-y-1/2 overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="pointer-events-auto absolute inset-s-2 top-1/2 max-h-[calc(100%-6rem)] w-10 -translate-y-1/2 overflow-x-hidden overflow-y-auto py-1 scrollbar-none [&::-webkit-scrollbar]:hidden"
         onPointerLeave={() => setHoverIndex(undefined)}
       >
         <div className="relative w-10" style={{ height: totalHeight }}>
@@ -338,8 +338,8 @@ export default function TurnTimelineRail({
             const opacity = scrollActiveNoHover
               ? 0.9
               : turn.isRunning
-              ? Math.max(visual.opacity, 0.72)
-              : visual.opacity;
+                ? Math.max(visual.opacity, 0.72)
+                : visual.opacity;
             const scaleX =
               reducedMotion && hoverIndex !== undefined
                 ? hoverIndex === index
@@ -347,17 +347,17 @@ export default function TurnTimelineRail({
                   : 1
                 : visual.scaleX;
             const barClass = cn(
-              "block h-0.5 w-3 origin-left rounded-full bg-[var(--muted-foreground)] transition-[opacity,transform,background-color,height] duration-150 ease-out motion-reduce:transition-none",
+              "block h-0.5 w-3 origin-left rounded-full bg-(--muted-foreground) transition-[opacity,transform,background-color,height] duration-150 ease-out motion-reduce:transition-none",
               visual.colorTone === "focus"
-                ? "bg-[var(--foreground)]"
-                : "bg-[var(--muted-foreground)]",
-              scrollActiveNoHover && "bg-[var(--foreground)]",
+                ? "bg-(--foreground)"
+                : "bg-(--muted-foreground)",
+              scrollActiveNoHover && "bg-(--foreground)",
             );
 
             return (
               <div
                 key={turn.messageId}
-                className="absolute start-0 top-0 h-[14px] w-10"
+                className="absolute inset-s-0 top-0 h-3.5 w-10"
                 style={{
                   transform: `translateY(${index * TURN_TIMELINE_ROW_PX}px)`,
                 }}
@@ -387,7 +387,7 @@ export default function TurnTimelineRail({
                 >
                   <button
                     type="button"
-                    className="flex h-[14px] w-10 cursor-pointer items-center justify-start rounded-[4px] border-0 bg-transparent pt-0 pr-0 pb-0 pl-0.5 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+                    className="flex h-3.5 w-10 cursor-pointer items-center justify-start rounded-[4px] border-0 bg-transparent pt-0 pr-0 pb-0 pl-0.5 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
                     aria-current={isActive ? "location" : undefined}
                     aria-label={t("chat.turnTimeline.jumpToQuery", {
                       index: String(index + 1),

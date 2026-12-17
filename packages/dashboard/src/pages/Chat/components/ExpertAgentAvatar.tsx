@@ -60,7 +60,7 @@ export default function ExpertAgentAvatar({
   const photo = Boolean(iconUrl?.trim());
   const inner = photo
     ? size
-    : iconSize ?? Math.max(12, Math.round(size * 0.55));
+    : (iconSize ?? Math.max(12, Math.round(size * 0.55)));
 
   const avatar = (
     <span

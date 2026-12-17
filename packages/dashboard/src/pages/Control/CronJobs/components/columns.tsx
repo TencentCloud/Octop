@@ -165,16 +165,16 @@ export const createColumns = (
         const label = phase
           ? handlers.t(oneShotPhaseLabelKey(phase))
           : enabled
-          ? handlers.t("common.enabled")
-          : handlers.t("common.disabled");
+            ? handlers.t("common.enabled")
+            : handlers.t("common.disabled");
         const dot =
           phase === "failed"
             ? "var(--destructive)"
             : phase === "missed"
-            ? "#d97706"
-            : phase === "pending" || (!phase && enabled)
-            ? "var(--success)"
-            : "var(--input)";
+              ? "#d97706"
+              : phase === "pending" || (!phase && enabled)
+                ? "var(--success)"
+                : "var(--input)";
         return (
           <span
             style={{
@@ -232,8 +232,8 @@ export const createColumns = (
           taskType === "text"
             ? handlers.t("cronJobs.form.taskTypeText")
             : taskType === "script"
-            ? handlers.t("cronJobs.form.taskTypeScriptShort")
-            : handlers.t("cronJobs.form.taskTypeAgent");
+              ? handlers.t("cronJobs.form.taskTypeScriptShort")
+              : handlers.t("cronJobs.form.taskTypeAgent");
         return (
           <Tag style={{ fontSize: 12, whiteSpace: "nowrap" }}>{label}</Tag>
         );
@@ -253,7 +253,7 @@ export const createColumns = (
         const truncated = preview !== content.trim();
         return (
           <Tooltip title={truncated ? content : undefined}>
-            <span className="block max-w-[280px] truncate text-[13px] leading-[1.4] text-muted-foreground">
+            <span className="block max-w-70 truncate text-[13px] leading-[1.4] text-muted-foreground">
               {preview}
             </span>
           </Tooltip>

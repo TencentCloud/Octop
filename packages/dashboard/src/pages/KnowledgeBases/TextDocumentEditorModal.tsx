@@ -172,7 +172,7 @@ export default function TextDocumentEditorModal({
               }}
             >
               {mode === "create" ? (
-                <div className="flex flex-none items-start gap-3 px-5 pt-4 pb-0 max-[768px]:flex-col max-[768px]:gap-0">
+                <div className="flex flex-none items-start gap-3 px-5 pt-4 pb-0 max-md:flex-col max-md:gap-0">
                   <Form.Item
                     name="name"
                     label={t("knowledgeBases.filename")}
@@ -193,7 +193,7 @@ export default function TextDocumentEditorModal({
                     name="format"
                     label={t("knowledgeBases.fileFormat")}
                     rules={[{ required: true }]}
-                    className="mb-3 flex-[0_0_200px] max-[768px]:w-full max-[768px]:flex-none"
+                    className="mb-3 flex-[0_0_200px] max-md:w-full max-md:flex-none"
                   >
                     <Select
                       size="large"
@@ -206,7 +206,7 @@ export default function TextDocumentEditorModal({
                 </div>
               ) : null}
 
-              <div className="mx-5 mt-0 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-background max-[768px]:mx-3 max-[768px]:mt-0 max-[768px]:mb-3">
+              <div className="mx-5 mt-0 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-background max-md:mx-3 max-md:mt-0 max-md:mb-3">
                 <div className="flex flex-none items-center justify-between gap-3 border-b border-border bg-muted px-3.5 py-2.5">
                   <span className="text-[13px] font-medium text-muted-foreground">
                     {t("knowledgeBases.fileContent")}
@@ -234,18 +234,18 @@ export default function TextDocumentEditorModal({
 
                 <div className="relative min-h-0 flex-1">
                   <div
-                    className="absolute inset-0 [&[hidden]]:!hidden"
+                    className="absolute inset-0 [[hidden]]:hidden!"
                     hidden={format === "md" && mdView === "preview"}
                   >
                     <Form.Item name="content" noStyle>
                       <Input.TextArea
-                        className="!absolute !inset-0 !h-full !max-h-none !min-h-0 !w-full !resize-none !rounded-none !border-0 !bg-transparent !px-[18px] !py-4 font-mono text-[13.5px] leading-[1.65] !shadow-none hover:!border-0 hover:!shadow-none focus:!border-0 focus:!shadow-none"
+                        className="absolute! inset-0! h-full! max-h-none! min-h-0! w-full! resize-none! rounded-none! border-0! bg-transparent! px-4.5! py-4! font-mono text-[13.5px] leading-[1.65] shadow-none! hover:border-0! hover:shadow-none! focus:border-0! focus:shadow-none!"
                         placeholder={t("knowledgeBases.fileContentPlaceholder")}
                       />
                     </Form.Item>
                   </div>
                   {format === "md" && mdView === "preview" ? (
-                    <div className="absolute inset-0 overflow-auto px-[22px] pt-[18px] pb-7">
+                    <div className="absolute inset-0 overflow-auto px-5.5 pt-4.5 pb-7">
                       {content.trim() ? (
                         <Markdown content={content} />
                       ) : (

@@ -188,10 +188,10 @@ function normalizeAskQuestion(
     typeof item.question === "string"
       ? item.question
       : typeof item.prompt === "string"
-      ? item.prompt
-      : typeof item.text === "string"
-      ? item.text
-      : "";
+        ? item.prompt
+        : typeof item.text === "string"
+          ? item.text
+          : "";
   if (!question.trim()) return null;
   return {
     question,

@@ -3,9 +3,9 @@ import { Collapse, Button, Tooltip } from "@/ui";
 import { useTextOverflow } from "./useTextOverflow";
 
 const PREVIEW_LABEL_TEXT_CLASS =
-  "truncate text-[length:var(--ed-fs-body,14px)] font-medium";
+  "truncate text-(length:--ed-fs-body,14px) font-medium";
 const PREVIEW_LABEL_PATH_CLASS =
-  "truncate font-['SF_Mono',Menlo,Consolas,monospace] text-[length:var(--ed-fs-aux,12px)] text-muted-foreground";
+  "truncate font-['SF_Mono',Menlo,Consolas,monospace] text-(length:--ed-fs-aux,12px) text-muted-foreground";
 
 export interface ExpertPreviewFile {
   /** Stable key. */
@@ -99,7 +99,7 @@ export default function ExpertFilePreviewList({
           </Button>
         ) : undefined,
         children: (
-          <pre className="m-0 max-h-[200px] overflow-y-auto text-[length:var(--ed-fs-aux,12px)] break-words whitespace-pre-wrap">
+          <pre className="m-0 max-h-50 overflow-y-auto text-(length:--ed-fs-aux,12px) wrap-break-word whitespace-pre-wrap">
             {file.content}
           </pre>
         ),

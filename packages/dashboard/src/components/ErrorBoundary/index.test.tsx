@@ -16,9 +16,8 @@ const { tryReloadOnStaleChunk } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../utils/reloadOnStaleChunk", async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import("../../utils/reloadOnStaleChunk")
-  >();
+  const actual =
+    await importOriginal<typeof import("../../utils/reloadOnStaleChunk")>();
   return { ...actual, tryReloadOnStaleChunk };
 });
 

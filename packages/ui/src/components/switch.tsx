@@ -23,7 +23,7 @@ const switchRootVariants = cva(
       size: {
         sm: "h-5 w-9 p-0.5",
         md: "h-6 w-11 p-0.5",
-        lg: "h-7 w-[52px] p-0.5",
+        lg: "h-7 w-13 p-0.5",
       },
     },
     defaultVariants: {
@@ -117,7 +117,7 @@ function Switch({
             data-slot="switch-spinner"
             className={cn(
               switchSpinnerVariants({ size }),
-              "text-muted-foreground group-data-[checked]/switch:text-[var(--primary)]",
+              "text-muted-foreground group-data-checked/switch:text-(--primary)",
             )}
             strokeWidth={2.5}
           />

@@ -302,8 +302,8 @@ export function extractAttachmentsFromContent(
           typeof imageUrlField === "string"
             ? imageUrlField
             : typeof imageUrlField === "object" && imageUrlField !== null
-            ? String((imageUrlField as { url?: string }).url || "")
-            : "";
+              ? String((imageUrlField as { url?: string }).url || "")
+              : "";
         let url = rawUrl;
         let path: string | undefined = workspacePath;
         if (rawUrl.startsWith("workspace://")) {
@@ -341,8 +341,8 @@ export function extractAttachmentsFromContent(
         typeof source === "string"
           ? source
           : source?.type === "url"
-          ? source.url
-          : undefined;
+            ? source.url
+            : undefined;
       const url =
         (anyBlock.preview_url as string | undefined) ||
         (anyBlock.image_url as string | undefined) ||
@@ -391,8 +391,8 @@ export function mergeAttachments(
           attachment.url && !attachment.url.startsWith("workspace://")
             ? attachment.url
             : item.url && !item.url.startsWith("workspace://")
-            ? item.url
-            : "",
+              ? item.url
+              : "",
         workspacePath: attachment.workspacePath || item.workspacePath,
         filename: attachment.filename || item.filename,
         mediaType: attachment.mediaType || item.mediaType,

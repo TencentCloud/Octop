@@ -171,7 +171,7 @@ export function Spin({
         data-slot="spin"
         className={cn(
           "inline-flex items-center justify-center",
-          fullscreen && "fixed inset-0 z-[1500] bg-background/60",
+          fullscreen && "fixed inset-0 z-1500 bg-background/60",
           className,
         )}
         style={style}
@@ -254,10 +254,10 @@ export function Skeleton({
       ? avatar.size === "large"
         ? 48
         : avatar.size === "small"
-        ? 28
-        : Number(avatar.size) || 36
+          ? 28
+          : Number(avatar.size) || 36
       : 36;
-  const rows = typeof paragraph === "object" ? paragraph.rows ?? 3 : 3;
+  const rows = typeof paragraph === "object" ? (paragraph.rows ?? 3) : 3;
   const widths =
     typeof paragraph === "object" && Array.isArray(paragraph.width)
       ? paragraph.width
@@ -422,15 +422,15 @@ export function Progress({
     status === "exception"
       ? "bg-destructive"
       : status === "success" || value >= 100
-      ? "bg-emerald-500"
-      : "bg-primary";
+        ? "bg-emerald-500"
+        : "bg-primary";
   const strokeToken =
     strokeColor ??
     (status === "exception"
       ? "var(--destructive)"
       : status === "success" || value >= 100
-      ? "var(--color-success)"
-      : "var(--primary)");
+        ? "var(--color-success)"
+        : "var(--primary)");
   const label = format ? format(percent) : `${Math.floor(value)}%`;
 
   if (type === "circle" || type === "dashboard") {
@@ -498,8 +498,8 @@ export function Progress({
                   ? { background: strokeColor }
                   : undefined
                 : trailColor
-                ? { background: trailColor }
-                : undefined
+                  ? { background: trailColor }
+                  : undefined
             }
           />
         ))}
@@ -525,7 +525,7 @@ export function Progress({
       >
         <UiProgress
           value={value}
-          className={cn("flex-1", size === "small" && "[&_[class*=h-2]]:h-1")}
+          className={cn("flex-1", size === "small" && "**:[[class*=h-2]]:h-1")}
           indicatorClassName={fillClass}
         />
         {showInfo ? (

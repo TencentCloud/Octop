@@ -51,7 +51,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 const TABLE_ACTION_BTN_CLASS =
   "inline-flex cursor-pointer items-center justify-center rounded-sm border border-border bg-transparent px-1.5 py-1 text-muted-foreground transition-[color,border-color,background] duration-150 hover:enabled:bg-accent hover:enabled:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-40";
 const TABLE_CHAT_BTN_CLASS =
-  "ml-auto inline-flex shrink-0 cursor-pointer items-center gap-[3px] rounded-sm border border-border bg-transparent px-2 py-1 text-xs whitespace-nowrap text-primary";
+  "ml-auto inline-flex shrink-0 cursor-pointer items-center gap-0.75 rounded-sm border border-border bg-transparent px-2 py-1 text-xs whitespace-nowrap text-primary";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
 import { expertDeleteConfirm } from "../../../utils/remoteExpert";
 import {
@@ -651,7 +651,7 @@ export default function AgentExpertsTable({
         agentId={subagentCatalogAgentId ?? ""}
         agentState={
           subagentCatalogAgentId
-            ? localStates[subagentCatalogAgentId] ?? "stopped"
+            ? (localStates[subagentCatalogAgentId] ?? "stopped")
             : "stopped"
         }
         open={subagentCatalogAgentId !== null}

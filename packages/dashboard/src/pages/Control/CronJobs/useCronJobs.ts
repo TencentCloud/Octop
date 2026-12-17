@@ -187,10 +187,10 @@ export function jobToFormValues(
     _scheduleMode: once
       ? "once"
       : mail
-      ? "agently"
-      : matchedPreset
-      ? "preset"
-      : "custom",
+        ? "agently"
+        : matchedPreset
+          ? "preset"
+          : "custom",
     mail_instance_id: mail ? rawTrigger.slice("agently:".length) : undefined,
     _preset: matchedPreset || "daily_9am",
   };
@@ -201,7 +201,7 @@ function onceTriggerFromForm(values: CronJobFormValues): string {
   const text =
     typeof raw === "string"
       ? raw.trim()
-      : raw?.format("YYYY-MM-DDTHH:mm:ss") ?? "";
+      : (raw?.format("YYYY-MM-DDTHH:mm:ss") ?? "");
   return `date:${text.replace(" ", "T")}`;
 }
 
@@ -256,9 +256,10 @@ export function toOctopCreateBody(values: CronJobFormValues) {
     enabled: Boolean(values.enabled),
     model:
       values.task_type === "script" ? null : defaultModelFromForm(values.model),
-    mcp_servers: values.task_type === "script" ? [] : values.mcp_servers ?? [],
+    mcp_servers:
+      values.task_type === "script" ? [] : (values.mcp_servers ?? []),
     knowledge_base_ids:
-      values.task_type === "script" ? [] : values.knowledge_base_ids ?? [],
+      values.task_type === "script" ? [] : (values.knowledge_base_ids ?? []),
     allow_all: values.task_type === "agent" && Boolean(values.allow_all),
     script_lang:
       values.task_type === "script" ? values.script_lang || "python" : null,
@@ -342,7 +343,7 @@ export function useCronJobs() {
       const prev =
         activeAgentRef.current === agentId
           ? undefined
-          : jobsCacheRef.current.get(agentId) ?? [];
+          : (jobsCacheRef.current.get(agentId) ?? []);
       if (activeAgentRef.current === agentId) {
         setJobs((live) => {
           const next = updater(live);

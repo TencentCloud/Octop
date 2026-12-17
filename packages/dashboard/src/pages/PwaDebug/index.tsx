@@ -117,10 +117,10 @@ export default function PwaDebugPage() {
             const state = reg.active
               ? "active"
               : reg.installing
-              ? "installing"
-              : reg.waiting
-              ? "waiting"
-              : "unknown";
+                ? "installing"
+                : reg.waiting
+                  ? "waiting"
+                  : "unknown";
             const scope = reg.scope;
             setChecks((prev) => [
               ...prev,
@@ -147,9 +147,7 @@ export default function PwaDebugPage() {
               },
             ]);
             log.push(
-              `SW controller: ${
-                navigator.serviceWorker.controller?.scriptURL ?? "none"
-              }`,
+              `SW controller: ${navigator.serviceWorker.controller?.scriptURL ?? "none"}`,
             );
           }
         })

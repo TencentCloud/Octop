@@ -87,7 +87,9 @@ describe("resumeHitl", () => {
       [{ type: "approve" }],
       undefined,
       false,
-      { mode: "allow_all" },
+      {
+        mode: "allow_all",
+      },
     );
 
     expect(getSnapshot(SESSION).messages[0]?.hitlData?.status).toBe("approved");
@@ -139,7 +141,9 @@ describe("resumeHitl", () => {
       [{ type: "approve" }],
       undefined,
       false,
-      { mode: "allow_all" },
+      {
+        mode: "allow_all",
+      },
     );
 
     const messages = getSnapshot(SESSION).messages;

@@ -17,21 +17,21 @@ export const ED_ROW_ICON_IMG_CLASS = "block size-full object-cover";
 export const ED_ROW_META_CLASS = "flex min-w-0 flex-1 flex-col gap-0.5";
 
 export const ED_ROW_LABEL_CLASS =
-  "truncate text-[length:var(--ed-fs-body,14px)] font-semibold text-foreground";
+  "truncate text-(length:--ed-fs-body,14px) font-semibold text-foreground";
 
 export const ED_ROW_PATH_CLASS =
-  "truncate font-['SF_Mono',Menlo,Consolas,monospace] text-[length:var(--ed-fs-aux,12px)] text-muted-foreground";
+  "truncate font-['SF_Mono',Menlo,Consolas,monospace] text-(length:--ed-fs-aux,12px) text-muted-foreground";
 
 export const ED_ROW_DESCRIPTION_CLASS =
-  "truncate text-[length:var(--ed-fs-aux,12px)] font-normal text-muted-foreground";
+  "truncate text-(length:--ed-fs-aux,12px) font-normal text-muted-foreground";
 
 export const ED_ROW_LIST_CLASS = "flex flex-col gap-2";
 
 export const ED_ROW_EMPTY_CLASS =
-  "py-2 text-[length:var(--ed-fs-aux,12px)] text-muted-foreground";
+  "py-2 text-(length:--ed-fs-aux,12px) text-muted-foreground";
 
 export const ED_HINT_CLASS =
-  "m-0 mb-2 text-[length:var(--ed-fs-aux,12px)] leading-[1.5] text-muted-foreground";
+  "m-0 mb-2 text-(length:--ed-fs-aux,12px) leading-normal text-muted-foreground";
 
 export const ED_SUBGROUP_TITLE_CLASS =
-  "mb-1 text-[length:var(--ed-fs-body,14px)] font-medium text-foreground";
+  "mb-1 text-(length:--ed-fs-body,14px) font-medium text-foreground";

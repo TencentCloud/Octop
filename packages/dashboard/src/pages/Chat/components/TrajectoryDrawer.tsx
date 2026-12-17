@@ -149,20 +149,29 @@ export default function TrajectoryDrawer({
       return t(
         "chat.trajectoryCollapsedToolCallOne",
         "{{count}} tool call · {{names}}",
-        { count, names: namesJoined },
+        {
+          count,
+          names: namesJoined,
+        },
       );
     }
     return t(
       "chat.trajectoryCollapsedToolCallMany",
       "{{count}} tool calls · {{names}}",
-      { count, names: namesJoined },
+      {
+        count,
+        names: namesJoined,
+      },
     );
   };
   const formatTurnSummary = (steps: number, toolCalls: number) =>
     t(
       "chat.trajectoryCollapsedTurn",
       "{{steps}} steps · {{toolCalls}} tool calls",
-      { steps, toolCalls },
+      {
+        steps,
+        toolCalls,
+      },
     );
 
   const displayEvents = useMemo(
@@ -378,15 +387,15 @@ export default function TrajectoryDrawer({
             >
               <span
                 className={cn(
-                  "h-0.5 w-7 rounded-[1px] bg-[var(--border)] group-hover/splitter:h-[3px] group-hover/splitter:bg-primary",
-                  splitterDragging && "h-[3px] bg-primary",
+                  "h-0.5 w-7 rounded-[1px] bg-(--border) group-hover/splitter:h-0.75 group-hover/splitter:bg-primary",
+                  splitterDragging && "h-0.75 bg-primary",
                 )}
               />
             </div>
           ) : null}
           <div
             className={cn(
-              "relative flex min-h-0 min-w-0 flex-[0_0_38%] max-w-[40%] flex-col overflow-hidden border-l border-border pt-2 pr-0 pb-0 pl-3 [&>*]:min-h-0 [&>*]:flex-1 @max-[841px]/trajectory:max-w-none @max-[841px]/trajectory:flex-[1_1_0] @max-[841px]/trajectory:border-t @max-[841px]/trajectory:border-l-0 @max-[841px]/trajectory:border-border @max-[841px]/trajectory:px-0 @max-[841px]/trajectory:pt-2 @max-[841px]/trajectory:pb-0",
+              "relative flex min-h-0 min-w-0 flex-[0_0_38%] max-w-[40%] flex-col overflow-hidden border-l border-border pt-2 pr-0 pb-0 pl-3 *:min-h-0 *:flex-1 @max-[841px]/trajectory:max-w-none @max-[841px]/trajectory:flex-[1_1_0] @max-[841px]/trajectory:border-t @max-[841px]/trajectory:border-l-0 @max-[841px]/trajectory:border-border @max-[841px]/trajectory:px-0 @max-[841px]/trajectory:pt-2 @max-[841px]/trajectory:pb-0",
               isMobile &&
                 "max-w-none flex-[1_1_0] border-t border-l-0 border-border px-0 pt-2 pb-0",
               !inspectorOpen && "@max-[841px]/trajectory:hidden",

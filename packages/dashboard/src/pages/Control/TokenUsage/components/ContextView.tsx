@@ -32,7 +32,7 @@ const METRIC_MINI_LABEL_CLASS = "text-[11px] text-muted-foreground";
 const METRIC_MINI_VAL_CLASS =
   "text-[13px] font-semibold text-foreground tabular-nums";
 const FILTER_PILL_BASE_CLASS =
-  "cursor-pointer rounded-full border px-[9px] py-[3px] text-[11.5px] transition-all duration-[120ms]";
+  "cursor-pointer rounded-full border px-2.25 py-0.75 text-[11.5px] transition-all duration-120";
 const FILTER_PILL_ACTIVE_CLASS =
   "border-primary bg-primary text-primary-foreground";
 const FILTER_PILL_INACTIVE_CLASS =
@@ -93,7 +93,7 @@ export function ContextView({
             {data.insights.map((ins) => (
               <div
                 key={`${ins.agent_id}-${ins.kind}`}
-                className="flex items-baseline gap-2 py-1 leading-[1.55] [&+&]:mt-0.5 [&+&]:border-t [&+&]:border-t-[color:color-mix(in_srgb,var(--warning)_20%,transparent)] [&+&]:pt-1.5"
+                className="flex items-baseline gap-2 py-1 leading-[1.55] [&+&]:mt-0.5 [&+&]:border-t [&+&]:border-t-[color-mix(in_srgb,var(--warning)_20%,transparent)] [&+&]:pt-1.5"
               >
                 <span
                   className="size-1.5 shrink-0 -translate-y-px rounded-full bg-warning"
@@ -250,7 +250,7 @@ export function ContextView({
               {/* Context composition bar (grounded in trajectory_events, gracefully omitted if no samples) */}
               {exp.composition.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex h-[7px] gap-px overflow-hidden rounded-full bg-card">
+                  <div className="flex h-1.75 gap-px overflow-hidden rounded-full bg-card">
                     {exp.composition.map((part) => (
                       <div
                         key={part.key}
@@ -295,8 +295,8 @@ export function ContextView({
                         tag.tone === "good"
                           ? "bg-success/10 text-success"
                           : tag.tone === "warn"
-                          ? "bg-warning/10 text-warning"
-                          : "border border-border bg-card text-muted-foreground",
+                            ? "bg-warning/10 text-warning"
+                            : "border border-border bg-card text-muted-foreground",
                       )}
                     >
                       {t(`tokenUsage.studio.context.tag.${tag.key}`, {
@@ -367,7 +367,7 @@ export function ContextView({
             {filteredSessions.map((sess) => (
               <div
                 key={sess.thread_id}
-                className="flex flex-col gap-2 rounded-[10px] border border-border bg-muted px-[13px] py-3"
+                className="flex flex-col gap-2 rounded-[10px] border border-border bg-muted px-3.25 py-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">

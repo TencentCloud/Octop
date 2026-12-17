@@ -639,7 +639,7 @@ export default function BrowserAiPanel({
         <div className="text-sm font-semibold text-foreground">
           {t("remoteBrowser.ai.noAgentTitle", "请选择一个 Agent")}
         </div>
-        <div className="text-[13px] leading-[1.5] text-muted-foreground">
+        <div className="text-[13px] leading-normal text-muted-foreground">
           {t(
             "remoteBrowser.ai.noAgentDesc",
             "这里的专家和对话只属于浏览器，不会改到其他页签。",
@@ -659,7 +659,7 @@ export default function BrowserAiPanel({
 
   return frame(
     <>
-      <div className="shrink-0 rounded-[10px] bg-muted/60 px-2.5 pt-[9px] pb-2.5">
+      <div className="shrink-0 rounded-[10px] bg-muted/60 px-2.5 pt-2.25 pb-2.5">
         <div className="mb-1.5 flex items-center gap-2 [&>div]:min-w-0 [&>div]:flex-1">
           <span className="text-[11px] whitespace-nowrap text-muted-foreground">
             {t("remoteBrowser.ai.expert", "专家")}

@@ -700,7 +700,9 @@ export const memoryDashboardApi = {
   getCandidate: (aid: string, candidateId: string, signal?: AbortSignal) =>
     request<CandidateItem>(
       `${base(aid)}/candidates/${encodeURIComponent(candidateId)}`,
-      { signal },
+      {
+        signal,
+      },
     ),
 
   // stats / overview
@@ -742,7 +744,10 @@ export const memoryDashboardApi = {
   ) =>
     request<unknown>(
       `${base(aid)}/atoms/${encodeURIComponent(atomId)}:deprecate`,
-      { method: "POST", body: JSON.stringify(body ?? {}) },
+      {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      },
     ),
 
   createAtom: (
@@ -770,7 +775,10 @@ export const memoryDashboardApi = {
   ) =>
     request<ReplaceAtomResponse>(
       `${base(aid)}/atoms/${encodeURIComponent(atomId)}:replace`,
-      { method: "POST", body: JSON.stringify(body) },
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
     ),
 
   // terminal aggregator (5 cards)

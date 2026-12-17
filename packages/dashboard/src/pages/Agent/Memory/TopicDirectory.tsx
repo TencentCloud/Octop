@@ -80,8 +80,8 @@ export default function TopicDirectory({
                   ? "选择主题"
                   : "Choose a topic"
                 : zh
-                ? "无匹配主题"
-                : "No matching topics"}
+                  ? "无匹配主题"
+                  : "No matching topics"}
             </option>
           )}
           {topics.map((item) => (

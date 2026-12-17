@@ -130,7 +130,7 @@ export function RemoteBackupSection({
             <label className="m-0 inline-flex flex-wrap items-center gap-2.5 text-[13px] text-foreground">
               <span>{t("backup.destinationLabel")}</span>
               <Select
-                className="min-w-[200px]"
+                className="min-w-50"
                 value={selectValue}
                 disabled={busy || selectingDestination}
                 loading={selectingDestination}

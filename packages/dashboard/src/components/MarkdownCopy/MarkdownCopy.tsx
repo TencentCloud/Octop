@@ -71,8 +71,8 @@ export function MarkdownCopy({
       localShowMarkdown && !(editable && !textareaProps.disabled)
         ? content
         : editable
-        ? editContent
-        : content;
+          ? editContent
+          : content;
 
     if (!contentToCopy) return;
 
@@ -155,7 +155,7 @@ export function MarkdownCopy({
       )}
 
       {localShowMarkdown ? (
-        <div className="flex-1 min-h-[300px] max-h-[300px] overflow-auto border border-input rounded-md bg-background">
+        <div className="flex-1 min-h-75 max-h-75 overflow-auto border border-input rounded-md bg-background">
           <Markdown content={markdownContent} {...defaultMarkdownViewerProps} />
         </div>
       ) : (
@@ -164,7 +164,7 @@ export function MarkdownCopy({
             value={editable ? editContent : content}
             onChange={handleContentChange}
             {...defaultTextareaProps}
-            className="flex-1 font-mono text-[13px] resize-none min-h-[300px] max-h-[300px] p-3 border border-input rounded-md bg-background text-foreground transition-[border-color] duration-150 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
+            className="flex-1 font-mono text-[13px] resize-none min-h-75 max-h-75 p-3 border border-input rounded-md bg-background text-foreground transition-[border-color] duration-150 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
             readOnly={!editable || textareaProps.disabled}
           />
         </div>

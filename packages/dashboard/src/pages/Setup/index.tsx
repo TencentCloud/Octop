@@ -249,7 +249,7 @@ export default function SetupPage() {
       <div
         className={cn(
           "flex max-h-[calc(100dvh-48px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col rounded-xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.05)]",
-          isModelStep ? "max-w-[840px]" : "max-w-[640px]",
+          isModelStep ? "max-w-210" : "max-w-160",
         )}
       >
         <div className="flex shrink-0 flex-col gap-3.5 border-b border-border px-6 pt-5 pb-4">
@@ -258,7 +258,7 @@ export default function SetupPage() {
               <img
                 src={wordmark(branding, isDark)}
                 alt="Octop"
-                className="block h-8 w-auto max-w-[180px] shrink-0 object-contain"
+                className="block h-8 w-auto max-w-45 shrink-0 object-contain"
               />
               <div className="min-w-0">
                 <Text

@@ -117,7 +117,10 @@ export default function ProfileSummary({
             {t(
               "memory.summary.scope",
               "{{topics}} 个主题 · {{episodes}} 段对话片段",
-              { topics: counts.entities, episodes: counts.episodes },
+              {
+                topics: counts.entities,
+                episodes: counts.episodes,
+              },
             )}
           </span>
         )}

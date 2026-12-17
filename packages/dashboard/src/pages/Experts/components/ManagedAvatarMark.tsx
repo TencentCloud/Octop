@@ -39,7 +39,7 @@ export function ManagedAvatarMark({
       {children}
       <Tooltip title={label} mouseEnterDelay={0.3}>
         <span
-          className="pointer-events-auto absolute right-[-8%] bottom-[-8%] z-[1] inline-flex size-[38%] max-h-4 max-w-4 min-h-[10px] min-w-[10px] items-center justify-center overflow-hidden rounded-full bg-background leading-none shadow-[0_0_0_1.5px_var(--background)] [&_img]:size-[68%] [&_img]:object-contain"
+          className="pointer-events-auto absolute right-[-8%] bottom-[-8%] z-1 inline-flex size-[38%] max-h-4 max-w-4 min-h-2.5 min-w-2.5 items-center justify-center overflow-hidden rounded-full bg-background leading-none shadow-[0_0_0_1.5px_var(--background)] [&_img]:size-[68%] [&_img]:object-contain"
           aria-label={label}
         >
           <img

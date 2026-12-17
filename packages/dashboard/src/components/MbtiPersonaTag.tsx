@@ -31,8 +31,8 @@ export default function MbtiPersonaTag({
       ? t("experts.mbtiViewDetail")
       : t("nav.mbti")
     : clickable
-    ? t("experts.mbtiSetHint")
-    : t("nav.mbti");
+      ? t("experts.mbtiSetHint")
+      : t("nav.mbti");
 
   const tag = (
     <Tag

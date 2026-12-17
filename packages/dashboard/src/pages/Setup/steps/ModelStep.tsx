@@ -1,25 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Form,
-  Input,
-  Button,
-  Typography,
-  Space,
-  Checkbox,
-  Spin,
-  Segmented,
-  Select,
-  InputNumber,
-  Tag,
-  Divider,
-  Switch,
-  Modal,
-} from "@/ui";
+import { Form, Typography, Spin, Segmented } from "@/ui";
 import { message } from "@/utils/message";
 
-import { Plus, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
+import {
+  renderCustomPanel,
+  renderFooter,
+  type ModelStepView,
+} from "./ModelStepPanels";
+import { renderPresetPanel } from "./ModelStepPresetPanel";
+import type {
+  CustomFormValues,
+  CustomModelEntry,
+  PresetFormValues,
+  ProviderPreset,
+  SetupMode,
+  PresetDisplayItem,
+  Props,
+} from "./modelStepTypes";
 import { request } from "../../../api/request";
 import {
   wizardApi,
@@ -27,87 +25,16 @@ import {
   resolveSetupProbeToken,
 } from "../wizardClient";
 import type { ProviderDraft, WizardProviderModel } from "../wizardClient";
-import { getProviderLogo, customProviderLogo } from "../../../assets/providers";
-import { ModelMetaTags } from "../../Settings/Models/modelMeta";
-import { interactiveDivProps } from "@/utils/a11y";
 import { enrichWizardModel } from "../../Settings/Models/wizardModelMeta";
 import {
   groupPresets,
   isLocalPreset,
   isOverseasPreset,
-  presetLogoId,
-  presetVariantLabel,
   type PresetGroup,
 } from "../../Settings/Models/presetUtils";
 import type { ProviderPreset as AdminProviderPreset } from "../../Settings/Models/useProviders";
 
 const { Text } = Typography;
-
-const PRESET_CARD_CLASS =
-  "flex items-center gap-3 px-4 py-3.5 border border-border rounded-md cursor-pointer text-left bg-card transition-[border-color,background] duration-150 ease-in-out hover:border-[color-mix(in_srgb,var(--foreground)_25%,var(--border))] hover:bg-accent hover:shadow-none";
-const PRESET_CARD_ACTIVE_CLASS =
-  "border-primary bg-[color-mix(in_srgb,var(--primary)_6%,var(--card))] shadow-[0_0_0_1px_var(--primary)]";
-const DELETE_FAB_CLASS =
-  "!absolute right-1.5 bottom-1.5 top-auto left-auto z-[2] !size-6 !p-0 inline-flex items-center justify-center opacity-75 hover:opacity-100";
-
-interface ProviderPresetModel {
-  id: string;
-  name: string;
-  max_input_tokens?: number | null;
-  context_window?: number | null;
-  max_tokens?: number | null;
-  input?: string[];
-  reasoning?: boolean | null;
-  description?: string | null;
-}
-
-interface ProviderPreset {
-  id: string;
-  name: string;
-  base_url: string;
-  protocol: string;
-  api_key_prefix: string;
-  models: ProviderPresetModel[];
-  provider_group?: string;
-  provider_group_name?: string;
-  provider_variant?: string;
-  logo_id?: string;
-}
-
-type PresetDisplayItem =
-  | { kind: "single"; preset: ProviderPreset }
-  | { kind: "group"; group: PresetGroup };
-
-interface PresetFormValues {
-  name: string;
-  api_key?: string;
-  base_url?: string;
-  selectedModels: string[];
-}
-
-interface CustomFormValues {
-  name: string;
-  kind: string;
-  api_key?: string;
-  base_url?: string;
-}
-
-interface CustomModelEntry {
-  id: string;
-  name: string;
-  input: string[];
-  context_window?: number;
-  max_tokens?: number;
-  reasoning?: boolean;
-}
-
-interface Props {
-  onBack: () => void;
-  onSkip: () => void;
-  onContinue: (draft: ProviderDraft) => void;
-}
-
-type SetupMode = "preset" | "custom";
 
 /** Match admin/models: domestic cloud first; overseas + local behind "more". */
 function buildWizardPresetDisplay(presets: ProviderPreset[]): {
@@ -150,18 +77,6 @@ function defaultPresetFromItem(item: PresetDisplayItem): ProviderPreset {
     ? (item.group.presets[0] as ProviderPreset)
     : item.preset;
 }
-
-const CUSTOM_KINDS = [
-  { value: "openai", labelKey: "kindOpenaiCompat" as const },
-  { value: "anthropic", labelKey: "anthropic" as const },
-  { value: "bedrock", labelKey: "bedrock" as const },
-];
-
-const INPUT_TYPE_OPTIONS = [
-  { value: "text", label: "inputTypeText" as const },
-  { value: "image", label: "inputTypeImage" as const },
-  { value: "audio", label: "inputTypeAudio" as const },
-];
 
 export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
   const { t } = useTranslation();
@@ -575,646 +490,45 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
     }
   };
 
-  const renderFooter = () => (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-card px-7 pt-4 pb-6">
-      <Space>
-        <Button onClick={onBack}>{t("wizard.back")}</Button>
-        <Button onClick={onSkip}>{t("wizard.model.skip")}</Button>
-      </Space>
-      <Space>
-        <Button
-          htmlType="button"
-          icon={<Zap size={14} />}
-          loading={testing}
-          onClick={() => void handleTest()}
-        >
-          {t("wizard.model.testButton")}
-        </Button>
-        <Button
-          type="primary"
-          disabled={!testPassed}
-          onClick={() => void handleContinue()}
-        >
-          {t("wizard.model.continue")}
-        </Button>
-      </Space>
-    </div>
-  );
-
-  const handleAddPresetModel = async () => {
-    const values = await modelForm.validateFields();
-    const id = (values.id as string).trim();
-    if (
-      extraPresetModels.some((m) => m.id === id) ||
-      preset?.models.some((m) => m.id === id)
-    ) {
-      return;
-    }
-    const name =
-      (values.model_display_name as string | undefined)?.trim() || id;
-    const input: string[] = (values.input as string[] | undefined) || ["text"];
-    const entry: CustomModelEntry = { id, name, input };
-    if (values.context_window != null) {
-      entry.context_window = values.context_window as number;
-    }
-    if (values.max_tokens != null) {
-      entry.max_tokens = values.max_tokens as number;
-    }
-    if (values.reasoning) {
-      entry.reasoning = true;
-    }
-    setExtraPresetModels((prev) => [...prev, entry]);
-    resetTest();
-    const nextSelected = [...selectedModelIds, id];
-    setSelectedModelIds(nextSelected);
-    presetForm.setFieldsValue({
-      selectedModels: nextSelected,
-    });
-    modelForm.resetFields();
-    setAddingPresetModel(false);
+  const stepView: ModelStepView = {
+    t,
+    onBack,
+    onSkip,
+    addingCustomModel,
+    addingPresetModel,
+    apiKeySectionRef,
+    applyPreset,
+    customForm,
+    customModels,
+    extraPresetModels,
+    handleContinue,
+    handleDeselectAll,
+    handleSelectAll,
+    handleSelectedModelsChange,
+    handleTest,
+    isOllama,
+    mode,
+    modelForm,
+    morePresetCount,
+    preset,
+    presetForm,
+    presets,
+    resetTest,
+    selectedModelIds,
+    selectedPresetId,
+    setAddingCustomModel,
+    setAddingPresetModel,
+    setCustomModels,
+    setExtraPresetModels,
+    setSelectedModelIds,
+    setShowAllPresets,
+    setVariantGroup,
+    showAllPresets,
+    testPassed,
+    testing,
+    variantGroup,
+    visibleDisplayItems,
   };
-
-  const handleAddCustomModel = async () => {
-    const values = await modelForm.validateFields();
-    const id = (values.id as string).trim();
-    if (customModels.some((m) => m.id === id)) return;
-    const name =
-      (values.model_display_name as string | undefined)?.trim() || id;
-    const input: string[] = (values.input as string[] | undefined) || ["text"];
-    const entry: CustomModelEntry = { id, name, input };
-    if (values.context_window != null) {
-      entry.context_window = values.context_window as number;
-    }
-    if (values.max_tokens != null) {
-      entry.max_tokens = values.max_tokens as number;
-    }
-    if (values.reasoning) {
-      entry.reasoning = true;
-    }
-    setCustomModels((prev) => [...prev, entry]);
-    const providerName = String(customForm.getFieldValue("name") ?? "").trim();
-    if (!providerName) {
-      customForm.setFieldsValue({ name: id });
-    }
-    resetTest();
-    modelForm.resetFields();
-    setAddingCustomModel(false);
-  };
-
-  const renderAddModelForm = (onAdd: () => void, onCancel: () => void) => (
-    <div className="mt-3 rounded-md border border-dashed border-input bg-muted p-4 max-md:p-3">
-      <Form form={modelForm} layout="vertical" style={{ marginBottom: 0 }}>
-        <Form.Item
-          name="id"
-          label={t("models.modelIdLabel")}
-          rules={[{ required: true, message: t("models.modelIdLabel") }]}
-          style={{ marginBottom: 12 }}
-        >
-          <Input placeholder={t("models.modelIdPlaceholder")} />
-        </Form.Item>
-        <Form.Item
-          name="model_display_name"
-          label={t("models.modelNameLabel")}
-          style={{ marginBottom: 12 }}
-        >
-          <Input placeholder={t("models.modelNamePlaceholder")} />
-        </Form.Item>
-        <Form.Item
-          name="input"
-          label={t("models.inputTypes")}
-          initialValue={["text"]}
-          style={{ marginBottom: 12 }}
-        >
-          <Select
-            mode="multiple"
-            allowClear
-            placeholder={t("models.inputTypes")}
-            options={INPUT_TYPE_OPTIONS.map((opt) => ({
-              value: opt.value,
-              label: t(`models.${opt.label}`),
-            }))}
-          />
-        </Form.Item>
-        <div style={{ display: "flex", gap: 12 }}>
-          <Form.Item
-            name="context_window"
-            label={t("models.contextWindow")}
-            style={{ flex: 1, marginBottom: 12 }}
-          >
-            <InputNumber
-              min={0}
-              style={{ width: "100%" }}
-              placeholder="128000"
-            />
-          </Form.Item>
-          <Form.Item
-            name="max_tokens"
-            label={t("models.maxTokens")}
-            style={{ flex: 1, marginBottom: 12 }}
-          >
-            <InputNumber
-              min={0}
-              style={{ width: "100%" }}
-              placeholder="16000"
-            />
-          </Form.Item>
-        </div>
-        <Form.Item
-          name="reasoning"
-          label={t("models.reasoning")}
-          valuePropName="checked"
-          style={{ marginBottom: 12 }}
-        >
-          <Switch size="small" />
-        </Form.Item>
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <Button size="small" onClick={onCancel}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="primary" size="small" onClick={() => void onAdd()}>
-            {t("models.addModel")}
-          </Button>
-        </div>
-      </Form>
-    </div>
-  );
-
-  const renderModelTileBody = (
-    m: {
-      id: string;
-      name: string;
-      input?: string[];
-      context_window?: number | null;
-      max_input_tokens?: number | null;
-      max_tokens?: number | null;
-      reasoning?: boolean | null;
-      description?: string | null;
-    },
-    withBottomSpace = false,
-  ) => {
-    const meta = enrichWizardModel(m, t);
-    return (
-      <div
-        className={cn(
-          "flex w-full min-w-0 flex-col gap-1",
-          withBottomSpace && "pb-[22px]",
-        )}
-      >
-        <span className="text-[13px] leading-[1.35] font-semibold break-words text-foreground">
-          {m.name}
-        </span>
-        {m.name !== m.id && (
-          <span className="font-mono text-[11px] leading-[1.3] break-all text-muted-foreground">
-            {m.id}
-          </span>
-        )}
-        <span className="line-clamp-2 text-[11px] leading-[1.4] text-muted-foreground">
-          {meta.description}
-        </span>
-        <ModelMetaTags
-          includeText
-          input={meta.input}
-          reasoning={meta.reasoning}
-          context_window={meta.context_window}
-          max_tokens={meta.max_tokens}
-        />
-      </div>
-    );
-  };
-
-  const renderPresetPanel = () => {
-    if (!preset) return null;
-
-    const allExtraModels = extraPresetModels;
-
-    return (
-      <>
-        <Form<PresetFormValues>
-          form={presetForm}
-          layout="vertical"
-          requiredMark={false}
-          onValuesChange={resetTest}
-          initialValues={{
-            name: preset.name,
-            base_url: preset.base_url,
-            selectedModels: preset.models.map((m) => m.id),
-          }}
-        >
-          <div className="mt-0 mb-2.5 text-xs font-semibold tracking-[0.02em] text-muted-foreground uppercase">
-            {t("wizard.model.choosePreset")}
-          </div>
-          <Text
-            type="secondary"
-            style={{ fontSize: 12, display: "block", marginBottom: 10 }}
-          >
-            {t("wizard.model.choosePresetHint")}
-          </Text>
-
-          <div className="mb-4 grid grid-cols-2 gap-3">
-            {visibleDisplayItems.map((item) => {
-              if (item.kind === "group") {
-                const { group } = item;
-                const logoId = presetLogoId(group.presets[0]);
-                const logo = getProviderLogo(logoId) ?? customProviderLogo;
-                const active = group.presets.some(
-                  (p) => p.id === selectedPresetId,
-                );
-                const modelCount = Math.max(
-                  ...group.presets.map((p) => p.models.length),
-                );
-                return (
-                  <div
-                    key={`group-${group.groupKey}`}
-                    className={cn(
-                      PRESET_CARD_CLASS,
-                      active && PRESET_CARD_ACTIVE_CLASS,
-                    )}
-                    {...interactiveDivProps(() => setVariantGroup(group))}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        setVariantGroup(group);
-                      }
-                    }}
-                  >
-                    {logo && (
-                      <img
-                        src={logo}
-                        alt={group.groupName}
-                        className="size-9 shrink-0 rounded-lg object-contain"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm leading-[1.3] font-semibold text-foreground">
-                        {group.groupName}
-                      </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {t("models.modelsCount", { count: modelCount })}
-                        {" · "}
-                        {t("wizard.model.siteCount", {
-                          count: group.presets.length,
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              const p = item.preset;
-              const logo =
-                getProviderLogo(presetLogoId(p as AdminProviderPreset)) ??
-                customProviderLogo;
-              const active = p.id === selectedPresetId;
-              return (
-                <div
-                  key={p.id}
-                  className={cn(
-                    PRESET_CARD_CLASS,
-                    active && PRESET_CARD_ACTIVE_CLASS,
-                  )}
-                  {...interactiveDivProps(() => applyPreset(p))}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") applyPreset(p);
-                  }}
-                >
-                  {logo && (
-                    <img
-                      src={logo}
-                      alt={p.name}
-                      className="size-9 shrink-0 rounded-lg object-contain"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm leading-[1.3] font-semibold text-foreground">
-                      {p.name}
-                    </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
-                      {t("models.modelsCount", { count: p.models.length })}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {morePresetCount > 0 && (
-            <Button
-              type="link"
-              size="small"
-              className="mt-2 mb-1 block w-full text-xs"
-              onClick={() => setShowAllPresets((v) => !v)}
-            >
-              {showAllPresets
-                ? t("wizard.model.hideMorePresets")
-                : t("wizard.model.showMorePresets", {
-                    count: morePresetCount,
-                  })}
-            </Button>
-          )}
-
-          <Modal
-            title={
-              variantGroup
-                ? t("models.selectVariant", { name: variantGroup.groupName })
-                : undefined
-            }
-            open={!!variantGroup}
-            footer={null}
-            onCancel={() => setVariantGroup(null)}
-            destroyOnHidden
-          >
-            {variantGroup && (
-              <div className="flex flex-col gap-2">
-                {variantGroup.presets.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex cursor-pointer flex-col gap-1 rounded-md border border-border px-3.5 py-3 transition-[border-color,background] duration-150 ease-in-out hover:border-primary hover:bg-primary/10"
-                    {...interactiveDivProps(() => {
-                      applyPreset(p as ProviderPreset);
-                      setVariantGroup(null);
-                    })}
-                  >
-                    <span className="text-sm font-semibold text-foreground">
-                      {presetVariantLabel(p)}
-                    </span>
-                    <span className="text-xs break-all text-muted-foreground">
-                      {p.base_url}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Modal>
-
-          <Divider style={{ margin: "12px 0 16px" }} />
-
-          <Form.Item
-            name="name"
-            label={t("wizard.model.providerName")}
-            rules={[
-              {
-                required: true,
-                message: t("wizard.model.providerNameRequired"),
-              },
-            ]}
-          >
-            <Input placeholder={preset.name} />
-          </Form.Item>
-
-          <Form.Item label={t("models.kindLabel")}>
-            <Tag color="blue">{preset.protocol}</Tag>
-          </Form.Item>
-
-          <div ref={apiKeySectionRef}>
-            <Form.Item
-              name="api_key"
-              label="API Key"
-              rules={
-                isOllama
-                  ? []
-                  : [{ required: true, message: t("models.pleaseEnterApiKey") }]
-              }
-              extra={isOllama ? t("models.apiKeyExtraOptional") : undefined}
-              getValueFromEvent={(e) =>
-                typeof e === "string" ? e : String(e?.target?.value ?? "")
-              }
-            >
-              <Input.Password
-                placeholder={
-                  preset.api_key_prefix
-                    ? `${preset.api_key_prefix}...`
-                    : t("models.apiKeyExtraOptional")
-                }
-                autoComplete="new-password"
-              />
-            </Form.Item>
-          </div>
-
-          <Form.Item name="base_url" label="Base URL">
-            <Input placeholder={preset.base_url} />
-          </Form.Item>
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 8,
-            }}
-          >
-            <Text strong style={{ fontSize: 13 }}>
-              {t("models.initialModelsLabel")}
-            </Text>
-            <Space size={4}>
-              <Button type="link" size="small" onClick={handleSelectAll}>
-                {t("models.selectAllModels")}
-              </Button>
-              <Button type="link" size="small" onClick={handleDeselectAll}>
-                {t("models.deselectAllModels")}
-              </Button>
-            </Space>
-          </div>
-
-          <Text
-            type="secondary"
-            style={{ fontSize: 12, display: "block", marginBottom: 8 }}
-          >
-            {t("models.initialModelsHint")}
-          </Text>
-
-          <div style={{ marginBottom: 12 }}>
-            <Checkbox.Group
-              value={selectedModelIds}
-              onChange={handleSelectedModelsChange}
-            >
-              {preset.models.map((m) => (
-                <Checkbox key={m.id} value={m.id}>
-                  {renderModelTileBody(m)}
-                </Checkbox>
-              ))}
-              {allExtraModels.map((m) => (
-                <div key={m.id} className="relative min-h-[112px]">
-                  <Checkbox value={m.id} className="size-full">
-                    {renderModelTileBody(m, true)}
-                  </Checkbox>
-                  <Button
-                    type="text"
-                    size="small"
-                    danger
-                    className={DELETE_FAB_CLASS}
-                    icon={<Trash2 size={14} />}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      resetTest();
-                      setExtraPresetModels((prev) =>
-                        prev.filter((x) => x.id !== m.id),
-                      );
-                      const nextSelected = selectedModelIds.filter(
-                        (mid) => mid !== m.id,
-                      );
-                      setSelectedModelIds(nextSelected);
-                      presetForm.setFieldsValue({
-                        selectedModels: nextSelected,
-                      });
-                    }}
-                  />
-                </div>
-              ))}
-              {preset.models.length === 0 && allExtraModels.length === 0 && (
-                <div className="col-span-full px-4 py-7 text-center text-[13px] text-muted-foreground">
-                  {t("models.noModels")}
-                </div>
-              )}
-            </Checkbox.Group>
-          </div>
-
-          <Button
-            type="dashed"
-            block
-            icon={<Plus size={14} />}
-            onClick={() => setAddingPresetModel(true)}
-            style={{ display: addingPresetModel ? "none" : undefined }}
-          >
-            {t("models.addModel")}
-          </Button>
-        </Form>
-        {addingPresetModel &&
-          renderAddModelForm(
-            () => void handleAddPresetModel(),
-            () => {
-              setAddingPresetModel(false);
-              modelForm.resetFields();
-            },
-          )}
-      </>
-    );
-  };
-
-  const renderCustomPanel = () => (
-    <>
-      <Form<CustomFormValues>
-        form={customForm}
-        layout="vertical"
-        requiredMark={false}
-        onValuesChange={resetTest}
-        initialValues={{ kind: "openai" }}
-      >
-        <Form.Item
-          name="name"
-          label={t("wizard.model.providerName")}
-          rules={[
-            {
-              required: true,
-              message: t("wizard.model.providerNameRequired"),
-            },
-          ]}
-        >
-          <Input placeholder={t("models.namePlaceholder")} />
-        </Form.Item>
-
-        <Form.Item
-          name="kind"
-          label={t("models.kindLabel")}
-          rules={[{ required: true, message: t("models.pleaseSelectKind") }]}
-        >
-          <Select
-            options={CUSTOM_KINDS.map((k) => ({
-              value: k.value,
-              label:
-                k.value === "openai"
-                  ? t("models.kindOpenaiCompat")
-                  : k.value === "anthropic"
-                  ? "Anthropic"
-                  : "AWS Bedrock",
-            }))}
-          />
-        </Form.Item>
-
-        <Form.Item
-          name="base_url"
-          label="Base URL"
-          extra={t("models.baseUrlExtra")}
-        >
-          <Input placeholder="https://api.openai.com/v1" />
-        </Form.Item>
-
-        <Form.Item
-          name="api_key"
-          label="API Key"
-          rules={[{ required: true, message: t("models.pleaseEnterApiKey") }]}
-          getValueFromEvent={(e) =>
-            typeof e === "string" ? e : String(e?.target?.value ?? "")
-          }
-        >
-          <Input.Password placeholder="sk-..." autoComplete="new-password" />
-        </Form.Item>
-
-        <Divider style={{ margin: "8px 0 12px" }}>
-          {t("models.initialModelsLabel")}
-        </Divider>
-        <Text
-          type="secondary"
-          style={{ fontSize: 12, display: "block", marginBottom: 8 }}
-        >
-          {t("models.initialModelsHint")}
-        </Text>
-
-        <div className="grid max-h-[280px] w-full grid-cols-[repeat(auto-fill,minmax(152px,1fr))] gap-2.5 overflow-y-auto p-0.5">
-          {customModels.length === 0 ? (
-            <div className="col-span-full px-4 py-7 text-center text-[13px] text-muted-foreground">
-              {t("models.noModels")}
-            </div>
-          ) : (
-            customModels.map((m) => (
-              <div key={m.id} className="relative min-h-[112px]">
-                <div className="relative h-full min-h-[112px] rounded-md border border-input bg-card px-3 pt-3 pb-2.5">
-                  {renderModelTileBody(m, true)}
-                </div>
-                <Button
-                  type="text"
-                  size="small"
-                  danger
-                  className={DELETE_FAB_CLASS}
-                  icon={<Trash2 size={14} />}
-                  onClick={() => {
-                    resetTest();
-                    setCustomModels((prev) =>
-                      prev.filter((x) => x.id !== m.id),
-                    );
-                  }}
-                />
-              </div>
-            ))
-          )}
-        </div>
-
-        <Button
-          type="dashed"
-          block
-          icon={<Plus size={14} />}
-          onClick={() => setAddingCustomModel(true)}
-          style={{
-            marginTop: 12,
-            display: addingCustomModel ? "none" : undefined,
-          }}
-        >
-          {t("models.addModel")}
-        </Button>
-      </Form>
-      {addingCustomModel &&
-        renderAddModelForm(
-          () => void handleAddCustomModel(),
-          () => {
-            setAddingCustomModel(false);
-            modelForm.resetFields();
-          },
-        )}
-    </>
-  );
 
   if (loadingPresets) {
     return (
@@ -1258,9 +572,9 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-7 py-4">
-          {renderCustomPanel()}
+          {renderCustomPanel(stepView)}
         </div>
-        {renderFooter()}
+        {renderFooter(stepView)}
       </div>
     );
   }
@@ -1302,11 +616,11 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-7 py-4">
-        <div hidden={mode !== "preset"}>{renderPresetPanel()}</div>
-        <div hidden={mode !== "custom"}>{renderCustomPanel()}</div>
+        <div hidden={mode !== "preset"}>{renderPresetPanel(stepView)}</div>
+        <div hidden={mode !== "custom"}>{renderCustomPanel(stepView)}</div>
       </div>
 
-      {renderFooter()}
+      {renderFooter(stepView)}
     </div>
   );
 }

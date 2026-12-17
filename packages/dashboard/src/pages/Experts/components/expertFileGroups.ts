@@ -65,8 +65,9 @@ export function groupExpertFiles(files: NamedFileContent[]): {
   }
 
   for (const group of Object.values(groups)) {
-    const skillMd = group.files.find((f) => f.name.endsWith("/SKILL.md"))
-      ?.content;
+    const skillMd = group.files.find((f) =>
+      f.name.endsWith("/SKILL.md"),
+    )?.content;
     if (!skillMd) continue;
     const preview = parseSkillPreviewFromMarkdown(skillMd, group.name);
     group.emoji = preview.emoji;
@@ -146,9 +147,7 @@ export async function fetchConfigMdFiles(agentId: string): Promise<string[]> {
 
   const globEntries = await request<WorkspaceEntry[]>(
     withFromWorkspace(
-      `/agents/${agentId}/workspace/glob?pattern=${encodeURIComponent(
-        "**/*.md",
-      )}&path=/`,
+      `/agents/${agentId}/workspace/glob?pattern=${encodeURIComponent("**/*.md")}&path=/`,
     ),
   );
   return filterConfigMdFiles(globEntries);

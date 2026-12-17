@@ -23,7 +23,7 @@ export const PLUGIN_GROUP_TABS_WRAP_CLASS =
   "mb-3.5 flex flex-wrap items-center gap-2";
 
 export const PLUGIN_CARD_GRID_CLASS =
-  "grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-1 pb-10 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3";
+  "grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-1 pb-10 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3";
 
 export const PLUGIN_CARD_DISABLED_CLASS = "opacity-70";
 
@@ -53,10 +53,10 @@ export const PLUGIN_DETAIL_TOOL_NAME_ROW_CLASS =
   "flex flex-wrap items-center gap-1.5";
 
 export const PLUGIN_DETAIL_TOOL_NAME_CLASS =
-  "[font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[13px] font-semibold text-foreground";
+  "font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[13px] font-semibold text-foreground";
 
 export const PLUGIN_DETAIL_TOOL_DESC_CLASS =
-  "mt-[3px] line-clamp-2 text-xs leading-[1.45] text-muted-foreground";
+  "mt-0.75 line-clamp-2 text-xs leading-[1.45] text-muted-foreground";
 
 export const PLUGIN_DETAIL_TOOL_ACTIONS_CLASS =
   "flex shrink-0 items-center gap-1 pt-0.5";

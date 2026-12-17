@@ -3,13 +3,13 @@ import type { ReactNode } from "react";
 import { levelTone } from "../theme";
 
 const RATIO_SEG_CLASS =
-  "min-w-[3px] flex-1 rounded-full bg-[var(--muted-foreground)] data-[health=alert]:bg-[#df5665] data-[health=offline]:bg-[color-mix(in_srgb,var(--muted-foreground)_55%,transparent)] data-[health=online]:bg-[#10b981] data-[health=unknown]:bg-[color-mix(in_srgb,var(--muted-foreground)_30%,transparent)] data-[health=warn]:bg-[#e6862a]";
+  "min-w-0.75 flex-1 rounded-full bg-(--muted-foreground) data-[health=alert]:bg-[#df5665] data-[health=offline]:bg-[color-mix(in_srgb,var(--muted-foreground)_55%,transparent)] data-[health=online]:bg-[#10b981] data-[health=unknown]:bg-[color-mix(in_srgb,var(--muted-foreground)_30%,transparent)] data-[health=warn]:bg-[#e6862a]";
 const CARD_CLASS =
   "flex cursor-pointer flex-col gap-2.5 rounded-[10px] border border-border bg-card px-3.5 py-3 text-left font-[inherit] text-inherit transition-[border-color,background] duration-120 ease-in-out hover:border-border hover:bg-muted data-[health=alert]:border-[color-mix(in_srgb,#df5665_32%,transparent)] data-[health=alert]:bg-[color-mix(in_srgb,#df5665_6%,var(--muted))] data-[health=warn]:border-[color-mix(in_srgb,#e6862a_34%,transparent)] data-[health=warn]:bg-[color-mix(in_srgb,#e6862a_7%,var(--muted))]";
 const DOT_CLASS =
-  "h-1.5 w-1.5 flex-none rounded-full bg-[var(--muted-foreground)] data-[health=alert]:bg-[#df5665] data-[health=alert]:shadow-[0_0_0_3px_rgba(223,86,101,0.16)] data-[health=online]:bg-[#10b981] data-[health=online]:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] data-[health=warn]:bg-[#e6862a] data-[health=warn]:shadow-[0_0_0_3px_rgba(230,134,42,0.18)]";
+  "h-1.5 w-1.5 flex-none rounded-full bg-(--muted-foreground) data-[health=alert]:bg-[#df5665] data-[health=alert]:shadow-[0_0_0_3px_rgba(223,86,101,0.16)] data-[health=online]:bg-[#10b981] data-[health=online]:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] data-[health=warn]:bg-[#e6862a] data-[health=warn]:shadow-[0_0_0_3px_rgba(230,134,42,0.18)]";
 const BADGE_CLASS =
-  "flex-none rounded-full bg-[color-mix(in_srgb,#10b981_12%,transparent)] px-[7px] py-px text-[10px] text-[#10b981] data-[health=alert]:bg-[color-mix(in_srgb,#df5665_15%,transparent)] data-[health=alert]:text-[#c64756] data-[health=offline]:bg-[color-mix(in_srgb,var(--muted-foreground)_16%,transparent)] data-[health=offline]:text-muted-foreground data-[health=unknown]:bg-[color-mix(in_srgb,var(--muted-foreground)_16%,transparent)] data-[health=unknown]:text-muted-foreground data-[health=warn]:bg-[color-mix(in_srgb,#e6862a_16%,transparent)] data-[health=warn]:text-[#c56a12]";
+  "flex-none rounded-full bg-[color-mix(in_srgb,#10b981_12%,transparent)] px-1.75 py-px text-[10px] text-[#10b981] data-[health=alert]:bg-[color-mix(in_srgb,#df5665_15%,transparent)] data-[health=alert]:text-[#c64756] data-[health=offline]:bg-[color-mix(in_srgb,var(--muted-foreground)_16%,transparent)] data-[health=offline]:text-muted-foreground data-[health=unknown]:bg-[color-mix(in_srgb,var(--muted-foreground)_16%,transparent)] data-[health=unknown]:text-muted-foreground data-[health=warn]:bg-[color-mix(in_srgb,#e6862a_16%,transparent)] data-[health=warn]:text-[#c56a12]";
 
 export type NodeHealth = "online" | "warn" | "alert" | "offline" | "unknown";
 
@@ -90,8 +90,8 @@ export function NodeStatusSummary({
               className="group flex min-w-0 items-baseline gap-2"
               data-health={key}
             >
-              <span className="inline-flex items-center gap-[5px] overflow-hidden [font-family:var(--sc-mono)] text-[10px] tracking-[0.1em] text-ellipsis whitespace-nowrap uppercase opacity-50">
-                <i className="h-1.5 w-1.5 flex-none rounded-full bg-[var(--muted-foreground)] group-data-[health=alert]:bg-[#df5665] group-data-[health=online]:bg-[#10b981] group-data-[health=warn]:bg-[#e6862a]" />
+              <span className="inline-flex items-center gap-1.25 overflow-hidden [font-family:var(--sc-mono)] text-[10px] tracking-widest text-ellipsis whitespace-nowrap uppercase opacity-50">
+                <i className="h-1.5 w-1.5 flex-none rounded-full bg-(--muted-foreground) group-data-[health=alert]:bg-[#df5665] group-data-[health=online]:bg-[#10b981] group-data-[health=warn]:bg-[#e6862a]" />
                 {HEALTH_LABEL[key]}
               </span>
               <span className="text-2xl leading-none font-semibold tabular-nums">
@@ -109,7 +109,7 @@ export function NodeStatusSummary({
       </div>
 
       <div
-        className="flex h-[5px] w-full gap-0.5 overflow-hidden rounded-full"
+        className="flex h-1.25 w-full gap-0.5 overflow-hidden rounded-full"
         role="img"
         aria-label="节点健康占比"
       >
@@ -173,7 +173,7 @@ export default function NodeGrid({
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-border pt-2 [font-family:var(--sc-mono)] text-[10.5px] opacity-60">
-            <span className="inline-flex items-center gap-[3px]">
+            <span className="inline-flex items-center gap-0.75">
               <b className="font-semibold text-[#4a9fc4]">↓</b>
               {formatNet(row.netIn)}
               <b className="font-semibold text-[#3fa98a]">↑</b>
@@ -194,7 +194,7 @@ function Metric({ label, value }: { label: string; value: number | null }) {
   return (
     <div className="grid grid-cols-[32px_1fr_36px] items-center gap-2">
       <span className="text-[10px] tracking-[0.06em] opacity-45">{label}</span>
-      <span className="h-1 overflow-hidden rounded-[2px] bg-[var(--border)]">
+      <span className="h-1 overflow-hidden rounded-[2px] bg-(--border)">
         <span
           className="block h-full rounded-[2px] transition-[width] duration-300 ease-in-out"
           style={{

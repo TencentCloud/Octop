@@ -70,10 +70,10 @@ export default function WelcomeScreen({
 
   return (
     <div
-      className="relative z-[2] flex flex-1 min-h-0 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-0 py-6"
+      className="relative z-2 flex flex-1 min-h-0 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-0 py-6"
       ref={welcomeRef}
     >
-      <ConversationEmptyState className="flex w-full max-w-[960px] flex-col items-center gap-3 px-[var(--chat-column-pad-x,24px)] py-0 max-md:gap-2.5 max-md:px-3 min-[1200px]:gap-4 min-[1600px]:gap-5">
+      <ConversationEmptyState className="flex w-full max-w-240 flex-col items-center gap-3 px-(--chat-column-pad-x,24px) py-0 max-md:gap-2.5 max-md:px-3 min-[1200px]:gap-4 min-[1600px]:gap-5">
         <div
           className="octop-blur-in flex flex-col items-center gap-1.5 text-center"
           ref={headingRef}
@@ -88,7 +88,7 @@ export default function WelcomeScreen({
           )}
           {showMascot && !customMark && (
             <img
-              className="-mb-3 h-auto w-[132px] cursor-pointer bg-transparent object-contain [aspect-ratio:352/320] transition-transform duration-150 hover:scale-[1.04] hover:-translate-y-0.5 active:scale-[0.94] focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-4 max-md:-mb-2.5 max-md:w-[110px] min-[1200px]:-mb-4 min-[1200px]:w-[172px]"
+              className="-mb-3 h-auto w-33 cursor-pointer bg-transparent object-contain aspect-352/320 transition-transform duration-150 hover:scale-[1.04] hover:-translate-y-0.5 active:scale-[0.94] focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-4 max-md:-mb-2.5 max-md:w-27.5 min-[1200px]:-mb-4 min-[1200px]:w-43"
               src={mascotSrc}
               alt=""
               draggable={false}
@@ -112,7 +112,7 @@ export default function WelcomeScreen({
                 })
               : t("chatWelcome.greeting")}
           </h1>
-          <p className="m-0 max-w-xl text-center text-sm leading-relaxed font-normal break-words [overflow-wrap:break-word] text-muted-foreground">
+          <p className="m-0 max-w-xl text-center text-sm leading-relaxed font-normal wrap-break-word wrap-break-word text-muted-foreground">
             {isTeam ? (
               <span className="font-[inherit] text-muted-foreground">
                 {welcomeSuffix ?? t("chatWelcome.descriptionWithTeamSuffix")}
@@ -122,7 +122,7 @@ export default function WelcomeScreen({
                 <span className="mr-[0.35em] inline-flex flex-wrap items-center justify-center gap-1.5">
                   <Badge
                     variant="secondary"
-                    className="mr-0 inline-block rounded-[6px] border border-border bg-secondary px-2 py-[1px] font-[inherit] text-[13px] font-medium not-italic tracking-normal text-foreground"
+                    className="mr-0 inline-block rounded-[6px] border border-border bg-secondary px-2 py-px font-[inherit] text-[13px] font-medium not-italic tracking-normal text-foreground"
                   >
                     @{agentName}
                   </Badge>

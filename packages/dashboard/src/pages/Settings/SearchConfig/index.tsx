@@ -386,7 +386,7 @@ function ConfigureDrawer({
           </SheetTitle>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
-          <div className="mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
+          <div className="mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground">
             {t(provider.descriptionKey)}
           </div>
           <Form form={form} layout="vertical" requiredMark={false}>
@@ -434,7 +434,7 @@ function ConfigureDrawer({
                   ) : null}
                 </span>
               ) : field.name === firstSecretFieldName ? (
-                docsLink ?? undefined
+                (docsLink ?? undefined)
               ) : undefined;
 
               return (
@@ -611,7 +611,9 @@ export default function SearchConfigPage() {
               ? t(
                   "advancedSettings.search.sourceConfiguredTitle",
                   "当前搜索源：{{name}}",
-                  { name: activeSource.name },
+                  {
+                    name: activeSource.name,
+                  },
                 )
               : t(
                   "advancedSettings.search.sourceBuiltinTitle",
@@ -639,7 +641,7 @@ export default function SearchConfigPage() {
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+      <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
         {sortedProviders.map((provider) => {
           const isActive = activeSource?.id === provider.id;
           const needsSetup = !provider.configured;
@@ -647,8 +649,8 @@ export default function SearchConfigPage() {
           const statusLabel = isActive
             ? t("setupWizard.search.configured")
             : provider.configured
-            ? t("setupWizard.search.configured")
-            : t("setupWizard.search.unconfigured");
+              ? t("setupWizard.search.configured")
+              : t("setupWizard.search.unconfigured");
 
           return (
             <OctopCard
@@ -690,7 +692,7 @@ export default function SearchConfigPage() {
         })}
       </div>
 
-      <Text className="text-xs leading-[1.5] text-muted-foreground">
+      <Text className="text-xs leading-normal text-muted-foreground">
         {t("setupWizard.search.configuredCount", {
           count: configuredCount,
           total: providers.length,

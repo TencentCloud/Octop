@@ -7,7 +7,7 @@ function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-4 rounded-[12px] border border-border bg-card py-5 text-card-foreground shadow-[var(--shadow-surface)]",
+        "flex flex-col gap-4 rounded-[12px] border border-border bg-card py-5 text-card-foreground shadow-(--shadow-surface)",
         className,
       )}
       {...props}
@@ -20,7 +20,7 @@ function Tray({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
     <div
       data-slot="tray"
       className={cn(
-        "rounded-[16px] border border-border bg-[var(--tray)] p-1.5",
+        "rounded-2xl border border-border bg-(--tray) p-1.5",
         className,
       )}
       {...props}
@@ -36,7 +36,7 @@ function TrayCard({
     <div
       data-slot="tray-card"
       className={cn(
-        "flex flex-col rounded-[12px] border border-border bg-card text-card-foreground shadow-[var(--shadow-surface)]",
+        "flex flex-col rounded-[12px] border border-border bg-card text-card-foreground shadow-(--shadow-surface)",
         className,
       )}
       {...props}

@@ -17,7 +17,10 @@ vi.mock("../i18n", () => ({
 function tokenExpiredResponse(): Response {
   return new Response(
     JSON.stringify({ error: { code: "TOKEN_EXPIRED", message: "expired" } }),
-    { status: 401, headers: { "content-type": "application/json" } },
+    {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    },
   );
 }
 

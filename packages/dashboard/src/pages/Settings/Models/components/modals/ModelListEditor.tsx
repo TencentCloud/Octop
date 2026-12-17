@@ -5,28 +5,13 @@
  * Connectivity tests still hit the live provider endpoint.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Form, Input, Select, Switch, Tooltip } from "@/ui";
+import { App, Button, Form, Input, Switch, Tooltip } from "@/ui";
 
-import {
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  X,
-  Zap,
-} from "lucide-react";
+import { Check, Download, Pencil, Search, Trash2, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import { request } from "../../../../../api/request";
 import type { ResourceVisibilityMode } from "../../../../../api/modules/userGroups";
-import {
-  ResourceVisibilityFields,
-  ResourceVisibilityGate,
-} from "../../../../../components/ResourceVisibilityFields";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
 import {
   isEmbeddingModel,
@@ -35,24 +20,13 @@ import {
 } from "../../useProviders";
 import { isOnnxProviderRow } from "../../presetUtils";
 import { ModelMetaTags } from "../../modelMeta";
-import { TokenCountInput } from "@/components/TokenCountInput";
+import { ModelEntryForm } from "./ModelEntryForm";
+import { DEFAULT_CONTEXT_WINDOW } from "./modelListPresets";
 
 const MODEL_LIST_EMPTY_CLASS =
   "p-6 text-center text-[13px] text-muted-foreground max-md:px-4 max-md:py-5";
 const MODEL_ITEM_ID_CLASS =
   "overflow-hidden font-mono text-xs text-ellipsis whitespace-nowrap text-muted-foreground";
-
-/** Common context-window sizes (absolute tokens). */
-const CONTEXT_WINDOW_PRESETS = [
-  8_000, 32_000, 64_000, 128_000, 200_000, 1_000_000,
-] as const;
-
-/** Common max-output sizes (absolute tokens). */
-const MAX_TOKENS_PRESETS = [
-  4_000, 8_000, 16_000, 32_000, 64_000, 128_000,
-] as const;
-
-const DEFAULT_CONTEXT_WINDOW = 128_000;
 
 export interface LocalModelDownloadControl {
   /** Model ids already present on disk / in the local runtime. */
@@ -88,12 +62,6 @@ interface ModelListEditorProps {
     api_mode_used?: ProviderModel["api_mode"];
   }>;
 }
-
-const INPUT_TYPE_OPTIONS = [
-  { value: "text", label: "inputTypeText" as const },
-  { value: "image", label: "inputTypeImage" as const },
-  { value: "audio", label: "inputTypeAudio" as const },
-];
 
 export function ModelListEditor({
   provider,
@@ -354,8 +322,8 @@ export function ModelListEditor({
       "chat_completions";
     entry.api_fallback =
       entry.api_mode === "responses"
-        ? (values.api_fallback as ProviderModel["api_fallback"] | undefined) ??
-          "none"
+        ? ((values.api_fallback as ProviderModel["api_fallback"] | undefined) ??
+          "none")
         : "none";
     if (values.reasoning != null) entry.reasoning = values.reasoning as boolean;
     if (values.reasoning === true) {
@@ -459,9 +427,9 @@ export function ModelListEditor({
     setShowReasoningProtocol(
       Boolean(
         (cfg?.efforts?.length ?? 0) > 0 ||
-          cfg?.default_effort ||
-          (cfg?.adapter && cfg.adapter !== "thinking") ||
-          (cfg?.effort_type && cfg.effort_type !== "enum"),
+        cfg?.default_effort ||
+        (cfg?.adapter && cfg.adapter !== "thinking") ||
+        (cfg?.effort_type && cfg.effort_type !== "enum"),
       ),
     );
   };
@@ -526,7 +494,7 @@ export function ModelListEditor({
           style={{ marginTop: 12 }}
         />
       )}
-      <div className="mt-2 max-h-[360px] overflow-y-auto rounded-md border border-border max-md:max-h-[280px]">
+      <div className="mt-2 max-h-90 overflow-y-auto rounded-md border border-border max-md:max-h-70">
         {models.length === 0 ? (
           <div className={MODEL_LIST_EMPTY_CLASS}>{t("models.noModels")}</div>
         ) : filteredModels.length === 0 ? (
@@ -677,445 +645,32 @@ export function ModelListEditor({
         )}
       </div>
 
-      {isFormVisible ? (
-        <div
-          ref={formAnchorRef}
-          className="mt-3 rounded-md border border-dashed border-input bg-muted p-4 max-md:p-3"
-        >
-          <Form form={form} layout="vertical" style={{ marginBottom: 0 }}>
-            <Form.Item
-              name="id"
-              label={t("models.modelIdLabel")}
-              rules={[{ required: true, message: t("models.modelIdLabel") }]}
-              style={{ marginBottom: 12 }}
-            >
-              <Input
-                placeholder={t("models.modelIdPlaceholder")}
-                disabled={isEditing}
-              />
-            </Form.Item>
-            <Form.Item
-              name="name"
-              label={t("models.modelNameLabel")}
-              style={{ marginBottom: 12 }}
-            >
-              <Input placeholder={t("models.modelNamePlaceholder")} />
-            </Form.Item>
-
-            <Form.Item
-              label={t("models.modelPurpose")}
-              style={{ marginBottom: 12 }}
-            >
-              {t(
-                rerankOn
-                  ? "models.rerankOnlyTag"
-                  : embeddingOn
-                  ? "models.purposeEmbedding"
-                  : "models.purposeChat",
-              )}
-            </Form.Item>
-
-            {embeddingOn || rerankOn ? null : (
-              <>
-                {provider.kind !== "anthropic" &&
-                  provider.kind !== "bedrock" && (
-                    <Form.Item
-                      name="api_mode"
-                      label={t("models.apiMode")}
-                      extra={t("models.apiModeHint")}
-                      initialValue="chat_completions"
-                      style={{ marginBottom: 12 }}
-                    >
-                      <Select
-                        disabled={catalogManaged}
-                        options={[
-                          {
-                            value: "chat_completions",
-                            label: t("models.apiModeChatCompletions"),
-                          },
-                          {
-                            value: "responses",
-                            label: t("models.apiModeResponses"),
-                          },
-                        ]}
-                      />
-                    </Form.Item>
-                  )}
-                {provider.kind !== "anthropic" &&
-                  provider.kind !== "bedrock" &&
-                  apiModeValue === "responses" && (
-                    <Form.Item
-                      name="api_fallback"
-                      label={t("models.apiFallback")}
-                      extra={t("models.apiFallbackHint")}
-                      initialValue="none"
-                      style={{ marginBottom: 12 }}
-                    >
-                      <Select
-                        disabled={catalogManaged}
-                        options={[
-                          {
-                            value: "none",
-                            label: t("models.apiFallbackNone"),
-                          },
-                          {
-                            value: "chat_completions",
-                            label: t("models.apiFallbackChatCompletions"),
-                          },
-                        ]}
-                      />
-                    </Form.Item>
-                  )}
-                <Form.Item
-                  name="input"
-                  label={t("models.inputTypes")}
-                  initialValue={["text"]}
-                  style={{ marginBottom: 12 }}
-                >
-                  <Select
-                    mode="multiple"
-                    allowClear
-                    placeholder={t("models.inputTypes")}
-                    options={INPUT_TYPE_OPTIONS.map((opt) => ({
-                      value: opt.value,
-                      label: t(`models.${opt.label}`),
-                    }))}
-                  />
-                </Form.Item>
-
-                <div style={{ display: "flex", gap: 12 }}>
-                  <Form.Item
-                    name="context_window"
-                    label={t("models.contextWindow")}
-                    extra={t("models.contextWindowHint")}
-                    initialValue={DEFAULT_CONTEXT_WINDOW}
-                    style={{ flex: 1, marginBottom: 12 }}
-                  >
-                    <TokenCountInput
-                      presets={CONTEXT_WINDOW_PRESETS}
-                      placeholder={t("models.contextWindowPlaceholder")}
-                    />
-                  </Form.Item>
-                  <Form.Item
-                    name="max_tokens"
-                    label={t("models.maxTokens")}
-                    style={{ flex: 1, marginBottom: 12 }}
-                  >
-                    <TokenCountInput
-                      presets={MAX_TOKENS_PRESETS}
-                      placeholder={t("models.maxTokensPlaceholder")}
-                    />
-                  </Form.Item>
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    marginBottom: showAdvanced ? 8 : 12,
-                  }}
-                >
-                  <Button
-                    type="link"
-                    size="small"
-                    style={{ padding: 0 }}
-                    icon={
-                      showAdvanced ? (
-                        <ChevronUp size={14} />
-                      ) : (
-                        <ChevronDown size={14} />
-                      )
-                    }
-                    onClick={() => setShowAdvanced(!showAdvanced)}
-                  >
-                    {showAdvanced
-                      ? t("models.hideAdvanced")
-                      : t("models.showAdvanced")}
-                  </Button>
-                </div>
-
-                {showAdvanced && (
-                  <div
-                    style={{
-                      background: "var(--muted)",
-                      borderRadius: 6,
-                      padding: "12px 12px 4px",
-                      marginBottom: 12,
-                    }}
-                  >
-                    <Form.Item
-                      name="reasoning"
-                      label={t("models.reasoning")}
-                      valuePropName="checked"
-                      style={{ marginBottom: 10 }}
-                    >
-                      <Switch size="small" />
-                    </Form.Item>
-                    <Form.Item noStyle shouldUpdate>
-                      {({ getFieldValue }) =>
-                        getFieldValue("reasoning") ? (
-                          <>
-                            <div style={{ display: "flex", gap: 12 }}>
-                              <Form.Item
-                                name="reasoning_toggle"
-                                label={t("models.reasoningToggle", "允许开关")}
-                                extra={t("models.reasoningToggleHint")}
-                                valuePropName="checked"
-                                initialValue
-                                style={{ flex: 1, marginBottom: 10 }}
-                              >
-                                <Switch size="small" />
-                              </Form.Item>
-                              <Form.Item
-                                name="reasoning_default_mode"
-                                label={t("models.reasoningDefault", "默认思考")}
-                                initialValue="auto"
-                                style={{ flex: 1, marginBottom: 10 }}
-                              >
-                                <Select
-                                  options={[
-                                    {
-                                      value: "auto",
-                                      label: t("chat.reasoningAuto", "自动"),
-                                    },
-                                    {
-                                      value: "enabled",
-                                      label: t("chat.reasoningEnabled", "开启"),
-                                    },
-                                    {
-                                      value: "disabled",
-                                      label: t(
-                                        "chat.reasoningDisabled",
-                                        "关闭",
-                                      ),
-                                    },
-                                  ]}
-                                />
-                              </Form.Item>
-                            </div>
-                            <Button
-                              type="link"
-                              size="small"
-                              style={{ padding: 0, marginBottom: 8 }}
-                              icon={
-                                showReasoningProtocol ? (
-                                  <ChevronUp size={14} />
-                                ) : (
-                                  <ChevronDown size={14} />
-                                )
-                              }
-                              onClick={() =>
-                                setShowReasoningProtocol((prev) => !prev)
-                              }
-                            >
-                              {showReasoningProtocol
-                                ? t("models.hideCustomReasoning")
-                                : t("models.customReasoning")}
-                            </Button>
-                            {showReasoningProtocol ? (
-                              <>
-                                <Form.Item
-                                  name="reasoning_efforts"
-                                  label={t(
-                                    "models.reasoningEfforts",
-                                    "支持的思考强度",
-                                  )}
-                                  style={{ marginBottom: 10 }}
-                                >
-                                  <Select
-                                    mode="tags"
-                                    tokenSeparators={[","]}
-                                    placeholder="low, medium, high, max, xhigh"
-                                  />
-                                </Form.Item>
-                                <div style={{ display: "flex", gap: 12 }}>
-                                  <Form.Item
-                                    name="reasoning_default_effort"
-                                    label={t(
-                                      "models.reasoningDefaultEffort",
-                                      "默认强度",
-                                    )}
-                                    style={{ flex: 1, marginBottom: 10 }}
-                                  >
-                                    <Input placeholder="high" />
-                                  </Form.Item>
-                                  <Form.Item
-                                    name="reasoning_effort_type"
-                                    label={t(
-                                      "models.reasoningEffortType",
-                                      "强度类型",
-                                    )}
-                                    initialValue="enum"
-                                    style={{ flex: 1, marginBottom: 10 }}
-                                  >
-                                    <Select
-                                      options={[
-                                        {
-                                          value: "enum",
-                                          label: t(
-                                            "models.reasoningEffortEnum",
-                                            "强度档位",
-                                          ),
-                                        },
-                                        {
-                                          value: "token_budget",
-                                          label: t(
-                                            "models.reasoningEffortBudget",
-                                            "Token 预算",
-                                          ),
-                                        },
-                                      ]}
-                                    />
-                                  </Form.Item>
-                                </div>
-                                <Form.Item
-                                  name="reasoning_adapter"
-                                  label={t(
-                                    "models.reasoningAdapter",
-                                    "推理协议",
-                                  )}
-                                  initialValue="thinking"
-                                  style={{ marginBottom: 10 }}
-                                >
-                                  <Select
-                                    options={[
-                                      {
-                                        value: "status_only",
-                                        label: t(
-                                          "models.reasoningAdapterStatusOnly",
-                                          "仅标记（始终推理）",
-                                        ),
-                                      },
-                                      {
-                                        value: "openai_reasoning_effort",
-                                        label: t(
-                                          "models.reasoningAdapterOpenAI",
-                                          "OpenAI / Gemini / Groq",
-                                        ),
-                                      },
-                                      {
-                                        value: "anthropic_adaptive",
-                                        label: t(
-                                          "models.reasoningAdapterAnthropicAdaptive",
-                                          "Anthropic Adaptive",
-                                        ),
-                                      },
-                                      {
-                                        value: "anthropic_budget",
-                                        label: t(
-                                          "models.reasoningAdapterAnthropicBudget",
-                                          "Anthropic Token Budget",
-                                        ),
-                                      },
-                                      {
-                                        value: "thinking",
-                                        label: t(
-                                          "models.reasoningAdapterThinking",
-                                          "DeepSeek / GLM / Kimi",
-                                        ),
-                                      },
-                                      {
-                                        value: "thinking_nested_effort",
-                                        label: t(
-                                          "models.reasoningAdapterNestedEffort",
-                                          "TokenHub 嵌套强度",
-                                        ),
-                                      },
-                                      {
-                                        value: "dashscope",
-                                        label: t(
-                                          "models.reasoningAdapterDashScope",
-                                          "DashScope / 阿里云",
-                                        ),
-                                      },
-                                      {
-                                        value: "openrouter",
-                                        label: t(
-                                          "models.reasoningAdapterOpenRouter",
-                                          "OpenRouter",
-                                        ),
-                                      },
-                                    ]}
-                                  />
-                                </Form.Item>
-                              </>
-                            ) : null}
-                          </>
-                        ) : null
-                      }
-                    </Form.Item>
-                  </div>
-                )}
-              </>
-            )}
-
-            <ResourceVisibilityGate
-              allowOwner={false}
-              visibility={modelVisibility === "groups" ? "groups" : "all"}
-            >
-              <div className="mt-1 mb-3 rounded-md border border-border bg-muted p-3">
-                <div className="mb-1 text-[13px] font-medium text-foreground">
-                  {t("resourceVisibility.groupAccess")}
-                </div>
-                <p className="mt-0 mb-2.5 text-xs leading-[1.5] text-muted-foreground">
-                  {t("resourceVisibility.groupAccessHint")}
-                </p>
-                <ResourceVisibilityFields
-                  allowOwner={false}
-                  visibility={modelVisibility === "groups" ? "groups" : "all"}
-                  groupIds={modelGroupIds}
-                  onChange={(next) => {
-                    const nextVisibility =
-                      next.visibility === "groups" ? "groups" : "all";
-                    setModelVisibility(nextVisibility);
-                    setModelGroupIds(
-                      nextVisibility === "groups" ? next.groupIds : [],
-                    );
-                  }}
-                />
-              </div>
-            </ResourceVisibilityGate>
-
-            <div
-              style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}
-            >
-              {hasApiKey && (
-                <Button
-                  size="small"
-                  icon={<Zap size={14} />}
-                  loading={testingForm}
-                  onClick={() => void handleTestFormModel()}
-                >
-                  {t("models.testConnection")}
-                </Button>
-              )}
-              <Button size="small" onClick={resetForm}>
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="primary"
-                size="small"
-                onClick={() =>
-                  void (isEditing ? handleEditModel() : handleAddModel())
-                }
-              >
-                {isEditing ? t("models.saveEdit") : t("models.addModel")}
-              </Button>
-            </div>
-          </Form>
-        </div>
-      ) : catalogManaged ? null : (
-        <Button
-          type="dashed"
-          block
-          icon={<Plus size={14} />}
-          onClick={startAdding}
-          style={{ marginTop: 12 }}
-        >
-          {t("models.addModel")}
-        </Button>
-      )}
+      <ModelEntryForm
+        formAnchorRef={formAnchorRef}
+        form={form}
+        isFormVisible={isFormVisible}
+        isEditing={isEditing}
+        catalogManaged={catalogManaged}
+        provider={provider}
+        embeddingOn={embeddingOn}
+        rerankOn={rerankOn}
+        apiModeValue={apiModeValue}
+        showAdvanced={showAdvanced}
+        setShowAdvanced={setShowAdvanced}
+        showReasoningProtocol={showReasoningProtocol}
+        setShowReasoningProtocol={setShowReasoningProtocol}
+        modelVisibility={modelVisibility}
+        setModelVisibility={setModelVisibility}
+        modelGroupIds={modelGroupIds}
+        setModelGroupIds={setModelGroupIds}
+        hasApiKey={hasApiKey}
+        testingForm={testingForm}
+        handleTestFormModel={handleTestFormModel}
+        resetForm={resetForm}
+        handleEditModel={handleEditModel}
+        handleAddModel={handleAddModel}
+        startAdding={startAdding}
+      />
     </div>
   );
 }

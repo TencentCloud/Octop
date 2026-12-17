@@ -99,7 +99,7 @@ export default function ExpertResourceRow({
             ) : null}
           </div>
           {hint ? (
-            <span className="shrink-0 whitespace-nowrap text-[length:var(--ed-fs-aux,12px)] text-primary">
+            <span className="shrink-0 whitespace-nowrap text-(length:--ed-fs-aux,12px) text-primary">
               {hint}
             </span>
           ) : null}
@@ -109,7 +109,7 @@ export default function ExpertResourceRow({
         <div
           className={
             inlineActions.length === 1
-              ? "inline-flex w-[var(--ed-row-action-width)] shrink-0 items-stretch justify-center self-center"
+              ? "inline-flex w-(--ed-row-action-width) shrink-0 items-stretch justify-center self-center"
               : "inline-flex shrink-0 items-stretch self-center"
           }
         >
@@ -119,7 +119,7 @@ export default function ExpertResourceRow({
               type="link"
               size="small"
               danger={item.danger}
-              className="inline-flex h-auto items-center px-[3px] py-0 text-[length:var(--ed-fs-aux,12px)]"
+              className="inline-flex h-auto items-center px-0.75 py-0 text-(length:--ed-fs-aux,12px)"
               onClick={(e) => {
                 e.stopPropagation();
                 item.onClick?.();
@@ -134,7 +134,7 @@ export default function ExpertResourceRow({
         <Dropdown menu={{ items: overflowActions }} trigger={["click"]}>
           <button
             type="button"
-            className="inline-flex w-[var(--ed-row-action-width)] shrink-0 cursor-pointer items-center justify-center border-0 border-l border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-muted-foreground"
+            className="inline-flex w-(--ed-row-action-width) shrink-0 cursor-pointer items-center justify-center border-0 border-l border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-muted-foreground"
             aria-label={menuLabel}
             onClick={(e) => e.stopPropagation()}
           >

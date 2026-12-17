@@ -6,9 +6,9 @@ import { useTranslation } from "react-i18next";
 
 const SECTION_TITLE_CLASS = "mb-4 text-sm font-semibold text-foreground";
 const ITEM_CLASS =
-  "inline-flex max-w-full cursor-pointer items-baseline self-start rounded-[6px] border-0 bg-transparent px-2.5 py-[5px] text-left text-sm leading-[22px] text-foreground transition-[background,color] duration-120 ease-in-out hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  "inline-flex max-w-full cursor-pointer items-baseline self-start rounded-[6px] border-0 bg-transparent px-2.5 py-1.25 text-left text-sm leading-5.5 text-foreground transition-[background,color] duration-120 ease-in-out hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const TRIGGER_CLASS =
-  "inline-flex h-8 max-w-[360px] min-w-[240px] flex-none cursor-pointer items-center gap-1.5 rounded-[8px] border border-border bg-background px-2.5 text-sm text-foreground transition-[border-color,box-shadow] duration-150 ease-in-out hover:enabled:border-primary focus-visible:outline-2 focus-visible:outline-offset-[1px] focus-visible:outline-ring";
+  "inline-flex h-8 max-w-90 min-w-60 flex-none cursor-pointer items-center gap-1.5 rounded-[8px] border border-border bg-background px-2.5 text-sm text-foreground transition-[border-color,box-shadow] duration-150 ease-in-out hover:enabled:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
 
 export type CloudRegion = { id: string; name: string };
 
@@ -169,12 +169,12 @@ export default function RegionPicker({
     selected.length === 0
       ? t("cloud.regionAll", "全部地域")
       : selected.length === 1
-      ? selected[0].short
-      : t("cloud.regionSelectedMulti", {
-          name: selected[0].short,
-          count: selected.length,
-          defaultValue: "{{name}} 等 {{count}} 个",
-        });
+        ? selected[0].short
+        : t("cloud.regionSelectedMulti", {
+            name: selected[0].short,
+            count: selected.length,
+            defaultValue: "{{name}} 等 {{count}} 个",
+          });
 
   const renderItem = (item: RegionItem) => {
     const active = value.includes(item.id);
@@ -193,11 +193,11 @@ export default function RegionPicker({
         <span className="truncate">{item.short}</span>
         {item.count > 0 ? (
           <>
-            <span className="ml-[3px] text-[11px] text-inherit tabular-nums">
+            <span className="ml-0.75 text-[11px] text-inherit tabular-nums">
               {item.count}
             </span>
             <span
-              className="mt-1.5 ml-[3px] h-1 w-1 flex-none self-start rounded-full bg-destructive"
+              className="mt-1.5 ml-0.75 h-1 w-1 flex-none self-start rounded-full bg-destructive"
               aria-hidden
             />
           </>
@@ -223,11 +223,11 @@ export default function RegionPicker({
         <div className={SECTION_TITLE_CLASS}>
           {t("cloud.regionAllAreas", "全部地区")}
         </div>
-        <div className="[column-fill:balance] [column-gap:24px] [column-width:128px]">
+        <div className="[column-fill:balance] gap-x-6 [column-width:128px]">
           {groups.map((group) => (
             <div
               key={group.area || "_other"}
-              className="mb-[18px] break-inside-avoid"
+              className="mb-4.5 break-inside-avoid"
             >
               <div className="mb-3.5 text-xs font-normal text-muted-foreground">
                 {group.label}
@@ -287,14 +287,14 @@ export default function RegionPicker({
                 {selectedCount}
               </span>
               <span
-                className="mt-[3px] ml-0.5 h-1 w-1 flex-none self-start rounded-full bg-destructive"
+                className="mt-0.75 ml-0.5 h-1 w-1 flex-none self-start rounded-full bg-destructive"
                 aria-hidden
               />
             </>
           ) : null}
         </span>
         {selected.length > 0 && restCount > 0 ? (
-          <span className="flex-none text-[13px] whitespace-nowrap text-muted-foreground before:pr-1.5 before:text-[var(--border)] before:content-['|']">
+          <span className="flex-none text-[13px] whitespace-nowrap text-muted-foreground before:pr-1.5 before:text-(--border) before:content-['|']">
             {t("cloud.regionOthers", {
               count: restCount,
               defaultValue: "其它地域({{count}})",

@@ -79,7 +79,7 @@ export default function SubagentPreviewDrawer({
               <Spin />
             </div>
           ) : (
-            <pre className="m-0 [font-family:inherit] text-[13px] leading-[1.6] break-words whitespace-pre-wrap text-foreground">
+            <pre className="m-0 font-[inherit] text-[13px] leading-[1.6] wrap-break-word whitespace-pre-wrap text-foreground">
               {content || t("workspace.emptyFile")}
             </pre>
           )}

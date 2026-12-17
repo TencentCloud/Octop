@@ -20,8 +20,10 @@ export type ButtonType =
   | "ghost";
 export type ButtonSize = "small" | "middle" | "large";
 
-export interface ButtonProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "color"> {
+export interface ButtonProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "type" | "color"
+> {
   type?: ButtonType;
   htmlType?: "button" | "submit" | "reset";
   size?: ButtonSize;

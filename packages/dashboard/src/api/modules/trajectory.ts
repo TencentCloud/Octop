@@ -78,9 +78,7 @@ export const trajectoryApi = {
 
   event: (agentId: string, threadId: string, eventId: string) =>
     request<TrajectoryEvent>(
-      `${trajectoryBase(agentId, threadId)}/events/${encodeURIComponent(
-        eventId,
-      )}`,
+      `${trajectoryBase(agentId, threadId)}/events/${encodeURIComponent(eventId)}`,
     ),
 
   metrics: (agentId: string, threadId: string) =>
@@ -92,9 +90,7 @@ export const trajectoryApi = {
     format: TrajectoryExportFormat = "jsonl",
   ) =>
     requestBlob(
-      `${trajectoryBase(agentId, threadId)}/export?format=${encodeURIComponent(
-        format,
-      )}`,
+      `${trajectoryBase(agentId, threadId)}/export?format=${encodeURIComponent(format)}`,
     ),
 
   /** Full URL for EventSource. JWT goes in ``access_token`` (no Authorization header). */

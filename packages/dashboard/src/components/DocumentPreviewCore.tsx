@@ -520,9 +520,8 @@ export default function DocumentPreviewCore({
             }
           }
         } else if (kind === "pptx") {
-          const { PptxViewer, RECOMMENDED_ZIP_LIMITS } = await import(
-            "@aiden0z/pptx-renderer"
-          );
+          const { PptxViewer, RECOMMENDED_ZIP_LIMITS } =
+            await import("@aiden0z/pptx-renderer");
           if (containerRef.current && !cancelled) {
             const viewer = await PptxViewer.open(buf, containerRef.current, {
               zipLimits: RECOMMENDED_ZIP_LIMITS,
@@ -669,7 +668,7 @@ export default function DocumentPreviewCore({
             </div>
           ) : null}
           {activeTable ? (
-            <div className="flex-1 min-h-0 w-full overflow-auto overscroll-contain [scrollbar-gutter:stable] border border-border rounded-md bg-card">
+            <div className="flex-1 min-h-0 w-full overflow-auto overscroll-contain scrollbar-gutter-stable border border-border rounded-md bg-card">
               <table
                 className="octop-xlsx-table"
                 style={{ minWidth: activeTable.scrollX }}
@@ -705,8 +704,8 @@ export default function DocumentPreviewCore({
                             key={col.key}
                             className={
                               col.isImageCol
-                                ? "w-[168px]"
-                                : "whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
+                                ? "w-42"
+                                : "whitespace-pre-wrap wrap-break-word wrap-anywhere"
                             }
                             title={col.isImageCol ? undefined : text}
                           >
@@ -735,7 +734,7 @@ export default function DocumentPreviewCore({
                       key={item.name}
                       src={item.dataUrl}
                       alt={item.name}
-                      className="w-[120px] h-20 object-contain rounded border border-border bg-muted"
+                      className="w-30 h-20 object-contain rounded border border-border bg-muted"
                     />
                   ))}
                 </div>

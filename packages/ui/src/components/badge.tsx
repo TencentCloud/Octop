@@ -9,17 +9,16 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: "border-transparent bg-primary text-primary-foreground",
-        secondary:
-          "border-transparent bg-[var(--chip)] text-secondary-foreground",
+        secondary: "border-transparent bg-(--chip) text-secondary-foreground",
         outline: "border-border bg-card text-foreground",
-        subtle: "border-transparent bg-[var(--chip)] text-muted-foreground",
-        info: "border-transparent bg-[var(--info-surface)] text-info-foreground",
+        subtle: "border-transparent bg-(--chip) text-muted-foreground",
+        info: "border-transparent bg-(--info-surface) text-info-foreground",
         success:
-          "border-transparent bg-[var(--success-surface)] text-success-foreground",
+          "border-transparent bg-(--success-surface) text-success-foreground",
         warning:
-          "border-transparent bg-[var(--warning-surface)] text-warning-foreground",
+          "border-transparent bg-(--warning-surface) text-warning-foreground",
         error:
-          "border-transparent bg-[var(--destructive-surface)] text-destructive-foreground",
+          "border-transparent bg-(--destructive-surface) text-destructive-foreground",
         destructive: "border-transparent bg-destructive text-white",
       },
     },
@@ -30,7 +29,8 @@ const badgeVariants = cva(
 );
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLSpanElement>,
+  extends
+    React.HTMLAttributes<HTMLSpanElement>,
     VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
