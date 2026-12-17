@@ -31,6 +31,13 @@ else
     echo "desktop browser missing after desktop install" >&2
     exit 1
 fi
+# Computer use runtime: experts operate this desktop from chat. Same pinned
+# release as the desktop app bundle (desktop/portable/bundle_open_computer_use.py).
+npm install -g --no-audit --no-fund ${NPM_REGISTRY:+--registry "$NPM_REGISTRY"} \
+    open-computer-use@1.1.7
+open-computer-use version
+npm cache clean --force >/dev/null 2>&1 || true
+
 test -x /opt/octop-desktop/start-openbox.sh
 test -x /opt/octop-desktop/start-session.sh
 test -f /etc/octop-desktop/rfbauth

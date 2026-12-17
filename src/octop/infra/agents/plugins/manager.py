@@ -43,6 +43,7 @@ from octop.infra.agents.plugins.installation import (
     install_dependencies,
 )
 from octop.infra.agents.plugins.legacy_imports import ensure_legacy_harness_agent_alias
+from octop.infra.agents.plugins.seed import BUILTIN_INFRA_PLUGIN_IDS
 from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.errors import ErrorCode, OctopError, corrupt_config_error
@@ -343,6 +344,21 @@ def parse_plugin_group(plugin_dir: Path) -> str | None:
     return group
 
 
+def parse_plugin_author(plugin_dir: Path) -> str:
+    """Optional ``author`` from ``plugin.yaml`` (empty means Octop official)."""
+    try:
+        data = _read_plugin_yaml(plugin_dir)
+    except Exception:
+        return ""
+    raw = data.get("author")
+    if not isinstance(raw, str):
+        return ""
+    author = raw.strip()
+    if not author or len(author) > 128:
+        return ""
+    return author
+
+
 def parse_plugin_icon(
     plugin_dir: Path,
     *,
@@ -517,7 +533,8 @@ class PluginManager:
     def plugins_dir(self) -> Path:
         return self._plugins_dir
 
-    def global_enabled_map(self) -> dict[str, bool]:
+    def _stored_enabled_map(self) -> dict[str, bool]:
+        """Flags exactly as persisted: shared settings when attached, else ``config.json``."""
         settings = self._plugin_settings
         if settings is not None:
             raw = settings.get(PLUGINS_ENABLED)
@@ -530,6 +547,15 @@ class PluginManager:
                     return {str(key): bool(value) for key, value in data.items()}
             return {}
         return _read_global_plugins(self._config_path)
+
+    def global_enabled_map(self) -> dict[str, bool]:
+        flags = self._stored_enabled_map()
+        # Built-in infra plugins are opt-in. Settings written before such a
+        # plugin shipped have no entry for it, and a missing entry reads as
+        # enabled everywhere else, so default it to off here.
+        for plugin_id in BUILTIN_INFRA_PLUGIN_IDS:
+            flags.setdefault(plugin_id, False)
+        return flags
 
     def attach_control_plane(self, files: ControlFileRepo, settings: SettingsRepo) -> None:
         """Use the shared file table as the plugin source of truth."""
@@ -567,7 +593,7 @@ class PluginManager:
         if settings is None:
             _write_global_plugin_enabled(self._config_path, plugin_id, enabled)
             return
-        current = self.global_enabled_map()
+        current = self._stored_enabled_map()
         current[plugin_id] = bool(enabled)
         settings.set(PLUGINS_ENABLED, json.dumps(current, sort_keys=True))
 
@@ -639,7 +665,7 @@ class PluginManager:
         self._persist_plugin_tree(plugin_id)
 
     def seed_bundled(self) -> list[str]:
-        """Upgrade already-installed bundled plugins when catalog versions are newer."""
+        """Seed built-in infra plugins and upgrade installed bundled copies."""
         from octop.infra.agents.plugins.bundled import default_bundled_plugins_root
         from octop.infra.agents.plugins.seed import seed_bundled_plugins
 
@@ -692,6 +718,7 @@ class PluginManager:
         )
         icon = item.get("icon")
         group = item.get("group")
+        author = item.get("author")
         raw_requires = item.get("requires")
         requires = raw_requires if isinstance(raw_requires, list) else []
         return {
@@ -700,6 +727,7 @@ class PluginManager:
             "name": pick_localized(item.get("name"), language) or plugin_id,
             "kind": str(item.get("kind") or "tool"),
             "description": pick_localized(item.get("description"), language),
+            "author": author.strip() if isinstance(author, str) and author.strip() else "",
             "icon": icon.strip() if isinstance(icon, str) and icon.strip() else None,
             "group": group.strip() if isinstance(group, str) and group.strip() else None,
             "requires": [
@@ -943,6 +971,7 @@ class PluginManager:
                     "name": manifest.name,
                     "kind": manifest.kind,
                     "description": manifest.description,
+                    "author": parse_plugin_author(plugin_dir),
                     "icon": parse_plugin_icon(plugin_dir),
                     "group": parse_plugin_group(plugin_dir),
                     "requires": parse_plugin_requires(plugin_dir),
@@ -1329,6 +1358,9 @@ class PluginManager:
         if self._control_files is not None:
             self._control_files.delete_owner(ControlFileRepo.PLUGIN, plugin_id)
             self._bump_plugin_revision()
+        if plugin_id in BUILTIN_INFRA_PLUGIN_IDS:
+            # The next boot seeds it again; it must come back switched off.
+            self._set_enabled_flag(plugin_id, False)
 
     def plugin_skill_names(self, plugin_id: str) -> set[str]:
         """Return skill directory names registered by one loaded plugin."""

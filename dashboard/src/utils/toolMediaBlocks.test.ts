@@ -113,6 +113,20 @@ describe("needsAuthBlobFetch", () => {
 });
 
 describe("parseStructuredToolOutput", () => {
+  it("renders MCP screenshots with top-level base64 (Open Computer Use)", () => {
+    const parsed = parseStructuredToolOutput(
+      JSON.stringify([
+        { type: "text", text: "App=TextEdit" },
+        { type: "image", base64: "iVBORw0KGgo=", mime_type: "image/png" },
+      ]),
+      "agent-1",
+    );
+
+    expect(parsed.images).toHaveLength(1);
+    expect(parsed.images[0].url).toBe("data:image/png;base64,iVBORw0KGgo=");
+    expect(parsed.textOutput).toContain("App=TextEdit");
+  });
+
   it("renders WorkBuddy image generation envelopes from workspace paths", () => {
     const parsed = parseStructuredToolOutput(
       JSON.stringify({

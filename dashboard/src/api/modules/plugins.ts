@@ -36,6 +36,8 @@ export interface InstalledPlugin {
   name?: string;
   kind?: string;
   description?: string;
+  /** Provider / author name from plugin.yaml (empty means Octop official). */
+  author?: string | null;
   /** Emoji, absolute image URL, or plugin-relative path resolved to ``/api/plugins/.../ui/...``. */
   icon?: string | null;
   /** Catalog group slug from plugin.yaml (e.g. lifestyle, games). */
@@ -92,6 +94,7 @@ export interface AgentPlugin {
   name?: string | null;
   kind?: string | null;
   description?: string | null;
+  author?: string | null;
   icon?: string | null;
   group?: string | null;
   loaded: boolean;
@@ -108,6 +111,7 @@ export interface MarketPlugin {
   name?: string;
   kind?: string;
   description?: string;
+  author?: string | null;
   icon?: string | null;
   group?: string | null;
   requires?: string[];
