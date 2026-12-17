@@ -176,7 +176,9 @@
       "not_owner": "仅被提问的用户可以回答。",
       "answered_prefix": "用户回答：",
       "native_title": "先问几个问题",
-      "native_number_hint": "直接回复编号即可",
+      "native_number_hint": "直接回复编号或内容即可",
+      "native_multi_hint": "支持多选，可回复多个编号（如 1,3）或直接回复内容",
+      "native_submit": "提交",
       "native_settled": "已选：{answer}"
     },
     "title": {

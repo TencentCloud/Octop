@@ -176,7 +176,9 @@
       "not_owner": "Only the user who was asked can answer.",
       "answered_prefix": "User answered: ",
       "native_title": "A few questions first",
-      "native_number_hint": "Reply with the number.",
+      "native_number_hint": "Reply with a number or your answer.",
+      "native_multi_hint": "Multi-select: reply with numbers (e.g. 1,3) or your answer.",
+      "native_submit": "Submit",
       "native_settled": "Chose: {answer}"
     },
     "title": {

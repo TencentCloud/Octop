@@ -2473,7 +2473,7 @@ function closeToolCall(
         if (
           m.role === "assistant" &&
           m.toolData?.callId === toolCallId &&
-          m.status === "streaming" &&
+          (m.status === "streaming" || m.toolData.output === undefined) &&
           sameStreamingSpeaker(
             m.speakerAgentId,
             speaker,
@@ -2823,6 +2823,13 @@ function handleHitlRequired(
         return false;
       }
       if (askPause) {
+        if (
+          hitl?.pending_id &&
+          hitlData.pending_id &&
+          hitl.pending_id !== hitlData.pending_id
+        ) {
+          return false;
+        }
         if (isPausedAskTool(message)) return true;
         return (
           Boolean(hitl) &&

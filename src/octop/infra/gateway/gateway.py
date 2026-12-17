@@ -615,7 +615,13 @@ class Gateway:
             user_id=record.user_id,
             channel_type=record.channel_type,
         )
-        prompt = build_approval_prompt(record.action_requests, record.pending_id, locale)
+        question_index = int(getattr(record, "ask_question_index", 0) or 0)
+        prompt = build_approval_prompt(
+            record.action_requests,
+            record.pending_id,
+            locale,
+            question_index=question_index,
+        )
         if prompt is None:
             return False
         return await self.request_session_approval(session, prompt)
