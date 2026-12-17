@@ -15,7 +15,7 @@ describe("RailEdgeControl", () => {
     const button = screen.getByRole("button", { name: "收起导航栏" });
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(button.querySelector("svg")?.getAttribute("class")).toContain(
-      "panel-left-close",
+      "lucide-chevron-left",
     );
     const edge = button.closest('[data-slot="rail-edge"]');
     expect(edge).toHaveAttribute("data-side", "end");
@@ -33,7 +33,7 @@ describe("RailEdgeControl", () => {
     );
 
     const grip = screen.getByRole("separator", { name: "调整侧栏宽度" });
-    expect(grip.className).toContain("bottom-1/2");
+    expect(grip.className).toContain("inset-y-0");
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 20 });
     expect(onResizeStart).toHaveBeenCalledTimes(1);
   });
