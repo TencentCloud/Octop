@@ -4,10 +4,14 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 const PS_MAX_BUFFER = 8 * 1024 * 1024;
+// A group-directed SIGINT can land in the fork→setsid window, before `ps` has
+// left this process group. Retry those; a later spawn is already detached.
+const PS_SIGNAL_RETRIES = 2;
+const PS_RETRY_SIGNALS = new Set(["SIGINT", "SIGTERM", "SIGHUP"]);
 
 // `execFile` drops `detached`, so ps would stay in this process's group and a
 // terminal SIGINT would kill the inspection mid-snapshot. `spawn` keeps it.
-function runPs(args) {
+function runPsOnce(args) {
   return new Promise((resolve, reject) => {
     const child = spawn("ps", args, {
       detached: true,
@@ -46,9 +50,21 @@ function runPs(args) {
         return;
       }
       const detail = Buffer.concat(stderr).toString("utf8").trim();
-      finish(new Error(`ps exited ${code ?? signal}${detail ? `: ${detail}` : ""}`));
+      const error = new Error(`ps exited ${code ?? signal}${detail ? `: ${detail}` : ""}`);
+      error.psSignal = signal;
+      finish(error);
     });
   });
+}
+
+async function runPs(args) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await runPsOnce(args);
+    } catch (error) {
+      if (attempt >= PS_SIGNAL_RETRIES || !PS_RETRY_SIGNALS.has(error.psSignal)) throw error;
+    }
+  }
 }
 
 async function processTable() {
