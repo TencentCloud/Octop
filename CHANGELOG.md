@@ -12,6 +12,7 @@
 - 图片附件的 MIME 为空或 `application/octet-stream` 时，根据内容嗅探真实图片类型；覆盖内嵌图片、URL 下载及发送模型前的工作区图片引用物化，已有引用无需修改 checkpoint
 
 ### 新增
+- ACP 新增内置 DeepSeek Harness Runner（`dsh acp`）。
 - RAGFlow 与 WeKnora 连接器新增 `ingest_text`：专家可以把文本归档成新文档并开始解析。配置了默认知识库 ID 时只能写入这些库；不会更新或删除已有文档
 
 ## [1.0.3b11] - 2026-12-09
