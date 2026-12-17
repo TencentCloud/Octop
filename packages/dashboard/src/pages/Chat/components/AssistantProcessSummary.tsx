@@ -379,7 +379,7 @@ function AssistantProcessSummary({
           ) : step.kind === "thinking" ? (
             <div
               key={`${step.item.messageId}-thinking-${idx}`}
-              className="min-w-0 max-w-full text-sm leading-relaxed break-words [overflow-wrap:break-word]"
+              className="chat-thinking-text min-w-0 max-w-full leading-relaxed break-words [overflow-wrap:break-word]"
             >
               <Markdown
                 content={step.item.content}

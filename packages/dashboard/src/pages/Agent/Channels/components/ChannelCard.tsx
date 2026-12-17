@@ -129,12 +129,13 @@ export function ChannelCard({
 
   return (
     <OctopCard
+      className="min-h-[140px] rounded-[12px] dark:border-white/[0.08]"
       clickable
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <OctopCardHeader centered>
+      <OctopCardHeader centered className="px-4 pt-4">
         <OctopCardIcon style={{ background: "transparent" }}>
           {icon ? (
             <img
@@ -163,6 +164,7 @@ export function ChannelCard({
             title={!hasChannel ? t("channels.clickCardToEdit") : undefined}
           >
             <Switch
+              className="dark:bg-white/20 dark:disabled:opacity-100"
               size="small"
               checked={enabled}
               loading={enableLoading}
@@ -173,12 +175,12 @@ export function ChannelCard({
         </OctopCardHeaderActions>
       </OctopCardHeader>
 
-      <OctopCardDesc>
+      <OctopCardDesc className="mx-4 mt-2 mb-2.5 h-auto min-h-[22px] max-md:mx-3.5">
         {CHANNEL_DESCRIPTIONS[channelKey] ||
           t(`channels.intro_${channelKey}`, label)}
       </OctopCardDesc>
 
-      <OctopCardFooter>
+      <OctopCardFooter className="h-auto min-h-11 bg-transparent px-4 py-2 max-md:min-h-11 max-md:px-3.5">
         <OctopCardFooterStart>
           <OctopCardHint title={healthHint ?? undefined}>
             {healthHint || t("channels.clickToEdit")}

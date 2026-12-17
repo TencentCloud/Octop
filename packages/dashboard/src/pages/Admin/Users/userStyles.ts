@@ -141,7 +141,7 @@ export const SSO_GUIDE_CURRENT_CLASS = "font-medium text-foreground";
 export const SSO_GUIDE_DONE_CLASS = "text-muted-foreground";
 
 export const SSO_GUIDE_INDEX_CLASS =
-  "inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-inherit tabular-nums group-data-[guide-state=done]/guide:bg-primary/10 group-data-[guide-state=done]/guide:text-primary group-data-[guide-state=current]/guide:bg-primary group-data-[guide-state=current]/guide:text-white";
+  "inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-inherit tabular-nums group-data-[guide-state=done]/guide:bg-primary/10 group-data-[guide-state=done]/guide:text-primary group-data-[guide-state=current]/guide:bg-primary group-data-[guide-state=current]/guide:text-primary-foreground";
 
 export const SSO_ALERT_CLASS = "m-0";
 

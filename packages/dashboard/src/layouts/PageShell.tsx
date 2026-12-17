@@ -70,7 +70,11 @@ function PathTabsSegmented({
     >
       <TabsList className={isMobile ? "w-full" : undefined}>
         {pathTabs.options.map((opt) => (
-          <TabsTrigger key={opt.value} value={opt.value}>
+          <TabsTrigger
+            key={opt.value}
+            value={opt.value}
+            className={isMobile ? "min-w-0 flex-1" : undefined}
+          >
             {opt.label}
           </TabsTrigger>
         ))}
@@ -216,7 +220,7 @@ function PageShell({
         }}
       >
         {isMobile && pathTabs && (
-          <div className="-mt-1 mb-3 shrink-0">
+          <div className="mb-3 shrink-0">
             <PathTabsSegmented pathTabs={pathTabs} isMobile />
           </div>
         )}

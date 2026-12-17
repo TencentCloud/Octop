@@ -438,7 +438,7 @@ export function Collapse({
             key={item.key}
             value={item.key}
             disabled={item.disabled}
-            className={cn(ghost && "rounded-lg border border-border")}
+            className={cn(ghost && "rounded-lg border border-border last:border-b")}
           >
             <AccordionTrigger
               data-slot="collapse-header"

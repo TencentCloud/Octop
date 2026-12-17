@@ -20,6 +20,8 @@ import { cn } from "../lib/utils";
 import { uiText } from "../lib/locale";
 import {
   Checkbox as UiCheckbox,
+  RadioGroup as UiRadioGroup,
+  RadioGroupItem as UiRadioGroupItem,
   Table as UiTable,
   TableBody as UiTableBody,
   TableCell as UiTableCell,
@@ -651,19 +653,18 @@ export function Table<T extends object = any>({
                             className={cn("align-middle", cellPadding)}
                           >
                             {rowSelection.type === "radio" ? (
-                              <span className="relative inline-flex size-4 items-center justify-center align-middle">
-                                <input
-                                  type="radio"
+                              <UiRadioGroup
+                                orientation="horizontal"
+                                value={selectedKeys.includes(key) ? "checked" : ""}
+                                onValueChange={() => setSelected([key], [record])}
+                                className="inline-flex gap-0 align-middle"
+                              >
+                                <UiRadioGroupItem
+                                  value="checked"
                                   aria-label={uiText("选择行", "Select row")}
-                                  checked={selectedKeys.includes(key)}
                                   disabled={!isSelectable(record)}
-                                  onChange={() => setSelected([key], [record])}
-                                  className="peer m-0 size-4 cursor-pointer appearance-none rounded-full border border-input bg-transparent shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
                                 />
-                                {selectedKeys.includes(key) ? (
-                                  <span className="pointer-events-none absolute size-2 rounded-full bg-primary" />
-                                ) : null}
-                              </span>
+                              </UiRadioGroup>
                             ) : (
                               <UiCheckbox
                                 aria-label={uiText("选择行", "Select row")}

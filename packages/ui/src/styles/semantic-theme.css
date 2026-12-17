@@ -39,6 +39,11 @@ html[data-theme="light"] {
   --color-text-primary: #0a0a0a;
   --color-text-secondary: #737373;
   --color-text-tertiary: #a3a3a3;
+  /* Tooltips stay a dark chip in both modes. foreground/background invert in
+     dark mode, which would turn the tooltip white. */
+  --color-tooltip-background: var(--color-text-primary);
+  --color-tooltip-foreground: var(--color-background-primary-default);
+  --color-tooltip-border: transparent;
 
   /* ---- Borders & Separators (Light) ---- */
   --color-separator-border: #e5e5e5;
@@ -48,7 +53,7 @@ html[data-theme="light"] {
   --color-border-button-active: #a3a3a3;
   --color-border-button-white: #ffffff;
   --color-border-checkbox-default: #d4d4d4;
-  --color-border-focus-ring: var(--color-accent-500);
+  --color-border-focus-ring: #000000;
 
   /* ---- Elevation Shadows (Light) ---- */
   --elevation-xs: 0 1px 2px 0 rgba(10, 10, 10, 0.04);
@@ -81,6 +86,9 @@ html[data-theme="dark"],
   --color-text-primary: #fafafa;
   --color-text-secondary: #a3a3a3;
   --color-text-tertiary: #737373;
+  --color-tooltip-background: #333333;
+  --color-tooltip-foreground: var(--color-text-primary);
+  --color-tooltip-border: rgba(255, 255, 255, 0.12);
 
   /* ---- Borders & Separators (Dark) ---- */
   --color-separator-border: #262626;
@@ -90,7 +98,7 @@ html[data-theme="dark"],
   --color-border-button-active: #525252;
   --color-border-button-white: #27272a;
   --color-border-checkbox-default: #404040;
-  --color-border-focus-ring: var(--color-accent-500);
+  --color-border-focus-ring: #ffffff;
 
   /* ---- Elevation Shadows (Dark) ---- */
   --elevation-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
