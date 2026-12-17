@@ -10,9 +10,9 @@
 .expertDrawer {
   --ed-fs-body: 14px;
   --ed-fs-aux: 12px;
-  --ed-space-field: 20px;
-  --ed-space-section: 32px;
-  --ed-space-title: 12px;
+  --ed-space-field: 16px;
+  --ed-space-section: 24px;
+  --ed-space-title: 10px;
 
   /* The form and sections own the drawer's vertical and horizontal padding. */
   :global(.octop-drawer-body),
@@ -23,7 +23,7 @@
   :global(.octop-form-item-extra),
   :global(.ant-form-item-extra) {
     min-height: unset;
-    margin-top: 4px;
+    margin-top: 6px;
     font-size: var(--ed-fs-aux);
     line-height: 1.5;
     color: var(--fn-text-tertiary);
@@ -86,8 +86,8 @@
   padding-inline: 24px;
 
   &:not(:first-child) {
-    padding-top: 16px;
-    margin-top: 4px;
+    padding-top: 12px;
+    margin-top: 0;
   }
 }
 
@@ -118,8 +118,8 @@
 }
 
 .formArea {
-  padding-top: 20px;
-  padding-bottom: 24px;
+  padding-top: 16px;
+  padding-bottom: 20px;
 }
 
 /* ── Collapsible block (children stay mounted) ──────────────────── */

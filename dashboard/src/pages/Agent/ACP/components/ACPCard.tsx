@@ -73,9 +73,7 @@ export function ACPCard({
     }
     if (config.enabled) {
       return (
-        <OctopCardState
-          style={{ color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }}
-        >
+        <OctopCardState tone="success">
           {configured ? t("common.enabled") : t("acp.runnerNeedsConfig")}
         </OctopCardState>
       );

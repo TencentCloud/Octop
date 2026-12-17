@@ -25,6 +25,16 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_EXPERT_ID = "general-assistant"
 SETUP_DEFAULT_AGENT_ID = "main"
+PUBLISHED_EXPERT_PREFIX = "published:"
+
+
+def parse_published_expert_template_id(template_id: str | None) -> str | None:
+    """Return the published expert id when *template_id* uses ``published:<id>``."""
+    raw = (template_id or "").strip()
+    if not raw.startswith(PUBLISHED_EXPERT_PREFIX):
+        return None
+    published_id = raw[len(PUBLISHED_EXPERT_PREFIX) :].strip()
+    return published_id or None
 
 
 def default_home_local_backend(*, root_dir: str | None = None) -> dict[str, Any]:
@@ -147,6 +157,87 @@ async def materialize_market_expert(server: Any, template_id: str) -> bool:
     return True
 
 
+def _published_manifest_defaults(
+    services: Any, published_expert_id: str, locale: str
+) -> tuple[str | None, str | None]:
+    """Read localized welcome_message and fallback icon_url from a published snapshot manifest."""
+    from octop.infra.agents.experts.avatar import public_portrait_icon_url  # noqa: PLC0415
+    from octop.infra.agents.experts.snapshot_store import read_snapshot_manifest  # noqa: PLC0415
+
+    control_files = getattr(services, "control_file_repo", None)
+    if control_files is None:
+        return None, None
+    manifest = read_snapshot_manifest(control_files, published_expert_id)
+    if not isinstance(manifest, dict):
+        return None, None
+    loc = normalize_locale(locale)
+    welcome_message: str | None = None
+    raw_welcome = manifest.get("welcome_message")
+    if isinstance(raw_welcome, dict):
+        for lang in (loc, "en" if loc == "zh" else "zh"):
+            val = raw_welcome.get(lang)
+            if isinstance(val, str) and val.strip():
+                welcome_message = val.strip()
+                break
+    elif isinstance(raw_welcome, str) and raw_welcome.strip():
+        welcome_message = raw_welcome.strip()
+    raw_icon = manifest.get("icon_url")
+    icon_url = public_portrait_icon_url(raw_icon if isinstance(raw_icon, str) else None)
+    return welcome_message, icon_url
+
+
+async def _bootstrap_published_expert(
+    server: Any,
+    *,
+    user_id: int,
+    published_expert_id: str,
+    locale: str = "zh",
+    agent_id: str | None = None,
+) -> Any | None:
+    """Install one user-published expert for *user_id* when they have no agents yet."""
+    registry = server.app_runtime.agent_registry
+    if agent_id == SETUP_DEFAULT_AGENT_ID and registry.get_row(SETUP_DEFAULT_AGENT_ID) is not None:
+        return None
+    if registry.list_agents(user_id):
+        return None
+    from octop.infra.agents.experts.published_creation import (  # noqa: PLC0415
+        PublishedExpertInstallOptions,
+        install_published_expert,
+        require_published_expert,
+    )
+    from octop.infra.users.identity import Role, User  # noqa: PLC0415
+
+    row = require_published_expert(server.services, published_expert_id)
+    user_manager = getattr(server, "user_manager", None)
+    user = user_manager.get(user_id) if user_manager is not None else None
+    if user is None:
+        user = User(id=user_id, username=str(user_id), role=Role.USER, display_name=None)
+    root_dir = user_policy_workspace_root(server, user_id)
+    welcome_message, icon_url = _published_manifest_defaults(server.services, row.id, locale)
+    result = await install_published_expert(
+        services=server.services,
+        registry=registry,
+        user=user,
+        expert_id=row.id,
+        options=PublishedExpertInstallOptions(
+            name=row.name,
+            description=row.description,
+            backend=default_home_local_backend(root_dir=root_dir),
+            color=row.color or None,
+            agent_id=agent_id,
+            icon_url=icon_url,
+            welcome_message=welcome_message,
+        ),
+    )
+    created_agent_id = result.get("agent_id")
+    if isinstance(created_agent_id, str):
+        created_row = registry.get_row(created_agent_id)
+        if created_row is not None:
+            await _install_supplements(registry, created_row)
+            return created_row
+    return result
+
+
 async def bootstrap_first_expert(
     server: Any,
     *,
@@ -155,11 +246,20 @@ async def bootstrap_first_expert(
     agent_id: str | None = None,
     expert_id: str | None = None,
 ) -> Any | None:
-    """Pull *expert_id* from the market when needed, then create the first expert."""
+    """Pull *expert_id* from the market (or install a published expert), then create the first expert."""
     if server.app_runtime is None:
         logger.warning("skip default agent bootstrap: app_runtime not ready")
         return None
     template_id = (expert_id or "").strip() or DEFAULT_EXPERT_ID
+    published_id = parse_published_expert_template_id(template_id)
+    if published_id is not None:
+        return await _bootstrap_published_expert(
+            server,
+            user_id=user_id,
+            published_expert_id=published_id,
+            locale=locale,
+            agent_id=agent_id,
+        )
     if not await materialize_market_expert(server, template_id):
         return None
     return await bootstrap_default_agent(

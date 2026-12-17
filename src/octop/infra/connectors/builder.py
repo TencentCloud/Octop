@@ -767,6 +767,9 @@ def validate_create_credentials(
             return {"internal_token": new_internal_token(), "cli_config_key": new_ulid()}
         if entry.kind == "obsidian-cli":
             return _obsidian_cli_credentials(credentials)
+        if entry.kind == "open-computer-use":
+            # Nothing to store. A non-empty blob keeps the instance in the MCP set.
+            return {"internal_token": new_internal_token()}
         if entry.kind == "ragflow":
             api_key = str(credentials.get("api_key") or "").strip()
             if not api_key or any(char in api_key for char in "\r\n\x00"):

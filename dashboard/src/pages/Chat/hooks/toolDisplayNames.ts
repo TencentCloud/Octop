@@ -29,6 +29,9 @@ export function preferToolName(
   return prev || next;
 }
 
+/** ``open-computer-use__<instance>_<tool>`` → ``<tool>``. */
+const COMPUTER_USE_TOOL = /^open-computer-use__[^_]+_(.+)$/;
+
 export function useToolDisplayNames(): (name?: string) => string {
   const { t, i18n } = useTranslation();
 
@@ -36,8 +39,16 @@ export function useToolDisplayNames(): (name?: string) => string {
     const raw = name?.trim();
     if (!raw) return t("tools.unknown", "unknown");
     const key = `tools.${raw}`;
-    // No catalog entry: show the name the tool already used.
-    if (!i18n.exists(key)) return raw;
+    if (!i18n.exists(key)) {
+      // Computer use connector tools carry an instance id in their name.
+      const computerUse = COMPUTER_USE_TOOL.exec(raw);
+      const actionKey = computerUse
+        ? `tools.computer_use_${computerUse[1]}`
+        : "";
+      if (actionKey && i18n.exists(actionKey)) return t(actionKey);
+      // No catalog entry: show the name the tool already used.
+      return raw;
+    }
     const translated = t(key);
     return translated === key ? raw : translated;
   };
