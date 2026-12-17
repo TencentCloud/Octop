@@ -40,6 +40,10 @@
     padding-right: 6px;
   }
 
+  .octop-fill-tabs [data-slot="tabs-panel"]:not([hidden]) {
+    height: 100%;
+  }
+
   @media (max-width: 767px) {
     .octop-fill-tabs {
       flex: none;
@@ -52,6 +56,10 @@
       flex: none;
       overflow: visible;
       padding-right: 0;
+    }
+
+    .octop-fill-tabs [data-slot="tabs-panel"]:not([hidden]) {
+      height: auto;
     }
   }
 

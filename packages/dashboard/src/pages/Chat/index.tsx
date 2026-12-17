@@ -133,7 +133,7 @@ const FLOAT_WRAP_CLASS = "relative inline-flex items-center leading-none";
 const FLOAT_WRAP_NARROW_HIDE_CLASS = `${FLOAT_WRAP_CLASS} chat-float-hide-narrow`;
 
 const MOBILE_MENU_BTN_CLASS =
-  "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-muted/60 text-muted-foreground transition-[background,color] duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2";
+  "inline-flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-[background,color] duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2";
 
 const DOCK_BAR_CLASS =
   "box-border shrink-0 overflow-visible bg-background px-[var(--chat-column-pad-x,24px)] pt-0 pb-2 max-md:px-[var(--chat-column-pad-x-narrow,12px)] max-md:pb-1.5";

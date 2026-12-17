@@ -561,7 +561,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
             "border border-transparent bg-muted shadow-none",
           open &&
             !borderless &&
-            "border-[var(--border-strong)] ring-[3px] ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]",
+            "border-[var(--border-strong)] ring-1 ring-black/[0.18] dark:ring-white/[0.22]",
           status === "error" && "border-destructive ring-destructive/20",
           status === "warning" && "border-warning ring-warning/20",
           disabled && "cursor-not-allowed opacity-50",

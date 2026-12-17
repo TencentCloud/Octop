@@ -889,7 +889,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         data-octop-chat-drop="1"
         data-slot="ai-prompt-input"
         className={cn(
-          "chat-input shrink-0 bg-background px-[var(--chat-column-pad-x,24px)] pt-3 pb-4 max-md:px-3 max-md:pt-1.5 max-md:pb-[max(env(safe-area-inset-bottom,0px),var(--keyboard-offset,0px))] max-md:transition-[padding-bottom] max-md:duration-150 max-md:ease-[ease]",
+          "chat-input shrink-0 bg-background px-[var(--chat-column-pad-x,24px)] pt-3 pb-4 max-md:px-3 max-md:pt-1.5 max-md:pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--keyboard-offset,0px)))] max-md:transition-[padding-bottom] max-md:duration-150 max-md:ease-[ease]",
           showDrop && "group/drop-active",
         )}
         onDragEnter={handleDragEnter}

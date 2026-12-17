@@ -9,7 +9,7 @@ import {
   Tooltip,
   Alert,
 } from "@/ui";
-import { LayoutGrid, List, RefreshCw } from "lucide-react";
+import { LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
 import type { CronJobSpecOutput } from "../../../api/types";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -91,8 +91,13 @@ function CronJobsEmptyState({
           ))}
         </div>
       ) : null}
-      <Button type="primary" onClick={onCreate} className="h-9 min-w-[120px]">
-        + {t("cronJobs.createJob")}
+      <Button
+        type="primary"
+        icon={<Plus size={15} />}
+        onClick={onCreate}
+        className="h-9 min-w-[120px]"
+      >
+        {t("cronJobs.createJob")}
       </Button>
     </div>
   );
@@ -370,8 +375,13 @@ function CronJobsPage() {
                 onClick={() => void handleRefresh()}
               />
             </Tooltip>
-            <Button type="primary" onClick={handleCreate} disabled={listStale}>
-              + {t("cronJobs.createJob")}
+            <Button
+              type="primary"
+              icon={<Plus size={15} />}
+              onClick={handleCreate}
+              disabled={listStale}
+            >
+              {t("cronJobs.createJob")}
             </Button>
           </div>
         </div>

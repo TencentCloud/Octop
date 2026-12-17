@@ -597,7 +597,7 @@ export default function Sidebar({
             : undefined
         }
         style={{
-          height: isRailCollapsed ? 26 : isMobile ? 38 : 28,
+          height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
           width: "auto",
           maxWidth: isRailCollapsed ? 36 : "100%",
           minWidth: 0,

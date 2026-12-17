@@ -10,12 +10,11 @@ export type ContextChipVariant =
   | "model";
 
 const VARIANT_BOX_CLASS: Record<ContextChipVariant, string> = {
-  skill: "border-[rgba(124,58,237,0.22)] bg-[rgba(124,58,237,0.1)]",
-  connector: "border-[rgba(37,99,235,0.22)] bg-[rgba(37,99,235,0.08)]",
-  knowledge: "border-[rgba(14,165,233,0.24)] bg-[rgba(14,165,233,0.08)]",
-  expert: "border-[rgba(99,102,241,0.22)] bg-[rgba(99,102,241,0.08)]",
-  model:
-    "border-[color-mix(in_srgb,var(--primary)_28%,transparent)] bg-[color-mix(in_srgb,var(--primary)_10%,transparent)]",
+  skill: "bg-transparent",
+  connector: "bg-transparent",
+  knowledge: "bg-transparent",
+  expert: "bg-transparent",
+  model: "bg-transparent",
 };
 
 const VARIANT_ICON_CLASS: Record<ContextChipVariant, string> = {
@@ -68,10 +67,10 @@ export default function ContextChip({
   return (
     <div
       className={cn(
-        "octop-chip-in relative inline-flex h-7 max-w-[200px] shrink-0 items-center gap-[5px] rounded-[6px] border border-transparent py-0 pr-[26px] pl-2 transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "octop-chip-in relative inline-flex h-6 max-w-[200px] shrink-0 items-center gap-1 rounded-[6px] border-0 py-0 pr-5 pl-0.5 transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
         VARIANT_BOX_CLASS[variant],
         compact &&
-          "group/chip-compact h-6 max-w-[180px] gap-1 !border-[var(--border)] !bg-[var(--muted)] px-2.5 py-0",
+          "group/chip-compact h-6 max-w-[180px] gap-1 !bg-[var(--fn-bg-subtle,rgba(0,0,0,0.025))] px-2.5 py-0",
       )}
     >
       <span
@@ -79,7 +78,7 @@ export default function ContextChip({
           "inline-flex size-[18px] shrink-0 items-center justify-center leading-none",
           VARIANT_ICON_CLASS[variant],
           compact &&
-            "size-4 !bg-transparent font-medium !text-[var(--muted-foreground)]",
+            "size-4 !bg-transparent font-medium !text-[var(--fn-text-tertiary,#94a3b8)]",
         )}
       >
         {icon}
@@ -89,7 +88,7 @@ export default function ContextChip({
           "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-medium",
           VARIANT_LABEL_CLASS[variant],
           compact &&
-            "flex-initial text-[11px] font-normal !text-[var(--muted-foreground)]",
+            "flex-initial text-[11px] font-normal !text-[var(--fn-text-tertiary,#94a3b8)]",
         )}
       >
         {label}
@@ -98,7 +97,7 @@ export default function ContextChip({
         <button
           type="button"
           className={cn(
-            "absolute top-1/2 right-1 inline-flex size-[18px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none opacity-55 transition-[opacity,background,color] duration-150 hover:opacity-100",
+            "absolute top-1/2 right-0 inline-flex size-[18px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none opacity-55 transition-[opacity,background,color] duration-150 hover:opacity-100",
             VARIANT_REMOVE_CLASS[variant],
           )}
           onClick={onRemove}

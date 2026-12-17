@@ -4,6 +4,7 @@ import {
   Input,
   Select,
   Switch,
+  Button,
   Divider,
   Typography,
   Alert,
@@ -272,15 +273,15 @@ export function JobDrawer({
     >
       <SheetContent
         side="right"
-        className="sm:max-w-none"
+        className="gap-0 sm:max-w-none"
         style={{ width: 520, maxWidth: "100vw" }}
       >
-        <SheetHeader className="shrink-0 border-b border-border pr-12">
+        <SheetHeader className="shrink-0 border-b border-border px-6 py-4 pr-12">
           <SheetTitle className="min-w-0 truncate text-base leading-none">
             {editingJob ? t("cronJobs.editJob") : t("cronJobs.createJob")}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-6 text-sm">
           {remote ? (
             <Alert
               type="info"
@@ -293,6 +294,7 @@ export function JobDrawer({
           <Form
             form={form}
             layout="vertical"
+            className="gap-4"
             onFinish={onSubmit}
             initialValues={buildDefaultFormValues(cronTimezone)}
           >
@@ -699,6 +701,14 @@ export function JobDrawer({
               </>
             )}
           </Form>
+        </div>
+        <div className="shrink-0 border-t border-border px-4 pt-2 pb-2.5">
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose}>{t("common.cancel")}</Button>
+            <Button type="primary" onClick={() => form.submit()}>
+              {t("common.save")}
+            </Button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>
