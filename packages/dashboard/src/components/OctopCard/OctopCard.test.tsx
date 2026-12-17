@@ -32,12 +32,14 @@ describe("OctopCard", () => {
       <OctopCardState tone="success">Connected</OctopCardState>,
     );
     const pill = screen.getByText("Connected");
-    expect(pill.className).toMatch(/stateSuccess/);
+    expect(pill.className).toContain("text-success");
 
     rerender(<OctopCardState tone="danger">Disconnected</OctopCardState>);
-    expect(screen.getByText("Disconnected").className).toMatch(/stateDanger/);
+    expect(screen.getByText("Disconnected").className).toContain(
+      "text-destructive",
+    );
 
     rerender(<OctopCardState tone="info">Configured</OctopCardState>);
-    expect(screen.getByText("Configured").className).toMatch(/stateInfo/);
+    expect(screen.getByText("Configured").className).toContain("text-info");
   });
 });

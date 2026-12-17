@@ -1,6 +1,7 @@
 import { createRef, StrictMode } from "react";
 import { Tooltip } from "@/ui";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import MessageSender, { ExpertMessageAvatar } from "./MessageSender";
 import { ChatAgentProfileProvider } from "../ChatAgentProfileContext";
@@ -30,7 +31,7 @@ describe("MessageSender", () => {
 
     const trigger = screen.getByLabelText("User");
     expect(ref.current).toBe(trigger);
-    fireEvent.mouseEnter(trigger);
+    await userEvent.hover(trigger);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "User avatar tooltip",
     );

@@ -45,6 +45,7 @@ function TooltipContent({
         className="isolate z-[calc(var(--octop-popup-z-index,60)+10)]"
       >
         <TooltipPrimitive.Popup
+          role="tooltip"
           data-slot="tooltip-content"
           className={cn(
             "z-50 inline-flex w-fit max-w-xs items-center gap-1.5 rounded-[8px] bg-foreground px-2.5 py-1 text-[12px] font-medium text-background shadow-[0_6px_18px_-4px_rgba(0,0,0,0.28)] animate-in",
