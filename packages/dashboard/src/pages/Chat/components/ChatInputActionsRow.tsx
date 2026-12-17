@@ -99,14 +99,14 @@ const NEW_CHAT_BTN_CLASS =
 const SEND_BTN_CLASS =
   "chat-send-btn octop-btn-primary inline-flex size-8 cursor-pointer items-center justify-center rounded-[10px] border-0 shadow-none transition-[opacity,background-color,box-shadow,transform,filter] duration-150 ease-[var(--octop-ease)] outline-none active:enabled:scale-[0.95] disabled:cursor-not-allowed disabled:!bg-[var(--chip)] disabled:!text-muted-foreground disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2";
 const MOBILE_OVERFLOW_ITEM_CLASS =
-  "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground";
+  "relative flex min-h-9 w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground";
 const MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS =
   "bg-primary/10 text-foreground hover:bg-primary/15 active:bg-primary/15";
 const MOBILE_OVERFLOW_ITEM_MAIN_CLASS =
-  "inline-flex flex-none items-center gap-2 whitespace-nowrap font-normal text-foreground [&_svg]:shrink-0";
-const PLUS_MENU_ITEM_CLASS = "px-3 py-2 text-sm leading-5";
+  "inline-flex flex-none items-center gap-2 whitespace-nowrap text-[13px] font-normal text-foreground [&_svg]:shrink-0";
+const PLUS_MENU_ITEM_CLASS = "min-h-9 rounded-[8px] px-2.5 py-2 text-[13px] leading-5";
 const PLUS_MENU_SUBTRIGGER_CLASS =
-  "max-w-[min(320px,calc(100vw-32px))] min-w-0 px-3 py-2 text-sm leading-5";
+  "min-h-9 max-w-[min(320px,calc(100vw-32px))] min-w-0 rounded-[8px] px-2.5 py-2 text-[13px] leading-5";
 const PLUS_MENU_SUBTRIGGER_MAIN_CLASS =
   "inline-flex min-w-0 flex-1 items-center gap-2 font-normal text-foreground [&_svg]:shrink-0 [&>span:first-of-type]:min-w-0 [&>span:first-of-type]:truncate";
 const MOBILE_OVERFLOW_ITEM_META_CLASS =
@@ -880,7 +880,7 @@ export default function ChatInputActionsRow({
     : conversationModeIcon(conversationMode);
 
   const renderPlusMenu = () => (
-    <div className="flex w-full flex-col p-1">
+    <div className="flex w-full flex-col gap-0.5 p-1.5">
       {showModePicker && (
         <button
           type="button"
@@ -1155,7 +1155,7 @@ export default function ChatInputActionsRow({
   );
 
   const renderUploadMenu = (close: () => void) => (
-    <div className="flex w-full flex-col p-1" role="menu">
+    <div className="flex w-full flex-col gap-0.5 p-1.5" role="menu">
       <button
         type="button"
         role="menuitem"
@@ -1567,7 +1567,7 @@ export default function ChatInputActionsRow({
               side="top"
               align="start"
               sideOffset={6}
-              className="w-max min-w-[8rem] max-w-[min(320px,calc(100vw-32px))] p-1"
+              className="flex w-max min-w-[260px] max-w-[min(320px,calc(100vw-32px))] flex-col gap-0.5 p-1.5"
             >
               {renderDesktopPlusMenuItems()}
             </MenuContent>
@@ -1580,15 +1580,16 @@ export default function ChatInputActionsRow({
             arrow={false}
             open={overflowPopoverOpen}
             overlayPadding="none"
+            overlayClassName="overflow-hidden"
             content={
-              <div className="relative w-max min-w-[8rem] max-w-[min(440px,calc(100vw-32px))]">
+              <div className="relative w-max min-w-[260px] max-w-[min(440px,calc(100vw-32px))]">
                 {!compactPicker ? (
-                  <div className="h-fit w-max min-w-[8rem] max-w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-md bg-popover shadow-md">
+                  <div className="h-fit w-max min-w-[260px] max-w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-[inherit]">
                     {renderPlusMenu()}
                   </div>
                 ) : (
                   <div
-                    className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(72vh,560px)] w-max min-w-0 max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-md border border-border bg-popover shadow-md"
+                    className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(72vh,560px)] w-full min-w-0 max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[inherit]"
                     data-testid="composer-plus-panel"
                   >
                     <button

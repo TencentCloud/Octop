@@ -122,7 +122,7 @@ const CENTERED_CLASS = "flex h-full min-h-[180px] items-center justify-center";
 const RESIZE_HANDLE_CLASS =
   "absolute inset-0 z-[1] cursor-col-resize after:absolute after:top-1/2 after:left-1/2 after:h-9 after:w-0.5 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-[2px] after:bg-[var(--border)] after:opacity-55 after:transition-[opacity,background-color] after:duration-150 after:content-[''] hover:after:bg-[var(--muted-foreground)] hover:after:opacity-100";
 const EDGE_TOGGLE_BASE_CLASS =
-  "absolute top-1/2 z-[3] inline-flex h-11 w-[18px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:border-border hover:bg-muted hover:text-foreground";
+  "absolute top-1/2 z-[3] inline-flex h-11 w-[18px] max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:border-border hover:bg-muted hover:text-foreground";
 
 type PackageFormValues = {
   name: string;
@@ -745,7 +745,7 @@ export default function SkillPackagesPage() {
               "flex min-h-0 flex-col gap-3",
               isMobile
                 ? "w-full flex-1 bg-transparent p-0"
-                : "w-[var(--skill-packages-sidebar-width,280px)] shrink-0 bg-muted p-4",
+                : "w-[var(--skill-packages-sidebar-width,280px)] shrink-0 bg-[var(--fn-bg-secondary,var(--muted))] p-4",
             )}
           >
             <div className="flex shrink-0 items-center justify-between gap-2">
@@ -786,10 +786,10 @@ export default function SkillPackagesPage() {
                   >
                     <div
                       className={cn(
-                        "!flex w-full box-border cursor-pointer flex-col rounded-md !border !border-[var(--border)] bg-background !p-3 transition-[border-color,box-shadow,transform,background-color] duration-150 ease-in-out",
+                        "!flex w-full box-border cursor-pointer flex-col rounded-md !border !border-transparent bg-transparent !p-3 transition-[background-color] duration-150 ease-in-out",
                         item.id === selectedId
-                          ? "!border-[color-mix(in_srgb,var(--foreground)_50%,transparent)] shadow-none"
-                          : "hover:!border-black/20",
+                          ? "bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] shadow-none"
+                          : "hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)]",
                       )}
                     >
                       <div className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
@@ -870,7 +870,7 @@ export default function SkillPackagesPage() {
                             name: formatPackageCreator(item),
                           })}
                         </span>
-                        <Tag className="me-0 border-border bg-muted text-muted-foreground">
+                        <Tag className="me-0 border-transparent bg-background text-muted-foreground">
                           {t("skillPackages.skillCount", {
                             count: item.skill_count,
                           })}
