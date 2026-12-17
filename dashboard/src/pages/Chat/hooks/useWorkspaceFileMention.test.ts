@@ -50,6 +50,26 @@ describe("useWorkspaceFileMention", () => {
     expect(result.current.truncated).toBe(false);
   });
 
+  it("lists files immediately in the file submenu and filters one-character queries locally", async () => {
+    vi.mocked(request).mockResolvedValue({
+      paths: ["generated/note.txt", "README.md", ".octop/session"],
+    });
+    const { result, rerender } = renderHook(
+      ({ query }) => useWorkspaceFileMention("A1", true, query, true),
+      { initialProps: { query: "" } },
+    );
+    await act(async () => {});
+    expect(result.current.files.map((file) => file.path)).toEqual([
+      "README.md",
+      "generated/note.txt",
+    ]);
+    rerender({ query: "n" });
+    expect(result.current.files.map((file) => file.path)).toEqual([
+      "generated/note.txt",
+    ]);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("does not request an index when no agent is selected", async () => {
     const { result, rerender } = renderHook(
       ({ query }) => useWorkspaceFileMention(null, true, query),

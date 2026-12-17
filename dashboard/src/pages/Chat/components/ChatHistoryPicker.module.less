@@ -1,0 +1,45 @@
+.description {
+  margin: 4px 0 12px;
+  opacity: 0.68;
+}
+.results {
+  max-height: min(52vh, 380px);
+  overflow: auto;
+  margin: 10px 0;
+}
+.row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: start;
+  gap: 10px;
+  padding: 8px;
+  color: inherit;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  &:hover,
+  &[aria-pressed="true"] {
+    background: var(--fn-sidebar-item-hover, #8882);
+  }
+  &:disabled {
+    cursor: wait;
+  }
+}
+.icon {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  flex-shrink: 0;
+  background: var(--fn-sidebar-item-hover, #8882);
+  border-radius: 8px;
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

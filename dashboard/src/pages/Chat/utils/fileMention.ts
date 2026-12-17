@@ -90,13 +90,15 @@ export function workspaceMentionHintState(input: {
   error: "need_agent" | "failed" | null;
   fileCount: number;
   truncated?: boolean;
+  browseFiles?: boolean;
 }): WorkspaceMentionHint | null {
   if (input.loading) return "searching";
   if (input.error) return input.error;
   const q = input.query.trim();
-  if (!q) return "typeToSearch";
-  if (!shouldSearchWorkspaceMentions(q)) return "typeMore";
-  if (input.truncated) return "filesTruncated";
+  if (!input.browseFiles && !q) return "typeToSearch";
+  if (!input.browseFiles && !shouldSearchWorkspaceMentions(q))
+    return "typeMore";
+  if (input.truncated && q) return "filesTruncated";
   if (input.fileCount === 0) return "filesEmpty";
   return null;
 }

@@ -23,6 +23,7 @@ export function useWorkspaceFileMention(
   agentId: string | null | undefined,
   mentionMenuOpen: boolean,
   mentionQuery: string,
+  browseFiles = false,
 ): {
   files: WorkspaceMentionFile[];
   loading: boolean;
@@ -124,18 +125,26 @@ export function useWorkspaceFileMention(
     };
   }, [supplement, agentId, mentionQuery]);
 
+  const searching = browseFiles || shouldSearchWorkspaceMentions(mentionQuery);
+
   useEffect(() => {
     if (!mentionMenuOpen || agentId) return;
-    setError(shouldSearchWorkspaceMentions(mentionQuery) ? "need_agent" : null);
-  }, [mentionMenuOpen, agentId, mentionQuery]);
+    setError(searching ? "need_agent" : null);
+  }, [mentionMenuOpen, agentId, searching]);
 
   const files = useMemo(() => {
-    if (!ready || !shouldSearchWorkspaceMentions(mentionQuery)) return [];
+    if (!ready || !mentionMenuOpen || !searching) return [];
     const entries = supplement ? [...ready.paths, ...globEntries] : ready.paths;
     return rankWorkspaceMentionFiles(entries, mentionQuery);
-  }, [ready, mentionQuery, supplement, globEntries]);
+  }, [
+    ready,
+    mentionMenuOpen,
+    searching,
+    mentionQuery,
+    supplement,
+    globEntries,
+  ]);
 
-  const searching = shouldSearchWorkspaceMentions(mentionQuery);
   const waiting =
     (loading || (supplement && globLoading)) && files.length === 0;
   return {

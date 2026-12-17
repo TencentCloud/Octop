@@ -291,3 +291,49 @@ describe("ChatInput prefill clear-on-send", () => {
     expect(onQueue).not.toHaveBeenCalled();
   });
 });
+
+it("displays the history reference and sends its excerpts with the draft", () => {
+  const onSend = vi.fn();
+  const onComposerCleared = vi.fn();
+  render(
+    <ChatInput
+      onSend={onSend}
+      onNewChat={vi.fn()}
+      onCancel={vi.fn()}
+      isStreaming={false}
+      initialText={"Summarize \uE000past\uE001the decision \uE000other\uE001"}
+      historyReferences={[
+        {
+          id: "past",
+          title: "Prior design review",
+          excerpts: [{ role: "assistant", text: "Use navy." }],
+        },
+        {
+          id: "other",
+          title: "Second review",
+          excerpts: [{ role: "user", text: "Keep it brief." }],
+        },
+      ]}
+      onComposerCleared={onComposerCleared}
+    />,
+  );
+  expect(screen.getByText("Prior design review")).toBeVisible();
+  expect(screen.getByText("Second review")).toBeVisible();
+  const editor = screen.getByRole("textbox");
+  expect(editor).toHaveTextContent(
+    /Summarize .*Prior design review.*the decision .*Second review/,
+  );
+  expect(Array.from(editor.childNodes).map((node) => node.nodeType)).toEqual([
+    3, 1, 3, 1, 3,
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "send" }));
+  expect(onSend).toHaveBeenCalledWith(
+    expect.stringContaining("Use navy."),
+    undefined,
+  );
+  expect(onSend).toHaveBeenCalledWith(
+    expect.stringContaining("Keep it brief."),
+    undefined,
+  );
+  expect(onComposerCleared).toHaveBeenCalled();
+});

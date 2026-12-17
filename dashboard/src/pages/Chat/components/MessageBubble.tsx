@@ -1,4 +1,20 @@
-import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
+import {
+  draftReferenceKey,
+  getRememberedWorkspaceReferences,
+} from "../utils/draftReferences";
+import ComposerReferenceChip from "./ComposerReferenceChip";
+import { sentComposerReferences } from "../utils/composerReferences";
+import { cachedWorkspaceMentionIndex } from "../utils/fileMention";
+import { splitChatHistoryReference } from "../utils/chatHistoryReference";
+import {
+  Fragment,
+  memo,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+} from "react";
 import { Image, Tooltip } from "antd";
 import { message as antMessage } from "@/utils/antdMessage";
 
@@ -656,23 +672,50 @@ function MessageBubble({
     : speakerId || shareFace?.name;
   const userName = authorName || accountDisplayName(user);
 
+  const userMessage = useMemo(
+    () =>
+      splitChatHistoryReference(message.role === "user" ? message.content : ""),
+    [message.role, message.content],
+  );
+  const userReferences = useMemo(() => {
+    if (message.role !== "user" || !userMessage.text.includes("@")) return [];
+    const workspace = agentId ? cachedWorkspaceMentionIndex(agentId) : null;
+    return sentComposerReferences(
+      userMessage.text,
+      [...agents, ...(composerLookups?.agents ?? [])],
+      [
+        ...(workspace?.paths.map((entry) => entry.path) ?? []),
+        ...getRememberedWorkspaceReferences(
+          draftReferenceKey(user?.id, agentId),
+        ),
+      ],
+    );
+  }, [
+    agentId,
+    agents,
+    composerLookups?.agents,
+    message.role,
+    t,
+    userMessage.text,
+    user?.id,
+  ]);
   const [isEditing, setIsEditing] = useState(false);
-  const [editText, setEditText] = useState(message.content);
+  const [editText, setEditText] = useState(userMessage.text);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { speakingId, speak } = useVoiceOutputContext();
 
   const handleEditSubmit = useCallback(() => {
     if (onEditUserMessage && editText.trim()) {
-      onEditUserMessage(message.id, editText.trim());
+      onEditUserMessage(message.id, editText.trim() + userMessage.suffix);
     }
     setIsEditing(false);
-  }, [onEditUserMessage, message.id, editText]);
+  }, [onEditUserMessage, message.id, editText, userMessage.suffix]);
 
   const handleEditCancel = useCallback(() => {
-    setEditText(message.content);
+    setEditText(userMessage.text);
     setIsEditing(false);
-  }, [message.content]);
+  }, [userMessage.text]);
 
   // Grow the edit box with content so short/long messages both feel usable.
   useEffect(() => {
@@ -970,7 +1013,39 @@ function MessageBubble({
                       agentId={agentId}
                     />
                   )}
-                  {message.content && <div>{message.content}</div>}
+                  {userReferences.length > 0 ||
+                  userMessage.titles.length > 0 ? (
+                    <div className={styles.userTextWithReferences}>
+                      {userReferences.map((reference, index) => {
+                        const previous = userReferences[index - 1];
+                        const start = previous
+                          ? previous.start + previous.raw.length
+                          : 0;
+                        return (
+                          <Fragment key={reference.start}>
+                            {userMessage.text.slice(start, reference.start)}
+                            <ComposerReferenceChip
+                              kind={reference.kind}
+                              title={reference.title}
+                              tooltip={reference.tooltip}
+                            />
+                          </Fragment>
+                        );
+                      })}
+                      {userMessage.text.slice(
+                        userReferences.length
+                          ? userReferences[userReferences.length - 1].start +
+                              userReferences[userReferences.length - 1].raw
+                                .length
+                          : 0,
+                      )}
+                      {userMessage.titles.map((title, index) => (
+                        <ComposerReferenceChip key={index} title={title} />
+                      ))}
+                    </div>
+                  ) : (
+                    userMessage.text && <div>{userMessage.text}</div>
+                  )}
                 </div>
               )}
             </div>
@@ -1123,7 +1198,7 @@ function MessageBubble({
                   message.steerPending) && (
                   <div className={styles.userMsgActions} role="group">
                     {message.content ? (
-                      <CopyButton text={message.content} />
+                      <CopyButton text={userMessage.text} />
                     ) : null}
                     {onWithdrawSteer && message.steerPending ? (
                       <button
@@ -1140,7 +1215,7 @@ function MessageBubble({
                       <button
                         className={styles.msgActionBtn}
                         onClick={() => {
-                          setEditText(message.content);
+                          setEditText(userMessage.text);
                           setIsEditing(true);
                         }}
                         title={t("common.edit")}
