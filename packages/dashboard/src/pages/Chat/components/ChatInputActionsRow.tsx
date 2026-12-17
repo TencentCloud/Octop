@@ -687,7 +687,7 @@ export default function ChatInputActionsRow({
               aria-hidden
             />
           </div>
-          <div className="flex max-h-[280px] min-w-[8rem] max-w-[min(440px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="flex max-h-[280px] min-w-[8rem] max-w-[min(440px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto pt-1 group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {showAutoModel ? (
               <button
                 type="button"
