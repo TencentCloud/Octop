@@ -101,8 +101,8 @@ function ConversationChannel({ channel }: { channel: string }) {
     key === "dashboard"
       ? MessageSquare
       : channel === "cron"
-      ? Clock3
-      : MessagesSquare;
+        ? Clock3
+        : MessagesSquare;
 
   return (
     <Tooltip title={label} trigger={["hover", "focus", "click"]}>

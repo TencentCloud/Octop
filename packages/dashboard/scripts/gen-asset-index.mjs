@@ -52,9 +52,7 @@ for (const folder of folders) {
         label: m.name || member.id,
         category: m.category || "misc",
         file: member.file || `${member.id}.png`,
-        furniturePath: `furniture/${folder}/${
-          member.file || member.id + ".png"
-        }`,
+        furniturePath: `furniture/${folder}/${member.file || member.id + ".png"}`,
         width: member.width || 16,
         height: member.height || 16,
         footprintW: member.footprintW || 1,

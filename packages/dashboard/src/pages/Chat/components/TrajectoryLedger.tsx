@@ -7,11 +7,11 @@ const KIND_ICON_CLASS = "block flex-none";
 const CONTENT_TEXT_CLASS =
   "block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 const TOOL_LINE_CLASS =
-  "flex min-w-0 items-center overflow-hidden font-mono text-xs leading-[18px]";
+  "flex min-w-0 items-center overflow-hidden font-mono text-xs leading-4.5";
 const TOOL_RESULT_CLASS =
   "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground";
 const CELL_BASE_CLASS =
-  "box-border h-[30px] overflow-hidden border-b border-border px-2 py-0 align-middle text-ellipsis whitespace-nowrap";
+  "box-border h-7.5 overflow-hidden border-b border-border px-2 py-0 align-middle text-ellipsis whitespace-nowrap";
 
 const KIND_USER_CLASS =
   "bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[color-mix(in_srgb,var(--success)_72%,var(--muted-foreground))]";
@@ -229,7 +229,7 @@ export default function TrajectoryLedger({
       className="min-h-0 min-w-0 flex-1 overflow-auto rounded-none border-0 bg-transparent"
       data-testid="trajectory-ledger-pane"
     >
-      <table className="[--trajectory-turn-accent:color-mix(in_srgb,var(--primary)_22%,var(--popover))] w-full min-w-0 table-fixed border-spacing-0 text-xs leading-[18px] text-foreground">
+      <table className="[--trajectory-turn-accent:color-mix(in_srgb,var(--primary)_22%,var(--popover))] w-full min-w-0 table-fixed border-spacing-0 text-xs leading-4.5 text-foreground">
         <tbody>
           {events.map((event, index) => {
             const row = toLedgerRow(event);
@@ -261,14 +261,14 @@ export default function TrajectoryLedger({
                         )
                         .join(" ")
                     : row.toolCallOnly
-                    ? [row.title, row.content]
-                        .filter(Boolean)
-                        .filter(
-                          (part, partIndex, all) =>
-                            all.indexOf(part) === partIndex,
-                        )
-                        .join(" ")
-                    : row.content || row.title,
+                      ? [row.title, row.content]
+                          .filter(Boolean)
+                          .filter(
+                            (part, partIndex, all) =>
+                              all.indexOf(part) === partIndex,
+                          )
+                          .join(" ")
+                      : row.content || row.title,
                 ]
                   .filter(Boolean)
                   .join(", ");
@@ -330,25 +330,25 @@ export default function TrajectoryLedger({
                   <td
                     className={cn(
                       CELL_BASE_CLASS,
-                      "relative w-[132px] overflow-visible pr-1 pl-7 @max-[481px]/trajectory:w-[92px] @max-[481px]/trajectory:pl-5 min-[1100px]:w-[168px]",
+                      "relative w-33 overflow-visible pr-1 pl-7 @max-[481px]/trajectory:w-23 @max-[481px]/trajectory:pl-5 min-[1100px]:w-42",
                     )}
                   >
                     <span
                       className={cn(
-                        "pointer-events-none absolute -top-px -bottom-px left-0 z-1 w-0.5 bg-[var(--trajectory-turn-accent)]",
+                        "pointer-events-none absolute -top-px -bottom-px left-0 z-1 w-0.5 bg-(--trajectory-turn-accent)",
                         turnStart && !row.collapsedSummary && "top-0",
                       )}
                       aria-hidden
                     />
                     {selected && !row.collapsedSummary ? (
                       <span
-                        className="pointer-events-none absolute inset-y-0 left-0 z-2 w-[3px] bg-primary"
+                        className="pointer-events-none absolute inset-y-0 left-0 z-2 w-0.75 bg-primary"
                         aria-hidden
                       />
                     ) : null}
                     {turnStart && turnLabel && !row.collapsedSummary ? (
                       <span
-                        className="pointer-events-none absolute top-0 left-0 z-3 max-w-12 overflow-hidden rounded-br-[2px] bg-muted px-1 py-px font-mono text-[8px] leading-[10px] text-ellipsis whitespace-nowrap text-muted-foreground select-none"
+                        className="pointer-events-none absolute top-0 left-0 z-3 max-w-12 overflow-hidden rounded-br-[2px] bg-muted px-1 py-px font-mono text-[8px] leading-2.5 text-ellipsis whitespace-nowrap text-muted-foreground select-none"
                         data-testid="trajectory-turn-header"
                         title={event.turn_id ?? turnLabel}
                       >
@@ -364,13 +364,13 @@ export default function TrajectoryLedger({
                         ) : null}
                         <span
                           className={cn(
-                            "box-border inline-flex h-[19px] w-[19px] flex-none items-center justify-center gap-0 overflow-hidden rounded-[4px] border border-transparent p-0 text-[10px] leading-4 font-[650] tracking-[0.035em] select-none min-[1100px]:w-auto min-[1100px]:max-w-[92px] min-[1100px]:justify-start min-[1100px]:gap-1 min-[1100px]:px-[5px]",
+                            "box-border inline-flex h-4.75 w-4.75 flex-none items-center justify-center gap-0 overflow-hidden rounded-[4px] border border-transparent p-0 text-[10px] leading-4 font-[650] tracking-[0.035em] select-none min-[1100px]:w-auto min-[1100px]:max-w-23 min-[1100px]:justify-start min-[1100px]:gap-1 min-[1100px]:px-1.25",
                             kindTagClass(row.kind),
                           )}
                           title={row.kindLabel}
                         >
                           <KindIcon kind={row.kind} />
-                          <span className="hidden min-[1100px]:inline-block min-[1100px]:max-w-[72px] min-[1100px]:overflow-hidden min-[1100px]:text-ellipsis min-[1100px]:whitespace-nowrap">
+                          <span className="hidden min-[1100px]:inline-block min-[1100px]:max-w-18 min-[1100px]:overflow-hidden min-[1100px]:text-ellipsis min-[1100px]:whitespace-nowrap">
                             {row.kindLabel}
                           </span>
                         </span>

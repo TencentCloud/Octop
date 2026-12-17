@@ -26,7 +26,7 @@ import { isAssistantProcessLive } from "./liveAssistantTurn";
 import TurnFileChangeCard from "./TurnFileChangeCard";
 
 const TURN_INSET_CLASS =
-  "grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] max-w-full min-w-0 box-border empty:hidden [&>*]:col-start-2 [&>*]:min-w-0 max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)] max-md:[&>*]:col-[2/-1]";
+  "grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-(--chat-msg-gutter,0px) max-w-full min-w-0 box-border empty:hidden *:col-start-2 *:min-w-0 max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-(--chat-msg-gutter) max-md:*:col-[2/-1]";
 const ASSISTANT_TURN_ANSWER_CLASS = "min-w-0";
 
 interface AssistantTurnViewProps {
@@ -457,8 +457,8 @@ export default function AssistantTurnView({
         );
       })}
       {isWrapupTurn ? (
-        <div className="mt-1.5 grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] gap-y-0 border-t border-dashed border-border pt-2.5 [&>*]:col-span-full [&>*]:min-w-0 max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)]">
-          <span className="m-0 mb-1.5 inline-flex w-max max-w-full col-start-1 col-end-3 items-center justify-self-start rounded-full border border-border bg-muted px-2 py-[1px] text-[11px] leading-[1.6] text-muted-foreground [margin-inline-start:calc((var(--chat-msg-avatar-slot,48px)-36px)/2)]">
+        <div className="mt-1.5 grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-(--chat-msg-gutter,0px) gap-y-0 border-t border-dashed border-border pt-2.5 *:col-span-full *:min-w-0 max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-(--chat-msg-gutter)">
+          <span className="m-0 mb-1.5 inline-flex w-max max-w-full col-start-1 col-end-3 items-center justify-self-start rounded-full border border-border bg-muted px-2 py-px text-[11px] leading-[1.6] text-muted-foreground ms-[calc((var(--chat-msg-avatar-slot,48px)-36px)/2)]">
             {t("chat.teamWrapupBadge", { defaultValue: "主持人总结" })}
           </span>
           {trailingBody}

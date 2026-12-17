@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/coverage/**",
+    "src/octop/dashboard/**",
+    "pnpm-lock.yaml",
+    "deploy/helm/**/templates/**"
+  ]
+}

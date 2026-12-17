@@ -27,12 +27,12 @@ export default function ExpertDrawerSection({
       }
     >
       {title ? (
-        <h4 className="m-0 mb-[var(--ed-space-title,12px)] text-[length:var(--ed-fs-body,14px)] font-semibold text-foreground">
+        <h4 className="m-0 mb-(--ed-space-title,12px) text-(length:--ed-fs-body,14px) font-semibold text-foreground">
           {title}
         </h4>
       ) : null}
       {action ? <div className="mb-2">{action}</div> : null}
-      <div className="flex min-w-0 flex-col gap-[var(--ed-space-field,16px)] [&>.flex]:gap-2 [&>.flex]:py-0 [&>.relative>.flex]:gap-2 [&>.relative>.flex]:py-0">
+      <div className="flex min-w-0 flex-col gap-(--ed-space-field,16px) [&>.flex]:gap-2 [&>.flex]:py-0 [&>.relative>.flex]:gap-2 [&>.relative>.flex]:py-0">
         {children}
       </div>
     </section>

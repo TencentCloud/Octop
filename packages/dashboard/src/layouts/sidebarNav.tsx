@@ -316,9 +316,7 @@ export function buildNavSections(
     if (!isPluginAppNavKey(app.key) || !app.plugin_id || !app.app_id) continue;
     appItems.push({
       key: app.key,
-      path: `/apps/${encodeURIComponent(app.plugin_id)}/${encodeURIComponent(
-        app.app_id,
-      )}`,
+      path: `/apps/${encodeURIComponent(app.plugin_id)}/${encodeURIComponent(app.app_id)}`,
       icon: renderPluginAppIcon(app.icon),
       labelKey: app.key,
       label: resolvePluginAppLabel(app, opts?.locale),

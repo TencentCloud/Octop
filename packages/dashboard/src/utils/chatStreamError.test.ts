@@ -13,8 +13,8 @@ const t = ((
   opts?.tool
     ? `translated:${key}:${opts.tool}:${opts.count}:${opts.limit}`
     : opts?.count
-    ? `translated:${key}:${opts.count}:${opts.limit}`
-    : `translated:${key}`) as unknown as (
+      ? `translated:${key}:${opts.count}:${opts.limit}`
+      : `translated:${key}`) as unknown as (
   key: string,
   opts?: { defaultValue?: string },
 ) => string;

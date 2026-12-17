@@ -129,8 +129,8 @@ export default function MemoryPanel({
     inSettings || area === "mcp"
       ? "settings"
       : libraryActive
-      ? "library"
-      : area;
+        ? "library"
+        : area;
   const globalLabel = t("memory.workspace.global", "全局默认");
 
   useEffect(() => {

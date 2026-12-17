@@ -27,7 +27,9 @@ export const ollamaModelApi = {
   deleteOllamaModel: (name: string) =>
     request<{ status: string; name: string }>(
       `/ollama-models/${encodeURIComponent(name)}`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   getService: () => request<OllamaServiceStatus>("/ollama-models/service"),

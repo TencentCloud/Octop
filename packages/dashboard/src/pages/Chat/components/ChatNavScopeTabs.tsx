@@ -79,7 +79,7 @@ export function ChatNavCreateButton({
       type="button"
       variant="outline"
       size="sm"
-      className="m-0 inline-flex h-[30px] min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-foreground/[0.08] bg-foreground/[0.04] px-2.5 py-0 text-xs leading-none font-normal text-muted-foreground shadow-none transition-[background-color,border-color,color] duration-150 hover:border-foreground/20 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-[1px]"
+      className="m-0 inline-flex h-7.5 min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-foreground/8 bg-foreground/4 px-2.5 py-0 text-xs leading-none font-normal text-muted-foreground shadow-none transition-[background-color,border-color,color] duration-150 hover:border-foreground/20 hover:bg-foreground/6 hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1"
       onClick={onCreate}
     >
       <Plus size={14} strokeWidth={2} aria-hidden />
@@ -104,7 +104,7 @@ export function ChatNavScopeEmpty({
       <p className="m-0 text-[13px] leading-[1.4] font-semibold text-muted-foreground">
         {t(meta.emptyKey, meta.emptyFallback)}
       </p>
-      <p className="m-0 text-[13px] leading-[1.5] text-muted-foreground">
+      <p className="m-0 text-[13px] leading-normal text-muted-foreground">
         {scope === "experts"
           ? t(meta.hintKey)
           : t(meta.hintKey, meta.hintFallback)}
@@ -137,7 +137,7 @@ export default function ChatNavScopeTabs({
       onValueChange={(next) => onChange(next as ChatNavScope)}
       className="m-0 block min-w-0 flex-1 shrink-0"
     >
-      <TabsList className="grid h-auto w-full grid-cols-3 gap-2 rounded-[10px] bg-foreground/[0.04] p-0.5">
+      <TabsList className="grid h-auto w-full grid-cols-3 gap-2 rounded-[10px] bg-foreground/4 p-0.5">
         {CHAT_NAV_SCOPES.map((scope) => {
           const meta = NAV_SCOPE_LABELS[scope];
           return (

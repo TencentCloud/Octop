@@ -36,7 +36,7 @@ import { useTaskExamples } from "./useTaskExamples";
 
 const VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-1";
 const CRON_TABLE_CLASS =
-  "w-full min-w-0 max-w-full [&_.octop-table]:bg-transparent [&_.octop-table-cell-fix-left]:z-[2] [&_.octop-table-cell-fix-left]:!bg-[var(--background)] [&_.octop-table-cell-fix-left.octop-table-cell-row-hover]:![background:linear-gradient(var(--accent),var(--accent)),var(--background)] [&_.octop-table-cell-fix-right]:z-[2] [&_.octop-table-cell-fix-right]:!bg-[var(--background)] [&_.octop-table-cell-fix-right.octop-table-cell-row-hover]:![background:linear-gradient(var(--accent),var(--accent)),var(--background)] [&_.octop-table-container]:overflow-hidden [&_.octop-table-container]:rounded-lg [&_.octop-table-container]:border [&_.octop-table-container]:border-border [&_.octop-table-row:hover>.octop-table-cell-fix-left]:![background:linear-gradient(var(--accent),var(--accent)),var(--background)] [&_.octop-table-row:hover>.octop-table-cell-fix-right]:![background:linear-gradient(var(--accent),var(--accent)),var(--background)] [&_.octop-table-tbody>tr>td]:overflow-hidden [&_.octop-table-tbody>tr>td]:px-3 [&_.octop-table-tbody>tr>td]:py-2.5 [&_.octop-table-tbody>tr>td]:align-middle [&_.octop-table-thead_.octop-table-cell-fix-left]:!bg-[var(--muted)] [&_.octop-table-thead_.octop-table-cell-fix-right]:!bg-[var(--muted)] [&_.octop-table-thead>tr>th]:bg-muted [&_.octop-table-thead>tr>th]:px-3 [&_.octop-table-thead>tr>th]:py-2.5 [&_.octop-table-thead>tr>th]:text-xs [&_.octop-table-thead>tr>th]:font-semibold [&_.octop-table-thead>tr>th]:whitespace-nowrap [&_.octop-table-thead>tr>th]:text-muted-foreground [&_.octop-table-wrapper]:max-w-full";
+  "w-full min-w-0 max-w-full [&_.octop-table]:bg-transparent [&_.octop-table-cell-fix-left]:z-2 [&_.octop-table-cell-fix-left]:bg-(--background)! [&_.octop-table-cell-fix-left.octop-table-cell-row-hover]:[background:linear-gradient(var(--accent),var(--accent)),var(--background)]! [&_.octop-table-cell-fix-right]:z-2 [&_.octop-table-cell-fix-right]:bg-(--background)! [&_.octop-table-cell-fix-right.octop-table-cell-row-hover]:[background:linear-gradient(var(--accent),var(--accent)),var(--background)]! [&_.octop-table-container]:overflow-hidden [&_.octop-table-container]:rounded-lg [&_.octop-table-container]:border [&_.octop-table-container]:border-border [&_.octop-table-row:hover>.octop-table-cell-fix-left]:[background:linear-gradient(var(--accent),var(--accent)),var(--background)]! [&_.octop-table-row:hover>.octop-table-cell-fix-right]:[background:linear-gradient(var(--accent),var(--accent)),var(--background)]! [&_.octop-table-tbody>tr>td]:overflow-hidden [&_.octop-table-tbody>tr>td]:px-3 [&_.octop-table-tbody>tr>td]:py-2.5 [&_.octop-table-tbody>tr>td]:align-middle [&_.octop-table-thead_.octop-table-cell-fix-left]:bg-(--muted)! [&_.octop-table-thead_.octop-table-cell-fix-right]:bg-(--muted)! [&_.octop-table-thead>tr>th]:bg-muted [&_.octop-table-thead>tr>th]:px-3 [&_.octop-table-thead>tr>th]:py-2.5 [&_.octop-table-thead>tr>th]:text-xs [&_.octop-table-thead>tr>th]:font-semibold [&_.octop-table-thead>tr>th]:whitespace-nowrap [&_.octop-table-thead>tr>th]:text-muted-foreground [&_.octop-table-wrapper]:max-w-full";
 
 type CronJob = CronJobSpecOutput;
 type TaskTypeFilter = "all" | "agent" | "text" | "script";
@@ -68,20 +68,20 @@ function CronJobsEmptyState({
       {suggestions.length > 0 ? (
         <div
           className={cn(
-            "mb-6 flex w-full max-w-[560px] flex-col gap-2.5",
+            "mb-6 flex w-full max-w-140 flex-col gap-2.5",
             taskExampleColumns(suggestions.length) === 2 &&
-              "grid max-w-[760px] grid-cols-2 max-[640px]:flex max-[640px]:max-w-[560px] max-[640px]:flex-col",
+              "grid max-w-190 grid-cols-2 max-sm:flex max-sm:max-w-140 max-sm:flex-col",
           )}
         >
           {suggestions.map((text, i) => (
             <button
               key={i}
               type="button"
-              className="group flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-background px-[18px] py-3.5 text-left transition-[border-color,background,box-shadow] duration-180 ease-in-out hover:border-primary hover:bg-accent hover:shadow-[0_2px_8px_rgba(0,0,0,0.06)] active:bg-accent"
+              className="group flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-background px-4.5 py-3.5 text-left transition-[border-color,background,box-shadow] duration-180 ease-in-out hover:border-primary hover:bg-accent hover:shadow-[0_2px_8px_rgba(0,0,0,0.06)] active:bg-accent"
               title={text}
               onClick={() => onSuggestionClick(text)}
             >
-              <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-[1.5] text-muted-foreground">
+              <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-normal text-muted-foreground">
                 {text}
               </span>
               <span className="shrink-0 text-sm text-muted-foreground transition-[color,transform] duration-180 ease-in-out group-hover:translate-x-0.5 group-hover:text-primary">
@@ -95,7 +95,7 @@ function CronJobsEmptyState({
         type="primary"
         icon={<Plus size={15} />}
         onClick={onCreate}
-        className="h-9 min-w-[120px]"
+        className="h-9 min-w-30"
       >
         {t("cronJobs.createJob")}
       </Button>
@@ -388,7 +388,7 @@ function CronJobsPage() {
       ) : null}
 
       {showBodySpinner ? (
-        <div className="flex min-h-[200px] items-center justify-center px-0 py-8">
+        <div className="flex min-h-50 items-center justify-center px-0 py-8">
           <Spin />
         </div>
       ) : showEmpty ? (
@@ -406,7 +406,7 @@ function CronJobsPage() {
         >
           {contentBusy ? (
             <div
-              className="absolute top-2 right-2 z-[2] flex h-7 w-7 items-center justify-center rounded-full bg-card shadow-[0_1px_6px_rgba(0,0,0,0.08)]"
+              className="absolute top-2 right-2 z-2 flex h-7 w-7 items-center justify-center rounded-full bg-card shadow-[0_1px_6px_rgba(0,0,0,0.08)]"
               aria-hidden
             >
               <Spin size="small" />
@@ -420,7 +420,7 @@ function CronJobsPage() {
               />
             </div>
           ) : showCardView ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 px-0 pt-1 pb-10 max-[640px]:grid-cols-1 max-[640px]:gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 px-0 pt-1 pb-10 max-sm:grid-cols-1 max-sm:gap-3">
               {filteredJobs.map((job) => (
                 <CronJobCard
                   key={job.id}

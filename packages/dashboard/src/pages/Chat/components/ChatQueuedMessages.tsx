@@ -30,7 +30,7 @@ export default function ChatQueuedMessages({
 
   return (
     <div
-      className="chat-thin-scrollbar flex max-h-[120px] w-full shrink-0 flex-col gap-0 overflow-y-auto border-b border-border bg-muted/50"
+      className="chat-thin-scrollbar flex max-h-30 w-full shrink-0 flex-col gap-0 overflow-y-auto border-b border-border bg-muted/50"
       role="list"
       aria-label={t("chat.queue.label")}
     >

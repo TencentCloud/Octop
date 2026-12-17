@@ -28,7 +28,7 @@ export function FadeInImg({ className, src, onLoad, ...rest }: FadeInImgProps) {
       ref={ref}
       src={src}
       className={cn(
-        "transition-opacity duration-[320ms] ease-in-out motion-reduce:opacity-100 motion-reduce:transition-none",
+        "transition-opacity duration-320 ease-in-out motion-reduce:opacity-100 motion-reduce:transition-none",
         shown ? "opacity-100" : "opacity-0",
         className,
       )}

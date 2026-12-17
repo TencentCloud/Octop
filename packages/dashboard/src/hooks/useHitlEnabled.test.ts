@@ -61,7 +61,9 @@ describe("useHitlEnabled", () => {
     }));
     const hook = renderHook(
       ({ agentId }: { agentId?: string | null }) => useHitlEnabled(agentId),
-      { initialProps: { agentId: "local-host" } },
+      {
+        initialProps: { agentId: "local-host" },
+      },
     );
     await waitFor(() => expect(hitl).toHaveBeenCalledWith("local-host"));
     expect(hook.result.current).toBe(false);

@@ -313,8 +313,8 @@ export function SkillHubDetailDrawer({
             {installing
               ? t("skills.installing")
               : isInstalled
-              ? t("skills.reinstall")
-              : t("skills.install")}
+                ? t("skills.reinstall")
+                : t("skills.install")}
           </Button>
         </SheetFooter>
       </SheetContent>

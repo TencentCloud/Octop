@@ -11,7 +11,7 @@ function CopyCommand({ text }: { text: string }) {
   return (
     <Typography.Paragraph
       copyable
-      className="!m-0 rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-foreground"
+      className="m-0! rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-foreground"
     >
       {text}
     </Typography.Paragraph>

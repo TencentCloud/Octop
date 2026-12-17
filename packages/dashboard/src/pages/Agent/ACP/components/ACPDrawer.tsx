@@ -161,7 +161,7 @@ export function ACPDrawer({
                     src={runnerIcon(activeKey)}
                     alt=""
                     className={cn(
-                      "size-[22px] flex-none object-contain",
+                      "size-5.5 flex-none object-contain",
                       activeKey === "pi" && "dark:invert",
                     )}
                   />
@@ -178,12 +178,12 @@ export function ACPDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           <Form form={form} layout="vertical" onFinish={onSubmit}>
             {intro ? (
-              <p className="m-0 mb-4 text-[13px] leading-[1.5] text-muted-foreground">
+              <p className="m-0 mb-4 text-[13px] leading-normal text-muted-foreground">
                 {intro}
               </p>
             ) : null}
             {isCreateMode ? (
-              <p className="m-0 mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
+              <p className="m-0 mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground">
                 {t("acp.docsHint")}
               </p>
             ) : (
@@ -198,11 +198,11 @@ export function ACPDrawer({
 
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
-                <div className="text-sm leading-[22px] text-foreground">
+                <div className="text-sm leading-5.5 text-foreground">
                   {t("common.enabled")}
                 </div>
                 {!isCreateMode ? (
-                  <div className="mt-1 text-xs leading-[1.5] text-muted-foreground">
+                  <div className="mt-1 text-xs leading-normal text-muted-foreground">
                     {t("acp.disableKeepsRunner")}
                   </div>
                 ) : null}
@@ -268,12 +268,12 @@ export function ACPDrawer({
                 </div>
                 {asking && !askText ? <Spin size="small" /> : null}
                 {askText ? (
-                  <pre className="m-0 max-h-[160px] overflow-auto rounded-[6px] bg-muted px-2.5 py-2 text-xs leading-[1.5] whitespace-pre-wrap break-words text-foreground">
+                  <pre className="m-0 max-h-40 overflow-auto rounded-[6px] bg-muted px-2.5 py-2 text-xs leading-normal whitespace-pre-wrap wrap-break-word text-foreground">
                     {askText}
                   </pre>
                 ) : null}
                 {askError ? (
-                  <p className="m-0 text-xs leading-[1.5] whitespace-pre-wrap break-words text-[#d48806]">
+                  <p className="m-0 text-xs leading-normal whitespace-pre-wrap wrap-break-word text-[#d48806]">
                     {askError}
                   </p>
                 ) : null}

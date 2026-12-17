@@ -29,8 +29,8 @@ export default function DocumentPreviewLoading({
     phase === "parse"
       ? t("workspace.previewParsingDocument", "Parsing document…")
       : phase === "render"
-      ? t("workspace.previewRenderingPages", "Loading document…")
-      : t("workspace.previewLoadingFile", "Loading file…");
+        ? t("workspace.previewRenderingPages", "Loading document…")
+        : t("workspace.previewLoadingFile", "Loading file…");
   const showPercent =
     phase === "file" && typeof percent === "number" && Number.isFinite(percent);
 
@@ -38,7 +38,7 @@ export default function DocumentPreviewLoading({
     <div
       className={cn(
         "box-border flex flex-col items-center justify-center gap-3 bg-card px-4 py-6 text-muted-foreground",
-        fill && "h-full min-h-[200px] w-full flex-1 self-stretch",
+        fill && "h-full min-h-50 w-full flex-1 self-stretch",
         className,
       )}
       role="status"
@@ -46,7 +46,7 @@ export default function DocumentPreviewLoading({
       aria-busy="true"
     >
       <Spin size="large" />
-      <p className="m-0 max-w-[28em] text-center text-[13px] leading-[1.5] text-foreground/80">
+      <p className="m-0 max-w-[28em] text-center text-[13px] leading-normal text-foreground/80">
         {tip}
       </p>
       {showPercent ? (

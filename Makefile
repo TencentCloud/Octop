@@ -1,7 +1,7 @@
 # Makefile for Octop
 # Usage:
 #   make              - Show this help
-#   make all          - format (BE+FE) + backend lint + typecheck + test (ship bar)
+#   make all          - format (BE+FE) + backend lint + oxlint/oxfmt + typecheck + test
 #   make build        - Build frontend + Python wheel
 #   make publish      - Build + upload to PyPI
 #
@@ -59,7 +59,7 @@ help:
 	@echo "  run-online       Start octop run from .venv-online"
 	@echo ""
 	@echo "Quality targets (ship bar):"
-	@echo "  all              format-all + lint + typecheck + test (backend lint/typecheck/test)"
+	@echo "  all              format-all + lint + lint-frontend + typecheck + test"
 	@echo "  precommit        fast change-aware gate for the git pre-commit hook (testmon-scoped tests)"
 	@echo "  lint             Ruff check + format check (src, tests)"
 	@echo "  format           Ruff auto-fix + format (src, tests)"
@@ -68,8 +68,8 @@ help:
 	@echo "  test-live        pytest -m live"
 	@echo ""
 	@echo "Quality targets (frontend):"
-	@echo "  lint-frontend    ESLint + Prettier check"
-	@echo "  format-frontend  Prettier write"
+	@echo "  lint-frontend    Oxlint + Oxfmt check"
+	@echo "  format-frontend  Oxfmt write"
 	@echo "  typecheck-frontend  tsc -b (project references)"
 	@echo ""
 	@echo "Quality targets (full stack):"
@@ -79,7 +79,7 @@ help:
 	@echo "  check-all        lint-all + typecheck-all + test"
 	@echo ""
 	@echo "Utility targets:"
-	@echo "  install-hooks    Point git to .githooks (pre-commit: make all + dashboard build)"
+	@echo "  install-hooks    Point git to .githooks (pre-commit: make precommit + dashboard build)"
 	@echo "  install          Install Python dev dependencies (alias: install-dev)"
 	@echo "  install-dev      uv sync / pip install -e \".[dev]\""
 	@echo "  install-tools    Install build + twine for publishing"
@@ -201,7 +201,7 @@ run-online:
 # ─── Quality (backend) ───────────────────────────────────────────────────────
 
 .PHONY: all
-all: format-all lint typecheck test
+all: format-all lint lint-frontend typecheck test
 
 .PHONY: lint
 lint:
@@ -241,7 +241,7 @@ test-live:
 # pytest-testmon. The full suite still runs in CI (`make all`); this is local
 # feedback only, so a missed cross-module impact is caught there.
 .PHONY: precommit
-precommit: format-all lint typecheck test-affected
+precommit: format-all lint lint-frontend typecheck test-affected
 
 # NOTE: do NOT pass `-m` here — pytest-testmon deactivates its affected-test
 # selection whenever a marker expression is present, which would fall back to
@@ -263,14 +263,14 @@ test-affected:
 
 .PHONY: lint-frontend
 lint-frontend:
-	@echo "[lint-frontend] ESLint..."
+	@echo "[lint-frontend] Oxlint..."
 	pnpm run lint
-	@echo "[lint-frontend] Prettier check..."
+	@echo "[lint-frontend] Oxfmt check..."
 	pnpm run format:check
 
 .PHONY: format-frontend
 format-frontend:
-	@echo "[format-frontend] Prettier..."
+	@echo "[format-frontend] Oxfmt..."
 	pnpm run format
 
 .PHONY: typecheck-frontend
@@ -299,7 +299,7 @@ install-hooks:
 	@echo "[install-hooks] Setting core.hooksPath=.githooks"
 	git config core.hooksPath .githooks
 	@chmod +x "$(REPO_ROOT)/.githooks/"* 2>/dev/null || true
-	@echo "[install-hooks] Done. Pre-commit will run: make precommit (format-all + lint + typecheck + testmon-scoped tests), dashboard build"
+	@echo "[install-hooks] Done. Pre-commit will run: make precommit (format-all + lint + lint-frontend + typecheck + testmon-scoped tests), dashboard build"
 	@echo "[install-hooks] Bypass: SKIP_PRECOMMIT=1 git commit …   or   git commit --no-verify"
 
 .PHONY: install install-dev

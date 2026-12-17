@@ -39,18 +39,18 @@ import {
 } from "../../../utils/formatMessageTime";
 
 const styles = {
-  description: "mt-0 mb-3 text-[13px] leading-[1.6] text-[var(--mem-muted)]",
+  description: "mt-0 mb-3 text-[13px] leading-[1.6] text-(--mem-muted)",
   diaryDay:
-    "mt-4 mb-2 text-[13px] font-semibold text-[var(--mem-ink)] [&_small]:ml-1.5 [&_small]:font-normal [&_small]:text-[var(--mem-muted)]",
+    "mt-4 mb-2 text-[13px] font-semibold text-(--mem-ink) [&_small]:ml-1.5 [&_small]:font-normal [&_small]:text-(--mem-muted)",
   entries: "m-0 list-none p-0",
   entry:
-    "group block w-full cursor-pointer border-0 border-b border-[var(--mem-line)] bg-transparent px-0 py-2.5 text-start [font:inherit]",
+    "group block w-full cursor-pointer border-0 border-b border-(--mem-line) bg-transparent px-0 py-2.5 text-start [font:inherit]",
   entryText:
-    "line-clamp-3 text-sm leading-[1.6] text-[var(--mem-ink)] group-hover:text-[var(--mem-accent)]",
+    "line-clamp-3 text-sm leading-[1.6] text-(--mem-ink) group-hover:text-(--mem-accent)",
   entryMeta:
-    "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--mem-muted)]",
+    "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--mem-muted)",
   intensity:
-    "inline-block h-1 w-12 overflow-hidden rounded-full bg-[var(--mem-canvas)] [&_i]:block [&_i]:h-full [&_i]:bg-[var(--mem-accent)]",
+    "inline-block h-1 w-12 overflow-hidden rounded-full bg-(--mem-canvas) [&_i]:block [&_i]:h-full [&_i]:bg-(--mem-accent)",
 };
 
 const PAGE_SIZE = 20;

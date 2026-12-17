@@ -86,11 +86,11 @@ function audienceFromTeam(team: OctopAgent | null | undefined): {
     team?.visibility === "owner"
       ? team.visibility
       : team?.is_shared
-      ? "all"
-      : "owner";
+        ? "all"
+        : "owner";
   return {
     visibility,
-    groupIds: visibility === "groups" ? team?.group_ids ?? [] : [],
+    groupIds: visibility === "groups" ? (team?.group_ids ?? []) : [],
   };
 }
 
@@ -326,9 +326,7 @@ export default function TeamDrawer({
       const probe = await probeRootDir(values.root_dir ?? "/");
       if (!probe.ok) {
         message.error(
-          `${rootDirProbeMessage(probe, t)}\n${t(
-            "experts.rootDirProbe.guidance",
-          )}`,
+          `${rootDirProbeMessage(probe, t)}\n${t("experts.rootDirProbe.guidance")}`,
         );
         return;
       }
@@ -356,9 +354,7 @@ export default function TeamDrawer({
       const probe = await probeRootDir(workspaceDir);
       if (!probe.ok) {
         message.error(
-          `${rootDirProbeMessage(probe, t)}\n${t(
-            "experts.rootDirProbe.guidance",
-          )}`,
+          `${rootDirProbeMessage(probe, t)}\n${t("experts.rootDirProbe.guidance")}`,
         );
         return;
       }
@@ -631,8 +627,8 @@ export default function TeamDrawer({
                         hasPhoto
                           ? displayUrl
                           : selected
-                          ? expertPresetSrc(selected)
-                          : iconUrl
+                            ? expertPresetSrc(selected)
+                            : iconUrl
                       }
                       iconName={TEAM_ICON_NAME}
                       size={56}
@@ -764,8 +760,8 @@ export default function TeamDrawer({
                 ? t("experts.savingInProgress")
                 : t("experts.creating")
               : mode === "edit"
-              ? t("common.save")
-              : t("common.create")}
+                ? t("common.save")
+                : t("common.create")}
           </Button>
         </SheetFooter>
       </SheetContent>

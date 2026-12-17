@@ -22,10 +22,10 @@ export default function ExpertDrawerCollapsible({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <div className="mt-0 [&+&]:mt-[5px]">
+    <div className="mt-0 [&+&]:mt-1.25">
       <button
         type="button"
-        className="m-0 flex w-full cursor-pointer items-center border-0 bg-transparent px-0 py-1 text-[length:var(--ed-fs-body,14px)] leading-[1.4] font-semibold text-foreground hover:text-primary aria-expanded:mb-2 aria-expanded:text-primary"
+        className="m-0 flex w-full cursor-pointer items-center border-0 bg-transparent px-0 py-1 text-(length:--ed-fs-body,14px) leading-[1.4] font-semibold text-foreground hover:text-primary aria-expanded:mb-2 aria-expanded:text-primary"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >

@@ -359,23 +359,21 @@ export const knowledgeBasesApi = {
     if (opts?.limit) params.set("limit", String(opts.limit));
     const query = params.toString();
     return request<KnowledgeGraph>(
-      `/knowledge-bases/${encodeURIComponent(id)}/graph${
-        query ? `?${query}` : ""
-      }`,
+      `/knowledge-bases/${encodeURIComponent(id)}/graph${query ? `?${query}` : ""}`,
     );
   },
 
   getGraphEntity: (id: string, name: string) =>
     request<KnowledgeGraphEntityDetail>(
-      `/knowledge-bases/${encodeURIComponent(
-        id,
-      )}/graph/entity?name=${encodeURIComponent(name)}`,
+      `/knowledge-bases/${encodeURIComponent(id)}/graph/entity?name=${encodeURIComponent(name)}`,
     ),
 
   buildGraph: (id: string) =>
     request<{ enqueued: number }>(
       `/knowledge-bases/${encodeURIComponent(id)}/graph/build`,
-      { method: "POST" },
+      {
+        method: "POST",
+      },
     ),
 
   deleteGraph: (id: string) =>
@@ -473,9 +471,7 @@ export const knowledgeBasesApi = {
   listDocuments: (id: string, prefix?: string) =>
     request<KnowledgeDocument[]>(
       prefix
-        ? `/knowledge-bases/${id}/documents?prefix=${encodeURIComponent(
-            prefix,
-          )}`
+        ? `/knowledge-bases/${id}/documents?prefix=${encodeURIComponent(prefix)}`
         : `/knowledge-bases/${id}/documents`,
     ),
 
@@ -562,7 +558,9 @@ export const knowledgeBasesApi = {
   reindexDocument: (id: string, documentId: string) =>
     request<KnowledgeDocument>(
       `/knowledge-bases/${id}/documents/${documentId}/reindex`,
-      { method: "POST" },
+      {
+        method: "POST",
+      },
     ),
 
   previewDocument: (id: string, documentId: string) =>

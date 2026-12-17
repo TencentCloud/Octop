@@ -19,11 +19,11 @@ function Progress({
       className={cn("relative w-full", className)}
       {...props}
     >
-      <ProgressPrimitive.Track className="relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--tray)]">
+      <ProgressPrimitive.Track className="relative h-1.5 w-full overflow-hidden rounded-full bg-(--tray)">
         <ProgressPrimitive.Indicator
           data-slot="progress-indicator"
           className={cn(
-            "h-full rounded-full bg-[var(--focus-accent)] transition-[width] duration-[600ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
+            "h-full rounded-full bg-(--focus-accent) transition-[width] duration-600 ease-(--octop-ease) motion-reduce:transition-none",
             indicatorClassName,
           )}
         />

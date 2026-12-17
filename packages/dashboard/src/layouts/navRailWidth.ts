@@ -44,7 +44,10 @@ export function navRailShowsCollapsed(width: number): boolean {
 export function resolveNavEdgeDrag(input: {
   originWidth: number;
   deltaX: number;
-}): { collapsed: boolean; width: number | null } {
+}): {
+  collapsed: boolean;
+  width: number | null;
+} {
   const raw = input.originWidth + input.deltaX;
   if (navRailShowsCollapsed(raw)) {
     return { collapsed: true, width: null };

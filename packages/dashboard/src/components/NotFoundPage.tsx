@@ -9,7 +9,7 @@ export default function NotFoundPage() {
   const navigate = useNavigate();
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-      <div className="flex max-w-[420px] flex-col items-center gap-2 text-center">
+      <div className="flex max-w-105 flex-col items-center gap-2 text-center">
         <OctopEmptyMascot size={140} className="mx-auto my-0 block" />
         <h1 className="mt-2 mb-0 text-[22px] leading-[1.4] font-semibold text-foreground">
           {t("common.notFound")}

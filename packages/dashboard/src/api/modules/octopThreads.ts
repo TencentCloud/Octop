@@ -214,9 +214,7 @@ export interface PublicShareView {
 }
 
 function threadSharePath(agentId: string, threadId: string): string {
-  return `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(
-    threadId,
-  )}/share`;
+  return `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(threadId)}/share`;
 }
 
 /** Read-only transcript. The share token is the credential. */
@@ -314,10 +312,11 @@ export const octopThreadsApi = {
       pending_plan_path?: string | null;
       hitl_policy?: HitlSessionPolicy | null;
     }>(
-      `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(
-        threadId,
-      )}`,
-      { method: "PATCH", body: JSON.stringify(body) },
+      `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(threadId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      },
     ),
 
   delete: (agentId: string, threadId: string, compact: boolean) =>
@@ -346,17 +345,16 @@ export const octopThreadsApi = {
       last_active: number;
       created_at: number;
     }>(
-      `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(
-        threadId,
-      )}/fork`,
-      { method: "POST", body: JSON.stringify(body) },
+      `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(threadId)}/fork`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
     ),
 
   markRead: (agentId: string, threadId: string) =>
     request<void>(
-      `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(
-        threadId,
-      )}/read`,
+      `/agents/${encodeURIComponent(agentId)}/threads/${encodeURIComponent(threadId)}/read`,
       { method: "POST" },
     ),
 

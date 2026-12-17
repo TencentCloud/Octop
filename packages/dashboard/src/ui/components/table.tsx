@@ -331,13 +331,13 @@ export function Table<T extends object = any>({
   });
 
   // ------------------------------- pagination -------------------------------
-  const paginationConfig = pagination === false ? null : pagination ?? {};
+  const paginationConfig = pagination === false ? null : (pagination ?? {});
   const pageSize =
     paginationConfig?.pageSize ?? paginationConfig?.defaultPageSize ?? 10;
   const remote = Boolean(
     paginationConfig &&
-      paginationConfig.total !== undefined &&
-      paginationConfig.total > data.length,
+    paginationConfig.total !== undefined &&
+    paginationConfig.total > data.length,
   );
   const [innerPage, setInnerPage] = useState(1);
   const [innerPageSize, setInnerPageSize] = useState(pageSize);
@@ -371,7 +371,7 @@ export function Table<T extends object = any>({
   const [innerExpanded, setInnerExpanded] = useState<Key[]>(
     expandable?.defaultExpandAllRows
       ? data.map((record, index) => getKey(record, index))
-      : expandable?.defaultExpandedRowKeys ?? [],
+      : (expandable?.defaultExpandedRowKeys ?? []),
   );
   const expandedKeys = expandable?.expandedRowKeys ?? innerExpanded;
   const toggleExpand = (key: Key, record: T, event: MouseEvent) => {
@@ -505,8 +505,8 @@ export function Table<T extends object = any>({
                         order === "ascend"
                           ? "descend"
                           : order === "descend"
-                          ? null
-                          : "ascend";
+                            ? null
+                            : "ascend";
                       setSorting(
                         next
                           ? [
@@ -537,8 +537,8 @@ export function Table<T extends object = any>({
                       ? order === "ascend"
                         ? "ascending"
                         : order === "descend"
-                        ? "descending"
-                        : "none"
+                          ? "descending"
+                          : "none"
                       : undefined;
                     return (
                       <HeaderCell
@@ -655,8 +655,12 @@ export function Table<T extends object = any>({
                             {rowSelection.type === "radio" ? (
                               <UiRadioGroup
                                 orientation="horizontal"
-                                value={selectedKeys.includes(key) ? "checked" : ""}
-                                onValueChange={() => setSelected([key], [record])}
+                                value={
+                                  selectedKeys.includes(key) ? "checked" : ""
+                                }
+                                onValueChange={() =>
+                                  setSelected([key], [record])
+                                }
                                 className="inline-flex gap-0 align-middle"
                               >
                                 <UiRadioGroupItem

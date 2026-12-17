@@ -70,7 +70,7 @@ export function useGatedSearchTabs<T extends string, TTab extends { key: T }>({
 
   const activeTab: T = requestedAllowed
     ? requested
-    : allowedTabs[0]?.key ?? requested;
+    : (allowedTabs[0]?.key ?? requested);
 
   return {
     user,

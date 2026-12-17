@@ -40,7 +40,7 @@ import { SourceScopeStrip } from "./SourceScopeStrip";
 import { TokenAnatomyBar } from "./TokenAnatomyBar";
 
 const INSIGHT_TILE_CLASS =
-  "flex flex-col gap-[3px] rounded-[9px] bg-muted px-[13px] py-[11px]";
+  "flex flex-col gap-0.75 rounded-[9px] bg-muted px-3.25 py-2.75";
 const INSIGHT_TILE_LABEL_CLASS = "text-[11.5px] text-muted-foreground";
 const INSIGHT_TILE_VAL_CLASS =
   "text-[19px] font-bold text-foreground tabular-nums";
@@ -77,9 +77,7 @@ export function OverviewView({
       value: formatCompactCount(totals.total_tokens, locale),
       sub:
         totals.delta_percent != null
-          ? `${
-              totals.delta_percent >= 0 ? "+" : ""
-            }${totals.delta_percent.toFixed(1)}% ${t(
+          ? `${totals.delta_percent >= 0 ? "+" : ""}${totals.delta_percent.toFixed(1)}% ${t(
               "tokenUsage.studio.vsPrevPeriod",
             )}`
           : t("tokenUsage.inputOutput", {
@@ -91,18 +89,12 @@ export function OverviewView({
     {
       label: t("tokenUsage.cacheHit"),
       value: `${totals.cache_hit_percent.toFixed(1)}%`,
-      sub: `${t("tokenUsage.cacheRead")} ${formatCompactCount(
-        totals.cache_read_tokens,
-        locale,
-      )}`,
+      sub: `${t("tokenUsage.cacheRead")} ${formatCompactCount(totals.cache_read_tokens, locale)}`,
     },
     {
       label: t("tokenUsage.turns"),
       value: formatExactCount(totals.turns, locale),
-      sub: `${t("tokenUsage.avgPerTurn")} ${formatCompactCount(
-        totals.avg_per_turn,
-        locale,
-      )}`,
+      sub: `${t("tokenUsage.avgPerTurn")} ${formatCompactCount(totals.avg_per_turn, locale)}`,
     },
     {
       label: t("tokenUsage.modelCalls"),
@@ -128,9 +120,9 @@ export function OverviewView({
           <div
             key={cell.label}
             className={cn(
-              "flex min-w-0 flex-col gap-1 border-r border-b-0 border-border px-4 py-[15px] last:border-r-0 max-[1080px]:px-[15px] max-[1080px]:py-[13px] max-[480px]:px-3 max-[480px]:py-[11px]",
+              "flex min-w-0 flex-col gap-1 border-r border-b-0 border-border px-4 py-3.75 last:border-r-0 max-[1080px]:px-3.75 max-[1080px]:py-3.25 max-[480px]:px-3 max-[480px]:py-2.75",
               idx === 0 &&
-                "max-[1080px]:col-span-full max-[1080px]:grid max-[1080px]:grid-cols-[minmax(0,1fr)_auto] max-[1080px]:items-baseline max-[1080px]:gap-x-3 max-[1080px]:gap-y-[3px]",
+                "max-[1080px]:col-span-full max-[1080px]:grid max-[1080px]:grid-cols-[minmax(0,1fr)_auto] max-[1080px]:items-baseline max-[1080px]:gap-x-3 max-[1080px]:gap-y-0.75",
               idx === 1 || idx === 3
                 ? "max-[1080px]:border-r max-[1080px]:border-r-border"
                 : "max-[1080px]:border-r-0",
@@ -150,7 +142,7 @@ export function OverviewView({
             </div>
             <div
               className={cn(
-                "text-[22px] leading-[1.25] font-bold tracking-[-0.02em] text-foreground tabular-nums",
+                "text-[22px] leading-tight font-bold tracking-[-0.02em] text-foreground tabular-nums",
                 idx === 0
                   ? "max-[1080px]:text-2xl max-[480px]:text-[22px]"
                   : "max-[480px]:text-[19px]",

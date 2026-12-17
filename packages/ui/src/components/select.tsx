@@ -21,7 +21,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-input bg-card px-3 py-2 text-[13.5px] whitespace-nowrap text-foreground shadow-[var(--shadow-surface)] transition-[color,border-color,box-shadow] duration-150 outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)] disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 dark:bg-card dark:hover:bg-[var(--chip)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex w-fit cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-input bg-card px-3 py-2 text-[13.5px] whitespace-nowrap text-foreground shadow-(--shadow-surface) transition-[color,border-color,box-shadow] duration-150 outline-none focus-visible:border-(--border-strong) focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)] disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 dark:bg-card dark:hover:bg-(--chip) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -47,12 +47,12 @@ function SelectContent({
       <SelectPrimitive.Positioner
         sideOffset={sideOffset}
         align={align}
-        className="z-[var(--octop-popup-z-index,60)] outline-none"
+        className="z-(--octop-popup-z-index,60) outline-none"
       >
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "relative z-50 max-h-96 min-w-[var(--anchor-width)] overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            "relative z-50 max-h-96 min-w-(--anchor-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}
@@ -95,7 +95,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-pointer items-center gap-2 rounded-[8px] py-1.5 pr-8 pl-2.5 text-[13px] outline-hidden select-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex w-full cursor-pointer items-center gap-2 rounded-[8px] py-1.5 pr-8 pl-2.5 text-[13px] outline-hidden select-none transition-colors duration-120 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

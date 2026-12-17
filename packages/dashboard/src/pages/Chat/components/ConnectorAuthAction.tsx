@@ -90,7 +90,7 @@ export function ConnectorAuthAction({
 
   return (
     <button
-      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] px-3 py-[5px] text-[12px] text-primary transition-[background,border-color] duration-150 hover:border-[color-mix(in_srgb,var(--primary)_50%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] disabled:cursor-wait disabled:opacity-70"
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] px-3 py-1.25 text-[12px] text-primary transition-[background,border-color] duration-150 hover:border-[color-mix(in_srgb,var(--primary)_50%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] disabled:cursor-wait disabled:opacity-70"
       onClick={authorize}
       disabled={authorizing}
       type="button"

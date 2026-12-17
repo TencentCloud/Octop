@@ -227,7 +227,7 @@ export function KnowledgeBaseConfigFields({
           ]}
           style={{ width: "100%" }}
         />
-        <span className="text-xs leading-[1.5] text-muted-foreground">
+        <span className="text-xs leading-normal text-muted-foreground">
           {t(`knowledgeBases.configPresetHint_${preset}`)}
         </span>
       </div>
@@ -247,7 +247,7 @@ export function KnowledgeBaseConfigFields({
                   <div className="text-[13px] font-semibold text-foreground">
                     {t("knowledgeBases.configIndexGroup")}
                   </div>
-                  <span className="text-xs leading-[1.5] text-muted-foreground">
+                  <span className="text-xs leading-normal text-muted-foreground">
                     {t(
                       isEditing
                         ? "knowledgeBases.configIndexHintEdit"
@@ -260,7 +260,11 @@ export function KnowledgeBaseConfigFields({
                     </label>
                     <Select
                       value={value.index?.pdf_parse_mode ?? "auto_per_page"}
-                      onChange={(mode) => updateIndex({ pdf_parse_mode: mode as KnowledgePdfParseMode })}
+                      onChange={(mode) =>
+                        updateIndex({
+                          pdf_parse_mode: mode as KnowledgePdfParseMode,
+                        })
+                      }
                       options={[
                         {
                           value: "auto_per_page",
@@ -322,7 +326,7 @@ export function KnowledgeBaseConfigFields({
                   <div className="text-[13px] font-semibold text-foreground">
                     {t("knowledgeBases.configQueryGroup")}
                   </div>
-                  <span className="text-xs leading-[1.5] text-muted-foreground">
+                  <span className="text-xs leading-normal text-muted-foreground">
                     {t("knowledgeBases.configQueryHint")}
                   </span>
                   <div className="grid grid-cols-2 gap-2.5 max-[480px]:grid-cols-[minmax(0,1fr)]">
@@ -369,7 +373,9 @@ export function KnowledgeBaseConfigFields({
                       <Select
                         value={toTriState(value.query?.rerank_enabled)}
                         onChange={(v) =>
-                          updateQuery({ rerank_enabled: fromTriState(v as TriState) })
+                          updateQuery({
+                            rerank_enabled: fromTriState(v as TriState),
+                          })
                         }
                         options={triStateOptions}
                         style={{ width: "100%" }}
@@ -440,7 +446,9 @@ export function KnowledgeBaseConfigFields({
                       <Select
                         value={toTriState(value.query?.graph_enabled)}
                         onChange={(v) =>
-                          updateQuery({ graph_enabled: fromTriState(v as TriState) })
+                          updateQuery({
+                            graph_enabled: fromTriState(v as TriState),
+                          })
                         }
                         options={triStateOptions}
                         style={{ width: "100%" }}

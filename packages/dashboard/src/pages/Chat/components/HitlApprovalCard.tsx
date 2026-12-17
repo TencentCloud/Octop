@@ -59,16 +59,16 @@ export default function HitlApprovalCard({
     status === "rejected"
       ? t("chat.hitl.rejectedLabel", "Rejected")
       : resolution === "allow_all"
-      ? t("chat.hitl.allowedAll", "Allowed all for this chat")
-      : resolution === "allow_tool"
-      ? toolNames.length > 1
-        ? t("chat.hitl.allowedTools", "Allowed these tools for this chat")
-        : t("chat.hitl.allowedTool", "Allowed this tool for this chat")
-      : t("chat.hitl.approved", "Approved");
+        ? t("chat.hitl.allowedAll", "Allowed all for this chat")
+        : resolution === "allow_tool"
+          ? toolNames.length > 1
+            ? t("chat.hitl.allowedTools", "Allowed these tools for this chat")
+            : t("chat.hitl.allowedTool", "Allowed this tool for this chat")
+          : t("chat.hitl.approved", "Approved");
 
   return (
     <Card
-      className="octop-blur-in box-border w-full max-w-[var(--chat-column-max,960px)] gap-0 border-primary/35 bg-primary/5 py-0 shadow-xs transition-[border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      className="octop-blur-in box-border w-full max-w-(--chat-column-max,960px) gap-0 border-primary/35 bg-primary/5 py-0 shadow-xs transition-[border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
       role="status"
     >
       <CardContent className="p-4 max-md:p-3">
@@ -124,7 +124,7 @@ export default function HitlApprovalCard({
                       </dt>
                       <dd
                         className={cn(
-                          "m-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground",
+                          "m-0 wrap-anywhere whitespace-pre-wrap text-foreground",
                           row.mono && "font-mono text-xs",
                         )}
                       >

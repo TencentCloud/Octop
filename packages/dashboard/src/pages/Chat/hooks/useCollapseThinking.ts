@@ -64,7 +64,7 @@ export function useCollapseThinking(
     (next?: SetStateArg) => {
       setValueState((prev) => {
         const resolved =
-          typeof next === "function" ? next(prev) : next ?? isTeam;
+          typeof next === "function" ? next(prev) : (next ?? isTeam);
         try {
           if (next === undefined) {
             window.localStorage.removeItem(key);

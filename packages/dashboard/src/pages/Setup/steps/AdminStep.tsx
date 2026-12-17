@@ -73,7 +73,7 @@ export default function AdminStep({
       setError(t("wizard.sessionExpired"));
       return;
     }
-    const password = passwordRequired ? values.password ?? "" : null;
+    const password = passwordRequired ? (values.password ?? "") : null;
     setSubmitting(true);
     try {
       const locale = i18n.language?.startsWith("zh") ? "zh" : "en";

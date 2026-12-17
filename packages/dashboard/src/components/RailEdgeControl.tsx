@@ -87,7 +87,7 @@ export default function RailEdgeControl({
             lineClassName ?? "inset-y-0",
             onResizeStart
               ? "octop-resize-bar w-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-              : "w-px bg-transparent opacity-100 transition-[background,opacity] duration-[180ms] group-hover:bg-[var(--rail-edge-line-hover,linear-gradient(to_bottom,transparent,var(--border-strong)_22%,var(--border-strong)_78%,transparent))] group-hover:opacity-[var(--rail-edge-line-hover-opacity,1)]",
+              : "w-px bg-transparent opacity-100 transition-[background,opacity] duration-180 group-hover:bg-(--rail-edge-line-hover,linear-gradient(to_bottom,transparent,var(--border-strong)_22%,var(--border-strong)_78%,transparent)) group-hover:opacity-(--rail-edge-line-hover-opacity,1)",
           )}
           aria-hidden
         />
@@ -95,7 +95,7 @@ export default function RailEdgeControl({
       {onResizeStart ? (
         <div
           data-slot="rail-edge-resize-grip"
-          className="absolute inset-x-0 inset-y-0 z-[1] cursor-col-resize touch-none select-none"
+          className="absolute inset-x-0 inset-y-0 z-1 cursor-col-resize touch-none select-none"
           onPointerDown={onResizeStart}
           role="separator"
           aria-orientation="vertical"
@@ -106,15 +106,15 @@ export default function RailEdgeControl({
         <button
           type="button"
           className={cn(
-            "pointer-events-none absolute top-1/2 left-1/2 z-[2] inline-flex h-[44px] w-[18px] cursor-pointer items-center justify-center rounded-[8px] border border-border bg-background p-0 text-muted-foreground opacity-0 shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[opacity,color,border-color,background-color,box-shadow] duration-150",
-            "hover:border-[var(--border-strong)] hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
-            "focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[1px]",
+            "pointer-events-none absolute top-1/2 left-1/2 z-2 inline-flex h-11 w-4.5 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-background p-0 text-muted-foreground opacity-0 shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[opacity,color,border-color,background-color,box-shadow] duration-150",
+            "hover:border-(--border-strong) hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
+            "focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
             "group-hover:pointer-events-auto group-hover:opacity-100",
             placement === "before"
               ? "-translate-x-[calc(100%+3px)] -translate-y-1/2"
               : placement === "after"
-              ? "translate-x-[3px] -translate-y-1/2"
-              : "-translate-x-1/2 -translate-y-1/2",
+                ? "translate-x-0.75 -translate-y-1/2"
+                : "-translate-x-1/2 -translate-y-1/2",
           )}
           onClick={onToggle}
           aria-label={ariaLabel}

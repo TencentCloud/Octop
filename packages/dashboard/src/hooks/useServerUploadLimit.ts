@@ -9,7 +9,10 @@ let inflight: Promise<number> | null = null;
 
 export function applyUploadLimitFetchResult(
   result: { ok: true; bytes: unknown } | { ok: false },
-): { cache: number | null; value: number } {
+): {
+  cache: number | null;
+  value: number;
+} {
   if (!result.ok) {
     return { cache: null, value: DEFAULT_MAX_UPLOAD_BYTES };
   }

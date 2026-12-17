@@ -136,7 +136,7 @@ export default function FileViewer({
         value={value}
         onChange={onChange}
         language={
-          editableDoc ? getEditableDocLanguage(path) ?? "markdown" : undefined
+          editableDoc ? (getEditableDocLanguage(path) ?? "markdown") : undefined
         }
       />
     );
@@ -157,7 +157,7 @@ export default function FileViewer({
   }
 
   return (
-    <pre className="m-0 h-full min-h-0 flex-1 overflow-auto px-4 py-3.5 font-mono text-xs leading-[1.6] break-words whitespace-pre-wrap">
+    <pre className="m-0 h-full min-h-0 flex-1 overflow-auto px-4 py-3.5 font-mono text-xs leading-[1.6] wrap-break-word whitespace-pre-wrap">
       {value}
     </pre>
   );

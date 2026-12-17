@@ -27,9 +27,8 @@ describe("HitlPolicyPicker", () => {
     const popup = await screen.findByText("chat.hitl.policy.ask");
     expect(popup.closest('[data-slot="popover-content"]')).not.toBeNull();
     expect(
-      popup
-        .closest('[data-slot="popover-content"]')!
-        .querySelectorAll("svg").length,
+      popup.closest('[data-slot="popover-content"]')!.querySelectorAll("svg")
+        .length,
     ).toBeGreaterThan(0);
     fireEvent.click(await screen.findByText("chat.hitl.policy.ask"));
     expect(onChange).toHaveBeenCalledWith({ mode: "ask" });

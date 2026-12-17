@@ -10,7 +10,7 @@ import { fileTreeIcon } from "../../../../utils/fileTreeIcon";
 import { workspaceEntryPath } from "../../../../utils/workspacePath";
 
 const TREE_PANE_CLASS =
-  "flex min-h-0 w-[220px] shrink-0 flex-col border-r border-border bg-muted";
+  "flex min-h-0 w-55 shrink-0 flex-col border-r border-border bg-muted";
 const TREE_HEADER_CLASS =
   "flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border pr-2 pl-3";
 const TREE_HEADER_TITLE_CLASS =
@@ -218,8 +218,8 @@ export function SkillFileTree({
           n.key === node.key
             ? { ...n, children }
             : n.children
-            ? { ...n, children: replace(n.children) }
-            : n,
+              ? { ...n, children: replace(n.children) }
+              : n,
         );
       setTreeData((current) => replace(current));
     } catch {

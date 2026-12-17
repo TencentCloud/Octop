@@ -20,11 +20,11 @@ import { copyText } from "../../../../utils/copyText";
 import { AcpSectionToggle } from "./AcpSectionToggle";
 
 const HOST_STATUS_CLASS =
-  "flex items-start gap-2 text-[13px] leading-[1.5] text-muted-foreground";
+  "flex items-start gap-2 text-[13px] leading-normal text-muted-foreground";
 const HOST_SECTION_CLASS = "flex flex-col gap-2 border-t border-border pt-2.5";
 const HOST_SECTION_TITLE_CLASS = "text-[13px] font-semibold text-foreground";
 const HOST_SECTION_DESC_CLASS =
-  "m-0 text-xs leading-[1.5] text-muted-foreground";
+  "m-0 text-xs leading-normal text-muted-foreground";
 const HOST_ACTIONS_CLASS = "flex flex-wrap items-center gap-2";
 
 const PLATFORMS = ["linux", "darwin", "win32"] as const;
@@ -167,7 +167,7 @@ export function AcpHostPanel({
           <span>
             {statusText}
             {env?.detail ? (
-              <span className="mt-0.5 block text-xs break-words text-muted-foreground">
+              <span className="mt-0.5 block text-xs wrap-break-word text-muted-foreground">
                 {env.detail}
               </span>
             ) : null}
@@ -245,7 +245,7 @@ export function AcpHostPanel({
                 }),
               }))}
             />
-            <pre className="m-0 max-h-[140px] overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap break-words">
+            <pre className="m-0 max-h-35 overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-mono text-[11px] leading-normal whitespace-pre-wrap wrap-break-word">
               {selectedScript}
             </pre>
             <div className={HOST_ACTIONS_CLASS}>
@@ -278,7 +278,7 @@ export function AcpHostPanel({
           </div>
           <p className={HOST_SECTION_DESC_CLASS}>{t("acp.host.octopDesc")}</p>
           {env?.agent_prompt ? (
-            <pre className="m-0 max-h-[140px] overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-[inherit] text-xs leading-[1.5] whitespace-pre-wrap break-words">
+            <pre className="m-0 max-h-35 overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-[inherit] text-xs leading-normal whitespace-pre-wrap wrap-break-word">
               {env.agent_prompt}
             </pre>
           ) : null}

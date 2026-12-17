@@ -57,16 +57,16 @@ import { useIsMobile } from "../../../hooks/useIsMobile";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 const styles = {
   candidatesFilters:
-    "mt-0.5 mb-3 flex flex-wrap items-end gap-x-[18px] gap-y-2 @max-[551px]/memory:gap-2",
+    "mt-0.5 mb-3 flex flex-wrap items-end gap-x-4.5 gap-y-2 @max-[551px]/memory:gap-2",
   candidatesFilterField:
-    "flex items-center gap-2 @max-[551px]/memory:min-w-0 @max-[551px]/memory:flex-1 @max-[551px]/memory:flex-col @max-[551px]/memory:items-stretch @max-[551px]/memory:gap-[3px]",
-  candidatesFilterLabel: "text-[13px] text-[var(--mem-muted)]",
-  candidatesFilterSelect: "w-[135px] @max-[551px]/memory:w-full",
+    "flex items-center gap-2 @max-[551px]/memory:min-w-0 @max-[551px]/memory:flex-1 @max-[551px]/memory:flex-col @max-[551px]/memory:items-stretch @max-[551px]/memory:gap-0.75",
+  candidatesFilterLabel: "text-[13px] text-(--mem-muted)",
+  candidatesFilterSelect: "w-33.75 @max-[551px]/memory:w-full",
   candidateList: "m-0 list-none p-0",
   candidateRow:
-    "flex items-center gap-x-[18px] gap-y-[5px] border-t border-[var(--mem-line)] py-2.5 @max-[551px]/memory:flex-col @max-[551px]/memory:items-stretch",
+    "flex items-center gap-x-4.5 gap-y-1.25 border-t border-(--mem-line) py-2.5 @max-[551px]/memory:flex-col @max-[551px]/memory:items-stretch",
   candidateActions:
-    "flex items-center gap-[5px] @max-[551px]/memory:justify-end",
+    "flex items-center gap-1.25 @max-[551px]/memory:justify-end",
   candidatesPagination: "mt-3.5 text-end",
 };
 
@@ -187,8 +187,8 @@ export default function CandidatesReview({
         r.merged > 0
           ? `与现有记忆合并 ${r.merged} 条`
           : r.needs_review > 0
-          ? `需复核 ${r.needs_review} 条`
-          : `新增采纳 ${r.promoted} 条`;
+            ? `需复核 ${r.needs_review} 条`
+            : `新增采纳 ${r.promoted} 条`;
       message.success(
         t("memory.candidates.promoteOk", "已采纳") + ` · ${detail}`,
       );
@@ -299,8 +299,8 @@ export default function CandidatesReview({
                       {c.importance === "high"
                         ? t("memory.importance.high", "非常重要")
                         : c.importance === "medium"
-                        ? t("memory.importance.medium", "重要")
-                        : t("memory.importance.low", "一般")}
+                          ? t("memory.importance.medium", "重要")
+                          : t("memory.importance.low", "一般")}
                     </span>
                   </span>
                 </button>
@@ -619,8 +619,8 @@ function ImportanceStars({ importance }: { importance: string }) {
         importance === "high"
           ? "非常重要"
           : importance === "medium"
-          ? "重要"
-          : "一般"
+            ? "重要"
+            : "一般"
       }`}
       style={{
         color: "var(--fn-color-warning)",

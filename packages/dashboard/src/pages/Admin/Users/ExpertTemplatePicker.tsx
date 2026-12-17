@@ -167,7 +167,7 @@ export function ExpertTemplatePicker({
       />
       <div
         ref={listRef}
-        className="max-h-[280px] overflow-auto rounded-md border border-border bg-background"
+        className="max-h-70 overflow-auto rounded-md border border-border bg-background"
         role="listbox"
         aria-label={t("adminUsers.expertTemplate")}
       >
@@ -189,7 +189,7 @@ export function ExpertTemplatePicker({
                 role="option"
                 aria-selected={selected}
                 className={cn(
-                  "m-0 flex min-h-14 w-full cursor-pointer items-center gap-2.5 border-0 border-b border-border bg-transparent px-3 py-2 text-left [font:inherit] text-inherit last:border-b-0 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                  "m-0 flex min-h-14 w-full cursor-pointer items-center gap-2.5 border-0 border-b border-border bg-transparent px-3 py-2 text-left [font:inherit] text-inherit last:border-b-0 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   selected && "bg-primary/10 hover:bg-primary/10",
                 )}
                 onClick={() => onChange?.(item.id)}

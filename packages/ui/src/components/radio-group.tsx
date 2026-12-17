@@ -44,9 +44,9 @@ const radioControlVariants = cva(
     variants: {
       variant: {
         primary:
-          "border-[var(--color-border-checkbox-default)] bg-[var(--color-background-primary-default)] shadow-[var(--shadow-surface)]",
+          "border-border-checkbox-default bg-background-primary-default shadow-(--shadow-surface)",
         secondary:
-          "border-[var(--color-border-checkbox-default)] bg-[var(--color-background-secondary-default)] shadow-none",
+          "border-border-checkbox-default bg-background-secondary-default shadow-none",
       },
     },
     defaultVariants: {
@@ -83,11 +83,7 @@ function RadioGroup({
   );
 }
 
-function RadioGroupItem({
-  className,
-  variant,
-  ...props
-}: RadioGroupItemProps) {
+function RadioGroupItem({ className, variant, ...props }: RadioGroupItemProps) {
   const ctx = useContext(RadioGroupStyleContext);
   const resolvedVariant = variant ?? ctx.variant;
 
@@ -105,9 +101,9 @@ function RadioGroupItem({
         keepMounted
         data-slot="radio-group-indicator"
         className={cn(
-          "pointer-events-none size-[6px] rounded-full bg-[var(--primary-foreground)]",
-          "scale-0 opacity-0 transition-[transform,opacity] duration-200 ease-[var(--octop-ease-spring)] motion-reduce:transition-none",
-          "data-[checked]:scale-100 data-[checked]:opacity-100",
+          "pointer-events-none size-1.5 rounded-full bg-(--primary-foreground)",
+          "scale-0 opacity-0 transition-[transform,opacity] duration-200 ease-(--octop-ease-spring) motion-reduce:transition-none",
+          "data-checked:scale-100 data-checked:opacity-100",
         )}
       />
     </RadioPrimitive.Root>

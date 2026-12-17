@@ -14,10 +14,10 @@ import { apiErrorMessage } from "../../../../utils/apiError";
 
 const PHASE_CLASS = "text-xs text-muted-foreground";
 const STATUS_ITEM_CLASS =
-  "inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-[5px] text-xs leading-none text-muted-foreground";
-const STATUS_DOT_CLASS = "size-[7px] rounded-full bg-[var(--muted-foreground)]";
+  "inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-1.25 text-xs leading-none text-muted-foreground";
+const STATUS_DOT_CLASS = "size-1.75 rounded-full bg-(--muted-foreground)";
 const MONO_BOX_CLASS =
-  "overflow-auto rounded-lg border border-border bg-card px-3 py-2.5 font-mono text-xs leading-[1.5] whitespace-pre-wrap text-muted-foreground";
+  "overflow-auto rounded-lg border border-border bg-card px-3 py-2.5 font-mono text-xs leading-normal whitespace-pre-wrap text-muted-foreground";
 
 const EMPTY: LayaStatus = {
   installed: false,
@@ -169,14 +169,14 @@ export function LayaLocalInstall({
   const external = status.running && !status.managed;
 
   return (
-    <div className="mb-[18px] flex flex-col gap-2.5 rounded-md border border-border bg-background p-3">
+    <div className="mb-4.5 flex flex-col gap-2.5 rounded-md border border-border bg-background p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="mb-3 text-[13px] font-semibold text-foreground">
           {t("models.decisionLayaInstallTitle")}
         </span>
         <span className={PHASE_CLASS}>{phaseLabel[status.phase]}</span>
       </div>
-      <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+      <p className="m-0 text-xs leading-normal text-muted-foreground">
         {t("models.decisionLayaInstallDesc")}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -221,7 +221,7 @@ export function LayaLocalInstall({
               {t("models.decisionLayaCopyCommand")}
             </Button>
           </div>
-          <pre className={cn(MONO_BOX_CLASS, "mt-2 mb-0 max-h-[140px]")}>
+          <pre className={cn(MONO_BOX_CLASS, "mt-2 mb-0 max-h-35")}>
             {status.command}
           </pre>
         </div>
@@ -240,7 +240,7 @@ export function LayaLocalInstall({
         </div>
       )}
       {showLog ? (
-        <div ref={logRef} className={cn(MONO_BOX_CLASS, "max-h-[220px]")}>
+        <div ref={logRef} className={cn(MONO_BOX_CLASS, "max-h-55")}>
           {logs.length === 0 ? (
             <div>{t("models.decisionLayaInstalling")}</div>
           ) : (

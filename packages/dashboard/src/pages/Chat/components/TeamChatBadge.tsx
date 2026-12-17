@@ -23,7 +23,7 @@ export default function TeamChatBadge({
   const badge = (
     <span
       className={cn(
-        "inline-flex h-4 max-w-full shrink-0 items-center gap-[3px] rounded-none bg-transparent p-0 text-[10px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-primary",
+        "inline-flex h-4 max-w-full shrink-0 items-center gap-0.75 rounded-none bg-transparent p-0 text-[10px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-primary",
         compact && "gap-0 bg-transparent p-0",
       )}
       aria-label={label}

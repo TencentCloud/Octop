@@ -42,9 +42,8 @@ vi.mock("@/utils/message", () => ({
 }));
 
 vi.mock("../../../api/modules/trajectory", async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import("../../../api/modules/trajectory")
-  >();
+  const actual =
+    await importOriginal<typeof import("../../../api/modules/trajectory")>();
   return {
     ...actual,
     trajectoryApi: {

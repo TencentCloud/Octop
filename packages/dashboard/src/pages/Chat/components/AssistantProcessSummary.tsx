@@ -37,7 +37,7 @@ function holdMessageListScroll(anchor: HTMLElement | null) {
   }, SCROLL_HOLD_MS);
 }
 const INLINE_TOOL_CODE_CLASS =
-  "m-0 max-h-[180px] overflow-x-auto overflow-y-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-foreground";
+  "m-0 max-h-45 overflow-x-auto overflow-y-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-foreground";
 
 function decisionTitle(notice: DecisionNotice, t: TFunction): string {
   if (notice.error === "request_failed") {
@@ -66,19 +66,19 @@ function decisionPartLabel(
     kind === "skill"
       ? "chat.decisionSkill"
       : kind === "tool"
-      ? "chat.decisionTool"
-      : kind === "member"
-      ? "chat.decisionMember"
-      : "chat.decisionResult",
+        ? "chat.decisionTool"
+        : kind === "member"
+          ? "chat.decisionMember"
+          : "chat.decisionResult",
     {
       defaultValue:
         kind === "skill"
           ? "技能"
           : kind === "tool"
-          ? "工具"
-          : kind === "member"
-          ? "成员"
-          : "结果评估",
+            ? "工具"
+            : kind === "member"
+              ? "成员"
+              : "结果评估",
     },
   );
 }
@@ -302,20 +302,20 @@ function AssistantProcessSummary({
         defaultValue: "耗时 {{seconds}} 秒",
       })
     : toolCount > 0 && thinkingCount > 0
-    ? t("chat.processSummary", {
-        tools: toolCount,
-        thinking: thinkingCount,
-        defaultValue: "已调用 {{tools}} 次工具，{{thinking}} 次深度思考",
-      })
-    : toolCount > 0
-    ? t("chat.processSummaryToolsOnly", {
-        tools: toolCount,
-        defaultValue: "已调用 {{tools}} 次工具",
-      })
-    : t("chat.processSummaryThinkingOnly", {
-        thinking: thinkingCount,
-        defaultValue: "{{thinking}} 次深度思考",
-      });
+      ? t("chat.processSummary", {
+          tools: toolCount,
+          thinking: thinkingCount,
+          defaultValue: "已调用 {{tools}} 次工具，{{thinking}} 次深度思考",
+        })
+      : toolCount > 0
+        ? t("chat.processSummaryToolsOnly", {
+            tools: toolCount,
+            defaultValue: "已调用 {{tools}} 次工具",
+          })
+        : t("chat.processSummaryThinkingOnly", {
+            thinking: thinkingCount,
+            defaultValue: "{{thinking}} 次深度思考",
+          });
 
   return (
     <Reasoning
@@ -337,7 +337,7 @@ function AssistantProcessSummary({
         }}
         isStreaming={Boolean(liveHint)}
         className={cn(
-          "h-[var(--chat-process-avatar-size,36px)] items-center gap-1 px-0 py-0 font-normal hover:bg-transparent",
+          "h-(--chat-process-avatar-size,36px) items-center gap-1 px-0 py-0 font-normal hover:bg-transparent",
           liveHint && "text-foreground hover:text-foreground",
         )}
         aria-busy={liveHint ? true : undefined}
@@ -369,7 +369,7 @@ function AssistantProcessSummary({
         <ChevronRight
           size={16}
           aria-hidden
-          className="size-4 shrink-0 transition-transform group-data-[open]/reasoning:rotate-90"
+          className="size-4 shrink-0 transition-transform group-data-open/reasoning:rotate-90"
         />
       </ReasoningTrigger>
       <ReasoningContent className="flex flex-col gap-2">
@@ -379,7 +379,7 @@ function AssistantProcessSummary({
           ) : step.kind === "thinking" ? (
             <div
               key={`${step.item.messageId}-thinking-${idx}`}
-              className="chat-thinking-text min-w-0 max-w-full leading-relaxed break-words [overflow-wrap:break-word]"
+              className="chat-thinking-text min-w-0 max-w-full leading-relaxed wrap-break-word wrap-break-word"
             >
               <Markdown
                 content={step.item.content}

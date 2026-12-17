@@ -29,7 +29,7 @@ import { formatTerminalUserMessage } from "../terminalContext";
 import AutopilotPlan from "./AutopilotPlan";
 
 const CONTEXT_SECTION_CLASS =
-  "shrink-0 rounded-[10px] bg-muted px-2.5 pt-[9px] pb-2.5";
+  "shrink-0 rounded-[10px] bg-muted px-2.5 pt-2.25 pb-2.5";
 const MESSAGES_LOADING_CLASS =
   "flex flex-1 items-center justify-center p-4 text-[12px] text-muted-foreground";
 const COMPOSER_CLASS =
@@ -126,7 +126,7 @@ function GateView({
           : t("terminal.ai.gateTitle")}
       </div>
       {missingModel ? null : (
-        <div className="text-[13px] leading-[1.5] text-muted-foreground">
+        <div className="text-[13px] leading-normal text-muted-foreground">
           {t("terminal.ai.gateDesc")}
         </div>
       )}
@@ -142,7 +142,7 @@ function GateView({
         </Button>
       )}
       {!missingModel && error ? (
-        <div className="max-w-[280px] text-[12px] leading-[1.45] text-destructive">
+        <div className="max-w-70 text-[12px] leading-[1.45] text-destructive">
           {error}
         </div>
       ) : null}
@@ -381,9 +381,7 @@ export default function AiPanel({
             {activeTerminalSessionId && (
               <div className="shrink-0 px-0.5 py-0 text-[11px] text-muted-foreground">
                 {t("terminal.ai.sendTo", {
-                  session: `${t(
-                    "terminal.session",
-                  )} ${activeTerminalSessionIndex}`,
+                  session: `${t("terminal.session")} ${activeTerminalSessionIndex}`,
                 })}
               </div>
             )}

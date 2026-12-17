@@ -30,7 +30,7 @@ import {
 const ROOT_DIR_TITLE_CLASS =
   "flex w-full min-w-0 box-border items-center gap-2";
 const ROOT_DIR_ACTION_BTN_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-[2px] leading-none text-[#8c8c8c] hover:enabled:text-[#262626] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0.5 leading-none text-[#8c8c8c] hover:enabled:text-[#262626] disabled:cursor-not-allowed disabled:opacity-50";
 
 interface DirEntry {
   path: string;

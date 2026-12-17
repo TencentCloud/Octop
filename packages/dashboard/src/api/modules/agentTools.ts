@@ -72,9 +72,7 @@ export const agentToolsApi = {
     body: ToolSettingPatchBody,
   ): Promise<ToolSettingsResponse> {
     return request<ToolSettingsResponse>(
-      `/agents/${encodeURIComponent(
-        agentId,
-      )}/tool-settings/${encodeURIComponent(toolName)}`,
+      `/agents/${encodeURIComponent(agentId)}/tool-settings/${encodeURIComponent(toolName)}`,
       {
         method: "PATCH",
         body: JSON.stringify(body),

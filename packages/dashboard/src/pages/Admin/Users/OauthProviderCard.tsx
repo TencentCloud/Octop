@@ -42,7 +42,7 @@ import {
 } from "./userStyles";
 
 const COMING_SOON_BODY_CLASS =
-  "m-0 px-0.5 pt-1 pb-2 text-[13px] leading-[1.5] text-muted-foreground";
+  "m-0 px-0.5 pt-1 pb-2 text-[13px] leading-normal text-muted-foreground";
 
 interface OauthFormValues {
   enabled: boolean;
@@ -384,7 +384,9 @@ function OauthProviderCardLive({
           redirectUri={redirectUri}
           redirectHint={t(
             provider.redirectHintKey ?? "adminSso.oauthRedirectHint",
-            { name: t(provider.defaultNameKey) },
+            {
+              name: t(provider.defaultNameKey),
+            },
           )}
           redirectDocs={t(
             provider.redirectDocsKey ?? "adminSso.oauthRedirectDocs",

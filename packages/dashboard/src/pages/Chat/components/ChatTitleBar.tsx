@@ -236,11 +236,11 @@ export default function ChatTitleBar({
   return (
     <div
       data-slot="chat-title-bar"
-      className="chat-title-bar relative z-[2] box-border flex h-[52px] max-h-[52px] min-h-[52px] flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background px-[12px] py-0 text-foreground after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
+      className="chat-title-bar relative z-2 box-border flex h-13 max-h-13 min-h-13 flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background px-3 py-0 text-foreground after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
     >
       <div
         data-slot="chat-title-left"
-        className="group/title-left box-border flex min-w-0 flex-1 items-center justify-start gap-2 pe-[60px]"
+        className="group/title-left box-border flex min-w-0 flex-1 items-center justify-start gap-2 pe-15"
       >
         <span
           data-slot="chat-title-channel"
@@ -259,7 +259,7 @@ export default function ChatTitleBar({
           {isEditing ? (
             <input
               ref={inputRef}
-              className="h-[30px] w-[min(420px,100%)] min-w-0 rounded-[6px] border border-input bg-background px-[10px] py-0 text-left text-[14px] font-medium text-foreground outline-none focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_25%,transparent)]"
+              className="h-7.5 w-[min(420px,100%)] min-w-0 rounded-[6px] border border-input bg-background px-2.5 py-0 text-left text-[14px] font-medium text-foreground outline-none focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_25%,transparent)]"
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
               onBlur={commitEdit}
@@ -299,7 +299,7 @@ export default function ChatTitleBar({
           <div
             data-slot="chat-title-actions"
             className={cn(
-              "pointer-events-none absolute start-full top-1/2 flex shrink-0 -translate-y-1/2 items-center gap-1 ps-1 opacity-0 transition-opacity duration-150 ease-[ease] group-hover/title-left:pointer-events-auto group-hover/title-left:opacity-100 group-focus-within/title-left:pointer-events-auto group-focus-within/title-left:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+              "pointer-events-none absolute inset-s-full top-1/2 flex shrink-0 -translate-y-1/2 items-center gap-1 ps-1 opacity-0 transition-opacity duration-150 ease-[ease] group-hover/title-left:pointer-events-auto group-hover/title-left:opacity-100 group-focus-within/title-left:pointer-events-auto group-focus-within/title-left:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
               (isEditing || moreOpen) && "pointer-events-auto opacity-100",
             )}
           >

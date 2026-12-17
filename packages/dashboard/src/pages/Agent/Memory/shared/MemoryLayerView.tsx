@@ -122,12 +122,12 @@ export default function MemoryLayerView<T>(props: MemoryLayerViewProps<T>) {
       {loading && items.length === 0 ? (
         <Skeleton active />
       ) : items.length === 0 ? (
-        emptyContent ?? (
+        (emptyContent ?? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={emptyText ?? undefined}
           />
-        )
+        ))
       ) : (
         <ul className={ui.rows}>
           {items.map((it) => (

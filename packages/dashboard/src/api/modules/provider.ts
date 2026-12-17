@@ -33,7 +33,9 @@ export const providerApi = {
   getActiveModel: (agentId?: string | null) =>
     request<{ provider_name: string; model: string }>(
       "/providers/active-model",
-      { headers: bridgeAgentHeaders(agentId) },
+      {
+        headers: bridgeAgentHeaders(agentId),
+      },
     ),
 
   configureProvider: (providerId: string, body: ProviderConfigRequest) =>
@@ -54,9 +56,7 @@ export const providerApi = {
 
   getModelTemplate: (providerId: string, modelId: string) =>
     request<ModelTemplate>(
-      `/models/${encodeURIComponent(providerId)}/models/${encodeURIComponent(
-        modelId,
-      )}/template`,
+      `/models/${encodeURIComponent(providerId)}/models/${encodeURIComponent(modelId)}/template`,
     ).catch(() => null as ModelTemplate | null), // 404 is expected when no template exists
 
   /* ---- Custom provider CRUD ---- */
@@ -70,7 +70,9 @@ export const providerApi = {
   deleteCustomProvider: (providerId: string) =>
     request<ProviderInfo[]>(
       `/models/custom-providers/${encodeURIComponent(providerId)}`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   /* ---- Model CRUD (works for both built-in and custom providers) ---- */
@@ -83,17 +85,13 @@ export const providerApi = {
 
   removeModel: (providerId: string, modelId: string) =>
     request<ProviderInfo>(
-      `/models/${encodeURIComponent(providerId)}/models/${encodeURIComponent(
-        modelId,
-      )}`,
+      `/models/${encodeURIComponent(providerId)}/models/${encodeURIComponent(modelId)}`,
       { method: "DELETE" },
     ),
 
   toggleModelEnabled: (providerId: string, modelId: string, enabled: boolean) =>
     request<ProviderInfo>(
-      `/models/${encodeURIComponent(providerId)}/models/${encodeURIComponent(
-        modelId,
-      )}/enabled`,
+      `/models/${encodeURIComponent(providerId)}/models/${encodeURIComponent(modelId)}/enabled`,
       {
         method: "PUT",
         body: JSON.stringify({ enabled }),

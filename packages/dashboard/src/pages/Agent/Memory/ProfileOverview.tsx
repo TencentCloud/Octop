@@ -145,8 +145,8 @@ export default function ProfileOverview({
         <header
           className={
             embedded
-              ? "flex items-end border-0 bg-transparent p-0 pb-[9px]"
-              : "flex flex-col gap-3.5 rounded-xl border border-border bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary)_6%,transparent),transparent_46%)] px-[18px] py-4 dark:bg-[linear-gradient(135deg,rgba(240,139,154,0.1),transparent_46%)]"
+              ? "flex items-end border-0 bg-transparent p-0 pb-2.25"
+              : "flex flex-col gap-3.5 rounded-xl border border-border bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary)_6%,transparent),transparent_46%)] px-4.5 py-4 dark:bg-[linear-gradient(135deg,rgba(240,139,154,0.1),transparent_46%)]"
           }
         >
           <div className="flex items-center gap-3.5 max-md:flex-wrap">
@@ -158,11 +158,11 @@ export default function ProfileOverview({
                 >
                   <User size={16} />
                 </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.75">
                   <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-foreground">
                     {t("memory.overview.heroTitle", "用户画像")}
                   </h2>
-                  <div className="text-xs leading-[1.5] text-muted-foreground">
+                  <div className="text-xs leading-normal text-muted-foreground">
                     {t(
                       "memory.overview.profileSubtitle",
                       "AI 当前对你的结构化理解，只展示高价值结论，并非完整记忆库。",
@@ -349,7 +349,7 @@ function atomToConceptItem(
     entityId: a.entity_id,
     title: a.assertion,
     meta: compact ? (
-      <span className="text-[11px] leading-[1.5] text-[var(--mem-muted)]">
+      <span className="text-[11px] leading-normal text-(--mem-muted)">
         {[
           a.kind && kindLabel(a.kind, t),
           confidenceLabel(a.confidence, t),
@@ -411,7 +411,7 @@ function ProfileGroup({
   let body: React.ReactNode;
   if (loading) {
     body = (
-      <div className="pl-[34px]">
+      <div className="pl-8.5">
         <Skeleton paragraph={{ rows: 2 }} active title={false} />
       </div>
     );
@@ -420,8 +420,8 @@ function ProfileGroup({
       <div
         className={
           embedded
-            ? "pt-0.5 ps-[25px] text-xs text-[var(--mem-muted)]"
-            : "py-0.5 pl-[34px] text-xs text-muted-foreground"
+            ? "pt-0.5 ps-6.25 text-xs text-(--mem-muted)"
+            : "py-0.5 pl-8.5 text-xs text-muted-foreground"
         }
       >
         {emptyHint}
@@ -450,8 +450,8 @@ function ProfileGroup({
                   type="button"
                   className={cn(
                     embedded
-                      ? "flex w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-[6px] border-0 bg-transparent py-1.5 ps-[25px] pe-0 text-left transition-colors duration-150 hover:bg-accent @max-[621px]/memory:ps-1"
-                      : "mx-[-8px] flex w-full cursor-pointer items-start justify-between gap-3 rounded-[6px] border-0 bg-transparent py-2 pr-2 pl-[42px] text-left transition-colors duration-150 hover:bg-accent [&+&]:border-t [&+&]:border-dashed [&+&]:border-border",
+                      ? "flex w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-[6px] border-0 bg-transparent py-1.5 ps-6.25 pe-0 text-left transition-colors duration-150 hover:bg-accent @max-[621px]/memory:ps-1"
+                      : "-mx-2 flex w-full cursor-pointer items-start justify-between gap-3 rounded-[6px] border-0 bg-transparent py-2 pr-2 pl-10.5 text-left transition-colors duration-150 hover:bg-accent [&+&]:border-t [&+&]:border-dashed [&+&]:border-border",
                   )}
                   onMouseEnter={() => setHoveredId(it.id)}
                   onMouseLeave={() => setHoveredId(null)}
@@ -460,8 +460,8 @@ function ProfileGroup({
                   <span
                     className={
                       embedded
-                        ? "min-w-0 flex-[1_1_240px] text-[13px] leading-[1.5] break-words text-foreground"
-                        : "min-w-0 flex-1 text-[13px] leading-[1.5] break-words text-foreground"
+                        ? "min-w-0 flex-[1_1_240px] text-[13px] leading-normal wrap-break-word text-foreground"
+                        : "min-w-0 flex-1 text-[13px] leading-normal wrap-break-word text-foreground"
                     }
                   >
                     {it.title}
@@ -490,15 +490,15 @@ function ProfileGroup({
                 <div
                   className={
                     embedded
-                      ? "flex w-full flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-[6px] border-0 bg-transparent py-1.5 ps-[25px] pe-0 text-left transition-colors duration-150 @max-[621px]/memory:ps-1"
-                      : "flex w-full items-start justify-between gap-3 rounded-[6px] border-0 bg-transparent py-2 pr-0 pl-[34px] text-left transition-colors duration-150 [&+&]:border-t [&+&]:border-dashed [&+&]:border-border"
+                      ? "flex w-full flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-[6px] border-0 bg-transparent py-1.5 ps-6.25 pe-0 text-left transition-colors duration-150 @max-[621px]/memory:ps-1"
+                      : "flex w-full items-start justify-between gap-3 rounded-[6px] border-0 bg-transparent py-2 pr-0 pl-8.5 text-left transition-colors duration-150 [&+&]:border-t [&+&]:border-dashed [&+&]:border-border"
                   }
                 >
                   <span
                     className={
                       embedded
-                        ? "min-w-0 flex-[1_1_240px] text-[13px] leading-[1.5] break-words text-foreground"
-                        : "min-w-0 flex-1 text-[13px] leading-[1.5] break-words text-foreground"
+                        ? "min-w-0 flex-[1_1_240px] text-[13px] leading-normal wrap-break-word text-foreground"
+                        : "min-w-0 flex-1 text-[13px] leading-normal wrap-break-word text-foreground"
                     }
                   >
                     {it.title}
@@ -520,7 +520,7 @@ function ProfileGroup({
         {hasMore && onViewAll ? (
           <button
             type="button"
-            className="mt-2 mr-0 mb-0 ml-[34px] inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-xs text-primary transition-opacity duration-200 hover:opacity-75"
+            className="mt-2 mr-0 mb-0 ml-8.5 inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-xs text-primary transition-opacity duration-200 hover:opacity-75"
             onClick={() => onViewAll()}
           >
             {t("memory.overview.viewAll", "查看全部")}
@@ -535,22 +535,22 @@ function ProfileGroup({
     <div
       className={
         embedded
-          ? "border-t border-[var(--mem-line)] px-0 py-2.5"
-          : "px-[18px] py-4 [&+&]:border-t [&+&]:border-border"
+          ? "border-t border-(--mem-line) px-0 py-2.5"
+          : "px-4.5 py-4 [&+&]:border-t [&+&]:border-border"
       }
     >
       <div
         className={
           embedded
-            ? "mt-0 mb-1 flex flex-wrap items-center gap-[7px]"
+            ? "mt-0 mb-1 flex flex-wrap items-center gap-1.75"
             : "mb-2 flex items-center gap-2"
         }
       >
         <span
           className={
             embedded
-              ? "flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-lg bg-transparent text-sm text-[var(--mem-accent)]"
-              : "flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-sm text-primary"
+              ? "flex h-5.5 w-4.5 shrink-0 items-center justify-center rounded-lg bg-transparent text-sm text-(--mem-accent)"
+              : "flex size-6.5 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-sm text-primary"
           }
           aria-hidden
         >
@@ -560,7 +560,7 @@ function ProfileGroup({
         <span
           className={
             embedded
-              ? "text-xs text-[var(--mem-muted)]"
+              ? "text-xs text-(--mem-muted)"
               : "text-xs text-muted-foreground"
           }
         >
@@ -588,22 +588,22 @@ function EntityGroup({
     <div
       className={
         embedded
-          ? "border-t border-[var(--mem-line)] px-0 py-2.5"
-          : "px-[18px] py-4 [&+&]:border-t [&+&]:border-border"
+          ? "border-t border-(--mem-line) px-0 py-2.5"
+          : "px-4.5 py-4 [&+&]:border-t [&+&]:border-border"
       }
     >
       <div
         className={
           embedded
-            ? "mt-0 mb-1 flex flex-wrap items-center gap-[7px]"
+            ? "mt-0 mb-1 flex flex-wrap items-center gap-1.75"
             : "mb-2 flex items-center gap-2"
         }
       >
         <span
           className={
             embedded
-              ? "flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-lg bg-transparent text-sm text-[var(--mem-accent)]"
-              : "flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-sm text-primary"
+              ? "flex h-5.5 w-4.5 shrink-0 items-center justify-center rounded-lg bg-transparent text-sm text-(--mem-accent)"
+              : "flex size-6.5 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-sm text-primary"
           }
           aria-hidden
         >
@@ -615,7 +615,7 @@ function EntityGroup({
         <span
           className={
             embedded
-              ? "text-xs text-[var(--mem-muted)]"
+              ? "text-xs text-(--mem-muted)"
               : "text-xs text-muted-foreground"
           }
         >
@@ -623,15 +623,15 @@ function EntityGroup({
         </span>
       </div>
       {loading ? (
-        <div className="pl-[34px]">
+        <div className="pl-8.5">
           <Skeleton paragraph={{ rows: 1 }} active title={false} />
         </div>
       ) : entities.length === 0 ? (
         <div
           className={
             embedded
-              ? "pt-0.5 ps-[25px] text-xs text-[var(--mem-muted)]"
-              : "py-0.5 pl-[34px] text-xs text-muted-foreground"
+              ? "pt-0.5 ps-6.25 text-xs text-(--mem-muted)"
+              : "py-0.5 pl-8.5 text-xs text-muted-foreground"
           }
         >
           {t("memory.terminal.emptyEntities", "暂时还没有高频人事物")}
@@ -640,8 +640,8 @@ function EntityGroup({
         <div
           className={
             embedded
-              ? "ml-[25px] flex flex-wrap gap-2 pl-0"
-              : "flex flex-wrap gap-2 pl-[34px]"
+              ? "ml-6.25 flex flex-wrap gap-2 pl-0"
+              : "flex flex-wrap gap-2 pl-8.5"
           }
         >
           {entities.map((e) => (
@@ -755,8 +755,8 @@ function importanceLabel(importance: string, t: TFn) {
   return importance === "high"
     ? t("memory.importance.high", "非常重要")
     : importance === "medium"
-    ? t("memory.importance.medium", "重要")
-    : t("memory.importance.low", "一般");
+      ? t("memory.importance.medium", "重要")
+      : t("memory.importance.low", "一般");
 }
 
 function ImportanceStars({ importance, t }: { importance: string; t: TFn }) {

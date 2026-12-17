@@ -41,9 +41,7 @@ const layers = levels.slice(0, -1).map((top, index) => {
       style={{ "--layer-delay": `${index * 24}ms` } as CSSProperties}
       d={`${traceToPoint(top)} S185 ${top - 24} 220 ${top - 16} L220 ${
         bottom - 16
-      } C185 ${bottom - 24} 154 ${bottom - 13} 128 ${bottom} S74 ${
-        bottom + 20
-      } 48 ${bottom + 8} Z`}
+      } C185 ${bottom - 24} 154 ${bottom - 13} 128 ${bottom} S74 ${bottom + 20} 48 ${bottom + 8} Z`}
     />
   );
 });
@@ -139,8 +137,8 @@ export default function PortraitFigure({
                 atom.kind === "Task"
                   ? 144
                   : preferences.indexOf(atom.id) === 0
-                  ? 80
-                  : 112;
+                    ? 80
+                    : 112;
               const active = atom.id === selectedId;
               return (
                 <g

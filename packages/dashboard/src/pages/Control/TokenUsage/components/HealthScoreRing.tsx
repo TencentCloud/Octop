@@ -18,8 +18,8 @@ export function HealthScoreRing({
     grade === "excellent"
       ? "var(--success)"
       : grade === "good"
-      ? "var(--info)"
-      : "var(--warning)";
+        ? "var(--info)"
+        : "var(--warning)";
 
   return (
     <div

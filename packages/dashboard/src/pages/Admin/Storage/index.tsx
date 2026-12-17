@@ -75,20 +75,20 @@ export default function AdminStoragePage() {
   const myStorageContent = useMemo(() => {
     if (loading) {
       return (
-        <div className="flex items-center justify-center p-[60px]">
+        <div className="flex items-center justify-center p-15">
           <Spin />
         </div>
       );
     }
     if (error) {
       return (
-        <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-[60px] text-center text-muted-foreground">
+        <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-15 text-center text-muted-foreground">
           <HardDrive size={44} style={{ color: "var(--muted-foreground)" }} />
           <div className="mt-1 mr-0 mb-0 ml-0 text-[15px] font-semibold text-muted-foreground">
             {error}
           </div>
           <button
-            className="mt-1 cursor-pointer rounded-md border-0 bg-primary px-5 py-[7px] text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-[0.88]"
+            className="mt-1 cursor-pointer rounded-md border-0 bg-primary px-5 py-1.75 text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-[0.88]"
             onClick={() => void fetchAll()}
           >
             {t("common.retry")}
@@ -103,7 +103,7 @@ export default function AdminStoragePage() {
           icon={
             <OctopEmptyMascot
               size={120}
-              className="block size-[120px] object-contain select-none [-webkit-user-drag:none]"
+              className="block size-30 object-contain select-none [-webkit-user-drag:none]"
             />
           }
           title={t("storage.emptyGuideTitle")}
@@ -171,7 +171,7 @@ export default function AdminStoragePage() {
           <Tooltip title={t("common.refresh")}>
             <button
               type="button"
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:not-disabled:border-[var(--border-strong)] hover:not-disabled:bg-[var(--chip)] hover:not-disabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-(--shadow-surface) transition-[color,background-color,border-color] duration-150 hover:not-disabled:border-(--border-strong) hover:not-disabled:bg-(--chip) hover:not-disabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={t("common.refresh")}
               disabled={typeRefreshing}
               onClick={() => void refreshTypes()}
@@ -187,7 +187,7 @@ export default function AdminStoragePage() {
             </button>
           </Tooltip>
         </div>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-2 pb-10 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-2 pb-10 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
           {STORAGE_TYPE_DEFS.map((typeDef) => (
             <StorageTypeCard
               key={typeDef.kind}

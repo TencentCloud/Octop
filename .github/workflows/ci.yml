@@ -181,6 +181,9 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+      - name: Format check
+        run: pnpm run format:check
+
       - name: Build dashboard
         run: NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build
 

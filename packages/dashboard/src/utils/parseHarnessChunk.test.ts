@@ -28,7 +28,11 @@ describe("parseHarnessChunk team speaker", () => {
     ).toMatchObject({ type: "tool_call_chunk", agent_id: "doctor" });
     expect(
       parseHarnessChunk('data: {"type":"done","agent_id":"doctor"}'),
-    ).toEqual({ type: "done", agent_id: "doctor", team_wrapup: false });
+    ).toEqual({
+      type: "done",
+      agent_id: "doctor",
+      team_wrapup: false,
+    });
     expect(
       parseHarnessChunk(
         'data: {"type":"custom","data":{"kind":"decision"},"agent_id":"host","team_wrapup":true}',

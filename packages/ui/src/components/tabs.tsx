@@ -9,8 +9,8 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        plain: "gap-5 border-b border-[var(--color-separator-border)]",
-        pill: "h-9 w-fit items-stretch justify-center gap-0.5 rounded-[8px] bg-[var(--color-background-secondary-default)] p-[3px] text-[var(--color-text-secondary)]",
+        plain: "gap-5 border-b border-separator-border",
+        pill: "h-9 w-fit items-stretch justify-center gap-0.5 rounded-[8px] bg-background-secondary-default p-0.75 text-text-secondary",
       },
     },
     defaultVariants: {
@@ -20,13 +20,13 @@ const tabsListVariants = cva(
 );
 
 const tabsTriggerVariants = cva(
-  "relative z-[1] inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium outline-none transition-[color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus-ring)] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "relative z-1 inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium outline-none transition-[color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-border-focus-ring focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         plain:
-          "relative pb-2.5 pt-2 font-normal text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] data-[active]:font-medium data-[active]:text-[var(--color-text-primary)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent data-[active]:after:bg-[var(--color-text-primary)] group-data-[has-indicator=true]/tabs-list:data-[active]:after:bg-transparent",
-        pill: "h-full rounded-[6px] border border-transparent px-2.5 py-0 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] data-[active]:bg-[var(--color-background-primary-default)] data-[active]:text-[var(--color-text-primary)] data-[active]:shadow-[var(--shadow-surface)] group-data-[has-indicator=true]/tabs-list:data-[active]:bg-transparent group-data-[has-indicator=true]/tabs-list:data-[active]:border-transparent group-data-[has-indicator=true]/tabs-list:data-[active]:shadow-none",
+          "relative pb-2.5 pt-2 font-normal text-text-secondary hover:text-text-primary data-active:font-medium data-active:text-text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent data-active:after:bg-text-primary group-data-[has-indicator=true]/tabs-list:data-active:after:bg-transparent",
+        pill: "h-full rounded-[6px] border border-transparent px-2.5 py-0 text-text-secondary hover:text-text-primary data-active:bg-background-primary-default data-active:text-text-primary data-active:shadow-(--shadow-surface) group-data-[has-indicator=true]/tabs-list:data-active:bg-transparent group-data-[has-indicator=true]/tabs-list:data-active:border-transparent group-data-[has-indicator=true]/tabs-list:data-active:shadow-none",
       },
     },
     defaultVariants: {
@@ -120,10 +120,10 @@ function TabsList({
         aria-hidden="true"
         data-slot="tabs-indicator"
         className={cn(
-          "pointer-events-none absolute left-0 opacity-0 transition-[transform,width] duration-300 ease-[var(--octop-ease)] motion-reduce:transition-none",
+          "pointer-events-none absolute left-0 opacity-0 transition-[transform,width] duration-300 ease-(--octop-ease) motion-reduce:transition-none",
           resolvedVariant === "pill"
-            ? "top-[3px] bottom-[3px] rounded-[8px] bg-card shadow-[0_0_0_1px_var(--border),var(--shadow-surface)]"
-            : "bottom-0 h-[2px] rounded-full bg-foreground",
+            ? "top-0.75 bottom-0.75 rounded-[8px] bg-card shadow-[0_0_0_1px_var(--border),var(--shadow-surface)]"
+            : "bottom-0 h-0.5 rounded-full bg-foreground",
         )}
       />
       {children}

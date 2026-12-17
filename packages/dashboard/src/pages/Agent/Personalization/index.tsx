@@ -123,9 +123,7 @@ export default function PersonalizationPage() {
     [activeTab, handleTabChange, isAllowed, t],
   );
 
-  const pageTitle = `${t("personalization.title")} / ${t(
-    `personalization.tabs.${activeTab}`,
-  )}`;
+  const pageTitle = `${t("personalization.title")} / ${t(`personalization.tabs.${activeTab}`)}`;
   const showTeams = activeTab === "memory" || activeTab === "channels";
   const hideManaged = activeTab === "mbti";
   const expertOnlyBlocked = isTeamAgent(activeAgent) && !showTeams;
@@ -197,12 +195,12 @@ export default function PersonalizationPage() {
             activeTab === "skills"
               ? t("chat.remoteExpert.editSkillPackages")
               : activeTab === "tools"
-              ? t("chat.remoteExpert.editTools")
-              : activeTab === "plugins"
-              ? t("chat.remoteExpert.editPlugins")
-              : activeTab === "channels"
-              ? t("chat.remoteExpert.editChannels")
-              : undefined
+                ? t("chat.remoteExpert.editTools")
+                : activeTab === "plugins"
+                  ? t("chat.remoteExpert.editPlugins")
+                  : activeTab === "channels"
+                    ? t("chat.remoteExpert.editChannels")
+                    : undefined
           }
           style={{ marginBottom: 12 }}
         />

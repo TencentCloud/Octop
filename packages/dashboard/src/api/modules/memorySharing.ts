@@ -73,13 +73,17 @@ export const memorySharingApi = {
   rotateToken: (tokenId: string) =>
     request<SharingTokenCreated>(
       `/memory-sharing/tokens/${encodeURIComponent(tokenId)}/rotate`,
-      { method: "POST" },
+      {
+        method: "POST",
+      },
     ),
 
   revokeToken: (tokenId: string) =>
     request<{ revoked: boolean }>(
       `/memory-sharing/tokens/${encodeURIComponent(tokenId)}`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   clients: () =>

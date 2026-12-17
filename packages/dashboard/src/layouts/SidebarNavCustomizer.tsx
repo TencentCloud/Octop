@@ -210,7 +210,7 @@ export default function SidebarNavCustomizer({
                 >
                   <div className="mb-1.5 flex items-center gap-1.5">
                     <span
-                      className="inline-flex size-[22px] shrink-0 cursor-grab items-center justify-center text-muted-foreground"
+                      className="inline-flex size-5.5 shrink-0 cursor-grab items-center justify-center text-muted-foreground"
                       draggable
                       title={t("nav.dragToReorder")}
                       onDragStart={(event) =>
@@ -354,7 +354,7 @@ function ItemList({
             }}
           >
             <span
-              className="inline-flex size-[22px] shrink-0 cursor-grab items-center justify-center text-muted-foreground"
+              className="inline-flex size-5.5 shrink-0 cursor-grab items-center justify-center text-muted-foreground"
               draggable
               title={t("nav.dragToReorder")}
               onDragStart={(event) => {

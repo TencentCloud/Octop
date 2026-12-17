@@ -478,8 +478,8 @@ export default function MemoryStorage({ agentId }: { agentId: string }) {
                 job.operation === "restore"
                   ? "memory.storage.restoreFailureHint"
                   : postgres
-                  ? "memory.storage.pgFailureHint"
-                  : "memory.storage.failureHint",
+                    ? "memory.storage.pgFailureHint"
+                    : "memory.storage.failureHint",
               )}
             />
           )}
@@ -585,10 +585,7 @@ export default function MemoryStorage({ agentId }: { agentId: string }) {
                     : "memory.storage.backup",
                 )}
               </Typography.Text>
-              <Typography.Paragraph
-                className="[overflow-wrap:anywhere]"
-                copyable
-              >
+              <Typography.Paragraph className="wrap-anywhere" copyable>
                 {report?.backup_path || job.backup_path}
               </Typography.Paragraph>
               <Typography.Text type="secondary">

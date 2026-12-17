@@ -55,7 +55,7 @@ export default function ErrorFallback({
       }
       role="alert"
     >
-      <div className="flex max-w-[460px] flex-col items-center text-center">
+      <div className="flex max-w-115 flex-col items-center text-center">
         <OctopEmptyMascot size={132} className="mx-auto my-0 block" />
         <h1 className="mt-2 mb-0 text-[22px] leading-[1.4] font-semibold text-foreground">
           {title}
@@ -63,14 +63,14 @@ export default function ErrorFallback({
         <p className="mt-2 mb-0 text-sm leading-[1.6] text-foreground/80">
           {subtitle}
         </p>
-        <div className="mt-[22px] flex flex-wrap items-center justify-center gap-2.5">
+        <div className="mt-5.5 flex flex-wrap items-center justify-center gap-2.5">
           {actions.map((action) => (
             <button
               key={action.label}
               type="button"
               onClick={action.onClick}
               className={cn(
-                "h-9 cursor-pointer rounded-[10px] px-[18px] font-sans text-sm leading-none font-medium transition-[background-color,border-color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                "h-9 cursor-pointer rounded-[10px] px-4.5 font-sans text-sm leading-none font-medium transition-[background-color,border-color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 action.variant === "primary"
                   ? "border border-transparent bg-primary text-primary-foreground hover:opacity-88"
                   : "border border-border/60 bg-transparent text-foreground hover:border-primary hover:text-primary",
@@ -81,11 +81,11 @@ export default function ErrorFallback({
           ))}
         </div>
         {detail ? (
-          <details className="group mt-[26px] w-full">
+          <details className="group mt-6.5 w-full">
             <summary className="cursor-pointer list-none text-[12.5px] text-muted-foreground select-none before:me-1.5 before:inline-block before:transition-transform before:duration-150 before:content-['›'] group-open:before:rotate-90 hover:text-foreground/80 [&::-webkit-details-marker]:hidden">
               {detailsLabel}
             </summary>
-            <pre className="mt-2.5 mb-0 max-h-[180px] overflow-auto rounded-lg bg-muted p-2.5 text-start text-xs leading-[1.55] break-words whitespace-pre-wrap text-foreground/80">
+            <pre className="mt-2.5 mb-0 max-h-45 overflow-auto rounded-lg bg-muted p-2.5 text-start text-xs leading-[1.55] wrap-break-word whitespace-pre-wrap text-foreground/80">
               {detail}
             </pre>
           </details>

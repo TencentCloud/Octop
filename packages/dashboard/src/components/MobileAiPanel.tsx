@@ -103,7 +103,7 @@ export default function MobileAiPanel({
           <div className="text-sm font-semibold text-foreground">
             {t("remoteAndroid.ai.noAgentTitle", "请选择一个 Agent")}
           </div>
-          <div className="text-[13px] leading-[1.5] text-muted-foreground">
+          <div className="text-[13px] leading-normal text-muted-foreground">
             {t(
               "remoteAndroid.ai.noAgentDesc",
               "远程手机右侧助手会复用当前 Agent 的对话能力。连接手机后，Agent 即可操作该设备。",
@@ -138,7 +138,7 @@ export default function MobileAiPanel({
         </div>
       </div>
 
-      <div className="shrink-0 rounded-[10px] bg-muted/60 px-2.5 pt-[9px] pb-2.5">
+      <div className="shrink-0 rounded-[10px] bg-muted/60 px-2.5 pt-2.25 pb-2.5">
         <div className="mb-1.5 flex items-center gap-2 [&>div]:min-w-0 [&>div]:flex-1">
           <span className={CONTEXT_LABEL_CLASS}>
             {t("remoteAndroid.ai.expert", "专家")}

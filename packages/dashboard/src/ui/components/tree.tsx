@@ -186,7 +186,7 @@ export function Tree({
       ? flattenTree(treeData)
           .filter((node) => (node.children?.length ?? 0) > 0)
           .map((node) => node.key)
-      : defaultExpandedKeys ?? [],
+      : (defaultExpandedKeys ?? []),
   );
 
   const checked = checkedKeys ?? innerChecked;
@@ -216,8 +216,8 @@ export function Tree({
         ? selected.filter((key) => key !== node.key)
         : [...selected, node.key]
       : isSelected
-      ? []
-      : [node.key];
+        ? []
+        : [node.key];
     if (selectedKeys === undefined) setInnerSelected(result);
     onSelect?.(result, { node, selected: !isSelected });
   };
@@ -623,7 +623,7 @@ export function TreeSelect({
           }}
           placeholder={showSearch && current ? String(label ?? "") : undefined}
           className={cn(
-            "min-w-[8px] flex-1 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground",
+            "min-w-2 flex-1 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground",
             !showSearch && "absolute inset-0 size-full opacity-0",
             showSearch && !open && "absolute inset-0 size-full opacity-0",
           )}
@@ -643,9 +643,9 @@ export function TreeSelect({
             <XIcon className="size-3.5" />
           </button>
         ) : (
-          suffixIcon ?? (
+          (suffixIcon ?? (
             <ChevronRight className="size-3.5 rotate-90 text-muted-foreground" />
-          )
+          ))
         )}
       </div>
       {open ? (
@@ -655,7 +655,7 @@ export function TreeSelect({
             id={listboxId}
             style={{ ...popupStyle, ...styles?.popup?.root }}
             className={cn(
-              "max-h-[280px] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md animate-in",
+              "max-h-70 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md animate-in",
               classNames?.popup?.root,
             )}
           >

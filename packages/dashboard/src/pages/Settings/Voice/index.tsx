@@ -39,9 +39,9 @@ const SECTION_CLASS = "mb-2";
 const SECTION_TITLE_CLASS =
   "mt-0 mb-3.5 text-[15px] leading-[1.4] font-semibold text-foreground";
 const GRID_CLASS =
-  "mb-2 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3";
+  "mb-2 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3";
 const DRAWER_HINT_CLASS =
-  "mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground";
+  "mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground";
 
 const { Text } = Typography;
 
@@ -304,7 +304,7 @@ export function VoiceSettingsPanel() {
                 </OctopCardState>
               ) : null}
             </OctopCardNameRow>
-            <div className="mt-0.5 truncate text-xs leading-[18px] text-muted-foreground">
+            <div className="mt-0.5 truncate text-xs leading-4.5 text-muted-foreground">
               {preset.kind}
             </div>
           </OctopCardTitleBlock>
@@ -353,7 +353,7 @@ export function VoiceSettingsPanel() {
             </div>
           </section>
 
-          <Divider className="!mt-6 !mb-5 !border-[var(--border)]" />
+          <Divider className="mt-6! mb-5! border-(--border)!" />
 
           <section className={SECTION_CLASS}>
             <h3 className={SECTION_TITLE_CLASS}>{t("voice.ttsSection")}</h3>

@@ -394,15 +394,15 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
     mode === "popup" && popupFullscreen
       ? { ...style }
       : mode === "popup" && popupPos
-      ? {
-          ...style,
-          left: popupPos.x,
-          top: popupPos.y,
-          right: "auto",
-          bottom: "auto",
-          transform: "none",
-        }
-      : style;
+        ? {
+            ...style,
+            left: popupPos.x,
+            top: popupPos.y,
+            right: "auto",
+            bottom: "auto",
+            transform: "none",
+          }
+        : style;
 
   const layoutMenuItems: MenuProps["items"] = useMemo(
     () => [
@@ -442,7 +442,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
         mode === "right" &&
           "min-h-0 w-full min-w-0 overflow-hidden rounded-none border-0 shadow-none",
         mode === "popup" &&
-          "fixed top-1/2 left-1/2 z-[1101] h-[600px] max-h-[calc(100vh-48px)] w-[720px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-md border border-border shadow-lg",
+          "fixed top-1/2 left-1/2 z-1101 h-150 max-h-[calc(100vh-48px)] w-180 max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-md border border-border shadow-lg",
         mode === "popup" &&
           popupPos &&
           !popupFullscreen &&
@@ -450,16 +450,16 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
         isPopupDragging && "pointer-events-none select-none",
         isPopupResizing && "select-none",
         popupFullscreen &&
-          "!inset-0 !top-0 !right-0 !bottom-0 !left-0 !h-screen !max-h-screen !w-screen !max-w-screen !translate-x-0 !translate-y-0 !rounded-none !border-0 !shadow-none",
+          "inset-0! top-0! right-0! bottom-0! left-0! h-screen! max-h-screen! w-screen! max-w-screen! translate-x-0! translate-y-0! rounded-none! border-0! shadow-none!",
       )}
       style={popupStyle}
     >
       <div
-        className="octop-dock-toolbar relative z-[2] box-border flex h-[var(--fn-chat-chrome-height,52px)] max-h-[var(--fn-chat-chrome-height,52px)] min-h-[var(--fn-chat-chrome-height,52px)] flex-[0_0_var(--fn-chat-chrome-height,52px)] cursor-grab items-center gap-2 overflow-hidden border-b-0 bg-background pr-3 pl-4 text-foreground active:cursor-grabbing"
+        className="octop-dock-toolbar relative z-2 box-border flex h-(--fn-chat-chrome-height,52px) max-h-(--fn-chat-chrome-height,52px) min-h-(--fn-chat-chrome-height,52px) flex-[0_0_var(--fn-chat-chrome-height,52px)] cursor-grab items-center gap-2 overflow-hidden border-b-0 bg-background pr-3 pl-4 text-foreground active:cursor-grabbing"
         onPointerDown={handlePopupDragStart}
         style={toolbarStyle}
       >
-        <div className="octop-dock-toolbar-title flex max-w-none min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm leading-[1.3] font-normal text-[var(--chat-title-color,var(--foreground))]">
+        <div className="octop-dock-toolbar-title flex max-w-none min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm leading-[1.3] font-normal text-(--chat-title-color,var(--foreground))">
           {title}
         </div>
         {toolbarActions ? (
@@ -536,7 +536,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
       {mode === "popup" && !popupFullscreen && (
         <div
           data-slot="dock-popup-resize-handle"
-          className="absolute right-0 bottom-0 z-[5] size-4 cursor-nwse-resize touch-none after:absolute after:right-[3px] after:bottom-[3px] after:size-2 after:border-r-2 after:border-b-2 after:border-muted-foreground/70 after:opacity-70 after:content-[''] hover:after:border-foreground hover:after:opacity-100"
+          className="absolute right-0 bottom-0 z-5 size-4 cursor-nwse-resize touch-none after:absolute after:right-0.75 after:bottom-0.75 after:size-2 after:border-r-2 after:border-b-2 after:border-muted-foreground/70 after:opacity-70 after:content-[''] hover:after:border-foreground hover:after:opacity-100"
           onPointerDown={handlePopupResizeStart}
           role="separator"
           aria-orientation="horizontal"
@@ -554,8 +554,8 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
     <>
       <div
         className={cn(
-          "fixed inset-0 z-[1100] bg-black/45 dark:bg-black/65",
-          popupFullscreen && "!bg-black/85",
+          "fixed inset-0 z-1100 bg-black/45 dark:bg-black/65",
+          popupFullscreen && "bg-black/85!",
         )}
         onClick={handleMaskClick}
         aria-hidden

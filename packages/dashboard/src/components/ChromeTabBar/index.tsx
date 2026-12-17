@@ -43,12 +43,12 @@ export function ChromeTabBar({
   return (
     <div
       className={cn(
-        "flex min-w-0 shrink-0 items-center gap-[var(--browser-chrome-tab-gap)] border-b border-border/60 bg-muted p-[var(--browser-chrome-tab-bar-pad)]",
+        "flex min-w-0 shrink-0 items-center gap-(--browser-chrome-tab-gap) border-b border-border/60 bg-muted p-(--browser-chrome-tab-bar-pad)",
         className,
       )}
     >
       <div
-        className="octop-no-scrollbar flex min-w-0 flex-1 items-center gap-[var(--browser-chrome-tab-gap)] overflow-x-auto"
+        className="octop-no-scrollbar flex min-w-0 flex-1 items-center gap-(--browser-chrome-tab-gap) overflow-x-auto"
         role="tablist"
       >
         {tabs.map((tab) => {
@@ -58,9 +58,9 @@ export function ChromeTabBar({
               role="tab"
               aria-selected={selected}
               className={cn(
-                "box-border flex max-w-[200px] shrink-0 cursor-pointer items-center gap-1 rounded-[var(--browser-chrome-tab-radius)] border-t-2 p-[var(--browser-chrome-tab-pad)] text-[length:var(--browser-chrome-tab-font-size)] leading-[var(--browser-chrome-tab-line-height)] whitespace-nowrap select-none",
+                "box-border flex max-w-50 shrink-0 cursor-pointer items-center gap-1 rounded-(--browser-chrome-tab-radius) border-t-2 p-(--browser-chrome-tab-pad) text-(length:--browser-chrome-tab-font-size) leading-(--browser-chrome-tab-line-height) whitespace-nowrap select-none",
                 selected
-                  ? "border-t-[var(--browser-chrome-tab-accent)] bg-background text-foreground"
+                  ? "border-t-(--browser-chrome-tab-accent) bg-background text-foreground"
                   : "border-t-transparent text-muted-foreground hover:text-foreground",
               )}
               onClick={() => onChange(tab.key)}

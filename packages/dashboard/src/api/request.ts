@@ -276,8 +276,8 @@ function buildHeaders(path: string, extra?: HeadersInit): HeadersInit {
       extra instanceof Headers
         ? Array.from(extra.entries())
         : Array.isArray(extra)
-        ? extra
-        : Object.entries(extra);
+          ? extra
+          : Object.entries(extra);
     for (const [k, v] of extraEntries) {
       headers[k] = String(v);
     }
@@ -665,8 +665,8 @@ export async function requestUpload<T = unknown>(
         options.headers instanceof Headers
           ? Array.from(options.headers.entries())
           : Array.isArray(options.headers)
-          ? options.headers
-          : Object.entries(options.headers);
+            ? options.headers
+            : Object.entries(options.headers);
       for (const [k, v] of extraEntries) {
         xhr.setRequestHeader(k, String(v));
       }

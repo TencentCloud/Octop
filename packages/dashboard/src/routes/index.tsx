@@ -155,9 +155,7 @@ export function resolveSelectedKey(pathname: string): string {
   if (pathname.startsWith("/apps/")) {
     const parts = pathname.slice("/apps/".length).split("/").filter(Boolean);
     if (parts.length >= 2) {
-      return `app:${decodeURIComponent(parts[0])}:${decodeURIComponent(
-        parts[1],
-      )}`;
+      return `app:${decodeURIComponent(parts[0])}:${decodeURIComponent(parts[1])}`;
     }
   }
   if (pathname.startsWith("/chat/")) return "chat";

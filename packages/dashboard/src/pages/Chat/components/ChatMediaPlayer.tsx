@@ -132,8 +132,8 @@ export function ChatMediaPlayer({
       <div
         className={
           compact
-            ? "h-[90px] w-[160px] bg-muted"
-            : "h-40 w-full max-w-[420px] rounded-xl bg-muted"
+            ? "h-22.5 w-40 bg-muted"
+            : "h-40 w-full max-w-105 rounded-xl bg-muted"
         }
         aria-hidden
       />
@@ -145,8 +145,8 @@ export function ChatMediaPlayer({
       <video
         className={
           compact
-            ? "block h-[90px] w-[160px] bg-black object-cover"
-            : "block max-h-[280px] w-full max-w-[420px] rounded-xl bg-black"
+            ? "block h-22.5 w-40 bg-black object-cover"
+            : "block max-h-70 w-full max-w-105 rounded-xl bg-black"
         }
         src={src}
         controls
@@ -159,7 +159,7 @@ export function ChatMediaPlayer({
 
   return (
     <audio
-      className={compact ? "block h-8 w-[220px]" : "block w-full max-w-[360px]"}
+      className={compact ? "block h-8 w-55" : "block w-full max-w-90"}
       src={src}
       controls
       preload="metadata"

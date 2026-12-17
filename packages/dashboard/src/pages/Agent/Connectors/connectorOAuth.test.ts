@@ -231,7 +231,10 @@ describe("runConnectorOAuth", () => {
 
     await expect(
       runConnectorOAuth({ type: "custom_mcp", server_name: "gone" }),
-    ).resolves.toEqual({ status: "error", message: "connector not found" });
+    ).resolves.toEqual({
+      status: "error",
+      message: "connector not found",
+    });
   });
 
   it("does not start when the popup is blocked", async () => {
@@ -239,7 +242,9 @@ describe("runConnectorOAuth", () => {
 
     await expect(
       runConnectorOAuth({ type: "custom_mcp", server_name: "srv" }),
-    ).resolves.toEqual({ status: "blocked" });
+    ).resolves.toEqual({
+      status: "blocked",
+    });
     expect(api.oauthStart).not.toHaveBeenCalled();
   });
 });

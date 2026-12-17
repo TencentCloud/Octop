@@ -61,7 +61,9 @@ export function listSubagentCatalog(
   const qs = search.toString();
   return request<SubagentCatalogItem[]>(
     `/subagent-catalog${qs ? `?${qs}` : ""}`,
-    { headers: agentHeaders(agentId) },
+    {
+      headers: agentHeaders(agentId),
+    },
   );
 }
 
@@ -71,7 +73,9 @@ export function getSubagentCatalogItem(
 ): Promise<SubagentCatalogDetail> {
   return request<SubagentCatalogDetail>(
     `/subagent-catalog/${encodeURIComponent(slug)}`,
-    { headers: agentHeaders(agentId) },
+    {
+      headers: agentHeaders(agentId),
+    },
   );
 }
 

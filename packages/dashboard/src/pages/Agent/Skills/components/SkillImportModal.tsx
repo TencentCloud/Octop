@@ -11,7 +11,7 @@ const IMPORT_HINT_TITLE_CLASS =
   "m-0 text-[13px] font-medium text-muted-foreground";
 const IMPORT_HINT_EXAMPLES_CLASS = "mt-2 flex flex-col gap-1.5";
 const IMPORT_HINT_CODE_CLASS =
-  'inline-block rounded-sm border border-border bg-background px-2.5 py-[3px] [font-family:"SF_Mono","Menlo","Consolas",monospace] text-xs break-all text-muted-foreground';
+  'inline-block rounded-sm border border-border bg-background px-2.5 py-0.75 font-["SF_Mono","Menlo","Consolas",monospace] text-xs break-all text-muted-foreground';
 const IMPORT_URL_ERROR_CLASS = "mt-2 text-[13px] text-destructive";
 const ZIP_DRAG_DROP_CLASS =
   "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md border-2 border-dashed border-input bg-muted px-6 py-8 transition-all duration-200 ease-in-out hover:border-primary hover:bg-[color-mix(in_srgb,var(--primary)_5%,var(--muted))]";

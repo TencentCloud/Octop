@@ -142,7 +142,10 @@ const IDP_PRESETS: IdpPreset[] = [
 ];
 
 const SCOPE_OPTIONS = ["openid", "profile", "email", "offline_access"].map(
-  (value) => ({ value, label: value }),
+  (value) => ({
+    value,
+    label: value,
+  }),
 );
 
 const GUIDE_STEPS = [

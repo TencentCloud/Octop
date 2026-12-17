@@ -82,8 +82,8 @@ export function PresetProviderModal({
   const setupStep = !apiKey?.trim()
     ? 0
     : draftModels.some((m) => m.enabled !== false)
-    ? 2
-    : 1;
+      ? 2
+      : 1;
 
   const draftProvider = useMemo<ProviderRow>(
     () => ({

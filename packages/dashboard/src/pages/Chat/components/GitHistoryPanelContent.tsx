@@ -65,7 +65,7 @@ function SignatureBadgeView({ row }: { row: GitHistoryRow }) {
     >
       <span
         className={cn(
-          "inline-flex items-center gap-[3px] justify-self-start overflow-hidden text-[10px] whitespace-nowrap",
+          "inline-flex items-center gap-0.75 justify-self-start overflow-hidden text-[10px] whitespace-nowrap",
           SIGNATURE_TONE_CLASS[badge.tone],
         )}
         data-signature={status}
@@ -153,7 +153,7 @@ export default function GitHistoryPanelContent({
             !row.sha ? (
               <div
                 key={`g:${index}`}
-                className={cn(HISTORY_GRID_COLS_CLASS, "min-h-[18px] py-0")}
+                className={cn(HISTORY_GRID_COLS_CLASS, "min-h-4.5 py-0")}
               >
                 <span className={HISTORY_GRAPH_CLASS}>{row.graph}</span>
               </div>

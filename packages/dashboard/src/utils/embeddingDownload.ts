@@ -54,9 +54,7 @@ export function formatDuration(seconds?: number): string {
 
 export function getDownloadTransferred(state: DownloadState): string {
   if (state.total_bytes && state.total_bytes > 0) {
-    return `${formatBytes(state.downloaded_bytes)} / ${formatBytes(
-      state.total_bytes,
-    )}`;
+    return `${formatBytes(state.downloaded_bytes)} / ${formatBytes(state.total_bytes)}`;
   }
   return formatBytes(state.downloaded_bytes);
 }

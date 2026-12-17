@@ -40,7 +40,7 @@ function RefreshableImage({
     <Image
       src={src}
       alt={filename || `image-${idx}`}
-      className="h-auto w-auto max-h-[160px] max-w-[min(220px,65vw)] cursor-pointer rounded-lg object-contain"
+      className="h-auto w-auto max-h-40 max-w-[min(220px,65vw)] cursor-pointer rounded-lg object-contain"
     />
   );
 }
@@ -66,9 +66,7 @@ function RefreshableVideo({ item }: { item: ToolMediaItem }) {
         const base = getApiUrl(item.url.replace(/^\/api/, ""));
         setSrc(
           token
-            ? `${base}${
-                base.includes("?") ? "&" : "?"
-              }token=${encodeURIComponent(token)}`
+            ? `${base}${base.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`
             : base,
         );
         return;
@@ -96,7 +94,7 @@ function RefreshableVideo({ item }: { item: ToolMediaItem }) {
 
   return (
     <video
-      className="max-h-[200px] max-w-[min(280px,85vw)] rounded-lg bg-black"
+      className="max-h-50 max-w-[min(280px,85vw)] rounded-lg bg-black"
       src={src}
       controls
       preload="metadata"

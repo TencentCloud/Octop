@@ -284,7 +284,7 @@ export default function ModelsPage() {
       }
       tabBar={
         <Tabs
-          className="shrink-0 [&_[data-slot=tabs-header]]:mb-1"
+          className="shrink-0 **:data-[slot=tabs-header]:mb-1"
           activeKey={modelCategory}
           onChange={setModelCategory}
           items={[

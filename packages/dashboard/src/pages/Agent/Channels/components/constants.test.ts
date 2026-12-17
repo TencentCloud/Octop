@@ -24,10 +24,15 @@ describe("Discord configuration", () => {
     ).toEqual(["discord"]);
     expect(
       CHANNEL_FIELDS.discord?.find((f) => f.name === "bot_token"),
-    ).toMatchObject({ required: true, type: "password" });
+    ).toMatchObject({
+      required: true,
+      type: "password",
+    });
     expect(
       CHANNEL_FIELDS.discord?.find((f) => f.name === "http_proxy_auth"),
-    ).toMatchObject({ type: "password" });
+    ).toMatchObject({
+      type: "password",
+    });
   });
 
   it("preserves snowflake IDs exactly and validates user input", () => {
@@ -109,13 +114,19 @@ describe("normalizeQqGroupContextConfig", () => {
     });
     expect(
       normalizeQqGroupContextConfig({ owner_commands_only: false }),
-    ).toMatchObject({ owner_commands_only: false });
+    ).toMatchObject({
+      owner_commands_only: false,
+    });
     expect(
       normalizeQqGroupContextConfig({ owner_tools_only: true }),
-    ).toMatchObject({ owner_tools_only: true });
+    ).toMatchObject({
+      owner_tools_only: true,
+    });
     expect(
       normalizeQqGroupContextConfig({ owner_tools_only: false }),
-    ).toMatchObject({ owner_tools_only: false });
+    ).toMatchObject({
+      owner_tools_only: false,
+    });
   });
 
   it("normalizes owner IDs without losing per-group authorization overrides", () => {

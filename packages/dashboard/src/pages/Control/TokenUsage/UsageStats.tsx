@@ -114,10 +114,7 @@ export function UsageStats({
           style={
             overflowEnabled
               ? {
-                  gridTemplateColumns: `repeat(${Math.max(
-                    shown.length,
-                    1,
-                  )}, minmax(160px, 1fr))`,
+                  gridTemplateColumns: `repeat(${Math.max(shown.length, 1)}, minmax(160px, 1fr))`,
                 }
               : undefined
           }

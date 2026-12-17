@@ -55,9 +55,7 @@ export const fileCheckpointsApi = {
     path: string,
   ): Promise<{ path: string; diff: string }> =>
     request(
-      `${base(agentId, threadId, messageId)}/diff?path=${encodeURIComponent(
-        path,
-      )}`,
+      `${base(agentId, threadId, messageId)}/diff?path=${encodeURIComponent(path)}`,
     ),
 
   rewindPreview: (

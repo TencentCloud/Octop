@@ -33,7 +33,7 @@ export default function StreamEdgeControls({
   return (
     <div
       className={cn(
-        "group absolute top-0 left-1/2 z-[5] flex w-[min(320px,calc(100%-24px))] -translate-x-1/2 justify-center",
+        "group absolute top-0 left-1/2 z-5 flex w-[min(320px,calc(100%-24px))] -translate-x-1/2 justify-center",
         isMobile
           ? "pointer-events-none h-11"
           : "pointer-events-auto h-3 focus-within:h-11 hover:h-11",
@@ -41,7 +41,7 @@ export default function StreamEdgeControls({
     >
       <div
         className={cn(
-          "mt-1.5 grid w-[min(320px,calc(100%-24px))] grid-cols-[1fr_auto_1fr] items-center transition-[opacity,transform] duration-[160ms] ease-in-out",
+          "mt-1.5 grid w-[min(320px,calc(100%-24px))] grid-cols-[1fr_auto_1fr] items-center transition-[opacity,transform] duration-160 ease-in-out",
           isMobile
             ? "pointer-events-auto translate-y-0 opacity-100"
             : "-translate-y-2 opacity-0 group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100",

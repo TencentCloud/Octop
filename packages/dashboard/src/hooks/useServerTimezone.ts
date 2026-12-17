@@ -15,7 +15,10 @@ let inflight: Promise<string> | null = null;
  */
 export function applyTimezoneFetchResult(
   result: { ok: true; timezone: unknown } | { ok: false },
-): { cache: string | null; value: string } {
+): {
+  cache: string | null;
+  value: string;
+} {
   if (!result.ok) {
     return { cache: null, value: DEFAULT_SERVER_TIMEZONE };
   }

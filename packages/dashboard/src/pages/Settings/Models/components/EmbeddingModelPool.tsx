@@ -182,8 +182,8 @@ export function EmbeddingModelPool({
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
-            <div className="mx-auto flex max-w-[360px] flex-col items-center gap-3">
-              <p className="m-0 text-sm leading-[1.5] text-muted-foreground">
+            <div className="mx-auto flex max-w-90 flex-col items-center gap-3">
+              <p className="m-0 text-sm leading-normal text-muted-foreground">
                 {t("models.embeddingModelPoolEmpty")}
               </p>
               {showServicesCta ? (

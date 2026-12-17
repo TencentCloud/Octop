@@ -86,7 +86,7 @@ export default function PwaUpdatePrompt() {
 
   return (
     <div
-      className="fixed bottom-[calc(20px+env(safe-area-inset-bottom,0px))] left-1/2 z-[9999] flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center gap-2.5 rounded-lg border border-border bg-card px-4 py-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.4)] animate-[octop-banner-slide-up_0.25s_ease]"
+      className="fixed bottom-[calc(20px+env(safe-area-inset-bottom,0px))] left-1/2 z-9999 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center gap-2.5 rounded-lg border border-border bg-card px-4 py-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.4)] animate-[octop-banner-slide-up_0.25s_ease]"
       role="alert"
       aria-live="polite"
     >
@@ -95,7 +95,7 @@ export default function PwaUpdatePrompt() {
         {t("pwa.updateReady")}
       </span>
       <button
-        className="shrink-0 cursor-pointer rounded-full border-0 bg-primary px-3.5 py-[5px] text-xs font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary/90"
+        className="shrink-0 cursor-pointer rounded-full border-0 bg-primary px-3.5 py-1.25 text-xs font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary/90"
         onClick={handleUpdate}
       >
         {t("pwa.updateNow")}

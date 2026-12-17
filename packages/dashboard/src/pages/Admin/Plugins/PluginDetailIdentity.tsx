@@ -48,7 +48,7 @@ export function PluginDetailIdentity({
           className="shrink-0"
           crossOrigin={crossOrigin}
         />
-        <div className="min-w-0 text-[15px] leading-[1.4] font-semibold break-words text-foreground">
+        <div className="min-w-0 text-[15px] leading-[1.4] font-semibold wrap-break-word text-foreground">
           {name || id}
         </div>
         {version?.trim() ? (
@@ -63,12 +63,12 @@ export function PluginDetailIdentity({
         />
       </div>
       {error ? (
-        <p className="m-0 text-[13px] leading-[1.6] break-words text-destructive">
+        <p className="m-0 text-[13px] leading-[1.6] wrap-break-word text-destructive">
           {error}
         </p>
       ) : null}
       {description || !error ? (
-        <p className="m-0 text-[13px] leading-[1.6] break-words text-muted-foreground">
+        <p className="m-0 text-[13px] leading-[1.6] wrap-break-word text-muted-foreground">
           {description || t("plugins.noDescription")}
         </p>
       ) : null}

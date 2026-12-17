@@ -21,7 +21,7 @@ function ModelTileBody({ model }: { model: ProviderPresetModel }) {
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-1">
-      <span className="text-[13px] leading-[1.35] font-semibold break-words text-foreground">
+      <span className="text-[13px] leading-[1.35] font-semibold wrap-break-word text-foreground">
         {model.name}
       </span>
       {model.name !== model.id && (
@@ -83,7 +83,7 @@ export function PresetModelPicker({
       </div>
 
       <Checkbox.Group
-        className="grid max-h-[320px] w-full grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5 overflow-y-auto p-0.5"
+        className="grid max-h-80 w-full grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5 overflow-y-auto p-0.5"
         value={value}
         onChange={(ids) => onChange?.(ids as string[])}
       >

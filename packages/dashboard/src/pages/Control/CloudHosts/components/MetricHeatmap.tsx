@@ -9,7 +9,7 @@ import { cn } from "@octop/ui";
 const WRAP_CLASS =
   "flex w-full flex-col gap-2 [--sc-heat-0:#eef2f6] [--sc-heat-1:#d9f0e4] [--sc-heat-2:#fee6ce] [--sc-heat-3:#f3a06a] [--sc-heat-4:#df5665] [--sc-mono:var(--font-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace)] dark:[--sc-heat-0:#1f1f23] dark:[--sc-heat-1:#43230f] dark:[--sc-heat-2:#7c3a12] dark:[--sc-heat-3:#c2410c] dark:[--sc-heat-4:#ff9f0a]";
 const CELL_CLASS =
-  "block h-[19px] flex-none cursor-pointer rounded-[3px] transition-[transform,box-shadow] duration-120 ease-in-out hover:z-[1] hover:scale-y-[1.12]";
+  "block h-4.75 flex-none cursor-pointer rounded-[3px] transition-[transform,box-shadow] duration-120 ease-in-out hover:z-1 hover:scale-y-[1.12]";
 const LEGEND_LABEL_CLASS = "text-[11px] opacity-60";
 
 export type MetricPoint = { t: number; v: number };
@@ -114,7 +114,7 @@ export default function MetricHeatmap({
 
   return (
     <div className={WRAP_CLASS}>
-      <div className="flex w-full flex-wrap gap-[3px]" ref={stripRef}>
+      <div className="flex w-full flex-wrap gap-0.75" ref={stripRef}>
         {cells.map((cell) => (
           <Tooltip
             key={cell.t}
@@ -149,7 +149,7 @@ export default function MetricHeatmap({
         {LEVEL_COLORS.map((color) => (
           <span
             key={color}
-            className="h-[11px] w-[11px] rounded-[2px]"
+            className="h-2.75 w-2.75 rounded-[2px]"
             style={{ background: color }}
           />
         ))}

@@ -21,7 +21,7 @@ import {
 const PREVIEW_BOX_CLASS =
   "octop-chip-in relative size-16 shrink-0 overflow-hidden rounded-md border border-border leading-none";
 const PREVIEW_CARD_CLASS =
-  "octop-chip-in relative flex max-w-[240px] min-w-0 items-center rounded-md border border-border bg-muted/50 py-3 pr-8 pl-3";
+  "octop-chip-in relative flex max-w-60 min-w-0 items-center rounded-md border border-border bg-muted/50 py-3 pr-8 pl-3";
 const REMOVE_BTN_CLASS =
   "absolute top-1 right-1 flex size-4 cursor-pointer items-center justify-center rounded-full border-0 bg-black/60 p-0 leading-none text-white transition-colors hover:bg-black/80";
 

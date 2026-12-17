@@ -127,9 +127,7 @@ export default function SqliteBackups({
       <Modal
         open={!!selected}
         title={t(
-          `memory.storage.${
-            action === "delete" ? "deleteBackupTitle" : "restoreTitle"
-          }`,
+          `memory.storage.${action === "delete" ? "deleteBackupTitle" : "restoreTitle"}`,
         )}
         onCancel={() => {
           if (!submitting) setSelected(null);
@@ -140,9 +138,7 @@ export default function SqliteBackups({
         closable={!submitting}
         maskClosable={!submitting}
         okText={t(
-          `memory.storage.${
-            action === "delete" ? "deleteBackupConfirm" : "restoreConfirm"
-          }`,
+          `memory.storage.${action === "delete" ? "deleteBackupConfirm" : "restoreConfirm"}`,
         )}
         cancelText={t("common.cancel")}
         onOk={async () => {

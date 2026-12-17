@@ -315,7 +315,9 @@ export function ColorPicker({
   void disabledAlpha;
 
   const initialHex = toHexInput(value ?? defaultValue);
-  const [hsb, setHsb] = useState<HsbColor>(() => rgbToHsb(hexToRgb(initialHex)));
+  const [hsb, setHsb] = useState<HsbColor>(() =>
+    rgbToHsb(hexToRgb(initialHex)),
+  );
   const [space, setSpace] = useState<ColorSpace>("hex");
   const [hexDraft, setHexDraft] = useState(initialHex);
   const [hexFocused, setHexFocused] = useState(false);
@@ -359,7 +361,11 @@ export function ColorPicker({
     if (complete) onChangeComplete?.(color);
   };
 
-  const updateAreaFromClient = (clientX: number, clientY: number, complete: boolean) => {
+  const updateAreaFromClient = (
+    clientX: number,
+    clientY: number,
+    complete: boolean,
+  ) => {
     const rect = areaRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
     const s = clamp(((clientX - rect.left) / rect.width) * 100, 0, 100);
@@ -423,8 +429,10 @@ export function ColorPicker({
   const handleHueKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 15 : 3;
     let h = latestHsbRef.current.h;
-    if (e.key === "ArrowRight" || e.key === "ArrowUp") h = clamp(h + step, 0, 360);
-    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") h = clamp(h - step, 0, 360);
+    if (e.key === "ArrowRight" || e.key === "ArrowUp")
+      h = clamp(h + step, 0, 360);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown")
+      h = clamp(h - step, 0, 360);
     else return;
     e.preventDefault();
     emit({ ...latestHsbRef.current, h }, true);
@@ -468,7 +476,7 @@ export function ColorPicker({
           <div
             ref={surfaceRef}
             style={popupStyle}
-            className="w-[248px] rounded-2xl border border-border bg-popover p-3 text-popover-foreground shadow-lg animate-in"
+            className="w-62 rounded-2xl border border-border bg-popover p-3 text-popover-foreground shadow-lg animate-in"
           >
             {/* ColorArea (HSB Saturation x Brightness) */}
             <div
@@ -481,7 +489,7 @@ export function ColorPicker({
               onPointerMove={handleAreaPointerMove}
               onPointerUp={handleAreaPointerUp}
               onKeyDown={handleAreaKeyDown}
-              className="relative h-[156px] w-full cursor-crosshair touch-none select-none overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative h-39 w-full cursor-crosshair touch-none select-none overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{
                 backgroundColor: `hsl(${hsb.h}, 100%, 50%)`,
                 backgroundImage:
@@ -631,7 +639,9 @@ export function ColorPicker({
                   min={0}
                   max={360}
                   suffix="°"
-                  onCommit={(h) => emit(rgbToHsb(hslToRgb({ ...hsl, h })), true)}
+                  onCommit={(h) =>
+                    emit(rgbToHsb(hslToRgb({ ...hsl, h })), true)
+                  }
                 />
                 <ChannelField
                   label="S"
@@ -639,7 +649,9 @@ export function ColorPicker({
                   min={0}
                   max={100}
                   suffix="%"
-                  onCommit={(s) => emit(rgbToHsb(hslToRgb({ ...hsl, s })), true)}
+                  onCommit={(s) =>
+                    emit(rgbToHsb(hslToRgb({ ...hsl, s })), true)
+                  }
                 />
                 <ChannelField
                   label="L"
@@ -647,7 +659,9 @@ export function ColorPicker({
                   min={0}
                   max={100}
                   suffix="%"
-                  onCommit={(l) => emit(rgbToHsb(hslToRgb({ ...hsl, l })), true)}
+                  onCommit={(l) =>
+                    emit(rgbToHsb(hslToRgb({ ...hsl, l })), true)
+                  }
                 />
               </div>
             ) : null}
@@ -686,7 +700,8 @@ export function ColorPicker({
               <div className="mt-3 grid grid-cols-8 gap-1.5 border-t border-border/60 pt-2.5">
                 {swatches.map((color) => {
                   const norm = normalizeHex(color) ?? color;
-                  const active = norm.toLowerCase() === currentHex.toLowerCase();
+                  const active =
+                    norm.toLowerCase() === currentHex.toLowerCase();
                   return (
                     <button
                       key={color}

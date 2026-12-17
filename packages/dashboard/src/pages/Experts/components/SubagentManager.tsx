@@ -253,9 +253,7 @@ export default function SubagentManager({
       ...divisions.map((d) => ({
         key: d.id,
         label: (
-          <TabLabel>
-            {`${divisionLabel(d.id, d.label, d.labels)} (${d.count})`}
-          </TabLabel>
+          <TabLabel>{`${divisionLabel(d.id, d.label, d.labels)} (${d.count})`}</TabLabel>
         ),
       })),
     ],
@@ -558,7 +556,7 @@ export default function SubagentManager({
     <>
       <div
         className={cn(
-          "flex min-h-[200px] min-w-0 flex-col gap-3 max-md:gap-2.5",
+          "flex min-h-50 min-w-0 flex-col gap-3 max-md:gap-2.5",
           fillHeight &&
             "min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] [-webkit-overflow-scrolling:touch]",
         )}
@@ -579,7 +577,7 @@ export default function SubagentManager({
             placeholder={t("subagents.searchPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-[480px] flex-auto max-md:w-full max-md:max-w-none"
+            className="max-w-120 flex-auto max-md:w-full max-md:max-w-none"
           />
           {activeTab === INSTALLED_TAB ? (
             <button

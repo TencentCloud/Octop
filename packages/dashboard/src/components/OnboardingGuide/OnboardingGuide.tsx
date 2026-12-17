@@ -38,7 +38,7 @@ import {
 const HERO_TITLE_CLASS =
   "mt-3 mb-2 text-xl font-semibold text-foreground animate-[octop-fade-up_0.45s_cubic-bezier(0.22,1,0.36,1)_0.08s_both] motion-reduce:animate-none";
 const HERO_TEXT_CLASS =
-  "m-0 max-w-[440px] text-sm leading-[22px] text-pretty text-foreground/80 animate-[octop-fade-up_0.45s_cubic-bezier(0.22,1,0.36,1)_0.14s_both] motion-reduce:animate-none";
+  "m-0 max-w-110 text-sm leading-5.5 text-pretty text-foreground/80 animate-[octop-fade-up_0.45s_cubic-bezier(0.22,1,0.36,1)_0.14s_both] motion-reduce:animate-none";
 const INTRO_ACTIONS_CLASS =
   "mt-6 flex flex-col items-center gap-1 animate-[octop-fade-up_0.45s_cubic-bezier(0.22,1,0.36,1)_0.5s_both] motion-reduce:animate-none";
 
@@ -182,10 +182,10 @@ export default function OnboardingGuide({
           key={`body-${i}`}
           className="animate-[octop-fade-up_0.35s_cubic-bezier(0.22,1,0.36,1)_0.06s_both] motion-reduce:animate-none"
         >
-          <p className="mt-1 mb-2.5 text-sm leading-[22px] text-foreground/80">
+          <p className="mt-1 mb-2.5 text-sm leading-5.5 text-foreground/80">
             {t(`onboarding.steps.${s.key}.${member ? "bodyMember" : "body"}`)}
           </p>
-          <p className="m-0 flex gap-1.5 rounded-lg bg-muted/60 px-2.5 py-2 text-xs leading-[18px] text-foreground/80 [&_svg]:mt-0.5 [&_svg]:shrink-0 [&_svg]:text-warning">
+          <p className="m-0 flex gap-1.5 rounded-lg bg-muted/60 px-2.5 py-2 text-xs leading-4.5 text-foreground/80 [&_svg]:mt-0.5 [&_svg]:shrink-0 [&_svg]:text-warning">
             <Lightbulb size={14} strokeWidth={1.8} aria-hidden />
             <span>
               {t(`onboarding.steps.${s.key}.${member ? "tipMember" : "tip"}`)}
@@ -219,7 +219,7 @@ export default function OnboardingGuide({
           <img
             src={publicUrl("octop-mascot-peek.webp")}
             alt=""
-            className="-mb-4 aspect-[352/320] h-auto w-28 object-contain select-none animate-[octop-pop_0.5s_cubic-bezier(0.34,1.56,0.64,1)_both,octop-float_3.2s_ease-in-out_0.6s_infinite] motion-reduce:animate-none"
+            className="-mb-4 aspect-352/320 h-auto w-28 object-contain select-none animate-[octop-pop_0.5s_cubic-bezier(0.34,1.56,0.64,1)_both,octop-float_3.2s_ease-in-out_0.6s_infinite] motion-reduce:animate-none"
             draggable={false}
           />
           <h3 className={HERO_TITLE_CLASS}>{t("onboarding.intro.title")}</h3>
@@ -334,12 +334,12 @@ export default function OnboardingGuide({
               <span
                 key={i}
                 className={cn(
-                  "absolute top-1/2 left-1/2 -mt-[3px] -ml-[3px] size-1.5 rounded-full animate-[octop-spark_0.9s_cubic-bezier(0.22,1,0.36,1)_0.15s_both] motion-reduce:hidden",
+                  "absolute top-1/2 left-1/2 -mt-0.75 -ml-0.75 size-1.5 rounded-full animate-[octop-spark_0.9s_cubic-bezier(0.22,1,0.36,1)_0.15s_both] motion-reduce:hidden",
                   i % 3 === 1
                     ? "bg-success"
                     : i % 3 === 2
-                    ? "bg-warning"
-                    : "bg-primary",
+                      ? "bg-warning"
+                      : "bg-primary",
                 )}
                 style={{ "--a": `${i * 30}deg` } as CSSProperties}
               />

@@ -10,7 +10,7 @@ import {
 import type { MediaKind } from "../utils/mediaKind";
 
 const MEDIA_PREVIEW_FRAME_CLASS =
-  "flex min-h-[200px] items-center justify-center p-4";
+  "flex min-h-50 items-center justify-center p-4";
 
 function guessVideoMime(filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase();

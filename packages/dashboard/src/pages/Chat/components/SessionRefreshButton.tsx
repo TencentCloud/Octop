@@ -14,7 +14,7 @@ export default function SessionRefreshButton({
   return (
     <button
       type="button"
-      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border-0 bg-foreground/[0.04] p-0 text-muted-foreground shadow-none transition-[background-color,color] duration-150 hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-[1px] disabled:cursor-default disabled:opacity-65"
+      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border-0 bg-foreground/4 p-0 text-muted-foreground shadow-none transition-[background-color,color] duration-150 hover:bg-foreground/8 hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-65"
       aria-label={label}
       title={label}
       disabled={busy}

@@ -189,8 +189,8 @@ export default function SharePage() {
                           className={cn(
                             SPEAKER_CLASS,
                             first.role === "user"
-                              ? "mr-[46px] ml-0 text-right"
-                              : "mr-0 ml-[46px]",
+                              ? "mr-11.5 ml-0 text-right"
+                              : "mr-0 ml-11.5",
                           )}
                         >
                           {label}

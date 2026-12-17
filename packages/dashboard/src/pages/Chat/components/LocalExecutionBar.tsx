@@ -25,7 +25,7 @@ import {
 const EXECUTION_STATUS_CLASS =
   "inline-flex h-7 max-w-[min(520px,50vw)] cursor-default items-center gap-1 rounded-lg px-2 py-0 text-[13px] leading-none text-muted-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_svg]:shrink-0";
 const EXECUTION_CHIP_CLASS =
-  "inline-flex h-7 max-w-[240px] cursor-pointer items-center gap-1 rounded-lg border-0 bg-transparent px-2 py-0 text-[13px] leading-none text-muted-foreground hover:bg-accent hover:text-muted-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_svg]:shrink-0";
+  "inline-flex h-7 max-w-60 cursor-pointer items-center gap-1 rounded-lg border-0 bg-transparent px-2 py-0 text-[13px] leading-none text-muted-foreground hover:bg-accent hover:text-muted-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_svg]:shrink-0";
 const MODE_MENU_ITEM_CLASS =
   "group/mode-item flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left transition-[background] duration-150 hover:bg-accent";
 const MODE_MENU_ITEM_ACTIVE_CLASS =
@@ -33,7 +33,7 @@ const MODE_MENU_ITEM_ACTIVE_CLASS =
 const MODE_MENU_TITLE_CLASS =
   "flex items-center gap-2 text-[13px] leading-[1.3] font-normal text-[color-mix(in_srgb,var(--foreground)_35%,var(--muted-foreground))]";
 const WORKSPACE_ITEM_CLASS =
-  "flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-[7px] text-left text-[13px] leading-[1.3] text-muted-foreground hover:enabled:bg-accent disabled:cursor-default disabled:opacity-45";
+  "flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.75 text-left text-[13px] leading-[1.3] text-muted-foreground hover:enabled:bg-accent disabled:cursor-default disabled:opacity-45";
 
 interface LocalExecutionBarProps {
   agentId: string;
@@ -132,7 +132,7 @@ export default function LocalExecutionBar({
       (item) => !samePath(item, path),
     );
     const directory = samePath(choice.directory, path)
-      ? home ?? ""
+      ? (home ?? "")
       : choice.directory;
     update({ mode: "local", directory, workspaces });
   };
@@ -173,7 +173,7 @@ export default function LocalExecutionBar({
         open={modeOpen}
         onOpenChange={setModeOpen}
         content={
-          <div className="flex max-w-[320px] min-w-[260px] flex-col gap-0.5">
+          <div className="flex max-w-[320px] min-w-65 flex-col gap-0.5">
             <button
               type="button"
               className={cn(
@@ -274,7 +274,7 @@ export default function LocalExecutionBar({
                 />
               </div>
             ) : (
-              <div className="flex min-w-[220px] flex-col gap-0.5">
+              <div className="flex min-w-55 flex-col gap-0.5">
                 <button
                   type="button"
                   className={cn(

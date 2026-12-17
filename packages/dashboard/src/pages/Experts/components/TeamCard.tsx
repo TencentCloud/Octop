@@ -320,7 +320,7 @@ export const TeamCard = memo(function TeamCard({
             owned={isOwner}
             ownerName={agent.owner_username}
           >
-            <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent leading-none text-primary [&_img]:size-full [&_img]:block [&_img]:object-cover [&_svg]:block [&_svg]:size-[22px] [&_svg]:shrink-0">
+            <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-transparent leading-none text-primary [&_img]:size-full [&_img]:block [&_img]:object-cover [&_svg]:block [&_svg]:size-5.5 [&_svg]:shrink-0">
               <ExpertIcon
                 iconUrl={teamPortraitUrl(agent.icon_url)}
                 iconName={TEAM_ICON_NAME}
@@ -335,7 +335,7 @@ export const TeamCard = memo(function TeamCard({
           <div className={AGENT_CARD2_TITLE_BLOCK_CLASS}>
             <div className={AGENT_CARD2_NAME_ROW_CLASS}>
               <div className={AGENT_CARD2_NAME_CLASS}>{agent.name}</div>
-              <span className="inline-flex h-4 shrink-0 items-center gap-[3px] rounded-none bg-transparent p-0 text-[10px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-primary">
+              <span className="inline-flex h-4 shrink-0 items-center gap-0.75 rounded-none bg-transparent p-0 text-[10px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-primary">
                 <Users size={10} strokeWidth={2.4} aria-hidden />
                 {t("chat.teamBadge")}
               </span>
@@ -344,7 +344,7 @@ export const TeamCard = memo(function TeamCard({
                 <span
                   className={
                     meta.spin
-                      ? "inline-block size-[7px] shrink-0 animate-[spin_1.2s_linear_infinite] rounded-none bg-[conic-gradient(var(--primary)_270deg,transparent_270deg)]"
+                      ? "inline-block size-1.75 shrink-0 animate-[spin_1.2s_linear_infinite] rounded-none bg-[conic-gradient(var(--primary)_270deg,transparent_270deg)]"
                       : "inline-block size-2 shrink-0 rounded-full"
                   }
                   style={!meta.spin ? { background: meta.color } : undefined}
@@ -424,7 +424,7 @@ export const TeamCard = memo(function TeamCard({
 
         {agent.description?.trim() ? (
           <p
-            className="mx-4 mt-0 mb-2 truncate text-xs leading-[1.5] text-muted-foreground"
+            className="mx-4 mt-0 mb-2 truncate text-xs leading-normal text-muted-foreground"
             title={agent.description}
           >
             {agent.description}

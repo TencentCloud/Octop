@@ -222,10 +222,10 @@ export function CodexOAuthConnect({
 
   const ready = Boolean(
     status?.connected &&
-      status.plan_usage_enabled &&
-      !loading &&
-      !signingOut &&
-      !syncing,
+    status.plan_usage_enabled &&
+    !loading &&
+    !signingOut &&
+    !syncing,
   );
   useEffect(() => {
     onReadyChange?.(ready);

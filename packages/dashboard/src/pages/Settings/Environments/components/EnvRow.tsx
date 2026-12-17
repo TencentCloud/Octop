@@ -6,14 +6,14 @@ import { cn } from "@octop/ui";
 import { isSensitiveKey } from "../utils";
 
 const INPUT_GROUP_CLASS =
-  "group flex h-10 min-w-[180px] flex-1 basis-0 items-center overflow-hidden rounded-md border border-input bg-background transition-all duration-150 focus-within:border-ring focus-within:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)] max-md:w-full max-md:min-w-0 max-md:flex-none";
+  "group flex h-10 min-w-45 flex-1 basis-0 items-center overflow-hidden rounded-md border border-input bg-background transition-all duration-150 focus-within:border-ring focus-within:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)] max-md:w-full max-md:min-w-0 max-md:flex-none";
 const INPUT_LABEL_CLASS =
-  "min-w-[60px] shrink-0 select-none border-r border-border bg-muted px-3.5 text-center text-[13px] font-medium leading-10 whitespace-nowrap text-muted-foreground transition-all duration-150 group-focus-within:bg-primary/10 group-focus-within:text-primary max-md:min-w-[48px] max-md:px-2.5 max-md:text-[13px]";
+  "min-w-15 shrink-0 select-none border-r border-border bg-muted px-3.5 text-center text-[13px] font-medium leading-10 whitespace-nowrap text-muted-foreground transition-all duration-150 group-focus-within:bg-primary/10 group-focus-within:text-primary max-md:min-w-12 max-md:px-2.5 max-md:text-[13px]";
 const INPUT_FIELD_CLASS =
-  "!h-[38px] min-w-0 flex-1 !border-0 bg-transparent pl-3 font-mono text-[13px] !shadow-none !outline-none transition-all duration-150 placeholder:text-muted-foreground";
+  "h-9.5! min-w-0 flex-1 border-0! bg-transparent pl-3 font-mono text-[13px] shadow-none! outline-none! transition-all duration-150 placeholder:text-muted-foreground";
 
 export const ENV_ROW_ICON_BTN_CLASS =
-  "inline-flex size-[34px] cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-base text-muted-foreground transition-all duration-150 hover:bg-primary/10 hover:text-primary";
+  "inline-flex size-8.5 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-base text-muted-foreground transition-all duration-150 hover:bg-primary/10 hover:text-primary";
 export const ENV_ROW_ICON_BTN_DANGER_CLASS =
   "hover:bg-destructive/10 hover:text-destructive";
 export const ENV_ROW_ERROR_CLASS =
@@ -53,7 +53,7 @@ export function EnvRow({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-4 border-b border-border px-6 py-[11px] transition-all duration-150 last:border-b-0 hover:bg-accent max-md:items-start max-md:gap-2 max-md:px-3 max-md:py-2.5",
+        "flex flex-wrap items-center gap-4 border-b border-border px-6 py-2.75 transition-all duration-150 last:border-b-0 hover:bg-accent max-md:items-start max-md:gap-2 max-md:px-3 max-md:py-2.5",
         checked &&
           "border-l-[3px] border-l-primary bg-primary/5 hover:bg-primary/10",
       )}
@@ -95,7 +95,7 @@ export function EnvRow({
             />
             {isSensitive && (
               <button
-                className="inline-flex size-[38px] shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent pr-2 pl-0 text-muted-foreground transition-colors duration-150 hover:text-foreground active:text-primary"
+                className="inline-flex size-9.5 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent pr-2 pl-0 text-muted-foreground transition-colors duration-150 hover:text-foreground active:text-primary"
                 onClick={() => setIsValueVisible(!isValueVisible)}
                 title={
                   isValueVisible

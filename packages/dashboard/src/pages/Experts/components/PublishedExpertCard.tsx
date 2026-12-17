@@ -43,8 +43,8 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
   const accent = expert.color || "var(--primary)";
   const canDelete = Boolean(
     onDeleted &&
-      user &&
-      (String(user.id) === String(expert.created_by) || user.role === "admin"),
+    user &&
+    (String(user.id) === String(expert.created_by) || user.role === "admin"),
   );
 
   const handleDelete = (event: React.MouseEvent) => {

@@ -354,9 +354,9 @@ export const AgentCard = memo(function AgentCard({
                 <ExpertIcon
                   iconUrl={iconUrl ?? agent.icon_url}
                   iconName={iconName ?? agent.icon_name}
-                  size={iconUrl ?? agent.icon_url ? 44 : 26}
+                  size={(iconUrl ?? agent.icon_url) ? 44 : 26}
                   className={
-                    iconUrl ?? agent.icon_url
+                    (iconUrl ?? agent.icon_url)
                       ? AGENT_CARD2_ICON_FILL_CLASS
                       : undefined
                   }

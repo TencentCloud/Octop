@@ -31,7 +31,7 @@ export default function ExpertFieldLabel({
           <Tooltip title={tooltip} trigger={["hover", "focus"]}>
             <button
               type="button"
-              className="inline-grid size-[18px] shrink-0 cursor-help place-items-center border-0 bg-transparent p-0 text-muted-foreground"
+              className="inline-grid size-4.5 shrink-0 cursor-help place-items-center border-0 bg-transparent p-0 text-muted-foreground"
               aria-label={tooltip}
             >
               <CircleHelp className="size-3.5" />
@@ -43,7 +43,7 @@ export default function ExpertFieldLabel({
         <Button
           type="link"
           size="small"
-          className="ml-auto h-auto shrink-0 p-0 text-[length:var(--ed-fs-aux,12px)] leading-[inherit] font-normal text-muted-foreground transition-colors duration-150 hover:text-primary"
+          className="ml-auto h-auto shrink-0 p-0 text-(length:--ed-fs-aux,12px) leading-[inherit] font-normal text-muted-foreground transition-colors duration-150 hover:text-primary"
           onClick={onAction}
         >
           {action}

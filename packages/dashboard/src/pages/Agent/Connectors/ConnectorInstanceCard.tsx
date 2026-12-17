@@ -189,8 +189,8 @@ export function ConnectorInstanceCard({
             {!instance.has_credentials
               ? t("connectors.noCredentials", "缺少凭证")
               : editable
-              ? t("connectors.clickToManage", "点击管理此连接")
-              : t("connectors.sharedReadonly", "共享连接器，仅所有者可管理")}
+                ? t("connectors.clickToManage", "点击管理此连接")
+                : t("connectors.sharedReadonly", "共享连接器，仅所有者可管理")}
           </OctopCardHint>
         </OctopCardFooterStart>
         {instance.can_manage ? (

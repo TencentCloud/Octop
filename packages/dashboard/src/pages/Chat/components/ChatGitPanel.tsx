@@ -211,9 +211,7 @@ export default function ChatGitPanel({
             data-testid="git-tools-branch"
           >
             <GitBranch size={14} aria-hidden />
-            <span className="max-w-[160px] truncate">
-              {status?.branch ?? "—"}
-            </span>
+            <span className="max-w-40 truncate">{status?.branch ?? "—"}</span>
           </span>
           {status?.upstream && (
             <span
@@ -280,7 +278,7 @@ export default function ChatGitPanel({
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div className="w-[300px] shrink-0 overflow-auto border-r border-border">
+        <div className="w-75 shrink-0 overflow-auto border-r border-border">
           {status && (
             <GitChangeList
               status={status}

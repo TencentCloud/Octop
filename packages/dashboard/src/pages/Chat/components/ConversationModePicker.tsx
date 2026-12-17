@@ -13,9 +13,9 @@ import type { ConversationMode } from "../utils/conversationMode";
 const SECONDARY_BTN_CLASS =
   "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2";
 const SECONDARY_BTN_MODEL_ACTIVE_CLASS =
-  "!text-[var(--primary)] !bg-primary/10 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:!text-primary hover:!bg-[var(--accent)]";
+  "text-(--primary)! bg-primary/10! shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:text-primary! hover:bg-(--accent)!";
 const MODE_MENU_ITEM_CLASS =
-  "flex w-full cursor-pointer select-none items-start gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-accent";
+  "flex w-full cursor-pointer select-none items-start gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-120 hover:bg-accent";
 
 const MODE_OPTIONS: readonly {
   mode: ConversationMode;
@@ -57,7 +57,7 @@ export function ConversationModeMenu({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-[8rem] flex-col gap-1 p-1 group-[]/flyout:p-0">
+    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-32 flex-col gap-1 p-1 group-[]/flyout:p-0">
       {MODE_OPTIONS.map(({ mode, Icon, hintKey }) => {
         const active = conversationMode === mode;
         return (

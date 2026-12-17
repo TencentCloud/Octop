@@ -78,9 +78,7 @@ export function formatTriggerText(
   if (!trigger) return "—";
   if (trigger.startsWith("agently:")) return labels.mail;
   if (trigger.startsWith(ONCE_PREFIX)) {
-    return `${labels.once} · ${formatOnceWallClock(
-      onceRunAtFromTrigger(trigger),
-    )}`;
+    return `${labels.once} · ${formatOnceWallClock(onceRunAtFromTrigger(trigger))}`;
   }
   return trigger;
 }

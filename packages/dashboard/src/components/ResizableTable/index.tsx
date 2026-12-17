@@ -13,8 +13,7 @@ import styles from "./ResizableTable.module.css";
 
 const DEFAULT_MIN_WIDTH = 48;
 
-interface ResizableHeaderCellProps
-  extends ThHTMLAttributes<HTMLTableCellElement> {
+interface ResizableHeaderCellProps extends ThHTMLAttributes<HTMLTableCellElement> {
   onResize?: (width: number) => void;
   width?: number;
   // antd injects the column config and index into the header cell; they are
@@ -42,7 +41,7 @@ function ResizableTitle({
       startX.current = event.clientX;
       const headerCell = event.currentTarget.parentElement;
       startWidth.current =
-        typeof width === "number" ? width : headerCell?.offsetWidth ?? 0;
+        typeof width === "number" ? width : (headerCell?.offsetWidth ?? 0);
 
       const handleMouseMove = (moveEvent: MouseEvent) => {
         const delta = moveEvent.clientX - startX.current;

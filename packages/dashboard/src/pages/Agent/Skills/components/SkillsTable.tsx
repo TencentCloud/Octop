@@ -55,7 +55,7 @@ export default function SkillsTable({
       align: "center",
       render: (k: SkillSpec["kind"]) => (
         <Tag
-          className="m-0 px-1.5 text-xs leading-[18px]"
+          className="m-0 px-1.5 text-xs leading-4.5"
           color={k === "builtin" ? "blue" : "default"}
         >
           {k === "builtin"

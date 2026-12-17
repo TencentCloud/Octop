@@ -48,7 +48,7 @@ export default function SidebarCollapsedIconNav({
             data-nav-key={item.key}
             data-active={active ? "true" : undefined}
             className={cn(
-              "relative flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-md border-0 p-0 transition-colors duration-150",
+              "relative flex size-8.5 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 p-0 transition-colors duration-150",
               active
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"
                 : "bg-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -66,12 +66,12 @@ export default function SidebarCollapsedIconNav({
               item.icon
             )}
             {showUpdateBadge ? (
-              <span className="pointer-events-none absolute top-1 right-1 z-[2] flex h-[14px] w-auto min-w-[14px] items-center justify-center rounded-[7px] bg-destructive px-[3px] text-[8px] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-white max-md:text-[9px]">
+              <span className="pointer-events-none absolute top-1 right-1 z-2 flex h-3.5 w-auto min-w-3.5 items-center justify-center rounded-[7px] bg-destructive px-0.75 text-[8px] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-white max-md:text-[9px]">
                 {t("nav.newVersionBadgeShort", "新")}
               </span>
             ) : null}
             {item.badge && (
-              <span className="nav-badge-new nav-badge-new--collapsed pointer-events-none absolute top-px right-px z-[2] flex size-[14px] items-center justify-center rounded-full text-[7px] leading-none font-bold">
+              <span className="nav-badge-new nav-badge-new--collapsed pointer-events-none absolute top-px right-px z-2 flex size-3.5 items-center justify-center rounded-full text-[7px] leading-none font-bold">
                 {item.badge.charAt(0).toUpperCase()}
               </span>
             )}
@@ -82,7 +82,7 @@ export default function SidebarCollapsedIconNav({
             <button
               type="button"
               className={cn(
-                "pointer-events-none absolute top-1/2 left-1/2 z-[1] inline-flex size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-sidebar p-0 text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-150",
+                "pointer-events-none absolute top-1/2 left-1/2 z-1 inline-flex size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-sidebar p-0 text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-150",
                 "hover:bg-sidebar-accent hover:text-foreground",
                 "focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 "group-hover/chat:pointer-events-auto group-hover/chat:opacity-100",
@@ -106,14 +106,14 @@ export default function SidebarCollapsedIconNav({
               showUpdateBadge
                 ? ` (${t("nav.newVersionBadge", "有新版本")})`
                 : item.badge
-                ? ` (${item.badge})`
-                : ""
+                  ? ` (${item.badge})`
+                  : ""
             }`}
             placement="right"
             mouseEnterDelay={0.2}
           >
             {chatExpand ? (
-              <div className="group/chat relative size-[34px] shrink-0">
+              <div className="group/chat relative size-8.5 shrink-0">
                 {navButton}
                 {chatExpand}
               </div>

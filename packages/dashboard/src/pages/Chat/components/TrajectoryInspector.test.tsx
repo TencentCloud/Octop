@@ -5,9 +5,8 @@ import type { TrajectoryEvent } from "../../../api/modules/trajectory";
 const eventMock = vi.fn();
 
 vi.mock("../../../api/modules/trajectory", async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import("../../../api/modules/trajectory")
-  >();
+  const actual =
+    await importOriginal<typeof import("../../../api/modules/trajectory")>();
   return {
     ...actual,
     trajectoryApi: {

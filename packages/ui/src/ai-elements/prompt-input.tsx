@@ -12,7 +12,7 @@ const PromptInput = React.forwardRef<
     ref={ref}
     data-slot="ai-prompt-input"
     className={cn(
-      "flex w-full flex-col overflow-hidden rounded-[16px] border border-border bg-card shadow-[var(--shadow-surface)] transition-[border-color,box-shadow,background-color] duration-150 ease-[var(--octop-ease)] focus-within:border-[var(--border-strong)] focus-within:ring-[3px] focus-within:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)] dark:bg-card",
+      "flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow,background-color] duration-150 ease-(--octop-ease) focus-within:border-(--border-strong) focus-within:ring-[3px] focus-within:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)] dark:bg-card",
       className,
     )}
     {...props}
@@ -131,8 +131,9 @@ PromptInputButton.displayName = "PromptInputButton";
 
 export type PromptInputStatus = "ready" | "submitted" | "streaming" | "error";
 
-export interface PromptInputSubmitProps
-  extends React.ComponentProps<typeof Button> {
+export interface PromptInputSubmitProps extends React.ComponentProps<
+  typeof Button
+> {
   status?: PromptInputStatus;
 }
 
@@ -166,7 +167,7 @@ const PromptInputSubmit = React.forwardRef<
         size={size}
         data-slot="ai-prompt-input-submit"
         className={cn(
-          "size-8 rounded-[10px] transition-[opacity,background-color,box-shadow,transform] duration-150 ease-[var(--octop-ease)] active:enabled:scale-95",
+          "size-8 rounded-[10px] transition-[opacity,background-color,box-shadow,transform] duration-150 ease-(--octop-ease) active:enabled:scale-95",
           className,
         )}
         {...props}

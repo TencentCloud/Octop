@@ -642,7 +642,7 @@ export function CustomMcpDrawer({
               </button>
               {jsonOpen ? (
                 <div className={CUSTOM_MCP_JSON_EDITOR_CLASS}>
-                  <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+                  <p className="m-0 text-xs leading-normal text-muted-foreground">
                     {t(
                       "connectors.customMcp.jsonHint",
                       "当前连接器的原始 JSON。修改后会同步到上方表单。",

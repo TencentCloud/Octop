@@ -83,7 +83,7 @@ export function TokenCountInput({
                 type="button"
                 disabled={disabled}
                 className={cn(
-                  "cursor-pointer appearance-none rounded-md border px-1.5 py-px text-xs leading-[18px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+                  "cursor-pointer appearance-none rounded-md border px-1.5 py-px text-xs leading-4.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
                   selected
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-border bg-background text-foreground/80 hover:enabled:border-primary hover:enabled:text-primary",

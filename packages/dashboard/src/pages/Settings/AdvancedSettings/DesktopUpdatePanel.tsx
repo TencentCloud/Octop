@@ -72,8 +72,8 @@ export default function DesktopUpdatePanel() {
         status: status.error
           ? "error"
           : status.has_update
-          ? "update-available"
-          : "up-to-date",
+            ? "update-available"
+            : "up-to-date",
         currentVersion: status.current_version,
         latestVersion: status.latest_version,
         error: status.error,
@@ -155,10 +155,10 @@ export default function DesktopUpdatePanel() {
           percent: progress.percent ?? 0,
         })
       : progress?.phase === "installing"
-      ? t("advancedSettings.update.shellProgressInstalling")
-      : t("advancedSettings.update.shellProgressDownloading", {
-          percent: progress?.percent ?? 0,
-        });
+        ? t("advancedSettings.update.shellProgressInstalling")
+        : t("advancedSettings.update.shellProgressDownloading", {
+            percent: progress?.percent ?? 0,
+          });
 
   return (
     <div className="w-full min-w-0">
@@ -169,7 +169,7 @@ export default function DesktopUpdatePanel() {
       />
 
       <section
-        className={cn(UPDATE_PANEL_CLASS, "max-w-[640px]")}
+        className={cn(UPDATE_PANEL_CLASS, "max-w-160")}
         aria-label={t("advancedSettings.update.panelTitle")}
       >
         <div className={UPDATE_PANEL_TITLE_ROW_CLASS}>

@@ -106,26 +106,24 @@ export function CronJobCard({
     phase === "failed"
       ? "#ef4444"
       : phase === "missed"
-      ? "#d97706"
-      : phase === "pending"
-      ? ENABLED_ACCENT
-      : phase
-      ? DISABLED_ACCENT
-      : accent;
+        ? "#d97706"
+        : phase === "pending"
+          ? ENABLED_ACCENT
+          : phase
+            ? DISABLED_ACCENT
+            : accent;
   const statusLabel = phase
     ? t(oneShotPhaseLabelKey(phase))
     : job.enabled
-    ? t("common.enabled")
-    : t("common.disabled");
+      ? t("common.enabled")
+      : t("common.disabled");
   const statusTag = lastStatus ? lastRunStatusTag(lastStatus) : null;
   const {
     display: scheduleDisplay,
     title: scheduleTitle,
     isRawCron: scheduleIsRawExpr,
   } = resolveScheduleDisplay(job.schedule?.cron, t);
-  const scheduleHelp = `${t("cronJobs.form.cronTooltip")}\n${t(
-    "cronJobs.form.cronExamples",
-  )}`;
+  const scheduleHelp = `${t("cronJobs.form.cronTooltip")}\n${t("cronJobs.form.cronExamples")}`;
 
   const taskType =
     job.task_type === "text" || job.task_type === "script"
@@ -135,8 +133,8 @@ export function CronJobCard({
     taskType === "text"
       ? t("cronJobs.form.taskTypeText")
       : taskType === "script"
-      ? t("cronJobs.form.taskTypeScriptShort")
-      : t("cronJobs.form.taskTypeAgent");
+        ? t("cronJobs.form.taskTypeScriptShort")
+        : t("cronJobs.form.taskTypeAgent");
 
   const moreMenuItems: MenuProps["items"] = [
     {
@@ -157,10 +155,7 @@ export function CronJobCard({
   ];
 
   const lastRunHint = lastRunAt
-    ? `${t("cronJobs.col.lastRunAt")}: ${formatCronTimestamp(
-        lastRunAt,
-        timeZone,
-      )}`
+    ? `${t("cronJobs.col.lastRunAt")}: ${formatCronTimestamp(lastRunAt, timeZone)}`
     : null;
 
   return (
@@ -248,12 +243,12 @@ export function CronJobCard({
 
       <div className="mx-4 mt-2.5 mb-0 flex min-w-0 flex-wrap items-center gap-1.5">
         <span
-          className="inline-flex h-6 min-w-0 max-w-full shrink-0 items-center gap-[5px] rounded-[6px] border border-[var(--fn-border-secondary)] bg-[var(--fn-bg-secondary)] pr-1.5 pl-2 text-[var(--fn-text-secondary)]"
+          className="inline-flex h-6 min-w-0 max-w-full shrink-0 items-center gap-1.25 rounded-[6px] border border-(--fn-border-secondary) bg-(--fn-bg-secondary) pr-1.5 pl-2 text-(--fn-text-secondary)"
           title={scheduleTitle}
         >
           <Clock
             size={12}
-            className="shrink-0 text-[var(--fn-text-tertiary)]"
+            className="shrink-0 text-(--fn-text-tertiary)"
             aria-hidden
           />
           <span
@@ -270,7 +265,7 @@ export function CronJobCard({
           >
             <button
               type="button"
-              className="inline-flex h-[18px] w-[18px] shrink-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--fn-text-tertiary)] hover:text-[var(--fn-text-secondary)]"
+              className="inline-flex h-4.5 w-4.5 shrink-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-(--fn-text-tertiary) hover:text-(--fn-text-secondary)"
               aria-label={t("cronJobs.form.cronTooltip")}
             >
               <CircleHelp size={12} />
@@ -278,7 +273,7 @@ export function CronJobCard({
           </Tooltip>
         </span>
         <span
-          className="inline-flex h-6 min-w-0 max-w-full items-center truncate rounded-[6px] bg-[var(--fn-bg-tertiary)] px-2 text-xs leading-[18px] text-[var(--fn-text-secondary)]"
+          className="inline-flex h-6 min-w-0 max-w-full items-center truncate rounded-[6px] bg-(--fn-bg-tertiary) px-2 text-xs leading-4.5 text-(--fn-text-secondary)"
           title={`${t("cronJobs.cardMessageType")}: ${taskTypeLabel}`}
         >
           {taskTypeLabel}
@@ -287,7 +282,7 @@ export function CronJobCard({
 
       <OctopCardDesc
         compact
-        className="mx-4 mt-2.5 mb-3.5 min-h-[22px]"
+        className="mx-4 mt-2.5 mb-3.5 min-h-5.5"
         title={prompt || undefined}
       >
         {prompt || "\u00a0"}

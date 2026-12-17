@@ -218,7 +218,9 @@ export const channelApi = {
   feishuBotCreatorStop: (agentId: string) =>
     request<{ status: string }>(
       `/agents/${agentId}/channels/feishu/bot-creator/stop`,
-      { method: "POST" },
+      {
+        method: "POST",
+      },
     ),
 
   /** Start the Yuanbao bot scan-binding flow. */
@@ -265,6 +267,8 @@ export const channelApi = {
   yuanbaoBotCreatorStop: (agentId: string) =>
     request<{ status: string }>(
       `/agents/${agentId}/channels/yuanbao/bot-creator/stop`,
-      { method: "POST" },
+      {
+        method: "POST",
+      },
     ),
 };

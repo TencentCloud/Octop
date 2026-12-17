@@ -95,7 +95,7 @@ export function SharedAvatarMark({
       {incoming ? (
         <Tooltip title={tip} mouseEnterDelay={0.3}>
           <span
-            className="absolute -right-[8%] -bottom-[8%] z-[1] inline-flex size-[38%] max-h-4 max-w-4 min-h-2.5 min-w-2.5 items-center justify-center rounded-none bg-transparent leading-none text-primary shadow-none group-has-[[data-managed-avatar-mark]]/avatar:bottom-[max(38%,11px)] group-has-[[data-managed-avatar-mark]]/avatar:z-[2] [&_svg]:size-[70%]"
+            className="absolute -right-[8%] -bottom-[8%] z-1 inline-flex size-[38%] max-h-4 max-w-4 min-h-2.5 min-w-2.5 items-center justify-center rounded-none bg-transparent leading-none text-primary shadow-none group-has-data-managed-avatar-mark/avatar:bottom-[max(38%,11px)] group-has-data-managed-avatar-mark/avatar:z-2 [&_svg]:size-[70%]"
             aria-label={tip}
             onClick={(event) => event.stopPropagation()}
           >

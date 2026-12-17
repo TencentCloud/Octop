@@ -57,16 +57,16 @@ export default function HitlPolicyPicker({
   const bypass = isHitlBypassPolicy(policy);
   const toolNames =
     policy.mode === "allow_tools" || policy.mode === "smart"
-      ? policy.tools ?? []
+      ? (policy.tools ?? [])
       : [];
   const triggerLabel =
     policy.mode === "allow_all"
       ? t("chat.hitl.policy.allowAll")
       : policy.mode === "smart"
-      ? t("chat.hitl.policy.smart")
-      : policy.mode === "allow_tools"
-      ? t("chat.hitl.policy.allowToolsCount", { count: toolNames.length })
-      : t("chat.hitl.policy.ask");
+        ? t("chat.hitl.policy.smart")
+        : policy.mode === "allow_tools"
+          ? t("chat.hitl.policy.allowToolsCount", { count: toolNames.length })
+          : t("chat.hitl.policy.ask");
 
   return (
     <Popover
@@ -75,7 +75,7 @@ export default function HitlPolicyPicker({
       open={disabled ? false : open}
       onOpenChange={disabled ? undefined : setOpen}
       content={
-        <div className="flex max-w-[320px] min-w-[260px] flex-col gap-0.5">
+        <div className="flex max-w-[320px] min-w-65 flex-col gap-0.5">
           <button
             type="button"
             className={cn(
@@ -187,7 +187,7 @@ export default function HitlPolicyPicker({
           className={cn(
             "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
             bypass &&
-              "!text-[var(--primary)] !bg-primary/10 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:!text-primary hover:!bg-[var(--accent)]",
+              "text-(--primary)! bg-primary/10! shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:text-primary! hover:bg-(--accent)!",
           )}
           type="button"
           aria-label={`${t("chat.hitl.policy.picker")}: ${triggerLabel}`}

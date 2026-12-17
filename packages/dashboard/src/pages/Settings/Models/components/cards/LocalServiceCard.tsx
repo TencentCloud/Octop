@@ -223,13 +223,13 @@ export function LocalServiceCard({
   const serviceLabel = serviceRunning
     ? t("models.localServiceRunning")
     : serviceEnabled
-    ? t("models.localServiceOn")
-    : t("models.localServiceOff");
+      ? t("models.localServiceOn")
+      : t("models.localServiceOff");
   const serviceTone = serviceRunning
     ? "success"
     : serviceEnabled
-    ? "info"
-    : "neutral";
+      ? "info"
+      : "neutral";
 
   const configModal = row && (
     <ProviderConfigModal
@@ -375,7 +375,7 @@ export function LocalServiceCard({
               )}
               <span title={preset.name}>{preset.name}</span>
               {isOnnx ? (
-                <Tag className="!m-0 !ml-1.5 !rounded-[3px] !px-[5px] !py-0 align-middle !text-[10px] !leading-4 font-medium">
+                <Tag className="m-0! ml-1.5! rounded-[3px]! px-1.25! py-0! align-middle text-[10px]! leading-4! font-medium">
                   {t("models.laneLocal")}
                 </Tag>
               ) : null}
@@ -388,8 +388,8 @@ export function LocalServiceCard({
                     serviceRunning
                       ? STATUS_DOT_ACTIVE_CLASS
                       : serviceEnabled
-                      ? STATUS_DOT_CONFIGURED_CLASS
-                      : STATUS_DOT_INACTIVE_CLASS,
+                        ? STATUS_DOT_CONFIGURED_CLASS
+                        : STATUS_DOT_INACTIVE_CLASS,
                   )}
                 />
                 <span
@@ -398,8 +398,8 @@ export function LocalServiceCard({
                     serviceRunning
                       ? STATUS_TEXT_ENABLED_CLASS
                       : serviceEnabled
-                      ? STATUS_TEXT_CONFIGURED_CLASS
-                      : STATUS_TEXT_DISABLED_CLASS,
+                        ? STATUS_TEXT_CONFIGURED_CLASS
+                        : STATUS_TEXT_DISABLED_CLASS,
                   )}
                 >
                   {serviceLabel}

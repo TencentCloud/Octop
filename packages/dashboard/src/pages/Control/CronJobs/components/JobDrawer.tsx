@@ -148,9 +148,7 @@ export function JobDrawer({
     ) {
       history.unshift({
         value: sessionTarget,
-        label: `${t("cronJobs.form.sessionKeyHistory")} · ${sessionTarget.slice(
-          -6,
-        )}`,
+        label: `${t("cronJobs.form.sessionKeyHistory")} · ${sessionTarget.slice(-6)}`,
       });
     }
     const latest = {
@@ -173,8 +171,8 @@ export function JobDrawer({
         editingJob._scheduleMode === "agently"
           ? editingJob._scheduleMode
           : matchedPreset
-          ? "preset"
-          : "custom";
+            ? "preset"
+            : "custom";
       form.setFieldsValue({
         ...editingJob,
         model: defaultModelToForm(editingJob.model),

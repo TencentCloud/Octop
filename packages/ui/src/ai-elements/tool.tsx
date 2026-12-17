@@ -29,7 +29,7 @@ function Tool({
     <Collapsible
       data-slot="ai-tool"
       className={cn(
-        "group/tool octop-blur-in w-full overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground shadow-[var(--shadow-surface)] transition-[border-color,box-shadow] duration-150",
+        "group/tool octop-blur-in w-full overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150",
         className,
       )}
       {...props}
@@ -39,8 +39,10 @@ function Tool({
   );
 }
 
-export interface ToolHeaderProps
-  extends Omit<React.ComponentProps<typeof CollapsibleTrigger>, "title"> {
+export interface ToolHeaderProps extends Omit<
+  React.ComponentProps<typeof CollapsibleTrigger>,
+  "title"
+> {
   title?: React.ReactNode;
   state?: ToolState;
   stateLabel?: string;
@@ -58,10 +60,10 @@ function ToolStateBadge({
     state === "output-available"
       ? "Completed"
       : state === "output-error"
-      ? "Error"
-      : state === "input-streaming"
-      ? "Pending"
-      : "Running";
+        ? "Error"
+        : state === "input-streaming"
+          ? "Pending"
+          : "Running";
 
   const icon =
     state === "output-available" ? (
@@ -76,8 +78,8 @@ function ToolStateBadge({
     state === "output-available"
       ? "bg-[var(--success-surface)] text-success-foreground"
       : state === "output-error"
-      ? "bg-[var(--destructive-surface)] text-destructive-foreground"
-      : "bg-[var(--info-surface)] text-info-foreground";
+        ? "bg-[var(--destructive-surface)] text-destructive-foreground"
+        : "bg-[var(--info-surface)] text-info-foreground";
 
   return (
     <Badge
@@ -106,7 +108,7 @@ function ToolHeader({
     <CollapsibleTrigger
       data-slot="ai-tool-header"
       className={cn(
-        "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] font-medium text-foreground transition-[background-color,color] duration-150 ease-[var(--octop-ease)] hover:bg-accent cursor-pointer border-0 bg-transparent",
+        "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] font-medium text-foreground transition-[background-color,color] duration-150 ease-(--octop-ease) hover:bg-accent cursor-pointer border-0 bg-transparent",
         className,
       )}
       {...props}
@@ -120,7 +122,7 @@ function ToolHeader({
             <span className="truncate font-medium">{title}</span>
             <ToolStateBadge state={state} label={stateLabel} />
           </div>
-          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[open]/tool:rotate-180" />
+          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-open/tool:rotate-180" />
         </>
       )}
     </CollapsibleTrigger>
@@ -136,7 +138,7 @@ function ToolContent({
     <CollapsibleContent
       data-slot="ai-tool-content"
       className={cn(
-        "space-y-3 border-t border-border bg-background/60 p-3 text-xs duration-[300ms] ease-[var(--octop-ease)]",
+        "space-y-3 border-t border-border bg-background/60 p-3 text-xs duration-300 ease-(--octop-ease)",
         className,
       )}
       {...props}
@@ -195,8 +197,8 @@ function ToolOutput({
     (typeof output === "string"
       ? output
       : output !== undefined
-      ? JSON.stringify(output, null, 2)
-      : "");
+        ? JSON.stringify(output, null, 2)
+        : "");
 
   return (
     <div

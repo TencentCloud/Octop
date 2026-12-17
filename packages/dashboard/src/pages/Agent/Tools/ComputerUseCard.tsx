@@ -167,18 +167,18 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
   const desktopText = !status?.display
     ? t("computerUse.desktopMissing")
     : status.remote_desktop
-    ? t("computerUse.desktopRemote", { display: status.display })
-    : canPick
-    ? t("computerUse.desktopLocal", { display: status.display })
-    : t("computerUse.desktopSession", { display: status.display });
+      ? t("computerUse.desktopRemote", { display: status.display })
+      : canPick
+        ? t("computerUse.desktopLocal", { display: status.display })
+        : t("computerUse.desktopSession", { display: status.display });
   const needsPermissions = Boolean(
     isMac && status?.installed && status.missing_permissions.length,
   );
   const runtimeText = !status
     ? t("computerUse.runtimeUnknown")
     : status.installed
-    ? t("computerUse.runtimeReady", { version: status.version ?? "" })
-    : t("computerUse.runtimeMissing");
+      ? t("computerUse.runtimeReady", { version: status.version ?? "" })
+      : t("computerUse.runtimeMissing");
 
   return (
     <section
@@ -213,7 +213,7 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
               </span>
             ) : null}
           </div>
-          <p className="m-0 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
+          <p className="m-0 mt-1 text-[13px] leading-normal text-muted-foreground">
             {t("computerUse.desc")}
           </p>
         </div>
@@ -249,11 +249,11 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
         {installError && !status?.installed ? (
           <div className="flex flex-col gap-0.5">
             {installError.error ? (
-              <p className="m-0 text-xs leading-[1.5] break-words text-destructive">
+              <p className="m-0 text-xs leading-normal break-words text-destructive">
                 {t("computerUse.installFailed", { error: installError.error })}
               </p>
             ) : null}
-            <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+            <p className="m-0 text-xs leading-normal text-muted-foreground">
               {t("computerUse.installFailedManual", {
                 command: installError.command,
               })}
@@ -289,12 +289,12 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
           </div>
         ) : null}
         {isLinux && missing.includes("desktop") ? (
-          <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+          <p className="m-0 text-xs leading-normal text-muted-foreground">
             {t("computerUse.desktopHint")}
           </p>
         ) : null}
         {isLinux && missing.includes("at-spi2-core") ? (
-          <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+          <p className="m-0 text-xs leading-normal text-muted-foreground">
             {t("computerUse.atspiHint")}
           </p>
         ) : null}
@@ -331,7 +331,7 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
           : null}
 
         {needsPermissions ? (
-          <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+          <p className="m-0 text-xs leading-normal text-muted-foreground">
             {t("computerUse.permissionHint")}
           </p>
         ) : null}

@@ -45,7 +45,7 @@ export default function ManagedApprovalPicker({
       open={disabled ? false : open}
       onOpenChange={disabled ? undefined : setOpen}
       content={
-        <div className="flex max-w-[320px] min-w-[260px] flex-col gap-0.5">
+        <div className="flex max-w-[320px] min-w-65 flex-col gap-0.5">
           <button
             type="button"
             className={cn(
@@ -91,7 +91,7 @@ export default function ManagedApprovalPicker({
           className={cn(
             "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent text-muted-foreground transition-[color,background,box-shadow] duration-150 hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
             yolo &&
-              "!text-[var(--primary)] !bg-primary/10 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:!text-primary hover:!bg-[var(--accent)]",
+              "text-(--primary)! bg-primary/10! shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--primary)_35%,transparent)] hover:text-primary! hover:bg-(--accent)!",
           )}
           type="button"
           aria-label={`${t("chat.managedApproval.picker")}: ${triggerLabel}`}

@@ -179,8 +179,8 @@ export function ResourceAvatarPicker({
                 index === 0
                   ? t("adminUsers.avatarDefault")
                   : preset.labelKey
-                  ? t(preset.labelKey)
-                  : preset.label ?? preset.id;
+                    ? t(preset.labelKey)
+                    : (preset.label ?? preset.id);
               const portrait = Boolean(preset.src);
               const plain =
                 preset.tone === "plain" || (!portrait && !preset.bg);
@@ -192,8 +192,8 @@ export function ResourceAvatarPicker({
                   className={cn(
                     "inline-flex cursor-pointer items-center justify-center border-2 border-transparent bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 [&_img]:block [&_img]:size-full [&_img]:rounded-lg [&_img]:object-cover",
                     plain
-                      ? "size-11 overflow-hidden rounded-xl text-foreground/80 [&_svg]:size-[22px]"
-                      : "size-9 rounded-[10px] [&_svg]:size-[18px]",
+                      ? "size-11 overflow-hidden rounded-xl text-foreground/80 [&_svg]:size-5.5"
+                      : "size-9 rounded-[10px] [&_svg]:size-4.5",
                     portrait && "overflow-hidden",
                     selected &&
                       (plain

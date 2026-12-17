@@ -19,10 +19,10 @@ import { rewritePeerSpeakerId } from "../../../utils/remoteExpert";
 import { useTranslation } from "react-i18next";
 
 const PROCESS_SUMMARY_ROW_CLASS =
-  "grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] [--chat-process-avatar-size:36px] items-start max-w-full max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)]";
+  "grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-(--chat-msg-gutter,0px) [--chat-process-avatar-size:36px] items-start max-w-full max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-(--chat-msg-gutter)";
 
 const TURN_INSET_CLASS =
-  "grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-[var(--chat-msg-gutter,0px)] max-w-full min-w-0 box-border empty:hidden [&>*]:col-start-2 [&>*]:min-w-0 max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-[var(--chat-msg-gutter)] max-md:[&>*]:col-[2/-1]";
+  "grid w-full justify-center grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] gap-x-(--chat-msg-gutter,0px) max-w-full min-w-0 box-border empty:hidden *:col-start-2 *:min-w-0 max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-(--chat-msg-gutter) max-md:*:col-[2/-1]";
 
 interface TurnProcessBlocksProps {
   split: AssistantTurnSplit;
@@ -104,7 +104,7 @@ export function TurnProcessBlocks({
       {showFold ? (
         <div className={PROCESS_SUMMARY_ROW_CLASS}>
           {showAvatar && (expert || shareFace || avatarProfileId) ? (
-            <div className="col-start-1 flex h-[var(--chat-process-avatar-size,36px)] min-w-0 items-center justify-center self-start justify-self-center [&_button]:pt-0">
+            <div className="col-start-1 flex h-(--chat-process-avatar-size,36px) min-w-0 items-center justify-center self-start justify-self-center [&_button]:pt-0">
               <ExpertMessageAvatar
                 name={faceName || avatarProfileId}
                 color={faceColor}

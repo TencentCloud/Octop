@@ -287,12 +287,12 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
       pathname === "/skills"
         ? "skills"
         : pathname === "/subagents"
-        ? "subagents"
-        : pathname === "/mbti"
-        ? "mbti"
-        : pathname === "/memory"
-        ? "memory"
-        : pathname.split("/")[2] ?? "";
+          ? "subagents"
+          : pathname === "/mbti"
+            ? "mbti"
+            : pathname === "/memory"
+              ? "memory"
+              : (pathname.split("/")[2] ?? "");
     const key =
       PERSONALIZATION_TAB_PERMISSIONS[
         tab as keyof typeof PERSONALIZATION_TAB_PERMISSIONS

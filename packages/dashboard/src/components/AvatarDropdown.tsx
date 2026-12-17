@@ -81,10 +81,10 @@ function oauthProviderIcon(kind: string): ReactNode {
     kind === "feishu"
       ? feishuIcon
       : kind === "dingtalk"
-      ? dingtalkIcon
-      : kind === "wecom"
-      ? wecomIcon
-      : null;
+        ? dingtalkIcon
+        : kind === "wecom"
+          ? wecomIcon
+          : null;
   if (!src) return <KeyRound size={18} />;
   return <img src={src} alt="" width={20} height={20} draggable={false} />;
 }
@@ -328,7 +328,7 @@ export default function AvatarDropdown({
       url={user?.avatar_url}
       icon={user?.avatar_icon}
       kind="user"
-      className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg [&_img]:block [&_img]:size-full [&_img]:object-contain [&_svg]:block [&_svg]:size-[18px]"
+      className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg [&_img]:block [&_img]:size-full [&_img]:object-contain [&_svg]:block [&_svg]:size-4.5"
     />
   );
 
@@ -337,7 +337,7 @@ export default function AvatarDropdown({
       side={placement === "sidebar" ? "top" : "bottom"}
       align={placement === "sidebar" ? "start" : "end"}
       sideOffset={8}
-      className="w-[248px] rounded-lg p-1"
+      className="w-62 rounded-lg p-1"
     >
       <div className="px-2.5 pt-1.5 pb-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -400,7 +400,11 @@ export default function AvatarDropdown({
             window.open(GITHUB_URL, "_blank", "noopener,noreferrer");
           }}
         >
-          <Github size={16} strokeWidth={1.8} className="text-muted-foreground" />
+          <Github
+            size={16}
+            strokeWidth={1.8}
+            className="text-muted-foreground"
+          />
           <span>{t("account.projectUrl")}</span>
         </MenuItem>
 
@@ -453,7 +457,7 @@ export default function AvatarDropdown({
       <MenuSeparator />
 
       <MenuItem
-        className="text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive"
+        className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
         onClick={() => void handleLogout()}
       >
         <LogOut size={16} strokeWidth={1.8} />
@@ -469,7 +473,7 @@ export default function AvatarDropdown({
         className="flex h-12 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
       >
         {avatar}
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium group-has-[[data-update-badge]]/account:pr-3.5">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium group-has-data-update-badge/account:pr-3.5">
           {displayName}
         </span>
         <ChevronDown
@@ -515,7 +519,7 @@ export default function AvatarDropdown({
           <p className={SECTION_DESC_CLASS}>{t("account.avatarHint")}</p>
         </div>
         {user ? (
-          <div className="[&>*]:!mb-0">
+          <div className="*:mb-0!">
             <ProfileAvatarPicker
               kind="user"
               avatarUrl={user.avatar_url}
@@ -564,7 +568,7 @@ export default function AvatarDropdown({
         ) : null}
       </section>
 
-      <Divider className="!my-4" />
+      <Divider className="my-4!" />
 
       <section className="py-1">
         <div className="mb-3">
@@ -596,7 +600,7 @@ export default function AvatarDropdown({
         </Form>
       </section>
 
-      <Divider className="!my-4" />
+      <Divider className="my-4!" />
 
       <section className="py-1">
         <div className="mb-3">
@@ -644,7 +648,7 @@ export default function AvatarDropdown({
         ) : null}
       </section>
 
-      <Divider className="!my-4" />
+      <Divider className="my-4!" />
 
       <section className="py-1">
         <div className="mb-3">
@@ -662,7 +666,7 @@ export default function AvatarDropdown({
         />
       </section>
 
-      <Divider className="!my-4" />
+      <Divider className="my-4!" />
 
       <section className="py-1">
         <div className="mb-3">
@@ -678,7 +682,7 @@ export default function AvatarDropdown({
 
       {ssoRows.length > 0 && (
         <>
-          <Divider className="!my-4" />
+          <Divider className="my-4!" />
           <section className="py-1">
             <div className="mb-3">
               <h3 className={SECTION_TITLE_CLASS}>{t("account.ssoTitle")}</h3>
@@ -770,7 +774,7 @@ export default function AvatarDropdown({
         {placement === "sidebar" ? (
           <div
             className={cn(
-              "absolute top-1/2 right-7 z-[1] flex -translate-y-1/2",
+              "absolute top-1/2 right-7 z-1 flex -translate-y-1/2",
               compact && "top-auto -right-0.5 -bottom-0.5 translate-y-0",
             )}
             onClick={stopUpgradeEvent}

@@ -37,7 +37,7 @@ function useCopy() {
   return {
     language: i18n.language,
     tr: (cn: string, en: string) => (zh ? cn : en),
-    label: (name: string) => (zh ? labels[name] ?? name : name),
+    label: (name: string) => (zh ? (labels[name] ?? name) : name),
   };
 }
 
@@ -137,23 +137,23 @@ export default function MemoryFocus({
     ? searchPick?.term === term
       ? searchPick.id
       : selectedId === null
-      ? null
-      : undefined
+        ? null
+        : undefined
     : selectedId;
   const selected =
     requestedId === null
       ? undefined
-      : matches.find((item) => item.id === requestedId) ?? matches[0];
+      : (matches.find((item) => item.id === requestedId) ?? matches[0]);
   const topic =
     view === "atlas"
       ? atlasTopic
       : selected
-      ? {
-          id: selected.id,
-          name: selected.canonical_name,
-          aliases: selected.aliases,
-        }
-      : null;
+        ? {
+            id: selected.id,
+            name: selected.canonical_name,
+            aliases: selected.aliases,
+          }
+        : null;
   function pickTopic(id: string) {
     if (term) setSearchPick({ term, id });
     else setSelectedId(id);

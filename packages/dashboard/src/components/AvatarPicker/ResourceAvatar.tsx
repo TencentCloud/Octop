@@ -58,8 +58,8 @@ export function ResourceAvatar({
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden [&_img]:size-full [&_img]:object-cover",
         large
-          ? "size-16 rounded-[18px] [&_svg]:size-[30px]"
-          : "size-14 rounded-2xl [&_svg]:size-[26px]",
+          ? "size-16 rounded-[18px] [&_svg]:size-7.5"
+          : "size-14 rounded-2xl [&_svg]:size-6.5",
         portrait && "bg-transparent",
         className,
       )}

@@ -15,9 +15,9 @@ export default function ModelConfigEmpty({
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-background px-5 py-8 animate-[octop-fade-in_0.35s_ease_both]">
-      <div className="flex max-w-[520px] flex-col items-center gap-3 text-center">
+      <div className="flex max-w-130 flex-col items-center gap-3 text-center">
         <div className="leading-none">
-          <OctopEmptyMascot className="block size-[160px] object-contain select-none [-webkit-user-drag:none]" />
+          <OctopEmptyMascot className="block size-40 object-contain select-none [-webkit-user-drag:none]" />
         </div>
         <h1 className="mt-2 mb-0 text-[22px] leading-[1.4] font-semibold text-foreground">
           {t("modelConfig.promptTitle")}

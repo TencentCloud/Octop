@@ -19,13 +19,13 @@ import { copyText } from "../../../utils/copyText";
 
 const STATUS_ROW_CLASS =
   "flex items-start gap-2 rounded-sm border border-border bg-background px-3 py-2.5";
-const STATUS_TEXT_CLASS = "text-[13px] leading-[1.5] text-muted-foreground";
+const STATUS_TEXT_CLASS = "text-[13px] leading-normal text-muted-foreground";
 const SECTION_CLASS = "flex flex-col gap-2 border-t border-border pt-3";
 const SECTION_TITLE_CLASS = "text-[13px] font-semibold text-foreground";
 const SECTION_DESC_CLASS = "m-0 text-xs leading-[1.55] text-muted-foreground";
 const ACTIONS_CLASS = "flex flex-wrap items-center gap-2";
 const PRE_BLOCK_BASE_CLASS =
-  "m-0 max-h-[160px] overflow-auto rounded-sm border border-border bg-background px-3 py-2.5 leading-[1.55] break-words whitespace-pre-wrap text-muted-foreground";
+  "m-0 max-h-40 overflow-auto rounded-sm border border-border bg-background px-3 py-2.5 leading-[1.55] wrap-break-word whitespace-pre-wrap text-muted-foreground";
 
 export type DockerEnvStatus =
   | "ready"

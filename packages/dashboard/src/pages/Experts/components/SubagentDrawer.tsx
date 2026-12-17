@@ -19,12 +19,11 @@ import {
   isCuratedPalette,
 } from "../../../styles/themePalettes";
 
-const BODY_BLOCK_CLASS = "flex min-h-[220px] flex-auto flex-col gap-2";
+const BODY_BLOCK_CLASS = "flex min-h-55 flex-auto flex-col gap-2";
 const BODY_LABEL_CLASS = "text-sm font-medium text-foreground";
-const BODY_REQUIRED_CLASS =
-  "mr-1 text-destructive [font-family:SimSun,sans-serif]";
+const BODY_REQUIRED_CLASS = "mr-1 text-destructive font-[SimSun,sans-serif]";
 const BODY_TEXTAREA_CLASS =
-  "m-0 min-h-[160px] w-full flex-auto resize-y rounded-md border border-input bg-background px-[11px] py-2 font-['SF_Mono','Menlo','Consolas',monospace] text-[13px] leading-[1.6] text-foreground outline-none transition-[border-color,box-shadow] duration-150 focus:border-ring focus:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground";
+  "m-0 min-h-40 w-full flex-auto resize-y rounded-md border border-input bg-background px-2.75 py-2 font-['SF_Mono','Menlo','Consolas',monospace] text-[13px] leading-[1.6] text-foreground outline-none transition-[border-color,box-shadow] duration-150 focus:border-ring focus:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground";
 
 export interface SubagentFormValues {
   slug: string;
@@ -240,7 +239,7 @@ export function SubagentDrawer({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden text-sm">
           {loading ? (
-            <div className="flex h-full min-h-[240px] items-center justify-center">
+            <div className="flex h-full min-h-60 items-center justify-center">
               <Spin />
             </div>
           ) : (

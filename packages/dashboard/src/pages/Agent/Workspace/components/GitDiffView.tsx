@@ -25,7 +25,7 @@ const DIFF_TEXT_KIND_CLASS: Record<DiffRow["kind"], string> = {
 };
 
 const DIFF_GUTTER_BASE_CLASS =
-  "sticky z-[1] w-[46px] shrink-0 overflow-hidden pr-2 text-right select-none text-muted-foreground bg-[color-mix(in_srgb,var(--git-diff-tint-color,transparent)_var(--git-diff-tint-pct,0%),var(--git-diff-surface,var(--background)))]";
+  "sticky z-1 w-11.5 shrink-0 overflow-hidden pr-2 text-right select-none text-muted-foreground bg-[color-mix(in_srgb,var(--git-diff-tint-color,transparent)_var(--git-diff-tint-pct,0%),var(--git-diff-surface,var(--background)))]";
 
 export interface DiffRow {
   kind: "meta" | "hunk" | "add" | "del" | "ctx";
@@ -110,7 +110,7 @@ export default function GitDiffView({ diff, truncated }: GitDiffViewProps) {
           className="mx-2.5 mt-2 mb-0 shrink-0"
         />
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-[var(--git-diff-surface,var(--background))] font-mono text-xs leading-[1.5]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-(--git-diff-surface,var(--background)) font-mono text-xs leading-normal">
         <div className="flex w-max min-w-full flex-col">
           {rows.map((row, i) => (
             <div
@@ -123,7 +123,7 @@ export default function GitDiffView({ diff, truncated }: GitDiffViewProps) {
               <span className={cn(DIFF_GUTTER_BASE_CLASS, "left-0")}>
                 {row.oldNo ?? ""}
               </span>
-              <span className={cn(DIFF_GUTTER_BASE_CLASS, "left-[46px]")}>
+              <span className={cn(DIFF_GUTTER_BASE_CLASS, "left-11.5")}>
                 {row.newNo ?? ""}
               </span>
               <span

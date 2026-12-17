@@ -7,12 +7,10 @@ import {
   Empty,
   Input,
   InputNumber,
-  Modal,
   Progress,
   Select,
   Spin,
   Switch,
-  Tag,
   Table,
   Upload,
 } from "@/ui";
@@ -42,10 +40,17 @@ import { useServiceRestartContext } from "../../../context/ServiceRestartContext
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import { MirrorStatusTag, RemoteBackupSection } from "./RemoteBackupSection";
+import {
+  BackupContentsTags,
+  BackupFileCard,
+  formatSize,
+  parseIntervalSeconds,
+  triggerDownload,
+} from "./backupFiles";
+import { BackupDialogs } from "./BackupDialogs";
 
 const SECTION_CLASS = "mb-7";
 const PROGRESS_LABEL_CLASS = "mb-1.5 text-[13px] text-muted-foreground";
@@ -55,8 +60,6 @@ const AUTO_CONTROL_CLASS = "w-full max-w-[320px]";
 const AUTO_HINT_CLASS = "text-xs leading-[1.4] text-muted-foreground";
 const ACTIONS_CLASS =
   "flex flex-wrap items-center gap-3 max-md:mb-4 max-md:flex-col max-md:items-stretch max-md:gap-4 max-md:[&_.octop-btn]:w-full max-md:[&_.octop-upload]:block max-md:[&_.octop-upload]:w-full";
-const RESTORE_NOTE_CLASS =
-  "mt-0 mb-3 text-[13px] leading-[1.5] text-muted-foreground";
 
 const SCHEDULE_DAILY = "cron:0 4 * * *";
 const SCHEDULE_WEEKLY = "cron:0 4 * * 0";
@@ -67,118 +70,6 @@ const PRESET_SCHEDULES = new Set([
   SCHEDULE_WEEKLY,
   SCHEDULE_12H,
 ]);
-
-function triggerDownload(blob: Blob, filename: string) {
-  return saveBlobAsFile(blob, filename);
-}
-
-function BackupContentsTags({ row }: { row: BackupFileItem }) {
-  const { t } = useTranslation();
-  return (
-    <div className="mb-2.5 flex flex-wrap gap-1.5">
-      {row.includes_config ? <Tag>{t("backup.tagConfig")}</Tag> : null}
-      {row.includes_workspaces ? <Tag>{t("backup.tagWorkspaces")}</Tag> : null}
-      {row.includes_skill_packages ? (
-        <Tag>{t("backup.tagSkillPackages")}</Tag>
-      ) : null}
-      {row.includes_plugins ? <Tag>{t("backup.tagPlugins")}</Tag> : null}
-      {row.includes_knowledge ? <Tag>{t("backup.tagKnowledge")}</Tag> : null}
-      {row.includes_chats ? <Tag>{t("backup.tagChatsYes")}</Tag> : null}
-    </div>
-  );
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** Seconds when the spec is `interval:<n>`, otherwise null. */
-function parseIntervalSeconds(spec: string): number | null {
-  const matched = /^interval:(\d+)$/.exec(spec.trim());
-  return matched ? Number(matched[1]) : null;
-}
-
-interface BackupFileCardProps {
-  row: BackupFileItem;
-  downloading: boolean;
-  restoringThis: boolean;
-  busy: boolean;
-  timeZone: string;
-  cloudDestination: boolean;
-  onDownload: (row: BackupFileItem) => void;
-  onRestore: (row: BackupFileItem) => void;
-  onDelete: (row: BackupFileItem) => void;
-}
-
-function BackupFileCard({
-  row,
-  downloading,
-  restoringThis,
-  busy,
-  timeZone,
-  cloudDestination,
-  onDownload,
-  onRestore,
-  onDelete,
-}: BackupFileCardProps) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="rounded-lg border border-border bg-background p-3 shadow-xs">
-      <div className="mb-2 text-[13px] leading-[1.4] font-semibold break-all text-foreground">
-        {row.name}
-      </div>
-      <div className="mb-2.5 flex flex-col gap-1 text-xs text-muted-foreground">
-        <span>
-          {t("backup.colSize")}: {formatSize(row.size)}
-        </span>
-        <span>
-          {t("backup.colCreated")}:{" "}
-          {formatServerIsoDateTime(row.created_at, timeZone)}
-        </span>
-        <span>
-          {t("backup.colModified")}:{" "}
-          {formatServerIsoDateTime(row.modified_at, timeZone)}
-        </span>
-        {!cloudDestination ? (
-          <MirrorStatusTag status={row.remote_status} />
-        ) : null}
-      </div>
-      <BackupContentsTags row={row} />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2">
-        <Button
-          size="small"
-          icon={<Download size={14} />}
-          loading={downloading}
-          disabled={busy}
-          onClick={() => void onDownload(row)}
-        >
-          {t("common.download")}
-        </Button>
-        <Button
-          size="small"
-          icon={<RotateCcw size={14} />}
-          loading={restoringThis}
-          disabled={busy}
-          onClick={() => onRestore(row)}
-        >
-          {restoringThis ? t("backup.restoring") : t("backup.restoreAction")}
-        </Button>
-        <Button
-          size="small"
-          danger
-          icon={<Trash2 size={14} />}
-          disabled={busy}
-          onClick={() => onDelete(row)}
-        >
-          {t("common.delete")}
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export default function BackupRestorePanel() {
   const { t } = useTranslation();
@@ -612,7 +503,7 @@ export default function BackupRestorePanel() {
           </Button>
         </div>
         {(uploadPercent !== null || restoring || backingUp) && (
-          <div className="mt-3 max-w-[480px]">
+          <div className="mt-3 max-w-120">
             {uploadPercent !== null ? (
               <>
                 <div className={PROGRESS_LABEL_CLASS}>
@@ -683,7 +574,7 @@ export default function BackupRestorePanel() {
             locale={{ emptyText: t("backup.emptyList") }}
           />
         )}
-        <div className="mt-3 rounded-lg border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-3.5 py-3 text-[13px] leading-[1.5] text-muted-foreground">
+        <div className="mt-3 rounded-lg border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-3.5 py-3 text-[13px] leading-normal text-muted-foreground">
           <Archive
             size={14}
             style={{ verticalAlign: "middle", marginRight: 6 }}
@@ -701,7 +592,7 @@ export default function BackupRestorePanel() {
       />
       <section className={SECTION_CLASS}>
         <Spin spinning={autoLoading}>
-          <div className="flex max-w-[560px] flex-col gap-3.5">
+          <div className="flex max-w-140 flex-col gap-3.5">
             <label className={AUTO_ROW_CLASS}>
               <span>{t("backup.autoEnabled")}</span>
               <Switch
@@ -858,125 +749,34 @@ export default function BackupRestorePanel() {
         </Spin>
       </section>
 
-      <Modal
-        title={t("backup.createModalTitle")}
-        open={createOpen}
-        onCancel={() => {
-          if (!creating) setCreateOpen(false);
-        }}
-        onOk={() => void onCreate()}
-        okText={creating ? t("backup.creating") : t("backup.createButton")}
-        cancelText={t("common.cancel")}
-        confirmLoading={creating}
-        okButtonProps={{ disabled: busy && !creating }}
-        cancelButtonProps={{ disabled: creating }}
-      >
-        <p>{t("backup.createModalDesc")}</p>
-        <div className="mt-4 flex flex-col gap-3">
-          <Checkbox checked disabled>
-            {t("backup.includeDatabase")}
-          </Checkbox>
-          <Checkbox
-            checked={includeConfig}
-            disabled={creating}
-            onChange={(e) => setIncludeConfig(e.target.checked)}
-          >
-            {t("backup.includeConfig")}
-          </Checkbox>
-          <Checkbox
-            checked={includeWorkspaces}
-            disabled={creating}
-            onChange={(e) => setIncludeWorkspaces(e.target.checked)}
-          >
-            {t("backup.includeWorkspaces")}
-          </Checkbox>
-          <Checkbox
-            checked={includeSkillPackages}
-            disabled={creating}
-            onChange={(e) => setIncludeSkillPackages(e.target.checked)}
-          >
-            {t("backup.includeSkillPackages")}
-          </Checkbox>
-          <Checkbox
-            checked={includePlugins}
-            disabled={creating}
-            onChange={(e) => setIncludePlugins(e.target.checked)}
-          >
-            {t("backup.includePlugins")}
-          </Checkbox>
-          <Checkbox
-            checked={includeKnowledge}
-            disabled={creating}
-            onChange={(e) => setIncludeKnowledge(e.target.checked)}
-          >
-            {t("backup.includeKnowledge")}
-          </Checkbox>
-          <Checkbox
-            checked={includeChats}
-            disabled={creating}
-            onChange={(e) => setIncludeChats(e.target.checked)}
-          >
-            {t("backup.includeChats")}
-          </Checkbox>
-          <span className="pl-6 text-xs leading-[1.4] text-muted-foreground">
-            {t("backup.includeChatsHint")}
-          </span>
-        </div>
-      </Modal>
-
-      <Modal
-        title={t("backup.importConfirmTitle")}
-        open={restoreOpen}
-        onCancel={() => {
-          if (!restoring) {
-            setRestoreOpen(false);
-            setPendingRestore(null);
-          }
-        }}
-        onOk={() => void confirmRestore()}
-        okText={restoring ? t("backup.restoring") : t("backup.importConfirmOk")}
-        cancelText={t("common.cancel")}
-        confirmLoading={restoring}
-        okButtonProps={{ danger: true, disabled: busy && !restoring }}
-        cancelButtonProps={{ disabled: restoring }}
-      >
-        <p>
-          {t("backup.importConfirmBody", {
-            name: pendingRestore?.name ?? restoreTarget ?? "",
-          })}
-        </p>
-        {pendingRestore?.includes_chats === false ? (
-          <p className={RESTORE_NOTE_CLASS}>{t("backup.restoreKeepChats")}</p>
-        ) : null}
-        {pendingRestore?.includes_workspaces === false ? (
-          <p className={RESTORE_NOTE_CLASS}>
-            {t("backup.restoreNoWorkspaces")}
-          </p>
-        ) : null}
-        {pendingRestore?.includes_skill_packages === false ? (
-          <p className={RESTORE_NOTE_CLASS}>
-            {t("backup.restoreNoSkillPackages")}
-          </p>
-        ) : null}
-        {pendingRestore?.includes_plugins === false ? (
-          <p className={RESTORE_NOTE_CLASS}>{t("backup.restoreNoPlugins")}</p>
-        ) : null}
-        {pendingRestore?.includes_knowledge === false ? (
-          <p className={RESTORE_NOTE_CLASS}>{t("backup.restoreNoKnowledge")}</p>
-        ) : null}
-        <div className="mt-3">
-          <Checkbox
-            checked={restoreConfig}
-            disabled={restoring || pendingRestore?.includes_config === false}
-            onChange={(e) => setRestoreConfig(e.target.checked)}
-          >
-            {t("backup.restoreConfig")}
-          </Checkbox>
-        </div>
-        {pendingRestore?.includes_config === false ? (
-          <p className={RESTORE_NOTE_CLASS}>{t("backup.restoreNoConfig")}</p>
-        ) : null}
-      </Modal>
+      <BackupDialogs
+        creating={creating}
+        createOpen={createOpen}
+        setCreateOpen={setCreateOpen}
+        busy={busy}
+        onCreate={onCreate}
+        includeConfig={includeConfig}
+        setIncludeConfig={setIncludeConfig}
+        includeWorkspaces={includeWorkspaces}
+        setIncludeWorkspaces={setIncludeWorkspaces}
+        includeSkillPackages={includeSkillPackages}
+        setIncludeSkillPackages={setIncludeSkillPackages}
+        includePlugins={includePlugins}
+        setIncludePlugins={setIncludePlugins}
+        includeKnowledge={includeKnowledge}
+        setIncludeKnowledge={setIncludeKnowledge}
+        includeChats={includeChats}
+        setIncludeChats={setIncludeChats}
+        restoring={restoring}
+        restoreOpen={restoreOpen}
+        setRestoreOpen={setRestoreOpen}
+        confirmRestore={confirmRestore}
+        pendingRestore={pendingRestore}
+        setPendingRestore={setPendingRestore}
+        restoreTarget={restoreTarget}
+        restoreConfig={restoreConfig}
+        setRestoreConfig={setRestoreConfig}
+      />
     </>
   );
 }

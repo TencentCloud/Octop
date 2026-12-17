@@ -368,7 +368,7 @@ export default function KnowledgeCitationPanelContent({
   return (
     <div className={PANEL_CLASS}>
       <div ref={textBodyRef} className="min-h-0 flex-1 overflow-auto">
-        <pre className="m-0 font-mono text-[13px] leading-[1.5] break-words whitespace-pre-wrap">
+        <pre className="m-0 font-mono text-[13px] leading-normal wrap-break-word whitespace-pre-wrap">
           {text}
         </pre>
       </div>

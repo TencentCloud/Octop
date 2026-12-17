@@ -220,7 +220,9 @@ describe("TrajectoryTimeline", () => {
     );
     fireEvent.keyDown(
       screen.getByRole("group", { name: "Trajectory timeline" }),
-      { key: "Escape" },
+      {
+        key: "Escape",
+      },
     );
     expect(onRangeChange).toHaveBeenCalledWith(null);
   });

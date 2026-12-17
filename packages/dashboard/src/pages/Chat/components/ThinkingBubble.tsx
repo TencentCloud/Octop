@@ -24,7 +24,7 @@ export default function ThinkingBubble({
 
   return (
     <Message from="assistant" className="octop-blur-in mb-4 items-start gap-3">
-      <MessageAvatar className="size-9 border border-border bg-background [&_img]:size-[22px] [&_img]:object-contain">
+      <MessageAvatar className="size-9 border border-border bg-background [&_img]:size-5.5 [&_img]:object-contain">
         <img src={typingSrc} alt="" aria-hidden draggable={false} />
       </MessageAvatar>
       <MessageContent className="w-fit flex-row items-center gap-2 rounded-2xl rounded-tl-sm border border-border bg-muted/60 px-4 py-2.5">

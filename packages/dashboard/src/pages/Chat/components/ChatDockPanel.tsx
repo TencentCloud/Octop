@@ -432,7 +432,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
   const tabBar = (
     <div className="flex w-full min-w-0 items-center gap-1">
       <div
-        className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:thin]"
+        className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden scrollbar-thin"
         role="tablist"
       >
         {openTabs.map((tab) => {
@@ -502,9 +502,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
                 <span
                   title={
                     tab.agentId && tab.agentId !== agentId
-                      ? `${tab.path} · ${
-                          agentNameById?.[tab.agentId] || tab.agentId
-                        }`
+                      ? `${tab.path} · ${agentNameById?.[tab.agentId] || tab.agentId}`
                       : tab.path
                   }
                 >
@@ -521,7 +519,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
             <div
               key={tab.id}
               className={cn(
-                "inline-flex h-7 min-w-[56px] max-w-[180px] shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
+                "inline-flex h-7 min-w-14 max-w-45 shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
                 selected && "bg-muted text-foreground",
               )}
               role="tab"
@@ -536,7 +534,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={(e) => {
                   e.stopPropagation();
                   onCloseTab(tab.id);

@@ -76,7 +76,7 @@ export function TodoListView({
             </span>
             <span
               className={cn(
-                "text-[13px] leading-[1.45] break-words",
+                "text-[13px] leading-[1.45] wrap-break-word",
                 item.status === "completed" || item.status === "cancelled"
                   ? "text-muted-foreground line-through"
                   : "text-foreground",

@@ -33,7 +33,9 @@ it("aborts offscreen details, ignores late responses, and reuses visible cards",
     .mockResolvedValue(record);
   const { result, rerender } = renderHook(
     (keys: string[]) => useAtlasDetails("main", keys),
-    { initialProps: [] as string[] },
+    {
+      initialProps: [] as string[],
+    },
   );
   await settleView();
   expect(getAtom).not.toHaveBeenCalled();
