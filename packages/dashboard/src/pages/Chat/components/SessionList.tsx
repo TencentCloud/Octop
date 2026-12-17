@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { useNavigate } from "react-router-dom";
 import { Dropdown } from "@/ui";
 import type { MenuProps } from "@/ui";
@@ -42,6 +41,7 @@ import {
 } from "../../Experts/components/ManagedAvatarMark";
 import { useHiddenSharedExperts } from "../hooks/useHiddenSharedExperts";
 import HiddenExpertsToggle from "./HiddenExpertsToggle";
+import SessionChannelIcon from "./SessionChannelIcon";
 import SessionShareMark from "./SessionShareMark";
 import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
 import SharedExpertHint, { ExpertOwnerShareFlag } from "./SharedExpertHint";
@@ -84,44 +84,18 @@ import {
 import { openAgentUnread } from "../utils/openUnreadSession";
 
 const SESSION_ROW_CLASS =
-  "group/session-row flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-[8px] border-0 bg-transparent px-2 text-[13px] text-sidebar-foreground outline-none transition-[background-color,color,transform] duration-150 ease-[var(--octop-ease)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-1";
+  "group/session-row flex min-h-0 min-w-0 cursor-pointer items-center gap-2 rounded-[10px] border-0 bg-transparent px-2.5 py-[7px] text-[13px] text-muted-foreground outline-none transition-[background-color,color] duration-150 hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-1";
 const SESSION_ROW_ACTIVE_CLASS =
-  "bg-sidebar-accent font-medium text-sidebar-accent-foreground hover:bg-sidebar-accent";
+  "bg-background text-foreground hover:bg-background";
 const SESSION_NAME_INPUT_CLASS =
-  "m-0 min-w-0 flex-1 border-0 border-b border-[var(--focus-accent)] bg-transparent px-0.5 py-0 text-[13px] leading-none font-medium text-foreground outline-none selection:bg-[color-mix(in_srgb,var(--focus-accent)_20%,transparent)]";
+  "m-0 min-w-0 flex-1 border-0 border-b border-[var(--focus-accent)] bg-transparent px-0.5 py-0 text-[13px] leading-[1.3] font-medium text-foreground outline-none selection:bg-[color-mix(in_srgb,var(--focus-accent)_20%,transparent)]";
 const SESSION_ROW_MORE_CLASS =
-  "absolute top-0 right-0 inline-flex size-5 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-sidebar-accent p-0 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/session-row:opacity-100 focus-visible:opacity-100 hover:text-foreground";
+  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-muted-foreground/70 opacity-0 transition-[opacity,background-color,color] duration-150 group-hover/session-row:opacity-100 focus-visible:opacity-100 hover:bg-foreground/[0.06] hover:text-foreground";
 const SESSION_EMPTY_MSG_CLASS =
-  "px-2 py-1 text-xs leading-[1.4] text-muted-foreground";
+  "px-0.5 pt-1 pb-0.5 text-xs leading-[1.4] text-muted-foreground/75";
 const AGENT_NAME_CLUSTER_CLASS = "flex min-w-0 flex-1 items-center gap-1.5";
-const AGENT_HEADER_CLASS =
-  "group/agent-profile group/agent-row flex h-[30px] min-w-0 items-center gap-2 rounded-[8px] border-0 bg-transparent px-2 text-left text-[13px] text-sidebar-foreground transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-1";
 const SESSION_LOAD_MORE_CLASS =
-  "flex h-7 w-full cursor-pointer items-center rounded-[8px] border-0 bg-transparent px-2 text-left text-xs text-muted-foreground transition-colors duration-150 hover:enabled:bg-sidebar-accent hover:enabled:text-sidebar-accent-foreground disabled:cursor-default disabled:opacity-70";
-
-function sessionAgeLabel(iso: string | null, t: TFunction): string | null {
-  if (!iso) return null;
-  const then = Date.parse(iso);
-  if (Number.isNaN(then)) return null;
-  const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
-  if (diffSec < 60) return t("chat.sessionAgeNow", { defaultValue: "刚刚" });
-  if (diffSec < 3600) {
-    return t("chat.sessionAgeMinutes", {
-      n: Math.floor(diffSec / 60),
-      defaultValue: "{{n}}分",
-    });
-  }
-  if (diffSec < 86400) {
-    return t("chat.sessionAgeHours", {
-      n: Math.floor(diffSec / 3600),
-      defaultValue: "{{n}}时",
-    });
-  }
-  return t("chat.sessionAgeDays", {
-    n: Math.floor(diffSec / 86400),
-    defaultValue: "{{n}}天",
-  });
-}
+  "flex w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] border-0 bg-transparent px-2.5 py-[7px] text-xs leading-[1.3] font-normal text-muted-foreground/75 transition-colors duration-150 hover:enabled:bg-foreground/[0.04] hover:enabled:text-foreground disabled:cursor-default disabled:opacity-70";
 
 interface SessionItemProps {
   session: Session;
@@ -188,7 +162,6 @@ const SessionItem = memo(function SessionItem({
     ? t("chat.forkNoAssistant")
     : forkDisabledHint;
   const owned = session.owned !== false;
-  const age = sessionAgeLabel(session.updatedAt, t);
 
   const menuItems: MenuProps["items"] = owned
     ? [
@@ -282,6 +255,22 @@ const SessionItem = memo(function SessionItem({
         if (e.key === "Enter" && !isEditing) onSelect(session.id);
       }}
     >
+      <span className="inline-flex size-3 shrink-0 items-center justify-center">
+        {workStatus !== "idle" ? (
+          <SessionWorkStatusIcon status={workStatus} />
+        ) : (
+          <SessionChannelIcon
+            channelType={session.channelType}
+            size={12}
+            className={cn(
+              "shrink-0",
+              isActive
+                ? "text-muted-foreground opacity-70"
+                : "opacity-55",
+            )}
+          />
+        )}
+      </span>
       {isEditing ? (
         <input
           ref={inputRef}
@@ -312,45 +301,38 @@ const SessionItem = memo(function SessionItem({
                   {t("chat.turn." + session.lastTurn.status)}
                 </span>
               )}
-            <span className="min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap leading-snug">
+            <span className="min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap leading-[1.3] font-normal">
               {session.name}
             </span>
             <SessionShareMark
               contributed={session.contributed}
               owned={session.owned}
             />
-            {session.pinned ? (
-              <span
-                className="inline-flex shrink-0 items-center justify-center text-muted-foreground"
-                title={t("chat.unpin")}
-              >
-                <Pin size={12} strokeWidth={2} />
-              </span>
-            ) : null}
           </span>
-          <span className="relative flex h-5 min-w-5 shrink-0 items-center justify-end">
-            {age ? (
-              <span className="text-[11px] leading-none text-muted-foreground tabular-nums group-hover/session-row:invisible">
-                {age}
-              </span>
-            ) : null}
-            {menuItems && menuItems.length > 0 ? (
-              <Dropdown
-                menu={{ items: menuItems }}
-                trigger={["click"]}
-                placement="bottomRight"
+          {session.pinned ? (
+            <span
+              className="inline-flex shrink-0 items-center justify-center text-muted-foreground opacity-70"
+              title={t("chat.unpin")}
+            >
+              <Pin size={12} strokeWidth={2} />
+            </span>
+          ) : null}
+          {menuItems && menuItems.length > 0 ? (
+            <Dropdown
+              menu={{ items: menuItems }}
+              trigger={["click"]}
+              placement="bottomRight"
+            >
+              <button
+                type="button"
+                className={cn(SESSION_ROW_MORE_CLASS, isActive && "opacity-100")}
+                aria-label={t("common.more", "More")}
+                onClick={(e) => e.stopPropagation()}
               >
-                <button
-                  type="button"
-                  className={SESSION_ROW_MORE_CLASS}
-                  aria-label={t("common.more", "More")}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <MoreHorizontal size={15} />
-                </button>
-              </Dropdown>
-            ) : null}
-          </span>
+                <MoreHorizontal size={15} />
+              </button>
+            </Dropdown>
+          ) : null}
         </>
       )}
     </div>
@@ -438,12 +420,15 @@ function ActiveAgentCard({
   const sessionsEnabled = isAgentChatReady(agent.state);
 
   return (
-    <div className="flex flex-col gap-1 pb-1.5">
-      <div className={cn(AGENT_HEADER_CLASS, "font-medium")}>
+    <div
+      data-active-agent-card="true"
+      className="m-0 rounded-[8px] border-0 bg-foreground/[0.04] px-1 py-3 shadow-none"
+    >
+      <div className="group/agent-profile group/agent-row flex items-start gap-2 px-2">
         <SharedExpertHint agent={agent}>
           <ManagedAvatarMark runner={managedRunnerId(agent)}>
             <div
-              className="flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full"
+              className="flex size-[26px] shrink-0 items-center justify-center overflow-hidden rounded-full shadow-none"
               style={{
                 color: accent,
                 background: `${accent}14`,
@@ -452,43 +437,56 @@ function ActiveAgentCard({
               <ExpertIcon
                 iconUrl={agent.icon_url}
                 iconName={agent.icon_name}
-                size={agent.icon_url?.trim() ? 16 : 11}
+                size={agent.icon_url?.trim() ? 26 : 14}
               />
             </div>
           </ManagedAvatarMark>
         </SharedExpertHint>
-        <div className={AGENT_NAME_CLUSTER_CLASS}>
-          <ExpertNameLabel
-            name={agent.name}
-            className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-snug"
-          />
-          <ExpertOwnerShareFlag agent={agent} />
-          <ExpertPinMark pinned={pinned} />
-          <TeamChatBadge agent={agent} compact />
-          <RemoteExpertHint agent={agent} compact />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <div className={AGENT_NAME_CLUSTER_CLASS}>
+              <ExpertNameLabel
+                name={agent.name}
+                className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] leading-[22px] font-medium text-foreground"
+              />
+              <ExpertOwnerShareFlag agent={agent} />
+              <ExpertPinMark pinned={pinned} />
+              <TeamChatBadge agent={agent} compact />
+              <RemoteExpertHint agent={agent} compact />
+            </div>
+            <AgentUnreadBadge
+              count={agent.unread_count ?? 0}
+              onOpen={() => {
+                void openAgentUnread(agent.agent_id, sessions, onSelect);
+              }}
+            />
+            {onTogglePin ? (
+              <ExpertNavActions
+                variant="classic"
+                pinned={pinned}
+                onTogglePin={onTogglePin}
+                onNewChat={() => onNewChat(agent.agent_id)}
+                onHide={onHide}
+                onUnhide={onUnhide}
+                onEdit={onEdit}
+                editingTeam={isTeamAgent(agent)}
+              />
+            ) : null}
+          </div>
+          {agent.description ? (
+            <div className="mt-1 line-clamp-1 text-[13px] leading-[21px] font-normal text-foreground/30">
+              {agent.description}
+            </div>
+          ) : (
+            <div className="mt-1 text-[13px] leading-[21px] font-normal text-foreground/30">
+              {t("chat.agentNoDescription", "暂无描述")}
+            </div>
+          )}
         </div>
-        <AgentUnreadBadge
-          count={agent.unread_count ?? 0}
-          onOpen={() => {
-            void openAgentUnread(agent.agent_id, sessions, onSelect);
-          }}
-        />
-        {onTogglePin ? (
-          <ExpertNavActions
-            variant="classic"
-            pinned={pinned}
-            onTogglePin={onTogglePin}
-            onNewChat={() => onNewChat(agent.agent_id)}
-            onHide={onHide}
-            onUnhide={onUnhide}
-            onEdit={onEdit}
-            editingTeam={isTeamAgent(agent)}
-          />
-        ) : null}
       </div>
 
       {!sessionsEnabled || sessions.length !== 0 || showExpandMore ? (
-        <div className="flex flex-col gap-1 pl-6">
+        <div className="flex flex-col gap-0.5 px-0.5 pt-2 pb-0.5">
           {!sessionsEnabled ? (
             <div className={SESSION_EMPTY_MSG_CLASS}>
               {t("chat.agentNotRunningHint")}
@@ -570,10 +568,7 @@ function InactiveAgentRow({
 
   return (
     <div
-      className={cn(
-        AGENT_HEADER_CLASS,
-        "cursor-pointer transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-      )}
+      className="group/agent-profile group/agent-row flex min-w-0 flex-none cursor-pointer items-start gap-2 rounded-[8px] border-0 bg-transparent px-3 py-3 text-left transition-colors duration-150 hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-1"
       onClick={onSelect}
       role="button"
       tabIndex={0}
@@ -587,40 +582,50 @@ function InactiveAgentRow({
       <SharedExpertHint agent={agent}>
         <ManagedAvatarMark runner={managedRunnerId(agent)}>
           <div
-            className="flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full"
+            className="flex size-[26px] shrink-0 items-center justify-center overflow-hidden rounded-full shadow-none"
             style={{ color: accent, background: `${accent}12` }}
           >
             <ExpertIcon
               iconUrl={agent.icon_url}
               iconName={agent.icon_name}
-              size={agent.icon_url?.trim() ? 16 : 11}
+              size={agent.icon_url?.trim() ? 26 : 14}
             />
           </div>
         </ManagedAvatarMark>
       </SharedExpertHint>
-      <div className={AGENT_NAME_CLUSTER_CLASS}>
-        <ExpertNameLabel
-          name={agent.name}
-          className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-snug"
-        />
-        <ExpertOwnerShareFlag agent={agent} />
-        <ExpertPinMark pinned={pinned} />
-        <TeamChatBadge agent={agent} compact />
-        <RemoteExpertHint agent={agent} compact />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className={AGENT_NAME_CLUSTER_CLASS}>
+            <ExpertNameLabel
+              name={agent.name}
+              className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] leading-[22px] font-normal text-foreground"
+            />
+            <ExpertOwnerShareFlag agent={agent} />
+            <ExpertPinMark pinned={pinned} />
+            <TeamChatBadge agent={agent} compact />
+            <RemoteExpertHint agent={agent} compact />
+          </div>
+          <AgentUnreadBadge
+            count={agent.unread_count ?? 0}
+            onOpen={onOpenUnread}
+          />
+          {onNewChat && onTogglePin ? (
+            <ExpertNavActions
+              variant="classic"
+              pinned={pinned}
+              onTogglePin={onTogglePin}
+              onNewChat={onNewChat}
+              onHide={onHide}
+              onUnhide={onUnhide}
+              onEdit={onEdit}
+              editingTeam={isTeamAgent(agent)}
+            />
+          ) : null}
+        </div>
+        <div className="mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-[21px] font-normal text-foreground/30">
+          {agent.description || "—"}
+        </div>
       </div>
-      <AgentUnreadBadge count={agent.unread_count ?? 0} onOpen={onOpenUnread} />
-      {onNewChat && onTogglePin ? (
-        <ExpertNavActions
-          variant="classic"
-          pinned={pinned}
-          onTogglePin={onTogglePin}
-          onNewChat={onNewChat}
-          onHide={onHide}
-          onUnhide={onUnhide}
-          onEdit={onEdit}
-          editingTeam={isTeamAgent(agent)}
-        />
-      ) : null}
     </div>
   );
 }
@@ -940,7 +945,7 @@ export default function SessionList({
         </Suspense>
       ) : null}
       {agents.length > 0 || headerEnd ? (
-        <div className="mb-2.5 flex shrink-0 items-center px-3 md:mb-0 md:box-border md:h-[61px] md:pt-2 md:pb-0">
+        <div className="mb-2.5 flex shrink-0 items-center px-3 md:mb-0 md:box-border md:h-[58px] md:py-0">
           {agents.length > 0 ? (
             <div className="relative m-0 min-w-0 flex-1" data-octop-no-drag>
               <Search
@@ -951,7 +956,7 @@ export default function SessionList({
               <input
                 type="search"
                 className={cn(
-                  "box-border h-8 w-full rounded-[9px] border border-border bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-[var(--shadow-surface)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--faint)] focus:border-[var(--border-strong)] focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
+                  "box-border h-9 w-full rounded-[10px] border border-foreground/[0.08] bg-background pr-3 pl-[34px] text-[13px] text-foreground shadow-none outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 focus:border-[var(--border-strong)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
                   headerEnd && "pr-9",
                 )}
                 value={searchQuery}
@@ -971,10 +976,10 @@ export default function SessionList({
         </div>
       ) : null}
 
-      <div className="mb-2 flex shrink-0 items-center gap-1.5 px-3">
+      <div className="mb-2.5 flex shrink-0 items-center gap-1.5 px-3">
         <ChatNavScopeTabs value={navScope} onChange={setNavScope} />
       </div>
-      <div className="mb-2 flex shrink-0 items-center gap-1.5 px-3">
+      <div className="mb-2.5 flex shrink-0 items-center gap-1.5 px-3">
         <ChatNavCreateButton
           scope={navScope}
           onCreate={() => navCreate.open(navScope)}
@@ -987,7 +992,7 @@ export default function SessionList({
       </div>
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-2 pb-3">
         {listedAgents.length === 0 &&
         (searching || catalog.loading || hiddenAgents.length === 0) ? (
           searching || catalog.loading ? (

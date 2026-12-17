@@ -8,6 +8,11 @@ import type { Session } from "../hooks/useSessions";
 import type { OctopAgent } from "../../../context/AgentContext";
 import RailEdgeControl from "../../../components/RailEdgeControl";
 import { EXPAND_CHAT_RAIL_EVENT } from "../chatRailEvents";
+import {
+  isMacPlatform,
+  railShortcutAria,
+  railShortcutLabel,
+} from "../../../utils/railShortcuts";
 
 interface ChatSidebarPanelProps {
   isMobile: boolean;
@@ -93,6 +98,15 @@ export default function ChatSidebarPanel({
     window.dispatchEvent(new Event(EXPAND_CHAT_RAIL_EVENT));
     onSidebarOpenChange(true);
   }, [onSidebarOpenChange, sidebarOpen]);
+
+  const historyLabel = t(
+    sidebarOpen ? "chat.collapseHistorySidebar" : "chat.expandHistorySidebar",
+    sidebarOpen ? "收起对话历史" : "展开对话历史",
+  );
+  const historyHint = `${historyLabel} (${railShortcutLabel(
+    "toggle-history",
+    isMacPlatform(),
+  )})`;
 
   const sessionList = navEmbedded ? (
     <MinimalAgentSessionNav
@@ -184,8 +198,8 @@ export default function ChatSidebarPanel({
   return (
     <div
       className={cn(
-        "relative z-[2] flex h-full shrink-0 bg-sidebar px-4",
-        layoutRail && "self-stretch p-0",
+        "relative z-[2] flex h-full shrink-0 bg-background px-4",
+        layoutRail && "self-stretch bg-background p-0",
         !sidebarOpen &&
           (layoutRail
             ? "w-0 min-w-0 overflow-visible p-0"
@@ -195,9 +209,10 @@ export default function ChatSidebarPanel({
       <div
         ref={sidebarElRef}
         className={cn(
-          "relative flex h-full w-[248px] min-w-[248px] flex-col overflow-hidden rounded-none border-0 border-r border-sidebar-border bg-sidebar shadow-none transition-[width,min-width,opacity,border-color] duration-[360ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
-          layoutRail && "border-r-0 border-l border-l-sidebar-border",
-          !sidebarOpen && "md:w-0 md:min-w-0 md:border-r-0",
+          "relative flex h-full w-[248px] min-w-[248px] flex-col overflow-hidden rounded-none border-0 border-r border-foreground/[0.08] bg-background shadow-none transition-[width,min-width,opacity,border-color] duration-[360ms] ease-[var(--octop-ease)] hover:border-foreground/[0.12] motion-reduce:transition-none",
+          layoutRail &&
+            "border-l border-l-foreground/[0.08] border-r border-r-foreground/[0.08]",
+          !sidebarOpen && "md:w-0 md:min-w-0 md:border-r-0 md:border-l-0",
           isSidebarResizing && "!transition-none will-change-[width,min-width]",
         )}
         style={
@@ -217,7 +232,9 @@ export default function ChatSidebarPanel({
           showLine
           placement="center"
           lineClassName="top-2 bottom-2"
-          showToggle={false}
+          label={historyLabel}
+          hint={historyHint}
+          shortcut={railShortcutAria("toggle-history")}
           onResizeStart={onSidebarResizeStart}
           resizeLabel={t("chat.resizeSidebar", "调整侧栏宽度")}
         />

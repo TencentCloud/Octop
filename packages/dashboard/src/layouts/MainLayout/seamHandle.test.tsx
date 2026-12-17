@@ -103,7 +103,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("左侧导航接缝", () => {
-  it("展开时接缝是整条拖拽线，没有收起按钮", () => {
+  it("展开时接缝包含拖拽线和收起导航栏按钮", () => {
     const { container } = render(<MainLayout />);
 
     const grip = screen.getByRole("separator", { name: "调整导航栏宽度" });
@@ -113,8 +113,8 @@ describe("左侧导航接缝", () => {
       container.querySelector('[data-slot="rail-edge-line"]'),
     ).not.toBeNull();
     expect(
-      container.querySelector('[data-slot="rail-edge"] button'),
-    ).toBeNull();
+      screen.getByRole("button", { name: "收起导航栏" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "展开对话历史" }),
     ).not.toBeInTheDocument();
@@ -132,12 +132,12 @@ describe("左侧导航接缝", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("导航收起时接缝不放展开按钮，拖过极限可以再拉开", () => {
+  it("导航收起时接缝保留展开导航栏按钮与拖拽线", () => {
     localStorage.setItem("octop:sidebar:collapsed", "true");
     const { container } = render(<MainLayout />);
     expect(
-      screen.queryByRole("button", { name: "展开导航栏" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "展开导航栏" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("separator", { name: "调整导航栏宽度" }),
     ).toBeInTheDocument();
@@ -145,9 +145,6 @@ describe("左侧导航接缝", () => {
     expect(
       container.querySelector('[data-slot="rail-edge-line"]'),
     ).not.toBeNull();
-    expect(
-      container.querySelector('[data-slot="rail-edge"] button'),
-    ).toBeNull();
   });
 
   it("对话历史收起时标记内容区需要左侧间距", () => {

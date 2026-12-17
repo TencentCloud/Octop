@@ -34,6 +34,11 @@ import { EXPAND_CHAT_RAIL_EVENT } from "../../pages/Chat/chatRailEvents";
 import RailEdgeControl from "../../components/RailEdgeControl";
 import DesktopWindowDragBand from "../../components/DesktopWindowDragBand";
 import { useTranslation } from "react-i18next";
+import {
+  isMacPlatform,
+  railShortcutAria,
+  railShortcutLabel,
+} from "../../utils/railShortcuts";
 import { readNavCollapsed, writeNavCollapsed } from "../navCollapsed";
 import { EXPANDED_WIDTH, COLLAPSED_WIDTH } from "../sidebarNav";
 import {
@@ -535,7 +540,17 @@ export default function MainLayout() {
                   expanded={!collapsed}
                   onToggle={handleNavRailToggle}
                   side="end"
-                  showToggle={false}
+                  label={
+                    collapsed
+                      ? t("layout.expandNav", "展开导航栏")
+                      : t("layout.collapseNav", "收起导航栏")
+                  }
+                  hint={`${
+                    collapsed
+                      ? t("layout.expandNav", "展开导航栏")
+                      : t("layout.collapseNav", "收起导航栏")
+                  } (${railShortcutLabel("toggle-nav", isMacPlatform())})`}
+                  shortcut={railShortcutAria("toggle-nav")}
                   onResizeStart={handleNavResizeStart}
                   resizeLabel={t("layout.resizeNav", "调整导航栏宽度")}
                 />
@@ -559,7 +574,7 @@ export default function MainLayout() {
             {/* Right column: mobile header (if any) + inset page content */}
             <SidebarInset
               as="div"
-              className="relative flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden bg-sidebar"
+              className="relative flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden bg-background"
               style={{ position: "relative" }}
             >
               {isMobile &&

@@ -50,7 +50,7 @@ export default function ErrorFallback({
     <div
       className={
         compact
-          ? "box-border flex min-h-0 items-center justify-center p-6"
+          ? "box-border flex h-full w-full min-h-0 flex-1 items-center justify-center p-6"
           : "box-border flex min-h-dvh items-center justify-center p-6"
       }
       role="alert"

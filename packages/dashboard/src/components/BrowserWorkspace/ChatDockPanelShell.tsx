@@ -440,7 +440,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
         mode === "bottom" &&
           "min-h-0 w-full min-w-0 overflow-hidden border-t border-l-0 border-border",
         mode === "right" &&
-          "min-h-0 w-full min-w-0 overflow-hidden rounded-[var(--radius-panel,12px)] border border-border shadow-[var(--shadow-surface)]",
+          "min-h-0 w-full min-w-0 overflow-hidden rounded-none border-0 shadow-none",
         mode === "popup" &&
           "fixed top-1/2 left-1/2 z-[1101] h-[600px] max-h-[calc(100vh-48px)] w-[720px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-md border border-border shadow-lg",
         mode === "popup" &&

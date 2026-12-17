@@ -24,7 +24,7 @@ import { message } from "@/utils/message";
 
 import {
   LogOut,
-  ChevronsUpDown,
+  ChevronDown,
   Settings,
   Palette,
   CircleHelp,
@@ -466,16 +466,16 @@ export default function AvatarDropdown({
     placement === "sidebar" && !compact ? (
       <button
         type="button"
-        className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        className="flex h-12 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
       >
         {avatar}
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium group-has-[[data-update-badge]]/account:pr-3.5">
           {displayName}
         </span>
-        <ChevronsUpDown
+        <ChevronDown
           size={14}
           strokeWidth={1.75}
-          className="shrink-0 text-muted-foreground"
+          className="shrink-0 text-muted-foreground opacity-50"
         />
       </button>
     ) : (
