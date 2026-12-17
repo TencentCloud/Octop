@@ -15,7 +15,8 @@ def _completed(stdout: str, code: int = 0) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=[], returncode=code, stdout=stdout, stderr="")
 
 
-def test_mcp_spec_runs_in_process() -> None:
+def test_mcp_spec_runs_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cu, "_platform", lambda: "macos")
     assert cu.ocu_mcp_spec() == {
         "transport": "stdio",
         "command": "open-computer-use",
@@ -25,6 +26,7 @@ def test_mcp_spec_runs_in_process() -> None:
 
 
 def test_status_without_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cu, "_platform", lambda: "macos")
     monkeypatch.setattr(cu.shutil, "which", lambda _name: None)
     status = cu.computer_use_status()
     assert not status.installed

@@ -190,7 +190,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && rm -rf /var/lib/apt/lists/* /tmp/*
 
 # full 只装桌面包，不启动 Xvnc。lite 写明未捆绑桌面和浏览器。
+# full 同时装电脑操控运行时（open-computer-use），专家可在对话里操作远程桌面。
 ARG OCTOP_IMAGE_VARIANT=full
+ARG NPM_REGISTRY=
 RUN if [ "$OCTOP_IMAGE_VARIANT" = "lite" ]; then \
       mkdir -p /etc/octop \
       && printf '%s\n' '{"desktop": false, "browser": false, "laya": false}' \

@@ -920,6 +920,9 @@ class OctopServer:
             from octop.infra.backend.browse import dispose_all_browse_sessions
 
             dispose_all_browse_sessions()
+            from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+            await computer_use_session.close_all()
         finally:
             if self.services is not None:
                 self.services.db.close()

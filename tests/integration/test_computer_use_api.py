@@ -8,6 +8,7 @@ import pytest
 
 from octop.infra.agents.builtin_skills import effective_skills_disabled
 from octop.infra.control import computer_use as host
+from octop.infra.control import computer_use_session
 from tests.support.auth import create_user
 
 
@@ -58,4 +59,26 @@ async def test_requires_desktop_permission(env_with_provider: Any) -> None:
     client, _srv, auth = env_with_provider
     member = await create_user(client, auth, username="cu-member")
     r = await client.get("/api/computer-use/status", headers=member)
+    assert r.status_code == 403, r.text
+
+
+async def test_target_route(env_with_provider: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _srv, auth = env_with_provider
+    monkeypatch.setattr(host.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(host, "_platform", lambda: "linux")
+    closed: list[bool] = []
+
+    async def close_all() -> None:
+        closed.append(True)
+
+    monkeypatch.setattr(computer_use_session, "close_all", close_all)
+    r = await client.put("/api/computer-use/target", headers=auth, json={"target": "remote"})
+    assert r.status_code == 200, r.text
+    assert r.json()["target"] == "remote"
+    # Runtimes bound to the old desktop stop right away.
+    assert closed == [True]
+    r = await client.put("/api/computer-use/target", headers=auth, json={"target": "nope"})
+    assert r.status_code == 422, r.text
+    member = await create_user(client, auth, username="cu-target-member")
+    r = await client.put("/api/computer-use/target", headers=member, json={"target": "local"})
     assert r.status_code == 403, r.text
