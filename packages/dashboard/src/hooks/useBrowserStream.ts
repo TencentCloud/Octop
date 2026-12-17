@@ -43,9 +43,7 @@ function buildWsUrl(
 ): string {
   const token = getAuthToken();
   const path = bridgeConnectionId
-    ? `/bridge/connections/${encodeURIComponent(
-        bridgeConnectionId,
-      )}/browser-stream/ws`
+    ? `/bridge/connections/${encodeURIComponent(bridgeConnectionId)}/browser-stream/ws`
     : "/browser-stream/ws";
   const base = resolveWsUrl(`/api${path}`);
   const params = new URLSearchParams({

@@ -47,13 +47,13 @@ import {
 const PANEL_CLASS =
   "flex h-full flex-col gap-5 overflow-auto pr-3 pb-2 max-md:pr-0";
 const HINT_CLASS =
-  "m-0 shrink-0 text-[13px] leading-[1.5] text-muted-foreground";
+  "m-0 shrink-0 text-[13px] leading-normal text-muted-foreground";
 const UNAVAILABLE_BADGE_CLASS =
   "shrink-0 rounded-full border border-warning/35 bg-warning/10 px-1.5 py-px text-[10px] font-medium text-warning";
 const TOOL_CARD_CLASS =
-  "[--tool-accent:#64748b] flex min-h-[68px] min-w-0 items-center gap-3 rounded-[12px] border border-border bg-card py-3.5 pr-3.5 pl-3 transition-[border-color,box-shadow] duration-[180ms] hover:border-[color-mix(in_srgb,var(--tool-accent)_28%,var(--border))] hover:shadow-sm";
+  "[--tool-accent:#64748b] flex min-h-17 min-w-0 items-center gap-3 rounded-[12px] border border-border bg-card py-3.5 pr-3.5 pl-3 transition-[border-color,box-shadow] duration-180 hover:border-[color-mix(in_srgb,var(--tool-accent)_28%,var(--border))] hover:shadow-sm";
 const TOOL_ICON_CLASS =
-  "flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[color-mix(in_srgb,var(--tool-accent)_14%,var(--popover))] text-[var(--tool-accent)] dark:bg-[color-mix(in_srgb,var(--tool-accent)_22%,var(--popover))] dark:text-[color-mix(in_srgb,var(--tool-accent)_88%,#fff)]";
+  "flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[color-mix(in_srgb,var(--tool-accent)_14%,var(--popover))] text-(--tool-accent) dark:bg-[color-mix(in_srgb,var(--tool-accent)_22%,var(--popover))] dark:text-[color-mix(in_srgb,var(--tool-accent)_88%,#fff)]";
 
 const GROUP_ALL = "all";
 
@@ -549,7 +549,7 @@ export default function ToolsPanel({
                         ) : null}
                       </div>
                       <div
-                        className="truncate [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs leading-[1.35] text-muted-foreground"
+                        className="truncate font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs leading-[1.35] text-muted-foreground"
                         title={tool.name}
                       >
                         {tool.name}

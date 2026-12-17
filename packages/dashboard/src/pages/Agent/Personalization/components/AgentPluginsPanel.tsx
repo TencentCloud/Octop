@@ -231,7 +231,7 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
   }
   if (loading) {
     return (
-      <div className="flex min-h-[240px] items-center justify-center">
+      <div className="flex min-h-60 items-center justify-center">
         <Spin />
       </div>
     );
@@ -296,8 +296,8 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
             const status = !plugin.global_enabled
               ? t("plugins.globallyDisabled")
               : plugin.enabled
-              ? t("common.enabled")
-              : t("common.disabled");
+                ? t("common.enabled")
+                : t("common.disabled");
             const statusTone =
               plugin.global_enabled && plugin.enabled ? "success" : "neutral";
             return (

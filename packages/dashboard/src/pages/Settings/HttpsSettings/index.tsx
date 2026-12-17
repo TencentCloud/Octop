@@ -206,7 +206,7 @@ export function HttpsSettingsPanel() {
   ];
 
   return (
-    <div className="w-full max-w-[880px] min-w-0">
+    <div className="w-full max-w-220 min-w-0">
       <TabPanelHeader
         icon={<Lock size={22} />}
         title={t("tls.title")}
@@ -297,9 +297,9 @@ export function HttpsSettingsPanel() {
             )}
           </div>
 
-          <div className="min-w-0 rounded-xl border border-border bg-muted px-[22px] py-5">
+          <div className="min-w-0 rounded-xl border border-border bg-muted px-5.5 py-5">
             <Steps
-              className="mb-[22px] pb-1"
+              className="mb-5.5 pb-1"
               current={stepsCurrent(taskState)}
               status={stepsStatus(taskState)}
               size="small"
@@ -313,7 +313,7 @@ export function HttpsSettingsPanel() {
               ]}
             />
 
-            <div className="mb-4 flex max-w-[520px] flex-col gap-2">
+            <div className="mb-4 flex max-w-130 flex-col gap-2">
               <p className="m-0 text-[13px] font-semibold text-foreground">
                 {t("tls.domainLabel")}
               </p>
@@ -325,13 +325,13 @@ export function HttpsSettingsPanel() {
               />
             </div>
 
-            <div className="mb-[18px] flex max-w-[640px] items-start gap-2.5">
+            <div className="mb-4.5 flex max-w-160 items-start gap-2.5">
               <Switch
                 checked={staging}
                 onChange={setStaging}
                 disabled={formLocked}
               />
-              <p className="m-0 text-[13px] leading-[1.5] text-muted-foreground">
+              <p className="m-0 text-[13px] leading-normal text-muted-foreground">
                 {t("tls.stagingHint")}
               </p>
             </div>
@@ -361,7 +361,7 @@ export function HttpsSettingsPanel() {
             </div>
 
             {checks.length > 0 && (
-              <div className="mt-5 border-t border-border pt-[18px]">
+              <div className="mt-5 border-t border-border pt-4.5">
                 <p className="mt-0 mb-3 text-[13px] font-semibold text-foreground">
                   {t("tls.checksTitle")}
                 </p>

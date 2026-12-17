@@ -37,10 +37,10 @@ export function hasUserComposerTags(context?: UserComposerContext): boolean {
   if (!context) return false;
   return Boolean(
     context.skills?.length ||
-      context.connectors?.length ||
-      context.knowledgeBaseIds?.length ||
-      context.targetAgents?.length ||
-      context.model,
+    context.connectors?.length ||
+    context.knowledgeBaseIds?.length ||
+    context.targetAgents?.length ||
+    context.model,
   );
 }
 
@@ -152,7 +152,7 @@ export default function UserMessageComposerTags({
   return (
     <div
       data-slot="user-composer-tags"
-      className="col-start-2 row-start-1 mb-[5px] flex max-w-[min(75%,600px)] flex-wrap justify-end justify-self-end gap-[5px] opacity-[0.92] max-md:col-start-1"
+      className="col-start-2 row-start-1 mb-1.25 flex max-w-[min(75%,600px)] flex-wrap justify-end justify-self-end gap-1.25 opacity-[0.92] max-md:col-start-1"
       aria-label={t("chat.composerContextLabel")}
     >
       {tags.map((tag) => (

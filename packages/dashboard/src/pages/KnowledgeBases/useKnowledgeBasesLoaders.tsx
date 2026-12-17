@@ -1,0 +1,341 @@
+import { useCallback, useEffect } from "react";
+import { knowledgeBasesApi } from "../../api/modules/knowledgeBases";
+import { apiErrorMessage, isNotFoundApiError } from "../../utils/apiError";
+import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
+import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
+import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
+
+export function useKnowledgeBasesLoaders(
+  kbPage: KnowledgeBasesState & KnowledgeBasesDerived,
+) {
+  const {
+    baseView,
+    currentFolder,
+    detailRequestGate,
+    documents,
+    graphAvailable,
+    message,
+    onnxDownloadTimer,
+    onnxExpandedRef,
+    selected,
+    setBaseView,
+    setBases,
+    setCapability,
+    setCatalog,
+    setCurrentFolder,
+    setDetailLoading,
+    setDocTreeExpanded,
+    setDocuments,
+    setDownloadProgress,
+    setDownloadProgressLabel,
+    setDownloadProgressOpen,
+    setFeatureBackend,
+    setFeatureEnabledDraft,
+    setFeatureModel,
+    setFeatureOptionsLoading,
+    setFeatureProviderId,
+    setGraphProviders,
+    setInBase,
+    setLoading,
+    setOcrBackend,
+    setOcrEnabledDraft,
+    setOcrModel,
+    setOcrProviderId,
+    setOcrRemoteProviders,
+    setOnnxDownloading,
+    setOnnxExpanded,
+    setOnnxExpanding,
+    setRemoteProviders,
+    setRerankEnabledDraft,
+    setRerankModel,
+    setRerankProviderId,
+    setRerankProviders,
+    setSelected,
+    t,
+  } = kbPage;
+  const loadBases = useCallback(async () => {
+    try {
+      const rows = await knowledgeBasesApi.list();
+      setBases(rows);
+      setSelected((current) =>
+        current && !rows.some((row) => row.id === current.id) ? null : current,
+      );
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+    }
+  }, [t]);
+
+  const loadCapability = useCallback(async () => {
+    try {
+      const nextCapability = await knowledgeBasesApi.getCapability();
+      setCapability(nextCapability);
+      setFeatureModel(nextCapability.selected_model || undefined);
+      setFeatureBackend(nextCapability.backend);
+      setFeatureProviderId(nextCapability.provider_id || undefined);
+      setFeatureEnabledDraft(Boolean(nextCapability.feature_enabled));
+      setOcrEnabledDraft(Boolean(nextCapability.ocr?.enabled));
+      setOcrBackend(nextCapability.ocr?.backend ?? "onnx");
+      setOcrModel(nextCapability.ocr?.model || "rapidocr");
+      setOcrProviderId(nextCapability.ocr?.provider_id || undefined);
+      setRerankEnabledDraft(Boolean(nextCapability.rerank?.enabled));
+      setRerankProviderId(nextCapability.rerank?.provider_id || undefined);
+      setRerankModel(nextCapability.rerank?.model || undefined);
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+    }
+  }, [t]);
+
+  const loadEmbeddingOptions = useCallback(
+    async (allOnnx = false) => {
+      if (allOnnx) {
+        setOnnxExpanding(true);
+      } else {
+        setFeatureOptionsLoading(true);
+      }
+      try {
+        const options = await knowledgeBasesApi.getEmbeddingOptions({
+          allOnnx,
+        });
+        setCatalog(options.onnx);
+        setRemoteProviders(options.remote);
+        if (allOnnx) {
+          onnxExpandedRef.current = true;
+          setOnnxExpanded(true);
+        }
+        return options;
+      } catch (error) {
+        message.error(
+          apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+        );
+        return undefined;
+      } finally {
+        setFeatureOptionsLoading(false);
+        setOnnxExpanding(false);
+      }
+    },
+    [t],
+  );
+
+  const loadOcrOptions = useCallback(async () => {
+    try {
+      const options = await knowledgeBasesApi.getOcrOptions();
+      setOcrRemoteProviders(options.remote);
+      return options;
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+      return undefined;
+    }
+  }, [t]);
+
+  const loadRerankOptions = useCallback(async () => {
+    try {
+      const options = await knowledgeBasesApi.getRerankOptions();
+      setRerankProviders(options.providers);
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+    }
+  }, [t]);
+
+  const loadGraphOptions = useCallback(async () => {
+    try {
+      const options = await knowledgeBasesApi.getGraphOptions();
+      setGraphProviders(options.remote);
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+    }
+  }, [message, t]);
+
+  const stopOnnxDownloadWatch = useCallback(() => {
+    if (onnxDownloadTimer.current) {
+      clearInterval(onnxDownloadTimer.current);
+      onnxDownloadTimer.current = null;
+    }
+  }, []);
+
+  const applyOnnxDownloadProgress = useCallback(
+    (modelId: string, status: string, progress: number) => {
+      const pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
+      setDownloadProgress(pct);
+      if (status === "loading") {
+        setDownloadProgressLabel(
+          t("models.onnxDownloadLoading", { model: modelId }),
+        );
+      } else if (status === "downloading") {
+        setDownloadProgressLabel(
+          t("models.onnxDownloading", { model: modelId }),
+        );
+      } else {
+        setDownloadProgressLabel(t("models.localDownloadPreparing"));
+      }
+    },
+    [t],
+  );
+
+  const finishOnnxDownload = useCallback(
+    async (modelId: string, status: string, error?: string | null) => {
+      stopOnnxDownloadWatch();
+      setOnnxDownloading(false);
+      setDownloadProgressOpen(false);
+      await loadEmbeddingOptions(onnxExpandedRef.current);
+      if (status === "done") {
+        try {
+          await knowledgeBasesApi.activateOnnx(modelId);
+          message.success(t("knowledgeBases.onnxServiceEnabled"));
+        } catch (activateError) {
+          message.success(t("models.onnxDownloadDone", { model: modelId }));
+          message.warning(
+            apiErrorMessage(
+              activateError,
+              t("knowledgeBases.featureSaveFailed"),
+              t,
+            ),
+          );
+        }
+        return;
+      }
+      message.error(error || t("models.onnxDownloadFailed"));
+    },
+    [loadEmbeddingOptions, stopOnnxDownloadWatch, t],
+  );
+
+  const watchOnnxDownloadStatus = useCallback(
+    (modelId: string) => {
+      stopOnnxDownloadWatch();
+      let inFlight = false;
+      let stopped = false;
+      const tick = async () => {
+        if (inFlight || stopped) return;
+        inFlight = true;
+        try {
+          const state = await knowledgeBasesApi.getOnnxDownloadStatus();
+          applyOnnxDownloadProgress(
+            state.model_name || modelId,
+            state.status,
+            state.progress,
+          );
+          if (state.status === "done" || state.status === "failed") {
+            stopped = true;
+            stopOnnxDownloadWatch();
+            await finishOnnxDownload(
+              state.model_name || modelId,
+              state.status,
+              state.error,
+            );
+          }
+        } catch (error) {
+          stopped = true;
+          stopOnnxDownloadWatch();
+          await finishOnnxDownload(
+            modelId,
+            "failed",
+            error instanceof Error ? error.message : String(error),
+          );
+        } finally {
+          inFlight = false;
+        }
+      };
+      onnxDownloadTimer.current = setInterval(() => {
+        void tick();
+      }, 500);
+      void tick();
+    },
+    [applyOnnxDownloadProgress, finishOnnxDownload, stopOnnxDownloadWatch],
+  );
+
+  useEffect(() => () => stopOnnxDownloadWatch(), [stopOnnxDownloadWatch]);
+
+  const loadDetail = useCallback(
+    async (id: string, options?: { silent?: boolean }) => {
+      const requestId = detailRequestGate.current.begin();
+      if (!options?.silent) setDetailLoading(true);
+      try {
+        const [base, nextDocuments] = await Promise.all([
+          knowledgeBasesApi.get(id),
+          knowledgeBasesApi.listDocuments(id),
+        ]);
+        if (!detailRequestGate.current.isCurrent(requestId)) return;
+        setSelected(base);
+        setDocuments(nextDocuments);
+      } catch (error) {
+        if (!detailRequestGate.current.isCurrent(requestId)) return;
+        if (isNotFoundApiError(error)) {
+          setSelected(null);
+          setDocuments([]);
+          setInBase(false);
+          return;
+        }
+        if (!options?.silent) {
+          message.error(
+            apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+          );
+        }
+      } finally {
+        if (
+          !options?.silent &&
+          detailRequestGate.current.isCurrent(requestId)
+        ) {
+          setDetailLoading(false);
+        }
+      }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    setCurrentFolder("");
+    setDocTreeExpanded([KNOWLEDGE_DOC_TREE_ROOT]);
+  }, [selected?.id]);
+
+  useEffect(() => {
+    if (!graphAvailable && baseView === "graph") setBaseView("docs");
+  }, [baseView, graphAvailable]);
+
+  useEffect(() => {
+    setDocTreeExpanded((prev) => {
+      const keys = new Set(prev);
+      keys.add(KNOWLEDGE_DOC_TREE_ROOT);
+      let acc = "";
+      for (const part of currentFolder.split("/").filter(Boolean)) {
+        acc = acc ? `${acc}/${part}` : part;
+        keys.add(acc);
+      }
+      const next = [...keys];
+      if (next.every((key) => prev.includes(key))) return prev;
+      return next;
+    });
+  }, [currentFolder]);
+
+  useEffect(() => {
+    void Promise.all([loadBases(), loadCapability()]).finally(() =>
+      setLoading(false),
+    );
+  }, [loadBases, loadCapability]);
+
+  useEffect(() => {
+    const indexing = documents.some(
+      (document) =>
+        !document.is_dir &&
+        (document.status === "pending" || document.status === "processing"),
+    );
+    if (!selected || !indexing) return;
+    const timer = window.setInterval(() => {
+      void loadDetail(selected.id, { silent: true });
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [documents, loadDetail, selected]);
+  return {
+    loadBases,
+    loadCapability,
+    loadEmbeddingOptions,
+    loadOcrOptions,
+    loadRerankOptions,
+    loadGraphOptions,
+    stopOnnxDownloadWatch,
+    applyOnnxDownloadProgress,
+    finishOnnxDownload,
+    watchOnnxDownloadStatus,
+    loadDetail,
+  };
+}
+
+export type KnowledgeBasesLoaders = ReturnType<typeof useKnowledgeBasesLoaders>;

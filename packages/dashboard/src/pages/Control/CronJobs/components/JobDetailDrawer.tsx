@@ -118,9 +118,7 @@ export function JobDetailDrawer({
           </SheetTitle>
         </SheetHeader>
         <div
-          className={`min-h-0 flex-1 overflow-y-auto px-4 text-sm${
-            agentPrompt ? "" : " pb-4"
-          }`}
+          className={`min-h-0 flex-1 overflow-y-auto px-4 text-sm${agentPrompt ? "" : " pb-4"}`}
         >
           {/* Basic information */}
           <Divider
@@ -150,10 +148,10 @@ export function JobDetailDrawer({
                     phase === "pending"
                       ? "success"
                       : phase === "failed"
-                      ? "error"
-                      : phase === "missed"
-                      ? "warning"
-                      : "default"
+                        ? "error"
+                        : phase === "missed"
+                          ? "warning"
+                          : "default"
                   }
                 >
                   {t(oneShotPhaseLabelKey(phase))}
@@ -236,8 +234,8 @@ export function JobDetailDrawer({
               {job.task_type === "text"
                 ? t("cronJobs.form.taskTypeText")
                 : job.task_type === "script"
-                ? t("cronJobs.form.taskTypeScript")
-                : t("cronJobs.form.taskTypeAgent")}
+                  ? t("cronJobs.form.taskTypeScript")
+                  : t("cronJobs.form.taskTypeAgent")}
             </Descriptions.Item>
             {job.task_type === "agent" ? (
               <Descriptions.Item label={t("cronJobs.form.allowAll")}>
@@ -288,9 +286,7 @@ export function JobDetailDrawer({
             {sessionKey && (
               <Descriptions.Item label={t("cronJobs.col.sessionKey")}>
                 {pinned ? (
-                  `${t("cronJobs.form.sessionKeyHistory")} · ${pinned.slice(
-                    -6,
-                  )}`
+                  `${t("cronJobs.form.sessionKeyHistory")} · ${pinned.slice(-6)}`
                 ) : (
                   <Text
                     copyable

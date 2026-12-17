@@ -36,8 +36,10 @@ const ConversationContent = React.forwardRef<
 ));
 ConversationContent.displayName = "ConversationContent";
 
-export interface ConversationEmptyStateProps
-  extends Omit<React.ComponentProps<"div">, "title"> {
+export interface ConversationEmptyStateProps extends Omit<
+  React.ComponentProps<"div">,
+  "title"
+> {
   title?: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
@@ -85,8 +87,9 @@ function ConversationEmptyState({
   );
 }
 
-export interface ConversationScrollButtonProps
-  extends React.ComponentProps<typeof Button> {
+export interface ConversationScrollButtonProps extends React.ComponentProps<
+  typeof Button
+> {
   unreadCount?: number;
 }
 

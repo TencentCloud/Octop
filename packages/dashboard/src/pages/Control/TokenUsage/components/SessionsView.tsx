@@ -388,7 +388,7 @@ export function SessionsView({
                         {s.channel_type}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-[5px] text-[11.5px] text-muted-foreground">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.25 text-[11.5px] text-muted-foreground">
                       <span>{s.agent_name}</span>
                       {s.agent_deleted && (
                         <span className={DELETED_TAG_CLASS}>
@@ -454,7 +454,7 @@ export function SessionsView({
               return (
                 <div
                   key={tool.name}
-                  className="flex flex-col gap-[7px] rounded-[9px] border border-border bg-muted px-3 py-2.5"
+                  className="flex flex-col gap-1.75 rounded-[9px] border border-border bg-muted px-3 py-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -475,10 +475,7 @@ export function SessionsView({
                     <div
                       className={RANK_BAR_FILL_CLASS}
                       style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(tool.share_percent, 2),
-                        )}%`,
+                        width: `${Math.min(100, Math.max(tool.share_percent, 2))}%`,
                         backgroundColor: brandColor,
                       }}
                     />
@@ -589,9 +586,7 @@ export function SessionsView({
                     <td className={NUM_CELL_CLASS}>{s.turns}</td>
                     <td className={NUM_CELL_CLASS}>
                       {s.tool_calls > 0
-                        ? `${s.tool_calls} (${formatDurationMs(
-                            s.avg_tool_duration_ms,
-                          )})`
+                        ? `${s.tool_calls} (${formatDurationMs(s.avg_tool_duration_ms)})`
                         : "—"}
                     </td>
                     <td className={NUM_CELL_CLASS}>

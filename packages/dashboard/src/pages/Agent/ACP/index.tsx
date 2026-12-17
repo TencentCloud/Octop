@@ -24,7 +24,7 @@ import { BUILTIN_RUNNER_ORDER, isBuiltinRunner } from "./constants";
 
 const EMPTY_RUNNERS: Record<string, ACPRunnerConfig> = {};
 const SCOPE_HINT_CLASS =
-  "m-0 mb-4 text-[13px] leading-[1.5] text-muted-foreground";
+  "m-0 mb-4 text-[13px] leading-normal text-muted-foreground";
 
 function probeFailureText(t: TFunction, status: AcpHostStatus): string {
   const statusText = t(`acp.host.status.${status.status}`, {
@@ -294,8 +294,8 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
         reenable && runner.enabled
           ? t("acp.runnerReenabled")
           : isCreateMode
-          ? t("acp.createSuccess")
-          : t("acp.configSaved"),
+            ? t("acp.createSuccess")
+            : t("acp.configSaved"),
       );
     } catch {
       message.error(t("acp.configFailed"));
@@ -363,7 +363,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
       {runnersLoading && cards.length === 0 ? (
         <CardSkeleton count={4} />
       ) : (
-        <OctopCardGrid className="grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-5 pb-10 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+        <OctopCardGrid className="grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 pt-5 pb-10 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
           {cards.map(({ key, cfg }) => (
             <ACPCard
               key={key}

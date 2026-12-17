@@ -27,11 +27,11 @@ export default function ScheduledRunBanner({
     phase === "waiting_approval"
       ? t("cronJobs.runs.approvalHint")
       : phase === "queued"
-      ? t("cronJobs.runs.queuedHint")
-      : t("cronJobs.runs.runningHint");
+        ? t("cronJobs.runs.queuedHint")
+        : t("cronJobs.runs.runningHint");
   return (
-    <div className="scheduled-run-banner box-border mb-2 w-full px-[var(--chat-column-pad-x,32px)] max-md:px-3">
-      <div className="scheduled-run-banner-track box-border mx-auto w-full min-w-[280px] max-w-[var(--chat-column-max,960px)]">
+    <div className="scheduled-run-banner box-border mb-2 w-full px-(--chat-column-pad-x,32px) max-md:px-3">
+      <div className="scheduled-run-banner-track box-border mx-auto w-full min-w-70 max-w-(--chat-column-max,960px)">
         <Alert type="info" showIcon message={hint} />
         {phase !== "waiting_approval" && partialText ? (
           <div className="mt-2 text-[13px] whitespace-pre-wrap text-muted-foreground">

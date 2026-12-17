@@ -19,8 +19,8 @@ function ServerExtraction({ run }: { run: LastExtractRun }) {
       ? t("memory.pipeline.extractTimeout", "最近提取超时，已降级")
       : t("memory.pipeline.extractDegraded", "最近提取未完成，已降级")
     : run.quiet
-    ? t("memory.pipeline.extractQuiet", "最近提取完成，无新增记忆")
-    : t("memory.pipeline.extractSuccess", "最近提取成功");
+      ? t("memory.pipeline.extractQuiet", "最近提取完成，无新增记忆")
+      : t("memory.pipeline.extractSuccess", "最近提取成功");
 
   return (
     <Alert
@@ -95,11 +95,14 @@ export default function LastExtractionStatus({
                   count: codex.proposals,
                 })
               : codex.status === "finished_without_proposal"
-              ? t("memory.pipeline.codexFinished", "复核续轮已结束，未收到候选")
-              : t(
-                  "memory.pipeline.codexCaptured",
-                  "原文已上报，尚无复核结果记录",
-                )}
+                ? t(
+                    "memory.pipeline.codexFinished",
+                    "复核续轮已结束，未收到候选",
+                  )
+                : t(
+                    "memory.pipeline.codexCaptured",
+                    "原文已上报，尚无复核结果记录",
+                  )}
           </div>
           <Typography.Text type="secondary">
             {t("memory.pipeline.codexEvidenceTime", "本轮原文时间 {{time}}", {

@@ -257,7 +257,7 @@ export default function DatabaseStep({ onContinue, onAdopted, onBack }: Props) {
         <Button
           type="link"
           size="small"
-          className="mt-1 mb-2 flex !h-auto w-full justify-center !px-2 !py-1 text-xs"
+          className="mt-1 mb-2 flex h-auto! w-full justify-center px-2! py-1! text-xs"
           onClick={() => {
             setShowAdvanced((v) => !v);
             setError(null);

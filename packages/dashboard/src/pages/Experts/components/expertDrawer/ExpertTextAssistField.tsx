@@ -24,11 +24,11 @@ export default function ExpertTextAssistField({
   const form = Form.useFormInstance();
 
   return (
-    <div className="relative [&_.octop-form-item-label]:pe-[100px]">
+    <div className="relative [&_.octop-form-item-label]:pe-25">
       <Form.Item name={name} label={label} tooltip={tooltip}>
         {children}
       </Form.Item>
-      <div className="absolute top-[-2px] end-0">
+      <div className="absolute -top-0.5 inset-e-0">
         <TextAssistBar
           compact
           kind={kind}

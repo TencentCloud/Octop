@@ -62,7 +62,7 @@ export function ChannelCard({
   const labelKey = CHANNEL_LABEL_KEYS[channelKey];
   const label = labelKey
     ? t(labelKey)
-    : CHANNEL_LABELS[channelKey] ?? channelKey;
+    : (CHANNEL_LABELS[channelKey] ?? channelKey);
 
   const renderStatus = () => {
     if (testLoading) {
@@ -129,7 +129,7 @@ export function ChannelCard({
 
   return (
     <OctopCard
-      className="min-h-[140px] rounded-[12px] dark:border-white/[0.08]"
+      className="min-h-35 rounded-[12px] dark:border-white/8"
       clickable
       onClick={onClick}
       onMouseEnter={onMouseEnter}
@@ -175,7 +175,7 @@ export function ChannelCard({
         </OctopCardHeaderActions>
       </OctopCardHeader>
 
-      <OctopCardDesc className="mx-4 mt-2 mb-2.5 h-auto min-h-[22px] max-md:mx-3.5">
+      <OctopCardDesc className="mx-4 mt-2 mb-2.5 h-auto min-h-5.5 max-md:mx-3.5">
         {CHANNEL_DESCRIPTIONS[channelKey] ||
           t(`channels.intro_${channelKey}`, label)}
       </OctopCardDesc>

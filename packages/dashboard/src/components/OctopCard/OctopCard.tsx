@@ -48,7 +48,7 @@ export function OctopCard({
         }
       }}
       className={cn(
-        "octop-rise flex min-h-[196px] min-w-[320px] flex-col overflow-hidden rounded-[14px] border border-border bg-card text-card-foreground shadow-[var(--shadow-surface)] transition-[border-color,background-color,box-shadow,transform] duration-200 ease-[var(--octop-ease)] hover:border-[var(--border-strong)] hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)] max-md:min-w-0",
+        "octop-rise flex min-h-49 min-w-[320px] flex-col overflow-hidden rounded-[14px] border border-border bg-card text-card-foreground shadow-(--shadow-surface) transition-[border-color,background-color,box-shadow,transform] duration-200 ease-(--octop-ease) hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)] max-md:min-w-0",
         clickable && "group/card cursor-pointer active:scale-[0.99]",
         className,
       )}
@@ -65,7 +65,7 @@ export function OctopCardHeader({
   return (
     <div
       className={cn(
-        "flex min-w-0 gap-3 px-[18px] pt-4 max-md:gap-2.5 max-md:px-3.5 max-md:pt-3.5",
+        "flex min-w-0 gap-3 px-4.5 pt-4 max-md:gap-2.5 max-md:px-3.5 max-md:pt-3.5",
         centered ? "items-center" : "items-start",
         className,
       )}
@@ -185,10 +185,8 @@ export function OctopCardDesc({
   return (
     <Tag
       className={cn(
-        "line-clamp-2 overflow-hidden text-[13px] leading-[22px] break-words text-muted-foreground",
-        compact
-          ? "mx-[18px] mt-1.5 mb-3 h-auto min-h-0"
-          : "mx-[18px] mt-3 h-11",
+        "line-clamp-2 overflow-hidden text-[13px] leading-5.5 wrap-break-word text-muted-foreground",
+        compact ? "mx-4.5 mt-1.5 mb-3 h-auto min-h-0" : "mx-4.5 mt-3 h-11",
         className,
       )}
       {...rest}
@@ -200,7 +198,7 @@ export function OctopCardFooter({ className, ...rest }: DivProps) {
   return (
     <div
       className={cn(
-        "mt-auto flex h-11 min-w-0 items-center justify-between gap-1.5 border-t border-border bg-[var(--tray)]/55 px-[18px] max-md:h-auto max-md:min-h-12 max-md:flex-wrap max-md:gap-2 max-md:px-3.5 max-md:py-2",
+        "mt-auto flex h-11 min-w-0 items-center justify-between gap-1.5 border-t border-border bg-(--tray)/55 px-4.5 max-md:h-auto max-md:min-h-12 max-md:flex-wrap max-md:gap-2 max-md:px-3.5 max-md:py-2",
         className,
       )}
       {...rest}
@@ -315,7 +313,7 @@ export const OctopCardOutlineBtn = forwardRef<
       ref={ref}
       type={type}
       className={cn(
-        "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs leading-none font-medium whitespace-nowrap shadow-xs transition-[background-color,color,border-color,box-shadow] duration-150 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:enabled:bg-input/50 max-md:h-[30px] max-md:px-2.5",
+        "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs leading-none font-medium whitespace-nowrap shadow-xs transition-[background-color,color,border-color,box-shadow] duration-150 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:enabled:bg-input/50 max-md:h-7.5 max-md:px-2.5",
         danger
           ? "text-muted-foreground hover:enabled:border-destructive/35 hover:enabled:bg-destructive/10 hover:enabled:text-destructive dark:hover:enabled:bg-destructive/15"
           : "text-foreground hover:enabled:bg-accent hover:enabled:text-accent-foreground",

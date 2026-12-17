@@ -166,8 +166,8 @@ export function layoutAtlas(
     scope === "memory"
       ? atoms
       : scope === "all" || scope === "history"
-      ? [...atoms, ...candidates]
-      : candidates;
+        ? [...atoms, ...candidates]
+        : candidates;
   for (const record of records) {
     const draft = isCandidate(record);
     const resolved =

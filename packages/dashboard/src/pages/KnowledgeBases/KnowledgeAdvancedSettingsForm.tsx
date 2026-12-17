@@ -30,7 +30,7 @@ export function KnowledgeAdvancedSettingsForm({
 
   return (
     <div className="grid gap-3">
-      <p className="m-0 block text-xs leading-[1.5] text-muted-foreground">
+      <p className="m-0 block text-xs leading-normal text-muted-foreground">
         {t("knowledgeBases.indexSettingsHint")}
       </p>
       <Form<KnowledgeAdvancedSettings>

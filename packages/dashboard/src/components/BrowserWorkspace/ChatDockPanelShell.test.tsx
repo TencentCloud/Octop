@@ -27,9 +27,7 @@ function renderShell(
 }
 
 function expectedDockSpacer(chrome: "mac" | "windows"): string {
-  return `${
-    windowControlsInset(chrome, "end") - DOCK_WINDOW_CONTROLS_PAD_PX
-  }px`;
+  return `${windowControlsInset(chrome, "end") - DOCK_WINDOW_CONTROLS_PAD_PX}px`;
 }
 
 function spacerWidth(container: HTMLElement): string | undefined {
@@ -144,10 +142,7 @@ describe("ChatDockPanelShell chrome inset", () => {
       <ChatDockPanelShell {...baseProps} mode="right" />,
     );
     expect(spacerWidth(container)).toBe(
-      `${
-        windowControlsInset(resolveDesktopChromeStyle(), "end") -
-        DOCK_WINDOW_CONTROLS_PAD_PX
-      }px`,
+      `${windowControlsInset(resolveDesktopChromeStyle(), "end") - DOCK_WINDOW_CONTROLS_PAD_PX}px`,
     );
     delete (window as Window & { octopDesktop?: unknown }).octopDesktop;
     vi.restoreAllMocks();

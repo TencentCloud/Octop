@@ -346,8 +346,8 @@ export default function AssistantFrame({
   const dirs = floating
     ? FLOAT_DIRS
     : placement === "right"
-    ? (["w"] as ResizeDir[])
-    : (["n"] as ResizeDir[]);
+      ? (["w"] as ResizeDir[])
+      : (["n"] as ResizeDir[]);
   const shell = (
     <>
       {dirs.map((dir) => (
@@ -356,7 +356,7 @@ export default function AssistantFrame({
           className={
             floating
               ? cn(
-                  "absolute z-[3] touch-none",
+                  "absolute z-3 touch-none",
                   dir === "n" && "top-0 right-4 left-4 h-2 cursor-ns-resize",
                   dir === "s" && "right-4 bottom-0 left-4 h-2 cursor-ns-resize",
                   dir === "w" && "top-4 bottom-4 left-0 w-2 cursor-ew-resize",
@@ -367,11 +367,11 @@ export default function AssistantFrame({
                   dir === "se" && "right-0 bottom-0 size-4 cursor-nwse-resize",
                 )
               : cn(
-                  "z-[3] touch-none after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-[2px] after:bg-border after:content-[''] hover:after:bg-primary",
+                  "z-3 touch-none after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-[2px] after:bg-border after:content-[''] hover:after:bg-primary",
                   dir === "w" &&
-                    "relative w-1.5 flex-none cursor-ew-resize after:h-7 after:w-[3px]",
+                    "relative w-1.5 flex-none cursor-ew-resize after:h-7 after:w-0.75",
                   dir === "n" &&
-                    "relative h-1.5 flex-none cursor-ns-resize after:h-[3px] after:w-7",
+                    "relative h-1.5 flex-none cursor-ns-resize after:h-0.75 after:w-7",
                 )
           }
           data-dir={dir}
@@ -382,10 +382,10 @@ export default function AssistantFrame({
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
           overlay
-            ? "size-full rounded-[18px] border border-border/60 bg-card/93 shadow-[0_32px_80px_-20px_rgba(0,0,0,0.4),0_12px_32px_-12px_rgba(0,0,0,0.22)] backdrop-blur-[20px] backdrop-saturate-[140%]"
+            ? "size-full rounded-[18px] border border-border/60 bg-card/93 shadow-[0_32px_80px_-20px_rgba(0,0,0,0.4),0_12px_32px_-12px_rgba(0,0,0,0.22)] backdrop-blur-[20px] backdrop-saturate-140"
             : placement === "right"
-            ? "border-l border-border bg-background"
-            : "border-t border-border bg-background",
+              ? "border-l border-border bg-background"
+              : "border-t border-border bg-background",
         )}
       >
         <div
@@ -465,7 +465,7 @@ export default function AssistantFrame({
   const frame = floating ? (
     <div
       ref={frameRef}
-      className="fixed z-[1450] box-border flex"
+      className="fixed z-1450 box-border flex"
       style={{ left: geo.x, top: geo.y, width: geo.w, height: geo.h }}
     >
       {shell}
@@ -475,8 +475,8 @@ export default function AssistantFrame({
       ref={frameRef}
       className={
         placement === "right"
-          ? "fixed top-[72px] right-3 bottom-3 z-[1450] box-border flex"
-          : "fixed right-3 bottom-3 left-3 z-[1450] box-border flex"
+          ? "fixed top-18 right-3 bottom-3 z-1450 box-border flex"
+          : "fixed right-3 bottom-3 left-3 z-1450 box-border flex"
       }
       style={
         placement === "right" ? { width: geo.dockW } : { height: geo.dockH }

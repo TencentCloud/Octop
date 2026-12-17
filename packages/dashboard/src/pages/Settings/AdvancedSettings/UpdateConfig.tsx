@@ -28,7 +28,7 @@ import DesktopUpdatePanel from "./DesktopUpdatePanel";
 import { isDesktopShell } from "../../../utils/desktopBridge";
 
 export const UPDATE_PANEL_CLASS =
-  "min-w-0 rounded-xl border border-border bg-muted px-5 py-[18px]";
+  "min-w-0 rounded-xl border border-border bg-muted px-5 py-4.5";
 export const UPDATE_PANEL_TITLE_ROW_CLASS = "mb-1.5 flex items-center gap-2";
 export const UPDATE_PANEL_TITLE_ICON_CLASS =
   "flex shrink-0 text-muted-foreground";
@@ -38,7 +38,7 @@ export const UPDATE_STABLE_ROW_CLASS = "mb-4 flex items-start gap-3";
 export const UPDATE_STABLE_LABEL_CLASS =
   "m-0 text-[13px] leading-[1.4] font-semibold text-foreground";
 export const UPDATE_STABLE_HINT_CLASS =
-  "mt-1 mb-0 text-xs leading-[1.5] text-muted-foreground";
+  "mt-1 mb-0 text-xs leading-normal text-muted-foreground";
 export const UPDATE_VERSION_GRID_CLASS =
   "mb-4 grid grid-cols-2 gap-3 max-[520px]:grid-cols-1";
 export const UPDATE_VERSION_CARD_CLASS =
@@ -46,18 +46,18 @@ export const UPDATE_VERSION_CARD_CLASS =
 export const UPDATE_VERSION_LABEL_CLASS =
   "text-xs font-medium tracking-[0.02em] text-muted-foreground";
 export const UPDATE_VERSION_VALUE_CLASS =
-  "text-[20px] leading-[1.25] font-bold tracking-[-0.02em] text-foreground tabular-nums";
+  "text-[20px] leading-tight font-bold tracking-[-0.02em] text-foreground tabular-nums";
 export const UPDATE_NOT_CHECKED_CLASS =
   "text-sm font-normal text-muted-foreground";
 export const UPDATE_VERSION_BADGE_CLASS =
   "inline-block w-fit rounded-full bg-[color-mix(in_srgb,var(--primary)_15%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-primary";
 export const UPDATE_ALERT_BASE_CLASS =
-  "mb-3 flex items-start gap-2 rounded-lg px-3.5 py-2.5 text-[13px] leading-[1.5] [&>svg]:mt-0.5 [&>svg]:shrink-0 [&_p]:m-0";
+  "mb-3 flex items-start gap-2 rounded-lg px-3.5 py-2.5 text-[13px] leading-normal [&>svg]:mt-0.5 [&>svg]:shrink-0 [&_p]:m-0";
 export const UPDATE_ALERT_ERROR_CLASS =
   "border border-[color-mix(in_srgb,#ef4444_30%,transparent)] bg-[color-mix(in_srgb,#ef4444_12%,transparent)] text-[#991b1b] dark:text-[#fca5a5]";
 export const UPDATE_ACTIONS_CLASS = "mb-1 flex flex-wrap gap-2.5";
 export const UPDATE_BTN_SECONDARY_CLASS =
-  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-[13px] font-medium text-foreground transition-all duration-150 hover:not-disabled:border-[var(--muted-foreground)] hover:not-disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-[13px] font-medium text-foreground transition-all duration-150 hover:not-disabled:border-(--muted-foreground) hover:not-disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
 export const UPDATE_BTN_PRIMARY_CLASS =
   "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-opacity duration-150 hover:not-disabled:opacity-[0.88] disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -549,7 +549,7 @@ function ServerUpdateConfig() {
                     <RefreshCw size={13} className="animate-spin" />
                     <span>{stageLabel(progress.stage)}</span>
                   </div>
-                  <div className="mb-3 h-1.5 overflow-hidden rounded-[3px] bg-[var(--border)]">
+                  <div className="mb-3 h-1.5 overflow-hidden rounded-[3px] bg-(--border)">
                     <div
                       className="h-full min-w-[6%] rounded-[3px] bg-primary transition-[width] duration-400 ease-in-out"
                       style={{ width: `${progress.percent ?? 10}%` }}
@@ -636,7 +636,7 @@ function ServerUpdateConfig() {
                           <p className="mt-0 mb-1 text-xs font-semibold opacity-90">
                             {t("advancedSettings.update.mirrorErrorsTitle")}
                           </p>
-                          <ul className="m-0 pl-[18px] text-xs leading-[1.45] break-words opacity-85 [&_code]:font-mono [&_code]:text-[11px]">
+                          <ul className="m-0 pl-4.5 text-xs leading-[1.45] wrap-break-word opacity-85 [&_code]:font-mono [&_code]:text-[11px]">
                             {progress.mirror_errors.map((err) => (
                               <li key={err}>
                                 <code className={CODE_INLINE_CLASS}>{err}</code>

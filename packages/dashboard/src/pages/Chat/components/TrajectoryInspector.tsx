@@ -19,10 +19,10 @@ import { cn } from "@octop/ui";
 
 const FIELD_CLASS =
   "m-0 grid min-w-0 grid-cols-[minmax(4.5em,34%)_minmax(0,1fr)] items-baseline gap-2";
-const DT_CLASS = "m-0 [overflow-wrap:anywhere] text-xs text-muted-foreground";
-const DD_CLASS = "m-0 [overflow-wrap:anywhere] text-[13px] text-foreground";
+const DT_CLASS = "m-0 wrap-anywhere text-xs text-muted-foreground";
+const DD_CLASS = "m-0 wrap-anywhere text-[13px] text-foreground";
 const PREVIEW_PLAIN_CLASS =
-  "m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-card px-3 py-2.5 font-mono text-xs leading-[1.5] break-words whitespace-pre-wrap text-foreground";
+  "m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-card px-3 py-2.5 font-mono text-xs leading-normal wrap-break-word whitespace-pre-wrap text-foreground";
 const SUMMARY_DL_CLASS = "m-0 flex flex-col gap-2 pt-1 pr-1 pb-0 pl-0";
 
 const HEADER_KIND_COLOR: Record<string, string> = {
@@ -98,7 +98,7 @@ function TimingSection({ event }: { event: TrajectoryEvent }) {
 
   return (
     <details className="group/section m-0 border-t border-border pt-2" open>
-      <summary className="mb-2 cursor-pointer list-none text-xs font-semibold text-muted-foreground select-none before:mr-1.5 before:inline-block before:text-muted-foreground before:transition-transform before:duration-[120ms] before:ease-in-out before:content-['▸'] group-open/section:before:rotate-90 [&::-webkit-details-marker]:hidden">
+      <summary className="mb-2 cursor-pointer list-none text-xs font-semibold text-muted-foreground select-none before:mr-1.5 before:inline-block before:text-muted-foreground before:transition-transform before:duration-120 before:ease-in-out before:content-['▸'] group-open/section:before:rotate-90 [&::-webkit-details-marker]:hidden">
         {t("chat.trajectoryInspectorTiming", "Request Timing")}
       </summary>
       <dl className={SUMMARY_DL_CLASS}>
@@ -285,14 +285,14 @@ function RawPane({
 
   return (
     <pre
-      className="m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-muted px-2.5 py-2 font-mono text-xs leading-[1.5] break-words whitespace-pre-wrap text-muted-foreground"
+      className="m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-muted px-2.5 py-2 font-mono text-xs leading-normal wrap-break-word whitespace-pre-wrap text-muted-foreground"
       data-testid="trajectory-raw"
     >
       {loading
         ? t("chat.trajectoryDetailLoading", "Loading detail…")
         : failed
-        ? t("chat.trajectoryDetailError", "Failed to load event detail")
-        : text}
+          ? t("chat.trajectoryDetailError", "Failed to load event detail")
+          : text}
     </pre>
   );
 }
@@ -396,7 +396,7 @@ function PreviewPane({
       className={
         plain
           ? PREVIEW_PLAIN_CLASS
-          : "m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-card px-3 py-2.5 text-[13px] leading-[1.55] break-words text-foreground"
+          : "m-0 box-border min-h-0 flex-1 overflow-auto rounded-[6px] border border-border bg-card px-3 py-2.5 text-[13px] leading-[1.55] wrap-break-word text-foreground"
       }
       data-testid="trajectory-preview"
     >
@@ -440,7 +440,7 @@ export default function TrajectoryInspector({
   ].filter(Boolean);
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden [&_[data-slot=tabs]]:flex [&_[data-slot=tabs]]:h-full [&_[data-slot=tabs]]:min-h-0 [&_[data-slot=tabs]]:flex-1 [&_[data-slot=tabs]]:flex-col [&_[data-slot=tabs-content]]:min-h-0 [&_[data-slot=tabs-content]]:flex-1 [&_[data-slot=tabs-content]]:overflow-hidden [&_[data-slot=tabs-header]]:min-w-0 [&_[data-slot=tabs-header]]:flex-none [&_[data-slot=tabs-list]]:min-w-0 [&_[data-slot=tabs-panel]]:h-full [&_[data-slot=tabs-panel]]:overflow-hidden [&_[data-slot=tabs-panel][data-state=active]]:flex [&_[data-slot=tabs-panel][data-state=active]]:h-full [&_[data-slot=tabs-panel][data-state=active]]:flex-col">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden **:data-[slot=tabs]:flex **:data-[slot=tabs]:h-full **:data-[slot=tabs]:min-h-0 **:data-[slot=tabs]:flex-1 **:data-[slot=tabs]:flex-col **:data-[slot=tabs-content]:min-h-0 **:data-[slot=tabs-content]:flex-1 **:data-[slot=tabs-content]:overflow-hidden **:data-[slot=tabs-header]:min-w-0 **:data-[slot=tabs-header]:flex-none **:data-[slot=tabs-list]:min-w-0 **:data-[slot=tabs-panel]:h-full **:data-[slot=tabs-panel]:overflow-hidden [&_[data-slot=tabs-panel][data-state=active]]:flex [&_[data-slot=tabs-panel][data-state=active]]:h-full [&_[data-slot=tabs-panel][data-state=active]]:flex-col">
       <header className="mb-1 flex min-w-0 flex-none items-center justify-between gap-2 border-b border-border px-0 pt-0 pb-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <span

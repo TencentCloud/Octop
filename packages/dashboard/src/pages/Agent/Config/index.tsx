@@ -12,7 +12,7 @@ import {
 } from "../../../utils/agentRuntimeConfig";
 
 const CENTER_STATE_CLASS =
-  "flex h-[400px] flex-col items-center justify-center gap-4";
+  "flex h-100 flex-col items-center justify-center gap-4";
 
 function AgentConfigPage() {
   const { t } = useTranslation();
@@ -86,7 +86,7 @@ function AgentConfigPage() {
           </p>
         </div>
 
-        <Card className="max-w-[800px] rounded-lg p-6 transition-all duration-200 hover:border-primary hover:shadow-sm max-md:p-4">
+        <Card className="max-w-200 rounded-lg p-6 transition-all duration-200 hover:border-primary hover:shadow-sm max-md:p-4">
           <Form form={form} layout="vertical" className="[&_label]:font-medium">
             <AgentAdvancedConfigFields requireLimits />
 

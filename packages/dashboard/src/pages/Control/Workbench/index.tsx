@@ -70,9 +70,7 @@ export default function WorkbenchPage({
 
   const browserVisible = isVisible && activeTab === "browser";
   const terminalVisible = isVisible && activeTab === "terminal";
-  const pageTitle = `${t("workbench.title")} / ${t(
-    `workbench.tabs.${activeTab}`,
-  )}`;
+  const pageTitle = `${t("workbench.title")} / ${t(`workbench.tabs.${activeTab}`)}`;
 
   return (
     <PageShell

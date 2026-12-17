@@ -119,7 +119,9 @@ describe("knowledgeBasesApi", () => {
     expect(request).toHaveBeenNthCalledWith(
       1,
       "/knowledge-bases/kb-1/documents/doc-1",
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     );
     expect(request).toHaveBeenNthCalledWith(
       2,

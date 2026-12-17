@@ -13,7 +13,7 @@ interface WeatherItem {
 
 const styles = {
   container:
-    "w-full max-w-[320px] overflow-hidden rounded-[var(--fn-radius-xl)] border-0 bg-gradient-to-br from-indigo-500 to-indigo-800 text-white shadow-lg",
+    "w-full max-w-[320px] overflow-hidden rounded-(--fn-radius-xl) border-0 bg-gradient-to-br from-indigo-500 to-indigo-800 text-white shadow-lg",
   header: "flex items-start justify-between px-6 pt-5",
   location: "mb-1 text-[24px] font-semibold text-white",
   date: "text-[14px] text-white/80",
@@ -26,7 +26,7 @@ const styles = {
   forecast: "bg-white/10 px-6 py-4 backdrop-blur-md",
   forecastItem:
     "flex items-center justify-between border-b border-white/10 py-3 first:pt-1 last:border-b-0 last:pb-1",
-  forecastDay: "w-[60px] text-[14px] text-white",
+  forecastDay: "w-15 text-[14px] text-white",
   forecastIcon: "text-[20px] text-white [&_svg]:size-5",
   forecastTemp: "w-10 text-right text-[14px] font-medium text-white",
 };

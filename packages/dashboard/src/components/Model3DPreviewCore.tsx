@@ -28,7 +28,7 @@ import DocumentPreviewLoading from "./DocumentPreviewLoading";
 
 const toolbarButtonClass = (active = false) =>
   cn(
-    "inline-flex items-center justify-center w-[30px] h-[30px] p-0 border-0 rounded-[7px] bg-transparent text-muted-foreground cursor-pointer transition-[color,background-color] duration-150 hover:bg-accent hover:text-foreground",
+    "inline-flex items-center justify-center w-7.5 h-7.5 p-0 border-0 rounded-[7px] bg-transparent text-muted-foreground cursor-pointer transition-[color,background-color] duration-150 hover:bg-accent hover:text-foreground",
     active &&
       "text-primary bg-primary/12 hover:text-primary hover:bg-primary/18",
   );
@@ -36,7 +36,7 @@ const toolbarButtonClass = (active = false) =>
 const ERROR_OVERLAY_CLASS = "absolute inset-0 z-4 flex bg-card";
 const ERROR_STATE_CLASS =
   "flex-1 flex flex-col items-center justify-center gap-2.5 p-6 text-center text-muted-foreground";
-const ERROR_TEXT_CLASS = "m-0 max-w-[340px] text-[13px]";
+const ERROR_TEXT_CLASS = "m-0 max-w-85 text-[13px]";
 
 export interface Model3DPreviewCoreProps {
   kind: Model3DKind;
@@ -126,18 +126,16 @@ export async function parseModelBlob(
   let animations: THREE.AnimationClip[] = [];
 
   if (kind === "glb" || kind === "gltf") {
-    const { GLTFLoader } = await import(
-      "three/examples/jsm/loaders/GLTFLoader.js"
-    );
+    const { GLTFLoader } =
+      await import("three/examples/jsm/loaders/GLTFLoader.js");
     const loader = new GLTFLoader();
     const buffer = await blob.arrayBuffer();
     const gltf = await loader.parseAsync(buffer, "");
     root = gltf.scene || gltf.scenes[0];
     animations = gltf.animations ?? [];
   } else if (kind === "stl") {
-    const { STLLoader } = await import(
-      "three/examples/jsm/loaders/STLLoader.js"
-    );
+    const { STLLoader } =
+      await import("three/examples/jsm/loaders/STLLoader.js");
     const loader = new STLLoader();
     const geometry = loader.parse(await blob.arrayBuffer());
     geometry.computeVertexNormals();
@@ -150,9 +148,8 @@ export async function parseModelBlob(
     });
     root = new THREE.Mesh(geometry, material);
   } else if (kind === "obj") {
-    const { OBJLoader } = await import(
-      "three/examples/jsm/loaders/OBJLoader.js"
-    );
+    const { OBJLoader } =
+      await import("three/examples/jsm/loaders/OBJLoader.js");
     const loader = new OBJLoader();
     root = loader.parse(await blob.text());
     root.traverse((obj) => {
@@ -165,9 +162,8 @@ export async function parseModelBlob(
       }
     });
   } else {
-    const { FBXLoader } = await import(
-      "three/examples/jsm/loaders/FBXLoader.js"
-    );
+    const { FBXLoader } =
+      await import("three/examples/jsm/loaders/FBXLoader.js");
     const loader = new FBXLoader();
     root = loader.parse(await blob.arrayBuffer(), "");
     animations = root.animations ?? [];
@@ -546,13 +542,13 @@ export default function Model3DPreviewCore({
 
   return (
     <div
-      className="relative flex flex-1 flex-col w-full h-full min-h-[280px] overflow-hidden select-none bg-[radial-gradient(circle_at_50%_42%,color-mix(in_srgb,var(--foreground)_5%,var(--card))_0%,var(--muted)_100%)]"
+      className="relative flex flex-1 flex-col w-full h-full min-h-70 overflow-hidden select-none bg-[radial-gradient(circle_at_50%_42%,color-mix(in_srgb,var(--foreground)_5%,var(--card))_0%,var(--muted)_100%)]"
       aria-label={filename}
       data-testid="model-3d-preview"
     >
       <div
         ref={hostRef}
-        className="relative flex-1 w-full h-full min-h-[280px] cursor-grab active:cursor-grabbing [&>canvas]:block [&>canvas]:w-full [&>canvas]:h-full [&>canvas]:outline-none"
+        className="relative flex-1 w-full h-full min-h-70 cursor-grab active:cursor-grabbing [&>canvas]:block [&>canvas]:w-full [&>canvas]:h-full [&>canvas]:outline-none"
       />
 
       {loading && !error && (

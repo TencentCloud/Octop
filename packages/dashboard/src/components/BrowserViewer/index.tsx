@@ -185,8 +185,8 @@ export const BrowserViewer = forwardRef<
     tabs.find((tab) => tab.active)?.id != null
       ? String(tabs.find((tab) => tab.active)!.id)
       : tabs[0]
-      ? String(tabs[0].id)
-      : undefined;
+        ? String(tabs[0].id)
+        : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border/60 bg-background">

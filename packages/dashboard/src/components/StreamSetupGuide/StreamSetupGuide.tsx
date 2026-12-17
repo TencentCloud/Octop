@@ -90,7 +90,7 @@ export default function StreamSetupGuide({
         "box-border flex items-center justify-center",
         plain
           ? "size-full items-start justify-center px-6 pt-16 pb-12 max-md:px-4 max-md:pt-3 max-md:pb-6"
-          : "h-full min-h-[240px] w-full p-6 max-md:items-start max-md:px-4 max-md:pt-3 max-md:pb-4",
+          : "h-full min-h-60 w-full p-6 max-md:items-start max-md:px-4 max-md:pt-3 max-md:pb-4",
         className,
       )}
     >
@@ -111,7 +111,7 @@ export default function StreamSetupGuide({
         {title ? (
           <h3
             className={cn(
-              "m-0 text-lg leading-[1.25] font-semibold text-foreground",
+              "m-0 text-lg leading-tight font-semibold text-foreground",
               plain && "mt-2 max-md:mt-0",
             )}
           >
@@ -137,7 +137,7 @@ export default function StreamSetupGuide({
           >
             {steps.map((step, index) => (
               <li key={index} className="flex items-start gap-2.5">
-                <span className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary dark:bg-primary/15">
+                <span className="inline-flex size-5.5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary dark:bg-primary/15">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1 pt-px">

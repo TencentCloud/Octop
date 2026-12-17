@@ -25,12 +25,12 @@ function MenuContent({
         side={side}
         sideOffset={sideOffset}
         align={align}
-        className="z-[var(--octop-popup-z-index,60)] outline-none"
+        className="z-(--octop-popup-z-index,60) outline-none"
       >
         <MenuPrimitive.Popup
           data-slot="menu-content"
           className={cn(
-            "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            "min-w-32 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}
@@ -46,7 +46,7 @@ function MenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
     <MenuPrimitive.Item
       data-slot="menu-item"
       className={cn(
-        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] leading-4 text-foreground outline-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] leading-4 text-foreground outline-none transition-colors duration-120 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ function MenuSubTrigger({
     <MenuPrimitive.SubmenuTrigger
       data-slot="menu-sub-trigger"
       className={cn(
-        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] leading-4 text-foreground outline-none transition-colors duration-[120ms] data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>:first-child]:mr-auto",
+        "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] leading-4 text-foreground outline-none transition-colors duration-120 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-popup-open:bg-accent data-popup-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&>:first-child]:mr-auto",
         className,
       )}
       {...props}
@@ -96,12 +96,12 @@ function MenuSubContent({
         side={side}
         sideOffset={sideOffset}
         align={align}
-        className="z-[var(--octop-popup-z-index,60)] outline-none"
+        className="z-(--octop-popup-z-index,60) outline-none"
       >
         <MenuPrimitive.Popup
           data-slot="menu-sub-content"
           className={cn(
-            "min-w-[8rem] rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
+            "min-w-32 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}

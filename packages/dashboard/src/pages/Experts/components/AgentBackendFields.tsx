@@ -313,7 +313,7 @@ export default function AgentBackendFields({
                 .join(i18n.language.startsWith("zh") ? "、" : ", "),
             })
           ) : desc?.warning ? (
-            <span className="inline-block text-xs leading-[1.5] text-warning">
+            <span className="inline-block text-xs leading-normal text-warning">
               {desc.warning}
             </span>
           ) : undefined
@@ -342,8 +342,8 @@ export default function AgentBackendFields({
               rootDirMode === "edit"
                 ? t("experts.backendRootDirImmutableHint")
                 : fsDefaults?.in_container
-                ? t("experts.backendRootDirDescContainer")
-                : t("experts.backendRootDirDesc")
+                  ? t("experts.backendRootDirDescContainer")
+                  : t("experts.backendRootDirDesc")
             }
             initialValue={
               rootDirMode === "create"
@@ -455,7 +455,7 @@ export default function AgentBackendFields({
             ))}
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-sm border border-border bg-transparent px-2.5 py-[5px] text-xs text-muted-foreground transition-[background,border-color,color] duration-150 hover:enabled:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-sm border border-border bg-transparent px-2.5 py-1.25 text-xs text-muted-foreground transition-[background,border-color,color] duration-150 hover:enabled:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
               disabled={disabled}
               onClick={onAddPathMapping}
             >

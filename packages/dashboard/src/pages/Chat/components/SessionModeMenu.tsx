@@ -41,7 +41,7 @@ export function SessionModeMenu({
   onChange: (modeId: string) => void;
 }) {
   return (
-    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-[8rem] flex-col gap-1 p-1 group-[]/flyout:p-0">
+    <div className="flex w-max max-w-[min(440px,calc(100vw-48px))] min-w-32 flex-col gap-1 p-1 group-[]/flyout:p-0">
       {modes.map((mode) => {
         const Icon = sessionModeIcon(mode.id);
         const active = modeId === mode.id;
@@ -50,7 +50,7 @@ export function SessionModeMenu({
             key={mode.id}
             type="button"
             className={cn(
-              "flex w-full cursor-pointer select-none items-start gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-accent",
+              "flex w-full cursor-pointer select-none items-start gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-4 outline-none transition-colors duration-120 hover:bg-accent",
               active && "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]",
             )}
             onClick={() => onChange(mode.id)}

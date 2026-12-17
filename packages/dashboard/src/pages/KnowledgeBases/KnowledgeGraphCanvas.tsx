@@ -181,8 +181,8 @@ export default function KnowledgeGraphCanvas({
       node.id === focusId || node.id === selectedId
         ? 0
         : focusNeighbors.has(node.id)
-        ? 1
-        : 2;
+          ? 1
+          : 2;
     const candidates = visibleNodes
       .filter((node) => focusId === null || rank(node) < 2)
       .sort(
@@ -572,7 +572,7 @@ export default function KnowledgeGraphCanvas({
               >
                 {selected ? (
                   <circle
-                    className="pointer-events-none origin-center fill-none [stroke:var(--fn-color-brand)] [transform-box:fill-box] animate-[graphHalo_1.8s_ease-out_infinite] motion-reduce:animate-none motion-reduce:opacity-60"
+                    className="pointer-events-none origin-center fill-none stroke-(--fn-color-brand) transform-fill animate-[graphHalo_1.8s_ease-out_infinite] motion-reduce:animate-none motion-reduce:opacity-60"
                     r={radius + 7 / view.scale}
                     strokeWidth={2 / view.scale}
                   />
@@ -612,7 +612,7 @@ export default function KnowledgeGraphCanvas({
                 return (
                   <text
                     key={key}
-                    className="pointer-events-none fill-[var(--fn-text-secondary)] [paint-order:stroke] [stroke:var(--fn-bg-primary)] [stroke-width:3px]"
+                    className="pointer-events-none fill-(--fn-text-secondary) [paint-order:stroke] stroke-(--fn-bg-primary) stroke-[3px]"
                     x={(from.x + to.x) / 2}
                     y={(from.y + to.y) / 2 - 4 / view.scale}
                     fontSize={EDGE_LABEL_SIZE / view.scale}
@@ -639,7 +639,7 @@ export default function KnowledgeGraphCanvas({
         />
       ) : null}
       <div
-        className="absolute right-3 bottom-3 flex flex-col items-center gap-0.5 rounded-[var(--fn-radius-md)] border border-[var(--fn-border-secondary)] bg-[var(--fn-bg-primary)] p-1 shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+        className="absolute right-3 bottom-3 flex flex-col items-center gap-0.5 rounded-(--fn-radius-md) border border-(--fn-border-secondary) bg-(--fn-bg-primary) p-1 shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
         role="toolbar"
         aria-label={label}
       >
@@ -686,7 +686,7 @@ export default function KnowledgeGraphCanvas({
           </Tooltip>
         ) : null}
         <span
-          className="min-w-[34px] border-t border-[var(--fn-border-secondary)] pt-0.5 text-center text-[11px] tabular-nums text-[var(--fn-text-tertiary)]"
+          className="min-w-8.5 border-t border-(--fn-border-secondary) pt-0.5 text-center text-[11px] tabular-nums text-(--fn-text-tertiary)"
           aria-live="polite"
         >
           {Math.round(view.scale * 100)}%
@@ -733,10 +733,10 @@ function HoverCard({
       }}
       role="tooltip"
     >
-      <div className="text-[13px] leading-[1.4] font-semibold break-words text-[var(--fn-text-primary)]">
+      <div className="text-[13px] leading-[1.4] font-semibold wrap-break-word text-(--fn-text-primary)">
         {node.name}
       </div>
-      <div className="mt-0.5 flex items-center gap-1 text-xs whitespace-nowrap text-[var(--fn-text-secondary)]">
+      <div className="mt-0.5 flex items-center gap-1 text-xs whitespace-nowrap text-(--fn-text-secondary)">
         <span
           className={cx(
             "inline-block size-2 shrink-0 rounded-full",
@@ -744,7 +744,7 @@ function HoverCard({
           )}
         />
         {typeLabel(node.type)}
-        <span className="text-[var(--fn-text-tertiary)]">·</span>
+        <span className="text-(--fn-text-tertiary)">·</span>
         {t("knowledgeBases.graphHoverStats", {
           mentions: node.mentions,
           degree: node.degree,

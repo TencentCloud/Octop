@@ -18,7 +18,7 @@ export function SectionHeader({
   return (
     <div className="mb-4 flex items-center gap-3">
       {icon && (
-        <span className="inline-flex size-[38px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-[19px] text-primary">
+        <span className="inline-flex size-9.5 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-[19px] text-primary">
           {icon}
         </span>
       )}
@@ -28,13 +28,13 @@ export function SectionHeader({
             {title}
           </span>
           {typeof count === "number" && (
-            <span className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[11px] bg-muted px-1.5 text-xs font-semibold text-muted-foreground">
+            <span className="inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-[11px] bg-muted px-1.5 text-xs font-semibold text-muted-foreground">
               {count}
             </span>
           )}
         </div>
         {description ? (
-          <div className="mt-0.5 text-xs leading-[1.5] text-muted-foreground">
+          <div className="mt-0.5 text-xs leading-normal text-muted-foreground">
             {description}
           </div>
         ) : null}

@@ -43,7 +43,9 @@ export function useChatAttachments(agentId: string | null | undefined) {
           t(
             "upload.tooMany",
             "Only the first {{max}} files can be uploaded at once",
-            { max: MAX_CHAT_UPLOAD_FILES },
+            {
+              max: MAX_CHAT_UPLOAD_FILES,
+            },
           ),
         );
       }
@@ -200,7 +202,9 @@ export function useChatAttachments(agentId: string | null | undefined) {
             t(
               "upload.tooMany",
               "Only the first {{max}} files can be uploaded at once",
-              { max: MAX_CHAT_UPLOAD_FILES },
+              {
+                max: MAX_CHAT_UPLOAD_FILES,
+              },
             ),
           );
         }
@@ -224,7 +228,9 @@ export function useChatAttachments(agentId: string | null | undefined) {
             t(
               "upload.tooMany",
               "Only the first {{max}} files can be uploaded at once",
-              { max: detail.max ?? 500 },
+              {
+                max: detail.max ?? 500,
+              },
             ),
           );
         }

@@ -13,9 +13,9 @@ import {
 import { ALERT_MIN, WARN_MIN, levelTone } from "../theme";
 
 const STATUS_BADGE_CLASS =
-  "inline-flex items-center gap-[5px] rounded-md px-2 py-0.5 text-[11px] font-semibold data-[status=critical]:bg-destructive/12 data-[status=critical]:text-destructive-foreground data-[status=healthy]:bg-success/12 data-[status=healthy]:text-success-foreground data-[status=offline]:bg-muted data-[status=offline]:text-muted-foreground data-[status=warning]:bg-warning/12 data-[status=warning]:text-warning-foreground";
+  "inline-flex items-center gap-1.25 rounded-md px-2 py-0.5 text-[11px] font-semibold data-[status=critical]:bg-destructive/12 data-[status=critical]:text-destructive-foreground data-[status=healthy]:bg-success/12 data-[status=healthy]:text-success-foreground data-[status=offline]:bg-muted data-[status=offline]:text-muted-foreground data-[status=warning]:bg-warning/12 data-[status=warning]:text-warning-foreground";
 const NOTE_CLASS =
-  "mt-[22px] rounded-lg border border-warning/30 bg-warning/10 p-3 text-[11px] leading-[1.7] text-muted-foreground data-[status=critical]:border-destructive/30 data-[status=critical]:bg-destructive/10 data-[status=offline]:border-border data-[status=offline]:bg-muted/60 [&_strong]:mb-[5px] [&_strong]:block [&_strong]:font-semibold [&_strong]:text-warning-foreground data-[status=critical]:[&_strong]:text-destructive-foreground data-[status=offline]:[&_strong]:text-foreground";
+  "mt-5.5 rounded-lg border border-warning/30 bg-warning/10 p-3 text-[11px] leading-[1.7] text-muted-foreground data-[status=critical]:border-destructive/30 data-[status=critical]:bg-destructive/10 data-[status=offline]:border-border data-[status=offline]:bg-muted/60 [&_strong]:mb-1.25 [&_strong]:block [&_strong]:font-semibold [&_strong]:text-warning-foreground data-[status=critical]:[&_strong]:text-destructive-foreground data-[status=offline]:[&_strong]:text-foreground";
 
 export type DrawerNode = {
   name: string;
@@ -102,10 +102,10 @@ export default function NodeDetailDrawer({
         className="w-[min(405px,100%)] overflow-y-auto bg-card p-6 max-[520px]:p-5"
       >
         <SheetHeader className="p-0 text-left">
-          <div className="[font-family:var(--sc-mono)] text-[10px] tracking-[0.1em] text-muted-foreground">
+          <div className="[font-family:var(--sc-mono)] text-[10px] tracking-widest text-muted-foreground">
             {t("cloud.nodeDrawer.eyebrow")}
           </div>
-          <SheetTitle className="mt-1 text-[19px] font-[650] tracking-[-0.5px] [overflow-wrap:anywhere]">
+          <SheetTitle className="mt-1 text-[19px] font-[650] tracking-[-0.5px] wrap-anywhere">
             {node.name}
           </SheetTitle>
           <SheetDescription className="sr-only">
@@ -113,14 +113,14 @@ export default function NodeDetailDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <span className="inline-flex w-fit items-center gap-[5px] rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground">
-          <i className="h-[5px] w-[5px] rounded-full bg-warning" />
+        <span className="inline-flex w-fit items-center gap-1.25 rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground">
+          <i className="h-1.25 w-1.25 rounded-full bg-warning" />
           {t("cloud.nodeDrawer.liveReadOnly")}
         </span>
 
         <div className="my-2 flex items-center gap-2">
           <span className={STATUS_BADGE_CLASS} data-status={node.status}>
-            <i className="h-[5px] w-[5px] rounded-full bg-current" />
+            <i className="h-1.25 w-1.25 rounded-full bg-current" />
             {t(STATUS_LABEL_KEY[node.status])}
           </span>
           <span className="text-[11px] text-muted-foreground">
@@ -128,11 +128,11 @@ export default function NodeDetailDrawer({
           </span>
         </div>
 
-        <dl className="m-0 grid grid-cols-2 gap-x-2.5 gap-y-4 border-y border-border py-4 max-[520px]:gap-x-2 max-[520px]:gap-y-[13px]">
+        <dl className="m-0 grid grid-cols-2 gap-x-2.5 gap-y-4 border-y border-border py-4 max-[520px]:gap-x-2 max-[520px]:gap-y-3.25">
           {meta.map(([label, value]) => (
             <div key={label}>
               <dt className="text-[11px] text-muted-foreground">{label}</dt>
-              <dd className="mx-0 mt-1 mb-0 [font-family:var(--sc-mono)] text-[11px] text-foreground/80 [overflow-wrap:anywhere]">
+              <dd className="mx-0 mt-1 mb-0 [font-family:var(--sc-mono)] text-[11px] text-foreground/80 wrap-anywhere">
                 {value}
               </dd>
             </div>
@@ -147,7 +147,7 @@ export default function NodeDetailDrawer({
             const value = node[row.key];
             const tone = levelTone(value);
             return (
-              <div key={row.key} className="my-[13px]">
+              <div key={row.key} className="my-3.25">
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground [&_strong]:[font-family:var(--sc-mono)] [&_strong]:text-xs [&_strong]:font-semibold [&_strong]:text-foreground">
                   <span>{t(row.labelKey)}</span>
                   <strong style={{ color: tone.ink }}>
@@ -155,7 +155,7 @@ export default function NodeDetailDrawer({
                   </strong>
                 </div>
                 <div
-                  className="mt-[7px] h-[7px] overflow-hidden rounded-[5px] bg-muted [&>span]:block [&>span]:h-full [&>span]:rounded-[5px] [&>span]:transition-[width] [&>span]:duration-300 [&>span]:ease-in-out"
+                  className="mt-1.75 h-1.75 overflow-hidden rounded-[5px] bg-muted [&>span]:block [&>span]:h-full [&>span]:rounded-[5px] [&>span]:transition-[width] [&>span]:duration-300 [&>span]:ease-in-out"
                   style={{ background: tone.track }}
                 >
                   <span
@@ -169,7 +169,7 @@ export default function NodeDetailDrawer({
             );
           })}
 
-          <div className="mt-[18px] flex items-center justify-between text-[11px] text-muted-foreground [&_strong]:[font-family:var(--sc-mono)] [&_strong]:text-[11px] [&_strong]:text-foreground">
+          <div className="mt-4.5 flex items-center justify-between text-[11px] text-muted-foreground [&_strong]:[font-family:var(--sc-mono)] [&_strong]:text-[11px] [&_strong]:text-foreground">
             <span>{t("cloud.nodeDrawer.networkLabel")}</span>
             <strong>
               {node.netIn === null || node.netOut === null
@@ -188,7 +188,7 @@ export default function NodeDetailDrawer({
           {t("cloud.nodeDrawer.helpText")}
         </p>
 
-        <div className="mt-2 flex items-center justify-between border-t border-border pt-[13px] text-[11px] text-muted-foreground">
+        <div className="mt-2 flex items-center justify-between border-t border-border pt-3.25 text-[11px] text-muted-foreground">
           <span>{t("cloud.nodeDrawer.dismissHint")}</span>
           {onOpenFull ? (
             <Button

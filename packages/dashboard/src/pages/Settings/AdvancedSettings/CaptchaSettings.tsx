@@ -126,7 +126,7 @@ export default function CaptchaSettingsPanel() {
           message={t("advancedSettings.captcha.unknownActive")}
         />
       ) : null}
-      <div className="max-w-[560px]">
+      <div className="max-w-140">
         <div style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 8 }}>
             {t("advancedSettings.captcha.active")}
@@ -211,9 +211,7 @@ export default function CaptchaSettingsPanel() {
           <div style={{ marginBottom: 16, color: "var(--muted-foreground)" }}>
             {t("advancedSettings.captcha.source")}:{" "}
             {t(
-              `advancedSettings.captcha.source${
-                view.source === "env" ? "Env" : "Settings"
-              }`,
+              `advancedSettings.captcha.source${view.source === "env" ? "Env" : "Settings"}`,
             )}
             {active === "recaptcha-v3" ? (
               <>

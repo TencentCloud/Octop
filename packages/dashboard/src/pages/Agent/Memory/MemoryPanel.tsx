@@ -38,8 +38,8 @@ export default function MemoryEntry({ agentId, fill, mcpAccess }: Props) {
       ? "global"
       : "settings"
     : mcpAccess?.active
-    ? "mcp"
-    : match ?? (legacyLibrary ? "library" : "overview");
+      ? "mcp"
+      : (match ?? (legacyLibrary ? "library" : "overview"));
 
   return (
     <MemoryWorkspace

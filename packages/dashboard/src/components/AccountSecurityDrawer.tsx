@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Spin } from "@/ui";
 import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
-import {
-  Fingerprint,
-  KeyRound,
-  Lock,
-  LockOpen,
-  ShieldCheck,
-} from "lucide-react";
+import { Fingerprint, KeyRound, ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -28,33 +22,25 @@ import { useServerTimezone } from "../hooks/useServerTimezone";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { userCan } from "../utils/permissions";
 import {
-  MIN_PASSWORD_LENGTH,
-  passwordPolicyIssue,
-} from "../utils/passwordPolicy";
-import {
   isWebAuthnAvailable,
   isWebAuthnIpHost,
   webauthnCreate,
   webauthnErrorMessage,
 } from "../utils/webauthn";
 
-const CARD_CLASS =
-  "flex flex-col gap-3 rounded-lg border border-border/60 bg-card px-4 py-3.5 shadow-xs";
-const CARD_LEAD_CLASS = "flex min-w-0 items-center gap-3";
-const CARD_IDENTITY_CLASS =
-  "flex min-w-0 flex-1 flex-row items-center justify-between gap-2.5";
-const CARD_TITLE_CLASS =
-  "m-0 min-w-0 text-sm leading-[1.35] font-semibold text-balance text-foreground";
-const CARD_DESC_CLASS =
-  "m-0 text-[13px] leading-[1.45] text-pretty text-foreground/80";
-const CARD_ACTIONS_CLASS =
-  "flex max-w-full flex-wrap items-center justify-end gap-2";
-const ICON_WRAP_CLASS =
-  "inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-muted text-foreground/80";
-const ICON_WRAP_ON_CLASS = "bg-success/10 text-success";
-const STATUS_PILL_CLASS =
-  "inline-flex h-[22px] max-w-full items-center rounded-full bg-muted px-2 text-xs leading-none font-medium whitespace-nowrap text-foreground/80";
-const STATUS_PILL_ON_CLASS = "bg-success/10 text-success";
+import {
+  CARD_ACTIONS_CLASS,
+  CARD_CLASS,
+  CARD_DESC_CLASS,
+  CARD_IDENTITY_CLASS,
+  CARD_LEAD_CLASS,
+  CARD_TITLE_CLASS,
+  ICON_WRAP_CLASS,
+  ICON_WRAP_ON_CLASS,
+  STATUS_PILL_CLASS,
+  STATUS_PILL_ON_CLASS,
+} from "./accountSecurityStyles";
+import { ChangePasswordCard } from "./ChangePasswordCard";
 
 /** Official Microsoft Authenticator page, with iPhone and Android downloads. */
 const AUTHENTICATOR_APP_URL =
@@ -97,136 +83,6 @@ function UsageTips({
       </ul>
       {extra}
     </div>
-  );
-}
-
-const PASSWORD_FIELD_ICON_PROPS = {
-  size: 14 as const,
-  style: { color: "var(--muted-foreground)" },
-};
-
-function ChangePasswordCard() {
-  const { t } = useTranslation();
-  const [changing, setChanging] = useState(false);
-  const [form] = Form.useForm<{
-    old_password: string;
-    new_password: string;
-    confirm: string;
-  }>();
-
-  const policyMessage = (issue: ReturnType<typeof passwordPolicyIssue>) => {
-    switch (issue) {
-      case "same_as_old":
-        return t("account.passwordSameAsOld");
-      case "too_short":
-        return t("account.passwordTooShort", { min: MIN_PASSWORD_LENGTH });
-      case "need_letter_and_digit":
-        return t("account.passwordNeedLetterAndDigit");
-      case "too_common":
-        return t("account.passwordTooCommon");
-      default:
-        return t("account.passwordTooWeak");
-    }
-  };
-
-  const onFinish = async (values: {
-    old_password: string;
-    new_password: string;
-  }) => {
-    setChanging(true);
-    try {
-      await authApi.changePassword(values.old_password, values.new_password);
-      message.success(t("account.passwordChanged"));
-      form.resetFields();
-    } catch (err) {
-      message.error(apiErrorMessage(err, t("account.passwordChangeFailed"), t));
-    } finally {
-      setChanging(false);
-    }
-  };
-
-  return (
-    <section className={CARD_CLASS}>
-      <div className={CARD_LEAD_CLASS}>
-        <span className={ICON_WRAP_CLASS} aria-hidden>
-          <Lock size={18} strokeWidth={1.75} />
-        </span>
-        <h3 className={CARD_TITLE_CLASS}>{t("account.changePassword")}</h3>
-      </div>
-      <p className={CARD_DESC_CLASS}>{t("account.changePasswordHint")}</p>
-      <Form
-        form={form}
-        onFinish={onFinish}
-        layout="vertical"
-        requiredMark={false}
-        className="[&_.octop-form-item]:mb-3"
-      >
-        <Form.Item
-          name="old_password"
-          label={t("account.currentPassword")}
-          rules={[
-            { required: true, message: t("account.currentPasswordRequired") },
-          ]}
-        >
-          <Input.Password
-            autoComplete="current-password"
-            prefix={<Lock {...PASSWORD_FIELD_ICON_PROPS} />}
-          />
-        </Form.Item>
-        <Form.Item
-          name="new_password"
-          label={t("account.newPassword")}
-          dependencies={["old_password"]}
-          rules={[
-            { required: true, message: t("account.newPasswordRequired") },
-            ({ getFieldValue }) => ({
-              validator(_, value: string) {
-                if (!value) return Promise.resolve();
-                const issue = passwordPolicyIssue(
-                  value,
-                  getFieldValue("old_password") as string | undefined,
-                );
-                if (issue) {
-                  return Promise.reject(new Error(policyMessage(issue)));
-                }
-                return Promise.resolve();
-              },
-            }),
-          ]}
-        >
-          <Input.Password
-            autoComplete="new-password"
-            prefix={<Lock {...PASSWORD_FIELD_ICON_PROPS} />}
-          />
-        </Form.Item>
-        <Form.Item
-          name="confirm"
-          label={t("account.confirmPassword")}
-          dependencies={["new_password"]}
-          rules={[
-            { required: true, message: t("account.confirmPasswordRequired") },
-            ({ getFieldValue }) => ({
-              validator(_, value: string) {
-                if (!value || getFieldValue("new_password") === value) {
-                  return Promise.resolve();
-                }
-                return Promise.reject(new Error(t("account.passwordMismatch")));
-              },
-            }),
-          ]}
-        >
-          <Input.Password
-            autoComplete="new-password"
-            prefix={<LockOpen {...PASSWORD_FIELD_ICON_PROPS} />}
-          />
-        </Form.Item>
-        <div className={CARD_ACTIONS_CLASS}>
-          <Button type="primary" htmlType="submit" loading={changing}>
-            {t("account.changePassword")}
-          </Button>
-        </div>
-      </Form>
-    </section>
   );
 }
 
@@ -669,8 +525,8 @@ export default function AccountSecurityDrawer({
                                   passkeyBlock === "origin"
                                     ? "account.securityPasskeyOrigin"
                                     : canConfigurePasskeys
-                                    ? "account.securityPasskeyUnconfiguredAdmin"
-                                    : "account.securityPasskeyUnconfigured",
+                                      ? "account.securityPasskeyUnconfiguredAdmin"
+                                      : "account.securityPasskeyUnconfigured",
                                 )}
                                 {canConfigurePasskeys ? (
                                   <>
@@ -907,7 +763,7 @@ export default function AccountSecurityDrawer({
           showIcon
           message={t("account.securityRecoveryShowOnce")}
         />
-        <ul className="m-0 grid list-none grid-cols-2 gap-1.5 rounded-xl bg-muted p-1.5 max-[640px]:grid-cols-1 [&_li]:m-0 [&_li]:rounded-lg [&_li]:bg-card [&_li]:px-2.5 [&_li]:py-2 [&_li]:text-center [&_li]:font-mono [&_li]:text-[13px] [&_li]:leading-[1.4] [&_li]:tracking-[0.01em] [&_li]:break-all [&_li]:text-foreground">
+        <ul className="m-0 grid list-none grid-cols-2 gap-1.5 rounded-xl bg-muted p-1.5 max-sm:grid-cols-1 [&_li]:m-0 [&_li]:rounded-lg [&_li]:bg-card [&_li]:px-2.5 [&_li]:py-2 [&_li]:text-center [&_li]:font-mono [&_li]:text-[13px] [&_li]:leading-[1.4] [&_li]:tracking-[0.01em] [&_li]:break-all [&_li]:text-foreground">
           {(recoveryCodes ?? []).map((code, index) => (
             <li key={`${index}-${code}`}>{code}</li>
           ))}

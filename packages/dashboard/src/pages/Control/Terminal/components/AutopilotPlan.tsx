@@ -37,7 +37,7 @@ export default function AutopilotPlan({
   const current = total > 0 ? currentIndex + 1 : 0;
 
   return (
-    <div className="shrink-0 rounded-[10px] bg-muted px-2.5 pt-[9px] pb-2.5">
+    <div className="shrink-0 rounded-[10px] bg-muted px-2.5 pt-2.25 pb-2.5">
       {steps.length > 0 && (
         <>
           <div className="mb-1 text-[12px] font-semibold text-muted-foreground">
@@ -46,7 +46,7 @@ export default function AutopilotPlan({
           <div className="mb-1.5 text-[11px] text-muted-foreground">
             {t("terminal.ai.autopilotStepOf", { current, total })}
           </div>
-          <ol className="mt-0 mr-0 mb-2 ml-0 max-h-[120px] overflow-y-auto pl-[18px]">
+          <ol className="mt-0 mr-0 mb-2 ml-0 max-h-30 overflow-y-auto pl-4.5">
             {steps.map((step, idx) => (
               <li
                 key={step.id}

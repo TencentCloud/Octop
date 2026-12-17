@@ -32,7 +32,7 @@ export const StorageTypeCard = memo(function StorageTypeCard({
       tag={
         group ? (
           <span
-            className="inline-flex shrink-0 items-center rounded-[9px] px-[7px] py-0 text-[10px] leading-[18px] font-medium tracking-normal whitespace-nowrap normal-case"
+            className="inline-flex shrink-0 items-center rounded-[9px] px-1.75 py-0 text-[10px] leading-4.5 font-medium tracking-normal whitespace-nowrap normal-case"
             style={{
               color: typeDef.color,
               background: `${typeDef.color}18`,
@@ -45,7 +45,7 @@ export const StorageTypeCard = memo(function StorageTypeCard({
       onClick={() => onClick(typeDef)}
       configuredBadge={
         isConfigured ? (
-          <div className="absolute top-3 right-3 flex items-center gap-[3px] text-xs font-medium text-success">
+          <div className="absolute top-3 right-3 flex items-center gap-0.75 text-xs font-medium text-success">
             <CheckCircle size={15} />
             <span>{t("storage.configuredBadge")}</span>
           </div>

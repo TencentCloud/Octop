@@ -46,9 +46,10 @@ describe("<SkillImportModal /> local zip import", () => {
     vi.clearAllMocks();
     mockedParse.mockReset();
     mockedParse.mockImplementation(async (...args) => {
-      const actual = await vi.importActual<typeof import("./parseSkillZip")>(
-        "./parseSkillZip",
-      );
+      const actual =
+        await vi.importActual<typeof import("./parseSkillZip")>(
+          "./parseSkillZip",
+        );
       return actual.parseSkillZip(...args);
     });
   });

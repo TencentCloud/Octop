@@ -38,7 +38,7 @@ export default function StreamConnectingIndicator({
       <img
         className={cn(
           "pointer-events-none object-contain",
-          isSm ? "size-32" : "size-[216px]",
+          isSm ? "size-32" : "size-54",
         )}
         src={MASCOT_TYPE}
         alt=""
@@ -57,7 +57,7 @@ export default function StreamConnectingIndicator({
         <div
           className={cn(
             "leading-[1.45]",
-            isSm ? "max-w-[200px] text-[11px]" : "max-w-[320px] text-xs",
+            isSm ? "max-w-50 text-[11px]" : "max-w-[320px] text-xs",
             isOnDark ? "text-white/48" : "text-muted-foreground",
           )}
         >

@@ -236,18 +236,18 @@ export default function ContextWindowRing({
     display.segments.length > 0
       ? display.segments
       : displayUsed > 0
-      ? ([
-          { key: "conversation", tokens: displayUsed },
-        ] as ContextUsageBreakdown["segments"])
-      : display.segments;
+        ? ([
+            { key: "conversation", tokens: displayUsed },
+          ] as ContextUsageBreakdown["segments"])
+        : display.segments;
   const segmentTotal = segments.reduce((sum, item) => sum + item.tokens, 0);
   // The legend row matches 本会话累计. The snapshot field is only the latest
   // model call, which is much smaller once a turn has called the model again.
   const savedTokens =
-    decisionSaved > 0 ? decisionSaved : breakdown?.decision_saved ?? 0;
+    decisionSaved > 0 ? decisionSaved : (breakdown?.decision_saved ?? 0);
 
   const popoverContent = (
-    <div className="w-[280px] px-4 py-3.5 max-md:w-full max-md:p-0">
+    <div className="w-70 px-4 py-3.5 max-md:w-full max-md:p-0">
       <div className="mb-0.5 flex items-center justify-between gap-2">
         <div className="text-[13px] font-semibold text-muted-foreground">
           {t("chat.contextWindow.breakdownTitle")}
@@ -283,7 +283,7 @@ export default function ContextWindowRing({
       ) : (
         <>
           <div
-            className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-[var(--border)]"
+            className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-(--border)"
             role="img"
             aria-label={t("chat.contextWindow.breakdownTitle")}
           >
@@ -291,7 +291,7 @@ export default function ContextWindowRing({
               segments.map((segment) => (
                 <span
                   key={segment.key}
-                  className="h-full min-w-[2px]"
+                  className="h-full min-w-0.5"
                   style={{
                     // Provider input usage owns the total bar width. Segment
                     // estimates contribute only their relative composition.
@@ -302,7 +302,7 @@ export default function ContextWindowRing({
               ))
             ) : (
               <span
-                className="h-full min-w-[2px]"
+                className="h-full min-w-0.5"
                 style={{
                   flexGrow: displayUsed,
                   background: strokeColor,

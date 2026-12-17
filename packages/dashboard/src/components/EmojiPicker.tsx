@@ -42,7 +42,7 @@ export default function EmojiPicker({
         className="shrink-0"
       />
       <div
-        className="grid max-h-[240px] grid-cols-8 gap-1 overflow-auto p-0.5"
+        className="grid max-h-60 grid-cols-8 gap-1 overflow-auto p-0.5"
         role="listbox"
         aria-label={t("common.emojiPickerLabel")}
       >
@@ -56,7 +56,7 @@ export default function EmojiPicker({
               aria-selected={active}
               aria-label={emoji}
               className={cn(
-                "flex aspect-square min-h-[34px] w-full cursor-pointer items-center justify-center rounded-md border p-0 text-xl leading-none transition-[background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[1px] focus-visible:outline-ring",
+                "flex aspect-square min-h-8.5 w-full cursor-pointer items-center justify-center rounded-md border p-0 text-xl leading-none transition-[background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                 active
                   ? "border-foreground bg-primary/10 dark:bg-primary/15"
                   : "border-transparent bg-transparent hover:bg-accent",

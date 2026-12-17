@@ -196,7 +196,7 @@ export function Pagination({
         <ChevronRightIcon className="size-4" />
       </button>
       {showSizeChanger ? (
-        <div className="min-w-[108px] w-fit">
+        <div className="min-w-27 w-fit">
           <Select
             size="small"
             value={pageSize}

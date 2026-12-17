@@ -33,7 +33,9 @@ describe("useElapsedSince", () => {
     const t0 = Date.now();
     const { result, rerender } = renderHook(
       ({ startedAt }) => useElapsedSince(startedAt),
-      { initialProps: { startedAt: t0 } },
+      {
+        initialProps: { startedAt: t0 },
+      },
     );
 
     act(() => {

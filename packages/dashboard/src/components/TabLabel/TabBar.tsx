@@ -34,7 +34,7 @@ export default function TabBar<T extends string>({
     <Tabs
       className={cn(
         "octop-no-scrollbar flex min-w-0 shrink-0 gap-1 overflow-x-auto pb-0",
-        plain ? "mb-0 [&_[data-slot=tabs-header]]:mb-3" : "mb-3.5",
+        plain ? "mb-0 **:data-[slot=tabs-header]:mb-3" : "mb-3.5",
       )}
       activeKey={activeKey}
       onChange={(key) => onChange(key as T)}

@@ -109,7 +109,7 @@ function ChangeRow({
       {change.removed != null && (
         <span className="shrink-0 text-[#cf222e]">−{change.removed}</span>
       )}
-      <span className="pointer-events-none inline-flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-[120ms] ease-linear group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [&_button]:inline-flex [&_button]:cursor-pointer [&_button]:items-center [&_button]:gap-[3px] [&_button]:rounded [&_button]:border [&_button]:border-border [&_button]:bg-transparent [&_button]:px-[7px] [&_button]:py-px [&_button]:text-[11px] [&_button]:leading-[1.5] [&_button]:text-muted-foreground [&_button]:hover:enabled:border-border [&_button]:hover:enabled:text-foreground [&_button]:disabled:cursor-not-allowed [&_button]:disabled:opacity-50">
+      <span className="pointer-events-none inline-flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-120 ease-linear group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [&_button]:inline-flex [&_button]:cursor-pointer [&_button]:items-center [&_button]:gap-0.75 [&_button]:rounded [&_button]:border [&_button]:border-border [&_button]:bg-transparent [&_button]:px-1.75 [&_button]:py-px [&_button]:text-[11px] [&_button]:leading-normal [&_button]:text-muted-foreground [&_button]:hover:enabled:border-border [&_button]:hover:enabled:text-foreground [&_button]:disabled:cursor-not-allowed [&_button]:disabled:opacity-50">
         <button
           type="button"
           onClick={(e) => {

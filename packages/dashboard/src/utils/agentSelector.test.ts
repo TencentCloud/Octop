@@ -45,7 +45,12 @@ describe("splitBarOverflow", () => {
     groupKey: string,
     width = 80,
     groupLabelWidth = 0,
-  ): BarChipSize => ({ id, width, groupKey, groupLabelWidth });
+  ): BarChipSize => ({
+    id,
+    width,
+    groupKey,
+    groupLabelWidth,
+  });
 
   it("keeps every chip when they fit", () => {
     expect(

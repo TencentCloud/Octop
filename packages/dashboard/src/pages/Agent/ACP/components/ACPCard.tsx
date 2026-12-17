@@ -115,8 +115,8 @@ export function ACPCard({
               interactionDisabled && !config.enabled
                 ? t("acp.outboundBlockedTooltip")
                 : !configured && !config.enabled
-                ? t("acp.clickCardToConfigure")
-                : undefined
+                  ? t("acp.clickCardToConfigure")
+                  : undefined
             }
           >
             <Switch

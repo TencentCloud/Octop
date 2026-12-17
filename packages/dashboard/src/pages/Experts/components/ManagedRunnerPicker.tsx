@@ -60,7 +60,7 @@ export default function ManagedRunnerPicker({
             : t("experts.managed.runnerSearchEmpty")}
         </div>
       ) : (
-        <div className="grid max-h-[360px] grid-cols-2 gap-2 overflow-y-auto p-0.5 max-[640px]:grid-cols-1">
+        <div className="grid max-h-90 grid-cols-2 gap-2 overflow-y-auto p-0.5 max-sm:grid-cols-1">
           {filtered.map((id) => {
             const active = value === id;
             const title = isBuiltinRunner(id) ? t(runnerLabelKey(id)) : id;
@@ -79,7 +79,7 @@ export default function ManagedRunnerPicker({
               >
                 {active ? (
                   <span
-                    className="absolute top-2 right-2 inline-flex size-[18px] items-center justify-center rounded-full bg-primary text-primary-foreground"
+                    className="absolute top-2 right-2 inline-flex size-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
                     aria-hidden
                   >
                     <Check size={11} strokeWidth={3} />

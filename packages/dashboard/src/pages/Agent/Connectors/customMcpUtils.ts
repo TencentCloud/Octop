@@ -164,9 +164,9 @@ export function serversToCards(servers: CustomMcpServers): ServerCardState[] {
       spec.visibility === "groups"
         ? "groups"
         : spec.visibility === "all" || spec.shared === true
-        ? "all"
-        : "owner",
-    groupIds: spec.visibility === "groups" ? spec.group_ids ?? [] : [],
+          ? "all"
+          : "owner",
+    groupIds: spec.visibility === "groups" ? (spec.group_ids ?? []) : [],
     avatarIcon: (spec.avatar_icon ?? "").trim(),
     collapsed: true,
     oauthConfigured: spec.oauth?.configured === true,

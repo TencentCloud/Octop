@@ -63,25 +63,43 @@ describe("resolvePushDelivery", () => {
   it("adds a system notification when granted and the page is hidden", () => {
     expect(
       resolvePushDelivery({ permission: "granted", visible: false }),
-    ).toEqual({ system: true, offerEnable: false });
+    ).toEqual({
+      system: true,
+      offerEnable: false,
+    });
     expect(
       resolvePushDelivery({ permission: "granted", visible: true }),
-    ).toEqual({ system: false, offerEnable: false });
+    ).toEqual({
+      system: false,
+      offerEnable: false,
+    });
   });
 
   it("offers the enable action only while permission is still undecided", () => {
     expect(
       resolvePushDelivery({ permission: "default", visible: true }),
-    ).toEqual({ system: false, offerEnable: true });
+    ).toEqual({
+      system: false,
+      offerEnable: true,
+    });
     expect(
       resolvePushDelivery({ permission: "default", visible: false }),
-    ).toEqual({ system: false, offerEnable: true });
+    ).toEqual({
+      system: false,
+      offerEnable: true,
+    });
     expect(
       resolvePushDelivery({ permission: "denied", visible: true }),
-    ).toEqual({ system: false, offerEnable: false });
+    ).toEqual({
+      system: false,
+      offerEnable: false,
+    });
     expect(
       resolvePushDelivery({ permission: "unsupported", visible: false }),
-    ).toEqual({ system: false, offerEnable: false });
+    ).toEqual({
+      system: false,
+      offerEnable: false,
+    });
   });
 });
 

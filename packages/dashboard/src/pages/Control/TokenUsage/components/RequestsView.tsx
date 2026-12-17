@@ -23,7 +23,7 @@ import { TokenAnatomyBar } from "./TokenAnatomyBar";
 
 const HERO_CARD_HEAD_CLASS = "flex items-center justify-between gap-2";
 const DELTA_BADGE_BASE_CLASS =
-  "shrink-0 rounded-full px-[7px] py-px text-[11px] font-semibold whitespace-nowrap tabular-nums";
+  "shrink-0 rounded-full px-1.75 py-px text-[11px] font-semibold whitespace-nowrap tabular-nums";
 
 interface RequestsViewProps {
   data: UsageOverviewResponse;
@@ -132,7 +132,7 @@ export function RequestsView({
             <span className={KPI_LABEL_CLASS}>
               {t("tokenUsage.modelCalls")}
             </span>
-            <span className="shrink-0 rounded-full bg-muted px-[7px] py-px text-[11px] whitespace-nowrap text-muted-foreground">
+            <span className="shrink-0 rounded-full bg-muted px-1.75 py-px text-[11px] whitespace-nowrap text-muted-foreground">
               {t("tokenUsage.studio.recordsCount", {
                 count: totals.ledger_rows,
               })}

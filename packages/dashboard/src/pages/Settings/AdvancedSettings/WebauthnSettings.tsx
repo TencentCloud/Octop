@@ -10,8 +10,7 @@ import {
 import { apiErrorMessage } from "../../../utils/apiError";
 import { TabPanelHeader } from "./TabPanelHeader";
 
-const CARD_CLASS =
-  "rounded-xl border border-border bg-card px-[18px] pt-4 pb-[18px]";
+const CARD_CLASS = "rounded-xl border border-border bg-card px-4.5 pt-4 pb-4.5";
 
 function originsToText(origins: string[]): string {
   return origins.join("\n");
@@ -116,7 +115,7 @@ export default function WebauthnSettingsPanel() {
   const busy = loading || saving || savingLogin;
 
   return (
-    <div className="max-w-[880px]">
+    <div className="max-w-220">
       <TabPanelHeader
         icon={<KeyRound size={20} />}
         title={t("advancedSettings.webauthn.title")}
@@ -172,7 +171,7 @@ export default function WebauthnSettingsPanel() {
             </div>
           ) : null}
           <Form
-            className="[&_.octop-form-item]:mb-3.5 [&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-[1.5]"
+            className="[&_.octop-form-item]:mb-3.5 [&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-normal"
             layout="vertical"
             disabled={busy}
           >

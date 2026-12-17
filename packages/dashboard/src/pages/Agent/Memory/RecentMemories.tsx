@@ -67,7 +67,7 @@ export default function RecentMemories({
               <li key={atom.id}>
                 <button
                   type="button"
-                  className="flex w-full cursor-pointer items-baseline gap-3 rounded-[4px] border-0 bg-transparent px-1 py-[5px] text-start font-[inherit] text-sm leading-[1.6] text-[var(--mem-ink)] hover:bg-[var(--mem-canvas)] hover:text-[var(--mem-accent)] focus-visible:bg-[var(--mem-canvas)] focus-visible:text-[var(--mem-accent)] @max-[621px]/memory:px-0 pointer-coarse:min-h-[40px] [&>span]:line-clamp-2 [&>span]:min-w-0 [&>span]:text-pretty [&>span]:[overflow-wrap:anywhere] [&_time]:min-w-[4.4ch] [&_time]:flex-none [&_time]:text-xs [&_time]:tabular-nums [&_time]:text-[var(--mem-muted)]"
+                  className="flex w-full cursor-pointer items-baseline gap-3 rounded-[4px] border-0 bg-transparent px-1 py-1.25 text-start font-[inherit] text-sm leading-[1.6] text-(--mem-ink) hover:bg-(--mem-canvas) hover:text-(--mem-accent) focus-visible:bg-(--mem-canvas) focus-visible:text-(--mem-accent) @max-[621px]/memory:px-0 pointer-coarse:min-h-10 [&>span]:line-clamp-2 [&>span]:min-w-0 [&>span]:text-pretty [&>span]:wrap-anywhere [&_time]:min-w-[4.4ch] [&_time]:flex-none [&_time]:text-xs [&_time]:tabular-nums [&_time]:text-(--mem-muted)"
                   onClick={() => onOpen(atom)}
                 >
                   <time
@@ -87,7 +87,7 @@ export default function RecentMemories({
         {onViewAll && (
           <button
             type="button"
-            className="inline-flex cursor-pointer items-center gap-[5px] border-0 bg-transparent px-1 py-[5px] font-[inherit] text-xs text-[var(--mem-accent)] hover:underline focus-visible:underline pointer-coarse:min-h-[40px]"
+            className="inline-flex cursor-pointer items-center gap-1.25 border-0 bg-transparent px-1 py-1.25 font-[inherit] text-xs text-(--mem-accent) hover:underline focus-visible:underline pointer-coarse:min-h-10"
             onClick={onViewAll}
           >
             {t("memory.digest.viewAll", "查看全部记忆")}{" "}

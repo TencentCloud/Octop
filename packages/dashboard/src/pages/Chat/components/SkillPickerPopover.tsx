@@ -28,7 +28,7 @@ function SkillAvatar({ skill }: { skill: SkillSpec }) {
   return (
     <span className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[13px] leading-none font-semibold text-muted-foreground">
       {iconUrl ? (
-        <img src={iconUrl} alt="" className="size-[18px] object-contain" />
+        <img src={iconUrl} alt="" className="size-4.5 object-contain" />
       ) : (
         skillAvatarFallback(skill)
       )}

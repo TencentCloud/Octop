@@ -14,7 +14,7 @@ import {
 const BREAKDOWN_CLASS = cn(
   MEMORY_COLOR_VARS,
   MEMORY_FOCUS_VISIBLE,
-  "mb-2.5 rounded-[10px] border border-[var(--mem-line)] bg-[var(--mem-sheet)] px-[15px] py-2.5 text-[var(--mem-ink)] [&_summary]:cursor-pointer [&_summary]:text-[13px] [&_summary]:font-semibold [&_summary::marker]:text-[var(--mem-accent)] [&_dl]:mt-2 [&_dl]:mb-0 [&_dl>div]:grid [&_dl>div]:grid-cols-[minmax(0,1fr)_auto_5em] [&_dl>div]:items-baseline [&_dl>div]:gap-[7px] [&_dl>div]:border-t [&_dl>div]:border-[var(--mem-line)] [&_dl>div]:py-1.5 [&_dd]:m-0 [&_dd]:text-end [&_dd]:tabular-nums [&_dd:last-child]:text-[var(--mem-muted)] [&_p]:text-[var(--mem-muted)]",
+  "mb-2.5 rounded-[10px] border border-(--mem-line) bg-(--mem-sheet) px-3.75 py-2.5 text-(--mem-ink) [&_summary]:cursor-pointer [&_summary]:text-[13px] [&_summary]:font-semibold [&_summary::marker]:text-(--mem-accent) [&_dl]:mt-2 [&_dl]:mb-0 [&_dl>div]:grid [&_dl>div]:grid-cols-[minmax(0,1fr)_auto_5em] [&_dl>div]:items-baseline [&_dl>div]:gap-1.75 [&_dl>div]:border-t [&_dl>div]:border-(--mem-line) [&_dl>div]:py-1.5 [&_dd]:m-0 [&_dd]:text-end [&_dd]:tabular-nums [&_dd:last-child]:text-(--mem-muted) [&_p]:text-(--mem-muted)",
 );
 
 interface Props {

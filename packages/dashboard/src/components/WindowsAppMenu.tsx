@@ -108,7 +108,7 @@ export default function WindowsAppMenu() {
   if (!showRow) return null;
 
   const titles = model?.titles ?? [];
-  const entries = open === null ? [] : model?.menus[open] ?? [];
+  const entries = open === null ? [] : (model?.menus[open] ?? []);
   const popup =
     open !== null && popupBox
       ? createPortal(

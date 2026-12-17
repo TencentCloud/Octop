@@ -46,15 +46,15 @@ import {
 } from "../utils/chartMath";
 
 const PILL_ICON_BTN_BASE_CLASS =
-  "inline-flex h-full w-[26px] cursor-pointer items-center justify-center rounded-[6px] border-0 transition-all duration-[120ms]";
+  "inline-flex h-full w-6.5 cursor-pointer items-center justify-center rounded-[6px] border-0 transition-all duration-120";
 const SPLIT_TAB_BTN_BASE_CLASS =
-  "cursor-pointer rounded-[6px] border px-2 py-[3px] text-xs transition-all duration-[120ms]";
+  "cursor-pointer rounded-[6px] border px-2 py-0.75 text-xs transition-all duration-120";
 const SPLIT_TAB_BTN_ACTIVE_CLASS =
   "border-border bg-muted font-semibold text-foreground";
 const SPLIT_TAB_BTN_INACTIVE_CLASS =
   "border-transparent bg-transparent font-medium text-muted-foreground hover:bg-accent hover:text-foreground";
 const RANK_ROW_BASE_CLASS =
-  "flex w-full cursor-pointer flex-col gap-[5px] rounded-lg border px-2 py-1.5 text-left transition-all duration-[120ms] hover:bg-muted";
+  "flex w-full cursor-pointer flex-col gap-1.25 rounded-lg border px-2 py-1.5 text-left transition-all duration-120 hover:bg-muted";
 
 interface SplitTrendChartProps {
   days: string[];
@@ -358,10 +358,10 @@ export function SplitTrendChart({
         {/* Left: Precision SVG Chart */}
         <div
           ref={chartPaneRef}
-          className="flex h-[276px] min-w-0 flex-col justify-center"
+          className="flex h-69 min-w-0 flex-col justify-center"
         >
           {days.length === 0 || rawMax === 0 ? (
-            <div className="flex h-[276px] items-center justify-center">
+            <div className="flex h-69 items-center justify-center">
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={t("tokenUsage.noRecordsInRange")}
@@ -369,7 +369,7 @@ export function SplitTrendChart({
             </div>
           ) : (
             <div
-              className="relative h-[276px] w-full"
+              className="relative h-69 w-full"
               onMouseLeave={() => setHoverIdx(null)}
             >
               <svg
@@ -524,7 +524,7 @@ export function SplitTrendChart({
                     x2={xForIndex(hoverIdx)}
                     y1={padT}
                     y2={baselineY}
-                    className="pointer-events-none stroke-[var(--muted-foreground)] stroke-1 [stroke-dasharray:3_3]"
+                    className="pointer-events-none stroke-(--muted-foreground) stroke-1 [stroke-dasharray:3_3]"
                   />
                 )}
 
@@ -538,8 +538,8 @@ export function SplitTrendChart({
                       idx === 0
                         ? "start"
                         : idx === days.length - 1
-                        ? "end"
-                        : "middle"
+                          ? "end"
+                          : "middle"
                     }
                     className={SVG_AXIS_LABEL_CLASS}
                   >
@@ -564,12 +564,9 @@ export function SplitTrendChart({
               {/* Floating glassmorphic tooltip */}
               {hoveredDay && hoverIdx !== null && (
                 <div
-                  className="pointer-events-none absolute top-2 z-[5] max-w-[248px] min-w-[176px] -translate-x-1/2 rounded-[9px] border border-border bg-card px-[11px] py-[9px] shadow-md"
+                  className="pointer-events-none absolute top-2 z-5 max-w-62 min-w-44 -translate-x-1/2 rounded-[9px] border border-border bg-card px-2.75 py-2.25 shadow-md"
                   style={{
-                    left: `${Math.min(
-                      Math.max((xForIndex(hoverIdx) / W) * 100, 18),
-                      76,
-                    )}%`,
+                    left: `${Math.min(Math.max((xForIndex(hoverIdx) / W) * 100, 18), 76)}%`,
                   }}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-border pb-1.5 text-xs text-foreground tabular-nums">
@@ -582,7 +579,7 @@ export function SplitTrendChart({
                         key={item.key}
                         className="flex items-center justify-between gap-2.5 text-[11.5px] text-muted-foreground"
                       >
-                        <span className="inline-flex min-w-0 items-center gap-[5px] truncate">
+                        <span className="inline-flex min-w-0 items-center gap-1.25 truncate">
                           <span
                             className={LEGEND_DOT_CLASS}
                             style={{ backgroundColor: item.color }}
@@ -607,7 +604,7 @@ export function SplitTrendChart({
         </div>
 
         {/* Right: Interactive Split Ranking */}
-        <div className="flex h-[276px] min-w-0 flex-col overflow-hidden border-l border-border pl-[18px] max-[1160px]:h-auto max-[1160px]:overflow-visible max-[1160px]:border-t max-[1160px]:border-l-0 max-[1160px]:pt-3.5 max-[1160px]:pl-0">
+        <div className="flex h-69 min-w-0 flex-col overflow-hidden border-l border-border pl-4.5 max-[1160px]:h-auto max-[1160px]:overflow-visible max-[1160px]:border-t max-[1160px]:border-l-0 max-[1160px]:pt-3.5 max-[1160px]:pl-0">
           <div className="mb-2.5 flex flex-wrap gap-1">
             {splitOptions.map((opt) => (
               <button

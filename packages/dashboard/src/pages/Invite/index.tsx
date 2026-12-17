@@ -132,9 +132,9 @@ export default function InvitePage() {
   return (
     <div className="fixed inset-0 z-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-muted/40 [-webkit-overflow-scrolling:touch]">
       <div className="box-border flex min-h-full flex-col items-center justify-center pt-[max(24px,env(safe-area-inset-top))] pr-[max(16px,env(safe-area-inset-right))] pb-[max(24px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] max-[480px]:pt-[max(12px,env(safe-area-inset-top))] max-[480px]:pr-[max(12px,env(safe-area-inset-right))] max-[480px]:pb-[max(12px,env(safe-area-inset-bottom))] max-[480px]:pl-[max(12px,env(safe-area-inset-left))]">
-        <div className="box-border w-full max-w-[420px] flex-none rounded-2xl border border-border bg-card px-8 pt-10 pb-9 text-card-foreground shadow-lg max-[480px]:max-w-none max-[480px]:rounded-xl max-[480px]:px-4 max-[480px]:pt-6 max-[480px]:pb-5">
+        <div className="box-border w-full max-w-105 flex-none rounded-2xl border border-border bg-card px-8 pt-10 pb-9 text-card-foreground shadow-lg max-[480px]:max-w-none max-[480px]:rounded-xl max-[480px]:px-4 max-[480px]:pt-6 max-[480px]:pb-5">
           <div className="mb-1 flex items-start justify-between gap-3 max-[480px]:flex-wrap max-[480px]:gap-2">
-            <Title level={3} className="!m-0 min-w-0 flex-auto">
+            <Title level={3} className="m-0! min-w-0 flex-auto">
               {t("invite.title")}
             </Title>
             <Segmented

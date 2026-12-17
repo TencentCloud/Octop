@@ -184,8 +184,8 @@ export function dedupeDockFileRefs(
       ...(aid
         ? { agentId: aid }
         : prev.agentId
-        ? { agentId: prev.agentId }
-        : {}),
+          ? { agentId: prev.agentId }
+          : {}),
     });
   }
   return order.map((key) => bestByKey.get(key)!);

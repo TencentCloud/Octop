@@ -247,9 +247,7 @@ export function Popover({
   const { side, align } = normalizePlacement(placement);
   const nodes = Children.toArray(children);
   const singleButton =
-    nodes.length === 1 &&
-    isValidElement(nodes[0]) &&
-    nodes[0].type === "button"
+    nodes.length === 1 && isValidElement(nodes[0]) && nodes[0].type === "button"
       ? (nodes[0] as ReactElement<any>)
       : null;
 
@@ -532,7 +530,11 @@ export function Dropdown({
   };
   const triggers = Array.isArray(trigger) ? trigger : [trigger];
   const { side, alignEnd } = normalize(placement);
-  const { surfaceRef, style, side: actualSide } = useFloating(anchorRef, open, {
+  const {
+    surfaceRef,
+    style,
+    side: actualSide,
+  } = useFloating(anchorRef, open, {
     placement: side,
     offset: 6,
     alignEnd,

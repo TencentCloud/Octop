@@ -34,15 +34,14 @@ const styles = {
   careHeader:
     "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 max-[575px]:grid-cols-[minmax(0,1fr)_auto] [&>:first-child]:max-[575px]:row-span-2 [&_.switchRow]:col-start-3 [&_.switchRow]:max-[575px]:col-start-2 [&_.switchRow]:max-[575px]:justify-self-end [&_.diaryButton]:max-[575px]:col-start-2 [&_.diaryButton]:max-[575px]:justify-self-end",
   diaryButton: "",
-  modelSummary: "min-w-0 [overflow-wrap:anywhere]",
+  modelSummary: "min-w-0 wrap-anywhere",
   scheduleButton: "px-0",
   scheduleSummary:
-    "flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--mem-muted)]",
-  schedule: "mt-3 border-t border-[var(--fn-border-primary)] pt-4",
+    "flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-(--mem-muted)",
+  schedule: "mt-3 border-t border-(--fn-border-primary) pt-4",
   timeRangeRow: "grid grid-cols-2 gap-3",
   timeRangeItem: "mb-3",
-  generationHint:
-    "-mt-3 mb-4 text-[13px] leading-normal text-[var(--mem-muted)]",
+  generationHint: "-mt-3 mb-4 text-[13px] leading-normal text-(--mem-muted)",
 };
 
 type Schedule = {
@@ -454,10 +453,10 @@ export default function ProactiveConfig({
                 models === null
                   ? t("proactiveConfig.modelsUnavailable")
                   : selectedRef
-                  ? t("proactiveConfig.customModelHint")
-                  : inherited === null
-                  ? t("proactiveConfig.noAvailableModel")
-                  : t("proactiveConfig.modelHint")
+                    ? t("proactiveConfig.customModelHint")
+                    : inherited === null
+                      ? t("proactiveConfig.noAvailableModel")
+                      : t("proactiveConfig.modelHint")
               }
             >
               <Select

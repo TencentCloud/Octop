@@ -101,7 +101,7 @@ export default function DesktopTargetModal({
                     </span>
                   ) : null}
                 </span>
-                <span className="text-xs leading-[1.5] text-muted-foreground">
+                <span className="text-xs leading-normal text-muted-foreground">
                   {t(`computerUse.target.${desktop.id}.desc`)}
                 </span>
               </span>

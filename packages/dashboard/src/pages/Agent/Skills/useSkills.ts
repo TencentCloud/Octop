@@ -86,8 +86,8 @@ const toSpec = (row: ServerSummary): SkillSpec => ({
     row.kind === "builtin"
       ? "builtin"
       : row.kind === "package"
-      ? "package"
-      : "workspace",
+        ? "package"
+        : "workspace",
   emoji: row.emoji,
   iconUrl: row.icon_url,
   label: row.label,
@@ -151,9 +151,7 @@ export function useSkills(
       if (!agentId) return null;
       try {
         const row = await request<ServerDetail>(
-          `/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(
-            slug,
-          )}`,
+          `/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(slug)}`,
           { cache: "no-store" },
         );
         return toDetail(row);

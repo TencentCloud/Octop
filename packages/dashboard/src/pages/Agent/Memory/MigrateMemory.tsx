@@ -290,39 +290,39 @@ export default function MigrateMemory({ agentId }: Props) {
                 </Button>,
               ]
             : adoptResult?.dry_run
-            ? [
-                <Button key="cancel" onClick={closeModal}>
-                  {t("common.cancel", "取消")}
-                </Button>,
-                <Button
-                  key="confirm"
-                  type="primary"
-                  loading={loading}
-                  onClick={() => handleImport(false)}
-                >
-                  {t("memory.migrate.confirmImport", "确认执行")}
-                </Button>,
-              ]
-            : [
-                <Button key="cancel" onClick={closeModal}>
-                  {t("common.cancel", "取消")}
-                </Button>,
-                <Button
-                  key="preview"
-                  loading={loading}
-                  onClick={() => handleImport(true)}
-                >
-                  {t("memory.migrate.previewBtn", "预检（dry-run）")}
-                </Button>,
-                <Button
-                  key="import"
-                  type="primary"
-                  loading={loading}
-                  onClick={() => handleImport(false)}
-                >
-                  {t("memory.migrate.importBtn", "直接导入")}
-                </Button>,
-              ]
+              ? [
+                  <Button key="cancel" onClick={closeModal}>
+                    {t("common.cancel", "取消")}
+                  </Button>,
+                  <Button
+                    key="confirm"
+                    type="primary"
+                    loading={loading}
+                    onClick={() => handleImport(false)}
+                  >
+                    {t("memory.migrate.confirmImport", "确认执行")}
+                  </Button>,
+                ]
+              : [
+                  <Button key="cancel" onClick={closeModal}>
+                    {t("common.cancel", "取消")}
+                  </Button>,
+                  <Button
+                    key="preview"
+                    loading={loading}
+                    onClick={() => handleImport(true)}
+                  >
+                    {t("memory.migrate.previewBtn", "预检（dry-run）")}
+                  </Button>,
+                  <Button
+                    key="import"
+                    type="primary"
+                    loading={loading}
+                    onClick={() => handleImport(false)}
+                  >
+                    {t("memory.migrate.importBtn", "直接导入")}
+                  </Button>,
+                ]
         }
       >
         <Spin spinning={loading}>

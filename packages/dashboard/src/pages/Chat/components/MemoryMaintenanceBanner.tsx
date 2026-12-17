@@ -30,9 +30,7 @@ export default function MemoryMaintenanceBanner({
   const [now, setNow] = useState(() => Date.now());
   const [dismissed, setDismissed] = useState<string | null>(null);
   const terminal = ["done", "failed", "skipped"].includes(status.phase);
-  const resultKey = `${status.started_at ?? status.updated_at ?? ""}:${
-    status.phase
-  }`;
+  const resultKey = `${status.started_at ?? status.updated_at ?? ""}:${status.phase}`;
 
   useEffect(() => {
     if (terminal) return;
@@ -41,7 +39,7 @@ export default function MemoryMaintenanceBanner({
   }, [terminal]);
 
   const end = terminal
-    ? status.updated_at ?? status.started_at ?? now / 1000
+    ? (status.updated_at ?? status.started_at ?? now / 1000)
     : now / 1000;
   const elapsed = status.started_at
     ? Math.max(0, Math.floor(end - status.started_at))
@@ -55,20 +53,20 @@ export default function MemoryMaintenanceBanner({
       ? t("chat.memoryMaintenance.hintPageResult")
       : t(`chat.memoryMaintenance.hint_${status.phase}`)
     : status.phase === "waiting"
-    ? t("chat.memoryMaintenance.hintWaiting")
-    : blocking
-    ? t(
-        status.backend === "postgres"
-          ? "chat.memoryMaintenance.hintPostgresBlocking"
-          : "chat.memoryMaintenance.hintBlocking",
-      )
-    : t("chat.memoryMaintenance.hintQueued");
+      ? t("chat.memoryMaintenance.hintWaiting")
+      : blocking
+        ? t(
+            status.backend === "postgres"
+              ? "chat.memoryMaintenance.hintPostgresBlocking"
+              : "chat.memoryMaintenance.hintBlocking",
+          )
+        : t("chat.memoryMaintenance.hintQueued");
 
   if (terminal && dismissed === resultKey) return null;
 
   return (
     <div
-      className="mx-[var(--chat-column-pad-x,24px)] mt-2 mb-0 flex-none rounded-[10px] border border-border bg-muted px-[14px] pt-2.5 pb-2 max-md:mx-[var(--chat-column-pad-x-narrow,12px)]"
+      className="mx-(--chat-column-pad-x,24px) mt-2 mb-0 flex-none rounded-[10px] border border-border bg-muted px-3.5 pt-2.5 pb-2 max-md:mx-(--chat-column-pad-x-narrow,12px)"
       role="status"
     >
       <div className="flex flex-wrap items-baseline gap-2.5">

@@ -210,10 +210,10 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
     defaultValue !== undefined
       ? defaultValue
       : multiple
-      ? []
-      : children || options
-      ? undefined
-      : undefined,
+        ? []
+        : children || options
+          ? undefined
+          : undefined,
   );
   const selected = value !== undefined ? value : innerValue;
   const [query, setQuery] = useState("");
@@ -278,8 +278,8 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
         optionFilterProp === "value"
           ? option.value
           : optionFilterProp === "label"
-          ? option.label
-          : (option[optionFilterProp] as ReactNode);
+            ? option.label
+            : (option[optionFilterProp] as ReactNode);
       return nodeToText(haystack ?? option.label)
         .toLowerCase()
         .includes(lower);
@@ -457,8 +457,8 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
           typeof option.title === "string"
             ? option.title
             : typeof option.label === "string"
-            ? option.label
-            : undefined
+              ? option.label
+              : undefined
         }
         data-active={index === activeIndex}
         onMouseDown={(event) => event.preventDefault()}
@@ -491,7 +491,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
       id={listboxId}
       role="listbox"
       aria-multiselectable={multiple || undefined}
-      className="max-h-[var(--select-list-height)] overflow-y-auto p-1"
+      className="max-h-(--select-list-height) overflow-y-auto p-1"
       style={{ "--select-list-height": `${listHeight}px` } as CSSProperties}
     >
       {visibleOptions.map((option, groupIndex) =>
@@ -565,13 +565,13 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
           sizeClass[size] ?? sizeClass.middle,
           !borderless &&
             variant !== "filled" &&
-            "border border-input bg-card shadow-[var(--shadow-surface)] dark:bg-card dark:hover:bg-[var(--chip)]",
+            "border border-input bg-card shadow-(--shadow-surface) dark:bg-card dark:hover:bg-(--chip)",
           borderless && "border border-transparent bg-transparent shadow-none",
           variant === "filled" &&
             "border border-transparent bg-muted shadow-none",
           open &&
             !borderless &&
-            "border-[var(--border-strong)] ring-1 ring-black/[0.18] dark:ring-white/[0.22]",
+            "border-(--border-strong) ring-1 ring-black/18 dark:ring-white/22",
           status === "error" && "border-destructive ring-destructive/20",
           status === "warning" && "border-warning ring-warning/20",
           disabled && "cursor-not-allowed opacity-50",
@@ -626,15 +626,13 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
           }}
           onKeyDown={handleKeyDown}
           className={cn(
-            "min-w-[8px] flex-1 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground",
+            "min-w-2 flex-1 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground",
             !showSearch && !multiple && "absolute inset-0 size-full opacity-0",
             !open &&
               !multiple &&
               showSearch &&
               "pointer-events-none absolute inset-0 opacity-0",
-            multiple &&
-              visibleTags.length > 0 &&
-              "ml-0.5 flex-none basis-[60px]",
+            multiple && visibleTags.length > 0 && "ml-0.5 flex-none basis-15",
           )}
           placeholder={
             multiple && selectedValues.length === 0
@@ -659,14 +657,14 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
               <XIcon className="size-3" />
             </button>
           ) : (
-            suffixIcon ?? (
+            (suffixIcon ?? (
               <ChevronDownIcon
                 className={cn(
                   "size-3.5 transition-transform",
                   open && "rotate-180",
                 )}
               />
-            )
+            ))
           )}
         </span>
       </div>

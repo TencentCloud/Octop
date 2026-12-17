@@ -164,8 +164,8 @@ export function coerceToolResultText(value: unknown): string | null {
           typeof block.text === "string"
             ? block.text
             : block.text == null
-            ? ""
-            : JSON.stringify(block.text),
+              ? ""
+              : JSON.stringify(block.text),
         )
         .filter((part) => part.length > 0)
         .join("\n\n");

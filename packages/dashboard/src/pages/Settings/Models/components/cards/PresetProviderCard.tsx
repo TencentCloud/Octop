@@ -209,7 +209,7 @@ export function PresetProviderCard({
               )}
               {preset.name}
             </span>
-            <Tag className="!m-0 !rounded !border !border-[var(--border)] !bg-[var(--muted)] !text-[11px] !leading-[18px] !text-[var(--muted-foreground)]">
+            <Tag className="m-0! rounded! border! border-(--border)! bg-(--muted)! text-[11px]! leading-4.5! text-(--muted-foreground)!">
               {t("models.presetPendingSetup")}
             </Tag>
           </div>

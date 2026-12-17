@@ -128,12 +128,12 @@ export const memoryMcpApi = {
     apply = false,
   ) =>
     request<SavedCodexModel>(
-      `/memory-mcp/tokens/${encodeURIComponent(
-        tokenId,
-      )}/codex-model?${new URLSearchParams({
-        space_id: space,
-        ...(apply && { apply: "true" }),
-      })}`,
+      `/memory-mcp/tokens/${encodeURIComponent(tokenId)}/codex-model?${new URLSearchParams(
+        {
+          space_id: space,
+          ...(apply && { apply: "true" }),
+        },
+      )}`,
       { method: "PUT", body: JSON.stringify({ model, mode }) },
     ),
   list: (spaceId?: string) =>
@@ -162,7 +162,9 @@ export const memoryMcpApi = {
   revoke: (tokenId: string) =>
     request<RevokeMemoryMcpTokenResponse>(
       `/memory-mcp/tokens/${encodeURIComponent(tokenId)}`,
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     ),
 
   /**

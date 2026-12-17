@@ -65,15 +65,15 @@ type WindowPreset = (typeof WINDOW_PRESETS)[number];
 const DEFAULT_LEDGER_PAGE_SIZE = 10;
 
 const VIEW_NAV_BTN_BASE_CLASS =
-  "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-[6px] border-0 px-[11px] text-[13px] whitespace-nowrap transition-[background,color,box-shadow] duration-[120ms]";
+  "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-[6px] border-0 px-2.75 text-[13px] whitespace-nowrap transition-[background,color,box-shadow] duration-120";
 const VIEW_NAV_BTN_ACTIVE_CLASS =
   "bg-card font-semibold text-foreground shadow-xs";
 const VIEW_NAV_BTN_INACTIVE_CLASS =
   "bg-transparent font-medium text-muted-foreground hover:text-foreground";
 const FILTER_SELECT_CLASS =
-  "w-[112px] min-w-[100px] max-w-[124px] max-[640px]:w-full max-[640px]:max-w-full";
+  "w-28 min-w-25 max-w-31 max-sm:w-full max-sm:max-w-full";
 const FILTER_SELECT_WIDE_CLASS =
-  "w-[124px] min-w-[112px] max-w-[136px] max-[640px]:w-full max-[640px]:max-w-full";
+  "w-31 min-w-28 max-w-34 max-sm:w-full max-sm:max-w-full";
 
 export default function TokenUsagePage() {
   const { t, i18n } = useTranslation();
@@ -250,9 +250,7 @@ export default function TokenUsagePage() {
     try {
       const result = await usageApi.exportXlsx(scope);
       const safeWindow = windowParam.replace(/[^a-zA-Z0-9_-]/g, "_");
-      const filename = `${t(
-        "tokenUsage.exportFilenamePrefix",
-      )}_${safeWindow}.xlsx`;
+      const filename = `${t("tokenUsage.exportFilenamePrefix")}_${safeWindow}.xlsx`;
       saveBlobAsFile(result.blob, filename);
       if (result.truncated) {
         message.warning(
@@ -369,11 +367,11 @@ export default function TokenUsagePage() {
         </Button>
       }
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-[14px] overflow-hidden pb-0 max-md:gap-2.5">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 overflow-hidden pb-0 max-md:gap-2.5">
         {/* Sticky Studio Command Bar: 4-view pill nav + Time window + Scope filters */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
           <nav
-            className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-[9px] border border-border bg-muted p-[3px] max-[640px]:w-full max-[640px]:overflow-x-auto"
+            className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-[9px] border border-border bg-muted p-0.75 max-sm:w-full max-sm:overflow-x-auto"
             aria-label="Token usage views"
           >
             {navItems.map((item) => (
@@ -394,9 +392,9 @@ export default function TokenUsagePage() {
             ))}
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2 max-[640px]:w-full">
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
             <div
-              className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-border bg-muted p-[3px] max-[640px]:max-w-full max-[640px]:overflow-x-auto"
+              className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-border bg-muted p-0.75 max-sm:max-w-full max-sm:overflow-x-auto"
               role="group"
               aria-label="Time window"
             >
@@ -423,7 +421,7 @@ export default function TokenUsagePage() {
             {!isMobile && (
               <>
                 <RangePicker
-                  className="w-[196px]"
+                  className="w-49"
                   value={customRange}
                   allowClear
                   placeholder={[
@@ -483,7 +481,7 @@ export default function TokenUsagePage() {
 
         <div
           ref={bodyRef}
-          className="flex min-h-0 min-w-0 flex-1 flex-col gap-[14px] overflow-x-hidden overflow-y-auto pr-1.5 pb-1 max-md:gap-2.5 max-md:pr-1"
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 overflow-x-hidden overflow-y-auto pr-1.5 pb-1 max-md:gap-2.5 max-md:pr-1"
         >
           {errorMsg && (
             <Alert

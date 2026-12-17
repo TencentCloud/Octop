@@ -13,7 +13,10 @@ describe("hitlSessionPolicy", () => {
     });
     expect(
       parseHitlSessionPolicy({ mode: "allow_tools", tools: ["execute"] }),
-    ).toEqual({ mode: "allow_tools", tools: ["execute"] });
+    ).toEqual({
+      mode: "allow_tools",
+      tools: ["execute"],
+    });
     expect(parseHitlSessionPolicy({ mode: "allow_tools", tools: [] })).toEqual({
       mode: "ask",
     });
@@ -26,7 +29,9 @@ describe("hitlSessionPolicy", () => {
     });
     expect(
       withoutAllowTools({ mode: "smart", tools: ["execute"] }, "execute"),
-    ).toEqual({ mode: "smart" });
+    ).toEqual({
+      mode: "smart",
+    });
     expect(mergeAllowTools({ mode: "smart" }, ["execute"])).toEqual({
       mode: "smart",
       tools: ["execute"],
@@ -67,6 +72,8 @@ describe("hitlSessionPolicy", () => {
     ).toEqual({ mode: "allow_tools", tools: ["execute"] });
     expect(
       withoutAllowTools({ mode: "allow_tools", tools: ["execute"] }, "execute"),
-    ).toEqual({ mode: "ask" });
+    ).toEqual({
+      mode: "ask",
+    });
   });
 });

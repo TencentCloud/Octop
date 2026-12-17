@@ -277,8 +277,8 @@ export function parseHarnessChunk(line: string): HarnessChunk | null {
           typeof obj.pending_plan_path === "string"
             ? obj.pending_plan_path
             : obj.pending_plan_path === null
-            ? null
-            : undefined,
+              ? null
+              : undefined,
         duration_ms:
           typeof obj.duration_ms === "number" &&
           Number.isFinite(obj.duration_ms) &&

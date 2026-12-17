@@ -27,7 +27,7 @@ const GUIDE_LIST_CLASS =
   "m-0 mb-5 flex list-none flex-col gap-3.5 p-0 [&_li]:flex [&_li]:items-start [&_li]:gap-3 [&_li]:text-sm [&_li]:leading-[1.55] [&_li]:text-foreground/80";
 
 const GUIDE_STEP_CLASS =
-  "mt-px flex size-[26px] shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground";
+  "mt-px flex size-6.5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground";
 
 const GUIDE_INLINE_ICON_CLASS =
   "mx-0.5 my-0 inline-block align-middle text-primary";
@@ -59,7 +59,7 @@ export function IosGuide({ onClose }: { onClose: () => void }) {
     <Sheet open onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-w-[480px] rounded-t-2xl px-6 pt-6 pb-8"
+        className="mx-auto max-w-120 rounded-t-2xl px-6 pt-6 pb-8"
       >
         <SheetHeader className="p-0 text-left">
           <SheetTitle>{t("pwa.addToHomeScreen", "添加到主屏幕")}</SheetTitle>
@@ -100,7 +100,7 @@ export function DesktopInstallGuide({ onClose }: { onClose: () => void }) {
   const isEdge = /edg/i.test(navigator.userAgent);
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-[440px]">
+      <DialogContent className="max-w-110">
         <DialogHeader>
           <DialogTitle>
             {t("pwa.installDesktopApp", "安装为桌面应用")}
@@ -231,8 +231,8 @@ export default function PwaInstallPrompt({
   const btnClass = chatFloat
     ? "inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-background p-0 text-foreground/80 opacity-72 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition-all duration-150 hover:scale-[1.06] hover:border-[color-mix(in_srgb,var(--primary)_45%,var(--border))] hover:bg-[color-mix(in_srgb,var(--primary)_12%,var(--accent))] hover:text-primary hover:opacity-100 hover:shadow-[0_4px_14px_rgba(0,0,0,0.16)] active:scale-[0.98] disabled:cursor-wait disabled:opacity-55"
     : cn(
-        "box-border inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-[5px] rounded-full border border-border bg-transparent px-3 text-[13px] font-medium whitespace-nowrap text-foreground/80 no-underline transition-all duration-150 hover:border-primary hover:bg-muted hover:text-primary disabled:cursor-wait disabled:opacity-55",
-        compact && "w-[34px] border-transparent bg-muted p-0",
+        "box-border inline-flex h-8.5 shrink-0 cursor-pointer items-center justify-center gap-1.25 rounded-full border border-border bg-transparent px-3 text-[13px] font-medium whitespace-nowrap text-foreground/80 no-underline transition-all duration-150 hover:border-primary hover:bg-muted hover:text-primary disabled:cursor-wait disabled:opacity-55",
+        compact && "w-8.5 border-transparent bg-muted p-0",
       );
 
   const button = (

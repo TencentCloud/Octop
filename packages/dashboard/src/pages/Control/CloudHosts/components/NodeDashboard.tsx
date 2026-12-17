@@ -141,11 +141,11 @@ export function Meta({
   tone?: string;
 }) {
   return (
-    <div className="flex flex-col gap-[3px]">
-      <span className="flex items-center gap-[5px] [font-family:var(--nd-mono)] text-[10px] tracking-[0.1em] uppercase opacity-45">
+    <div className="flex flex-col gap-0.75">
+      <span className="flex items-center gap-1.25 [font-family:var(--nd-mono)] text-[10px] tracking-widest uppercase opacity-45">
         {tone ? (
           <i
-            className="inline-block h-[5px] w-[5px] flex-none rounded-[1px]"
+            className="inline-block h-1.25 w-1.25 flex-none rounded-[1px]"
             style={{ background: tone }}
           />
         ) : null}

@@ -82,8 +82,8 @@ export function CustomProviderModal({
   const setupStep = !apiKey?.trim()
     ? 0
     : models.some((m) => m.enabled !== false)
-    ? 2
-    : 1;
+      ? 2
+      : 1;
 
   const draftProvider = useMemo<ProviderRow>(
     () => ({
@@ -340,8 +340,8 @@ export function CustomProviderModal({
                     k.value === "openai"
                       ? t("models.kindOpenaiCompat")
                       : k.value === "anthropic"
-                      ? "Anthropic"
-                      : "AWS Bedrock",
+                        ? "Anthropic"
+                        : "AWS Bedrock",
                 }))}
               />
             </Form.Item>

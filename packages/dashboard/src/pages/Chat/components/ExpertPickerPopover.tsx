@@ -85,9 +85,9 @@ export default function ExpertPickerPopover({
         showGroups
           ? (agent) =>
               agent.bridge
-                ? agent.bridge_connection_id ??
+                ? (agent.bridge_connection_id ??
                   agent.bridge_connection_name ??
-                  "_"
+                  "_")
                 : "local"
           : undefined
       }

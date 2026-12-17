@@ -62,6 +62,9 @@ export const computerUseApi = {
   setAgent: (agentId: string, enabled: boolean) =>
     request<AgentComputerUse>(
       `/agents/${encodeURIComponent(agentId)}/computer-use`,
-      { method: "PUT", body: JSON.stringify({ enabled }) },
+      {
+        method: "PUT",
+        body: JSON.stringify({ enabled }),
+      },
     ),
 };

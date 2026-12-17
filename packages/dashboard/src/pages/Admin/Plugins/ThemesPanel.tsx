@@ -50,12 +50,12 @@ function ThemeCard({
       >
         {previewUrl ? (
           <img
-            className="block aspect-[16/10] w-full bg-slate-900 object-cover"
+            className="block aspect-16/10 w-full bg-slate-900 object-cover"
             src={previewUrl}
             alt={theme.name}
           />
         ) : (
-          <span className="block aspect-[16/10] w-full bg-slate-900" />
+          <span className="block aspect-16/10 w-full bg-slate-900" />
         )}
       </button>
       <div className="flex flex-1 flex-col gap-2 px-3.5 pt-3.5 pb-3">
@@ -66,7 +66,7 @@ function ThemeCard({
             </h4>
             {active ? <Tag color="blue">{t("adminThemes.active")}</Tag> : null}
           </div>
-          <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+          <p className="m-0 text-xs leading-normal text-muted-foreground">
             {[
               theme.id,
               theme.version ? `v${theme.version}` : "",
@@ -77,19 +77,19 @@ function ThemeCard({
           </p>
         </div>
         {theme.builtin || theme.description ? (
-          <p className="m-0 text-[13px] leading-[1.5] text-muted-foreground">
+          <p className="m-0 text-[13px] leading-normal text-muted-foreground">
             {theme.builtin
               ? t("adminThemes.builtinDescription")
               : theme.description}
           </p>
         ) : null}
         {!theme.has_preview ? (
-          <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+          <p className="m-0 text-xs leading-normal text-muted-foreground">
             {t("adminThemes.noScreenshot")}
           </p>
         ) : null}
         {theme.error ? (
-          <p className="m-0 text-xs leading-[1.5] text-destructive">
+          <p className="m-0 text-xs leading-normal text-destructive">
             {theme.error}
           </p>
         ) : null}

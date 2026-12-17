@@ -27,7 +27,7 @@ import {
 } from "../utils/chartMath";
 
 const CALENDAR_STAT_ITEM_CLASS =
-  "flex min-w-0 flex-col gap-[3px] text-[15px] leading-[1.3] text-foreground tabular-nums [&_strong]:truncate [&_strong]:font-semibold";
+  "flex min-w-0 flex-col gap-0.75 text-[15px] leading-[1.3] text-foreground tabular-nums [&_strong]:truncate [&_strong]:font-semibold";
 const CALENDAR_STAT_WIDE_CLASS = cn(
   CALENDAR_STAT_ITEM_CLASS,
   "col-span-full max-[1100px]:col-auto",
@@ -237,12 +237,12 @@ export function ActivityCalendar({
           </h3>
           <p className={CARD_SUB_CLASS}>
             {hovered
-              ? `${hovered.date} · ${formatExactCount(
-                  hovered.tokens,
-                  locale,
-                )} tokens · ${t("tokenUsage.turnsCount", {
-                  count: hovered.turns,
-                })}`
+              ? `${hovered.date} · ${formatExactCount(hovered.tokens, locale)} tokens · ${t(
+                  "tokenUsage.turnsCount",
+                  {
+                    count: hovered.turns,
+                  },
+                )}`
               : t("tokenUsage.studio.calendar.subtitle", {
                   active: calendar.active_days,
                   total: calendar.total_days,
@@ -252,7 +252,7 @@ export function ActivityCalendar({
         <div className="flex flex-wrap items-center gap-3">
           {mode !== "cumulative" && (
             <div
-              className="inline-flex items-center gap-[5px] text-[11px] text-muted-foreground"
+              className="inline-flex items-center gap-1.25 text-[11px] text-muted-foreground"
               aria-hidden="true"
             >
               <span>{t("tokenUsage.studio.calendar.less")}</span>
@@ -261,7 +261,7 @@ export function ActivityCalendar({
                   key={lvl}
                   className={
                     mode === "dots"
-                      ? "inline-block size-[9px] rounded-full"
+                      ? "inline-block size-2.25 rounded-full"
                       : "inline-block size-2.5 rounded-[2px]"
                   }
                   style={{
@@ -321,7 +321,7 @@ export function ActivityCalendar({
                     key={`${mk.col}-${mk.label}`}
                     x={labelX}
                     y={12}
-                    className="fill-[var(--muted-foreground)] font-mono text-[10.5px] font-medium"
+                    className="fill-(--muted-foreground) font-mono text-[10.5px] font-medium"
                   >
                     {mk.label}
                   </text>
@@ -488,7 +488,7 @@ export function ActivityCalendar({
           )}
         </div>
 
-        <div className="grid grid-cols-2 content-center gap-x-4 gap-y-3 border-l border-border pl-[22px] max-[1100px]:grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] max-[1100px]:border-t max-[1100px]:border-l-0 max-[1100px]:pt-3 max-[1100px]:pl-0">
+        <div className="grid grid-cols-2 content-center gap-x-4 gap-y-3 border-l border-border pl-5.5 max-[1100px]:grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] max-[1100px]:border-t max-[1100px]:border-l-0 max-[1100px]:pt-3 max-[1100px]:pl-0">
           <div className={CALENDAR_STAT_ITEM_CLASS}>
             <span className={CALENDAR_STAT_LABEL_CLASS}>
               {t("tokenUsage.studio.calendar.currentStreak")}
@@ -515,10 +515,7 @@ export function ActivityCalendar({
             </span>
             <strong>
               {calendar.peak_day
-                ? `${calendar.peak_day} · ${formatCompactCount(
-                    calendar.peak_tokens,
-                    locale,
-                  )}`
+                ? `${calendar.peak_day} · ${formatCompactCount(calendar.peak_tokens, locale)}`
                 : "—"}
             </strong>
           </div>

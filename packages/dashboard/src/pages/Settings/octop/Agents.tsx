@@ -69,9 +69,8 @@ export default function OctopAgentsPage() {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<OctopAgent[]>([]);
   const [loading, setLoading] = useState(true);
-  const { isMobile, viewMode, setViewMode, showCardView } = useCardTableView(
-    loadViewMode(),
-  );
+  const { isMobile, viewMode, setViewMode, showCardView } =
+    useCardTableView(loadViewMode());
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [detailAgent, setDetailAgent] = useState<OctopAgent | null>(null);
 
@@ -195,7 +194,7 @@ export default function OctopAgentsPage() {
         render: (desc: string | null) =>
           desc ? (
             <Tooltip title={desc}>
-              <span className="max-w-[280px]">{desc}</span>
+              <span className="max-w-70">{desc}</span>
             </Tooltip>
           ) : (
             <Text type="secondary">—</Text>
@@ -361,7 +360,7 @@ export default function OctopAgentsPage() {
         <Empty description={t("adminAgents.empty")} />
       ) : showCardView ? (
         <Spin spinning={loading}>
-          <OctopCardGrid className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-3 gap-y-4 max-[640px]:grid-cols-1">
+          <OctopCardGrid className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-3 gap-y-4 max-sm:grid-cols-1">
             {agents.map((agent) => (
               <AdminAgentCard
                 key={agent.agent_id}

@@ -34,7 +34,7 @@ export default function AdminPluginsPage() {
   );
   const resolvedTab = visibleTabs.includes(activeTab)
     ? activeTab
-    : visibleTabs[0] ?? "installed";
+    : (visibleTabs[0] ?? "installed");
 
   useEffect(() => {
     setActiveTab(parseTab(searchParams.get("tab")));

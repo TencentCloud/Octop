@@ -72,9 +72,9 @@ function storageFileUrl(
 function canPreviewPath(path: string): boolean {
   return Boolean(
     getMediaKind(path) ||
-      getDocKind(path) ||
-      getModelKind(path) ||
-      isProbablyText(path),
+    getDocKind(path) ||
+    getModelKind(path) ||
+    isProbablyText(path),
   );
 }
 
@@ -172,9 +172,7 @@ export function StorageBrowseDrawer({
     async (path: string) => {
       if (backendId == null) return [];
       return request<FileInfo[]>(
-        `/admin/storage-backends/${backendId}/tree?path=${encodeURIComponent(
-          path,
-        )}`,
+        `/admin/storage-backends/${backendId}/tree?path=${encodeURIComponent(path)}`,
       );
     },
     [backendId],
@@ -281,7 +279,9 @@ export function StorageBrowseDrawer({
     try {
       const r = await request<{ content: string }>(
         storageFileUrl(backend.id, path, "file"),
-        { signal: abort.signal },
+        {
+          signal: abort.signal,
+        },
       );
       if (abort.signal.aborted) return;
       setContent(r.content);
@@ -336,7 +336,7 @@ export function StorageBrowseDrawer({
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
           {loading && treeData.length === 0 ? (
-            <div className="flex items-center justify-center p-[60px]">
+            <div className="flex items-center justify-center p-15">
               <Spin />
             </div>
           ) : treeData.length === 0 ? (
@@ -384,7 +384,7 @@ export function StorageBrowseDrawer({
               <div
                 className={
                   fillPreview
-                    ? "flex h-[70vh] min-h-[320px] flex-col overflow-hidden"
+                    ? "flex h-[70vh] min-h-80 flex-col overflow-hidden"
                     : "max-h-[70vh] overflow-auto"
                 }
               >

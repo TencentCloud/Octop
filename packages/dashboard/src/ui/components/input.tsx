@@ -56,11 +56,10 @@ export interface InputRef {
   select: () => void;
 }
 
-export interface InputProps
-  extends Omit<
-    InputHTMLAttributes<HTMLInputElement>,
-    "size" | "prefix" | "onChange"
-  > {
+export interface InputProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "size" | "prefix" | "onChange"
+> {
   size?: Size;
   status?: Status;
   prefix?: ReactNode;
@@ -166,15 +165,15 @@ const InputInner = forwardRef<InputRef, InputProps>(function InputInner(
 
   const hasDecorations = Boolean(
     prefix ||
-      suffix ||
-      allowClear ||
-      addonBefore ||
-      addonAfter ||
-      (showCountEnabled && showCount !== false) ||
-      borderless ||
-      filled ||
-      underlined ||
-      status,
+    suffix ||
+    allowClear ||
+    addonBefore ||
+    addonAfter ||
+    (showCountEnabled && showCount !== false) ||
+    borderless ||
+    filled ||
+    underlined ||
+    status,
   );
 
   if (!hasDecorations) {
@@ -209,7 +208,7 @@ const InputInner = forwardRef<InputRef, InputProps>(function InputInner(
         !borderless &&
           !underlined &&
           !filled &&
-          "border border-input shadow-[var(--shadow-surface)]",
+          "border border-input shadow-(--shadow-surface)",
         borderless &&
           "border border-transparent bg-transparent px-1 shadow-none dark:bg-transparent",
         filled &&
@@ -217,7 +216,7 @@ const InputInner = forwardRef<InputRef, InputProps>(function InputInner(
         underlined &&
           "rounded-none border-0 border-b border-input bg-transparent px-0 shadow-none dark:bg-transparent",
         !borderless &&
-          "focus-within:border-[var(--border-strong)] focus-within:ring-1 focus-within:ring-black/[0.18] dark:focus-within:ring-white/[0.22]",
+          "focus-within:border-(--border-strong) focus-within:ring-1 focus-within:ring-black/18 dark:focus-within:ring-white/22",
         statusClass(status),
         disabled && "cursor-not-allowed opacity-50",
         !addonBefore && !addonAfter && rootClassName,
@@ -310,8 +309,10 @@ InputInner.displayName = "Input";
 
 /* ---------------------------------- TextArea --------------------------------- */
 
-export interface TextAreaProps
-  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange"> {
+export interface TextAreaProps extends Omit<
+  TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "onChange"
+> {
   autoSize?: boolean | { minRows?: number; maxRows?: number };
   showCount?: boolean;
   status?: Status;
@@ -516,11 +517,10 @@ const Search = forwardRef<InputRef, SearchProps>(function Search(
 
 /* -------------------------------- InputNumber ------------------------------ */
 
-export interface InputNumberProps
-  extends Omit<
-    InputHTMLAttributes<HTMLInputElement>,
-    "size" | "value" | "onChange" | "prefix"
-  > {
+export interface InputNumberProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "size" | "value" | "onChange" | "prefix"
+> {
   value?: number | string | null;
   onChange?: (value: number | null) => void;
   min?: number;
@@ -612,8 +612,8 @@ const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(
 
     const displayValue = focused
       ? draft
-      : formatter?.(value ?? undefined) ??
-        (value === null || value === undefined ? "" : String(value));
+      : (formatter?.(value ?? undefined) ??
+        (value === null || value === undefined ? "" : String(value)));
 
     return (
       <div

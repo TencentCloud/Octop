@@ -117,17 +117,17 @@ export function ProviderCard({
   const statusTone: "active" | "configured" | "inactive" = !hasApiKey
     ? "inactive"
     : provider.enabled
-    ? "active"
-    : "configured";
+      ? "active"
+      : "configured";
   const statusReady = statusTone === "active";
   const statusLabel =
     statusTone === "active"
       ? t("models.statusReady")
       : statusTone === "configured"
-      ? t("models.statusConfigured")
-      : isCodexOAuth
-      ? t("models.unauthorized")
-      : t("models.statusNeedsKey");
+        ? t("models.statusConfigured")
+        : isCodexOAuth
+          ? t("models.unauthorized")
+          : t("models.statusNeedsKey");
 
   const handleTestConnection = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -354,8 +354,8 @@ export function ProviderCard({
     statusTone === "active"
       ? "success"
       : statusTone === "configured"
-      ? "info"
-      : "neutral";
+        ? "info"
+        : "neutral";
 
   if (catalog) {
     return (
@@ -510,8 +510,8 @@ export function ProviderCard({
                   statusTone === "active"
                     ? STATUS_DOT_ACTIVE_CLASS
                     : statusTone === "configured"
-                    ? STATUS_DOT_CONFIGURED_CLASS
-                    : STATUS_DOT_INACTIVE_CLASS,
+                      ? STATUS_DOT_CONFIGURED_CLASS
+                      : STATUS_DOT_INACTIVE_CLASS,
                 )}
               />
               <span
@@ -520,8 +520,8 @@ export function ProviderCard({
                   statusTone === "active"
                     ? STATUS_TEXT_ENABLED_CLASS
                     : statusTone === "configured"
-                    ? STATUS_TEXT_CONFIGURED_CLASS
-                    : STATUS_TEXT_DISABLED_CLASS,
+                      ? STATUS_TEXT_CONFIGURED_CLASS
+                      : STATUS_TEXT_DISABLED_CLASS,
                 )}
               >
                 {statusLabel}

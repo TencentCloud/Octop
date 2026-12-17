@@ -1,5 +1,5 @@
 /** Lazy mermaid core — diagram chunks load on first render of each type. */
-let mermaidModule: typeof import("mermaid")["default"] | null = null;
+let mermaidModule: (typeof import("mermaid"))["default"] | null = null;
 let mermaidInitialised = false;
 
 export async function loadMermaid() {

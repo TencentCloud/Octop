@@ -103,10 +103,7 @@ export default function ChatSidebarPanel({
     sidebarOpen ? "chat.collapseHistorySidebar" : "chat.expandHistorySidebar",
     sidebarOpen ? "收起对话历史" : "展开对话历史",
   );
-  const historyHint = `${historyLabel} (${railShortcutLabel(
-    "toggle-history",
-    isMacPlatform(),
-  )})`;
+  const historyHint = `${historyLabel} (${railShortcutLabel("toggle-history", isMacPlatform())})`;
 
   const sessionList = navEmbedded ? (
     <MinimalAgentSessionNav
@@ -198,7 +195,7 @@ export default function ChatSidebarPanel({
   return (
     <div
       className={cn(
-        "relative z-[2] flex h-full shrink-0 bg-background px-4",
+        "relative z-2 flex h-full shrink-0 bg-background px-4",
         layoutRail && "self-stretch bg-background p-0",
         !sidebarOpen &&
           (layoutRail
@@ -209,11 +206,11 @@ export default function ChatSidebarPanel({
       <div
         ref={sidebarElRef}
         className={cn(
-          "relative flex h-full w-[248px] min-w-[248px] flex-col overflow-hidden rounded-none border-0 border-r border-foreground/[0.08] bg-background shadow-none transition-[width,min-width,opacity,border-color] duration-[360ms] ease-[var(--octop-ease)] hover:border-foreground/[0.12] motion-reduce:transition-none",
+          "relative flex h-full w-62 min-w-62 flex-col overflow-hidden rounded-none border-0 border-r border-foreground/8 bg-background shadow-none transition-[width,min-width,opacity,border-color] duration-360 ease-(--octop-ease) hover:border-foreground/12 motion-reduce:transition-none",
           layoutRail &&
-            "border-l border-l-foreground/[0.08] border-r border-r-foreground/[0.08]",
+            "border-l border-l-foreground/8 border-r border-r-foreground/8",
           !sidebarOpen && "md:w-0 md:min-w-0 md:border-r-0 md:border-l-0",
-          isSidebarResizing && "!transition-none will-change-[width,min-width]",
+          isSidebarResizing && "transition-none! will-change-[width,min-width]",
         )}
         style={
           sidebarOpen

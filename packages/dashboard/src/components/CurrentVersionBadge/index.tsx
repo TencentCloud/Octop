@@ -29,7 +29,7 @@ export default function CurrentVersionBadge({
 
   const badgeClass = cn(
     "inline-flex shrink-0 items-center rounded-full border border-border bg-muted text-[10px] leading-none font-semibold tracking-[0.02em] whitespace-nowrap text-muted-foreground",
-    isMobile ? "px-[7px] py-[2px]" : "px-2 py-[3px]",
+    isMobile ? "px-1.75 py-0.5" : "px-2 py-0.75",
   );
 
   if (canUpdate) {

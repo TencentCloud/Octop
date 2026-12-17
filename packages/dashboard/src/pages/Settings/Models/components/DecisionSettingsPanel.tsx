@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   App,
-  AutoComplete,
   Button,
   Checkbox,
   Collapse,
   Form,
-  Input,
   InputNumber,
-  Radio,
   Slider,
   Switch,
   Typography,
@@ -27,7 +24,6 @@ import {
   decisionApi,
   type DecisionProvider,
   type DecisionSettings,
-  type LayaStatus,
 } from "../../../../api/modules/decision";
 import customProviderLogo from "../../../../assets/providers/custom-provider.svg";
 import jevLogo from "../../../../assets/providers/jev.png";
@@ -48,14 +44,23 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
 } from "../../../../components/OctopCard";
-import { LayaLocalInstall } from "./LayaLocalInstall";
+import { DrawerFields } from "./DecisionDrawerFields";
+import {
+  defaultEndpoint,
+  defaultModel,
+  JEV_MODEL,
+  LAYA_AUTO,
+  OPENROUTER_DECISIONS,
+  PRESETS,
+  type PresetId,
+} from "./decisionShared";
 
 const PANEL_CLASS = "w-full";
 const INTRO_CLASS = "mt-0 mb-4 text-sm leading-[1.6] text-muted-foreground";
 const SECTION_LABEL_CLASS =
-  "mt-[22px] mb-2.5 text-[13px] font-semibold text-muted-foreground";
+  "mt-5.5 mb-2.5 text-[13px] font-semibold text-muted-foreground";
 const HOST_FLAG_CLASS =
-  "mt-0.5 inline-flex h-[22px] items-center rounded-full border border-transparent px-2 text-[11px] leading-none font-semibold whitespace-nowrap";
+  "mt-0.5 inline-flex h-5.5 items-center rounded-full border border-transparent px-2 text-[11px] leading-none font-semibold whitespace-nowrap";
 const HOST_CLOUD_CLASS =
   "text-primary bg-primary/10 border-[color-mix(in_srgb,var(--primary)_28%,transparent)]";
 const HOST_LOCAL_CLASS =
@@ -67,19 +72,6 @@ const TASK_CARD_ON_CLASS =
   "border-[color-mix(in_srgb,var(--primary)_55%,var(--border))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_35%,transparent)]";
 
 const { Paragraph, Text } = Typography;
-
-const OPENROUTER_DECISIONS = "https://openrouter.ai/api/alpha/decisions";
-const JEV_MODEL = "typesafe/jev-1.13";
-const MICROSOFT_MODEL = "microsoft/microsoft-decision-1";
-const LAYA_ENDPOINT = "http://127.0.0.1:8000/v1/systemone";
-const LAYA_AUTO = "auto";
-
-type PresetId = "jev" | "microsoft" | "laya" | "custom";
-
-const PRESETS: PresetId[] = ["jev", "microsoft", "laya", "custom"];
-
-const JEV_MODELS = [JEV_MODEL, "~typesafe/jev-latest"];
-const MICROSOFT_MODELS = [MICROSOFT_MODEL];
 
 function inferPreset(settings: DecisionSettings): PresetId {
   if (
@@ -164,19 +156,6 @@ function draftsFrom(
   return drafts;
 }
 
-function defaultEndpoint(preset: PresetId): string {
-  if (preset === "laya") return LAYA_ENDPOINT;
-  if (preset === "custom") return "";
-  return OPENROUTER_DECISIONS;
-}
-
-function defaultModel(preset: PresetId): string {
-  if (preset === "jev") return JEV_MODEL;
-  if (preset === "microsoft") return MICROSOFT_MODEL;
-  if (preset === "laya") return LAYA_AUTO;
-  return "";
-}
-
 function wireModel(preset: PresetId, model: string): string {
   const trimmed = model.trim();
   if (preset === "laya" && (trimmed === "" || trimmed === LAYA_AUTO)) return "";
@@ -192,202 +171,15 @@ function connectionFor(
     preset === "microsoft"
       ? "microsoft"
       : preset === "laya"
-      ? "laya"
-      : preset === "custom"
-      ? "custom"
-      : "jev";
+        ? "laya"
+        : preset === "custom"
+          ? "custom"
+          : "jev";
   return {
     provider,
     endpoint: endpoint.trim(),
     model: wireModel(preset, model),
   };
-}
-
-function DrawerFields({
-  preset,
-  endpoint,
-  model,
-  apiKey,
-  apiKeySet,
-  filledSavedKey,
-  openRouterProviderId,
-  onEndpoint,
-  onModel,
-  onApiKey,
-  onUseSavedKey,
-  layaActive,
-  onLayaStatus,
-}: {
-  preset: PresetId;
-  endpoint: string;
-  model: string;
-  apiKey: string;
-  apiKeySet: boolean;
-  filledSavedKey: boolean;
-  openRouterProviderId?: number;
-  onEndpoint: (value: string) => void;
-  onModel: (value: string) => void;
-  onApiKey: (value: string) => void;
-  onUseSavedKey: () => void;
-  layaActive: boolean;
-  onLayaStatus: (status: LayaStatus) => void;
-}) {
-  const { t } = useTranslation();
-  const cloud = preset === "jev" || preset === "microsoft";
-  const modelRequired = cloud;
-  const keyRequired =
-    endpoint.includes("openrouter.ai") && !apiKeySet && !filledSavedKey;
-  const label = (text: string, required: boolean) => (
-    <span>
-      {text}
-      {required ? (
-        <>
-          {" "}
-          <span className="text-destructive">*</span>
-        </>
-      ) : null}
-    </span>
-  );
-  const layaModels = [
-    { value: LAYA_AUTO, label: t("models.decisionLayaModelAuto") },
-    { value: "multilingual", label: t("models.decisionLayaModelMulti") },
-    { value: "english", label: t("models.decisionLayaModelEn") },
-    { value: "typed-decisions", label: t("models.decisionLayaModelTyped") },
-  ];
-  const modelOptions =
-    preset === "laya"
-      ? layaModels
-      : (preset === "microsoft" ? MICROSOFT_MODELS : JEV_MODELS).map(
-          (value) => ({ value, label: value }),
-        );
-  const showSavedKey =
-    cloud && openRouterProviderId != null && endpoint.includes("openrouter.ai");
-  return (
-    <div className="flex flex-col">
-      <div className="mt-0 mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
-        {t(
-          preset === "jev"
-            ? "models.decisionJevDetail"
-            : preset === "microsoft"
-            ? "models.decisionMsDetail"
-            : preset === "laya"
-            ? "models.decisionLayaDetail"
-            : "models.decisionCustomDetail",
-        )}
-      </div>
-      {preset === "laya" ? (
-        <LayaLocalInstall
-          active={layaActive}
-          onStatusChange={onLayaStatus}
-          onReady={() => {
-            onEndpoint(LAYA_ENDPOINT);
-            onModel(LAYA_AUTO);
-          }}
-        />
-      ) : null}
-      <div className="mb-3 text-[13px] font-semibold text-foreground">
-        {t("models.decisionConnection")}
-      </div>
-      <Form
-        className="[&_.octop-form-item]:mb-[22px] [&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-[1.5] [&_.octop-form-item-extra]:text-muted-foreground"
-        layout="vertical"
-        requiredMark={false}
-      >
-        <Form.Item label={label(t("models.decisionEndpoint"), true)}>
-          <Input
-            value={endpoint}
-            placeholder={defaultEndpoint(preset) || OPENROUTER_DECISIONS}
-            spellCheck={false}
-            onChange={(event) => onEndpoint(event.target.value)}
-          />
-        </Form.Item>
-        <Form.Item
-          label={label(t("models.decisionModel"), modelRequired)}
-          extra={
-            preset === "laya"
-              ? undefined
-              : preset === "custom"
-              ? t("models.decisionCustomModelHint")
-              : t("models.decisionModelPick")
-          }
-        >
-          {preset === "laya" ? (
-            <>
-              <Radio.Group
-                className="m-0 flex w-full flex-col gap-2.5 rounded-md bg-muted p-3 [&_.octop-radio-wrapper]:me-0 [&_.octop-radio-wrapper]:leading-[1.5]"
-                value={model || LAYA_AUTO}
-                onChange={(event) => onModel(event.target.value)}
-              >
-                {layaModels.map((item) => (
-                  <Radio key={item.value} value={item.value}>
-                    {item.label}
-                  </Radio>
-                ))}
-              </Radio.Group>
-              <p className="mt-3 mb-0 text-xs leading-[1.6] text-muted-foreground">
-                {t("models.decisionModelOptional")}
-              </p>
-            </>
-          ) : (
-            <AutoComplete
-              value={model}
-              options={preset === "custom" ? [] : modelOptions}
-              filterOption={(input, option) => {
-                const haystack = `${option?.value ?? ""} ${
-                  option?.label ?? ""
-                }`;
-                return haystack
-                  .toLowerCase()
-                  .includes(input.trim().toLowerCase());
-              }}
-              onChange={onModel}
-            >
-              <Input
-                spellCheck={false}
-                placeholder={defaultModel(preset) || JEV_MODEL}
-              />
-            </AutoComplete>
-          )}
-        </Form.Item>
-        <Form.Item
-          label={label(t("models.decisionApiKey"), keyRequired)}
-          extra={
-            filledSavedKey
-              ? t("models.decisionSavedKeyReady")
-              : apiKeySet
-              ? t("models.decisionApiKeyKeep")
-              : preset === "laya"
-              ? t("models.decisionLayaKeyHint")
-              : t("models.decisionApiKeyHint")
-          }
-        >
-          <Input.Password
-            value={apiKey}
-            autoComplete="new-password"
-            onChange={(event) => onApiKey(event.target.value)}
-          />
-        </Form.Item>
-        {showSavedKey || endpoint.includes("openrouter.ai") ? (
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px] [&_.octop-btn-link]:h-auto [&_.octop-btn-link]:p-0">
-            {showSavedKey ? (
-              <Button type="link" size="small" onClick={onUseSavedKey}>
-                {t("models.decisionUseSavedKey")}
-              </Button>
-            ) : null}
-            {endpoint.includes("openrouter.ai") ? (
-              <a
-                href="https://openrouter.ai/keys"
-                target="_blank"
-                rel="noreferrer"
-              >
-                {t("models.decisionCreateKey")}
-              </a>
-            ) : null}
-          </div>
-        ) : null}
-      </Form>
-    </div>
-  );
 }
 
 export function DecisionSettingsPanel({
@@ -420,7 +212,12 @@ export function DecisionSettingsPanel({
   const [savedProvider, setSavedProvider] = useState<PresetId>("jev");
   const [savedEndpoints, setSavedEndpoints] = useState<
     Record<PresetId, string>
-  >({ jev: "", microsoft: "", laya: "", custom: "" });
+  >({
+    jev: "",
+    microsoft: "",
+    laya: "",
+    custom: "",
+  });
   const [savedActive, setSavedActive] = useState(false);
   const [layaReady, setLayaReady] = useState(false);
   const [editing, setEditing] = useState<PresetId | null>(null);
@@ -604,7 +401,7 @@ export function DecisionSettingsPanel({
         api_key: drafts[id].apiKey || undefined,
         source_provider_id: drafts[id].apiKey
           ? undefined
-          : drafts[id].sourceProviderId ?? undefined,
+          : (drafts[id].sourceProviderId ?? undefined),
       });
       if (result.ok) {
         message.success(
@@ -694,7 +491,7 @@ export function DecisionSettingsPanel({
             <div className={SECTION_LABEL_CLASS}>
               {t("models.decisionPick")}
             </div>
-            <div className="mb-5 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 [&>*]:min-w-0 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-3">
+            <div className="mb-5 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
               {PRESETS.map((id) => {
                 const copy = choiceCopy[id];
                 const configured = Boolean(savedEndpoints[id]);
@@ -894,7 +691,7 @@ export function DecisionSettingsPanel({
             {t("common.save")}
           </Button>
         </div>
-        <Paragraph className="mt-3 mb-0 text-[13px] leading-[1.5] text-muted-foreground">
+        <Paragraph className="mt-3 mb-0 text-[13px] leading-normal text-muted-foreground">
           <Text type="secondary">
             {enabled
               ? t("models.decisionFallback")

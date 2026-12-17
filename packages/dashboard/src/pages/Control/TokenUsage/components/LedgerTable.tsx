@@ -178,7 +178,7 @@ export function LedgerTable({
                     <td>
                       <span
                         className={cn(
-                          "inline-block rounded-full px-[7px] py-px text-[11px] font-medium",
+                          "inline-block rounded-full px-1.75 py-px text-[11px] font-medium",
                           sourceBadgeClass(row.source_group),
                         )}
                       >
@@ -210,8 +210,8 @@ export function LedgerTable({
                           row.cache_hit_percent >= 65
                             ? "font-semibold text-success"
                             : row.cache_hit_percent >= 30
-                            ? "text-foreground"
-                            : "text-muted-foreground"
+                              ? "text-foreground"
+                              : "text-muted-foreground"
                         }
                       >
                         {row.cache_hit_percent.toFixed(0)}%

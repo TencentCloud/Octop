@@ -18,7 +18,7 @@ export default function HiddenExpertsToggle({
   return (
     <button
       type="button"
-      className="m-0 flex w-full cursor-pointer items-center rounded-[10px] border-0 bg-transparent px-2 py-[7px] text-[12px] leading-[1.3] font-normal text-muted-foreground transition-[background,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:text-muted-foreground"
+      className="m-0 flex w-full cursor-pointer items-center rounded-[10px] border-0 bg-transparent px-2 py-1.75 text-[12px] leading-[1.3] font-normal text-muted-foreground transition-[background,color] duration-150 hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:text-muted-foreground"
       aria-expanded={expanded}
       onClick={onToggle}
     >

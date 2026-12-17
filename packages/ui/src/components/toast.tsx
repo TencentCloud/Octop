@@ -62,8 +62,8 @@ function ToastList({ position }: { position: ToastPosition }) {
       data.icon !== undefined
         ? data.icon
         : type !== "default"
-        ? toastTypeIcon[type]
-        : null;
+          ? toastTypeIcon[type]
+          : null;
     const closable = data.closable ?? true;
     const isRich = Boolean(toast.description || data.action);
 
@@ -77,20 +77,20 @@ function ToastList({ position }: { position: ToastPosition }) {
           style={data.style}
           data-slot="toast"
           className={cn(
-            "group pointer-events-auto absolute inset-x-0 top-0 origin-top select-none rounded-[min(32px,var(--radius-3xl,24px))] bg-popover text-popover-foreground shadow-[var(--shadow-float)] ring-1 ring-border/60",
-            "transition-[transform,opacity,height] duration-[350ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
+            "group pointer-events-auto absolute inset-x-0 top-0 origin-top select-none rounded-[min(32px,var(--radius-3xl,24px))] bg-popover text-popover-foreground shadow-(--shadow-float) ring-1 ring-border/60",
+            "transition-[transform,opacity,height] duration-350 ease-(--octop-ease) motion-reduce:transition-none",
             "z-[calc(1000-var(--toast-index))]",
-            "h-[var(--toast-frontmost-height,var(--toast-height))] data-[expanded]:h-[var(--toast-height)]",
-            "data-[limited]:pointer-events-none data-[limited]:opacity-0",
-            "data-[ending-style]:opacity-0",
-            "data-[swiping]:transition-none",
+            "h-(--toast-frontmost-height,var(--toast-height)) data-expanded:h-(--toast-height)",
+            "data-limited:pointer-events-none data-limited:opacity-0",
+            "data-ending-style:opacity-0",
+            "data-swiping:transition-none",
             "[--gap:0.75rem]",
             "[--peek:0.75rem]",
             "[--scale:calc(max(0,1-(var(--toast-index)*0.05)))]",
             "[--offset-y:calc(var(--toast-offset-y)+(var(--toast-index)*var(--gap))+var(--toast-swipe-movement-y))]",
             "[transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)+(var(--toast-index)*var(--peek))))_scale(var(--scale))]",
             "data-[expanded]:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))_scale(1)]",
-            "data-[starting-style]:[transform:translateY(-100%)] data-[starting-style]:opacity-0",
+            "data-[starting-style]:[transform:translateY(-100%)] data-starting-style:opacity-0",
             "data-[ending-style]:[transform:translateY(-100%)]",
             "data-[ending-style]:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
             "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
@@ -104,8 +104,8 @@ function ToastList({ position }: { position: ToastPosition }) {
               icon
                 ? "grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
                 : "grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto]",
-              "data-[behind]:pointer-events-none data-[behind]:opacity-0",
-              "data-[expanded]:pointer-events-auto data-[expanded]:opacity-100",
+              "data-behind:pointer-events-none data-behind:opacity-0",
+              "data-expanded:pointer-events-auto data-expanded:opacity-100",
             )}
           >
             {icon ? (
@@ -162,7 +162,7 @@ function ToastList({ position }: { position: ToastPosition }) {
                 "pointer-events-none absolute -top-1 -right-1 z-10 flex size-5 items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-[opacity,background-color,color] duration-150",
                 "hover:bg-accent hover:text-accent-foreground",
                 "group-hover:pointer-events-auto group-hover:opacity-100",
-                "group-data-[ending-style]:pointer-events-none group-data-[ending-style]:opacity-0",
+                "group-data-ending-style:pointer-events-none group-data-ending-style:opacity-0",
               )}
             >
               <X className="size-3" />
@@ -181,21 +181,21 @@ function ToastList({ position }: { position: ToastPosition }) {
         style={data.style}
         data-slot="toast"
         className={cn(
-          "group pointer-events-auto absolute right-0 bottom-0 w-full origin-bottom select-none border-0 bg-popover text-popover-foreground shadow-[var(--shadow-float)]",
+          "group pointer-events-auto absolute right-0 bottom-0 w-full origin-bottom select-none border-0 bg-popover text-popover-foreground shadow-(--shadow-float)",
           isRich ? "rounded-[14px]" : "rounded-full",
-          "transition-[transform,opacity,height] duration-[340ms] ease-[var(--octop-ease)] motion-reduce:transition-none",
+          "transition-[transform,opacity,height] duration-340 ease-(--octop-ease) motion-reduce:transition-none",
           "z-[calc(1000-var(--toast-index))]",
-          "h-[var(--toast-height)]",
-          "data-[limited]:pointer-events-none data-[limited]:opacity-0",
-          "data-[ending-style]:opacity-0",
-          "data-[swiping]:transition-none",
+          "h-(--toast-height)",
+          "data-limited:pointer-events-none data-limited:opacity-0",
+          "data-ending-style:opacity-0",
+          "data-swiping:transition-none",
           "[--gap:0.625rem]",
           "[--peek:0.625rem]",
           "[--scale:calc(max(0,1-(var(--toast-index)*0.06)))]",
           "[--offset-y:calc(var(--toast-offset-y)*-1+(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))]",
           "[transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))))_scale(var(--scale))]",
           "data-[expanded]:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))_scale(1)]",
-          "data-[starting-style]:[transform:translateY(150%)] data-[starting-style]:opacity-0",
+          "data-[starting-style]:[transform:translateY(150%)] data-starting-style:opacity-0",
           "data-[ending-style]:[transform:translateY(150%)]",
           "data-[ending-style]:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
           "after:absolute after:bottom-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
@@ -207,8 +207,8 @@ function ToastList({ position }: { position: ToastPosition }) {
           className={cn(
             "flex gap-2 text-sm leading-5 transition-opacity duration-200",
             isRich ? "items-start px-4 py-3" : "items-center px-3.5 py-2",
-            "data-[behind]:pointer-events-none data-[behind]:opacity-0",
-            "data-[expanded]:pointer-events-auto data-[expanded]:opacity-100",
+            "data-behind:pointer-events-none data-behind:opacity-0",
+            "data-expanded:pointer-events-auto data-expanded:opacity-100",
           )}
         >
           {icon ? (
@@ -283,7 +283,7 @@ function Toaster({
           data-slot="toast-viewport"
           style={style}
           className={cn(
-            "pointer-events-none fixed z-[2000] outline-none",
+            "pointer-events-none fixed z-2000 outline-none",
             isTop
               ? "top-4 left-1/2 w-[min(460px,calc(100vw-2rem))] -translate-x-1/2"
               : "right-4 bottom-4 w-[min(360px,calc(100vw-32px))]",

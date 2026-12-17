@@ -34,7 +34,10 @@ describe("prependHistoryMessages", () => {
     prependHistoryMessages(
       SESSION,
       [makeMessage("m24"), makeMessage("m25"), makeMessage("m23")],
-      { hasMore: true, nextOffset: 50 },
+      {
+        hasMore: true,
+        nextOffset: 50,
+      },
     );
 
     const ids = getSnapshot(SESSION).messages.map((message) => message.id);

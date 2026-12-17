@@ -50,14 +50,14 @@ function KnowledgeCitationChip({
         <FileText size={13} strokeWidth={2} aria-hidden />
         <span
           ref={nameRef}
-          className="min-w-0 max-w-[14rem] overflow-hidden text-ellipsis whitespace-nowrap"
+          className="min-w-0 max-w-56 overflow-hidden text-ellipsis whitespace-nowrap"
         >
           {citation.filename}
         </span>
         {citation.kbName ? (
           <span
             ref={kbRef}
-            className="min-w-0 max-w-[8rem] shrink overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground"
+            className="min-w-0 max-w-32 shrink overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground"
           >
             {citation.kbName}
           </span>

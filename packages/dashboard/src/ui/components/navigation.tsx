@@ -107,8 +107,8 @@ export function Tabs({
           variant={isLine ? "plain" : "pill"}
           className={cn(
             isLine
-              ? "w-full max-w-full min-w-0 justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              : "max-w-full min-w-0 justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              ? "w-full max-w-full min-w-0 justify-start overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden"
+              : "max-w-full min-w-0 justify-start overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden",
             centered && "mx-auto",
           )}
           style={tabBarStyle}
@@ -253,8 +253,8 @@ export function Segmented<T extends string | number = string | number>({
     size === "small"
       ? "h-8 rounded-[9px]"
       : size === "large"
-      ? "h-10 rounded-[10px]"
-      : "h-9 rounded-[10px]";
+        ? "h-10 rounded-[10px]"
+        : "h-9 rounded-[10px]";
   const segmentedItemRadiusClass =
     size === "small" ? "rounded-[7px]" : "rounded-[8px]";
 
@@ -265,7 +265,7 @@ export function Segmented<T extends string | number = string | number>({
       data-slot="segmented"
       data-has-pill={hasPill ? "true" : undefined}
       className={cn(
-        "group/segmented relative inline-flex items-stretch gap-0.5 bg-[var(--chip)] p-[3px] text-muted-foreground",
+        "group/segmented relative inline-flex items-stretch gap-0.5 bg-(--chip) p-0.75 text-muted-foreground",
         segmentedHeightClass,
         block && "flex w-full",
         disabled && "pointer-events-none opacity-50",
@@ -279,7 +279,7 @@ export function Segmented<T extends string | number = string | number>({
           aria-hidden="true"
           data-slot="segmented-pill"
           className={cn(
-            "pointer-events-none absolute top-[3px] bottom-[3px] left-0 bg-card shadow-[0_0_0_1px_var(--border),var(--shadow-surface)] transition-[transform,width] duration-300 ease-[var(--octop-ease)] motion-reduce:transition-none",
+            "pointer-events-none absolute top-0.75 bottom-0.75 left-0 bg-card shadow-[0_0_0_1px_var(--border),var(--shadow-surface)] transition-[transform,width] duration-300 ease-(--octop-ease) motion-reduce:transition-none",
             segmentedItemRadiusClass,
           )}
           style={{
@@ -321,13 +321,13 @@ export function Segmented<T extends string | number = string | number>({
                 event.key === "Home"
                   ? enabled[0]
                   : event.key === "End"
-                  ? enabled[enabled.length - 1]
-                  : enabled[
-                      (idx +
-                        (event.key === "ArrowRight" ? 1 : -1) +
-                        enabled.length) %
-                        enabled.length
-                    ];
+                    ? enabled[enabled.length - 1]
+                    : enabled[
+                        (idx +
+                          (event.key === "ArrowRight" ? 1 : -1) +
+                          enabled.length) %
+                          enabled.length
+                      ];
               if (!target) return;
               if (value === undefined) setInner(target.value as T);
               onChange?.(target.value as T);
@@ -339,13 +339,13 @@ export function Segmented<T extends string | number = string | number>({
               buttons?.[targetIndex]?.focus();
             }}
             className={cn(
-              "relative z-[1] inline-flex h-full flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border border-transparent py-0 font-medium transition-[color,box-shadow] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2",
+              "relative z-1 inline-flex h-full flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border border-transparent py-0 font-medium transition-[color,box-shadow] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2",
               segmentedItemRadiusClass,
               size === "small" && "px-2 text-xs",
               size === "large" && "px-4 text-sm",
               size !== "small" && size !== "large" && "px-3 text-[13px]",
               active
-                ? "border-border/50 bg-card text-foreground shadow-[var(--shadow-surface)] group-data-[has-pill=true]/segmented:border-transparent group-data-[has-pill=true]/segmented:bg-transparent group-data-[has-pill=true]/segmented:shadow-none"
+                ? "border-border/50 bg-card text-foreground shadow-(--shadow-surface) group-data-[has-pill=true]/segmented:border-transparent group-data-[has-pill=true]/segmented:bg-transparent group-data-[has-pill=true]/segmented:shadow-none"
                 : "text-muted-foreground hover:text-foreground",
               option.disabled && "pointer-events-none opacity-50",
               option.className,
@@ -414,7 +414,7 @@ export function Collapse({
   const handleValueChange = (nextKeys: unknown[]) => {
     const keys = nextKeys.map(String);
     if (activeKey === undefined) setInner(keys);
-    onChange?.(accordion ? keys[0] ?? "" : keys);
+    onChange?.(accordion ? (keys[0] ?? "") : keys);
   };
 
   return (
@@ -438,7 +438,9 @@ export function Collapse({
             key={item.key}
             value={item.key}
             disabled={item.disabled}
-            className={cn(ghost && "rounded-lg border border-border last:border-b")}
+            className={cn(
+              ghost && "rounded-lg border border-border last:border-b",
+            )}
           >
             <AccordionTrigger
               data-slot="collapse-header"

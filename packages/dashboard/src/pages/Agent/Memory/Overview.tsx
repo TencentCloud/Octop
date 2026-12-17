@@ -120,9 +120,9 @@ export default function Overview({
               )
             : null,
         needsReview:
-          reviews.status === "fulfilled" ? reviews.value?.total ?? 0 : 0,
+          reviews.status === "fulfilled" ? (reviews.value?.total ?? 0) : 0,
         conflicts:
-          conflicts.status === "fulfilled" ? conflicts.value?.total ?? 0 : 0,
+          conflicts.status === "fulfilled" ? (conflicts.value?.total ?? 0) : 0,
         loading: false,
       });
   }, [agentId, summaryGate]);

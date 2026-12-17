@@ -111,7 +111,9 @@ export type CodexCatalogResult =
 export function syncCodexModels() {
   return request<CodexCatalogResult>(
     "/admin/providers/codex-oauth/sync-models",
-    { method: "POST" },
+    {
+      method: "POST",
+    },
   );
 }
 
@@ -174,6 +176,8 @@ export async function pollCodexOAuth(stateId: string) {
 export async function logoutCodexOAuth() {
   return request<{ revocation_confirmed: boolean }>(
     "/admin/providers/codex-oauth",
-    { method: "DELETE" },
+    {
+      method: "DELETE",
+    },
   );
 }

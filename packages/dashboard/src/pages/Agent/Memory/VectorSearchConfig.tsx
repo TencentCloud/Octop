@@ -20,14 +20,14 @@ const SECTION_TITLE_CLASS =
   "m-0 mb-4 text-[15px] font-semibold text-foreground";
 const RADIO_OPTION_CLASS =
   "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-muted px-4 py-3 transition-all duration-150 hover:border-primary hover:bg-accent";
-const RADIO_SELECTED_CLASS = "!border-[var(--primary)] !bg-[var(--accent)]";
-const RADIO_CONTENT_CLASS = "flex flex-1 flex-col gap-[3px]";
+const RADIO_SELECTED_CLASS = "border-(--primary)! bg-(--accent)!";
+const RADIO_CONTENT_CLASS = "flex flex-1 flex-col gap-0.75";
 const RADIO_LABEL_CLASS = "text-sm font-medium text-foreground";
 const RADIO_DESC_CLASS = "text-[13px] leading-[1.4] text-muted-foreground";
 const FORM_GROUP_CLASS = "mb-4 flex flex-col gap-1.5 last:mb-0";
 const LABEL_CLASS = "text-sm font-medium text-foreground";
 const INPUT_CLASS =
-  "h-[38px] rounded-md text-sm focus:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)]";
+  "h-9.5 rounded-md text-sm focus:shadow-[0_0_0_2px_color-mix(in srgb, var(--ring) 25%, transparent)]";
 const HINT_CLASS = "text-xs leading-[1.4] text-muted-foreground";
 const DOWNLOAD_STATUS_CLASS =
   "mb-3.5 rounded-md border border-border bg-muted px-4 py-3.5";
@@ -43,7 +43,7 @@ const STATUS_BADGE_VARIANTS: Record<string, string> = {
   failed: "bg-destructive/10 text-[var(--mem-danger)]",
 };
 const STATUS_SUCCESS_CLASS =
-  "flex items-center gap-1.5 text-[13px] text-[var(--mem-muted)]";
+  "flex items-center gap-1.5 text-[13px] text-(--mem-muted)";
 
 export default function VectorSearchConfig() {
   const { t } = useTranslation();
@@ -246,7 +246,7 @@ export default function VectorSearchConfig() {
 
   if (loading || !config) {
     return (
-      <div className="flex items-center justify-center py-[60px]">
+      <div className="flex items-center justify-center py-15">
         <Spin size="large" />
       </div>
     );
@@ -273,11 +273,11 @@ export default function VectorSearchConfig() {
     appliedProvider === "local"
       ? t("memory.vs.modeLocal")
       : appliedProvider === "custom"
-      ? t("memory.vs.modeCustom")
-      : t("common.disabled");
+        ? t("memory.vs.modeCustom")
+        : t("common.disabled");
 
   return (
-    <div className={cn(MEMORY_COLOR_VARS, "max-w-[860px] py-6 max-md:py-4")}>
+    <div className={cn(MEMORY_COLOR_VARS, "max-w-215 py-6 max-md:py-4")}>
       <div className="mb-6">
         <p className="m-0 text-sm leading-[1.6] text-muted-foreground">
           {t("memory.vs.description")}
@@ -288,10 +288,10 @@ export default function VectorSearchConfig() {
         type="warning"
         showIcon
         message={t("memory.vs.vectorIndexWarning")}
-        className="mb-4 max-w-[860px]"
+        className="mb-4 max-w-215"
       />
 
-      <div className="mb-4 rounded-lg border border-border bg-background px-6 py-[18px] max-md:p-4">
+      <div className="mb-4 rounded-lg border border-border bg-background px-6 py-4.5 max-md:p-4">
         <div className="mb-3.5 flex items-center justify-between gap-3">
           <h3 className={SECTION_TITLE_CLASS}>
             {t("memory.vs.currentApplied")}
@@ -306,12 +306,12 @@ export default function VectorSearchConfig() {
             {appliedStatus === "loading"
               ? t("memory.vs.loading")
               : appliedStatus === "downloading"
-              ? t("memory.vs.downloading")
-              : appliedStatus === "done"
-              ? t("memory.vs.done")
-              : appliedStatus === "failed"
-              ? t("memory.vs.failed")
-              : t("memory.vs.idle")}
+                ? t("memory.vs.downloading")
+                : appliedStatus === "done"
+                  ? t("memory.vs.done")
+                  : appliedStatus === "failed"
+                    ? t("memory.vs.failed")
+                    : t("memory.vs.idle")}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
@@ -319,7 +319,7 @@ export default function VectorSearchConfig() {
             <span className="text-xs text-muted-foreground">
               {t("memory.vs.engine")}
             </span>
-            <span className="text-sm font-semibold break-words text-foreground">
+            <span className="text-sm font-semibold wrap-break-word text-foreground">
               {appliedProviderLabel}
             </span>
           </div>
@@ -327,7 +327,7 @@ export default function VectorSearchConfig() {
             <span className="text-xs text-muted-foreground">
               {t("memory.vs.modelName")}
             </span>
-            <span className="text-sm font-semibold break-words text-foreground">
+            <span className="text-sm font-semibold wrap-break-word text-foreground">
               {appliedModelName}
             </span>
           </div>
@@ -364,7 +364,7 @@ export default function VectorSearchConfig() {
             value="none"
             className={cn(
               RADIO_OPTION_CLASS,
-              "w-full items-start [&>button]:mt-[3px] [&>label]:flex-1",
+              "w-full items-start [&>button]:mt-0.75 [&>label]:flex-1",
               config.provider === "none" && RADIO_SELECTED_CLASS,
             )}
           >
@@ -388,7 +388,7 @@ export default function VectorSearchConfig() {
             value="local"
             className={cn(
               RADIO_OPTION_CLASS,
-              "w-full items-start [&>button]:mt-[3px] [&>label]:flex-1",
+              "w-full items-start [&>button]:mt-0.75 [&>label]:flex-1",
               config.provider === "local" && RADIO_SELECTED_CLASS,
             )}
           >
@@ -412,7 +412,7 @@ export default function VectorSearchConfig() {
             value="custom"
             className={cn(
               RADIO_OPTION_CLASS,
-              "w-full items-start [&>button]:mt-[3px] [&>label]:flex-1",
+              "w-full items-start [&>button]:mt-0.75 [&>label]:flex-1",
               config.provider === "custom" && RADIO_SELECTED_CLASS,
             )}
           >
@@ -554,7 +554,7 @@ export default function VectorSearchConfig() {
                       {t("memory.vs.failed")}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[13px] text-[var(--mem-danger)]">
+                  <div className="flex items-center gap-1.5 text-[13px] text-(--mem-danger)">
                     <AlertCircle size={15} />
                     <span>
                       {downloadState.error || t("memory.vs.downloadFailed")}
@@ -618,7 +618,7 @@ export default function VectorSearchConfig() {
             onClick={handleDownloadModel}
             loading={isStatusBusy}
             disabled={isStatusBusy}
-            className="h-[38px] w-full rounded-md text-sm"
+            className="h-9.5 w-full rounded-md text-sm"
           >
             {t("memory.vs.downloadModel")}
           </Button>
@@ -628,7 +628,7 @@ export default function VectorSearchConfig() {
               danger
               onClick={handleDeleteModel}
               disabled={isStatusBusy}
-              className="h-[38px] w-full rounded-md text-sm"
+              className="h-9.5 w-full rounded-md text-sm"
               style={{ marginTop: 12 }}
             >
               {t("memory.vs.deleteModelBtn")}
@@ -689,7 +689,7 @@ export default function VectorSearchConfig() {
       )}
 
       {/* Save buttons */}
-      <div className="mt-6 flex justify-end gap-3 border-t border-border pt-5 [&_button]:h-[38px] [&_button]:min-w-[100px] [&_button]:rounded-md [&_button]:text-sm">
+      <div className="mt-6 flex justify-end gap-3 border-t border-border pt-5 [&_button]:h-9.5 [&_button]:min-w-25 [&_button]:rounded-md [&_button]:text-sm">
         <Button onClick={handleSaveConfig} loading={saving} disabled={applying}>
           {t("common.save")}
         </Button>

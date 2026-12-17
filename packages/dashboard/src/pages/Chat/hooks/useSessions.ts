@@ -72,8 +72,8 @@ export function toSession(row: {
     row.last_active > 0
       ? row.last_active
       : typeof row.created_at === "number" && row.created_at > 0
-      ? row.created_at
-      : 0;
+        ? row.created_at
+        : 0;
   return {
     id: row.thread_id,
     name: formatThreadTitle(row.title) || "New Chat",
@@ -179,29 +179,29 @@ export function syncSessionComposerSettings(
     const nextModel =
       settings.modelRef !== undefined
         ? (settings.modelRef || "").trim() || null
-        : current.modelRef ?? null;
+        : (current.modelRef ?? null);
     const nextReasoningMode =
       settings.reasoningMode !== undefined
-        ? settings.reasoningMode ?? null
-        : current.reasoningMode ?? null;
+        ? (settings.reasoningMode ?? null)
+        : (current.reasoningMode ?? null);
     const nextReasoningEffort =
       settings.reasoningEffort !== undefined
         ? settings.reasoningEffort?.trim() || null
-        : current.reasoningEffort ?? null;
+        : (current.reasoningEffort ?? null);
     const nextConversationMode =
       settings.conversationMode !== undefined
-        ? settings.conversationMode ?? null
-        : current.conversationMode ?? null;
+        ? (settings.conversationMode ?? null)
+        : (current.conversationMode ?? null);
     const nextHitlPolicy =
       settings.hitlPolicy !== undefined
         ? settings.hitlPolicy
           ? parseHitlSessionPolicy(settings.hitlPolicy)
           : null
-        : current.hitlPolicy ?? null;
+        : (current.hitlPolicy ?? null);
     const nextSessionMode =
       settings.sessionMode !== undefined
         ? settings.sessionMode?.trim() || null
-        : current.sessionMode ?? null;
+        : (current.sessionMode ?? null);
     if (
       (current.modelRef ?? null) === nextModel &&
       (current.reasoningMode ?? null) === nextReasoningMode &&

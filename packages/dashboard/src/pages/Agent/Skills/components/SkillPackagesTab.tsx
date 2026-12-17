@@ -310,7 +310,7 @@ export default function SkillPackagesTab({
         />
       ) : null}
       {packagesSupported ? (
-        <p className="m-0 mb-3 text-[13px] leading-[1.5] text-muted-foreground">
+        <p className="m-0 mb-3 text-[13px] leading-normal text-muted-foreground">
           {t("skills.mountBackendHint")}
         </p>
       ) : (
@@ -594,7 +594,7 @@ export default function SkillPackagesTab({
             onChange={(values) =>
               setSelectedCopySlugs(values.map((value) => String(value)))
             }
-            className="mb-4 flex max-h-[280px] flex-col gap-2.5 overflow-y-auto"
+            className="mb-4 flex max-h-70 flex-col gap-2.5 overflow-y-auto"
           >
             {copyPackage.skills.map((skill) => (
               <Checkbox key={skill.slug} value={skill.slug}>

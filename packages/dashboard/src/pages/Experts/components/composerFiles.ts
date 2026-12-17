@@ -54,7 +54,10 @@ export function ensurePromptFiles(
 ): NamedFileContent[] {
   const names = new Set(files.map((file) => file.name));
   const missing = DEFAULT_PROMPT_FILES.filter((name) => !names.has(name)).map(
-    (name) => ({ name, content: "" }),
+    (name) => ({
+      name,
+      content: "",
+    }),
   );
   return missing.length ? [...files, ...missing] : files;
 }

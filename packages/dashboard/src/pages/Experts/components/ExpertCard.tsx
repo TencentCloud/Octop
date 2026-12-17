@@ -85,7 +85,7 @@ export const ExpertCard = memo(function ExpertCard({
         <div className={AGENT_CARD2_TITLE_BLOCK_CLASS}>
           <div className={AGENT_CARD2_NAME_CLASS}>{label}</div>
           {sceneName ? (
-            <span className="mt-1 inline-flex max-w-full items-center truncate rounded-full bg-[color-mix(in_srgb,var(--expert-accent,var(--primary))_14%,transparent)] px-1.5 py-0 text-[11px] leading-[18px] font-medium text-[var(--expert-accent,var(--primary))]">
+            <span className="mt-1 inline-flex max-w-full items-center truncate rounded-full bg-[color-mix(in_srgb,var(--expert-accent,var(--primary))_14%,transparent)] px-1.5 py-0 text-[11px] leading-4.5 font-medium text-(--expert-accent,var(--primary))">
               {sceneName}
             </span>
           ) : null}
@@ -95,7 +95,7 @@ export const ExpertCard = memo(function ExpertCard({
       <div className={AGENT_CARD2_DESC_CLASS}>{desc || "\u00a0"}</div>
 
       <div className={AGENT_CARD2_FOOTER_CLASS}>
-        <div className="min-w-0 text-xs text-muted-foreground transition-colors duration-200 group-hover/template:text-[var(--expert-accent,var(--primary))]">
+        <div className="min-w-0 text-xs text-muted-foreground transition-colors duration-200 group-hover/template:text-(--expert-accent,var(--primary))">
           {t("experts.createFromTemplate")}
         </div>
         {isInstalled ? (

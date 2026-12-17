@@ -13,13 +13,13 @@ import MBTITest from "./MBTITest";
 import "../personalization.css";
 
 const DIM_LABEL_BASE_CLASS =
-  "min-w-[14px] shrink-0 text-center text-[11px] font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150";
+  "min-w-3.5 shrink-0 text-center text-[11px] font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150";
 const DETAIL_SECTION_TITLE_CLASS =
   "mt-0 mr-0 mb-2 ml-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase";
 const TEST_BUTTON_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-5 py-2 text-[13px] font-semibold whitespace-nowrap text-primary-foreground transition-[opacity,transform] duration-150 hover:opacity-[0.88] active:scale-[0.97] max-md:px-4 max-md:py-[7px] max-md:text-[13px]";
+  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-5 py-2 text-[13px] font-semibold whitespace-nowrap text-primary-foreground transition-[opacity,transform] duration-150 hover:opacity-[0.88] active:scale-[0.97] max-md:px-4 max-md:py-1.75 max-md:text-[13px]";
 const TYPE_CARD_BASE_CLASS =
-  "group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-border bg-background shadow-xs transition-[box-shadow,border-color,background-color] duration-[250ms] hover:shadow-[0_8px_32px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-border bg-background shadow-xs transition-[box-shadow,border-color,background-color] duration-250 hover:shadow-[0_8px_32px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /* ------------------------------------------------------------------ */
 /*  Dimension bar — horizontal axis visualisation                     */
@@ -191,7 +191,7 @@ function TypeDetail({
           {descriptors.split(/[、,]/).map((d) => (
             <span
               key={d.trim()}
-              className="inline-block rounded-[20px] border border-[color-mix(in_srgb,var(--tag-color,#888)_20%,transparent)] bg-[color-mix(in_srgb,var(--tag-color,#888)_10%,transparent)] px-2.5 py-[3px] text-[11px] font-medium text-[var(--tag-color,var(--muted-foreground))]"
+              className="inline-block rounded-[20px] border border-[color-mix(in_srgb,var(--tag-color,#888)_20%,transparent)] bg-[color-mix(in_srgb,var(--tag-color,#888)_10%,transparent)] px-2.5 py-0.75 text-[11px] font-medium text-(--tag-color,var(--muted-foreground))"
               style={{ "--tag-color": type.color } as React.CSSProperties}
             >
               {d.trim()}
@@ -229,8 +229,8 @@ function TypeDetail({
                   ? type.behavior[zhKey]
                   : type.behavior[key];
               return (
-                <div key={key} className="text-xs leading-[1.5]">
-                  <span className="mr-1 font-semibold text-muted-foreground after:content-['\0020']">
+                <div key={key} className="text-xs leading-normal">
+                  <span className="mr-1 font-semibold text-muted-foreground after:content-['\u0020']">
                     {behaviorLabels[key]}
                   </span>
                   <span className="text-muted-foreground">{value}</span>
@@ -244,7 +244,7 @@ function TypeDetail({
       {/* Sticky apply button */}
       <div className="shrink-0 border-t border-border px-5 pt-3 pb-4">
         <button
-          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-[var(--btn-color,var(--primary))] py-2.5 text-sm font-semibold text-white transition-[opacity,transform] duration-150 hover:not-disabled:opacity-[0.88] active:not-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-(--btn-color,var(--primary)) py-2.5 text-sm font-semibold text-white transition-[opacity,transform] duration-150 hover:not-disabled:opacity-[0.88] active:not-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           style={{ "--btn-color": type.color } as React.CSSProperties}
           onClick={onApply}
           disabled={applying}
@@ -390,9 +390,7 @@ export default function MBTISelector({
   const typeMap = new Map(types.map((t) => [t.code, t]));
   const currentType = currentCode ? typeMap.get(currentCode) : undefined;
   const currentLabel = currentType
-    ? `${currentType.code} ${
-        lang === "zh" ? currentType.name_zh : currentType.name_en
-      }`
+    ? `${currentType.code} ${lang === "zh" ? currentType.name_zh : currentType.name_en}`
     : // Fall back to the bare code so a selection never renders as empty quotes (#973).
       currentCode;
 
@@ -513,7 +511,7 @@ export default function MBTISelector({
                       isCurrent &&
                         "border-[color-mix(in_srgb,var(--card-color,var(--primary))_60%,transparent)] bg-[color-mix(in_srgb,var(--card-color,var(--primary))_5%,var(--background))] shadow-[inset_0_0_0_1px_var(--card-color,var(--primary)),0 1px 2px rgba(0,0,0,0.04)]",
                       isSelected &&
-                        "border-[var(--card-color,var(--primary))] bg-[color-mix(in_srgb,var(--card-color,var(--primary))_3%,var(--background))] shadow-[0_0_0_2px_var(--background),0_0_0_3px_var(--card-color,var(--primary)),0 1px 2px rgba(0,0,0,0.04)]",
+                        "border-(--card-color,var(--primary)) bg-[color-mix(in_srgb,var(--card-color,var(--primary))_3%,var(--background))] shadow-[0_0_0_2px_var(--background),0_0_0_3px_var(--card-color,var(--primary)),0 1px 2px rgba(0,0,0,0.04)]",
                     )}
                     style={
                       { "--card-color": type.color } as React.CSSProperties
@@ -534,23 +532,23 @@ export default function MBTISelector({
                             : `${type.color}88`,
                       }}
                     />
-                    <div className="flex flex-1 flex-col gap-3 px-[18px] pt-[18px] pb-4 max-md:gap-2.5 max-md:px-3.5 max-md:pt-3.5 max-md:pb-3">
+                    <div className="flex flex-1 flex-col gap-3 px-4.5 pt-4.5 pb-4 max-md:gap-2.5 max-md:px-3.5 max-md:pt-3.5 max-md:pb-3">
                       <div className="flex items-center gap-3.5">
                         <img
-                          className="size-12 shrink-0 rounded-md object-cover transition-transform duration-[250ms] group-hover:scale-[1.06]"
+                          className="size-12 shrink-0 rounded-md object-cover transition-transform duration-250 group-hover:scale-[1.06]"
                           src={`/assets/mbti/${code}.svg`}
                           alt={code}
                           style={{ background: `${type.color}14` }}
                         />
-                        <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                          <div className="flex flex-wrap items-center gap-1.5 text-base leading-[1.25] font-bold tracking-[-0.02em] text-foreground">
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.75">
+                          <div className="flex flex-wrap items-center gap-1.5 text-base leading-tight font-bold tracking-[-0.02em] text-foreground">
                             <span style={{ color: type.color }}>
                               {type.code}
                             </span>{" "}
                             {name}
                             {isCurrent && (
                               <span
-                                className="inline-flex w-fit items-center gap-1 rounded-[20px] bg-[color-mix(in_srgb,var(--badge-color,#52c41a)_12%,transparent)] px-2 py-0.5 text-[11px] leading-[1.6] font-semibold text-[var(--badge-color,#52c41a)]"
+                                className="inline-flex w-fit items-center gap-1 rounded-[20px] bg-[color-mix(in_srgb,var(--badge-color,#52c41a)_12%,transparent)] px-2 py-0.5 text-[11px] leading-[1.6] font-semibold text-(--badge-color,#52c41a)"
                                 style={
                                   {
                                     "--badge-color": type.color,
@@ -616,7 +614,7 @@ export default function MBTISelector({
             >
               <div className="flex items-center gap-3">
                 <img
-                  className="size-[68px] shrink-0 rounded-full border-[3px] border-white/30 bg-white/15 object-cover"
+                  className="size-17 shrink-0 rounded-full border-[3px] border-white/30 bg-white/15 object-cover"
                   src={`/assets/mbti/${selectedType.code}.svg`}
                   alt={selectedType.code}
                 />

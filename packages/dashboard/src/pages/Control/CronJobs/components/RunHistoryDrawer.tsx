@@ -181,7 +181,7 @@ export function RunHistoryDrawer({
                   </OctopCardDesc>
                 ) : null}
                 {row.thread_id ? (
-                  <OctopCardFooter className="min-h-[46px] px-4 py-2">
+                  <OctopCardFooter className="min-h-11.5 px-4 py-2">
                     <OctopCardFooterStart />
                     <OctopCardFooterRight>
                       <OctopCardOutlineBtn

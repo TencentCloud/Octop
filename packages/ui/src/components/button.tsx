@@ -5,20 +5,20 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 ease-[var(--octop-ease)] active:enabled:scale-[0.98] outline-none focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus-ring)] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 data-[loading=true]:opacity-100 data-[loading=true]:cursor-default [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 ease-(--octop-ease) active:enabled:scale-[0.98] outline-none focus-visible:outline-2 focus-visible:outline-border-focus-ring focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 data-[loading=true]:opacity-100 data-[loading=true]:cursor-default [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default: "octop-btn-primary border-0 shadow-none",
         destructive:
-          "bg-[var(--destructive-surface)] text-destructive-foreground hover:bg-destructive/20 focus-visible:outline-destructive",
+          "bg-(--destructive-surface) text-destructive-foreground hover:bg-destructive/20 focus-visible:outline-destructive",
         outline:
-          "border border-[var(--color-border-button-default)] bg-[var(--color-background-primary-default)] text-foreground shadow-[var(--shadow-surface)] hover:bg-[var(--color-background-primary-hover)] hover:border-[var(--color-border-button-hover)] active:border-[var(--color-border-button-active)]",
+          "border border-border-button-default bg-background-primary-default text-foreground shadow-(--shadow-surface) hover:bg-background-primary-hover hover:border-border-button-hover active:border-border-button-active",
         secondary:
-          "bg-[var(--color-background-secondary-default)] text-foreground hover:bg-[var(--color-background-secondary-hover)]",
+          "bg-background-secondary-default text-foreground hover:bg-background-secondary-hover",
         ghost:
-          "text-muted-foreground hover:bg-[var(--color-background-secondary-default)] hover:text-foreground",
-        link: "text-[var(--color-border-focus-ring)] hover:opacity-[0.78]",
+          "text-muted-foreground hover:bg-background-secondary-default hover:text-foreground",
+        link: "text-border-focus-ring hover:opacity-[0.78]",
       },
       size: {
         default: "h-9 px-3.5 py-2",

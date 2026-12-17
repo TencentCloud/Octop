@@ -234,7 +234,7 @@ function ExpertIconImage({
     "absolute inset-0 block size-full rounded-[inherit]",
     fadeRef.current &&
       (shown
-        ? "opacity-100 transition-opacity duration-[220ms] ease-[ease]"
+        ? "opacity-100 transition-opacity duration-220 ease-[ease]"
         : "opacity-0"),
     className,
   );

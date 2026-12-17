@@ -45,10 +45,10 @@ export function ContextSparkline({
         ? "#fbbf24"
         : "#d97706"
       : brandColor === "#000000" || brandColor === "#ffffff"
-      ? isDark
-        ? "#60a5fa"
-        : "#2563eb"
-      : brandColor;
+        ? isDark
+          ? "#60a5fa"
+          : "#2563eb"
+        : brandColor;
 
   const gradId = useMemo(
     () => `ctxSpark-${Math.random().toString(36).slice(2, 8)}`,

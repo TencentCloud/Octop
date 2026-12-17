@@ -117,9 +117,7 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceStoreState>(
     addCustomProject: (input) => {
       const created: CustomProject = {
         ...input,
-        id: `proj_${Date.now().toString(36)}_${Math.random()
-          .toString(36)
-          .slice(2, 6)}`,
+        id: `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         createdAt: Date.now(),
       };
       set((state) => {

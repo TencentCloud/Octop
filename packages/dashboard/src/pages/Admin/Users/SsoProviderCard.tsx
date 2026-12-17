@@ -35,7 +35,7 @@ export default function SsoProviderCard({
                   {title}
                 </span>
               </div>
-              <span className="m-0 text-xs leading-[1.5] text-pretty text-muted-foreground">
+              <span className="m-0 text-xs leading-normal text-pretty text-muted-foreground">
                 {description}
               </span>
             </div>

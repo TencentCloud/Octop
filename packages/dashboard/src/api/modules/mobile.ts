@@ -124,7 +124,9 @@ export const mobileApi = {
   deviceInfo: (device: string) =>
     request<MobileDeviceInfo>(
       `/mobile/devices/${encodeURIComponent(device)}/info`,
-      { cache: "no-store" },
+      {
+        cache: "no-store",
+      },
     ),
   install: (
     onLog: (line: string) => void,

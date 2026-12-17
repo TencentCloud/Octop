@@ -154,8 +154,8 @@ export function buildTurnTimelineItems(
       .some((candidate) => candidate.role === "user");
     const isRunning = Boolean(
       opts?.isStreaming &&
-        isLastUser &&
-        (!assistant || assistant.status === "streaming"),
+      isLastUser &&
+      (!assistant || assistant.status === "streaming"),
     );
 
     let assistantPreviewKind: TurnTimelineItem["assistantPreviewKind"] =

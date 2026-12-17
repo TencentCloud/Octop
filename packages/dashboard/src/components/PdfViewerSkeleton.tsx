@@ -28,7 +28,7 @@ function SkelPage() {
   return (
     <div
       data-slot="pdf-skeleton-page"
-      className="octop-pdf-skel-paper w-full max-w-[640px] aspect-[1/1.4142] rounded shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
+      className="octop-pdf-skel-paper w-full max-w-160 aspect-[1/1.4142] rounded shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
       aria-hidden
     />
   );

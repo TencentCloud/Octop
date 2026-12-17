@@ -46,9 +46,7 @@ function MermaidBlock({ code }: { code: string }) {
     const trimmed = code.trim();
     if (!trimmed) return;
 
-    const id = `mermaid-${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2, 8)}`;
+    const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const cleanup = () => {
       // mermaid.render() inserts elements into the DOM on failure;
@@ -389,7 +387,7 @@ const Markdown = memo(function Markdown({
             // Inline code
             return (
               <code
-                className="py-0.5 px-1.5 rounded bg-muted font-mono text-[0.9em] text-muted-foreground whitespace-pre-wrap break-words"
+                className="py-0.5 px-1.5 rounded bg-muted font-mono text-[0.9em] text-muted-foreground whitespace-pre-wrap wrap-break-word"
                 {...props}
               >
                 {children}

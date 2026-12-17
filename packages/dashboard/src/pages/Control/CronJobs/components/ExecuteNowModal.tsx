@@ -39,7 +39,7 @@ export function ExecuteNowModal({
           {t("cronJobs.executeNowConfirmContent")}
         </p>
         {job?.name ? (
-          <div className="mt-4 w-full rounded-[10px] border border-border bg-muted px-3.5 py-2.5 text-sm break-words text-foreground">
+          <div className="mt-4 w-full rounded-[10px] border border-border bg-muted px-3.5 py-2.5 text-sm wrap-break-word text-foreground">
             {job.name}
           </div>
         ) : null}

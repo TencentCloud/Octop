@@ -133,8 +133,8 @@ function PageShell({
   const outerPadBottom = hasBottomGap
     ? "0px"
     : pinBody
-    ? `calc(${outerPadBottomPx}px + ${safeBottom})`
-    : `${outerPadBottomPx}px`;
+      ? `calc(${outerPadBottomPx}px + ${safeBottom})`
+      : `${outerPadBottomPx}px`;
 
   const titleActions =
     !isMobile && pathTabs ? (
@@ -165,16 +165,16 @@ function PageShell({
           justifyContent: "space-between",
           gap: 12,
           flexShrink: 0,
-          marginBottom: agentScoped ? 12 : titleGap ?? 24,
+          marginBottom: agentScoped ? 12 : (titleGap ?? 24),
           paddingRight: titleRowEndPadding(outerPad),
         }}
       >
         <div className="min-w-0">
-          <h4 className="m-0 text-[20px] leading-[28px] font-semibold text-foreground">
+          <h4 className="m-0 text-[20px] leading-7 font-semibold text-foreground">
             {title}
           </h4>
           {subtitle ? (
-            <p className="mt-1 mb-0 block text-[13px] leading-[1.5] text-muted-foreground">
+            <p className="mt-1 mb-0 block text-[13px] leading-normal text-muted-foreground">
               {subtitle}
             </p>
           ) : null}
@@ -207,8 +207,8 @@ function PageShell({
               ? `${bottomGap}px`
               : `calc(${bottomGap}px + ${safeBottom})`
             : pinBody
-            ? contentPadBottomPx
-            : `calc(${contentPadBottomPx}px + ${safeBottom})`,
+              ? contentPadBottomPx
+              : `calc(${contentPadBottomPx}px + ${safeBottom})`,
           // Mobile: never create a page-level horizontal scrollbar; wide
           // tables scroll via antd scroll.x inside their own wrapper.
           overflowX: pinBody || isMobile ? "hidden" : "auto",

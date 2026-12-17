@@ -118,7 +118,9 @@ describe("skillPackagesApi", () => {
     expect(request).toHaveBeenNthCalledWith(
       6,
       "/skill-packages/pkg-1/skills/hello",
-      { method: "DELETE" },
+      {
+        method: "DELETE",
+      },
     );
   });
 });

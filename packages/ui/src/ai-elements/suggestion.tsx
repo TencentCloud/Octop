@@ -21,8 +21,10 @@ function Suggestions({
   );
 }
 
-export interface SuggestionProps
-  extends Omit<React.ComponentProps<typeof Button>, "onClick"> {
+export interface SuggestionProps extends Omit<
+  React.ComponentProps<typeof Button>,
+  "onClick"
+> {
   suggestion?: string;
   onSelectSuggestion?: (suggestion: string) => void;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;

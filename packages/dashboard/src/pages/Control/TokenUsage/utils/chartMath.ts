@@ -54,9 +54,7 @@ export function monotoneCubicPath(points: readonly Point2D[]): string {
     const c2y = points[i + 1].y - m[i + 1] * step;
     d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(
       1,
-    )} ${c2y.toFixed(1)}, ${points[i + 1].x.toFixed(1)} ${points[
-      i + 1
-    ].y.toFixed(1)}`;
+    )} ${c2y.toFixed(1)}, ${points[i + 1].x.toFixed(1)} ${points[i + 1].y.toFixed(1)}`;
   }
   return d;
 }

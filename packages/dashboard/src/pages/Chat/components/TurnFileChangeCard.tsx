@@ -29,7 +29,7 @@ const FILE_CHANGE_ROW_STATS_CLASS =
 const FILE_CHANGE_ADD_CLASS = "text-success";
 const FILE_CHANGE_DEL_CLASS = "text-destructive";
 const TURN_CHANGE_ACTION_CLASS =
-  "cursor-pointer rounded-[6px] border border-border bg-background px-3 py-[3px] text-[12px] leading-[1.5] text-foreground hover:border-primary hover:text-primary";
+  "cursor-pointer rounded-[6px] border border-border bg-background px-3 py-0.75 text-[12px] leading-normal text-foreground hover:border-primary hover:text-primary";
 const TURN_REWIND_HINT_CLASS =
   "mt-0 mr-0 mb-1 ml-0 text-[12px] text-muted-foreground";
 const TURN_REWIND_ROW_CLASS =
@@ -507,7 +507,7 @@ export default function TurnFileChangeCard({
     >
       <div
         className={cn(
-          "flex w-full cursor-pointer items-center gap-2 justify-self-stretch border-0 rounded-none bg-transparent px-3.5 py-[9px] text-[13px] font-semibold leading-[1.4] text-foreground transition-[color,background,border-color] duration-150 ease-[ease] hover:border-transparent hover:bg-accent hover:text-foreground hover:shadow-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
+          "flex w-full cursor-pointer items-center gap-2 justify-self-stretch border-0 rounded-none bg-transparent px-3.5 py-2.25 text-[13px] font-semibold leading-[1.4] text-foreground transition-[color,background,border-color] duration-150 ease-[ease] hover:border-transparent hover:bg-accent hover:text-foreground hover:shadow-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
           streaming && OPEN_BROWSER_PROMPT_ACTIVE_CLASS,
         )}
         role="button"
@@ -535,7 +535,7 @@ export default function TurnFileChangeCard({
         )}
         {reverted && (
           <span
-            className="ml-auto shrink-0 rounded bg-muted px-1.5 py-[1px] text-[12px] text-muted-foreground"
+            className="ml-auto shrink-0 rounded bg-muted px-1.5 py-px text-[12px] text-muted-foreground"
             data-testid="turn-change-reverted"
           >
             {t("git.reverted", { defaultValue: "已撤销" })}
@@ -570,7 +570,7 @@ export default function TurnFileChangeCard({
               >
                 <div
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-none border-0 bg-transparent px-3.5 py-[7px] hover:bg-accent hover:shadow-none",
+                    "flex w-full items-center gap-2 rounded-none border-0 bg-transparent px-3.5 py-1.75 hover:bg-accent hover:shadow-none",
                     streaming &&
                       file.pending &&
                       OPEN_BROWSER_PROMPT_ACTIVE_CLASS,
@@ -579,7 +579,7 @@ export default function TurnFileChangeCard({
                 >
                   <button
                     type="button"
-                    className="group/row-main flex flex-1 min-w-0 cursor-pointer items-center gap-2 overflow-hidden border-0 bg-transparent p-0 text-left [font:inherit] text-[13px] leading-[1.4] text-inherit [&>*]:shrink-0"
+                    className="group/row-main flex flex-1 min-w-0 cursor-pointer items-center gap-2 overflow-hidden border-0 bg-transparent p-0 text-left [font:inherit] text-[13px] leading-[1.4] text-inherit *:shrink-0"
                     title={file.displayPath}
                     onClick={() => void openTurnDiff(file)}
                   >
@@ -592,12 +592,12 @@ export default function TurnFileChangeCard({
                     <span
                       className={cn(
                         FILE_CHANGE_NAME_CLASS,
-                        "!shrink min-w-0 group-hover/row-main:text-primary",
+                        "shrink! min-w-0 group-hover/row-main:text-primary",
                       )}
                     >
                       {fileChangeChipLabel(file.displayPath)}
                     </span>
-                    <span className="min-w-0 !shrink overflow-hidden text-ellipsis whitespace-nowrap font-normal text-muted-foreground">
+                    <span className="min-w-0 shrink! overflow-hidden text-ellipsis whitespace-nowrap font-normal text-muted-foreground">
                       {dir}
                     </span>
                     {file.pending ? (
@@ -651,7 +651,7 @@ export default function TurnFileChangeCard({
             <li className="w-full">
               <button
                 type="button"
-                className="flex w-full max-w-full cursor-pointer items-center gap-2 justify-self-start rounded-none border-0 bg-transparent px-3.5 py-[7px] text-[13px] font-medium leading-[1.4] text-foreground transition-[color,background,border-color] duration-150 ease-[ease] hover:bg-accent hover:text-foreground hover:shadow-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+                className="flex w-full max-w-full cursor-pointer items-center gap-2 justify-self-start rounded-none border-0 bg-transparent px-3.5 py-1.75 text-[13px] font-medium leading-[1.4] text-foreground transition-[color,background,border-color] duration-150 ease-[ease] hover:bg-accent hover:text-foreground hover:shadow-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
                 onClick={() => setShowAll(true)}
               >
                 {t("chat.fileChangeMore", { count: moreCount })}

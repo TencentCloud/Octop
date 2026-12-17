@@ -26,7 +26,7 @@ import "../../../pages/Chat/chat.css";
 import type { ToolRenderProps } from "../types";
 
 const THINKING_DOT_CLASS =
-  "size-[5px] rounded-full bg-primary opacity-60 animate-[chatThinkingPulse_1.4s_ease-in-out_infinite] [&:nth-child(2)]:[animation-delay:0.2s] [&:nth-child(3)]:[animation-delay:0.4s]";
+  "size-1.25 rounded-full bg-primary opacity-60 animate-[chatThinkingPulse_1.4s_ease-in-out_infinite] [&:nth-child(2)]:[animation-delay:0.2s] [&:nth-child(3)]:[animation-delay:0.4s]";
 const INLINE_TOOL_SECTION_CLASS = "flex flex-col gap-1";
 
 function ImageGallery({
@@ -76,8 +76,8 @@ export function DefaultToolRenderer({
         typeof args === "string"
           ? args
           : args !== undefined
-          ? JSON.stringify(args)
-          : undefined,
+            ? JSON.stringify(args)
+            : undefined,
       output,
     }),
     [toolName, args, output],
@@ -143,10 +143,10 @@ export function DefaultToolRenderer({
   const statusLabel = stopped
     ? t("chat.toolStopped", "Stopped")
     : completed
-    ? t("common.done", "Done")
-    : running
-    ? t("common.running", "Running")
-    : t("common.pending", "Pending");
+      ? t("common.done", "Done")
+      : running
+        ? t("common.running", "Running")
+        : t("common.pending", "Pending");
   const deferredLabel = resolveDeferredToolLabel(toolName, args, displayName);
   const deferredTarget = deferredCallTargetName(args);
   const ToolIcon = builtinToolIcon(
@@ -183,7 +183,7 @@ export function DefaultToolRenderer({
         {running ? (
           <span
             data-slot="ai-tool-live-dots"
-            className="inline-flex shrink-0 items-center gap-[3px]"
+            className="inline-flex shrink-0 items-center gap-0.75"
             aria-hidden
           >
             <span className={THINKING_DOT_CLASS} />
@@ -220,7 +220,7 @@ export function DefaultToolRenderer({
           {structuredOutput.videos.map((video, idx) => (
             <video
               key={`${video.url}-${idx}`}
-              className="max-h-[200px] max-w-[min(280px,85vw)] rounded-lg bg-black"
+              className="max-h-50 max-w-[min(280px,85vw)] rounded-lg bg-black"
               src={video.url}
               controls
               preload="metadata"

@@ -68,19 +68,19 @@ import {
 import "../experts.css";
 
 const MARKET_SOURCE_TAB_CLASS =
-  "m-0 cursor-pointer appearance-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[22px] font-medium whitespace-nowrap text-muted-foreground hover:text-muted-foreground";
+  "m-0 cursor-pointer appearance-none border-0 bg-transparent px-0 py-1 text-[15px] leading-5.5 font-medium whitespace-nowrap text-muted-foreground hover:text-muted-foreground";
 const MARKET_SOURCE_TAB_ACTIVE_CLASS =
   "font-semibold text-foreground hover:text-foreground";
 const MARKET_STAGE_CLASS =
-  "flex min-h-[240px] w-full flex-1 items-center justify-center";
+  "flex min-h-60 w-full flex-1 items-center justify-center";
 const EMPTY_STATE_CLASS =
-  "flex flex-col items-center justify-center gap-2.5 px-5 py-[60px] text-center text-muted-foreground";
+  "flex flex-col items-center justify-center gap-2.5 px-5 py-15 text-center text-muted-foreground";
 const EMPTY_HINT_CLASS =
   "max-w-[320px] text-[13px] leading-[1.6] text-muted-foreground";
 const MARKET_SECTION_TITLE_CLASS =
   "mb-2 text-[11px] font-semibold tracking-[0.06em] uppercase text-muted-foreground";
 const MARKET_WORKFLOW_PREVIEW_CLASS =
-  "max-h-[360px] min-h-[120px] overflow-auto rounded-md border border-border bg-muted px-4 py-3.5 text-foreground";
+  "max-h-90 min-h-30 overflow-auto rounded-md border border-border bg-muted px-4 py-3.5 text-foreground";
 const MARKET_WORKFLOW_EMPTY_CLASS =
   "text-[13px] leading-[1.6] text-muted-foreground";
 
@@ -355,7 +355,7 @@ export default function ExpertMarketTab({
             )}
           >
             <Input
-              className="w-[200px] min-w-0 max-[640px]:w-auto max-[640px]:flex-[1_1_0]"
+              className="w-50 min-w-0 max-sm:w-auto max-sm:flex-[1_1_0]"
               prefix={<Search size={14} />}
               allowClear
               value={keyword}
@@ -396,17 +396,17 @@ export default function ExpertMarketTab({
           <Spin />
         </div>
       ) : publishedOnly ? (
-        publishedCards ?? (
+        (publishedCards ?? (
           <div className={EMPTY_STATE_CLASS}>
             <div className={EMPTY_HINT_CLASS}>
               {publishedLoading
                 ? null
                 : queryText
-                ? t("experts.filterEmpty")
-                : t("experts.published.emptyHint")}
+                  ? t("experts.filterEmpty")
+                  : t("experts.published.emptyHint")}
             </div>
           </div>
-        )
+        ))
       ) : catalogFailed ? (
         <>
           <div className={MARKET_STAGE_CLASS}>
@@ -480,7 +480,7 @@ export default function ExpertMarketTab({
                     {featured ? (
                       <Tooltip title={t("experts.featuredHint")}>
                         <span
-                          className="absolute top-2.5 right-3.5 z-[1] inline-flex cursor-default leading-none text-[var(--expert-accent,var(--primary))]"
+                          className="absolute top-2.5 right-3.5 z-1 inline-flex cursor-default leading-none text-(--expert-accent,var(--primary))"
                           aria-label={t("experts.sceneFeatured", "精选")}
                         >
                           <Bookmark
@@ -581,8 +581,8 @@ export default function ExpertMarketTab({
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
             {selected && (
-              <div className="flex min-w-0 flex-col gap-[18px]">
-                <p className="m-0 text-sm leading-[1.7] break-words text-muted-foreground">
+              <div className="flex min-w-0 flex-col gap-4.5">
+                <p className="m-0 text-sm leading-[1.7] wrap-break-word text-muted-foreground">
                   {descOf(selected, lang) || t("experts.noMarketDescription")}
                 </p>
                 <div>
@@ -611,7 +611,7 @@ export default function ExpertMarketTab({
                             <div className="truncate text-[13px] leading-[1.4] font-semibold text-foreground">
                               {promptText(card, lang, "title")}
                             </div>
-                            <div className="mt-0.5 line-clamp-2 overflow-hidden text-xs leading-[1.45] break-words text-muted-foreground">
+                            <div className="mt-0.5 line-clamp-2 overflow-hidden text-xs leading-[1.45] wrap-break-word text-muted-foreground">
                               {promptText(card, lang, "description")}
                             </div>
                           </div>

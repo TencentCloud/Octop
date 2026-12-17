@@ -476,7 +476,7 @@ export default function InviteDrawer({ open, onClose }: InviteDrawerProps) {
                       </div>
                       <Text
                         type="secondary"
-                        className="mb-1.5 block text-[13px] [&>[data-role-select-option]]:items-baseline"
+                        className="mb-1.5 block text-[13px] *:data-role-select-option:items-baseline"
                       >
                         {row.role_name?.trim() ? (
                           <RoleSelectLabel

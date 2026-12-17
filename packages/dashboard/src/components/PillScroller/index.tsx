@@ -26,7 +26,7 @@ function ScrollArrow({
           key={side}
           type="button"
           className={cn(
-            "group absolute inset-y-0 z-[1] m-0 flex w-12 cursor-pointer items-center border-0 p-0 text-foreground/80 hover:text-foreground",
+            "group absolute inset-y-0 z-1 m-0 flex w-12 cursor-pointer items-center border-0 p-0 text-foreground/80 hover:text-foreground",
             side === "prev"
               ? "left-0 justify-start bg-[linear-gradient(to_right,var(--background)_36%,transparent)]"
               : "right-0 justify-end bg-[linear-gradient(to_left,var(--background)_36%,transparent)]",
@@ -39,7 +39,7 @@ function ScrollArrow({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onClick}
         >
-          <span className="relative z-[1] inline-flex size-[22px] items-center justify-center rounded-full border border-border bg-background transition-[background-color,border-color] duration-150 group-hover:border-muted-foreground group-hover:bg-accent">
+          <span className="relative z-1 inline-flex size-5.5 items-center justify-center rounded-full border border-border bg-background transition-[background-color,border-color] duration-150 group-hover:border-muted-foreground group-hover:bg-accent">
             {side === "prev" ? (
               <ChevronLeft size={14} />
             ) : (
@@ -170,7 +170,7 @@ export default function PillScroller({
               type="button"
               aria-pressed={selected}
               className={cn(
-                "m-0 shrink-0 cursor-pointer appearance-none rounded-full border border-transparent px-3 py-[5px] text-[13px] leading-5 font-medium whitespace-nowrap transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "m-0 shrink-0 cursor-pointer appearance-none rounded-full border border-transparent px-3 py-1.25 text-[13px] leading-5 font-medium whitespace-nowrap transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 selected
                   ? "bg-primary text-primary-foreground hover:bg-primary/90"
                   : "bg-muted text-foreground/80 hover:bg-accent hover:text-foreground",

@@ -101,7 +101,11 @@ describe("history failures", () => {
     chatStore.setHistoryPage(
       thread,
       [{ id: "new", role: "user", content: "new", timestamp: 1 }],
-      { hasMore: true, nextOffset: 25, nextCursor: "pinned-boundary" },
+      {
+        hasMore: true,
+        nextOffset: 25,
+        nextCursor: "pinned-boundary",
+      },
     );
     const history = vi
       .spyOn(octopThreadsApi, "history")
@@ -496,7 +500,9 @@ describe("cache ordering and stale history responses", () => {
       vi.spyOn(octopThreadsApi, "history").mockReturnValue(pending.promise);
       const { result, rerender, unmount } = renderHook(
         ({ id }) => useChat(id, "agent"),
-        { initialProps: { id: thread } },
+        {
+          initialProps: { id: thread },
+        },
       );
       let request!: Promise<void>;
       act(() => {

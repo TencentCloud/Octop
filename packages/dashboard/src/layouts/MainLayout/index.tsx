@@ -171,7 +171,7 @@ export default function MainLayout() {
           const rail = navRailRef.current;
           const target = decision.collapsed
             ? COLLAPSED_WIDTH
-            : decision.width ?? savedExpandedWidth;
+            : (decision.width ?? savedExpandedWidth);
           const preview = navPendingWidthRef.current ?? origin;
           const commit = () => {
             setNavResizing(false);
@@ -509,8 +509,8 @@ export default function MainLayout() {
                 onClick={collapsed ? undefined : toggleCollapsed}
                 className={
                   collapsed
-                    ? "pointer-events-none fixed inset-0 z-[99] bg-black/40 opacity-0 transition-opacity duration-200 ease-out"
-                    : "pointer-events-auto fixed inset-0 z-[99] bg-black/40 opacity-100 transition-opacity duration-200 ease-out"
+                    ? "pointer-events-none fixed inset-0 z-99 bg-black/40 opacity-0 transition-opacity duration-200 ease-out"
+                    : "pointer-events-auto fixed inset-0 z-99 bg-black/40 opacity-100 transition-opacity duration-200 ease-out"
                 }
               />
             )}

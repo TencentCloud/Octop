@@ -22,8 +22,8 @@ export default function SqliteStorageDetails({
     !row
       ? "—"
       : row.status === "ok"
-      ? row.rows
-      : t(`memory.storage.count_${row.status}`);
+        ? row.rows
+        : t(`memory.storage.count_${row.status}`);
   const counts = (rows: SqliteCountCheck[], previous?: SqliteCountCheck[]) => (
     <Table
       size="small"

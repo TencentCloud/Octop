@@ -254,7 +254,8 @@
     border: 1px solid var(--border);
     overflow-x: auto;
     font-size: 13px;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family:
+      "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   }
 
   .octop-markdown-codeblock code {

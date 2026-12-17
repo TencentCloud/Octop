@@ -83,7 +83,7 @@ export function TextAssistBar({
       <Button
         type="link"
         size="small"
-        className="!h-[26px] shrink-0 !px-2 !text-xs"
+        className="h-6.5! shrink-0 px-2! text-xs!"
         icon={<Wand2 size={14} />}
         loading={loading}
         disabled={disabled || loading}

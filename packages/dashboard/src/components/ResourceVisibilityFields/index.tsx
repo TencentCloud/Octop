@@ -241,7 +241,7 @@ export function ResourceVisibilityFields({
             const group = byId.get(String(props.value));
             return (
               <Tag
-                className="me-1 inline-flex items-center rounded-md border-border/60 bg-muted ps-1 pe-1.5 leading-[22px]"
+                className="me-1 inline-flex items-center rounded-md border-border/60 bg-muted ps-1 pe-1.5 leading-5.5"
                 closable={props.closable}
                 onClose={props.onClose}
                 onMouseDown={(event) => {
@@ -380,8 +380,8 @@ export function ResourceVisibilityCollapse({
           onClick={() => setOpen((current) => !current)}
         >
           {open
-            ? hideTitle ?? t("resourceVisibility.hideGroupAccess")
-            : title ?? t("resourceVisibility.groupAccess")}
+            ? (hideTitle ?? t("resourceVisibility.hideGroupAccess"))
+            : (title ?? t("resourceVisibility.groupAccess"))}
           {!open && restricted ? ` · ${t("resourceVisibility.groups")}` : null}
         </Button>
       </div>

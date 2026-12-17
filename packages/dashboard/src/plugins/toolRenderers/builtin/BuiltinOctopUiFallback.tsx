@@ -69,8 +69,8 @@ export function BuiltinOctopUiFallback({
         {running
           ? ` · ${t("common.running", "Running")}`
           : stopped
-          ? ` · ${t("chat.toolStopped", "Stopped")}`
-          : ""}
+            ? ` · ${t("chat.toolStopped", "Stopped")}`
+            : ""}
       </div>
       {annotateMissingPlugin ? (
         <div

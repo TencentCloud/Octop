@@ -120,7 +120,7 @@ export function AgentlyAuth({
       <div
         className={
           auth?.status === "authorized"
-            ? "flex items-center gap-1.5 text-xs leading-[1.5] text-success"
+            ? "flex items-center gap-1.5 text-xs leading-normal text-success"
             : FEISHU_USER_AUTH_HINT_CLASS
         }
         role="status"

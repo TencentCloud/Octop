@@ -26,7 +26,7 @@ import HitlToolsPicker from "./HitlToolsPicker";
 import ToolGuardRulesPanel from "./ToolGuardRulesPanel";
 import ForbiddenPage from "../../../components/ForbiddenPage";
 
-const PANEL_CLASS = "w-full min-w-0 [&[hidden]]:!hidden";
+const PANEL_CLASS = "w-full min-w-0 [[hidden]]:hidden!";
 import { useGatedSearchTabs } from "../../../hooks/useGatedSearchTabs";
 import {
   SECURITY_TAB_PERMISSIONS,
@@ -94,7 +94,7 @@ function PolicyFooter({
       <Button type="primary" loading={saving} onClick={onSave}>
         {t("security.saveAll")}
       </Button>
-      <Text type="secondary" className="min-w-0 flex-1 text-xs leading-[1.5]">
+      <Text type="secondary" className="min-w-0 flex-1 text-xs leading-normal">
         {t("security.saveAllHint")}
       </Text>
     </div>
@@ -235,7 +235,7 @@ export default function SecuritySettingsPage() {
               title={t("security.tabHitl")}
               description={t("security.hitlDesc")}
             />
-            <div className="max-w-[560px]">
+            <div className="max-w-140">
               <Form.Item
                 name="hitl_enabled"
                 label={t("security.hitlEnable")}
@@ -278,7 +278,7 @@ export default function SecuritySettingsPage() {
               title={t("security.tabFilesystem")}
               description={t("security.fsDesc")}
             />
-            <div className="max-w-[720px]">
+            <div className="max-w-180">
               <Form.Item
                 name="fs_enabled"
                 label={t("security.fsEnable")}
@@ -309,7 +309,7 @@ export default function SecuritySettingsPage() {
               title={t("security.tabPii")}
               description={t("security.piiDesc")}
             />
-            <div className="max-w-[560px]">
+            <div className="max-w-140">
               <Form.Item
                 name="pii_enabled"
                 label={t("security.piiEnable")}
@@ -339,7 +339,7 @@ export default function SecuritySettingsPage() {
               title={t("security.tabToolGuard")}
               description={t("security.toolGuardDesc")}
             />
-            <div className="max-w-[560px]">
+            <div className="max-w-140">
               <Form.Item
                 name="tool_guard_enabled"
                 label={t("security.toolGuardEnable")}
@@ -384,7 +384,7 @@ export default function SecuritySettingsPage() {
               title={t("security.tabSkillScan")}
               description={t("security.skillScanDesc")}
             />
-            <div className="max-w-[560px]">
+            <div className="max-w-140">
               <Form.Item
                 name="skill_scan_mode"
                 label={t("security.skillScanMode")}
