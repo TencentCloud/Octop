@@ -240,6 +240,13 @@ export function Popover({
   const triggers = Array.isArray(trigger) ? trigger : [trigger];
   const openOnHover = triggers.includes("hover");
   const { side, align } = normalizePlacement(placement);
+  const nodes = Children.toArray(children);
+  const singleButton =
+    nodes.length === 1 &&
+    isValidElement(nodes[0]) &&
+    nodes[0].type === "button"
+      ? (nodes[0] as ReactElement<any>)
+      : null;
 
   return (
     <ShadcnPopover
@@ -250,22 +257,31 @@ export function Popover({
         onOpenChange?.(next);
       }}
     >
-      <ShadcnPopoverTrigger
-        openOnHover={openOnHover}
-        disabled={disabled}
-        // Children are often already a <button> (or a tooltip around one).
-        // The trigger itself is only a layout span, so it must not claim
-        // native button semantics.
-        nativeButton={false}
-        render={
-          <span
-            data-slot="popover-trigger"
-            className={cn("inline-flex max-w-full", className)}
-          />
-        }
-      >
-        {children}
-      </ShadcnPopoverTrigger>
+      {singleButton ? (
+        <ShadcnPopoverTrigger
+          openOnHover={openOnHover}
+          disabled={disabled}
+          render={singleButton}
+          className={cn(singleButton.props.className, className)}
+        />
+      ) : (
+        <ShadcnPopoverTrigger
+          openOnHover={openOnHover}
+          disabled={disabled}
+          // Children are often already a <button> (or a tooltip around one).
+          // The trigger itself is only a layout span, so it must not claim
+          // native button semantics.
+          nativeButton={false}
+          render={
+            <span
+              data-slot="popover-trigger"
+              className={cn("inline-flex max-w-full", className)}
+            />
+          }
+        >
+          {children}
+        </ShadcnPopoverTrigger>
+      )}
       <ShadcnPopoverContent
         side={side}
         align={align}

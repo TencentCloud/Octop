@@ -23,11 +23,30 @@ type DivProps = HTMLAttributes<HTMLDivElement>;
 export function OctopCard({
   className,
   clickable,
+  onClick,
+  onKeyDown,
+  role,
+  tabIndex,
   ...rest
 }: DivProps & { clickable?: boolean }) {
   return (
     <div
       data-slot="octop-card"
+      role={role ?? (clickable ? "button" : undefined)}
+      tabIndex={tabIndex ?? (clickable ? 0 : undefined)}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (
+          clickable &&
+          !e.defaultPrevented &&
+          e.target === e.currentTarget &&
+          (e.key === "Enter" || e.key === " ")
+        ) {
+          e.preventDefault();
+          onClick?.(e as unknown as MouseEvent<HTMLDivElement>);
+        }
+      }}
       className={cn(
         "octop-rise flex min-h-[196px] min-w-[320px] flex-col overflow-hidden rounded-[14px] border border-border bg-card text-card-foreground shadow-[var(--shadow-surface)] transition-[border-color,background-color,box-shadow,transform] duration-200 ease-[var(--octop-ease)] hover:border-[var(--border-strong)] hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)] max-md:min-w-0",
         clickable &&

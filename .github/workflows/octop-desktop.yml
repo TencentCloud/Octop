@@ -292,16 +292,20 @@ jobs:
             test -f desktop/src/resources/portable/packages/octop/dashboard/index.html
           fi
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "24"
-
       # v6 起改用 node24 运行时；`run_install` 仍存在，留着 false 是为了让
       # 下一步那个显式的 `pnpm install --frozen-lockfile` 是唯一一次安装。
+      # 必须放在 setup-node@v5 之前，因为 setup-node@v5 默认开启
+      # package-manager-cache，检测到根目录 pnpm 配置后会立即调用 pnpm。
       - uses: pnpm/action-setup@v6
         with:
           version: 12.15.0
           run_install: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: desktop/src/pnpm-lock.yaml
 
       - name: Install and check Electron shell
         working-directory: desktop/src
