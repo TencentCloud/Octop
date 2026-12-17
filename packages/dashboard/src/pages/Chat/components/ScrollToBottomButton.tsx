@@ -79,7 +79,7 @@ export default function ScrollToBottomButton({
       ref={buttonRef}
       size="icon"
       className={cn(
-        "absolute bottom-5 left-1/2 z-20 box-border size-8 -translate-x-1/2 cursor-pointer rounded-full bg-background/95 p-0 text-foreground shadow-sm backdrop-blur-sm transition-[background-color,color,box-shadow,border-color,opacity,transform,visibility] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:bg-accent hover:text-accent-foreground hover:shadow-md active:scale-95",
+        "absolute bottom-5 left-1/2 z-20 box-border size-8 -translate-x-1/2 cursor-pointer rounded-full bg-background/95 p-0 text-foreground shadow-sm backdrop-blur-sm transition-[background-color,color,box-shadow,border-color,opacity,transform,visibility] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted active:scale-95",
         actuallyVisible
           ? "octop-pop-in pointer-events-auto visible translate-y-0 opacity-100 animate-[chatScrollBtnEnter_0.24s_cubic-bezier(0.22,1,0.36,1)_both]"
           : "pointer-events-none invisible translate-y-2.5 opacity-0",

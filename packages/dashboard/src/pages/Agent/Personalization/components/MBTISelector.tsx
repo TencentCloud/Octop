@@ -17,9 +17,9 @@ const DIM_LABEL_BASE_CLASS =
 const DETAIL_SECTION_TITLE_CLASS =
   "mt-0 mr-0 mb-2 ml-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase";
 const TEST_BUTTON_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-5 py-2 text-[13px] font-semibold whitespace-nowrap text-white transition-[opacity,transform] duration-150 hover:opacity-[0.88] active:scale-[0.97] max-md:px-4 max-md:py-[7px] max-md:text-[13px]";
+  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-5 py-2 text-[13px] font-semibold whitespace-nowrap text-primary-foreground transition-[opacity,transform] duration-150 hover:opacity-[0.88] active:scale-[0.97] max-md:px-4 max-md:py-[7px] max-md:text-[13px]";
 const TYPE_CARD_BASE_CLASS =
-  "group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-border bg-background shadow-xs transition-[box-shadow,transform,border-color,background-color] duration-[250ms] hover:-translate-y-[3px] hover:shadow-[0_8px_32px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:hover:translate-y-0";
+  "group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-border bg-background shadow-xs transition-[box-shadow,border-color,background-color] duration-[250ms] hover:shadow-[0_8px_32px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /* ------------------------------------------------------------------ */
 /*  Dimension bar — horizontal axis visualisation                     */

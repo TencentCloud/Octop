@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Select, Input, Button, Spin, Progress, Alert } from "@/ui";
+import { App, Select, Input, Button, Radio, Spin, Progress, Alert } from "@/ui";
 
 import { Download, CheckCircle, AlertCircle } from "lucide-react";
 import { cn } from "@octop/ui";
@@ -352,22 +352,22 @@ export default function VectorSearchConfig() {
           )}
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <Radio.Group
+          orientation="vertical"
+          name="vs-provider"
+          value={config.provider}
+          onChange={(e) => updateConfig("provider", e.target.value)}
+          className="gap-2.5"
+        >
           {/* Disabled */}
-          <label
+          <Radio
+            value="none"
             className={cn(
               RADIO_OPTION_CLASS,
+              "w-full items-start [&>button]:mt-[3px] [&>label]:flex-1",
               config.provider === "none" && RADIO_SELECTED_CLASS,
             )}
           >
-            <input
-              type="radio"
-              name="vs-provider"
-              value="none"
-              className="mt-[3px] shrink-0 cursor-pointer"
-              checked={config.provider === "none"}
-              onChange={() => updateConfig("provider", "none")}
-            />
             <div className={RADIO_CONTENT_CLASS}>
               <span
                 className={cn(
@@ -381,23 +381,17 @@ export default function VectorSearchConfig() {
                 {t("memory.vs.modeNoneDesc")}
               </span>
             </div>
-          </label>
+          </Radio>
 
           {/* Local model */}
-          <label
+          <Radio
+            value="local"
             className={cn(
               RADIO_OPTION_CLASS,
+              "w-full items-start [&>button]:mt-[3px] [&>label]:flex-1",
               config.provider === "local" && RADIO_SELECTED_CLASS,
             )}
           >
-            <input
-              type="radio"
-              name="vs-provider"
-              value="local"
-              className="mt-[3px] shrink-0 cursor-pointer"
-              checked={config.provider === "local"}
-              onChange={() => updateConfig("provider", "local")}
-            />
             <div className={RADIO_CONTENT_CLASS}>
               <span
                 className={cn(
@@ -411,23 +405,17 @@ export default function VectorSearchConfig() {
                 {t("memory.vs.modeLocalDesc")}
               </span>
             </div>
-          </label>
+          </Radio>
 
           {/* Third-party service */}
-          <label
+          <Radio
+            value="custom"
             className={cn(
               RADIO_OPTION_CLASS,
+              "w-full items-start [&>button]:mt-[3px] [&>label]:flex-1",
               config.provider === "custom" && RADIO_SELECTED_CLASS,
             )}
           >
-            <input
-              type="radio"
-              name="vs-provider"
-              value="custom"
-              className="mt-[3px] shrink-0 cursor-pointer"
-              checked={config.provider === "custom"}
-              onChange={() => updateConfig("provider", "custom")}
-            />
             <div className={RADIO_CONTENT_CLASS}>
               <span
                 className={cn(
@@ -441,8 +429,8 @@ export default function VectorSearchConfig() {
                 {t("memory.vs.modeCustomDesc")}
               </span>
             </div>
-          </label>
-        </div>
+          </Radio>
+        </Radio.Group>
       </div>
 
       {/* Local model config block */}

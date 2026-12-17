@@ -45,7 +45,6 @@ function pushMessage(config: MessageConfig | ReactNode): () => void {
   const type = normalized.type ?? "info";
   const data: ToastData = {
     icon: normalized.icon,
-    closable: false,
     className: normalized.className,
     style: normalized.style,
     onClick: normalized.onClick,

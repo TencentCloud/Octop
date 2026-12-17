@@ -67,11 +67,15 @@ export function Switch({
       }
     : {};
 
-  if (!hasLabels && !loading && size === "default") {
+  const uiSize = size === "small" ? "sm" : "md";
+
+  if (!hasLabels) {
     return (
       <UiSwitch
         checked={value}
-        disabled={disabled || loading}
+        disabled={disabled}
+        loading={loading}
+        size={uiSize}
         onCheckedChange={(next, details) => {
           if (checked === undefined) setInner(next);
           const ev = details.event as unknown as React.MouseEvent;
@@ -89,33 +93,28 @@ export function Switch({
   return (
     <UiSwitch
       checked={value}
-      disabled={disabled || loading}
+      disabled={disabled}
+      loading={loading}
+      size={uiSize}
       onCheckedChange={(next, details) => {
         if (checked === undefined) setInner(next);
         const ev = details.event as unknown as React.MouseEvent;
         onChange?.(next, ev);
         onClick?.(next, ev);
       }}
-      className={cn(
-        size === "small" &&
-          "h-4 w-7 [&_[data-slot=switch-thumb]]:size-3.5 data-[checked]:[&_[data-slot=switch-thumb]]:translate-x-[calc(100%-2px)]",
-        hasLabels && "w-auto min-w-11 px-1 gap-1",
-        className,
-      )}
+      className={cn(hasLabels && "w-auto min-w-11 px-1 gap-1", className)}
       style={style}
       {...buttonRenderProps}
       {...rest}
     >
-      {hasLabels ? (
-        <span
-          className={cn(
-            "text-[10px] font-medium leading-none select-none",
-            value ? "text-background" : "text-muted-foreground",
-          )}
-        >
-          {value ? checkedChildren : unCheckedChildren}
-        </span>
-      ) : null}
+      <span
+        className={cn(
+          "text-[10px] font-medium leading-none select-none",
+          value ? "text-[var(--primary-foreground)]" : "text-muted-foreground",
+        )}
+      >
+        {value ? checkedChildren : unCheckedChildren}
+      </span>
     </UiSwitch>
   );
 }
@@ -331,9 +330,10 @@ export function Radio({
     <span
       onClick={onClick}
       data-slot="radio"
+      data-disabled={isDisabled ? "true" : undefined}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-2 text-sm text-foreground",
-        isDisabled && "cursor-not-allowed opacity-50",
+        "group/radio inline-flex cursor-pointer items-center gap-2.5 text-sm text-foreground select-none",
+        isDisabled && "pointer-events-none cursor-not-allowed opacity-50",
         className,
       )}
       style={style}
@@ -342,6 +342,7 @@ export function Radio({
         itemNode
       ) : (
         <UiRadioGroup
+          orientation="horizontal"
           value={value ? "checked" : ""}
           className="inline-flex gap-0"
         >
@@ -352,7 +353,7 @@ export function Radio({
         <label
           htmlFor={radioId}
           className={cn(
-            "min-w-0 cursor-pointer text-left",
+            "min-w-0 cursor-pointer text-left leading-5",
             isDisabled && "cursor-not-allowed",
           )}
         >
@@ -371,6 +372,8 @@ Radio.Group = function RadioGroup({
   disabled,
   optionType = "default",
   buttonStyle = "outline",
+  variant = "primary",
+  orientation = "horizontal",
   name,
   className,
   style,
@@ -387,6 +390,8 @@ Radio.Group = function RadioGroup({
   disabled?: boolean;
   optionType?: "default" | "button";
   buttonStyle?: "outline" | "solid";
+  variant?: "primary" | "secondary";
+  orientation?: "horizontal" | "vertical";
   name?: string;
   className?: string;
   style?: CSSProperties;
@@ -462,16 +467,15 @@ Radio.Group = function RadioGroup({
         <UiRadioGroup
           name={name}
           disabled={disabled}
+          variant={variant}
+          orientation={orientation}
           value={current !== undefined ? String(current) : undefined}
           onValueChange={(nextStr) => {
             const key = String(nextStr);
             const raw = optionValueMap.get(key) ?? key;
             select(raw);
           }}
-          className={cn(
-            "flex flex-wrap items-center gap-x-4 gap-y-2",
-            className,
-          )}
+          className={className}
           style={style}
         >
           {itemsNode}
@@ -621,179 +625,7 @@ export function Slider({
 
 /* ------------------------------- ColorPicker ------------------------------- */
 
-interface AggregationColor {
-  toHexString: () => string;
-  toRgbString?: () => string;
-  setAlpha?: (alpha: number) => AggregationColor;
-  isEmpty?: () => boolean;
-}
-
-function makeColor(hex: string): AggregationColor {
-  return {
-    toHexString: () => hex,
-    toRgbString: () => hex,
-    isEmpty: () => !hex,
-  };
-}
-
-const colorPresets = [
-  "#000000",
-  "#e11d48",
-  "#f97316",
-  "#f59e0b",
-  "#16a34a",
-  "#0d9488",
-  "#0ea5e9",
-  "#4f46e5",
-  "#7c3aed",
-  "#db2777",
-];
-
-export function ColorPicker({
-  value,
-  defaultValue,
-  onChange,
-  onChangeComplete,
-  children,
-  disabled,
-  disabledAlpha,
-  presets = [],
-  showText,
-  className,
-  style,
-  ...rest
-}: {
-  value?: string | AggregationColor;
-  defaultValue?: string;
-  onChange?: (value: AggregationColor, hex: string) => void;
-  onChangeComplete?: (value: AggregationColor) => void;
-  children?: ReactNode;
-  disabled?: boolean;
-  disabledAlpha?: boolean;
-  presets?: Array<{ label?: ReactNode; colors?: string[] }>;
-  showText?: boolean | ((color: AggregationColor) => ReactNode);
-  className?: string;
-  style?: CSSProperties;
-  [key: string]: any;
-}) {
-  void disabledAlpha;
-  const toHex = (input: string | AggregationColor | undefined) =>
-    typeof input === "string" ? input : input?.toHexString?.() ?? "#000000";
-  const [inner, setInner] = useState(defaultValue ?? "#000000");
-  const current = value === undefined ? inner : toHex(value);
-  const [open, setOpen] = useState(false);
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  const { surfaceRef, style: popupStyle } = useFloating(anchorRef, open, {
-    placement: "bottom",
-    offset: 6,
-    alignEnd: true,
-    minWidth: 216,
-  });
-  useDismiss([anchorRef, surfaceRef], () => setOpen(false), open);
-
-  const update = (hex: string, done = false) => {
-    if (value === undefined) setInner(hex);
-    onChange?.(makeColor(hex), hex);
-    if (done) onChangeComplete?.(makeColor(hex));
-  };
-
-  const swatches = presets.flatMap((preset) => preset.colors ?? []);
-
-  return (
-    <>
-      <span
-        ref={anchorRef}
-        onClick={() => !disabled && setOpen(!open)}
-        className={cn(
-          "inline-flex cursor-pointer items-center gap-1.5",
-          disabled && "cursor-not-allowed opacity-50",
-          className,
-        )}
-        style={style}
-        {...rest}
-      >
-        {children ?? (
-          <>
-            <span
-              className="inline-block size-5 rounded-[4px] border border-border"
-              style={{ background: current }}
-            />
-            {showText ? (
-              <span className="text-xs text-muted-foreground">{current}</span>
-            ) : null}
-          </>
-        )}
-      </span>
-      {open ? (
-        <Portal>
-          <div
-            ref={surfaceRef}
-            style={popupStyle}
-            className="rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-md animate-in"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={current}
-                onChange={(event) => update(event.target.value)}
-                className="size-8 cursor-pointer rounded border border-border bg-transparent p-0"
-              />
-              <input
-                value={current}
-                onChange={(event) => update(event.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-              />
-            </div>
-            {swatches.length > 0 ? (
-              <div className="mt-2 grid grid-cols-8 gap-1.5">
-                {swatches.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={color}
-                    onClick={() => update(color, true)}
-                    className={cn(
-                      "size-4 rounded-[4px] border transition-transform hover:scale-110",
-                      color.toLowerCase() === current.toLowerCase()
-                        ? "border-foreground"
-                        : "border-transparent",
-                    )}
-                    style={{ background: color }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="mt-2 grid grid-cols-10 gap-1.5">
-                {colorPresets.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={color}
-                    onClick={() => update(color, true)}
-                    className="size-4 rounded-[4px] border border-transparent transition-transform hover:scale-110"
-                    style={{ background: color }}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="mt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  update(current, true);
-                  setOpen(false);
-                }}
-                className="rounded-md border border-input px-2 py-1 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                {uiText("完成", "Done")}
-              </button>
-            </div>
-          </div>
-        </Portal>
-      ) : null}
-    </>
-  );
-}
+export { ColorPicker, type AggregationColor } from "./color-picker";
 
 /* -------------------------------- DatePicker ------------------------------- */
 
@@ -1437,7 +1269,3 @@ export function AutoComplete({
     </div>
   );
 }
-
-/* --------------------------------- Exports --------------------------------- */
-
-export type { AggregationColor };
