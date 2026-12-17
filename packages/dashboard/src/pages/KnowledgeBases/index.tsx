@@ -5140,7 +5140,7 @@ export default function KnowledgeBasesPage() {
                                   <button
                                     type="button"
                                     className={cn(
-                                      "absolute top-1/2 z-[3] inline-flex h-11 w-[18px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:border-border hover:bg-muted hover:text-foreground",
+                                      "absolute top-1/2 z-[3] inline-flex h-11 w-[18px] max-w-none -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-card p-0 text-muted-foreground shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] hover:border-border hover:bg-muted hover:text-foreground",
                                       docTreeCollapsed
                                         ? "left-2 translate-x-0"
                                         : "left-1/2 -translate-x-1/2",

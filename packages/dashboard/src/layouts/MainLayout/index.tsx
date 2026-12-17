@@ -503,15 +503,15 @@ export default function MainLayout() {
             className="flex min-h-0 flex-1 flex-row overflow-hidden"
           >
             {/* Mobile overlay backdrop */}
-            {isMobile && !collapsed && (
+            {isMobile && (
               <div
-                onClick={toggleCollapsed}
-                style={{
-                  position: "fixed",
-                  inset: 0,
-                  background: "rgba(0, 0, 0, 0.40)",
-                  zIndex: 99,
-                }}
+                aria-hidden={collapsed}
+                onClick={collapsed ? undefined : toggleCollapsed}
+                className={
+                  collapsed
+                    ? "pointer-events-none fixed inset-0 z-[99] bg-black/40 opacity-0 transition-opacity duration-200 ease-out"
+                    : "pointer-events-auto fixed inset-0 z-[99] bg-black/40 opacity-100 transition-opacity duration-200 ease-out"
+                }
               />
             )}
 
