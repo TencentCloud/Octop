@@ -540,7 +540,7 @@ export function Dropdown({
     alignEnd,
     minWidth: 176,
   });
-  const { mounted, exiting } = useFloatingPresence(open);
+  const { mounted, exiting, animateEnter } = useFloatingPresence(open);
   useDismiss([anchorRef, surfaceRef], () => setOpen(false), open);
 
   const handleItem = (
@@ -684,7 +684,7 @@ export function Dropdown({
           <div
             ref={surfaceRef}
             data-side={actualSide}
-            data-open={exiting ? undefined : ""}
+            data-open={animateEnter ? "" : undefined}
             data-ending-style={exiting ? "" : undefined}
             style={{ ...style, ...overlayStyle }}
             className={cn(

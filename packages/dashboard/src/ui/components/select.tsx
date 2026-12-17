@@ -232,7 +232,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
     matchWidth: popupMatchSelectWidth !== false,
     minWidth: 160,
   });
-  const { mounted, exiting } = useFloatingPresence(open);
+  const { mounted, exiting, animateEnter } = useFloatingPresence(open);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -676,7 +676,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
           <div
             ref={surfaceRef}
             data-side={actualSide}
-            data-open={exiting ? undefined : ""}
+            data-open={animateEnter ? "" : undefined}
             data-ending-style={exiting ? "" : undefined}
             style={{ ...popupStyle, ...dropdownStyle }}
             className="rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none octop-overlay-motion"
