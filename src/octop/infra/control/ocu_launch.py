@@ -83,6 +83,8 @@ def display_socket_exists(display: str) -> bool:
     A socket file left behind by an Xvnc that died refuses connections, so the
     file existing is not enough.
     """
+    if sys.platform == "win32":
+        return False  # no X11 sockets (and no AF_UNIX for mypy) on Windows
     head = display.removeprefix(":").split(".", 1)[0]
     path = Path(f"/tmp/.X11-unix/X{head}")
     if not head.isdigit() or not path.exists():
