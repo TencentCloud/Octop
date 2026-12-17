@@ -11,15 +11,19 @@ const PS_RETRY_SIGNALS = new Set(["SIGINT", "SIGTERM", "SIGHUP"]);
 
 // `execFile` drops `detached`, so ps would stay in this process's group and a
 // terminal SIGINT would kill the inspection mid-snapshot. `spawn` keeps it.
-function runPsOnce(args) {
+function spawnPs(args) {
+  return spawn("ps", args, {
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 1_000,
+    killSignal: "SIGKILL",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+}
+
+function runPsOnce(args, launch) {
   return new Promise((resolve, reject) => {
-    const child = spawn("ps", args, {
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 1_000,
-      killSignal: "SIGKILL",
-      env: { ...process.env, LC_ALL: "C" },
-    });
+    const child = launch(args);
     const stdout = [];
     const stderr = [];
     let stdoutSize = 0;
@@ -57,10 +61,12 @@ function runPsOnce(args) {
   });
 }
 
-async function runPs(args) {
+// `launch` is the real `ps` spawn. Tests pass a stub so a signalled exit can be
+// retried without touching the host process table.
+export async function runPs(args, launch = spawnPs) {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await runPsOnce(args);
+      return await runPsOnce(args, launch);
     } catch (error) {
       if (attempt >= PS_SIGNAL_RETRIES || !PS_RETRY_SIGNALS.has(error.psSignal)) throw error;
     }
