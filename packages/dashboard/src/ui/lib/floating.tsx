@@ -238,33 +238,78 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
   return { surfaceRef, style, side: actualSide, update };
 }
 
+const OVERLAY_ENTER_MS = 150;
+
 /**
  * Keeps a floating surface mounted long enough for its exit animation to play.
+ *
+ * Rapid open/close must not restart the enter animation from opacity 0 while the
+ * node is still mounted — that is the "flash" when clicking a dropdown quickly.
  */
 export function useFloatingPresence(open: boolean, exitMs = 100) {
   const [mounted, setMounted] = useState(open);
+  // Only attach `data-open` (enter keyframes) on a fresh mount from closed.
+  const [animateEnter, setAnimateEnter] = useState(open);
+  const openRef = useRef(open);
+  const mountedRef = useRef(mounted);
+  const openedAtRef = useRef(open && canUseDOM ? performance.now() : 0);
+  mountedRef.current = mounted;
 
   useEffect(() => {
+    const wasOpen = openRef.current;
+    openRef.current = open;
+
     if (open) {
-      setMounted(true);
+      if (!wasOpen) {
+        openedAtRef.current = canUseDOM ? performance.now() : 0;
+        // Fresh open from unmounted: play enter. Interrupted exit: keep visible.
+        setAnimateEnter(!mountedRef.current);
+        setMounted(true);
+      }
       return;
     }
-    if (!mounted) return;
+
+    if (!mountedRef.current) return;
+
+    setAnimateEnter(false);
+
     if (
       canUseDOM &&
       typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      window.matchMedia("(prefers-reduced-motion: reduce)")?.matches
     ) {
       setMounted(false);
       return;
     }
+
+    // Double-click / toggle before enter finished: snap closed, no exit flash.
+    const openFor = canUseDOM
+      ? performance.now() - openedAtRef.current
+      : exitMs;
+    if (openFor < OVERLAY_ENTER_MS) {
+      setMounted(false);
+      return;
+    }
+
     const timer = window.setTimeout(() => setMounted(false), exitMs);
     return () => window.clearTimeout(timer);
-  }, [open, mounted, exitMs]);
+  }, [open, exitMs]);
+
+  // Drop enter attrs after the keyframes finish so a later `data-side` flip
+  // cannot restart the animation.
+  useEffect(() => {
+    if (!open || !animateEnter || !canUseDOM) return;
+    const timer = window.setTimeout(
+      () => setAnimateEnter(false),
+      OVERLAY_ENTER_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [open, animateEnter]);
 
   return {
     mounted: open || mounted,
     exiting: !open && mounted,
+    animateEnter: open && animateEnter,
   };
 }
 

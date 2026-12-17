@@ -10,16 +10,8 @@ import {
   Switch,
   Tag,
 } from "@/ui";
-import {
-  Check,
-  CheckCircle2,
-  FlaskConical,
-  Lock,
-  Save,
-  XCircle,
-} from "lucide-react";
+import { FlaskConical, Lock, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   ssoApi,
@@ -30,9 +22,6 @@ import { apiErrorMessage } from "../../../utils/apiError";
 import {
   SSO_ADVANCED_CLASS,
   SSO_ALERT_CLASS,
-  SSO_ASIDE_CARD_CLASS,
-  SSO_ASIDE_CLASS,
-  SSO_ASIDE_TITLE_CLASS,
   SSO_DIRTY_HINT_CLASS,
   SSO_ENABLE_SWITCH_CLASS,
   SSO_FIELD_GRID_CLASS,
@@ -40,17 +29,8 @@ import {
   SSO_FOOTER_CLASS,
   SSO_FOOTER_META_CLASS,
   SSO_FORM_CLASS,
-  SSO_GUIDE_CLASS,
-  SSO_GUIDE_CURRENT_CLASS,
-  SSO_GUIDE_DONE_CLASS,
-  SSO_GUIDE_INDEX_CLASS,
-  SSO_GUIDE_ITEM_CLASS,
-  SSO_GUIDE_LIST_CLASS,
   SSO_KIND_BADGE_CLASS,
   SSO_LAYOUT_CLASS,
-  SSO_PREVIEW_BTN_CLASS,
-  SSO_PREVIEW_BTN_MUTED_CLASS,
-  SSO_PREVIEW_HINT_CLASS,
   SSO_PROVIDERS_CLASS,
   SSO_SECRET_LABEL_CLASS,
   SSO_SECRET_TAG_CLASS,
@@ -67,6 +47,10 @@ import {
   SSO_STATUS_TAG_ON_CLASS,
   SSO_TEST_HINT_CLASS,
 } from "./userStyles";
+import {
+  LdapPanelAside,
+  type LdapTestResult as TestResult,
+} from "./LdapPanelAside";
 
 interface LdapFormValues {
   enabled: boolean;
@@ -91,16 +75,6 @@ interface LdapFormValues {
   auto_provision: boolean;
   timeout_seconds: number;
 }
-
-type TestResult = { ok: boolean; detail: string } | null;
-
-const GUIDE_STEPS = [
-  "adminSso.ldap.guideStep1",
-  "adminSso.ldap.guideStep2",
-  "adminSso.ldap.guideStep3",
-  "adminSso.ldap.guideStep4",
-  "adminSso.ldap.guideStep5",
-] as const;
 
 /** Directory-side defaults; not UI copy, so they stay code constants. */
 const DEFAULT_USER_FILTER =
@@ -379,99 +353,14 @@ export default function LdapPanel() {
             </div>
 
             <div className={SSO_LAYOUT_CLASS}>
-              <aside className={SSO_ASIDE_CLASS}>
-                <div className={SSO_GUIDE_CLASS}>
-                  <div className={SSO_ASIDE_TITLE_CLASS}>
-                    {t("adminSso.guideTitle")}
-                  </div>
-                  <ol className={SSO_GUIDE_LIST_CLASS}>
-                    {GUIDE_STEPS.map((key, index) => {
-                      const done = guideStep > index;
-                      const current = guideStep === index;
-                      return (
-                        <li
-                          key={key}
-                          data-guide-state={
-                            done ? "done" : current ? "current" : undefined
-                          }
-                          className={cn(
-                            SSO_GUIDE_ITEM_CLASS,
-                            done && SSO_GUIDE_DONE_CLASS,
-                            current && SSO_GUIDE_CURRENT_CLASS,
-                          )}
-                        >
-                          <span className={SSO_GUIDE_INDEX_CLASS} aria-hidden>
-                            {done ? <Check size={12} /> : index + 1}
-                          </span>
-                          <span>{t(key)}</span>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-
-                <div className={SSO_ASIDE_CARD_CLASS}>
-                  <div className={SSO_ASIDE_TITLE_CLASS}>
-                    {t("adminSso.loginPreview")}
-                  </div>
-                  <div
-                    className={cn(
-                      SSO_PREVIEW_BTN_CLASS,
-                      !enabled && SSO_PREVIEW_BTN_MUTED_CLASS,
-                    )}
-                  >
-                    {t("login.ldapHint", { name: previewName })}
-                  </div>
-                  {!enabled && (
-                    <p className={SSO_PREVIEW_HINT_CLASS}>
-                      {t("adminSso.loginPreviewDisabled")}
-                    </p>
-                  )}
-                </div>
-
-                {warnings.length > 0 && (
-                  <Alert
-                    className={SSO_ALERT_CLASS}
-                    type="warning"
-                    showIcon
-                    message={t("adminSso.ldap.warningsTitle")}
-                    description={
-                      <ul className={SSO_GUIDE_LIST_CLASS}>
-                        {warnings.map((code) => (
-                          <li key={code}>
-                            {t(`adminSso.ldap.warning.${code}`, {
-                              defaultValue: code,
-                            })}
-                          </li>
-                        ))}
-                      </ul>
-                    }
-                  />
-                )}
-
-                {testResult && (
-                  <Alert
-                    className={SSO_ALERT_CLASS}
-                    type={testResult.ok ? "success" : "error"}
-                    showIcon
-                    icon={
-                      testResult.ok ? (
-                        <CheckCircle2 size={16} />
-                      ) : (
-                        <XCircle size={16} />
-                      )
-                    }
-                    message={
-                      testResult.ok
-                        ? t("adminSso.ldap.testSuccess")
-                        : t("adminSso.ldap.testFailed")
-                    }
-                    description={testResult.detail}
-                    closable
-                    onClose={() => setTestResult(null)}
-                  />
-                )}
-              </aside>
+              <LdapPanelAside
+                guideStep={guideStep}
+                enabled={enabled}
+                previewName={previewName}
+                warnings={warnings}
+                testResult={testResult}
+                setTestResult={setTestResult}
+              />
 
               <div>
                 <section className={SSO_SECTION_CLASS}>

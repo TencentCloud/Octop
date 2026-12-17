@@ -1,8 +1,12 @@
-import { render } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useFloating, type FloatingOptions } from "./floating";
+import {
+  useFloating,
+  useFloatingPresence,
+  type FloatingOptions,
+} from "./floating";
 
 function makeRect(
   x: number,
@@ -180,5 +184,84 @@ describe("useFloating", () => {
     expect(surface.style.top).toBe("76px");
     expect(surface.style.bottom).toBe("");
     expect(surface.style.right).toBe("912px");
+  });
+});
+
+describe("useFloatingPresence", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation(() => ({
+        matches: false,
+        media: "",
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("plays enter on a fresh open, then clears animateEnter after enter ms", () => {
+    const { result, rerender } = renderHook(
+      ({ open }) => useFloatingPresence(open),
+      { initialProps: { open: false } },
+    );
+
+    expect(result.current.mounted).toBe(false);
+
+    rerender({ open: true });
+    expect(result.current.mounted).toBe(true);
+    expect(result.current.animateEnter).toBe(true);
+    expect(result.current.exiting).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(result.current.animateEnter).toBe(false);
+    expect(result.current.mounted).toBe(true);
+  });
+
+  it("skips re-enter when reopening during exit", () => {
+    const { result, rerender } = renderHook(
+      ({ open }) => useFloatingPresence(open),
+      { initialProps: { open: false } },
+    );
+
+    rerender({ open: true });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    rerender({ open: false });
+    expect(result.current.exiting).toBe(true);
+    expect(result.current.mounted).toBe(true);
+
+    rerender({ open: true });
+    expect(result.current.mounted).toBe(true);
+    expect(result.current.exiting).toBe(false);
+    expect(result.current.animateEnter).toBe(false);
+  });
+
+  it("snaps closed without exit when toggled before enter finishes", () => {
+    const { result, rerender } = renderHook(
+      ({ open }) => useFloatingPresence(open),
+      { initialProps: { open: false } },
+    );
+
+    rerender({ open: true });
+    expect(result.current.animateEnter).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(40);
+    });
+    rerender({ open: false });
+
+    expect(result.current.mounted).toBe(false);
+    expect(result.current.exiting).toBe(false);
   });
 });

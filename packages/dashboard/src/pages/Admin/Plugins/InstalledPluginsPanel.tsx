@@ -36,10 +36,8 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
+import { cn } from "@octop/ui";
 import { pluginsApi, type InstalledPlugin } from "../../../api/modules/plugins";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
-import { ResourceVisibilityCollapse } from "../../../components/ResourceVisibilityFields";
 import { ResizableTable } from "../../../components/ResizableTable";
 import { CardSkeleton } from "../../../components/Skeleton";
 import { useCardTableView } from "../../../hooks/useCardTableView";
@@ -70,12 +68,8 @@ import {
 import {
   PLUGIN_CARD_DISABLED_CLASS,
   PLUGIN_CARD_GRID_CLASS,
-  PLUGIN_DRAWER_CONTENT_CLASS,
-  PLUGIN_DRAWER_SECTION_CLASS,
-  PLUGIN_DRAWER_SECTION_TITLE_CLASS,
   PLUGIN_LIST_SCROLL_CLASS,
   PLUGIN_PANEL_CLASS,
-  PLUGIN_REQUIRES_TAGS_CLASS,
   PLUGIN_TOOLBAR_CLASS,
   PLUGIN_TOOLBAR_COUNT_CLASS,
   PLUGIN_TOOLBAR_LEFT_CLASS,
@@ -83,8 +77,10 @@ import {
 } from "./pluginStyles";
 import { PluginIconView } from "./PluginIconView";
 import { PluginGroupTag } from "./PluginGroupTag";
-import { PluginCapabilities } from "./PluginCapabilities";
-import { PluginDetailIdentity } from "./PluginDetailIdentity";
+import {
+  InstalledPluginDetailSheet,
+  DETAIL_MONO_CLASS,
+} from "./InstalledPluginDetailSheet";
 import { formatPluginCounts } from "./pluginCounts";
 import { notifyPluginsChanged, PLUGINS_CHANGED_EVENT } from "./pluginsEvents";
 
@@ -96,13 +92,6 @@ const VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-1";
 const EMPTY_WITH_ACTION_CLASS = "flex flex-col items-center gap-2.5";
 const EMPTY_HINT_CLASS =
   "max-w-90 text-[13px] leading-normal text-muted-foreground";
-const DETAIL_ROW_CLASS = "flex min-w-0 flex-col gap-0.5";
-const DETAIL_LABEL_CLASS = "text-xs leading-[1.4] text-muted-foreground";
-const DETAIL_VALUE_CLASS =
-  "min-w-0 text-[13px] leading-normal wrap-break-word text-foreground";
-const DETAIL_MONO_CLASS =
-  "font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs text-muted-foreground";
-
 async function syncPluginUis(rows: InstalledPlugin[]): Promise<void> {
   ensureBuiltinToolRenderers();
   updateToolPluginIndex(rows);
@@ -613,163 +602,14 @@ export function InstalledPluginsPanel() {
         )}
       </div>
 
-      <Sheet
-        open={!!detail}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setDetail(null);
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="sm:max-w-none"
-          style={{ width: 520, maxWidth: "100vw" }}
-        >
-          <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
-              {t("plugins.detailTitle")}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
-            {detail ? (
-              <div className={PLUGIN_DRAWER_CONTENT_CLASS}>
-                {detail.error ? (
-                  <Alert
-                    type="error"
-                    showIcon
-                    message={detail.error}
-                    className="mt-0 mb-4"
-                  />
-                ) : null}
-
-                <PluginDetailIdentity
-                  icon={detail.icon}
-                  name={detail.name}
-                  id={detail.id}
-                  description={detail.description}
-                  author={detail.author}
-                  version={detail.version}
-                  trailing={statusTag(detail, t)}
-                >
-                  <div className="flex flex-col gap-2.5">
-                    <div className={DETAIL_ROW_CLASS}>
-                      <span className={DETAIL_LABEL_CLASS}>
-                        {t("plugins.colPath")}
-                      </span>
-                      <span
-                        className={cn(DETAIL_VALUE_CLASS, DETAIL_MONO_CLASS)}
-                      >
-                        {detail.path || "—"}
-                      </span>
-                    </div>
-                    <div className={DETAIL_ROW_CLASS}>
-                      <span className={DETAIL_LABEL_CLASS}>
-                        {t("plugins.colUi")}
-                      </span>
-                      <span
-                        className={cn(DETAIL_VALUE_CLASS, DETAIL_MONO_CLASS)}
-                      >
-                        {detail.ui?.entry || "—"}
-                      </span>
-                    </div>
-                    <div className={DETAIL_ROW_CLASS}>
-                      <span className={DETAIL_LABEL_CLASS}>
-                        {t("plugins.colRequires")}
-                      </span>
-                      <span className={DETAIL_VALUE_CLASS}>
-                        {(detail.requires || []).length > 0 ? (
-                          <span className={PLUGIN_REQUIRES_TAGS_CLASS}>
-                            {detail.requires!.map((req) => (
-                              <Tag key={req}>{req}</Tag>
-                            ))}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                </PluginDetailIdentity>
-
-                <PluginCapabilities
-                  tools={detail.tools}
-                  skills={detail.skills}
-                  hooks={detail.hooks}
-                  uiWindows={detail.ui_windows}
-                  apps={detail.apps}
-                />
-
-                <section className={PLUGIN_DRAWER_SECTION_CLASS}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <span className={PLUGIN_DRAWER_SECTION_TITLE_CLASS}>
-                        {t("plugins.colEnabled")}
-                      </span>
-                      <span className="text-xs leading-normal text-muted-foreground">
-                        {t("plugins.detailEnableHint")}
-                      </span>
-                    </div>
-                    <Switch
-                      checked={detail.enabled !== false}
-                      loading={togglingId === detail.id}
-                      disabled={!!detail.error}
-                      onChange={(checked) =>
-                        void handleToggleEnabled(detail, checked)
-                      }
-                    />
-                  </div>
-                </section>
-
-                <ResourceVisibilityCollapse
-                  allowOwner={false}
-                  visibility={detail.visibility === "groups" ? "groups" : "all"}
-                  groupIds={detail.group_ids ?? []}
-                  hint={t("resourceVisibility.groupAccessHint")}
-                  defaultOpen={detail.visibility === "groups"}
-                  onChange={(next) => {
-                    const nextVisibility: ResourceVisibilityMode =
-                      next.visibility === "groups" ? "groups" : "all";
-                    if (
-                      nextVisibility === "groups" &&
-                      next.groupIds.length === 0
-                    ) {
-                      setDetail({
-                        ...detail,
-                        visibility: "groups",
-                        group_ids: [],
-                      });
-                      return;
-                    }
-                    void pluginsApi
-                      .setVisibility(detail.id, {
-                        visibility: nextVisibility,
-                        group_ids:
-                          nextVisibility === "groups" ? next.groupIds : [],
-                      })
-                      .then((updated) => {
-                        setDetail(updated);
-                        setPlugins((prev) =>
-                          prev.map((row) =>
-                            row.id === updated.id ? updated : row,
-                          ),
-                        );
-                        message.success(t("plugins.visibilitySaved"));
-                      })
-                      .catch((err: unknown) => {
-                        message.error(
-                          apiErrorMessage(
-                            err,
-                            t("plugins.visibilityFailed"),
-                            t,
-                          ),
-                        );
-                      });
-                  }}
-                />
-              </div>
-            ) : null}
-          </div>
-        </SheetContent>
-      </Sheet>
+      <InstalledPluginDetailSheet
+        detail={detail}
+        setDetail={setDetail}
+        setPlugins={setPlugins}
+        togglingId={togglingId}
+        handleToggleEnabled={handleToggleEnabled}
+        statusTag={statusTag}
+      />
 
       <Modal
         title={t("plugins.installTitle")}
