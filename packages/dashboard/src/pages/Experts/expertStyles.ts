@@ -4,7 +4,7 @@
  */
 
 export const CARD_GRID_CLASS =
-  "grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-3 gap-y-4 pt-5 pb-10 max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3";
+  "grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-4 pt-5 pb-10 max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3";
 
 export const GRID_TOOLBAR_CLASS =
   "flex flex-wrap items-center justify-between gap-3 pt-1";
@@ -29,7 +29,7 @@ export const RUNNER_MANAGE_LINK_CLASS =
   "ml-auto text-xs leading-[1.4] font-medium";
 
 export const AGENT_CARD2_CLASS =
-  "flex min-h-[196px] min-w-[320px] flex-col overflow-hidden rounded-[12px] border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] max-md:min-w-0";
+  "flex min-h-[196px] min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))]";
 
 export const AGENT_CARD2_HEADER_CLASS =
   "flex min-w-0 items-start gap-3 px-5 pt-[19px] pb-0 max-md:gap-2.5 max-md:px-3.5 max-md:pt-4 max-md:pb-0";
@@ -106,7 +106,7 @@ export const AGENT_CARD_ERROR_ACTION_CLASS =
   "mt-1.5 block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-primary hover:underline";
 
 export const EXPERT_TEMPLATE_CARD_CLASS =
-  "group/template relative flex min-h-[196px] min-w-[320px] cursor-pointer flex-col overflow-hidden rounded-[12px] border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] max-md:min-w-0";
+  "group/template relative flex min-h-[196px] min-w-0 cursor-pointer flex-col overflow-hidden rounded-[12px] border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))]";
 
 export const EXPERT_INSTALLED_LABEL_CLASS =
   "ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#52c41a]";

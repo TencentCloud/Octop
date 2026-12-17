@@ -48,7 +48,7 @@ function TooltipContent({
           role="tooltip"
           data-slot="tooltip-content"
           className={cn(
-            "z-50 inline-flex w-fit max-w-xs items-center gap-1.5 rounded-[8px] bg-[var(--color-tooltip-background)] px-2.5 py-1 text-[12px] font-medium text-[var(--color-tooltip-foreground)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.28),0_0_0_1px_var(--color-tooltip-border)] animate-in",
+            "z-50 inline-flex w-fit max-w-[260px] items-center gap-1.5 rounded-[4px] bg-[var(--color-tooltip-background)] px-2 py-1 text-[12px] leading-4 font-medium text-[var(--color-tooltip-foreground)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.28),0_0_0_1px_var(--color-tooltip-border)] animate-in",
             className,
           )}
           {...props}

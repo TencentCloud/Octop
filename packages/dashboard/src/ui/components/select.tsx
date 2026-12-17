@@ -18,7 +18,12 @@ import {
 
 import { cn } from "../lib/utils";
 import { uiText } from "../lib/locale";
-import { Portal, useDismiss, useFloating } from "../lib/floating";
+import {
+  Portal,
+  useDismiss,
+  useFloating,
+  useFloatingPresence,
+} from "../lib/floating";
 import { CheckIcon, ChevronDownIcon, LoadingIcon, XIcon } from "./icons";
 
 export interface SelectOption {
@@ -217,12 +222,17 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = `octop-select-listbox-${useId()}`;
   const pressOpenedRef = useRef(false);
-  const { surfaceRef, style: popupStyle } = useFloating(anchorRef, open, {
+  const {
+    surfaceRef,
+    style: popupStyle,
+    side: actualSide,
+  } = useFloating(anchorRef, open, {
     placement: "bottom",
     offset: 4,
     matchWidth: popupMatchSelectWidth !== false,
     minWidth: 160,
   });
+  const { mounted, exiting } = useFloatingPresence(open);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -661,14 +671,17 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
         </span>
       </div>
 
-      {open ? (
+      {mounted ? (
         // Portalled: `position: fixed` inside a transformed ancestor (drawer /
         // modal slide-in) would otherwise be measured against that ancestor.
         <Portal>
           <div
             ref={surfaceRef}
+            data-side={actualSide}
+            data-open={exiting ? undefined : ""}
+            data-ending-style={exiting ? "" : undefined}
             style={{ ...popupStyle, ...dropdownStyle }}
-            className="rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none animate-in"
+            className="rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none octop-overlay-motion"
           >
             {dropdownRender ? dropdownRender(menu) : menu}
           </div>

@@ -62,6 +62,7 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
     minWidth,
   } = options;
   const surfaceRef = useRef<Surface>(null);
+  const [actualSide, setActualSide] = useState<Placement>(placement);
   const [style, setStyle] = useState<CSSProperties>({
     position: "fixed",
     top: -9999,
@@ -162,6 +163,19 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
       );
     }
 
+    const transformOrigin =
+      side === "bottom"
+        ? alignEnd
+          ? "top right"
+          : "top left"
+        : side === "top"
+          ? alignEnd
+            ? "bottom right"
+            : "bottom left"
+          : side === "left"
+            ? "right center"
+            : "left center";
+
     const next: CSSProperties = {
       position: "fixed",
       top,
@@ -170,12 +184,14 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
       right,
       width: matchWidth ? Math.round(a.width) : undefined,
       minWidth: matchWidth ? undefined : minWidth,
+      transformOrigin,
       visibility: "visible",
       // Popups portal to <body>, so a host that stacks its own overlay above
       // 1200 (the floating assistant frame, for one) raises them via this var.
       zIndex: "var(--octop-popup-z-index, 1200)" as unknown as number,
     };
 
+    setActualSide((prev) => (prev === side ? prev : side));
     setStyle((prev) => {
       if (
         prev.position === next.position &&
@@ -185,6 +201,7 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
         prev.right === next.right &&
         prev.width === next.width &&
         prev.minWidth === next.minWidth &&
+        prev.transformOrigin === next.transformOrigin &&
         prev.visibility === next.visibility &&
         prev.zIndex === next.zIndex
       ) {
@@ -218,7 +235,37 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
     return () => observer.disconnect();
   }, [open, update]);
 
-  return { surfaceRef, style, update };
+  return { surfaceRef, style, side: actualSide, update };
+}
+
+/**
+ * Keeps a floating surface mounted long enough for its exit animation to play.
+ */
+export function useFloatingPresence(open: boolean, exitMs = 100) {
+  const [mounted, setMounted] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    if (!mounted) return;
+    if (
+      canUseDOM &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setMounted(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setMounted(false), exitMs);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted, exitMs]);
+
+  return {
+    mounted: open || mounted,
+    exiting: !open && mounted,
+  };
 }
 
 /**
