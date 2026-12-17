@@ -16,6 +16,7 @@ from octop.api.common.agent import assert_agent_owner
 from octop.api.deps import get_server, require_permission
 from octop.infra.agents.computer_use import agent_computer_use, set_agent_computer_use
 from octop.infra.agents.teams import is_team_agent
+from octop.infra.control import computer_use_session
 from octop.infra.control.computer_use import (
     computer_use_status,
     open_mac_privacy_pane,
@@ -154,6 +155,8 @@ async def put_target(
     _user: Any = Depends(require_permission("desktop")),
 ) -> ComputerUseStatusResponse:
     await asyncio.to_thread(set_target, body.target)
+    # Stop runtimes bound to the old desktop now instead of leaving them idle.
+    await computer_use_session.close_all()
     status = await asyncio.to_thread(computer_use_status)
     return ComputerUseStatusResponse(**status.to_dict())
 

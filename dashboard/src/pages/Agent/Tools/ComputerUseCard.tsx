@@ -71,11 +71,17 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
   }, [agentId, refreshStatus]);
 
   const toggle = async (enabled: boolean) => {
+    if (saving) return;
     if (enabled) {
       // Two desktops reachable (this computer and the remote desktop): ask first.
+      // The status probe can take a moment, so the switch shows busy meanwhile.
+      setSaving(true);
       const fresh = await computerUseApi.status().catch(() => null);
+      setSaving(false);
       if (fresh) setStatus(fresh);
-      if ((fresh?.desktops?.length ?? 0) > 1) {
+      // Probe failed: decide from the status already on the card.
+      const known = fresh ?? status;
+      if ((known?.desktops?.length ?? 0) > 1) {
         setPicker({ enable: true });
         return;
       }

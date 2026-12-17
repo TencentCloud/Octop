@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -77,8 +78,22 @@ def virtual_display(environ: Mapping[str, str]) -> str:
 
 
 def display_socket_exists(display: str) -> bool:
+    """True when an X server answers on *display*'s socket.
+
+    A socket file left behind by an Xvnc that died refuses connections, so the
+    file existing is not enough.
+    """
     head = display.removeprefix(":").split(".", 1)[0]
-    return head.isdigit() and Path(f"/tmp/.X11-unix/X{head}").exists()
+    path = Path(f"/tmp/.X11-unix/X{head}")
+    if not head.isdigit() or not path.exists():
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(1)
+            sock.connect(str(path))
+    except OSError:
+        return False
+    return True
 
 
 def available_desktops(environ: Mapping[str, str]) -> dict[Target, str]:
@@ -115,9 +130,13 @@ def desktop_env(environ: Mapping[str, str]) -> dict[str, str]:
     """Environment for the runtime: *environ* plus the target desktop's session."""
     env = dict(environ)
     display, is_virtual = target_desktop(environ)
+    if display is None or is_virtual:
+        # Octop's own session values point at the other desktop: drop them all, so
+        # a missing value fails instead of quietly reaching this computer's screen.
+        for key in SESSION_ENV_KEYS:
+            env.pop(key, None)
     if display is None:
         # The picked desktop is down: never fall through to the other one.
-        env.pop("DISPLAY", None)
         return env
     env["DISPLAY"] = display
     if not is_virtual:

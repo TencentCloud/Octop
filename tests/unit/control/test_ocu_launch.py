@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 import sys
 from pathlib import Path
 
@@ -201,3 +202,54 @@ def test_remote_desktop_page_follows_remote_pick(
     assert cu.picked_remote_display() == ":99"
     monkeypatch.setattr(cu, "_platform", lambda: "macos")
     assert cu.picked_remote_display() is None
+
+
+def test_remote_pick_drops_this_computers_session(
+    virtual_desktop: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environ = {
+        **virtual_desktop,
+        "DISPLAY": ":0",
+        "XAUTHORITY": "/home/me/.Xauthority",
+        "DBUS_SESSION_BUS_ADDRESS": "unix:mine",
+        "XDG_RUNTIME_DIR": "/run/user/1000",
+    }
+    _pick(environ, "remote")
+    # The remote desktop's bus file is not written yet: no fallback to ours.
+    monkeypatch.setattr(ocu_launch, "DESKTOP_DBUS_ENV_FILE", tmp_path / "missing")
+    monkeypatch.setattr(ocu_launch, "DESKTOP_RUNTIME_DIR", tmp_path / "missing-dir")
+    env = ocu_launch.desktop_env(environ)
+    assert env["DISPLAY"] == ":99"
+    for key in ("XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"):
+        assert key not in env
+
+
+def test_picked_desktop_down_drops_session_env(
+    virtual_desktop: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environ = {**virtual_desktop, "DISPLAY": ":0", "DBUS_SESSION_BUS_ADDRESS": "unix:mine"}
+    _pick(environ, "remote")
+    monkeypatch.setattr(ocu_launch, "display_socket_exists", lambda _d: False)
+    env = ocu_launch.desktop_env(environ)
+    assert "DISPLAY" not in env and "DBUS_SESSION_BUS_ADDRESS" not in env
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="X11 sockets are Unix only")
+def test_stale_x11_socket_is_not_a_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_path = ocu_launch.Path
+    sock_dir = tmp_path / "x11"
+    sock_dir.mkdir()
+    monkeypatch.setattr(
+        ocu_launch,
+        "Path",
+        lambda p: real_path(str(p).replace("/tmp/.X11-unix", str(sock_dir))),
+    )
+    assert not ocu_launch.display_socket_exists(":5")
+    stale = sock_dir / "X5"
+    stale.write_text("", encoding="utf-8")  # left behind by a dead server
+    assert not ocu_launch.display_socket_exists(":5")
+    stale.unlink()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        server.bind(str(stale))
+        server.listen(1)
+        assert ocu_launch.display_socket_exists(":5")

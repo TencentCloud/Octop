@@ -47,12 +47,13 @@ async def _client(instance_id: str) -> ManagedMCPClient:
         current = _sessions.get(instance_id)
         if current is not None and current[1] == fingerprint:
             return current[0]
-        if current is not None:
-            _sessions.pop(instance_id, None)
-            await _close(current[0])
+        stale = _sessions.pop(instance_id, None)
         client = ManagedMCPClient(ocu_mcp_spec())
         _sessions[instance_id] = (client, fingerprint)
-        return client
+    if stale is not None:
+        # Closed outside the lock: a slow runtime exit must not hold up other instances.
+        await _close(stale[0])
+    return client
 
 
 async def _close(client: ManagedMCPClient) -> None:
@@ -70,6 +71,20 @@ async def _drop(instance_id: str, client: ManagedMCPClient) -> None:
     await _close(client)
 
 
+def _alive(client: ManagedMCPClient) -> bool:
+    """False once the session task has ended (start-up failed or transport gone)."""
+    task = client._task  # noqa: SLF001 - ManagedMCPClient has no public liveness check
+    return task is None or not task.done()
+
+
+async def close(instance_id: str) -> None:
+    """Stop one instance's runtime (connector deleted or disabled)."""
+    async with _lock:
+        current = _sessions.pop(instance_id, None)
+    if current is not None:
+        await _close(current[0])
+
+
 async def close_all() -> None:
     """Stop every runtime; the next call starts a fresh one (e.g. new target)."""
     async with _lock:
@@ -84,11 +99,17 @@ async def _call(instance_id: str, method: str, **arguments: Any) -> Any:
     client = await _client(instance_id)
     try:
         return await getattr(client, method)(**arguments)
-    except RuntimeError:
-        # Transport gone before the request reached the runtime: start a new one.
-        await _drop(instance_id, client)
-        if method == "call_tool":
+    except Exception as exc:
+        if _alive(client):
+            # The runtime answered with an error or timed out; it keeps its state.
             raise
+        # Start-up failed (runtime missing, no desktop, initialize timed out) or the
+        # transport died: forget this session so the next call starts a fresh one
+        # instead of re-raising the first failure forever.
+        await _drop(instance_id, client)
+        if method == "call_tool" or not isinstance(exc, RuntimeError):
+            raise
+        # Read-only request on a transport that dropped: safe to retry once.
         client = await _client(instance_id)
         return await getattr(client, method)(**arguments)
 
@@ -166,4 +187,4 @@ async def probe(instance_id: str) -> dict[str, Any]:
     }
 
 
-__all__ = ["close_all", "handle_mcp_request", "probe"]
+__all__ = ["close", "close_all", "handle_mcp_request", "probe"]

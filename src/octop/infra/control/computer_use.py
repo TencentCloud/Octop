@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -166,7 +167,8 @@ def set_target(target: ocu_launch.Target) -> None:
     """
     path = PathLayout.from_env().root / "desktop" / ocu_launch.TARGET_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    # Unique per write: two requests in one process must not share a temp file.
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     tmp.write_text(json.dumps({"target": target}), encoding="utf-8")
     os.replace(tmp, path)
 
