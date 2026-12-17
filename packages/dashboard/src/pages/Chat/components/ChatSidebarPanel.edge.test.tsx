@@ -37,7 +37,7 @@ const baseProps = {
 };
 
 describe("ChatSidebarPanel edge", () => {
-  it("拖拽落在展开列表右侧整条竖线上，没有收起按钮", () => {
+  it("拖拽落在展开列表右侧整条竖线上，并提供收起按钮", () => {
     const onSidebarResizeStart = vi.fn();
     render(
       <ChatSidebarPanel
@@ -59,8 +59,8 @@ describe("ChatSidebarPanel edge", () => {
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 40 });
     expect(onSidebarResizeStart).toHaveBeenCalledTimes(1);
     expect(
-      screen.queryByRole("button", { name: "收起对话历史" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "收起对话历史" }),
+    ).toBeInTheDocument();
   });
 
   it("列表收起时不提供展开按钮", () => {

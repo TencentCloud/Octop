@@ -38,7 +38,7 @@ import type { PluginAppItem } from "../api/modules/plugins";
 import { navAllowed, userCan } from "../utils/permissions";
 
 /** Fits the wider locale. "Storage Management" plus icon and padding; Chinese is shorter. */
-export const EXPANDED_WIDTH = 200;
+export const EXPANDED_WIDTH = 220;
 export const COLLAPSED_WIDTH = 56;
 
 const iconSize = 16;

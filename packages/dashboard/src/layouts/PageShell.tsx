@@ -1,28 +1,9 @@
 import { type ReactNode } from "react";
-import { useInRouterContext, useLocation } from "react-router-dom";
-import { useTranslation } from "react-i18next";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "@octop/ui";
+import { Tabs, TabsList, TabsTrigger } from "@octop/ui";
 import AgentSelector from "../components/AgentSelector";
 import RemoteDisconnectBanner from "../components/RemoteDisconnectBanner";
 import { useAgent } from "../context/AgentContext";
-import { useCurrentUser } from "../hooks/useCurrentUser";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { useServerCapabilities } from "../hooks/useServerCapabilities";
-import { resolveSelectedKey } from "../routes";
-import {
-  buildNavSections,
-  findNavSectionForKey,
-  navSectionLabel,
-} from "./sidebarNav";
 import {
   titleRowEndPadding,
   DESKTOP_NO_DRAG_CLASS,
@@ -98,48 +79,6 @@ function PathTabsSegmented({
   );
 }
 
-function PageShellBreadcrumbInner({
-  title,
-  groupLabel,
-}: {
-  title: string;
-  groupLabel?: string;
-}) {
-  return (
-    <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap">
-        {groupLabel ? (
-          <>
-            <BreadcrumbItem className="hidden md:inline-flex">
-              <span className="text-muted-foreground">{groupLabel}</span>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator className="hidden md:inline-flex" />
-          </>
-        ) : null}
-        <BreadcrumbItem className="min-w-0">
-          <BreadcrumbPage className="truncate font-semibold tracking-tight text-foreground">
-            {title}
-          </BreadcrumbPage>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
-}
-
-function PageShellRouterBreadcrumb({ title }: { title: string }) {
-  const location = useLocation();
-  const { t } = useTranslation();
-  const user = useCurrentUser();
-  const { mobileEnabled } = useServerCapabilities();
-  const selectedKey = resolveSelectedKey(location.pathname);
-  const section = findNavSectionForKey(
-    buildNavSections(user, { mobileEnabled }),
-    selectedKey,
-  );
-  const groupLabel = section?.id ? navSectionLabel(section, t) : undefined;
-  return <PageShellBreadcrumbInner title={title} groupLabel={groupLabel} />;
-}
-
 /**
  * Universal page wrapper for every non-fullscreen, non-Chat page.
  *
@@ -170,10 +109,12 @@ function PageShell({
   children,
 }: PageShellProps) {
   const isMobile = useIsMobile();
-  const inRouter = useInRouterContext();
   const { activeAgent } = useAgent();
-  const outerPad = isMobile ? 14 : 24;
-  const contentPadBottomPx = isMobile ? 12 : 16;
+  const outerPad = isMobile ? 12 : 32;
+  const outerPadTop = isMobile ? 12 : 24;
+  // Bottom is tighter than the sides. Desktop was 32 + 24; keep about half.
+  const outerPadBottomPx = isMobile ? outerPad : 16;
+  const contentPadBottomPx = 12;
   /** Fill layout, or mobile path-tabs that must stay pinned above the body. */
   const pinBody = Boolean(fill || (isMobile && pathTabs));
   const hasBottomGap = bottomGap !== undefined;
@@ -185,12 +126,11 @@ function PageShell({
    * outside the card.
    */
   const safeBottom = "env(safe-area-inset-bottom, 0px)";
-  const contentPadTop = agentScoped ? 12 : titleGap ?? (isMobile ? 12 : 16);
-  const contentPadBottom = hasBottomGap
-    ? pinBody
-      ? `${bottomGap}px`
-      : `calc(${bottomGap}px + ${safeBottom})`
-    : `calc(${contentPadBottomPx}px + ${safeBottom})`;
+  const outerPadBottom = hasBottomGap
+    ? "0px"
+    : pinBody
+    ? `calc(${outerPadBottomPx}px + ${safeBottom})`
+    : `${outerPadBottomPx}px`;
 
   const titleActions =
     !isMobile && pathTabs ? (
@@ -203,36 +143,47 @@ function PageShell({
     );
 
   return (
-    <div className="box-border flex h-full flex-col overflow-hidden p-0">
-      {/* Inset panel header */}
-      <header
-        className="flex min-h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border bg-background py-2"
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        padding: `${outerPadTop}px ${outerPad}px ${outerPadBottom}`,
+        boxSizing: "border-box",
+        overflow: "hidden",
+      }}
+    >
+      {/* Title row — fixed, never scrolls */}
+      <div
         style={{
-          paddingLeft: outerPad,
-          paddingRight: `calc(${outerPad}px + ${titleRowEndPadding(outerPad)})`,
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 12,
+          flexShrink: 0,
+          marginBottom: agentScoped ? 12 : titleGap ?? 24,
+          paddingRight: titleRowEndPadding(outerPad),
         }}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0">
-            {inRouter ? (
-              <PageShellRouterBreadcrumb title={title} />
-            ) : (
-              <PageShellBreadcrumbInner title={title} />
-            )}
-            {subtitle ? (
-              <p className="mt-0.5 mb-0 block text-[12.5px] leading-snug text-muted-foreground">
-                {subtitle}
-              </p>
-            ) : null}
-          </div>
+        <div className="min-w-0">
+          <h4 className="m-0 text-[20px] leading-[28px] font-semibold text-foreground">
+            {title}
+          </h4>
+          {subtitle ? (
+            <p className="mt-1 mb-0 block text-[13px] leading-[1.5] text-muted-foreground">
+              {subtitle}
+            </p>
+          ) : null}
         </div>
         {titleActions && (
-          <div className="flex shrink-0 items-center gap-2">{titleActions}</div>
+          <div className="flex shrink-0 items-center gap-2 pt-0.5">
+            {titleActions}
+          </div>
         )}
-      </header>
+      </div>
 
       {agentScoped && (
-        <div className="mx-6 mt-3.5 mb-0 min-w-0 shrink-0 rounded-[12px] border border-border/80 bg-[var(--tray)]/75 px-3 py-2 shadow-none max-md:mx-3.5 max-md:mt-3 max-md:px-2.5">
+        <div className="mb-3 min-w-0 shrink-0 rounded-[8px] border border-border bg-card px-4 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] max-md:px-3 max-md:py-2">
           <AgentSelector showTeams={showTeams} hideManaged={hideManaged} />
         </div>
       )}
@@ -245,7 +196,15 @@ function PageShell({
         style={{
           flex: 1,
           background: "transparent",
-          padding: `${contentPadTop}px ${outerPad}px ${contentPadBottom}`,
+          borderRadius: 8,
+          padding: 0,
+          paddingBottom: hasBottomGap
+            ? pinBody
+              ? `${bottomGap}px`
+              : `calc(${bottomGap}px + ${safeBottom})`
+            : pinBody
+            ? contentPadBottomPx
+            : `calc(${contentPadBottomPx}px + ${safeBottom})`,
           // Mobile: never create a page-level horizontal scrollbar; wide
           // tables scroll via antd scroll.x inside their own wrapper.
           overflowX: pinBody || isMobile ? "hidden" : "auto",
@@ -281,7 +240,7 @@ type TabbedShellProps = Omit<PageShellProps, "fill" | "children"> & {
 function PageShellFillTabs({ children, titleGap, ...shell }: TabbedShellProps) {
   const isMobile = useIsMobile();
   return (
-    <PageShell {...shell} titleGap={titleGap ?? 12} fill={!isMobile}>
+    <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className="octop-fill-tabs">{children}</div>
     </PageShell>
   );
@@ -304,11 +263,11 @@ function PageShellTabbed({
 }: PageShellTabbedProps) {
   const isMobile = useIsMobile();
   return (
-    <PageShell {...shell} titleGap={titleGap ?? 12} fill={!isMobile}>
+    <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:flex-none max-md:overflow-visible">
         {tabBar}
         <div
-          className={`min-h-0 flex-1 pt-1.5 pr-1.5 max-md:flex-none max-md:overflow-visible max-md:pt-0 max-md:pr-0 ${
+          className={`min-h-0 flex-1 pt-2 pr-3 max-md:flex-none max-md:overflow-visible max-md:pt-0 max-md:pr-0 ${
             pinBody ? "flex flex-col overflow-hidden" : "overflow-auto"
           }`}
         >

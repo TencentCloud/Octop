@@ -215,8 +215,10 @@ export default function ChatDockSplit({
               : t("chat.resizeDockHeight", "调整底部面板高度")
           }
           className={cn(
-            "group/resizer z-10 bg-transparent",
-            horizontal ? "w-[var(--chat-dock-gutter,8px)]" : "h-1.5 w-full",
+            "group/resizer z-10 bg-border",
+            horizontal
+              ? "w-px after:w-2"
+              : "h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-2 after:w-full after:translate-x-0 after:-translate-y-1/2",
           )}
           onPointerDown={onHandlePointerDown}
         >
