@@ -79,7 +79,7 @@ export function ChatNavCreateButton({
       type="button"
       variant="outline"
       size="sm"
-      className="m-0 inline-flex h-8 min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-border bg-card px-2.5 py-0 text-[12.5px] leading-none font-medium text-foreground shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--chip)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-[1px]"
+      className="m-0 inline-flex h-[30px] min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-foreground/[0.08] bg-foreground/[0.04] px-2.5 py-0 text-xs leading-none font-normal text-muted-foreground shadow-none transition-[background-color,border-color,color] duration-150 hover:border-foreground/20 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-[1px]"
       onClick={onCreate}
     >
       <Plus size={14} strokeWidth={2} aria-hidden />
@@ -137,11 +137,15 @@ export default function ChatNavScopeTabs({
       onValueChange={(next) => onChange(next as ChatNavScope)}
       className="m-0 block min-w-0 flex-1 shrink-0"
     >
-      <TabsList className="grid w-full grid-cols-3">
+      <TabsList className="grid h-auto w-full grid-cols-3 gap-2 rounded-[10px] bg-foreground/[0.04] p-0.5">
         {CHAT_NAV_SCOPES.map((scope) => {
           const meta = NAV_SCOPE_LABELS[scope];
           return (
-            <TabsTrigger key={scope} value={scope} className="text-xs">
+            <TabsTrigger
+              key={scope}
+              value={scope}
+              className="h-7 min-w-0 rounded-[8px] border-0 bg-transparent px-1.5 text-xs leading-7 font-normal text-muted-foreground shadow-none hover:text-foreground data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+            >
               {t(meta.key, meta.fallback)}
             </TabsTrigger>
           );

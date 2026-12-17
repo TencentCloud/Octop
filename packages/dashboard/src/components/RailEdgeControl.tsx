@@ -1,6 +1,6 @@
 import { cn } from "@octop/ui";
 import type { PointerEvent } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface RailEdgeControlProps {
@@ -95,10 +95,7 @@ export default function RailEdgeControl({
       {onResizeStart ? (
         <div
           data-slot="rail-edge-resize-grip"
-          className={cn(
-            "absolute inset-x-0 z-[1] cursor-col-resize touch-none select-none",
-            showToggle ? "top-0 bottom-1/2" : "inset-y-0",
-          )}
+          className="absolute inset-x-0 inset-y-0 z-[1] cursor-col-resize touch-none select-none"
           onPointerDown={onResizeStart}
           role="separator"
           aria-orientation="vertical"
@@ -109,8 +106,8 @@ export default function RailEdgeControl({
         <button
           type="button"
           className={cn(
-            "pointer-events-none absolute top-1/2 left-1/2 z-[1] inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-sidebar p-0 text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-150",
-            "hover:bg-sidebar-accent hover:text-foreground",
+            "pointer-events-none absolute top-1/2 left-1/2 z-[2] inline-flex h-[44px] w-[18px] cursor-pointer items-center justify-center rounded-[8px] border border-border bg-background p-0 text-muted-foreground opacity-0 shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[opacity,color,border-color,background-color,box-shadow] duration-150",
+            "hover:border-[var(--border-strong)] hover:bg-muted hover:text-foreground hover:shadow-[0_2px_8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
             "focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[1px]",
             "group-hover:pointer-events-auto group-hover:opacity-100",
             placement === "before"
@@ -126,9 +123,9 @@ export default function RailEdgeControl({
           title={hint ?? ariaLabel}
         >
           {expanded ? (
-            <PanelLeftClose size={16} strokeWidth={1.8} aria-hidden />
+            <ChevronLeft size={14} strokeWidth={1.6} aria-hidden />
           ) : (
-            <PanelLeftOpen size={16} strokeWidth={1.8} aria-hidden />
+            <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
           )}
         </button>
       ) : null}

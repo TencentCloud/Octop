@@ -321,18 +321,15 @@ html[data-octop-desktop-chrome="mac"] .octop-drawer-header {
   height: 100%;
 }
 
-/* Chat renders as one inset card on the shell canvas. An open right dock
-   splits that card into two (see the :has() rule below). */
+/* Chat sits directly on the background surface without a gray outer frame. */
 html.octop-chat-open,
 html.octop-chat-open body,
 html.octop-chat-open #root {
-  background: var(--sidebar, #f8f8f8);
+  background: var(--background, #ffffff);
 }
 
-/* Chat does not paint a page-sized fill. That layer is square, and it
-   covers the shell for a frame when the right dock closes. */
 html.octop-chat-open .page-container {
-  background: transparent;
+  background: var(--background, #ffffff);
 }
 
 .octop-inset-frame {
@@ -351,40 +348,24 @@ html[data-theme="dark"] .octop-inset-frame {
 
 @media (min-width: 768px) {
   .octop-inset-frame {
-    margin: 8px 8px 8px 0;
-    border-radius: var(--radius-panel, 12px);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-surface);
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    border-left: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+    box-shadow: none;
     overflow: hidden;
-    /* Only margin animates (history rail). A border-color transition
-       composites this shell and flashes it white when the card chrome changes. */
-    transition: margin 380ms var(--octop-ease, cubic-bezier(0.22, 1, 0.36, 1));
   }
 
-  /* Open: 4px between the history rail and the card.
-     Closed: 8px, same as the card's other sides, so it does not touch the nav. */
+  /* When the chat history rail is open, its right border already separates it. */
   html.octop-chat-open
     .octop-window-shell[data-chat-rail="open"]
     .octop-inset-frame {
-    margin-left: 4px;
+    border-left: none;
   }
 
-  html.octop-chat-open
-    .octop-window-shell[data-chat-rail="closed"]
-    .octop-inset-frame {
-    margin-left: 8px;
-  }
-
-  /* Chat's card is the conversation column (and the right dock, when open).
-     The shell stays transparent, so closing that dock does not flip this
-     frame from clear to white. A bottom dock is the exception: one card
-     has to wrap the column and the panel. */
   html.octop-chat-open
     .octop-inset-frame:not(:has(.chat-page[data-bottom-dock="true"])) {
-    --octop-inset-fill: transparent;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
+    --octop-inset-fill: var(--background);
     overflow: visible;
   }
 
