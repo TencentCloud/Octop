@@ -112,6 +112,7 @@ export function CustomProviderModal({
     if (!key) {
       return { ok: false, error: t("models.pleaseEnterApiKey") };
     }
+    const model = models.find((m) => m.id === modelId);
     return testProviderDraft({
       name: (values.name || "draft").trim(),
       kind: values.kind,
@@ -120,8 +121,8 @@ export function CustomProviderModal({
       model_id: modelId,
       api_mode: apiMode,
       api_fallback: apiFallback,
-      embedding:
-        embeddingLane || isEmbeddingModel(models.find((m) => m.id === modelId)),
+      embedding: embeddingLane || isEmbeddingModel(model),
+      rerank: isRerankModel(model ?? { id: modelId }),
     });
   };
 
