@@ -1174,7 +1174,7 @@ function ChatPageInner() {
   /** Close an ask pause without answering: ``respond`` is the only decision
    *  the agent allows for ``ask_user_question``, so tell it to wrap up. */
   const handleAskDismiss = useCallback(
-    (actions: unknown[]) => {
+    (actions: unknown[], pendingId?: string) => {
       resumeHitl(
         actions.map(() => ({
           type: "respond",
@@ -1182,6 +1182,8 @@ function ChatPageInner() {
         })),
         activeThreadId ?? undefined,
         true,
+        undefined,
+        pendingId,
       );
     },
     [resumeHitl, activeThreadId, t],
@@ -1947,12 +1949,11 @@ function ChatPageInner() {
               </div>
             )}
 
-            <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             {pendingAsk ? (
               <div className={styles.askQuestionDock}>
                 <div className={styles.askQuestionDockInner}>
                   <AskQuestionCard
-                    key={pendingAsk.messageId}
+                    key={pendingAsk.pendingId || pendingAsk.messageId}
                     questions={pendingAsk.questions}
                     status="pending"
                     docked
@@ -1962,9 +1963,13 @@ function ChatPageInner() {
                           type: "respond",
                           message: answer,
                         })),
+                        undefined,
+                        pendingAsk.pendingId,
                       )
                     }
-                    onDismiss={() => handleAskDismiss(pendingAsk.actions)}
+                    onDismiss={() =>
+                      handleAskDismiss(pendingAsk.actions, pendingAsk.pendingId)
+                    }
                   />
                 </div>
               </div>
@@ -1991,6 +1996,7 @@ function ChatPageInner() {
                 </div>
               </div>
             ) : null}
+            <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             {!showWelcome &&
             !isManagedChat &&
             modelsReady &&
