@@ -25,7 +25,7 @@ dependencies = [
     "e2b>=2.64,<3",
     "octop-memory>=1.0.8",
     "lark-oapi>=1.7.3",
-    "octop-gateway>=1.0.7",
+    "octop-gateway>=1.0.8",
     "cryptography>=41",
     "aiohttp>=3.10",
     # The socks extra pulls in socksio. Without it httpx raises ImportError as
