@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { MOBILE_BREAKPOINT } from "../../../hooks/useIsMobile";
 import { beginPointerDragSession } from "../../../hooks/usePointerDragSession";
 
 export const CHAT_SIDEBAR_KEY = "octop:chat-sidebar:open";
@@ -10,13 +11,16 @@ export const SIDEBAR_WIDTH_DEFAULT = 248;
 export const CHAT_SIDEBAR_WIDE_BREAKPOINT = 1200;
 
 /**
- * Resolve initial open state: explicit localStorage preference wins;
- * otherwise default open on wide viewports only. Does not react to resize.
+ * Resolve initial open state: the mobile drawer always starts closed;
+ * otherwise the explicit localStorage preference wins, then default open on
+ * wide viewports only. Does not react to resize.
  */
 export function resolveChatSidebarDefaultOpen(
   stored: string | null,
   viewportWidth: number,
 ): boolean {
+  // The stored value is a desktop preference (see setSidebarOpenGlobal).
+  if (viewportWidth < MOBILE_BREAKPOINT) return false;
   if (stored === "true") return true;
   if (stored === "false") return false;
   return viewportWidth >= CHAT_SIDEBAR_WIDE_BREAKPOINT;
@@ -60,10 +64,14 @@ function setSidebarOpenGlobal(value: boolean | ((prev: boolean) => boolean)) {
   const next = typeof value === "function" ? value(sidebarOpen) : value;
   if (next === sidebarOpen) return;
   sidebarOpen = next;
-  try {
-    localStorage.setItem(CHAT_SIDEBAR_KEY, String(next));
-  } catch {
-    /* ignore */
+  // The mobile rail is a drawer that closes on every pick; saving that would
+  // hide the rail on desktop too, since all tabs share the key.
+  if (window.innerWidth >= MOBILE_BREAKPOINT) {
+    try {
+      localStorage.setItem(CHAT_SIDEBAR_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
   }
   for (const fn of sidebarListeners) {
     try {
