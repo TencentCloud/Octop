@@ -65,7 +65,7 @@ Do not copy that behavior into `src/octop/`. Follow the library's `AGENTS.md`. W
 | IM channels | `octop-gateway` |
 | Memory | `octop-memory` |
 | Browser | `octop-browser` |
-| Frontend | React 18 + TypeScript + Vite |
+| Frontend | React 19 + TypeScript + Vite |
 | Package manager | uv — always `uv run pytest`, never bare `pytest` |
 | API docs UI | Scalar (`scalar-fastapi`) at `/api/docs` |
 
@@ -223,20 +223,20 @@ Page-level tabs (Experts「我的专家 / 我的团队 / 发现专家」, Connec
 
 ```bash
 make install-hooks                      # once per clone: enable .githooks pre-commit
-make all                                # format-all + lint + typecheck + test (ship bar)
-make format-all                         # backend Ruff + dashboard Prettier write
+make all                                # format-all + lint + lint-frontend + typecheck + test (ship bar)
+make format-all                         # backend Ruff + dashboard Oxfmt write
 make lint                               # ruff check + format check
 make typecheck                          # mypy --strict src/octop
 make format                             # ruff auto-fix + format (backend only)
-make format-frontend                    # prettier write (dashboard only)
+make format-frontend                    # oxfmt write (dashboard and ui)
 uv run pytest -m "not live"            # full test suite (no LLM calls)
 uv run pytest tests/unit -x -q        # unit tests only, stop on first fail
 uv run pytest tests/integration -x -q # integration tests only
-cd dashboard && npx tsc -b             # frontend typecheck (after UI changes)
+pnpm run typecheck                      # frontend typecheck (after UI changes)
 make build-frontend                     # dashboard/ → src/octop/dashboard/
 ```
 
-**Git hooks (required for local commits):** after cloning, run **`make install-hooks`** once. That sets `core.hooksPath=.githooks` so every `git commit` runs **`make all`** (which first runs **`format-all`**: backend Ruff + dashboard Prettier write, then lint / typecheck / test) and dashboard **`npm run build`**. Formatted files that were already staged are re-added so the commit includes the formatted content. Bypass only in emergencies: `SKIP_PRECOMMIT=1 git commit …` or `git commit --no-verify`. Do **not** skip hooks to land red tests — fix the suite first (CI runs on Linux **and** Windows).
+**Git hooks (required for local commits):** after cloning, run **`make install-hooks`** once. That sets `core.hooksPath=.githooks` so every `git commit` runs **`make precommit`** (format-all, then backend Ruff, then Oxlint + Oxfmt check, then typecheck and testmon-scoped tests) and **`pnpm --filter octop-dashboard build`**. Formatted files that were already staged are re-added so the commit includes the formatted content. Bypass only in emergencies: `SKIP_PRECOMMIT=1 git commit …` or `git commit --no-verify`. Do **not** skip hooks to land red tests — fix the suite first (CI runs on Linux **and** Windows).
 
 ## 7. Key patterns
 
@@ -445,9 +445,9 @@ Boundary rules are in [§5](#5-module-boundaries). Additionally:
 ## 10. Change workflow
 
 1. **Clarify scope** — read relevant code/docs; confirm assumptions and ambiguities with the user (see [§1](#1-collaboration-principles)). If the behavior belongs to a runtime library, change that repo (see [Runtime libraries](#runtime-libraries)).
-2. **Hooks** — if this clone has not run `make install-hooks` yet, do it before committing (see [§6](#6-run-commands)). Pre-commit must stay green (`make all` + dashboard build).
+2. **Hooks** — if this clone has not run `make install-hooks` yet, do it before committing (see [§6](#6-run-commands)). Pre-commit must stay green (`make precommit` + `pnpm --filter octop-dashboard build`).
 3. **Minimal implementation** — change only task-related files; dashboard source is in `dashboard/`, build output in `src/octop/dashboard/` (run `make build-frontend` after UI changes).
-4. **Verify** — backend/ship bar: `make all` (`format-all` + `lint` + `typecheck` + `test`). After `dashboard/` changes, also run `cd dashboard && npx tsc -b` (and `npm run lint` when appropriate). After API route changes, glance at `/api/docs` for readable summaries and schemas. After i18n JSON changes, run `uv run pytest tests/unit/i18n -q`. Treat Windows CI as part of the bar: follow [§7 Cross-platform tests](#7-key-patterns).
+4. **Verify** — ship bar: `make all` (`format-all` + `lint` + `lint-frontend` + `typecheck` + `test`). `lint-frontend` is Oxlint plus Oxfmt check. After dashboard changes, also run `pnpm run typecheck`. After API route changes, glance at `/api/docs` for readable summaries and schemas. After i18n JSON changes, run `uv run pytest tests/unit/i18n -q`. Treat Windows CI as part of the bar: follow [§7 Cross-platform tests](#7-key-patterns).
 5. **Wrap up** — remove orphan symbols introduced in this change; do not commit or push unless asked.
 
 ### Branching & release

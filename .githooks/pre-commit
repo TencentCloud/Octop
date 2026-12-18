@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pre-commit gate: make precommit (format BE+FE + lint + typecheck + testmon-scoped
-# tests) + dashboard build. The full suite still runs in CI (`make all`); this is a
+# Pre-commit gate: make precommit (format BE+FE + lint + oxlint/oxfmt + typecheck +
+# testmon-scoped tests) + dashboard build. The full suite still runs in CI (`make all`); this is a
 # fast, change-aware local gate so commits don't wait on the whole test matrix.
 # Enable once per clone:  make install-hooks
 # Bypass (emergency only): SKIP_PRECOMMIT=1 git commit ...
@@ -38,7 +38,7 @@ while IFS= read -r line; do
   [[ -n "$line" ]] && STAGED_FILES+=("$line")
 done < <(git diff --cached --name-only --diff-filter=ACMR || true)
 
-echo "[pre-commit] make precommit  (format-all + lint + typecheck + testmon-scoped test)"
+echo "[pre-commit] make precommit  (format-all + lint + lint-frontend + typecheck + testmon-scoped test)"
 # Git exports GIT_DIR (and sometimes GIT_WORK_TREE) into hooks. Pytest's git
 # fixtures then run `git init` / `git config` against this repository and can
 # flip it bare or rewrite its identity. Discover the work tree normally.
@@ -59,10 +59,7 @@ if ((${#STAGED_FILES[@]} > 0)); then
   fi
 fi
 
-echo "[pre-commit] dashboard npm run build"
-(
-  cd "$ROOT/dashboard"
-  npm run build
-)
+echo "[pre-commit] dashboard pnpm run build"
+pnpm --filter octop-dashboard build
 
 echo "[pre-commit] all checks passed"

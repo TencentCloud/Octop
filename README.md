@@ -91,7 +91,7 @@ Octop is a self-hosted AI assistant platform for households and small teams. It 
 | **Agent runtime** | [Octop Harness](https://github.com/TencentCloud/octop-harness) |
 | **Gateway** | [Octop Gateway](https://github.com/TencentCloud/octop-gateway) |
 | **Control plane DB** | SQLite (WAL, default) or PostgreSQL (optional) |
-| **Frontend** | React 18 + TypeScript + Vite + Ant Design |
+| **Frontend** | React 19 + TypeScript + Vite + Ant Design |
 | **Scheduling** | APScheduler |
 | **ACP** | agent-client-protocol |
 | **Build / quality** | hatchling · ruff · mypy · pytest |
