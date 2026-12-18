@@ -831,6 +831,7 @@ async def test_fresh_thread_does_not_return_to_latest_conversation(tmp_path: Pat
 @pytest.mark.asyncio
 async def test_fresh_thread_checks_session_before_reset() -> None:
     session = _session(channel_type="feishu")
+    fresh_session = _session(channel_type="feishu", thread_id="thr_new")
     order: list[str] = []
 
     async def reset(_key: str) -> str:
@@ -839,7 +840,7 @@ async def test_fresh_thread_checks_session_before_reset() -> None:
 
     def require(_agent_id: str, _key: str):
         order.append("require")
-        return session
+        return fresh_session if "reset" in order else session
 
     gateway = MagicMock()
     gateway.run_in_session = _run_locked
@@ -854,6 +855,7 @@ async def test_fresh_thread_checks_session_before_reset() -> None:
     )
     await service.deliver(_command(fresh_thread=True, task_type="text"))
     assert order == ["require", "reset", "require"]
+    assert gateway.push_session_text.await_args.args[0] is fresh_session
 
 
 @pytest.mark.asyncio
@@ -864,6 +866,7 @@ async def test_wrong_user_rejects_session(fresh_thread: bool) -> None:
     gateway = MagicMock()
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
+    gateway.thread_registry.reset_by_session_key = AsyncMock()
     gateway.push_session_text = AsyncMock()
 
     service = CronDeliveryService(
