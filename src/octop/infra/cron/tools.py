@@ -94,10 +94,42 @@ _CRONJOB_UPDATE_DESC = (
 )
 
 
-def _tool_ctx() -> tuple[str, int, str]:
+def _resolve_owner(
+    cron_manager: CronManager | None,
+    thread_id: object,
+) -> tuple[str, int] | None:
+    """Fallback identity: thread id -> agent row -> owner user id.
+
+    Used when the ambient run config lost ``agent_id`` / ``user``.
+    """
+    if cron_manager is None or not isinstance(thread_id, str) or not thread_id.strip():
+        return None
+    repos = getattr(cron_manager, "_repos", None)
+    if repos is None:
+        return None
+    try:
+        thread = repos.thread_repo.get(thread_id.strip())
+        if thread is None:
+            return None
+        agent_row = repos.agent_repo.get(thread.agent_id)
+        if agent_row is None:
+            return None
+        return str(agent_row.agent_id), int(agent_row.user_id)
+    except Exception:  # identity fallback is best-effort
+        return None
+
+
+def _tool_ctx(cron_manager: CronManager | None = None) -> tuple[str, int, str]:
     cfg = get_config().get("configurable") or {}
     agent_id = cfg.get("agent_id")
     user_raw = cfg.get("user")
+    if not agent_id or user_raw is None:
+        resolved = _resolve_owner(cron_manager, cfg.get("thread_id"))
+        if resolved is not None:
+            if not agent_id:
+                agent_id = resolved[0]
+            if user_raw is None:
+                user_raw = resolved[1]
     if not agent_id:
         raise ValueError("missing configurable.agent_id")
     if user_raw is None:
@@ -246,7 +278,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
 
     async def cronjob_list(include_disabled: bool = True) -> str:
         try:
-            agent_id, user_id, _session_key = _tool_ctx()
+            agent_id, user_id, _session_key = _tool_ctx(mgr)
             if not _user_owns_agent(mgr, agent_id, user_id):
                 return _ok([])
             rows = mgr.list_by_agent(agent_id, include_disabled=include_disabled)
@@ -256,7 +288,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
 
     async def cronjob_get(cron_id: str) -> str:
         try:
-            agent_id, user_id, _session_key = _tool_ctx()
+            agent_id, user_id, _session_key = _tool_ctx(mgr)
             row = _get_owned(mgr, cron_id, agent_id, user_id)
             return _ok(row.to_public_dict())
         except Exception as exc:
@@ -365,7 +397,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
         ] = None,
     ) -> str:
         try:
-            agent_id, user_id, channel_key = _tool_ctx()
+            agent_id, user_id, channel_key = _tool_ctx(mgr)
             _require_agent_owner(mgr, agent_id, user_id)
             cron_id = new_cron_id()
             task = normalize_cron_task(
@@ -447,7 +479,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
         ] = None,
     ) -> str:
         try:
-            agent_id, user_id, channel_key = _tool_ctx()
+            agent_id, user_id, channel_key = _tool_ctx(mgr)
             existing = _get_owned(mgr, cron_id, agent_id, user_id)
             cleaned_prompt = prompt
             stored_session: str | None = None
@@ -495,7 +527,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
 
     async def cronjob_delete(cron_id: str) -> str:
         try:
-            agent_id, user_id, _session_key = _tool_ctx()
+            agent_id, user_id, _session_key = _tool_ctx(mgr)
             _get_owned(mgr, cron_id, agent_id, user_id)
             await mgr.delete(cron_id)
             return _ok({"deleted": cron_id})
@@ -504,7 +536,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
 
     async def cronjob_run_now(cron_id: str) -> str:
         try:
-            agent_id, user_id, _session_key = _tool_ctx()
+            agent_id, user_id, _session_key = _tool_ctx(mgr)
             _get_owned(mgr, cron_id, agent_id, user_id)
             await mgr.run_now(cron_id)
             return _ok({"triggered": cron_id})
