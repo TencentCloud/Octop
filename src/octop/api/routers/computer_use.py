@@ -16,16 +16,33 @@ from octop.api.common.agent import assert_agent_owner
 from octop.api.deps import get_server, require_permission
 from octop.infra.agents.computer_use import agent_computer_use, set_agent_computer_use
 from octop.infra.agents.teams import is_team_agent
+from octop.infra.control import computer_use_session
 from octop.infra.control.computer_use import (
     computer_use_status,
+    install_computer_use_runtime,
     open_mac_privacy_pane,
     request_mac_permissions,
+    set_target,
 )
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
+
+
+class ComputerUseDesktop(BaseModel):
+    id: Literal["local", "remote"] = Field(
+        description="local: the session Octop runs in. remote: Octop's virtual remote desktop."
+    )
+    display: str
+    connected: bool = Field(
+        default=False, description="Someone is viewing it on the remote desktop page now."
+    )
+
+
+class TargetBody(BaseModel):
+    target: Literal["local", "remote"]
 
 
 class ComputerUseStatusResponse(BaseModel):
@@ -41,6 +58,40 @@ class ComputerUseStatusResponse(BaseModel):
         default=None, description="macOS Screen Recording granted to the app running Octop."
     )
     missing_permissions: list[str] = Field(default_factory=list)
+    display: str | None = Field(
+        default=None, description="Linux: the X display computer use operates."
+    )
+    remote_desktop: bool | None = Field(
+        default=None,
+        description=(
+            "Linux: true when that display is Octop's virtual remote desktop, false "
+            "when it is the desktop session Octop runs in."
+        ),
+    )
+    desktops: list[ComputerUseDesktop] = Field(
+        default_factory=list,
+        description=(
+            "Linux: desktops computer use can reach. Two entries mean the user picks "
+            "one (see PUT /computer-use/target)."
+        ),
+    )
+    target: Literal["local", "remote"] | None = Field(
+        default=None, description="Linux: the desktop the user picked; null means automatic."
+    )
+    missing_components: list[str] = Field(
+        default_factory=list,
+        description='Linux: what the host lacks: "desktop" (no display) or "at-spi2-core".',
+    )
+    error: str | None = None
+
+
+class ComputerUseInstallResponse(BaseModel):
+    ok: bool = Field(description="Whether the runtime is now installed and detected.")
+    already_installed: bool = False
+    install_command: str = Field(
+        description="Manual npm command to run if automatic installation failed."
+    )
+    status: ComputerUseStatusResponse
     error: str | None = None
 
 
@@ -63,7 +114,8 @@ class AgentComputerUseBody(BaseModel):
     summary="Computer use runtime and permission status",
     description=(
         "Probes the bundled `open-computer-use` runtime. On macOS it also reports "
-        "Accessibility and Screen Recording for the app that runs Octop."
+        "Accessibility and Screen Recording for the app that runs Octop. On Linux it "
+        "reports the desktop it operates: Octop's remote desktop on a headless server."
     ),
     response_model=ComputerUseStatusResponse,
 )
@@ -72,6 +124,23 @@ async def get_status(
 ) -> ComputerUseStatusResponse:
     status = await asyncio.to_thread(computer_use_status)
     return ComputerUseStatusResponse(**status.to_dict())
+
+
+@router.post(
+    "/computer-use/install",
+    summary="Install the open-computer-use runtime",
+    description=(
+        "Runs `npm install -g open-computer-use` on the Octop host (falling back to "
+        "`~/.npm-global` when the global npm prefix is not writable) and returns the "
+        "refreshed status. Returns `ok: false` with `error` and `install_command` on failure."
+    ),
+    response_model=ComputerUseInstallResponse,
+)
+async def install_runtime(
+    _user: Any = Depends(require_permission("desktop")),
+) -> ComputerUseInstallResponse:
+    result = await asyncio.to_thread(install_computer_use_runtime)
+    return ComputerUseInstallResponse(**result.to_dict())
 
 
 @router.post(
@@ -97,6 +166,27 @@ async def open_permission_pane(
     _user: Any = Depends(require_permission("desktop")),
 ) -> None:
     await asyncio.to_thread(open_mac_privacy_pane, body.permission)
+
+
+@router.put(
+    "/computer-use/target",
+    summary="Pick the desktop computer use operates",
+    description=(
+        "Linux, when Octop runs in a desktop session and its virtual remote desktop "
+        "is also up: `local` operates Octop's own session, `remote` the remote "
+        "desktop. Applies from the next computer use session."
+    ),
+    response_model=ComputerUseStatusResponse,
+)
+async def put_target(
+    body: TargetBody,
+    _user: Any = Depends(require_permission("desktop")),
+) -> ComputerUseStatusResponse:
+    await asyncio.to_thread(set_target, body.target)
+    # Stop runtimes bound to the old desktop now instead of leaving them idle.
+    await computer_use_session.close_all()
+    status = await asyncio.to_thread(computer_use_status)
+    return ComputerUseStatusResponse(**status.to_dict())
 
 
 def _owned_agent(server: OctopServer, agent_id: str, user: Any) -> Any:

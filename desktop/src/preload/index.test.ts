@@ -101,6 +101,15 @@ test("preload/index exposes octopDesktop and octopShell without leaking restart 
   assert.deepEqual(state.sendCalls, [{ channel: EARLY_IPC.restart, args: [] }]);
 });
 
+test("the GitHub bridge permits a status probe but no star without a trusted click", async () => {
+  resetCalls();
+  const { githubStar } = getBridge();
+  state.invokeResult = { kind: "web" };
+  assert.deepEqual(await githubStar.check(), state.invokeResult);
+  assert.equal(await githubStar.star("untrusted"), "unknown");
+  assert.deepEqual(state.invokeCalls, [{ channel: IPC_CHANNELS.githubStarCheck, args: [] }]);
+});
+
 test("invoke-based bridge methods forward to their exact IPC_CHANNELS", async () => {
   const desktop = getBridge();
   resetCalls();

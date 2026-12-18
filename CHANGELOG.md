@@ -13,6 +13,7 @@
 - 聊天任务进度未回写时不再误报「已停止」。
 
 ### 新增
+- ACP 新增内置 DeepSeek Harness Runner（`dsh acp`）。
 - RAGFlow 与 WeKnora 连接器新增 `ingest_text`：专家可以把文本归档成新文档并开始解析。配置了默认知识库 ID 时只能写入这些库；不会更新或删除已有文档
 
 ## [1.0.3b11] - 2026-12-09

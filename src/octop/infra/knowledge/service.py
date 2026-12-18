@@ -6,6 +6,7 @@ Visibility is owner or instance-wide ``shared``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -27,6 +28,7 @@ from octop.infra.knowledge.ocr import (
     load_ocr_config,
     optional_ocr_extractor,
 )
+from octop.infra.knowledge.params import dump_kb_config, resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
@@ -124,6 +126,7 @@ class KnowledgeService:
         icon_name: str = "",
         icon_url: str = "",
         max_documents: int = MAX_DOCS_PER_KB,
+        config: Mapping[str, Any] | None = None,
     ) -> KnowledgeBaseRow:
         assert_knowledge_usable(
             self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
@@ -133,6 +136,7 @@ class KnowledgeService:
         owned = self._repo.count_bases_for_owner(owner_user_id)
         if owned >= MAX_BASES_PER_OWNER:
             raise ValueError(f"a user can own at most {MAX_BASES_PER_OWNER} knowledge bases")
+        config_json = dump_kb_config(config) if config is not None else "{}"
         model = (self._services.settings_repo.get("knowledge_embedding_model") or "").strip()
         return cast(
             KnowledgeBaseRow,
@@ -146,6 +150,7 @@ class KnowledgeService:
                 icon_url=icon_url,
                 embedding_model=model,
                 max_documents=max_documents,
+                config_json=config_json,
             ),
         )
 
@@ -168,6 +173,7 @@ class KnowledgeService:
         icon_name: str | None = None,
         icon_url: str | None = None,
         max_documents: int | None = None,
+        config: Mapping[str, Any] | None = None,
         is_admin: bool = False,
     ) -> KnowledgeBaseRow:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
@@ -175,6 +181,7 @@ class KnowledgeService:
             max_documents < 0 or max_documents > MAX_KB_MAX_DOCUMENTS
         ):
             raise ValueError(f"max_documents must be between 0 and {MAX_KB_MAX_DOCUMENTS}")
+        config_json = dump_kb_config(config) if config is not None else None
         self._repo.update_base(
             kb_id,
             name=name,
@@ -184,6 +191,7 @@ class KnowledgeService:
             icon_name=icon_name,
             icon_url=icon_url,
             max_documents=max_documents,
+            config_json=config_json,
         )
         return self._require_base(kb_id)
 
@@ -223,14 +231,21 @@ class KnowledgeService:
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> dict[str, str]:
         """Return extracted plain text for a readable knowledge document."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        base = self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
         if document.is_dir:
             raise LookupError("knowledge document not found")
+        resolved = resolve_kb_config(
+            self._services.settings_repo.get, getattr(base, "config_json", None)
+        )
         path = self._blobs().ensure_local(kb_id, doc_id, document.filename)
-        text = parse_document(path, ocr=optional_ocr_extractor(self._services))
+        text = parse_document(
+            path,
+            ocr=optional_ocr_extractor(self._services),
+            pdf_parse_mode=resolved.pdf_parse_mode,
+        )
         if len(text) > _MAX_PREVIEW_CHARS:
             text = text[:_MAX_PREVIEW_CHARS]
         return {
@@ -546,7 +561,9 @@ class KnowledgeService:
         if len(page.content) > limit:
             raise ValueError(f"knowledge document size exceeds maximum of {limit} bytes")
         text = page.content.decode()
-        digest = jobs.web_index_hash(self._services, text)
+        base = self._repo.get_base(kb_id)
+        kb_config = getattr(base, "config_json", None) if base is not None else None
+        digest = jobs.web_index_hash(self._services, text, kb_config)
         index = open_knowledge_index(self._services, kb_id)
         blobs = self._blobs()
         try:
@@ -561,8 +578,8 @@ class KnowledgeService:
             and len(index.list_doc_chunks(doc_id)) == document.chunk_count
         ):
             return document, False
-        chunks, embeddings, metadata = jobs.PreparedIndex.from_text(self._services, text)
-        if jobs.web_index_hash(self._services, text) != digest:
+        chunks, embeddings, metadata = jobs.PreparedIndex.from_text(self._services, text, kb_config)
+        if jobs.web_index_hash(self._services, text, kb_config) != digest:
             raise WebSourceConflict
         with self._repo.publish_web_document(
             document,

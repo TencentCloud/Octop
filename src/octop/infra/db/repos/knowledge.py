@@ -38,6 +38,7 @@ class KnowledgeBaseRow:
     max_documents: int
     created_at: int
     updated_at: int
+    config_json: str = "{}"
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeBaseRow:
@@ -46,6 +47,7 @@ class KnowledgeBaseRow:
         keys = frozenset(r.keys()) if hasattr(r, "keys") else frozenset()
         max_doc = int(r["max_documents"]) if "max_documents" in keys else 100
         icon_url = str(r["icon_url"] or "") if "icon_url" in keys else ""
+        config_json = str(r["config_json"] or "{}") if "config_json" in keys else "{}"
         return cls(
             id=str(r["knowledge_base_id"]),
             pk=int(r["id"]),
@@ -62,6 +64,7 @@ class KnowledgeBaseRow:
             max_documents=max_doc,
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            config_json=config_json,
         )
 
 
@@ -128,6 +131,7 @@ class KnowledgeRepo:
         embedding_model: str = "",
         embedding_dim: int = 0,
         max_documents: int | None = None,
+        config_json: str = "{}",
     ) -> KnowledgeBaseRow:
         kb_id = self._allocate_base_id()
         ts = now_ts()
@@ -138,29 +142,7 @@ class KnowledgeRepo:
                     "INSERT INTO knowledge_bases("
                     "knowledge_base_id, owner_user_id, name, description, default_open, shared, "
                     "icon_name, icon_url, embedding_model, embedding_dim, doc_count, "
-                    "created_at, updated_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
-                    (
-                        kb_id,
-                        owner_user_id,
-                        name,
-                        description,
-                        bool_int(default_open),
-                        bool_int(shared),
-                        icon_name,
-                        icon_url,
-                        embedding_model,
-                        embedding_dim,
-                        ts,
-                        ts,
-                    ),
-                )
-            else:
-                conn.execute(
-                    "INSERT INTO knowledge_bases("
-                    "knowledge_base_id, owner_user_id, name, description, default_open, shared, "
-                    "icon_name, icon_url, embedding_model, embedding_dim, doc_count, max_documents, "
-                    "created_at, updated_at"
+                    "config_json, created_at, updated_at"
                     ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
                     (
                         kb_id,
@@ -173,7 +155,31 @@ class KnowledgeRepo:
                         icon_url,
                         embedding_model,
                         embedding_dim,
+                        config_json,
+                        ts,
+                        ts,
+                    ),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO knowledge_bases("
+                    "knowledge_base_id, owner_user_id, name, description, default_open, shared, "
+                    "icon_name, icon_url, embedding_model, embedding_dim, doc_count, max_documents, "
+                    "config_json, created_at, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+                    (
+                        kb_id,
+                        owner_user_id,
+                        name,
+                        description,
+                        bool_int(default_open),
+                        bool_int(shared),
+                        icon_name,
+                        icon_url,
+                        embedding_model,
+                        embedding_dim,
                         max_documents,
+                        config_json,
                         ts,
                         ts,
                     ),
@@ -230,6 +236,7 @@ class KnowledgeRepo:
         embedding_dim: int | None = None,
         doc_count: int | None = None,
         max_documents: int | None = None,
+        config_json: str | None = None,
     ) -> None:
         fields, params = partial_updates(
             [
@@ -243,6 +250,7 @@ class KnowledgeRepo:
                 ("embedding_dim", embedding_dim),
                 ("doc_count", doc_count),
                 ("max_documents", max_documents),
+                ("config_json", config_json),
             ]
         )
         if not fields:

@@ -129,7 +129,7 @@ async def test_install_then_probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def ok(command: str, args: list[str], env: dict[str, str]) -> tuple[bool, str]:
         assert command == "agent"
-        assert args == ["acp"]
+        assert args == ["--trust", "acp"]
         assert env
         return True, ""
 
@@ -226,6 +226,31 @@ async def test_antigravity_launches_with_acp_subcommand(monkeypatch: pytest.Monk
         result["scripts"]["darwin"] == "curl -fsSL https://antigravity.google/cli/install.sh | bash"
     )
     assert result["scripts"]["win32"] == "irm https://antigravity.google/cli/install.ps1 | iex"
+
+
+@pytest.mark.asyncio
+async def test_deepseek_harness_launches_with_acp_subcommand(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(acp_host, "_platform_key", lambda: "darwin")
+    monkeypatch.setattr(acp_host, "_which", lambda name, env: f"/bin/{name}")
+
+    async def ok(command: str, args: list[str], env: dict[str, str]) -> tuple[bool, str]:
+        assert command == "dsh"
+        assert args == ["acp"]
+        assert env
+        return True, ""
+
+    monkeypatch.setattr(acp_host, "_handshake", ok)
+    result = await acp_host.acp_host_status(runner="deepseek_harness", locale="en")
+    assert result["status"] == "ready"
+    assert (
+        result["docs_url"]
+        == "https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md"
+    )
+    for plat in ("linux", "darwin", "win32"):
+        assert "npm install -g @deepseek-ai/dsh@latest" in result["scripts"][plat]
+        assert "dsh acp" in result["scripts"][plat]
 
 
 def test_windows_agy_bin_is_on_the_probe_path(

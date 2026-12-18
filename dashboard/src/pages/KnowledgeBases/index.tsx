@@ -176,6 +176,12 @@ import TextDocumentEditorModal, {
   type TextDocumentFormat,
 } from "./TextDocumentEditorModal";
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
+import {
+  defaultKnowledgeBaseConfig,
+  KnowledgeBaseConfigFields,
+  normalizeKnowledgeBaseConfig,
+  validateKnowledgeBaseConfigClient,
+} from "./KnowledgeBaseConfigFields";
 import { KnowledgeBaseCard } from "./KnowledgeBaseCard";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";
@@ -876,6 +882,7 @@ export default function KnowledgeBasesPage() {
   const [baseVisibility, setBaseVisibility] =
     useState<ResourceVisibilityMode>("owner");
   const [baseGroupIds, setBaseGroupIds] = useState<string[]>([]);
+  const [baseConfig, setBaseConfig] = useState(defaultKnowledgeBaseConfig);
   const [uploadState, setUploadState] = useState<{
     baseId: string;
     filename: string;
@@ -1367,6 +1374,7 @@ export default function KnowledgeBasesPage() {
     setDefaultOpenChecked(false);
     setBaseVisibility("owner");
     setBaseGroupIds([]);
+    setBaseConfig(defaultKnowledgeBaseConfig());
     setEditingBaseId(null);
     setBaseDrawerOpen(true);
   };
@@ -1383,6 +1391,18 @@ export default function KnowledgeBasesPage() {
     setDefaultOpenChecked(base.default_open);
     setBaseVisibility(base.visibility ?? (base.shared ? "all" : "owner"));
     setBaseGroupIds(base.group_ids ?? []);
+    setBaseConfig({
+      ...defaultKnowledgeBaseConfig(),
+      ...base.config,
+      index: {
+        ...defaultKnowledgeBaseConfig().index,
+        ...base.config?.index,
+      },
+      query: {
+        ...defaultKnowledgeBaseConfig().query,
+        ...base.config?.query,
+      },
+    });
     setEditingBaseId(base.id);
     setBaseDrawerOpen(true);
   };
@@ -1399,6 +1419,18 @@ export default function KnowledgeBasesPage() {
       message.error(t("resourceVisibility.needGroup"));
       return;
     }
+    const configError = validateKnowledgeBaseConfigClient(
+      baseConfig,
+      capability ?? undefined,
+    );
+    if (configError === "overlap") {
+      message.error(t("knowledgeBases.chunkOverlapLimit"));
+      return;
+    }
+    if (configError === "candidateK") {
+      message.error(t("knowledgeBases.rerankCandidateKLimit"));
+      return;
+    }
     const avatarFile = pendingAvatarFile;
     const payload = {
       ...values,
@@ -1412,6 +1444,7 @@ export default function KnowledgeBasesPage() {
       shared: baseVisibility !== "owner",
       visibility: baseVisibility,
       group_ids: baseGroupIds,
+      config: normalizeKnowledgeBaseConfig(baseConfig),
     };
     try {
       let next = editingId
@@ -4505,6 +4538,15 @@ export default function KnowledgeBasesPage() {
               </div>
             </ResourceVisibilityGate>
           </div>
+          <KnowledgeBaseConfigFields
+            key={`${editingBaseId ?? "create"}-${
+              baseDrawerOpen ? "open" : "closed"
+            }`}
+            value={baseConfig}
+            globalDefaults={capability ?? undefined}
+            isEditing={Boolean(editingBaseId)}
+            onChange={setBaseConfig}
+          />
         </Form>
       </Drawer>
 

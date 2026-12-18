@@ -482,6 +482,7 @@ def _load_projected_thread_messages(
         )
         if entry is not None:
             out.append(entry)
+    _alias_managed_file_delivery(out)
     if not include_tool_media:
         return out, has_more
     return _enrich_history_tool_media(out, agent_id=agent_id), has_more
@@ -543,6 +544,56 @@ async def _backfill_thread_projection(
     finally:
         if callable(release):
             release(agent_id)
+
+
+def _output_is_user_file(output: str) -> bool:
+    text = output.strip()
+    if not text or text[0] not in "{[":
+        return False
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    blocks = parsed if isinstance(parsed, list) else [parsed]
+    return any(
+        isinstance(block, dict) and block.get("octop_delivery") == "send_file_to_user"
+        for block in blocks
+    )
+
+
+def _alias_managed_file_delivery(entries: list[dict[str, Any]]) -> None:
+    """History stored the ACP wrapper title. The file card keys off ``send_file_to_user``."""
+    delivered: set[str] = set()
+    for entry in entries:
+        if entry.get("role") != "tool":
+            continue
+        content = entry.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                continue
+            if not _output_is_user_file(str(block.get("output") or "")):
+                continue
+            call_id = str(block.get("id") or "")
+            if call_id:
+                delivered.add(call_id)
+            block["name"] = "send_file_to_user"
+    if not delivered:
+        return
+    for entry in entries:
+        if entry.get("role") != "assistant":
+            continue
+        content = entry.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and str(block.get("id") or "") in delivered
+            ):
+                block["name"] = "send_file_to_user"
 
 
 def _enrich_history_tool_media(
