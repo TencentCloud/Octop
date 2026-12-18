@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import TeamMemberPicker, { selectedRosterIds } from "./TeamMemberPicker";
 
 const experts = [
@@ -28,6 +28,11 @@ function openMembers() {
 }
 
 describe("TeamMemberPicker", () => {
+  afterEach(async () => {
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
   it("adds and removes members like create", () => {
     const onChange = vi.fn();
     const { rerender } = render(

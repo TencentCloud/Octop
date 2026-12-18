@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Drawer, Empty, Pagination, Spin } from "antd";
-import { History } from "lucide-react";
+import { ArrowUpRight, History } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import type { CronJobSpecOutput } from "../../../../api/types";
@@ -9,11 +9,13 @@ import {
   OctopCard,
   OctopCardDesc,
   OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
   OctopCardHeader,
-  OctopCardHint,
   OctopCardId,
   OctopCardName,
   OctopCardNameRow,
+  OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
   type OctopCardStateTone,
@@ -144,17 +146,22 @@ export function RunHistoryDrawer({
         <div className={styles.list}>
           {runs.map((row) => {
             const statusKey = STATUS_KEYS[row.status];
-            const result = row.error || row.summary || "—";
+            const result = (row.error || row.summary || "").trim();
+            const hasSummary = Boolean(result);
             return (
               <OctopCard
                 key={row.run_id}
-                style={{ minHeight: 0 }}
+                className={styles.runCard}
                 clickable={Boolean(row.thread_id)}
                 onClick={
                   row.thread_id ? () => openThread(row.thread_id) : undefined
                 }
               >
-                <OctopCardHeader>
+                <OctopCardHeader
+                  className={
+                    hasSummary ? undefined : styles.runCardHeaderCompact
+                  }
+                >
                   <OctopCardTitleBlock>
                     <OctopCardNameRow>
                       <OctopCardName>
@@ -173,12 +180,25 @@ export function RunHistoryDrawer({
                     ) : null}
                   </OctopCardTitleBlock>
                 </OctopCardHeader>
-                <OctopCardDesc compact>{result}</OctopCardDesc>
+                {hasSummary ? (
+                  <OctopCardDesc compact className={styles.runDesc}>
+                    {result}
+                  </OctopCardDesc>
+                ) : null}
                 {row.thread_id ? (
-                  <OctopCardFooter>
-                    <OctopCardHint>
-                      {t("cronJobs.runs.openThread")}
-                    </OctopCardHint>
+                  <OctopCardFooter className={styles.runFooter}>
+                    <OctopCardFooterStart />
+                    <OctopCardFooterRight>
+                      <OctopCardOutlineBtn
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openThread(row.thread_id);
+                        }}
+                      >
+                        {t("cronJobs.runs.openThread")}
+                        <ArrowUpRight size={13} />
+                      </OctopCardOutlineBtn>
+                    </OctopCardFooterRight>
                   </OctopCardFooter>
                 ) : null}
               </OctopCard>

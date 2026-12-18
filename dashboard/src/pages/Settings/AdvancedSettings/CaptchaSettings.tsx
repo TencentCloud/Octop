@@ -113,120 +113,123 @@ export default function CaptchaSettingsPanel() {
   });
 
   return (
-    <div>
+    <div className={tabStyles.panelShell}>
       <TabPanelHeader
         icon={<ShieldCheck size={20} />}
         title={t("advancedSettings.captcha.title")}
         description={t("advancedSettings.captcha.description")}
       />
-      {unknownActive ? (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t("advancedSettings.captcha.unknownActive")}
-        />
-      ) : null}
-      <div className={tabStyles.formFields}>
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 8 }}>
-            {t("advancedSettings.captcha.active")}
-          </div>
-          <Select
-            style={{ width: "100%" }}
-            value={view?.available.includes(active) ? active : undefined}
-            placeholder={t("advancedSettings.captcha.unknownActive")}
-            loading={loading}
-            onChange={onActiveChange}
-            options={(view?.available ?? []).map((slug) => ({
-              value: slug,
-              label: t(`advancedSettings.captcha.providers.${slug}`, {
-                defaultValue: slug,
-              }),
-            }))}
+      <div className={tabStyles.panelBody}>
+        {unknownActive ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={t("advancedSettings.captcha.unknownActive")}
           />
-        </div>
-        {active !== "slider" ? (
-          <>
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ marginBottom: 8 }}>{siteKeyLabel}</div>
-              <Input
-                value={siteKey}
-                onChange={(e) => setSiteKey(e.target.value)}
-                autoComplete="off"
-              />
-            </div>
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ marginBottom: 8 }}>{secretLabel}</div>
-              <Input.Password
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                placeholder={
-                  view?.providers[active]?.has_secret
-                    ? t("advancedSettings.captcha.secretPlaceholder")
-                    : undefined
-                }
-                autoComplete="new-password"
-              />
-            </div>
-            {active === "tencent" ? (
-              <>
-                <div style={{ marginBottom: 16 }}>
-                  <div style={{ marginBottom: 8 }}>
-                    {t("advancedSettings.captcha.camSecretId")}
-                  </div>
-                  <Input
-                    value={camId}
-                    onChange={(e) => setCamId(e.target.value)}
-                    autoComplete="off"
-                  />
-                </div>
-                <div style={{ marginBottom: 16 }}>
-                  <div style={{ marginBottom: 8 }}>
-                    {t("advancedSettings.captcha.camSecret")}
-                  </div>
-                  <Input.Password
-                    value={camSecret}
-                    onChange={(e) => setCamSecret(e.target.value)}
-                    placeholder={
-                      view?.providers[active]?.has_cam_secret
-                        ? t("advancedSettings.captcha.secretPlaceholder")
-                        : undefined
-                    }
-                    autoComplete="new-password"
-                  />
-                </div>
-                <div
-                  style={{
-                    marginBottom: 16,
-                    color: "var(--fn-text-tertiary)",
-                  }}
-                >
-                  {t("advancedSettings.captcha.camHint")}
-                </div>
-              </>
-            ) : null}
-          </>
         ) : null}
-        {view ? (
-          <div style={{ marginBottom: 16, color: "var(--fn-text-tertiary)" }}>
-            {t("advancedSettings.captcha.source")}:{" "}
-            {t(
-              `advancedSettings.captcha.source${
-                view.source === "env" ? "Env" : "Settings"
-              }`,
-            )}
-            {active === "recaptcha-v3" ? (
-              <>
-                {" · "}
-                {t("advancedSettings.captcha.v3MinScore")}: {view.v3_min_score}
-              </>
-            ) : null}
+        <div className={tabStyles.formFields}>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8 }}>
+              {t("advancedSettings.captcha.active")}
+            </div>
+            <Select
+              style={{ width: "100%" }}
+              value={view?.available.includes(active) ? active : undefined}
+              placeholder={t("advancedSettings.captcha.unknownActive")}
+              loading={loading}
+              onChange={onActiveChange}
+              options={(view?.available ?? []).map((slug) => ({
+                value: slug,
+                label: t(`advancedSettings.captcha.providers.${slug}`, {
+                  defaultValue: slug,
+                }),
+              }))}
+            />
           </div>
-        ) : null}
-        <Button type="primary" loading={saving || loading} onClick={onSave}>
-          {t("advancedSettings.captcha.save")}
-        </Button>
+          {active !== "slider" ? (
+            <>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8 }}>{siteKeyLabel}</div>
+                <Input
+                  value={siteKey}
+                  onChange={(e) => setSiteKey(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8 }}>{secretLabel}</div>
+                <Input.Password
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                  placeholder={
+                    view?.providers[active]?.has_secret
+                      ? t("advancedSettings.captcha.secretPlaceholder")
+                      : undefined
+                  }
+                  autoComplete="new-password"
+                />
+              </div>
+              {active === "tencent" ? (
+                <>
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={{ marginBottom: 8 }}>
+                      {t("advancedSettings.captcha.camSecretId")}
+                    </div>
+                    <Input
+                      value={camId}
+                      onChange={(e) => setCamId(e.target.value)}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={{ marginBottom: 8 }}>
+                      {t("advancedSettings.captcha.camSecret")}
+                    </div>
+                    <Input.Password
+                      value={camSecret}
+                      onChange={(e) => setCamSecret(e.target.value)}
+                      placeholder={
+                        view?.providers[active]?.has_cam_secret
+                          ? t("advancedSettings.captcha.secretPlaceholder")
+                          : undefined
+                      }
+                      autoComplete="new-password"
+                    />
+                  </div>
+                  <div
+                    style={{
+                      marginBottom: 16,
+                      color: "var(--fn-text-tertiary)",
+                    }}
+                  >
+                    {t("advancedSettings.captcha.camHint")}
+                  </div>
+                </>
+              ) : null}
+            </>
+          ) : null}
+          {view ? (
+            <div style={{ marginBottom: 16, color: "var(--fn-text-tertiary)" }}>
+              {t("advancedSettings.captcha.source")}:{" "}
+              {t(
+                `advancedSettings.captcha.source${
+                  view.source === "env" ? "Env" : "Settings"
+                }`,
+              )}
+              {active === "recaptcha-v3" ? (
+                <>
+                  {" · "}
+                  {t("advancedSettings.captcha.v3MinScore")}:{" "}
+                  {view.v3_min_score}
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          <Button type="primary" loading={saving || loading} onClick={onSave}>
+            {t("advancedSettings.captcha.save")}
+          </Button>
+        </div>
       </div>
     </div>
   );

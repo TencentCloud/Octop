@@ -11,7 +11,7 @@ English guide: [themes.md](themes.md).
 打开 **应用设置 → 主题**（`/admin/advanced?tab=themes`）。
 
 - **使用** 会把 `~/.octop/config.json` 里的 `theme` 写成所选 id，刷新页面即生效，不用重启进程。
-- **上传** 安装 `.zip`。**下载模板** 得到仓库里 `examples/theme-starter/` 的压缩包。
+- **上传** 安装 `.zip`。**下载模板** 得到仓库里 `examples/themes/theme-starter/` 的压缩包。
 - **应用设置 → 应用配置** 里仍保留 `theme` 字段。保存不存在或不可用的 id 会被拒绝，打错字不会把正在使用的主题换掉。
 - `OCTOP_THEME` 覆盖本次进程读到的文件值。设置了该变量时，主题页会提示并禁止在页面上切换。
 
@@ -118,7 +118,7 @@ Vite 开发服务器（默认 `:5173`）托管的是源码，不读 `config.json
 
 ```bash
 mkdir -p ~/.octop/themes
-cp -R examples/theme-starter ~/.octop/themes/theme-starter
+cp -R examples/themes/theme-starter ~/.octop/themes/theme-starter
 ```
 
 在 **应用设置 → 主题** 里选用 **Octop Theme Starter**，然后刷新 `http://127.0.0.1:8088/`。

@@ -16,6 +16,7 @@ import {
   type Row,
 } from "./components";
 import { ListSkeleton } from "../../../components/Skeleton";
+import tabStyles from "../AdvancedSettings/tabContent.module.less";
 import styles from "./index.module.less";
 
 /* ------------------------------------------------------------------ */
@@ -233,76 +234,78 @@ function EnvironmentsPage() {
   /* ---- render ---- */
 
   return (
-    <div className={styles.page}>
+    <div className={`${tabStyles.panelShell} ${styles.page}`}>
       {/* ---- Page header ---- */}
       <PageHeader />
 
       {/* ---- Content ---- */}
-      {loading ? (
-        <div className={styles.tableCard}>
-          <ListSkeleton rows={5} />
-        </div>
-      ) : error ? (
-        <div className={styles.centerState}>
-          <span className={styles.stateTextError}>{error}</span>
-          <Button size="small" onClick={fetchAll} style={{ marginTop: 12 }}>
-            {t("environments.retry")}
-          </Button>
-        </div>
-      ) : (
-        <div className={styles.tableCard}>
-          {/* ---- Toolbar ---- */}
-          <Toolbar
-            workingRowsLength={workingRows.length}
-            allSelected={allSelected}
-            someSelected={someSelected}
-            selectedSize={selected.size}
-            dirty={dirty}
-            saving={saving}
-            indeterminate={someSelected && !allSelected}
-            onToggleSelectAll={toggleSelectAll}
-            onRemoveSelected={removeSelected}
-            onReset={handleReset}
-            onSave={handleSave}
-          />
-
-          {/* ---- Rows ---- */}
-          <div className={styles.rowList}>
-            {workingRows.map((row, idx) =>
-              isMobile ? (
-                <EnvRowCard
-                  key={idx}
-                  row={row}
-                  idx={idx}
-                  checked={selected.has(idx)}
-                  error={keyErrors[idx]}
-                  onToggle={toggleSelect}
-                  onChange={updateRow}
-                  onInsert={insertRowAfter}
-                  onRemove={removeRow}
-                />
-              ) : (
-                <EnvRow
-                  key={idx}
-                  row={row}
-                  idx={idx}
-                  checked={selected.has(idx)}
-                  error={keyErrors[idx]}
-                  onToggle={toggleSelect}
-                  onChange={updateRow}
-                  onInsert={insertRowAfter}
-                  onRemove={removeRow}
-                />
-              ),
-            )}
-
-            {workingRows.length === 0 && <EmptyState />}
+      <div className={tabStyles.panelBody}>
+        {loading ? (
+          <div className={styles.tableCard}>
+            <ListSkeleton rows={5} />
           </div>
+        ) : error ? (
+          <div className={styles.centerState}>
+            <span className={styles.stateTextError}>{error}</span>
+            <Button size="small" onClick={fetchAll} style={{ marginTop: 12 }}>
+              {t("environments.retry")}
+            </Button>
+          </div>
+        ) : (
+          <div className={styles.tableCard}>
+            {/* ---- Toolbar ---- */}
+            <Toolbar
+              workingRowsLength={workingRows.length}
+              allSelected={allSelected}
+              someSelected={someSelected}
+              selectedSize={selected.size}
+              dirty={dirty}
+              saving={saving}
+              indeterminate={someSelected && !allSelected}
+              onToggleSelectAll={toggleSelectAll}
+              onRemoveSelected={removeSelected}
+              onReset={handleReset}
+              onSave={handleSave}
+            />
 
-          {/* ---- Add button ---- */}
-          <AddButton onClick={addRow} />
-        </div>
-      )}
+            {/* ---- Rows ---- */}
+            <div className={styles.rowList}>
+              {workingRows.map((row, idx) =>
+                isMobile ? (
+                  <EnvRowCard
+                    key={idx}
+                    row={row}
+                    idx={idx}
+                    checked={selected.has(idx)}
+                    error={keyErrors[idx]}
+                    onToggle={toggleSelect}
+                    onChange={updateRow}
+                    onInsert={insertRowAfter}
+                    onRemove={removeRow}
+                  />
+                ) : (
+                  <EnvRow
+                    key={idx}
+                    row={row}
+                    idx={idx}
+                    checked={selected.has(idx)}
+                    error={keyErrors[idx]}
+                    onToggle={toggleSelect}
+                    onChange={updateRow}
+                    onInsert={insertRowAfter}
+                    onRemove={removeRow}
+                  />
+                ),
+              )}
+
+              {workingRows.length === 0 && <EmptyState />}
+            </div>
+
+            {/* ---- Add button ---- */}
+            <AddButton onClick={addRow} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -61,6 +62,10 @@ class HitlToolCatalogEntry:
     label_en: str
 
 
+# Computer use connector tools: ``open-computer-use__<instance>_<tool>``.
+_COMPUTER_USE_TOOL = re.compile(r"^open-computer-use__[^_]+_(.+)$")
+
+
 def humanize_tool_segment(segment: str) -> str:
     cleaned = segment.replace("_", " ").replace("-", " ").strip()
     if not cleaned:
@@ -80,6 +85,11 @@ def resolve_tool_display_name(
     text = lookup(f"tools.{name}", locale)
     if text is not None:
         return text
+    computer_use = _COMPUTER_USE_TOOL.match(name)
+    if computer_use:
+        action = lookup(f"tools.computer_use_{computer_use.group(1)}", locale)
+        if action is not None:
+            return action
     if plugin_labels and name in plugin_labels:
         return plugin_labels[name]
     if mcp_server_labels:

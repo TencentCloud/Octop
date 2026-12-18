@@ -27,7 +27,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 16px;
-  padding: 20px 0 40px;
+  padding: 12px 0 36px;
   width: 100%;
   min-width: 0;
 
@@ -245,15 +245,15 @@
 
 .agentCardIdLabel {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.75;
+  letter-spacing: 0.03em;
+  opacity: 0.8;
 }
 
 .agentCardIdValue {
-  font-size: 11px;
+  font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: nowrap;
   overflow: hidden;
@@ -371,9 +371,9 @@
 }
 
 .agentCard2More {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -381,6 +381,7 @@
   background: transparent;
   color: var(--fn-text-secondary);
   cursor: pointer;
+  transition: background 0.15s ease;
 
   &:hover {
     background: var(--fn-bg-hover);
@@ -399,19 +400,19 @@
 }
 
 .agentCard2Desc {
-  /* 13px / 22px, two lines. */
+  /* 13px / 22px, up to two lines. */
   font-size: 13px;
   color: var(--fn-card-desc-text);
   line-height: 22px;
-  margin: 12px 16px 14px;
-  height: 44px;
+  margin: 8px 16px 10px;
+  min-height: 22px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 
   @media (max-width: 767px) {
-    margin: 10px 14px 12px;
+    margin: 8px 14px 10px;
   }
 }
 
@@ -420,16 +421,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 52px;
+  min-height: 46px;
   height: auto;
-  padding: 10px 16px;
+  padding: 8px 16px;
   margin-top: auto;
   min-width: 0;
-  background: var(--fn-bg-secondary);
-  border-top: 1px solid var(--fn-card-border-subtle);
+  background: var(--fn-bg-primary);
+  border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 
   @media (max-width: 767px) {
-    min-height: 48px;
+    min-height: 44px;
     padding: 8px 14px;
     flex-wrap: wrap;
     gap: 8px;
@@ -443,6 +444,10 @@
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
+
+  .expertInstalledLabel {
+    margin-left: 0;
+  }
 }
 
 .agentCard2FooterRight {
@@ -465,24 +470,27 @@
   align-items: center;
   gap: 4px;
   height: 26px;
-  padding: 0 7px;
-  border: 1px solid var(--fn-card-border-subtle);
-  border-radius: 5px;
-  background: transparent;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--fn-fill-tertiary, #f2f3f5);
   cursor: pointer;
   font-size: 12px;
-  color: var(--fn-text-tertiary);
+  color: var(--fn-text-secondary);
   line-height: 1;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background 0.16s ease;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
 
   svg {
     flex-shrink: 0;
   }
 
   &:hover:not(:disabled) {
-    background: var(--fn-bg-hover);
+    background: var(--fn-bg-secondary-hover, #e8eaed);
+    color: var(--fn-text-primary);
   }
 
   &:disabled {
@@ -541,20 +549,26 @@
   justify-content: center;
   height: 30px;
   padding: 0 12px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1;
   border-radius: 6px;
-  border: 0.923px solid var(--fn-card-border-subtle);
+  border: 1px solid var(--fn-border-primary, #e5e7eb);
   background: var(--fn-bg-primary);
-  color: var(--fn-text-secondary);
+  color: var(--fn-text-primary);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: box-shadow 0.16s ease;
+  transition:
+    box-shadow 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease,
+    color 0.16s ease;
 
   &:hover:not(:disabled) {
-    box-shadow: var(--fn-shadow-sm);
+    background: var(--fn-bg-secondary, #f7f8fa);
+    border-color: var(--fn-border-strong, #d1d5db);
+    box-shadow: var(--fn-shadow-xs);
   }
 
   &:disabled {
@@ -595,11 +609,11 @@
   }
 
   .agentCard2Desc {
-    margin: 10px 12px 12px;
+    margin: 8px 12px 10px;
   }
 
   .agentCard2Footer {
-    padding: 9px 12px;
+    padding: 8px 12px;
     gap: 6px;
   }
 
@@ -653,9 +667,9 @@
   gap: 3px;
   flex-shrink: 0;
   padding: 0;
-  height: 16px;
+  height: 18px;
   border-radius: 0;
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.02em;
@@ -733,9 +747,13 @@
 }
 
 .memberPickerEmpty {
-  padding: 20px 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--fn-border-secondary);
+  border-radius: 8px;
+  background: var(--fn-bg-secondary);
   text-align: center;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--fn-text-tertiary);
 }
 
@@ -1242,7 +1260,7 @@
   gap: 4px;
   flex-shrink: 0;
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: #52c41a;
   font-weight: 500;
 }
@@ -1299,6 +1317,13 @@
 .gridToolbar.marketSourceRow {
   flex-wrap: nowrap;
   align-items: center;
+}
+
+.marketSceneScroller {
+  && {
+    margin-top: 10px;
+    margin-bottom: 0;
+  }
 }
 
 .marketSourceTabs {
@@ -1432,8 +1457,8 @@
   padding: 0 20px;
   min-height: 48px;
   min-width: 0;
-  background: var(--fn-bg-quaternary);
-  border-top: 1px solid var(--fn-border-subtle);
+  background: var(--fn-bg-primary);
+  border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
   border-radius: 0 0 calc(var(--fn-radius-lg) - 1px)
     calc(var(--fn-radius-lg) - 1px);
 
@@ -1463,8 +1488,8 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 12px;
-  color: var(--fn-text-tertiary);
+  font-size: 12.5px;
+  color: var(--fn-text-secondary);
   white-space: nowrap;
 }
 
@@ -1718,15 +1743,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 36px;
   padding: 4px 0 0;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .gridToolbarLeft {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -1734,13 +1760,13 @@
 .gridToolbarRight {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .toolbarSearch {
-  width: 220px;
-  min-width: 140px;
+  width: 176px;
+  min-width: 120px;
   max-width: 100%;
 
   @media (max-width: 640px) {
@@ -1765,19 +1791,22 @@
 .gridCount {
   font-size: 13px;
   color: var(--fn-text-tertiary);
+  white-space: nowrap;
 }
 
 .toolbarBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   box-sizing: border-box;
-  height: 30px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--fn-btn-outline-border);
   background: transparent;
   color: var(--fn-btn-outline-text);
@@ -1794,8 +1823,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 1px solid var(--fn-border-primary);
   border-radius: var(--fn-radius-md);
@@ -2061,7 +2091,7 @@
 .catalogDrawer {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-height: 200px;
   min-width: 0;
 
@@ -2118,9 +2148,9 @@
 .catalogToolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 .toolbarBtnPrimary {
@@ -2129,7 +2159,7 @@
   justify-content: center;
   gap: 6px;
   box-sizing: border-box;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   font-size: 13px;
   font-weight: 500;
@@ -2152,11 +2182,9 @@
   }
 }
 
-.catalogTabs {
-  min-width: 0;
-
-  :global(.ant-tabs-nav) {
-    margin-bottom: 4px;
+.catalogPills {
+  && {
+    margin: 0;
   }
 }
 
@@ -2169,15 +2197,14 @@
 .catalogGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  row-gap: 16px;
-  column-gap: 12px;
-  padding-top: 4px;
+  gap: 16px;
+  padding-top: 2px;
   width: 100%;
   min-width: 0;
 
   @media (max-width: 767px) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+    gap: 12px;
   }
 }
 
@@ -2188,7 +2215,7 @@
   width: 100%;
   box-sizing: border-box;
   padding: 0;
-  min-height: 196px;
+  min-height: 140px;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -2290,8 +2317,8 @@
 }
 
 .catalogCardDesc {
-  margin: 16px 20px 0;
-  height: 44px;
+  margin: 8px 16px 10px;
+  min-height: 22px;
   font-size: 13px;
   line-height: 22px;
   color: var(--fn-card-desc-text, rgba(0, 0, 0, 0.5));
@@ -2306,13 +2333,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  height: 48px;
-  padding: 0 20px;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 16px;
   margin-top: auto;
   min-width: 0;
-  background: var(--fn-bg-secondary, #fbfbfb);
-  border-top: 1px solid var(--fn-card-border-subtle, rgba(0, 0, 0, 0.05));
+  background: var(--fn-bg-primary);
+  border-top: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
 }
 
 .catalogCardSlug {
@@ -2406,19 +2433,22 @@
 .marketCreateBtn {
   &.marketCreateBtn:global(.octop-btn-primary) {
     flex-shrink: 0;
-    color: var(--fn-btn-outline-text);
-    font-size: 12px;
-    background: var(--fn-bg-elevated);
-    border: 1px solid var(--fn-border-subtle);
-    border-radius: var(--fn-radius-md);
+    color: var(--fn-text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    background: var(--fn-bg-primary);
+    border: 1px solid var(--fn-border-primary, #e5e7eb);
+    border-radius: 6px;
     box-shadow: none;
-    height: 32px;
-    padding: 0 16px;
+    height: 30px;
+    padding: 0 12px;
 
     &:not(:disabled):not(:global(.octop-btn-disabled)):hover {
-      color: var(--fn-btn-outline-text);
-      background: var(--fn-bg-elevated);
-      border-color: var(--fn-border-primary);
+      color: var(--fn-text-primary);
+      background: var(--fn-bg-secondary, #f7f8fa);
+      border-color: var(--fn-border-strong, #d1d5db);
+      box-shadow: var(--fn-shadow-xs);
     }
   }
 }

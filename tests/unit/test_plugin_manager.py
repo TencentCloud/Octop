@@ -535,3 +535,44 @@ def test_load_installed_purges_submodule_cache_on_reload(tmp_path: Path) -> None
     helper.write_text("GREETING = 'new_value'\n", encoding="utf-8")
     second = manager.load_installed(install_deps=False)
     assert second[0].tools[0].fn() == "new_value"
+
+
+def test_list_installed_and_market_author(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = tmp_path / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    p1 = tmp_path / "plugins" / "official-demo"
+    p1.mkdir(parents=True)
+    (p1 / "plugin.yaml").write_text(
+        "id: official-demo\nversion: 1.0.0\nkind: tool\nentry: main.py\n",
+        encoding="utf-8",
+    )
+    (p1 / "main.py").write_text("def setup(ctx): pass\n", encoding="utf-8")
+
+    p2 = tmp_path / "plugins" / "partner-demo"
+    p2.mkdir(parents=True)
+    (p2 / "plugin.yaml").write_text(
+        "id: partner-demo\nversion: 1.0.0\nkind: tool\nauthor: Acme Labs\nentry: main.py\n",
+        encoding="utf-8",
+    )
+    (p2 / "main.py").write_text("def setup(ctx): pass\n", encoding="utf-8")
+
+    mgr = PluginManager(plugins_dir=tmp_path / "plugins", config_path=config)
+    installed = {row["id"]: row for row in mgr.list_installed()}
+    assert installed["official-demo"]["author"] == ""
+    assert installed["partner-demo"]["author"] == "Acme Labs"
+
+    monkeypatch.setattr(
+        "octop.infra.agents.plugins.manager.list_market_plugins",
+        lambda: [
+            {"id": "official-demo", "version": "1.0.0", "name": "Official"},
+            {
+                "id": "partner-demo",
+                "version": "1.0.0",
+                "name": "Partner",
+                "author": "  Acme Labs  ",
+            },
+        ],
+    )
+    market = {row["id"]: row for row in mgr.list_market("zh")}
+    assert market["official-demo"]["author"] == ""
+    assert market["partner-demo"]["author"] == "Acme Labs"
