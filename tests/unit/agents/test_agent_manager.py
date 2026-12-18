@@ -894,7 +894,13 @@ def test_memory_extract_budget_reaches_actual_extractor(tmp_path: Path) -> None:
         extractor = CandidateExtractor(
             llm=runtime._llm_client, max_tokens=service._runtime._extraction_cfg()["max_tokens"]
         )
-        result = extractor._call_with_retry(prompt="test", session_id="test", raw_event_ids=set())
+        result = extractor._call_with_retry(
+            prompt="test",
+            chars=len("test"),
+            depth=0,
+            session_id="test",
+            raw_event_ids=set(),
+        )
         assert result.failure_reason is None
         assert model.bind.call_args.kwargs["max_tokens"] == 1024
         assert model.bind.call_args.kwargs["timeout"] == 45
