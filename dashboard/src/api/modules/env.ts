@@ -11,6 +11,13 @@ export const envsApi = {
       body: JSON.stringify(envs),
     }),
 
+  /** Replace the per-key descriptions shown in the list (#3316). */
+  saveEnvDescriptions: (descriptions: Record<string, string>) =>
+    request<EnvVar[]>("/envs/descriptions", {
+      method: "PUT",
+      body: JSON.stringify(descriptions),
+    }),
+
   deleteEnv: (key: string) =>
     request<EnvVar[]>(`/envs/${encodeURIComponent(key)}`, {
       method: "DELETE",
