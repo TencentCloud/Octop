@@ -1176,3 +1176,184 @@ async def test_ws_channel_pure_text_stream_is_never_preempted() -> None:
     types = [f["type"] for f in frames]
     assert "steer.drained" in types
     assert types[-1] == "turn.ended"
+
+
+@pytest.mark.asyncio
+async def test_ws_channel_steer_continuation_uses_drained_message_id() -> None:
+    """Each drained steer batch uses its own message_id instead of reusing the original ID."""
+    from octop.infra.gateway.steer import SteerCoordinator
+
+    hub = WebSocketHub()
+    frames: list[dict[str, Any]] = []
+
+    async def capture(frame: dict[str, Any]) -> None:
+        frames.append(frame)
+
+    steer = SteerCoordinator()
+
+    class _FakeProcessor:
+        def __init__(self) -> None:
+            self.seen_ids: list[str | None] = []
+            self.seen_texts: list[str] = []
+            self._cancelled = False
+
+        def cancel_agent_stream(self, agent_id: str, thread_id: str) -> None:
+            self._cancelled = True
+
+        async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
+            self.seen_ids.append(msg.metadata.get("client_message_id"))
+            self.seen_texts.append(msg.text)
+            step = len(self.seen_texts)
+            if step == 1:
+                self._cancelled = False
+                yield {"type": "token", "content": "working"}
+                yield {"type": "tool_call_chunk", "name": "bash"}
+                yield {"type": "tool_result", "name": "bash"}
+                # Two steers queued before preemption coalesce into one batch.
+                assert (
+                    steer.admit(
+                        "thread-1",
+                        text="switch to plan B",
+                        client_pending_id="cp1",
+                        expected_turn_id=None,
+                        delivery="auto",
+                    ).status
+                    == "queued"
+                )
+                assert (
+                    steer.admit(
+                        "thread-1",
+                        text="and keep logs",
+                        client_pending_id="cp2",
+                        expected_turn_id=None,
+                        delivery="auto",
+                    ).status
+                    == "queued"
+                )
+                yield {"type": "token", "content": "dropped"}
+                if self._cancelled:
+                    yield {"type": "done"}
+                    return
+                raise AssertionError("stream should have been cancelled")
+            if step == 2:
+                self._cancelled = False
+                yield {"type": "tool_call_chunk", "name": "bash"}
+                yield {"type": "tool_result", "name": "bash"}
+                assert (
+                    steer.admit(
+                        "thread-1",
+                        text="also summarize results",
+                        client_pending_id="cp3",
+                        expected_turn_id=None,
+                        delivery="auto",
+                    ).status
+                    == "queued"
+                )
+                yield {"type": "token", "content": "dropped-2"}
+                if self._cancelled:
+                    yield {"type": "done"}
+                    return
+                raise AssertionError("second stream should have been cancelled")
+            yield {"type": "token", "content": "final steered answer"}
+            yield {"type": "done"}
+
+    processor = _FakeProcessor()
+    channel = WebSocketChannel(processor, hub=hub, steer=steer)  # type: ignore[arg-type]
+    hub.register("conn-1", capture)
+
+    inbound = _steer_inbound("run tests")
+    inbound.metadata["client_message_id"] = "orig-1"
+    await channel.handle_inbound(inbound)
+
+    drained = [f for f in frames if f["type"] == "steer.drained"]
+    assert len(drained) == 2
+    batch1_id = drained[0]["message_id"]
+    batch2_id = drained[1]["message_id"]
+    assert batch1_id != "orig-1"
+    assert batch2_id != "orig-1"
+    assert batch2_id != batch1_id
+    assert processor.seen_ids == ["orig-1", batch1_id, batch2_id]
+    # Original inbound metadata is never mutated.
+    assert inbound.metadata["client_message_id"] == "orig-1"
+
+
+def test_continuation_inbound_clears_original_client_message_id_when_omitted() -> None:
+    """_continuation_inbound must not leak the original client_message_id if none is given."""
+    from octop.infra.gateway.ws.ws_channel import _continuation_inbound
+
+    original = _steer_inbound("first")
+    original.metadata["client_message_id"] = "orig-1"
+
+    with_id = _continuation_inbound(original, text="second", message_id="steer-ulid-1")
+    assert with_id.metadata["client_message_id"] == "steer-ulid-1"
+    assert original.metadata["client_message_id"] == "orig-1"
+
+    without_id = _continuation_inbound(original, text="third")
+    assert "client_message_id" not in without_id.metadata
+
+
+@pytest.mark.asyncio
+async def test_resume_parked_steers_sets_bundle_message_id() -> None:
+    """Parked steers resumed after HITL carry bundle.message_id as client_message_id."""
+    from types import SimpleNamespace
+
+    from octop.infra.gateway.steer import SteerCoordinator
+    from octop.infra.gateway.ws.ws_channel import resume_parked_steers
+
+    hub = WebSocketHub()
+    frames: list[dict[str, Any]] = []
+
+    async def capture(frame: dict[str, Any]) -> None:
+        frames.append(frame)
+
+    hub.register("conn-1", capture)
+    hub.subscribe("thread-1", "conn-1")
+
+    steer = SteerCoordinator()
+    steer.begin_turn("thread-1", user_id=7)
+    steer.remember_context("thread-1", {"session_key": "sk", "thread_id": "thread-1"})
+    assert (
+        steer.admit(
+            "thread-1",
+            text="continue after approval",
+            client_pending_id="cp1",
+            expected_turn_id=None,
+            delivery="auto",
+        ).status
+        == "queued"
+    )
+    steer.set_phase("thread-1", "hitl_paused")
+    steer.end_turn("thread-1")
+
+    enqueued: list[tuple[str, InboundMessage]] = []
+
+    class _FakeChannelManager:
+        _queues: dict[str, object] = {WS_CHANNEL_ID: object()}
+
+        def enqueue(self, channel_id: str, msg: InboundMessage) -> None:
+            enqueued.append((channel_id, msg))
+
+    server = SimpleNamespace(
+        app_runtime=SimpleNamespace(
+            gateway=SimpleNamespace(
+                steer=steer,
+                ws_hub=hub,
+                channel_manager=_FakeChannelManager(),
+            )
+        )
+    )
+
+    await resume_parked_steers(
+        server,
+        agent_id="agent-1",
+        thread_id="thread-1",
+        session_key="sk",
+        channel_type="dashboard",
+        user_id=7,
+    )
+
+    assert len(enqueued) == 1
+    channel_id, msg = enqueued[0]
+    assert channel_id == WS_CHANNEL_ID
+    drained = next(f for f in frames if f["type"] == "steer.drained")
+    assert msg.metadata["client_message_id"] == drained["message_id"]

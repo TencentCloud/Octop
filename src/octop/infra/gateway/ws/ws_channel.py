@@ -302,6 +302,7 @@ class WebSocketChannel(BaseChannel):
                     message,
                     text=outcome.text,
                     blocks=outcome.content_blocks,
+                    message_id=outcome.message_id,
                 )
         except Exception as exc:
             failed = True
@@ -541,9 +542,14 @@ def _continuation_inbound(
     *,
     text: str,
     blocks: tuple[dict[str, Any], ...] = (),
+    message_id: str | None = None,
 ) -> InboundMessage:
     """Clone inbound for a steer continuation (same thread / connection)."""
     meta = dict(original.metadata or {})
+    if message_id:
+        meta["client_message_id"] = message_id
+    else:
+        meta.pop("client_message_id", None)
     content = _content_from_steer(text, blocks)
     attachments = inbound_attachments_from_parts(content)
     if attachments:
@@ -601,6 +607,8 @@ async def resume_parked_steers(
     meta = steer.continuation_metadata(thread_id)
     meta["thread_id"] = thread_id
     meta["session_key"] = session_key
+    if bundle.message_id:
+        meta["client_message_id"] = bundle.message_id
     # Subscribers already on the thread receive the turn. This id only
     # satisfies the inbound guard; it is not a hub connection.
     meta["ws_connection_id"] = f"hitl-resume:{thread_id}"
