@@ -1,10 +1,10 @@
-import { Button } from "antd";
+import { Button } from "@/ui";
 import { ArrowUpRight, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getDesktopBridge, type StarProbe } from "../../utils/desktopBridge";
 import { GITHUB_URL } from "../../utils/projectUrl";
-import styles from "./index.module.less";
+import styles from "./index.module.css";
 
 export type InviteAction =
   | "self_reported"
@@ -53,6 +53,7 @@ export function GitHubStarInvite({
 
   const link = (label: string, primary = false) => (
     <Button
+      className={primary ? styles.primary : styles.textAction}
       type={primary ? "primary" : "link"}
       size={primary ? "middle" : "small"}
       href={GITHUB_URL}
@@ -65,7 +66,9 @@ export function GitHubStarInvite({
       }}
     >
       {label}
-      <ArrowUpRight size={14} aria-hidden />
+      {primary ? (
+        <ArrowUpRight className={styles.arrow} size={15} aria-hidden />
+      ) : null}
     </Button>
   );
 
@@ -90,9 +93,10 @@ export function GitHubStarInvite({
         </span>
         <strong>{t(opened ? "starInvite.return" : "starInvite.title")}</strong>
         <Button
+          className={styles.close}
           type="text"
           size="small"
-          icon={<X size={15} />}
+          icon={<X size={16} />}
           aria-label={t("starInvite.close")}
           disabled={busy}
           onClick={dismiss}
@@ -117,7 +121,11 @@ export function GitHubStarInvite({
       <div className={styles.buttons}>
         {opened ? (
           <>
-            <Button type="primary" onClick={() => onAction("self_reported")}>
+            <Button
+              className={styles.primary}
+              type="primary"
+              onClick={() => onAction("self_reported")}
+            >
               {t("starInvite.already")}
             </Button>
             {link(t("starInvite.reopen"))}
@@ -126,6 +134,7 @@ export function GitHubStarInvite({
           <>
             {direct ? (
               <Button
+                className={styles.primary}
                 type="primary"
                 data-octop-star-action="submit"
                 loading={busy}
@@ -139,7 +148,11 @@ export function GitHubStarInvite({
                 true,
               )
             )}
-            <Button disabled={busy} onClick={dismiss}>
+            <Button
+              className={styles.later}
+              disabled={busy}
+              onClick={dismiss}
+            >
               {t("starInvite.later")}
             </Button>
           </>
@@ -148,6 +161,7 @@ export function GitHubStarInvite({
       <div className={styles.options}>
         {!opened && (
           <Button
+            className={styles.textAction}
             type="text"
             size="small"
             disabled={busy}
@@ -158,6 +172,7 @@ export function GitHubStarInvite({
         )}
         {direct && link(t("starInvite.web"))}
         <Button
+          className={styles.textAction}
           type="text"
           size="small"
           disabled={busy}

@@ -12,9 +12,7 @@ let record: InviteRecord;
 let focused: string;
 let pendingApproval: boolean;
 
-vi.mock("antd", () => ({
-  message: { config: vi.fn() },
-  notification: { config: vi.fn() },
+vi.mock("@/ui", () => ({
   App: { useApp: () => ({ notification, message }) },
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }));
