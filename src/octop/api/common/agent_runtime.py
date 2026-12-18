@@ -29,7 +29,7 @@ class AgentCompactionSettings(BaseModel):
         default=None,
         gt=0,
         le=1,
-        description="Fraction of the context window that starts compaction. Default 0.85.",
+        description="Fraction of the context window that starts compaction. Default 0.80.",
     )
     keep_fraction: float | None = Field(
         default=None,

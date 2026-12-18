@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Alert, App, Empty, Form, Input, Spin, Tabs } from "antd";
+import { Alert, App, Empty, Form, Input, Spin } from "antd";
 
 import {
   Download,
@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
-import TabLabel from "../../../components/TabLabel";
+import PillScroller from "../../../components/PillScroller";
 import {
   OctopCard,
   OctopCardDesc,
@@ -236,23 +236,13 @@ export default function SubagentManager({
     return rows.slice().sort((a, b) => a.name.localeCompare(b.name));
   }, [installedSubagents, debouncedSearch]);
 
-  const tabItems = useMemo(
+  const divisionOptions = useMemo(
     () => [
-      {
-        key: INSTALLED_TAB,
-        label: <TabLabel>{t("subagents.installedTab")}</TabLabel>,
-      },
-      {
-        key: ALL_TAB,
-        label: <TabLabel>{t("subagents.allDivisions")}</TabLabel>,
-      },
+      { value: INSTALLED_TAB, label: t("subagents.installedTab") },
+      { value: ALL_TAB, label: t("subagents.allDivisions") },
       ...divisions.map((d) => ({
-        key: d.id,
-        label: (
-          <TabLabel>
-            {`${divisionLabel(d.id, d.label, d.labels)} (${d.count})`}
-          </TabLabel>
-        ),
+        value: d.id,
+        label: `${divisionLabel(d.id, d.label, d.labels)} (${d.count})`,
       })),
     ],
     [divisions, divisionLabel, t],
@@ -407,7 +397,7 @@ export default function SubagentManager({
             >
               <OctopCardHeader>
                 <OctopCardIcon style={subagentAccentIconStyle(accent)}>
-                  <span style={{ fontSize: 26, lineHeight: 1 }}>
+                  <span style={{ fontSize: 22, lineHeight: 1 }}>
                     {item.emoji ?? "🤖"}
                   </span>
                 </OctopCardIcon>
@@ -415,12 +405,7 @@ export default function SubagentManager({
                   <OctopCardNameRow>
                     <OctopCardName>{itemName(item)}</OctopCardName>
                     {installed ? (
-                      <OctopCardState
-                        style={{
-                          color: "#52c41a",
-                          background: "rgba(82, 196, 26, 0.12)",
-                        }}
-                      >
+                      <OctopCardState tone="success">
                         {t("subagents.installed")}
                       </OctopCardState>
                     ) : null}
@@ -510,19 +495,14 @@ export default function SubagentManager({
             >
               <OctopCardHeader>
                 <OctopCardIcon style={subagentAccentIconStyle(accent)}>
-                  <span style={{ fontSize: 26, lineHeight: 1 }}>
+                  <span style={{ fontSize: 22, lineHeight: 1 }}>
                     {subagent.emoji ?? "🤖"}
                   </span>
                 </OctopCardIcon>
                 <OctopCardTitleBlock>
                   <OctopCardNameRow>
                     <OctopCardName>{subagent.name}</OctopCardName>
-                    <OctopCardState
-                      style={{
-                        color: "#52c41a",
-                        background: "rgba(82, 196, 26, 0.12)",
-                      }}
-                    >
+                    <OctopCardState tone="success">
                       {t("subagents.installed")}
                     </OctopCardState>
                   </OctopCardNameRow>
@@ -599,11 +579,13 @@ export default function SubagentManager({
           ) : null}
         </div>
 
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          items={tabItems}
-          className={styles.catalogTabs}
+        <PillScroller
+          className={styles.catalogPills}
+          options={divisionOptions}
+          active={activeTab}
+          onSelect={setActiveTab}
+          prevLabel={t("experts.marketScenePrev")}
+          nextLabel={t("experts.marketSceneNext")}
         />
 
         {activeTab === INSTALLED_TAB

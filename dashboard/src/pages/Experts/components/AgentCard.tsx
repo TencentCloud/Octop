@@ -522,6 +522,7 @@ export const AgentCard = memo(function AgentCard({
       </div>
       <WorkspaceDrawer
         agentId={agent.agent_id}
+        agent={{ ...agent, state: localState, last_error: localError }}
         open={workspaceDrawerOpen}
         onClose={() => setWorkspaceDrawerOpen(false)}
       />

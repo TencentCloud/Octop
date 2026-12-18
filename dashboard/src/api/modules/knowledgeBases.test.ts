@@ -85,6 +85,25 @@ describe("knowledgeBasesApi", () => {
     );
   });
 
+  it("keeps web previews separate from saving and refreshes by document id", () => {
+    const url = "https://example.com/guide";
+    const body = { url, path: "docs", preview_hash: "a".repeat(64) };
+    knowledgeBasesApi.previewWebPage("kb-1", url);
+    knowledgeBasesApi.addWebPage("kb-1", body);
+    knowledgeBasesApi.refetchWebPage("kb-1", "doc-1");
+    expect(request.mock.calls).toEqual([
+      [
+        "/knowledge-bases/kb-1/documents/web/preview",
+        { method: "POST", body: JSON.stringify({ url }) },
+      ],
+      [
+        "/knowledge-bases/kb-1/documents/web",
+        { method: "POST", body: JSON.stringify(body) },
+      ],
+      ["/knowledge-bases/kb-1/documents/doc-1/refetch", { method: "POST" }],
+    ]);
+  });
+
   it("uses nested document endpoints", () => {
     const file = new File(["document"], "notes.md", { type: "text/markdown" });
     knowledgeBasesApi.uploadDocument("kb-1", file);

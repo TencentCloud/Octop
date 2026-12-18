@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Octop Minimal Chat Theme</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --sidebar: #ede8df;
+      --surface: #fffdf9;
+      --border: #dfd8cc;
+      --text: #1f1d1a;
+      --muted: #766e63;
+      --accent: #c85a32;
+      --accent-soft: #f7e6de;
+      --user-bg: #1f1d1a;
+      --user-text: #fffdf9;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+      font-size: 14px;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 272px 1fr;
+      height: 100vh;
+    }
+    .sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .brand {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+    .brand-tag {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .sidebar-controls {
+      padding: 12px 14px;
+      display: grid;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    select, input, textarea, button {
+      font: inherit;
+    }
+    .select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .thread-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .thread-item {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .thread-item:hover { background: rgba(255, 253, 249, 0.7); }
+    .thread-item.active {
+      background: var(--surface);
+      border-color: var(--border);
+    }
+    .thread-title {
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .thread-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .sidebar-footer {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .topbar {
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .topbar-title {
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .topbar-status {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 860px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .empty {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      max-width: 360px;
+      line-height: 1.6;
+    }
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 82%;
+    }
+    .msg.user { align-self: flex-end; align-items: flex-end; }
+    .msg.assistant { align-self: flex-start; align-items: flex-start; }
+    .msg-role {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+    .msg-bubble {
+      padding: 11px 14px;
+      border-radius: var(--radius);
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.6;
+    }
+    .msg.user .msg-bubble {
+      background: var(--user-bg);
+      color: var(--user-text);
+      border-bottom-right-radius: 4px;
+    }
+    .msg.assistant .msg-bubble {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .composer-wrap {
+      padding: 14px 24px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .composer {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .composer textarea {
+      flex: 1;
+      resize: none;
+      min-height: 44px;
+      max-height: 160px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+    }
+    .composer textarea:focus { border-color: var(--accent); }
+    .login-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(31, 29, 26, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-mask.open { display: flex; }
+    .login-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: grid;
+      gap: 12px;
+    }
+    .login-card h2 { margin: 0; font-size: 18px; }
+    .login-card input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .error-text { color: #b91c1c; font-size: 12px; min-height: 16px; }
+    @media (max-width: 720px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-title">Octop Chat</span>
+        <span class="brand-tag">Starter Theme</span>
+      </div>
+      <div class="sidebar-controls">
+        <select id="agentSelect" class="select" aria-label="选择专家"></select>
+        <button id="newThreadBtn" class="btn btn-primary">+ 新建对话</button>
+      </div>
+      <div id="threadList" class="thread-list"></div>
+      <div class="sidebar-footer">
+        <div id="userInfo">未登录</div>
+        <button id="restoreThemeBtn" class="btn">切回默认主题</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div id="chatTitle" class="topbar-title">极简对话主题</div>
+        <div id="wsStatus" class="topbar-status">就绪</div>
+      </header>
+
+      <section id="messages" class="messages">
+        <div class="empty">选择左侧历史对话，或直接输入消息开始交流。</div>
+      </section>
+
+      <div class="composer-wrap">
+        <form id="composerForm" class="composer">
+          <textarea id="promptInput" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行..."></textarea>
+          <button id="sendBtn" type="submit" class="btn btn-primary">发送</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <div id="loginMask" class="login-mask">
+    <form id="loginForm" class="login-card">
+      <h2>登录 Octop</h2>
+      <input id="loginUser" placeholder="用户名" autocomplete="username" required />
+      <input id="loginPass" type="password" placeholder="密码" autocomplete="current-password" required />
+      <div id="loginErr" class="error-text"></div>
+      <button type="submit" class="btn btn-primary">登录</button>
+    </form>
+  </div>
+
+  <script>
+    const state = {
+      agents: [],
+      agentId: null,
+      threads: [],
+      threadId: null,
+      messages: [],
+      ws: null,
+      streaming: false,
+      streamBubble: null,
+      streamText: "",
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function getToken() {
+      return localStorage.getItem("auth_token") || sessionStorage.getItem("auth_token") || "";
+    }
+
+    async function api(path, options = {}) {
+      const token = getToken();
+      const headers = { ...(options.headers || {}) };
+      if (token) headers.Authorization = "Bearer " + token;
+      if (options.body && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
+      const res = await fetch("/api" + path, { ...options, headers });
+      if (res.status === 401) {
+        $("loginMask").classList.add("open");
+        throw new Error("unauthorized");
+      }
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || ("HTTP " + res.status));
+      }
+      return res.json();
+    }
+
+    function extractText(msg) {
+      if (!msg) return "";
+      if (typeof msg.content === "string") return msg.content;
+      if (typeof msg.text === "string") return msg.text;
+      if (Array.isArray(msg.content)) {
+        return msg.content
+          .map((part) => (typeof part === "string" ? part : part?.text || ""))
+          .filter(Boolean)
+          .join("\n");
+      }
+      return "";
+    }
+
+    function renderThreads() {
+      const el = $("threadList");
+      el.innerHTML = "";
+      if (!state.threads.length) {
+        el.innerHTML = '<div class="thread-meta" style="padding:12px">暂无历史记录</div>';
+        return;
+      }
+      for (const item of state.threads) {
+        const tid = item.thread_id || item.id;
+        const btn = document.createElement("button");
+        btn.className = "thread-item" + (tid === state.threadId ? " active" : "");
+        btn.innerHTML = `
+          <span class="thread-title"></span>
+          <span class="thread-meta"></span>
+        `;
+        btn.querySelector(".thread-title").textContent = item.title || "新对话";
+        btn.querySelector(".thread-meta").textContent =
+          (item.updated_at || item.created_at || "").slice(0, 16).replace("T", " ");
+        btn.onclick = () => selectThread(tid, item.title || "新对话");
+        el.appendChild(btn);
+      }
+    }
+
+    function appendMessageEl(role, text) {
+      const box = $("messages");
+      const empty = box.querySelector(".empty");
+      if (empty) empty.remove();
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + (role === "user" ? "user" : "assistant");
+      const roleEl = document.createElement("div");
+      roleEl.className = "msg-role";
+      roleEl.textContent = role === "user" ? "我" : "助手";
+      const bubble = document.createElement("div");
+      bubble.className = "msg-bubble";
+      bubble.textContent = text;
+      wrap.append(roleEl, bubble);
+      box.appendChild(wrap);
+      box.scrollTop = box.scrollHeight;
+      return bubble;
+    }
+
+    function renderMessages() {
+      const box = $("messages");
+      box.innerHTML = "";
+      if (!state.messages.length) {
+        box.innerHTML = '<div class="empty">开始一段新对话吧。</div>';
+        return;
+      }
+      for (const msg of state.messages) {
+        const role = msg.role === "user" || msg.type === "human" ? "user" : "assistant";
+        const text = extractText(msg);
+        if (text) appendMessageEl(role, text);
+      }
+    }
+
+    function connectWs() {
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+      if (!state.agentId) return;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const token = encodeURIComponent(getToken());
+      const ws = new WebSocket(
+        `${proto}//${location.host}/api/agents/${encodeURIComponent(state.agentId)}/chat/ws?token=${token}`
+      );
+      $("wsStatus").textContent = "连接中...";
+      ws.onopen = () => { $("wsStatus").textContent = "已连接"; };
+      ws.onclose = () => { $("wsStatus").textContent = "已断开"; };
+      ws.onmessage = (ev) => {
+        let frame;
+        try { frame = JSON.parse(ev.data); } catch { return; }
+        const t = frame.type;
+        if (t === "delta" || t === "text" || t === "token" || t === "chunk") {
+          const piece = frame.text ?? frame.delta ?? frame.content ?? "";
+          if (!piece) return;
+          if (!state.streamBubble) {
+            state.streamText = "";
+            state.streamBubble = appendMessageEl("assistant", "");
+          }
+          state.streamText += piece;
+          state.streamBubble.textContent = state.streamText;
+          $("messages").scrollTop = $("messages").scrollHeight;
+        } else if (t === "done" || t === "turn_end" || t === "complete") {
+          state.streaming = false;
+          state.streamBubble = null;
+          $("sendBtn").disabled = false;
+          $("wsStatus").textContent = "已连接";
+          loadThreads();
+          if (state.threadId) loadHistory(state.threadId);
+        } else if (t === "error") {
+          state.streaming = false;
+          state.streamBubble = null;
+          $("sendBtn").disabled = false;
+          appendMessageEl("assistant", "错误：" + (frame.message || "请求失败"));
+        }
+      };
+      state.ws = ws;
+    }
+
+    async function loadHistory(threadId) {
+      const data = await api(
+        `/agents/${encodeURIComponent(state.agentId)}/threads/${encodeURIComponent(threadId)}/history?limit=100`
+      );
+      state.messages = Array.isArray(data) ? data : (data.messages || data.items || []);
+      renderMessages();
+    }
+
+    async function selectThread(threadId, title) {
+      state.threadId = threadId;
+      $("chatTitle").textContent = title || "对话";
+      renderThreads();
+      await loadHistory(threadId);
+    }
+
+    async function loadThreads() {
+      if (!state.agentId) return;
+      const data = await api(`/agents/${encodeURIComponent(state.agentId)}/threads?limit=50`);
+      state.threads = Array.isArray(data) ? data : (data.threads || data.items || []);
+      renderThreads();
+    }
+
+    async function createThread() {
+      const created = await api(`/agents/${encodeURIComponent(state.agentId)}/threads`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      const tid = created.thread_id || created.id;
+      await loadThreads();
+      await selectThread(tid, created.title || "新对话");
+      return tid;
+    }
+
+    async function bootstrap() {
+      const me = await api("/auth/me");
+      $("userInfo").textContent = `当前用户：${me.display_name || me.username}`;
+      const rawAgents = await api("/agents");
+      state.agents = Array.isArray(rawAgents) ? rawAgents : (rawAgents.agents || []);
+      const sel = $("agentSelect");
+      sel.innerHTML = "";
+      for (const a of state.agents) {
+        const opt = document.createElement("option");
+        opt.value = a.agent_id || a.id;
+        opt.textContent = a.name || opt.value;
+        sel.appendChild(opt);
+      }
+      if (state.agents.length) {
+        state.agentId = sel.value;
+        connectWs();
+        await loadThreads();
+        if (state.threads.length) {
+          const first = state.threads[0];
+          await selectThread(first.thread_id || first.id, first.title || "新对话");
+        } else {
+          state.threadId = null;
+          state.messages = [];
+          renderMessages();
+        }
+      }
+    }
+
+    $("agentSelect").onchange = async (e) => {
+      state.agentId = e.target.value;
+      state.threadId = null;
+      state.messages = [];
+      connectWs();
+      await loadThreads();
+      if (state.threads.length) {
+        const first = state.threads[0];
+        await selectThread(first.thread_id || first.id, first.title || "新对话");
+      } else {
+        renderMessages();
+      }
+    };
+
+    $("newThreadBtn").onclick = () => createThread();
+
+    $("composerForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const text = $("promptInput").value.trim();
+      if (!text || state.streaming || !state.agentId) return;
+      if (!state.threadId) {
+        await createThread();
+      }
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        connectWs();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      $("promptInput").value = "";
+      appendMessageEl("user", text);
+      state.streaming = true;
+      state.streamBubble = null;
+      $("sendBtn").disabled = true;
+      $("wsStatus").textContent = "思考中...";
+      state.ws.send(JSON.stringify({
+        type: "user_turn",
+        thread_id: state.threadId,
+        text,
+      }));
+    };
+
+    $("promptInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        $("composerForm").requestSubmit();
+      }
+    });
+
+    $("restoreThemeBtn").onclick = async () => {
+      try {
+        await api("/admin/themes/active", {
+          method: "PUT",
+          body: JSON.stringify({ theme: "default" }),
+        });
+        location.reload();
+      } catch (err) {
+        alert("切回默认主题失败：" + err.message);
+      }
+    };
+
+    $("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      $("loginErr").textContent = "";
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: $("loginUser").value.trim(),
+            password: $("loginPass").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.access_token) {
+          throw new Error(data.message || data.detail || "登录失败");
+        }
+        localStorage.setItem("auth_token", data.access_token);
+        $("loginMask").classList.remove("open");
+        await bootstrap();
+      } catch (err) {
+        $("loginErr").textContent = err.message;
+      }
+    };
+
+    bootstrap().catch(() => {});
+  </script>
+</body>
+</html>

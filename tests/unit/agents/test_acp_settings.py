@@ -57,6 +57,17 @@ def test_antigravity_builtin_defaults(
     assert runners["antigravity"]["tool_parse_mode"] == "update_detail"
 
 
+def test_deepseek_harness_builtin_defaults(
+    acp_store: tuple[ACPSettingsStore, AgentRepo, int],
+) -> None:
+    store, _, user_id = acp_store
+    runners = store.load_runners(user_id=user_id)
+    assert runners["deepseek_harness"]["command"] == "dsh"
+    assert runners["deepseek_harness"]["args"] == ["acp"]
+    assert runners["deepseek_harness"]["trusted"] is True
+    assert runners["deepseek_harness"]["tool_parse_mode"] == "update_detail"
+
+
 def test_save_and_load_round_trip(acp_store: tuple[ACPSettingsStore, AgentRepo, int]) -> None:
     store, _, user_id = acp_store
     saved = store.save_runners(

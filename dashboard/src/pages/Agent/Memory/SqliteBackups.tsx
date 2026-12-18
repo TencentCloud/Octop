@@ -64,7 +64,10 @@ export default function SqliteBackups({
         size="small"
         loading={loading}
         rowKey="backup_id"
-        pagination={{ pageSize: 5, hideOnSinglePage: true }}
+        pagination={{
+          defaultPageSize: 5,
+          hideOnSinglePage: backups.length <= 5,
+        }}
         scroll={{ x: 640 }}
         dataSource={backups}
         locale={{ emptyText: t("memory.storage.noBackups") }}
