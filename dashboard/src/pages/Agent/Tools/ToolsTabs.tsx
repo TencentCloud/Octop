@@ -62,12 +62,16 @@ export default function ToolsTabs({
         )}
       >
         {resolvedTab === "builtin" ? (
-          <>
-            {agentId && canComputerUse ? (
-              <ComputerUseCard agentId={agentId} />
-            ) : null}
-            <ToolsPanel agentId={agentId} source="builtin" managed={managed} />
-          </>
+          <ToolsPanel
+            agentId={agentId}
+            source="builtin"
+            managed={managed}
+            header={
+              agentId && canComputerUse ? (
+                <ComputerUseCard agentId={agentId} />
+              ) : null
+            }
+          />
         ) : resolvedTab === "plugin" ? (
           <ToolsPanel agentId={agentId} source="plugin" />
         ) : (

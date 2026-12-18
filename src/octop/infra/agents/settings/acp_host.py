@@ -158,7 +158,7 @@ _CATALOG: dict[str, _RunnerSpec] = {
     ),
     "cursor_cli": _RunnerSpec(
         command="agent",
-        args=("acp",),
+        args=("--trust", "acp"),
         requires=(),
         docs_url="https://cursor.com/docs/cli/installation",
         label_zh="Cursor CLI",

@@ -19,6 +19,7 @@ from octop.infra.agents.teams import is_team_agent
 from octop.infra.control import computer_use_session
 from octop.infra.control.computer_use import (
     computer_use_status,
+    install_computer_use_runtime,
     open_mac_privacy_pane,
     request_mac_permissions,
     set_target,
@@ -84,6 +85,16 @@ class ComputerUseStatusResponse(BaseModel):
     error: str | None = None
 
 
+class ComputerUseInstallResponse(BaseModel):
+    ok: bool = Field(description="Whether the runtime is now installed and detected.")
+    already_installed: bool = False
+    install_command: str = Field(
+        description="Manual npm command to run if automatic installation failed."
+    )
+    status: ComputerUseStatusResponse
+    error: str | None = None
+
+
 class OpenPermissionBody(BaseModel):
     permission: Literal["accessibility", "screenRecording"]
 
@@ -113,6 +124,23 @@ async def get_status(
 ) -> ComputerUseStatusResponse:
     status = await asyncio.to_thread(computer_use_status)
     return ComputerUseStatusResponse(**status.to_dict())
+
+
+@router.post(
+    "/computer-use/install",
+    summary="Install the open-computer-use runtime",
+    description=(
+        "Runs `npm install -g open-computer-use` on the Octop host (falling back to "
+        "`~/.npm-global` when the global npm prefix is not writable) and returns the "
+        "refreshed status. Returns `ok: false` with `error` and `install_command` on failure."
+    ),
+    response_model=ComputerUseInstallResponse,
+)
+async def install_runtime(
+    _user: Any = Depends(require_permission("desktop")),
+) -> ComputerUseInstallResponse:
+    result = await asyncio.to_thread(install_computer_use_runtime)
+    return ComputerUseInstallResponse(**result.to_dict())
 
 
 @router.post(

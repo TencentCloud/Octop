@@ -2322,7 +2322,11 @@ function upsertToolCall(
   const id = chunk.id?.trim() || undefined;
   const indexKey = toolIndexKey(chunk.index);
   const callId = id ?? indexKey;
-  const existingMsgId = resolveToolMessageId(state, chunk, speaker);
+  let existingMsgId = resolveToolMessageId(state, chunk, speaker);
+  if (!existingMsgId && id) {
+    const prior = state.messages.find((m) => m.toolData?.callId === id);
+    if (prior) existingMsgId = prior.id;
+  }
   if (existingMsgId) {
     const idx = state.messages.findIndex((m) => m.id === existingMsgId);
     if (idx >= 0) {
@@ -2489,6 +2493,14 @@ function closeToolCall(
     }
   }
 
+  if (toolIdx < 0 && toolCallId) {
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      if (state.messages[i].toolData?.callId === toolCallId) {
+        toolIdx = i;
+        break;
+      }
+    }
+  }
   if (toolIdx < 0) {
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i];
@@ -2510,7 +2522,7 @@ function closeToolCall(
   }
   if (toolIdx < 0) return;
   const target = state.messages[toolIdx];
-  const output = extractToolResultOutput(messages);
+  const output = extractToolResultOutput(messages) || target.toolData?.output;
   const artifact = extractToolResultArtifact(messages);
   const explicitToolError = messages.some(
     (raw) =>

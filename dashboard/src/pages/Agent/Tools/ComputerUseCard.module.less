@@ -2,15 +2,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 0 12px 20px 0;
   padding: 16px 18px;
   border: 1px solid var(--fn-card-border-normal);
   border-radius: 12px;
   background: var(--fn-bg-elevated);
-
-  @media (max-width: 767px) {
-    margin-right: 0;
-  }
 }
 
 .header {
@@ -123,6 +118,20 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--fn-text-tertiary, var(--fn-text-secondary));
+}
+
+.errorHint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-color-error, #ff4d4f);
+  word-break: break-word;
 }
 
 .actions {

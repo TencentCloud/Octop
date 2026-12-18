@@ -44,13 +44,20 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
   const [agent, setAgent] = useState<AgentComputerUse | null>(null);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState<{
+    error: string | null;
+    command: string;
+  } | null>(null);
   // Open while asking which desktop to operate; `enable` turns the switch on after.
   const [picker, setPicker] = useState<{ enable: boolean } | null>(null);
 
   const refreshStatus = useCallback(async () => {
     setChecking(true);
     try {
-      setStatus(await computerUseApi.status());
+      const fresh = await computerUseApi.status();
+      setStatus(fresh);
+      if (fresh.installed) setInstallError(null);
     } catch {
       setStatus(null);
     } finally {
@@ -128,6 +135,31 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
     }
   };
 
+  const installRuntime = async () => {
+    if (installing) return;
+    setInstalling(true);
+    setInstallError(null);
+    try {
+      const res = await computerUseApi.install();
+      setStatus(res.status);
+      if (res.ok) {
+        message.success(t("computerUse.installSuccess"));
+      } else {
+        setInstallError({
+          error: res.error ?? null,
+          command: res.install_command,
+        });
+      }
+    } catch (err) {
+      setInstallError({
+        error: err instanceof Error ? err.message : null,
+        command: "npm install -g open-computer-use",
+      });
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   const isMac = status?.platform === "macos";
   const isLinux = status?.platform === "linux";
   const missing = status?.missing_components ?? [];
@@ -182,9 +214,32 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
           <StatusIcon ok={Boolean(status?.installed)} />
           <span className={styles.rowLabel}>{t("computerUse.runtime")}</span>
           <span className={styles.rowValue}>{runtimeText}</span>
+          {status && !status.installed ? (
+            <Button
+              size="small"
+              type="primary"
+              loading={installing}
+              onClick={() => void installRuntime()}
+            >
+              {installing
+                ? t("computerUse.installing")
+                : t("computerUse.install")}
+            </Button>
+          ) : null}
         </div>
-        {status && !status.installed ? (
-          <p className={styles.hint}>{t("computerUse.installHint")}</p>
+        {installError && !status?.installed ? (
+          <div className={styles.errorHint}>
+            {installError.error ? (
+              <p className={styles.errorText}>
+                {t("computerUse.installFailed", { error: installError.error })}
+              </p>
+            ) : null}
+            <p className={styles.hint}>
+              {t("computerUse.installFailedManual", {
+                command: installError.command,
+              })}
+            </p>
+          </div>
         ) : null}
 
         {isLinux ? (

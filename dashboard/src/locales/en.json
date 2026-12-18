@@ -2305,6 +2305,7 @@
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
     "call_deferred_tool": "Call on demand",
+    "DeferExecuteTool": "Run tool",
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
@@ -2346,7 +2347,11 @@
     "runtimeReady": "Ready v{{version}}",
     "runtimeMissing": "Not found",
     "runtimeUnknown": "Checking…",
-    "installHint": "The Octop desktop app bundles the runtime. For other installs, run npm install -g open-computer-use on the machine running Octop, then check again.",
+    "install": "Auto install",
+    "installing": "Installing…",
+    "installSuccess": "Runtime installed",
+    "installFailed": "Auto-install failed: {{error}}",
+    "installFailedManual": "Run {{command}} manually on the machine running Octop, then check again.",
     "permissions": {
       "accessibility": "Accessibility",
       "screenRecording": "Screen Recording"
