@@ -3,41 +3,41 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Form } from "@/ui";
 import { message } from "@/utils/message";
-import { request } from "../../../api/request";
-import { octopAgentsApi } from "../../../api/modules/octopAgents";
+import { request } from "@/api/request";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
 import {
   expertMarketApi,
   type MarketExpert,
-} from "../../../api/modules/expertMarket";
+} from "@/api/modules/expertMarket";
 import {
   publishedExpertsApi,
   type PublishedExpert,
-} from "../../../api/modules/publishedExperts";
-import { skillPackagesApi } from "../../../api/modules/skillPackages";
-import type { SkillPackage } from "../../../api/types/skillPackage";
-import { expertPresetSrc } from "../../../components/AvatarPicker";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/publishedExperts";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
+import type { SkillPackage } from "@/api/types/skillPackage";
+import { expertPresetSrc } from "@/components/AvatarPicker";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   expertPaletteColor,
   parseStoredColor,
-} from "../../../utils/expertColor";
+} from "@/utils/expertColor";
 import {
   DEFAULT_PALETTE,
   isCuratedPalette,
-} from "../../../styles/themePalettes";
+} from "@/styles/themePalettes";
 import {
   buildAgentRuntimeRequest,
   emptyAgentRuntimeFormValues,
   type AgentRuntimeFormValues,
-} from "../../../utils/agentRuntimeConfig";
-import { useAgentFormResources } from "../../../hooks/useAgentFormResources";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { pickLocale } from "../../../utils/localizedText";
+} from "@/utils/agentRuntimeConfig";
+import { useAgentFormResources } from "@/hooks/useAgentFormResources";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { pickLocale } from "@/utils/localizedText";
 import {
   buildModelSelectOptions,
   defaultModelFromForm,
   MODEL_AUTO_VALUE,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 import {
   DEFAULT_CONVERSATION_MODE,
   type ConversationMode,
@@ -65,8 +65,8 @@ import {
   validatePathMappings,
   type PathMapping,
 } from "./agentBackendForm";
-import { useResourceVisibilityAvailable } from "../../../components/ResourceVisibilityFields";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+import { useResourceVisibilityAvailable } from "@/components/ResourceVisibilityFields";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import { type WelcomeConfigRef } from "./WelcomeConfig";
 import {
   normalizeQuickPrompts,

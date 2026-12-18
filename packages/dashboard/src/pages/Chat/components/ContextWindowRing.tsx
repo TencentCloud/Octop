@@ -7,7 +7,7 @@ import {
   octopThreadsApi,
   type ContextUsageBreakdown,
   type ContextUsageSegmentKey,
-} from "../../../api/modules/octopThreads";
+} from "@/api/modules/octopThreads";
 import { isPendingThread } from "../hooks/useSessions";
 import { contextUsedPercent } from "../hooks/useChatContextWindow";
 

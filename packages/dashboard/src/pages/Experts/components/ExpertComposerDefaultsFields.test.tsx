@@ -11,15 +11,15 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 7 }),
 }));
 
-vi.mock("../../../api/modules/knowledgeBases", () => ({
+vi.mock("@/api/modules/knowledgeBases", () => ({
   knowledgeBasesApi: { list: listKnowledge },
 }));
 
-vi.mock("../../../api/modules/connectors", () => ({
+vi.mock("@/api/modules/connectors", () => ({
   connectorsApi: { listInstances },
 }));
 

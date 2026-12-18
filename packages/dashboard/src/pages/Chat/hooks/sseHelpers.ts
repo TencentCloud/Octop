@@ -9,8 +9,8 @@ import type {
   MessageMetadata,
   ProcessErrorInfo,
   TokenUsage,
-} from "../../../api/types";
-import type { ContentBlockItem } from "../../../utils/messageParser";
+} from "@/api/types";
+import type { ContentBlockItem } from "@/utils/messageParser";
 
 export interface ToolCallData {
   name?: string;

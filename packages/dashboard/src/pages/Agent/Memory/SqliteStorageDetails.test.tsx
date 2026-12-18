@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { MemoryStorageInspection } from "../../../api/modules/memoryDashboard";
+import type { MemoryStorageInspection } from "@/api/modules/memoryDashboard";
 import SqliteStorageDetails from "./SqliteStorageDetails";
 
 const snapshot = {

@@ -5,18 +5,18 @@ import {
   memoryDashboardApi,
   type MemoryStorageInspection,
   type MemoryStorageJob,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import MemoryStorage from "./MemoryStorage";
-import { message } from "../../../utils/message";
+import { message } from "@/utils/message";
 
-vi.mock("../../../utils/message", () => ({
+vi.mock("@/utils/message", () => ({
   message: { success: vi.fn() },
 }));
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "Asia/Shanghai",
 }));
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     checkStorage: vi.fn(),
     storageMaintenanceStatus: vi.fn(),

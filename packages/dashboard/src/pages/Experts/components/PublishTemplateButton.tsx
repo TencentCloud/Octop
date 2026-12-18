@@ -5,9 +5,9 @@ import { Upload } from "lucide-react";
 import {
   publishedExpertsApi,
   type PublishedExpert,
-} from "../../../api/modules/publishedExperts";
-import { apiErrorMessage } from "../../../utils/apiError";
-import type { OctopAgent } from "../../../context/AgentContext";
+} from "@/api/modules/publishedExperts";
+import { apiErrorMessage } from "@/utils/apiError";
+import type { OctopAgent } from "@/context/AgentContext";
 import PublishExpertDrawer from "./PublishExpertDrawer";
 import { AGENT_CARD2_NAME_ACTION_BTN_CLASS } from "../expertStyles";
 

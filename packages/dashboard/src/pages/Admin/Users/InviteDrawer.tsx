@@ -23,7 +23,7 @@ import {
   userRoleLabel,
   userRolesApi,
   type UserRole,
-} from "../../../api/modules/userRoles";
+} from "@/api/modules/userRoles";
 import { RoleSelectLabel } from "./ProfileAvatar";
 import {
   DEFAULT_EXPERT_TEMPLATE_ID,
@@ -37,13 +37,13 @@ import {
   type InviteRow,
   type InviteStatus,
   type InviteUsersResponse,
-} from "../../../api/modules/invites";
+} from "@/api/modules/invites";
 import { message } from "@/utils/message";
-import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
-import { copyText } from "../../../utils/copyText";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
+import { apiErrorMessage, parseApiError } from "@/utils/apiError";
+import { copyText } from "@/utils/copyText";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 
 const { Text } = Typography;
 

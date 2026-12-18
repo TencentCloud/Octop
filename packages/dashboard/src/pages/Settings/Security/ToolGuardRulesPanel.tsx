@@ -14,7 +14,7 @@ import { message } from "@/utils/message";
 
 import type { ColumnsType } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { securityApi, type ToolGuardRule } from "../../../api/modules/security";
+import { securityApi, type ToolGuardRule } from "@/api/modules/security";
 
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;

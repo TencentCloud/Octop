@@ -2,19 +2,19 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import { message } from "../../../utils/message";
-import { modal } from "../../../utils/modal";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import { message } from "@/utils/message";
+import { modal } from "@/utils/modal";
 import {
   confirmDeleteConversation,
   deleteConversation,
 } from "./deleteConversation";
 
-vi.mock("../../../utils/modal", () => ({
+vi.mock("@/utils/modal", () => ({
   modal: { confirm: vi.fn() },
 }));
 
-vi.mock("../../../utils/message", () => ({
+vi.mock("@/utils/message", () => ({
   message: {
     error: vi.fn(),
     success: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock("../../../utils/message", () => ({
   },
 }));
 
-vi.mock("../../../api/modules/octopThreads", () => ({
+vi.mock("@/api/modules/octopThreads", () => ({
   octopThreadsApi: { delete: vi.fn() },
 }));
 

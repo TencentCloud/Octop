@@ -2,7 +2,7 @@ import type {
   TrajectoryEvent,
   TrajectoryKind,
   TrajectoryMetrics,
-} from "../../../api/modules/trajectory";
+} from "@/api/modules/trajectory";
 
 export type TrajectoryLane = "input" | "model" | "tools";
 

@@ -20,9 +20,9 @@ import {
   makeCandidate,
   promoteResp,
   rejectResp,
-} from "../../../test/memoryFixtures";
+} from "@/test/memoryFixtures";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     listCandidates: vi.fn(),
     promoteCandidate: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import CandidatesReview from "./CandidatesReview";
 
 const api = vi.mocked(memoryDashboardApi, true);

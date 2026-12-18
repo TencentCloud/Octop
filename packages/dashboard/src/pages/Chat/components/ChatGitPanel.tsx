@@ -19,10 +19,10 @@ import {
   gitApi,
   type GitCommitEntry,
   type GitDiff,
-} from "../../../api/modules/git";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+} from "@/api/modules/git";
+import { apiErrorMessage } from "@/utils/apiError";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import {
   useWorkspaceGit,
   type UseWorkspaceGitResult,

@@ -9,7 +9,7 @@ import {
   userRoleDrift,
   userRoleLabel,
   type UserRole,
-} from "../../../api/modules/userRoles";
+} from "@/api/modules/userRoles";
 import { ROLE_SELECT_ICON_CLASS } from "./userStyles";
 import { ProfileAvatar, RoleSelectLabel } from "./ProfileAvatar";
 import { UserRow, policyFieldsFromRole } from "./userListModel";

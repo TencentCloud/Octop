@@ -1,4 +1,4 @@
-import { isDesktopShell } from "../../../utils/desktopBridge";
+import { isDesktopShell } from "@/utils/desktopBridge";
 
 /** System browser on desktop; a new tab in the web dashboard. */
 export function openExternalBrowserUrl(url: string): void {

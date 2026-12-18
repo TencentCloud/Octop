@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { cn } from "@octop/ui";
-import api from "../../../../api";
-import type { MBTITestQuestion, MBTIType } from "../../../../api/types";
+import api from "@/api";
+import type { MBTITestQuestion, MBTIType } from "@/api/types";
 
 const DISCLAIMER_CLASS =
   "flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,#f59e0b_20%,transparent)] bg-[color-mix(in_srgb,#f59e0b_8%,transparent)] px-3.5 py-2.5 text-left text-xs leading-normal text-muted-foreground [&_svg]:mt-px [&_svg]:shrink-0 [&_svg]:text-[#f59e0b]";

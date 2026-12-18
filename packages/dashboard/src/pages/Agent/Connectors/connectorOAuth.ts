@@ -6,8 +6,8 @@ import {
   type ConnectorInstance,
   type OAuthPendingResult,
   type OAuthStartTarget,
-} from "../../../api/modules/connectors";
-import { parseApiError } from "../../../utils/apiError";
+} from "@/api/modules/connectors";
+import { parseApiError } from "@/utils/apiError";
 import {
   isAuthPopupBlocked,
   navigateAuthWindow,

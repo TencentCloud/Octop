@@ -1,15 +1,15 @@
 import { useTranslation } from "react-i18next";
 import { Loader, Shimmer } from "@octop/ui";
-import { useElapsedSince } from "../../../hooks/useElapsedSeconds";
-import { useAgent } from "../../../context/AgentContext";
+import { useElapsedSince } from "@/hooks/useElapsedSeconds";
+import { useAgent } from "@/context/AgentContext";
 import {
   isTeamAgent,
   isTeamHostSpeaker,
   resolveSpeakerFace,
-} from "../../../utils/teamAgent";
-import { rewritePeerSpeakerId } from "../../../utils/remoteExpert";
+} from "@/utils/teamAgent";
+import { rewritePeerSpeakerId } from "@/utils/remoteExpert";
 import { managedRunnerId } from "../../Experts/components/ManagedAvatarMark";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
 import { ExpertMessageAvatar } from "./MessageSender";
 
 interface GeneratingIndicatorProps {

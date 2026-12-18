@@ -10,7 +10,7 @@ import {
   TrayCard,
   cn,
 } from "@octop/ui";
-import type { AskQuestion } from "../../../api/types/hitl";
+import type { AskQuestion } from "@/api/types/hitl";
 
 const BLOCK_CLASS = "pt-1 px-0 pb-3.5";
 const QUESTION_ROW_CLASS = "mb-2 flex items-baseline gap-2";

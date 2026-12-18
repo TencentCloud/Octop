@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { beginPointerDragSession } from "../../../hooks/usePointerDragSession";
+import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 
 export const CHAT_SIDEBAR_KEY = "octop:chat-sidebar:open";
 export const CHAT_SIDEBAR_WIDTH_KEY = "octop:chat-sidebar:width";

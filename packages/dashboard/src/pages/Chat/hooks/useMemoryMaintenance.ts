@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 
 export type MemoryMaintenancePhase =
   | "idle"

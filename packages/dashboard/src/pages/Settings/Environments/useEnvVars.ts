@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import api from "../../../api";
-import type { EnvVar } from "../../../api/types";
+import api from "@/api";
+import type { EnvVar } from "@/api/types";
 
 export function useEnvVars() {
   const [envVars, setEnvVars] = useState<EnvVar[]>([]);

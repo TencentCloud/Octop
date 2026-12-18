@@ -4,8 +4,8 @@ import { Form, Tooltip, Checkbox, Typography } from "@/ui";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { preferencesApi } from "../../../api/modules/preferences";
-import type { SidebarNavLayout } from "../../../layouts/sidebarNavLayout";
+import { preferencesApi } from "@/api/modules/preferences";
+import type { SidebarNavLayout } from "@/layouts/sidebarNavLayout";
 import { buildPermissionPickerGroups } from "./permissionPickerLayout";
 import {
   CREATE_USER_PERM_ITEM_CLASS,

@@ -17,9 +17,9 @@ import {
   SheetTitle,
   cn,
 } from "@octop/ui";
-import { request } from "../../../api/request";
-import { userRoleDrift } from "../../../api/modules/userRoles";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { request } from "@/api/request";
+import { userRoleDrift } from "@/api/modules/userRoles";
+import { apiErrorMessage } from "@/utils/apiError";
 import { PERM_ADMIN_HINT_CLASS, PERM_SECTION_HINT_CLASS } from "./userStyles";
 
 import {

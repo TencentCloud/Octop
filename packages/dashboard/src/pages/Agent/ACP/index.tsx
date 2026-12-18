@@ -3,17 +3,17 @@ import { Alert, App, Button, Empty, Form, Switch } from "@/ui";
 
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import PageShell from "../../../layouts/PageShell";
-import { CardSkeleton } from "../../../components/Skeleton";
-import PeerOnlyRemoteAlert from "../../../components/PeerOnlyRemoteAlert";
-import { acpApi, type AcpHostStatus } from "../../../api/modules/acp";
+import PageShell from "@/layouts/PageShell";
+import { CardSkeleton } from "@/components/Skeleton";
+import PeerOnlyRemoteAlert from "@/components/PeerOnlyRemoteAlert";
+import { acpApi, type AcpHostStatus } from "@/api/modules/acp";
 import {
   ACP_DEFAULT_STDIO_BUFFER_LIMIT_BYTES,
   type ACPRunnerConfig,
-} from "../../../api/types/acp";
-import { useAgent } from "../../../context/AgentContext";
+} from "@/api/types/acp";
+import { useAgent } from "@/context/AgentContext";
 import { blocksAcpOutboundFromConfig } from "../../Experts/components/agentBackendForm";
-import { OctopCardGrid } from "../../../components/OctopCard";
+import { OctopCardGrid } from "@/components/OctopCard";
 import { ACPCard } from "./components/ACPCard";
 import {
   ACPDrawer,

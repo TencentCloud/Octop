@@ -4,7 +4,7 @@ import { Form } from "@/ui";
 import {
   TextAssistBar,
   type TextAssistBarProps,
-} from "../../../../components/TextAssistBar";
+} from "@/components/TextAssistBar";
 
 export default function ExpertTextAssistField({
   name,

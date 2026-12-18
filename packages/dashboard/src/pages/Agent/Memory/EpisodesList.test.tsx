@@ -12,15 +12,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { makeEpisode, listEpisodesResp } from "../../../test/memoryFixtures";
+import { makeEpisode, listEpisodesResp } from "@/test/memoryFixtures";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     listEpisodes: vi.fn(),
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import EpisodesList from "./EpisodesList";
 
 const api = vi.mocked(memoryDashboardApi, true);

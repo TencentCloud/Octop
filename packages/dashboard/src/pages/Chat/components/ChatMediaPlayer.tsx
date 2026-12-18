@@ -1,12 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { requestBlob } from "../../../api/request";
+import { requestBlob } from "@/api/request";
 import {
   agentAttachmentAccessUrl,
   isDataUrl,
   needsAuthBlobFetch,
   workspacePathFromAccessUrl,
-} from "../../../utils/toolMediaBlocks";
+} from "@/utils/toolMediaBlocks";
 import { MessageFileCard } from "./MessageFileCard";
 
 function apiPathFromUrl(url: string): string {

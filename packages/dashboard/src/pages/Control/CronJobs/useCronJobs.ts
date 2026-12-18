@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
-import { octopCronApi } from "../../../api/modules/cronjob";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import { useAgent } from "../../../context/AgentContext";
-import type { CronJobSpecOutput, OctopCronRow } from "../../../api/types";
+import { octopCronApi } from "@/api/modules/cronjob";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import { useAgent } from "@/context/AgentContext";
+import type { CronJobSpecOutput, OctopCronRow } from "@/api/types";
 import {
   LATEST_SESSION_TARGET,
   THREAD_TARGET_PREFIX,
@@ -23,7 +23,7 @@ import { message } from "@/utils/message";
 import {
   defaultModelFromForm,
   defaultModelToForm,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 
 type CronJob = CronJobSpecOutput;
 

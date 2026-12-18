@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import {
   clamp,
   deriveSwimlaneSpans,

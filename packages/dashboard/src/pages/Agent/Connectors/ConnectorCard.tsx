@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type {
   ConnectorCatalogEntry,
   ConnectorInstance,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 import { connectorCardId, isPlatformConnector } from "./connectorCardId";
 import {
   OctopCard,
@@ -22,7 +22,7 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { ConnectorLogo, connectorAccent } from "./connectorDefs";
 
 interface ConnectorCardProps {

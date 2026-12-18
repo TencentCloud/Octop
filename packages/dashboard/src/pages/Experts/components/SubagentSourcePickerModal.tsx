@@ -7,10 +7,10 @@ import {
   getSubagentCatalogItem,
   listSubagentCatalog,
   type SubagentCatalogItem,
-} from "../../../api/modules/subagents";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { normalizeUiLocale } from "../../../utils/locale";
-import { pickLocale } from "../../../utils/localizedText";
+} from "@/api/modules/subagents";
+import { apiErrorMessage } from "@/utils/apiError";
+import { normalizeUiLocale } from "@/utils/locale";
+import { pickLocale } from "@/utils/localizedText";
 import { message } from "@/utils/message";
 
 export interface PickedCatalogSubagent {

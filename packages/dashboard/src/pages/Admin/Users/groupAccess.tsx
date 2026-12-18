@@ -3,7 +3,7 @@ import { cn } from "@octop/ui";
 import type {
   GroupAccessItem,
   GroupAccessSummary,
-} from "../../../api/modules/userGroups";
+} from "@/api/modules/userGroups";
 import { ProfileAvatar } from "./ProfileAvatar";
 import {
   GROUP_MEMBER_AVATAR_CLASS,

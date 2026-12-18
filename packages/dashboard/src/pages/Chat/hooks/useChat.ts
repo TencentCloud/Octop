@@ -5,11 +5,11 @@ import {
   useSyncExternalStore,
   useEffect,
 } from "react";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import type { HitlSessionPolicy } from "../../../api/types/hitl";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import type { HitlSessionPolicy } from "@/api/types/hitl";
 import * as chatStore from "./chatStore";
 import { shouldBlockHistoryRefresh } from "./wsResumeGate";
-import { generateId } from "../../../utils/messageParser";
+import { generateId } from "@/utils/messageParser";
 import {
   mergeHistoryWithLocalTail,
   preserveLocalComposerContext,
@@ -42,12 +42,12 @@ export type {
   DecisionNotice,
 } from "./sseHelpers";
 
-export type { ContentBlockItem } from "../../../utils/messageParser";
+export type { ContentBlockItem } from "@/utils/messageParser";
 
 export {
   extractContentBlocks,
   extractText,
-} from "../../../utils/messageParser";
+} from "@/utils/messageParser";
 
 // ── The hook ──────────────────────────────────────────────────────────────
 

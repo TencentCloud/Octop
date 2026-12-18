@@ -8,9 +8,9 @@ import {
   OPS_ENGINEER_EXPERT_ID,
   terminalAiApi,
   type CreatedOpsEngineer,
-} from "../../../api/modules/terminalAi";
-import { useAgent, type OctopAgent } from "../../../context/AgentContext";
-import { apiErrorMessage, isNotFoundApiError } from "../../../utils/apiError";
+} from "@/api/modules/terminalAi";
+import { useAgent, type OctopAgent } from "@/context/AgentContext";
+import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
 
 /** 创建失败时给用户看的句子，不带接口原始 JSON。 */
 export function formatOpsEnsureError(error: string, t: TFunction): string {

@@ -7,8 +7,8 @@
  * Output is multi-cast to every registered UI listener.
  */
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { getAuthToken } from "../../../api/request";
-import { resolveWsUrl } from "../../../utils/desktopWsUrl";
+import { getAuthToken } from "@/api/request";
+import { resolveWsUrl } from "@/utils/desktopWsUrl";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

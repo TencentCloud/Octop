@@ -20,17 +20,17 @@ import {
   SheetTitle,
 } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { acpApi } from "../../../../api/modules/acp";
+import { acpApi } from "@/api/modules/acp";
 import type {
   ACPToolParseMode,
   ACPRunnerConfig,
-} from "../../../../api/types/acp";
+} from "@/api/types/acp";
 import {
   parseArgsText,
   parseEnvText,
   stringifyArgs,
   stringifyEnv,
-} from "../../../../api/types/acp";
+} from "@/api/types/acp";
 import {
   isBuiltinRunner,
   runnerIcon,

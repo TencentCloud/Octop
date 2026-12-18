@@ -8,8 +8,8 @@ import {
   type BackupDestinationOption,
   type RemoteBackupSummary,
   type RemoteMirrorStatus,
-} from "../../../api/modules/backup";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+} from "@/api/modules/backup";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 
 const HINT_CLASS = "text-[13px] text-muted-foreground";

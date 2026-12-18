@@ -18,7 +18,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import type { ProviderPreset, ProviderRow } from "../../useProviders";
 import {
@@ -32,7 +32,7 @@ import { PresetProviderModal } from "../modals/PresetProviderModal";
 import {
   getProviderLogo,
   customProviderLogo,
-} from "../../../../../assets/providers";
+} from "@/assets/providers";
 import {
   CARD_ACTIONS_CLASS,
   CARD_ACTIONS_LEFT_CLASS,

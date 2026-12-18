@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type {
   AutopilotStatus,
   AutopilotStep,
-} from "../../../../hooks/useTerminalAutopilot";
+} from "@/hooks/useTerminalAutopilot";
 
 interface AutopilotPlanProps {
   status: AutopilotStatus;

@@ -12,15 +12,15 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
-import { statsCountsFixture } from "../../../../test/memoryFixtures";
+import { statsCountsFixture } from "@/test/memoryFixtures";
 
-vi.mock("../../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     statsCounts: vi.fn(),
   },
 }));
 
-import { memoryDashboardApi } from "../../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import MemoryPipelineEmpty from "./MemoryPipelineEmpty";
 
 const api = vi.mocked(memoryDashboardApi, true);

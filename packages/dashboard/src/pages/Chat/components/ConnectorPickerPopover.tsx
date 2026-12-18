@@ -6,11 +6,11 @@ import { Settings2 } from "lucide-react";
 import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
-} from "../../../components/ChatPicker/SearchablePickerPanel";
+} from "@/components/ChatPicker/SearchablePickerPanel";
 import {
   CONNECTOR_AVATAR_PRESETS,
   ResourceAvatar,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import { ConnectorLogo } from "../../Agent/Connectors/connectorDefs";
 
 export interface ChatConnectorOption {

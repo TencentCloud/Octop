@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type {
   InstalledPlugin,
   PluginAppItem,
-} from "../../../api/modules/plugins";
+} from "@/api/modules/plugins";
 import { formatPluginCounts } from "./pluginCounts";
 import {
   PLUGIN_DETAIL_TOOLS_CLASS,

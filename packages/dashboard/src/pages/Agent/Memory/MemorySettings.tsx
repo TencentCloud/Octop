@@ -8,12 +8,12 @@ import {
   memoryDashboardApi,
   type ExtractConfig,
   type GlobalMemoryDefaults,
-} from "../../../api/modules/memoryDashboard";
-import { providerApi } from "../../../api/modules/provider";
+} from "@/api/modules/memoryDashboard";
+import { providerApi } from "@/api/modules/provider";
 import {
   defaultModelFromForm,
   type ModelPickerOption,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 import { memorySettingsStyles as styles } from "./memorySettingsStyles";
 import { MemorySettingsAdvanced } from "./MemorySettingsAdvanced";
 import { MemorySettingsCards } from "./MemorySettingsCards";

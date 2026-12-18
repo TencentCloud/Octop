@@ -3,19 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import ChatDockPanel from "./ChatDockPanel";
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 1 }),
 }));
 
-vi.mock("../../../utils/browserProfile", () => ({
+vi.mock("@/utils/browserProfile", () => ({
   resolveBrowserProfile: () => "profile-1",
 }));
 
-vi.mock("../../../components/BrowserWorkspace", () => ({
+vi.mock("@/components/BrowserWorkspace", () => ({
   default: () => <div data-testid="browser-workspace" />,
 }));
 
-vi.mock("../../../components/BrowserWorkspace/ChatDockPanelShell", () => ({
+vi.mock("@/components/BrowserWorkspace/ChatDockPanelShell", () => ({
   default: ({
     title,
     children,

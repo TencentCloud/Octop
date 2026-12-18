@@ -10,13 +10,13 @@ import {
   normalizeIoPath,
   toDockWorkspaceApiPath as toDockWorkspaceApiPathIo,
   toWorkspaceApiPath as toWorkspaceApiPathIo,
-} from "../../../utils/workspaceIoPath";
+} from "@/utils/workspaceIoPath";
 
 export {
   agentIdFromWorkspacePath,
   isHostAbsolutePath,
   normalizeIoPath,
-} from "../../../utils/workspaceIoPath";
+} from "@/utils/workspaceIoPath";
 
 /** Keep tool path shape: absolute stays absolute, relative stays relative. */
 export const normalizeDockFilePath = normalizeIoPath;

@@ -14,16 +14,16 @@ import {
   type SharingBinding,
   type SharingSession,
   type SharingSpace,
-} from "../../../api/modules/memorySharing";
+} from "@/api/modules/memorySharing";
 import {
   memoryMcpApi,
   type CreateMemoryMcpTokenBody,
   type MemoryMcpToken,
   type MemoryMcpTokenCreated,
-} from "../../../api/modules/memoryMcp";
-import { useAgent } from "../../../context/AgentContext";
+} from "@/api/modules/memoryMcp";
+import { useAgent } from "@/context/AgentContext";
 import { message } from "@/utils/message";
-import { copyText } from "../../../utils/copyText";
+import { copyText } from "@/utils/copyText";
 import { McpAccessBody } from "./McpAccessBody";
 import {
   McpAccessModals,

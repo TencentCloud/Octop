@@ -11,17 +11,17 @@ import {
   Waypoints,
   Wrench,
 } from "lucide-react";
-import PageShell, { pageShellStyles } from "../../../layouts/PageShell";
-import { useAgent } from "../../../context/AgentContext";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { usePathTabs } from "../../../hooks/usePathTabs";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import PageShell, { pageShellStyles } from "@/layouts/PageShell";
+import { useAgent } from "@/context/AgentContext";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { usePathTabs } from "@/hooks/usePathTabs";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   PERSONALIZATION_TAB_PERMISSIONS,
   userCanKey,
-} from "../../../utils/permissions";
-import { ownedExperts } from "../../../utils/sharedExpert";
-import { isTeamAgent } from "../../../utils/teamAgent";
+} from "@/utils/permissions";
+import { ownedExperts } from "@/utils/sharedExpert";
+import { isTeamAgent } from "@/utils/teamAgent";
 import SkillsTabs from "../Skills/components/SkillsTabs";
 import ToolsTabs from "../Tools/ToolsTabs";
 import SubagentManager from "../../Experts/components/SubagentManager";

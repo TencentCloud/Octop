@@ -7,8 +7,8 @@ import { cn } from "@octop/ui";
 import {
   connectorsApi,
   type AgentlyAuthStatus,
-} from "../../../api/modules/connectors";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/connectors";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   FEISHU_USER_AUTH_BOX_CLASS,
   FEISHU_USER_AUTH_HINT_CLASS,

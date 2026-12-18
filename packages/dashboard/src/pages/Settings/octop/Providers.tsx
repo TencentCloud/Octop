@@ -27,8 +27,8 @@ import {
 import { message } from "@/utils/message";
 
 import { Plus, RefreshCw } from "lucide-react";
-import { request } from "../../../api/request";
-import { authApi } from "../../../api/modules/auth";
+import { request } from "@/api/request";
+import { authApi } from "@/api/modules/auth";
 
 const { Text } = Typography;
 

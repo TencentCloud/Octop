@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { MemoryRouter } from "react-router-dom";
 import { render as renderUi, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import MemoryPanel from "./MemoryWorkspace";
 
-vi.mock("../../../hooks/useIsMobile", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: vi.fn(() => false),
 }));
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     getGlobalMemoryDefaults: vi.fn().mockResolvedValue({
       aux_model: null,
@@ -65,7 +65,7 @@ vi.mock("./MemorySettings", () => ({
   ),
 }));
 vi.mock("./McpAccess", () => ({ default: () => <div>终端凭据列表</div> }));
-vi.mock("../../../api/modules/provider", () => ({
+vi.mock("@/api/modules/provider", () => ({
   providerApi: { listResolvedModels: vi.fn().mockResolvedValue([]) },
 }));
 vi.mock("./CandidatesReview", () => ({

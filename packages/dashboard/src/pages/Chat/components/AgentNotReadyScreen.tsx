@@ -1,12 +1,12 @@
 import { Button, Result, Spin } from "@/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import type { OctopAgent } from "../../../context/AgentContext";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import type { OctopAgent } from "@/context/AgentContext";
 import {
   formatAgentError,
   isAgentModelConfigError,
-} from "../../../utils/agentError";
+} from "@/utils/agentError";
 import ModelConfigEmpty from "./ModelConfigEmpty";
 
 const CENTER_BOX_CLASS = "flex flex-1 items-center justify-center px-4 py-6";

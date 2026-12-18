@@ -14,7 +14,7 @@ import { message } from "@/utils/message";
 
 import { Download, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../../../api/request";
+import { request } from "@/api/request";
 import type { ProviderModel, ProviderRow } from "../../useProviders";
 import { isEmbeddingModel, isRerankModel } from "../../useProviders";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";

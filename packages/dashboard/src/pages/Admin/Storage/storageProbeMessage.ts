@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+import { apiErrorMessage, parseApiError } from "@/utils/apiError";
 
 export interface StorageProbeResult {
   ok?: boolean;

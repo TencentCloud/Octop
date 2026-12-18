@@ -11,7 +11,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({
     activeAgent: {
       agent_id: "host",

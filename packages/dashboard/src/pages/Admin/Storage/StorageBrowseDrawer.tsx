@@ -9,15 +9,15 @@ import { message } from "@/utils/message";
 import type { TreeDataNode } from "@/ui";
 import { ArrowDownToLine, Folder, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request, requestBlob } from "../../../api/request";
-import { fileTreeIcon } from "../../../utils/fileTreeIcon";
+import { request, requestBlob } from "@/api/request";
+import { fileTreeIcon } from "@/utils/fileTreeIcon";
 import {
   dedupeFileTreeInfos,
   nodeKey,
   pathFromKey,
-} from "../../../utils/fileTreeNodes";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { workspaceEntryPath } from "../../../utils/workspacePath";
+} from "@/utils/fileTreeNodes";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { workspaceEntryPath } from "@/utils/workspacePath";
 import FileViewer from "../../Agent/Workspace/components/FileViewer";
 import {
   defaultPreviewMode,

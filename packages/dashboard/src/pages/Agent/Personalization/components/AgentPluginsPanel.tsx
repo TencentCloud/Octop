@@ -19,7 +19,7 @@ import {
   type AgentPluginTool,
   type AgentPluginsConfig,
   type PluginConfigField,
-} from "../../../../api/modules/plugins";
+} from "@/api/modules/plugins";
 import {
   OctopCard,
   OctopCardDesc,
@@ -35,14 +35,14 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
-import { PluginIconView } from "../../../Admin/Plugins/PluginIconView";
+} from "@/components/OctopCard";
+import { PluginIconView } from "@/pages/Admin/Plugins/PluginIconView";
 import {
   PLUGIN_GROUP_ORDER,
   isKnownPluginGroup,
-} from "../../../Admin/Plugins/pluginGroups";
-import { message } from "../../../../utils/message";
-import { apiErrorMessage } from "../../../../utils/apiError";
+} from "@/pages/Admin/Plugins/pluginGroups";
+import { message } from "@/utils/message";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   PLUGIN_CARD_DISABLED_CLASS,
   PLUGIN_CARD_GRID_CLASS,
@@ -54,7 +54,7 @@ import {
   PLUGIN_DETAIL_TOOL_META_CLASS,
   PLUGIN_DETAIL_TOOL_NAME_CLASS,
   PLUGIN_GROUP_TABS_WRAP_CLASS,
-} from "../../../Admin/Plugins/pluginStyles";
+} from "@/pages/Admin/Plugins/pluginStyles";
 
 const GROUP_ALL = "all";
 

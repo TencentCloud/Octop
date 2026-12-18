@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import Markdown from "../../../../components/Markdown/LazyMarkdown";
+import Markdown from "@/components/Markdown/LazyMarkdown";
 import { isolateHtmlPreview } from "./htmlPreviewDoc";
 
 const MARKDOWN_PREVIEW_CLASS = "px-4 py-3.5";

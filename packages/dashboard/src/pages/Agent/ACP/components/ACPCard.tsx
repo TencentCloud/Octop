@@ -1,6 +1,6 @@
 import { Switch, Tooltip } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { ACPRunnerConfig } from "../../../../api/types/acp";
+import type { ACPRunnerConfig } from "@/api/types/acp";
 import {
   OctopCard,
   OctopCardDesc,
@@ -14,7 +14,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   isBuiltinRunner,
   runnerIcon,

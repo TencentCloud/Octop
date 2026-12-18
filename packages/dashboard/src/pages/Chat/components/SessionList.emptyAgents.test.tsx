@@ -14,7 +14,7 @@ vi.mock("../../Experts/components/CreateFromExpertDrawer", () => ({
 vi.mock("../../Settings/AdvancedSettings/BridgeSettings", () => ({
   default: () => null,
 }));
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import SessionList from "./SessionList";
 
 function renderList(props: { unreadyExperts?: number } = {}) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ComputerUseDesktop } from "../../../api/modules/computerUse";
+import type { ComputerUseDesktop } from "@/api/modules/computerUse";
 import { suggestedTarget } from "./DesktopTargetModal";
 
 const local: ComputerUseDesktop = {

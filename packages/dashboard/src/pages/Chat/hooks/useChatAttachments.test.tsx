@@ -2,15 +2,15 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { DragEvent } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { message } from "@/utils/message";
-import { uploadFile } from "../../../api/modules/upload";
-import { DESKTOP_FILE_DROP_EVENT } from "../../../utils/desktopFileDrop";
+import { uploadFile } from "@/api/modules/upload";
+import { DESKTOP_FILE_DROP_EVENT } from "@/utils/desktopFileDrop";
 import { useChatAttachments } from "./useChatAttachments";
 
-vi.mock("../../../hooks/useServerUploadLimit", () => ({
+vi.mock("@/hooks/useServerUploadLimit", () => ({
   useServerUploadLimit: () => ({ maxUploadBytes: 1024, maxUploadMb: 1 }),
 }));
 
-vi.mock("../../../api/modules/upload", () => ({
+vi.mock("@/api/modules/upload", () => ({
   uploadFile: vi.fn(),
 }));
 

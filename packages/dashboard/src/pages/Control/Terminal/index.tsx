@@ -12,7 +12,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@octop/ui";
-import { ChromeTabBar } from "../../../components/ChromeTabBar";
+import { ChromeTabBar } from "@/components/ChromeTabBar";
 import AiPanel from "./components/AiPanel";
 import TerminalView, {
   type TerminalViewHandle,
@@ -30,13 +30,13 @@ import {
   getTerminalTheme,
   type TerminalThemeDefinition,
 } from "./terminalThemes";
-import { useTheme } from "../../../context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 import { formatOpsEnsureError, useOpsEngineer } from "./useOpsEngineer";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   readAssistantPlacement,
   type AssistantPlacement,
-} from "../../../components/AssistantFrame/AssistantFrame";
+} from "@/components/AssistantFrame/AssistantFrame";
 
 const TAB_LEAD_ICON_CLASS = "shrink-0 text-muted-foreground";
 const THEME_MENU_ITEM_CLASS = "flex items-center gap-2 text-[13px]";

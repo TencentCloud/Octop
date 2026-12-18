@@ -4,11 +4,11 @@ import { Spin } from "@/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";
-import { getSubagentCatalogItem } from "../../../api/modules/subagents";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { normalizeUiLocale } from "../../../utils/locale";
-import { pickLocale } from "../../../utils/localizedText";
+import { getSubagentCatalogItem } from "@/api/modules/subagents";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { apiErrorMessage } from "@/utils/apiError";
+import { normalizeUiLocale } from "@/utils/locale";
+import { pickLocale } from "@/utils/localizedText";
 
 interface SubagentPreviewDrawerProps {
   slug: string | null;

@@ -15,9 +15,9 @@ import { Button, Divider, Empty, Space, Tabs, Typography } from "@/ui";
 import { Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import PageShell from "../../../layouts/PageShell";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
+import PageShell from "@/layouts/PageShell";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
 import { useProviders, type ProviderRow } from "./useProviders";
 import { isEmbeddingProvider, providerHasCredential } from "./useProviders";
 import {

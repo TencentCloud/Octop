@@ -2,7 +2,7 @@ import type {
   HitlDecisionHandler,
   HitlSessionMode,
   HitlSessionPolicy,
-} from "../../../api/types/hitl";
+} from "@/api/types/hitl";
 
 export type { HitlDecisionHandler, HitlSessionMode, HitlSessionPolicy };
 

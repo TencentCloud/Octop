@@ -13,8 +13,8 @@ import {
   themesApi,
   type ThemeItemView,
   type ThemesListView,
-} from "../../../api/modules/themes";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/themes";
+import { apiErrorMessage } from "@/utils/apiError";
 import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
 
 function ThemeCard({

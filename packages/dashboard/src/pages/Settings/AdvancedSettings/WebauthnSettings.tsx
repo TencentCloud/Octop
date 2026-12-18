@@ -6,8 +6,8 @@ import { message } from "@/utils/message";
 import {
   octopSettingsApi,
   type WebauthnSettings,
-} from "../../../api/modules/settings";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/settings";
+import { apiErrorMessage } from "@/utils/apiError";
 import { TabPanelHeader } from "./TabPanelHeader";
 
 const CARD_CLASS = "rounded-xl border border-border bg-card px-4.5 pt-4 pb-4.5";

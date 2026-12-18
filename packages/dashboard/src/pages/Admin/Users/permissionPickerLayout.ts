@@ -1,5 +1,5 @@
-import type { SidebarNavLayout } from "../../../layouts/sidebarNavLayout";
-import { builtinNavGroupLabelKey } from "../../../layouts/sidebarNav";
+import type { SidebarNavLayout } from "@/layouts/sidebarNavLayout";
+import { builtinNavGroupLabelKey } from "@/layouts/sidebarNav";
 
 /**
  * Sidebar item → permission chips, in tab order.

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import { useAgent, type OctopAgent } from "../../../context/AgentContext";
-import { isOwnedExpert } from "../../../utils/sharedExpert";
-import { isTeamAgent } from "../../../utils/teamAgent";
+import { useAgent, type OctopAgent } from "@/context/AgentContext";
+import { isOwnedExpert } from "@/utils/sharedExpert";
+import { isTeamAgent } from "@/utils/teamAgent";
 import EditAgentDrawer from "../../Experts/components/EditAgentDrawer";
 import TeamDrawer from "../../Experts/components/TeamDrawer";
 

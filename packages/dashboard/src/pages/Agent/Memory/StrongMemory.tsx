@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Input, Skeleton } from "@/ui";
 import { useTranslation } from "react-i18next";
 
-import memoryApi from "../../../api/modules/memoryDashboard";
-import type { ManualMemoryReview } from "../../../api/modules/memoryDashboard";
+import memoryApi from "@/api/modules/memoryDashboard";
+import type { ManualMemoryReview } from "@/api/modules/memoryDashboard";
 import { message } from "@/utils/message";
 const styles = {
   strongMemory: "flex flex-col gap-3 [&>h3]:mb-0",

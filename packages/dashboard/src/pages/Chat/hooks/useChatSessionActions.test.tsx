@@ -21,7 +21,7 @@ vi.mock("react-router-dom", async () => {
   return { ...actual, useNavigate: () => navigateMock };
 });
 
-vi.mock("../../../api/modules/octopThreads", () => ({
+vi.mock("@/api/modules/octopThreads", () => ({
   octopThreadsApi: {
     rebind: vi.fn().mockResolvedValue({}),
     list: vi.fn().mockResolvedValue([]),

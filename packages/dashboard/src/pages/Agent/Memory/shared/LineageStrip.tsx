@@ -14,7 +14,7 @@ import {
   type AtomItem,
   type CandidateItem,
   type JournalItem,
-} from "../../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 
 interface RawEventShape {
   id?: string;

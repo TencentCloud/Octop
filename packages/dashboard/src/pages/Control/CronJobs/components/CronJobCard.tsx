@@ -12,7 +12,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { CronJobSpecOutput } from "../../../../api/types";
+import type { CronJobSpecOutput } from "@/api/types";
 import {
   OctopCard,
   OctopCardDesc,
@@ -30,11 +30,11 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   CHANNEL_ICONS,
   CHANNEL_LABEL_KEYS,
-} from "../../../Agent/Channels/components/constants";
+} from "@/pages/Agent/Channels/components/constants";
 import {
   extractPromptFromJob,
   formatCronTimestamp,

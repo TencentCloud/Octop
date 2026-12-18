@@ -14,21 +14,21 @@ import { useNavigate } from "react-router-dom";
 import {
   knowledgeBasesApi,
   type KnowledgeDocument,
-} from "../../../api/modules/knowledgeBases";
-import DocumentPreviewCore from "../../../components/DocumentPreviewCore";
-import DocumentPreviewLoading from "../../../components/DocumentPreviewLoading";
-import Markdown from "../../../components/Markdown";
-import { apiErrorMessage, isNotFoundApiError } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { getDocKind, type DocKind } from "../../../utils/docKind";
-import { knowledgeCitationHref } from "../../../utils/knowledgeCitationDisplay";
+} from "@/api/modules/knowledgeBases";
+import DocumentPreviewCore from "@/components/DocumentPreviewCore";
+import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
+import Markdown from "@/components/Markdown";
+import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { getDocKind, type DocKind } from "@/utils/docKind";
+import { knowledgeCitationHref } from "@/utils/knowledgeCitationDisplay";
 import {
   isEditableKnowledgeDocument,
   isKnowledgeMarkdownDocument,
   isRichPreviewFilename,
-} from "../../../utils/knowledgeDocPreview";
-import { stripFrontmatter } from "../../../utils/markdown";
-import type { KnowledgeCitation } from "../../../utils/parseKnowledgeCitations";
+} from "@/utils/knowledgeDocPreview";
+import { stripFrontmatter } from "@/utils/markdown";
+import type { KnowledgeCitation } from "@/utils/parseKnowledgeCitations";
 
 const PANEL_CLASS =
   "box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden p-3";

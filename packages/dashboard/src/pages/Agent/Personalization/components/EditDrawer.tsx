@@ -2,8 +2,8 @@ import { Button, Input, Switch, Spin } from "@/ui";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { Copy, Eye, Pencil, Save, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import Markdown from "../../../../components/Markdown/LazyMarkdown";
-import { stripFrontmatter } from "../../../../utils/markdown";
+import Markdown from "@/components/Markdown/LazyMarkdown";
+import { stripFrontmatter } from "@/utils/markdown";
 import type { FileEditorState } from "../hooks/useFileEditor";
 
 const BANNER_CLASS =

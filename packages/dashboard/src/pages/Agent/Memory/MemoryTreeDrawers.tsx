@@ -10,8 +10,8 @@ import {
   type EntityDetail,
   type EntityItem,
   type EntityPage,
-} from "../../../api/modules/memoryDashboard";
-import Markdown from "../../../components/Markdown/LazyMarkdown";
+} from "@/api/modules/memoryDashboard";
+import Markdown from "@/components/Markdown/LazyMarkdown";
 import { confirmDeprecateAtom } from "./shared/deprecateAtom";
 import { confirmEditAtom } from "./shared/editAtom";
 import LineageStrip from "./shared/LineageStrip";

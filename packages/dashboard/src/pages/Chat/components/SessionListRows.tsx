@@ -14,10 +14,10 @@ import {
 } from "lucide-react";
 import { cn } from "@octop/ui";
 import { type Session } from "../hooks/useSessions";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { isAgentChatReady } from "../../../utils/agentError";
+import type { OctopAgent } from "@/context/AgentContext";
+import { isAgentChatReady } from "@/utils/agentError";
 import { confirmDeleteConversation } from "../utils/deleteConversation";
-import { isImeComposing } from "../../../utils/ime";
+import { isImeComposing } from "@/utils/ime";
 import { ExpertIcon } from "../../Experts/components/iconForName";
 import {
   ManagedAvatarMark,
@@ -29,7 +29,7 @@ import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
 import SharedExpertHint, { ExpertOwnerShareFlag } from "./SharedExpertHint";
 import RemoteExpertHint from "./RemoteExpertHint";
 import TeamChatBadge from "./TeamChatBadge";
-import { isTeamAgent } from "../../../utils/teamAgent";
+import { isTeamAgent } from "@/utils/teamAgent";
 import AgentUnreadBadge from "./AgentUnreadBadge";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";

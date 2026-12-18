@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { TrajectoryMetrics } from "../../../api/modules/trajectory";
+import type { TrajectoryMetrics } from "@/api/modules/trajectory";
 import TrajectoryMetricsBar from "./TrajectoryMetricsBar";
 
 const metrics: TrajectoryMetrics = {

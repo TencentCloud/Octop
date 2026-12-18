@@ -7,15 +7,15 @@ import { message } from "@/utils/message";
 import {
   memoryDashboardApi,
   type GlobalMemoryDefaults,
-} from "../../../api/modules/memoryDashboard";
-import { providerApi } from "../../../api/modules/provider";
+} from "@/api/modules/memoryDashboard";
+import { providerApi } from "@/api/modules/provider";
 import {
   MODEL_AUTO_VALUE,
   buildModelSelectOptions,
   defaultModelFromForm,
   defaultModelToForm,
   type ModelPickerOption,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 const styles = {
   page: "flex w-full flex-col gap-4 pb-6",
   settingCard: "rounded-xl [&_.octop-card-body]:p-[clamp(14px,2vw,20px)]",

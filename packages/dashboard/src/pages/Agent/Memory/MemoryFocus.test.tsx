@@ -1,8 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
-import { makeEntity } from "../../../test/memoryFixtures";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
+import { makeEntity } from "@/test/memoryFixtures";
 import MemoryFocus from "./MemoryFocus";
 
 vi.mock("./MemoryAtlas", () => ({ default: () => null }));

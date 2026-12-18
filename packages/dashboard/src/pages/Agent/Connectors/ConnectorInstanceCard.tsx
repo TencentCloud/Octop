@@ -2,20 +2,20 @@ import { App, Switch, Tooltip } from "@/ui";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../../components/SharedResourceBadge";
+} from "@/components/SharedResourceBadge";
 import { Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   connectorsApi,
   type ConnectorCatalogEntry,
   type ConnectorInstance,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 import { connectorCardId, isPlatformConnector } from "./connectorCardId";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   CONNECTOR_AVATAR_PRESETS,
   ResourceAvatar,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import {
   OctopCard,
   OctopCardFooter,
@@ -32,7 +32,7 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
   OctopCardDesc,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { ConnectorLogo, connectorAccent } from "./connectorDefs";
 import { CUSTOM_MCP_AVATAR_MARK_CLASS } from "./connectorStyles";
 

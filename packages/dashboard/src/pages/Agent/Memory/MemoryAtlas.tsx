@@ -5,7 +5,7 @@ import { Button, Spin } from "@/ui";
 import {
   memoryDashboardApi as api,
   type AtlasDraftIndex,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import { readAtlasPages } from "./memoryAtlasLayout";
 import { readMemoryTopics } from "./memoryTopicDirectory";
 import { memoryAtlasStyles as styles } from "./memoryAtlasStyles";

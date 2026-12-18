@@ -1,5 +1,5 @@
-import type { PanelMode } from "../../../components/BrowserWorkspace";
-import type { DisplayEnvironment } from "../../../api/types/browser";
+import type { PanelMode } from "@/components/BrowserWorkspace";
+import type { DisplayEnvironment } from "@/api/types/browser";
 import type { DockTab, DockTabId } from "../hooks/useChatDockPanel";
 import ChatDockPanel, { type ChatDockAddTabHandlers } from "./ChatDockPanel";
 

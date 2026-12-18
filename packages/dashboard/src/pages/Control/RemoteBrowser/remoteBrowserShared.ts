@@ -1,6 +1,6 @@
 import { Typography } from "@/ui";
 
-import { deriveActiveTabUrl } from "../../../hooks/useBrowserViewController";
+import { deriveActiveTabUrl } from "@/hooks/useBrowserViewController";
 
 export const INSTALL_PROGRESS_CLASS =
   "flex w-[min(520px,92%)] flex-col items-center justify-center gap-4 px-5 py-6";

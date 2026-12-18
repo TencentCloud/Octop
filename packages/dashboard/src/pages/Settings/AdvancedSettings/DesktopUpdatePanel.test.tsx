@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DesktopUpdateProgress } from "../../../utils/desktopBridge";
+import type { DesktopUpdateProgress } from "@/utils/desktopBridge";
 import DesktopUpdatePanel from "./DesktopUpdatePanel";
 
 const installUpdate = vi.fn(() => Promise.resolve());

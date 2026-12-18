@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     storageMaintenanceStatus: vi
       .fn()
@@ -13,14 +13,14 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
   },
 }));
 
-vi.mock("../../../api/modules/provider", () => ({
+vi.mock("@/api/modules/provider", () => ({
   providerApi: {
     listResolvedModels: vi.fn(),
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
-import { providerApi } from "../../../api/modules/provider";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
+import { providerApi } from "@/api/modules/provider";
 import MemorySettings from "./MemorySettings";
 
 const api = vi.mocked(memoryDashboardApi, true);

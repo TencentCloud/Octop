@@ -37,7 +37,7 @@ vi.mock("./chatStore", () => ({
 
 import { useChatSend } from "./useChatSend";
 import { resetSessionStoreForTests, useSessions } from "./useSessions";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 
 describe("useChatSend — omit mcp_servers before connectors finish loading (#3209)", () => {
   beforeEach(() => {

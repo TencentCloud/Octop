@@ -2,11 +2,11 @@ import { Alert, Button, Modal, Spin } from "@/ui";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 
-import ForbiddenPage from "../../../components/ForbiddenPage";
-import StreamConnectingIndicator from "../../../components/StreamConnectingIndicator";
-import StreamEdgeControls from "../../../components/StreamEdgeControls/StreamEdgeControls";
-import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
-import PageShell from "../../../layouts/PageShell";
+import ForbiddenPage from "@/components/ForbiddenPage";
+import StreamConnectingIndicator from "@/components/StreamConnectingIndicator";
+import StreamEdgeControls from "@/components/StreamEdgeControls/StreamEdgeControls";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
+import PageShell from "@/layouts/PageShell";
 import { useDesktopPanelContext } from "./desktopPanelContext";
 import { useDesktopPanelChrome } from "./useDesktopPanelChrome";
 import { EMBEDDED_ROOT_CLASS } from "./useDesktopPanelState";

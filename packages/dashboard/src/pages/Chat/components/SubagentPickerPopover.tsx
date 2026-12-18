@@ -5,9 +5,9 @@ import { Bot, Info } from "lucide-react";
 import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
-} from "../../../components/ChatPicker/SearchablePickerPanel";
+} from "@/components/ChatPicker/SearchablePickerPanel";
 import { message } from "@/utils/message";
-import type { AgentSubagentSummary } from "../../../api/modules/subagents";
+import type { AgentSubagentSummary } from "@/api/modules/subagents";
 
 interface SubagentPickerPopoverProps {
   subagents: AgentSubagentSummary[];

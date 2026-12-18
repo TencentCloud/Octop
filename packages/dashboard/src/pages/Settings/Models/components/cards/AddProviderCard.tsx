@@ -5,7 +5,7 @@ import { Card } from "@/ui";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { OctopCard } from "../../../../../components/OctopCard";
+import { OctopCard } from "@/components/OctopCard";
 import {
   PROVIDER_CARD_CLASS,
   PROVIDER_CARD_HOVER_CLASS,

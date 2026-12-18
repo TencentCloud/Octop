@@ -1,4 +1,4 @@
-import { generateId } from "../../../utils/messageParser";
+import { generateId } from "@/utils/messageParser";
 import { type ChatMessage, type SessionStreamState } from "./sseHelpers";
 import { sealPriorStreamingAssistants as sealPriorStreamingAssistantsMessages } from "./sealPriorStreamingAssistants";
 import {

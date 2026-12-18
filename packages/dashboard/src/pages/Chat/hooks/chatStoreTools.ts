@@ -1,14 +1,14 @@
-import { generateId } from "../../../utils/messageParser";
+import { generateId } from "@/utils/messageParser";
 import { type SessionStreamState } from "./sseHelpers";
-import { type ToolCallChunk } from "../../../utils/parseHarnessChunk";
-import { isChatStreamError } from "../../../utils/chatStreamError";
-import { parseToolExecutionFeedback } from "../../../utils/toolMediaBlocks";
+import { type ToolCallChunk } from "@/utils/parseHarnessChunk";
+import { isChatStreamError } from "@/utils/chatStreamError";
+import { parseToolExecutionFeedback } from "@/utils/toolMediaBlocks";
 import { isPlaceholderToolName, preferToolName } from "./toolDisplayNames";
 import {
   isRoomHostSpeaker,
   sameStreamingSpeaker,
 } from "../utils/messageGrouping";
-import { mergePatchedToolOutput } from "../../../plugins/toolRenderers/parseToolOutput";
+import { mergePatchedToolOutput } from "@/plugins/toolRenderers/parseToolOutput";
 import { promoteAskUserToolMessage } from "../utils/pendingHitl";
 import { emitToolEvent } from "./chatStoreEvents";
 import {

@@ -34,13 +34,13 @@ import {
   type BackupDestinationOption,
   type BackupFileItem,
   type RemoteBackupSummary,
-} from "../../../api/modules/backup";
-import { useBackupOperation } from "../../../context/BackupOperationContext";
-import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+} from "@/api/modules/backup";
+import { useBackupOperation } from "@/context/BackupOperationContext";
+import { useServiceRestartContext } from "@/context/ServiceRestartContext";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { apiErrorMessage } from "@/utils/apiError";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import { MirrorStatusTag, RemoteBackupSection } from "./RemoteBackupSection";
 import {

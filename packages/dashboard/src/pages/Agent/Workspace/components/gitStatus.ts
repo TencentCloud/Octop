@@ -4,8 +4,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { gitApi, type GitStatus } from "../../../../api/modules/git";
-import { apiErrorMessage } from "../../../../utils/apiError";
+import { gitApi, type GitStatus } from "@/api/modules/git";
+import { apiErrorMessage } from "@/utils/apiError";
 
 export interface UseWorkspaceGitResult {
   status: GitStatus | null;

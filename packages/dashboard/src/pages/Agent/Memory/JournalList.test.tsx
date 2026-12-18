@@ -11,15 +11,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
-import { makeJournal, listJournalResp } from "../../../test/memoryFixtures";
+import { makeJournal, listJournalResp } from "@/test/memoryFixtures";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     listJournal: vi.fn(),
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import JournalList from "./JournalList";
 
 const api = vi.mocked(memoryDashboardApi, true);

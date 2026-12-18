@@ -17,9 +17,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
-import type { CronJobSpecOutput } from "../../../../api/types";
-import { setPendingPrefillText } from "../../../Chat/hooks/chatStore";
-import { CHANNEL_LABEL_KEYS } from "../../../Agent/Channels/components/constants";
+import type { CronJobSpecOutput } from "@/api/types";
+import { setPendingPrefillText } from "@/pages/Chat/hooks/chatStore";
+import { CHANNEL_LABEL_KEYS } from "@/pages/Agent/Channels/components/constants";
 import {
   extractPromptFromJob,
   formatCronTimestamp,

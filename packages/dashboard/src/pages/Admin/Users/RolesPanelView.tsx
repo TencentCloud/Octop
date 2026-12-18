@@ -52,8 +52,8 @@ import {
   userRolesApi,
   userRoleDescription,
   userRoleLabel,
-} from "../../../api/modules/userRoles";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/userRoles";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   CARD_BODY_ROW_CLASS,
   CARD_BODY_SECTION_CLASS,

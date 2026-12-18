@@ -17,8 +17,8 @@ import {
   ssoApi,
   type LdapConfig,
   type LdapConfigPut,
-} from "../../../api/modules/sso";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/sso";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   SSO_ADVANCED_CLASS,
   SSO_ALERT_CLASS,

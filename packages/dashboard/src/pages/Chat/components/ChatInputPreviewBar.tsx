@@ -2,9 +2,9 @@ import { Image } from "@/ui";
 import { cn, Spinner } from "@octop/ui";
 import { X, FileText, Cpu } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import type { ChatAttachment } from "../hooks/useChat";
-import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
 import {
   ConnectorFace,
@@ -16,7 +16,7 @@ import ContextChip from "./ContextChip";
 import {
   modelNameLabel,
   type ModelPickerOption,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 
 const PREVIEW_BOX_CLASS =
   "octop-chip-in relative size-16 shrink-0 overflow-hidden rounded-md border border-border leading-none";

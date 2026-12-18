@@ -1,11 +1,11 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Monitor, Smartphone } from "lucide-react";
-import PageShell from "../../../layouts/PageShell";
-import { usePathTabs } from "../../../hooks/usePathTabs";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { useServerCapabilities } from "../../../hooks/useServerCapabilities";
-import { userCan } from "../../../utils/permissions";
+import PageShell from "@/layouts/PageShell";
+import { usePathTabs } from "@/hooks/usePathTabs";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useServerCapabilities } from "@/hooks/useServerCapabilities";
+import { userCan } from "@/utils/permissions";
 import DesktopPanel from "./DesktopPanel";
 import RemoteAndroidPage from "../RemoteAndroid";
 

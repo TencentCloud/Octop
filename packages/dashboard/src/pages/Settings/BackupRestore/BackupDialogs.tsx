@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Checkbox, Modal } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { BackupFileItem } from "../../../api/modules/backup";
+import type { BackupFileItem } from "@/api/modules/backup";
 
 const RESTORE_NOTE_CLASS =
   "mt-0 mb-3 text-[13px] leading-normal text-muted-foreground";

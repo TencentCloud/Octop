@@ -8,9 +8,9 @@ import {
   decisionApi,
   type LayaPhase,
   type LayaStatus,
-} from "../../../../api/modules/decision";
-import { copyText } from "../../../../utils/copyText";
-import { apiErrorMessage } from "../../../../utils/apiError";
+} from "@/api/modules/decision";
+import { copyText } from "@/utils/copyText";
+import { apiErrorMessage } from "@/utils/apiError";
 
 const PHASE_CLASS = "text-xs text-muted-foreground";
 const STATUS_ITEM_CLASS =

@@ -44,7 +44,7 @@ const checkpoints = vi.hoisted(() => ({
   rewindPreview: vi.fn(),
   rewindApply: vi.fn(),
 }));
-vi.mock("../../../api/modules/fileCheckpoints", () => ({
+vi.mock("@/api/modules/fileCheckpoints", () => ({
   fileCheckpointsApi: checkpoints,
 }));
 

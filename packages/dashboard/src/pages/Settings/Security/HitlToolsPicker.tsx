@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Button, Checkbox, Space, Typography } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { HitlToolCatalogItem } from "../../../api/modules/security";
+import type { HitlToolCatalogItem } from "@/api/modules/security";
 
 const TILE_CLASS =
   "m-0! min-w-0 items-start! overflow-hidden rounded-md border border-border bg-muted px-3 py-2.5 transition-colors duration-150 hover:border-border [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1 [&>span:last-child]:overflow-hidden";

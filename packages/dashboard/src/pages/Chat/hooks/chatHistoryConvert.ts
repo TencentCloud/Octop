@@ -1,16 +1,16 @@
-import type { TokenUsage, CallEntry } from "../../../api/types";
-import type { ThreadArtifact } from "../../../api/modules/octopThreads";
+import type { TokenUsage, CallEntry } from "@/api/types";
+import type { ThreadArtifact } from "@/api/modules/octopThreads";
 import * as chatStore from "./chatStore";
 import {
   extractToolData,
   extractContentBlocks,
   extractText,
   mergeAttachments,
-} from "../../../utils/messageParser";
+} from "@/utils/messageParser";
 import { normalizeComposerContext } from "../utils/chatMessages";
 import { isPlaceholderToolName, preferToolName } from "./toolDisplayNames";
-import { parseToolExecutionFeedback } from "../../../utils/toolMediaBlocks";
-import { injectPendingHitlMessage } from "../../../utils/injectPendingHitlMessage";
+import { parseToolExecutionFeedback } from "@/utils/toolMediaBlocks";
+import { injectPendingHitlMessage } from "@/utils/injectPendingHitlMessage";
 import {
   preferLocalTranscript,
   restoreUnpersistedTurn,
@@ -21,7 +21,7 @@ import {
   readInflightTail,
 } from "../utils/inflightTranscriptCache";
 import { promoteAskUserToolMessage } from "../utils/pendingHitl";
-import { rewritePeerSpeakerId } from "../../../utils/remoteExpert";
+import { rewritePeerSpeakerId } from "@/utils/remoteExpert";
 import { parseDecisionNotice, type ChatMessage } from "./sseHelpers";
 import {
   type InternalChatMessage,
@@ -457,7 +457,7 @@ export async function loadThreadHistory(
   retryAfterMs: number;
 }> {
   const { octopThreadsApi, CHAT_HISTORY_PAGE_SIZE, normalizeThreadArtifacts } =
-    await import("../../../api/modules/octopThreads");
+    await import("@/api/modules/octopThreads");
   const {
     syncSessionArtifacts,
     syncSessionConversationMode,

@@ -16,16 +16,16 @@ import {
   updateApi,
   UpdateStatus,
   UpgradeProgress,
-} from "../../../api/modules/update";
-import Markdown from "../../../components/Markdown/LazyMarkdown";
-import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
+} from "@/api/modules/update";
+import Markdown from "@/components/Markdown/LazyMarkdown";
+import { useServiceRestartContext } from "@/context/ServiceRestartContext";
 import {
   clearStoredUpdateStatus,
   storeUpdateStatus,
-} from "../../../utils/updateStatusCache";
+} from "@/utils/updateStatusCache";
 import { TabPanelHeader } from "./TabPanelHeader";
 import DesktopUpdatePanel from "./DesktopUpdatePanel";
-import { isDesktopShell } from "../../../utils/desktopBridge";
+import { isDesktopShell } from "@/utils/desktopBridge";
 
 export const UPDATE_PANEL_CLASS =
   "min-w-0 rounded-xl border border-border bg-muted px-5 py-4.5";

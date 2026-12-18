@@ -1,12 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import type { ConnectorInstance } from "../../../api/modules/connectors";
+import type { ConnectorInstance } from "@/api/modules/connectors";
 
 const api = vi.hoisted(() => ({ listInstances: vi.fn() }));
 const oauth = vi.hoisted(() => ({ run: vi.fn() }));
 
-vi.mock("../../../api/modules/connectors", () => ({ connectorsApi: api }));
+vi.mock("@/api/modules/connectors", () => ({ connectorsApi: api }));
 vi.mock("@/utils/message", () => ({
   message: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));

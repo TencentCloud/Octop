@@ -14,9 +14,9 @@ import {
 import { Bot, KeyRound, Lock, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { type UserRole } from "../../../api/modules/userRoles";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import type { OctopAgent } from "../../../context/AgentContext";
+import { type UserRole } from "@/api/modules/userRoles";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import type { OctopAgent } from "@/context/AgentContext";
 import {
   OctopCard,
   OctopCardChip,
@@ -35,7 +35,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { CARD_BODY_ROW_CLASS, CARD_BODY_SECTION_CLASS } from "./userStyles";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { RoleNameMark } from "./UserRoleField";

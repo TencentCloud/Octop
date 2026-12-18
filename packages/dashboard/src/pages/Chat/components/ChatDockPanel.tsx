@@ -25,11 +25,11 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import BrowserWorkspace, {
   type PanelMode,
-} from "../../../components/BrowserWorkspace";
-import ChatDockPanelShell from "../../../components/BrowserWorkspace/ChatDockPanelShell";
-import type { DisplayEnvironment } from "../../../api/types/browser";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { resolveBrowserProfile } from "../../../utils/browserProfile";
+} from "@/components/BrowserWorkspace";
+import ChatDockPanelShell from "@/components/BrowserWorkspace/ChatDockPanelShell";
+import type { DisplayEnvironment } from "@/api/types/browser";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { resolveBrowserProfile } from "@/utils/browserProfile";
 import type { DockTab, DockTabId } from "../hooks/useChatDockPanel";
 import {
   DockAddTabButton,

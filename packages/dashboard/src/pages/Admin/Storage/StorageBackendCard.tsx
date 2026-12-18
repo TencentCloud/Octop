@@ -8,8 +8,8 @@ import { useState, type CSSProperties } from "react";
 import { App, Switch, Tooltip } from "@/ui";
 import { Activity, FolderOpen, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+import { request } from "@/api/request";
+import { apiErrorMessage, parseApiError } from "@/utils/apiError";
 import {
   OctopCard,
   OctopCardDesc,
@@ -25,7 +25,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   findStorageTypeDef,
   storageKindGroup,

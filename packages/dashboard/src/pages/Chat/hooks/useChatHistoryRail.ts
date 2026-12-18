@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { CHAT_HISTORY_RAIL_ID } from "../../../layouts/chatHistoryRail";
-import { useLayoutMode } from "../../../context/LayoutModeContext";
+import { CHAT_HISTORY_RAIL_ID } from "@/layouts/chatHistoryRail";
+import { useLayoutMode } from "@/context/LayoutModeContext";
 
 /** DOM mount for the session-history rail (classic sibling rail or minimal nav pane). */
 export function useChatHistoryRail(): HTMLElement | null {

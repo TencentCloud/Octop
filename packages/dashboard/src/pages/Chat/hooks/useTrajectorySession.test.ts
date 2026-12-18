@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import { useTrajectorySession } from "./useTrajectorySession";
 
 const historyMock = vi.fn();
@@ -10,7 +10,7 @@ const streamUrlMock = vi.fn(
     `http://trajectory.test/stream?after_seq=${afterSeq ?? ""}`,
 );
 
-vi.mock("../../../api/modules/trajectory", () => ({
+vi.mock("@/api/modules/trajectory", () => ({
   trajectoryApi: {
     history: (...args: unknown[]) => historyMock(...args),
     metrics: (...args: unknown[]) => metricsMock(...args),

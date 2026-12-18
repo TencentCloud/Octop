@@ -35,9 +35,9 @@ import {
   ssoApi,
   type OidcConfig,
   type OidcConfigPut,
-} from "../../../api/modules/sso";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { copyText } from "../../../utils/copyText";
+} from "@/api/modules/sso";
+import { apiErrorMessage } from "@/utils/apiError";
+import { copyText } from "@/utils/copyText";
 import {
   SSO_ADVANCED_CLASS,
   SSO_ALERT_CLASS,

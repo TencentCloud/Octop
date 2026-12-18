@@ -22,7 +22,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import type { ProviderRow, ProviderPreset } from "../../useProviders";
 import {
   findConfiguredProvider,
@@ -35,7 +35,7 @@ import { PresetProviderModal } from "../modals/PresetProviderModal";
 import {
   getProviderLogo,
   customProviderLogo,
-} from "../../../../../assets/providers";
+} from "@/assets/providers";
 import {
   CARD_ACTIONS_CLASS,
   CARD_ACTIONS_LEFT_CLASS,

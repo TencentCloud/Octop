@@ -6,10 +6,10 @@ import { Info, Settings2 } from "lucide-react";
 import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
-} from "../../../components/ChatPicker/SearchablePickerPanel";
+} from "@/components/ChatPicker/SearchablePickerPanel";
 import { message } from "@/utils/message";
-import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
 
 interface KnowledgePickerPopoverProps {

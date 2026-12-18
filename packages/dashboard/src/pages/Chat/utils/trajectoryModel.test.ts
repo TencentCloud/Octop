@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   TrajectoryEvent,
   TrajectoryMetrics,
-} from "../../../api/modules/trajectory";
+} from "@/api/modules/trajectory";
 import {
   collapseCalls,
   collapseCallRows,

@@ -1,4 +1,4 @@
-import type { ConnectorCategory } from "../../../api/modules/connectors";
+import type { ConnectorCategory } from "@/api/modules/connectors";
 
 /** Empty value means every category, matching the expert-market "all" pill. */
 export const CONNECTOR_CATEGORY_ALL = "";

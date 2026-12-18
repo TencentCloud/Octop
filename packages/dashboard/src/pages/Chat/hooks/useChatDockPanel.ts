@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PanelMode } from "../../../components/BrowserWorkspace";
+import type { PanelMode } from "@/components/BrowserWorkspace";
 import {
   agentIdFromWorkspacePath,
   canonicalizeDockFilePath,
@@ -7,7 +7,7 @@ import {
   isHostAbsolutePath,
   normalizeDockFilePath,
 } from "../utils/dockFilePath";
-import type { KnowledgeCitation } from "../../../utils/parseKnowledgeCitations";
+import type { KnowledgeCitation } from "@/utils/parseKnowledgeCitations";
 import { dockKnowledgeTabId } from "../utils/dockKnowledgeTabId";
 import { dockToolUiTabId } from "../utils/dockToolUiTabId";
 

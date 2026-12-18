@@ -6,7 +6,7 @@ const imageState = {
   loadState: "loading" as "loading" | "ready" | "error",
 };
 
-vi.mock("../../../hooks/useAuthImageSrc", () => ({
+vi.mock("@/hooks/useAuthImageSrc", () => ({
   useAuthImageSrc: () => imageState,
 }));
 

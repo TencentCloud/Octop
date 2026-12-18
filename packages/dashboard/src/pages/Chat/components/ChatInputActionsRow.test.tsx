@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import type { ResolvedModel } from "../../../api/types";
+import type { ResolvedModel } from "@/api/types";
 import ChatInputActionsRow from "./ChatInputActionsRow";
 
 // `isSttAvailable()` runs at module load, so the browser APIs it probes must
@@ -29,7 +29,7 @@ const preferenceMocks = vi.hoisted(() => ({
   patch: vi.fn(),
 }));
 
-vi.mock("../../../api/modules/preferences", () => ({
+vi.mock("@/api/modules/preferences", () => ({
   preferencesApi: preferenceMocks,
 }));
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   readExpertSortMode,
   writeExpertSortMode,

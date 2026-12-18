@@ -8,7 +8,7 @@ import {
   ownedExperts,
   ownedSoloExperts,
   ownedTeamAgents,
-} from "../../../utils/sharedExpert";
+} from "@/utils/sharedExpert";
 
 describe("canReadAgentRuntimeStatus", () => {
   const shared = { is_shared: true, is_owner: false };

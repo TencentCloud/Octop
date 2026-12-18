@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import {
   DEFAULT_BRIDGE_AVATAR_ICON,
   isUploadedAvatarUrl,
-} from "../../../components/AvatarPicker";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+} from "@/components/AvatarPicker";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import { ExpertIcon } from "../../Experts/components/iconForName";
 import {
   ManagedAvatarMark,
@@ -16,8 +16,8 @@ import {
   type BridgeConnection,
   type BridgeProbeAgent,
   type BridgeRemoteAgent,
-} from "../../../api/modules/bridge";
-import { type TabBarItem } from "../../../components/TabLabel/TabBar";
+} from "@/api/modules/bridge";
+import { type TabBarItem } from "@/components/TabLabel/TabBar";
 
 export const PROBE_BOX_CLASS =
   "flex w-full items-center gap-3 rounded-[10px] border border-border bg-muted px-3 py-2.5 text-left text-foreground";

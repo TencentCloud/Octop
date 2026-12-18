@@ -4,7 +4,7 @@ import {
   isAskHitl,
   questionsFromUnknown,
   type AskQuestion,
-} from "../../../api/types/hitl";
+} from "@/api/types/hitl";
 import type { ChatMessage, HitlActionRequest } from "../hooks/sseHelpers";
 import type { HitlSessionPolicy } from "./hitlSessionPolicy";
 

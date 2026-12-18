@@ -3,7 +3,7 @@ import { Form, Input, Select } from "@/ui";
 import RootDirSelect from "./RootDirSelect";
 import { MinusCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   BUILTIN_BACKENDS,
   DEFAULT_BACKEND,

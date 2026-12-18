@@ -3,8 +3,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { getStorageLogo } from "../../../assets/storage";
-import { request } from "../../../api/request";
+import { getStorageLogo } from "@/assets/storage";
+import { request } from "@/api/request";
 
 function storageBrandIcon(kind: string): ReactNode {
   const src = getStorageLogo(kind);

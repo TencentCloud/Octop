@@ -9,7 +9,7 @@ import {
 import AssistantProcessSummary from "./AssistantProcessSummary";
 import ChatTitleBar from "./ChatTitleBar";
 
-vi.mock("../../../components/Markdown/LazyMarkdown", () => ({
+vi.mock("@/components/Markdown/LazyMarkdown", () => ({
   default: ({ content }: { content: string }) => <div>{content}</div>,
 }));
 vi.mock("./MessageBubble", () => ({ ToolDetailsInline: () => null }));

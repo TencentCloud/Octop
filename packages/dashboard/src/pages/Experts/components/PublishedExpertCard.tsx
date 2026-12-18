@@ -8,9 +8,9 @@ import { ExpertIcon } from "./iconForName";
 import {
   publishedExpertsApi,
   type PublishedExpert,
-} from "../../../api/modules/publishedExperts";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+} from "@/api/modules/publishedExperts";
+import { apiErrorMessage } from "@/utils/apiError";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { interactiveDivProps } from "@/utils/a11y";
 import {
   AGENT_CARD2_CHIPS_CLASS,

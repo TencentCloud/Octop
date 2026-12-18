@@ -9,7 +9,7 @@ import { message } from "@/utils/message";
 import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { CardSkeleton } from "../../../components/Skeleton";
+import { CardSkeleton } from "@/components/Skeleton";
 import {
   ChannelCard,
   ChannelDrawer,
@@ -28,7 +28,7 @@ import {
   type ChannelKey,
   type PluginChannelKindInfo,
 } from "./components";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import type { ChannelRow } from "./useChannels";
 import type { ChannelFormValues } from "./components/ChannelDrawer";
 

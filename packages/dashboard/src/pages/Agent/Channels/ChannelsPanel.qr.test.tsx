@@ -2,10 +2,10 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../api/request", () => ({ request: vi.fn() }));
+vi.mock("@/api/request", () => ({ request: vi.fn() }));
 
-import { request } from "../../../api/request";
-import { loadFormDraft, saveFormDraft } from "../../../utils/formDraft";
+import { request } from "@/api/request";
+import { loadFormDraft, saveFormDraft } from "@/utils/formDraft";
 import ChannelsPanel from "./ChannelsPanel";
 
 const api = vi.mocked(request, true);

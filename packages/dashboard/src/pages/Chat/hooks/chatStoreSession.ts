@@ -1,6 +1,6 @@
-import { getApiUrl } from "../../../api/config";
-import { getAuthToken } from "../../../api/request";
-import { generateId } from "../../../utils/messageParser";
+import { getApiUrl } from "@/api/config";
+import { getAuthToken } from "@/api/request";
+import { generateId } from "@/utils/messageParser";
 import {
   type ChatMessage,
   type SessionSnapshot,

@@ -1,11 +1,11 @@
-import { getApiUrl } from "../../../api/config";
-import { getAuthToken } from "../../../api/request";
-import { generateId } from "../../../utils/messageParser";
+import { getApiUrl } from "@/api/config";
+import { getAuthToken } from "@/api/request";
+import { generateId } from "@/utils/messageParser";
 import { type ChatAttachment, type SessionStreamState } from "./sseHelpers";
 import {
   parseHarnessChunk,
   type HarnessChunk,
-} from "../../../utils/parseHarnessChunk";
+} from "@/utils/parseHarnessChunk";
 import { buildUserMessageContent } from "../utils/chatAttachments";
 import { localDirectoryForTurn } from "../localExecution";
 import { hasPendingHitl } from "../utils/pendingHitl";

@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import type {
   ComputerUseDesktop,
   ComputerUseTarget,
-} from "../../../api/modules/computerUse";
+} from "@/api/modules/computerUse";
 
 interface DesktopTargetModalProps {
   open: boolean;

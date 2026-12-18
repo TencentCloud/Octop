@@ -1,6 +1,6 @@
 import { cn } from "@octop/ui";
 
-import { SharedAvatarMark } from "../../../components/SharedResourceBadge";
+import { SharedAvatarMark } from "@/components/SharedResourceBadge";
 import { ExpertIcon } from "../../Experts/components/iconForName";
 import { ManagedAvatarMark } from "../../Experts/components/ManagedAvatarMark";
 

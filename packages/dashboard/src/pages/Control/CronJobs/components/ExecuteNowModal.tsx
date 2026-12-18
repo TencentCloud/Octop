@@ -1,6 +1,6 @@
 import { Modal } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { CronJobSpecOutput } from "../../../../api/types";
+import type { CronJobSpecOutput } from "@/api/types";
 
 interface ExecuteNowModalProps {
   open: boolean;

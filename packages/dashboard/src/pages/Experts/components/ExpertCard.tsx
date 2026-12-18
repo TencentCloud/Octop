@@ -3,7 +3,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle } from "lucide-react";
 import { cn } from "@octop/ui";
-import { pickLocale } from "../../../utils/localizedText";
+import { pickLocale } from "@/utils/localizedText";
 import { ExpertIcon, resolveExpertAvatarUrl } from "./iconForName";
 import type { QuickPrompt } from "./welcomeManifest";
 import { interactiveDivProps } from "@/utils/a11y";

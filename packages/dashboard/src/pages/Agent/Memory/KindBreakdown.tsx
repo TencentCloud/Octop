@@ -4,7 +4,7 @@ import { cn } from "@octop/ui";
 import {
   memoryDashboardApi,
   type StatsAtomKindsResponse,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import {
   MEMORY_COLOR_VARS,
   MEMORY_FOCUS_VISIBLE,

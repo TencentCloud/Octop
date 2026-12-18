@@ -16,11 +16,11 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import type {
   MediaProviderName,
   MediaProviderPreset,
-} from "../../../api/modules/mediaGeneration";
+} from "@/api/modules/mediaGeneration";
 import {
   providerLogo,
   type MediaGenerationDraft,

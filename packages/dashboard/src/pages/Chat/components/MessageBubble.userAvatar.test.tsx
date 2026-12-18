@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import MessageBubble from "./MessageBubble";
 import type { ChatMessage } from "../hooks/useChat";
-import type { OctopUser } from "../../../api/modules/auth";
+import type { OctopUser } from "@/api/modules/auth";
 
 const currentUser: Partial<OctopUser> = {
   id: 1,
@@ -22,26 +22,26 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => currentUser,
 }));
 
-vi.mock("../../../hooks/useAuthImageSrc", () => ({
+vi.mock("@/hooks/useAuthImageSrc", () => ({
   useAuthImageSrc: (url: string) => ({
     src: url || "",
     loadState: url ? "ready" : "idle",
   }),
 }));
 
-vi.mock("../../../context/VoiceOutputContext", () => ({
+vi.mock("@/context/VoiceOutputContext", () => ({
   useVoiceOutputContext: () => ({ speakingId: null, speak: vi.fn() }),
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({
     activeAgent: { agent_id: "host", name: "助手", icon_name: "bot" },
     agents: [],

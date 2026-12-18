@@ -4,18 +4,18 @@ import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { type ResourceAudience } from "../../../utils/resourceAudience";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
-import { useAgent } from "../../../context/AgentContext";
-import { useCardTableView } from "../../../hooks/useCardTableView";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { type ResourceAudience } from "@/utils/resourceAudience";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
+import { useAgent } from "@/context/AgentContext";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   bridgeApi,
   type BridgeConnection,
   type BridgeProbeResult,
   type BridgeRemoteAgent,
-} from "../../../api/modules/bridge";
+} from "@/api/modules/bridge";
 import { BridgeConnectionList } from "./BridgeConnectionList";
 import { BridgeDrawers } from "./BridgeDrawers";
 import {

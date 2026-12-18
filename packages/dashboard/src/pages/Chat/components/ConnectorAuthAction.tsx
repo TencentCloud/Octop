@@ -6,7 +6,7 @@ import { message } from "@/utils/message";
 import {
   connectorsApi,
   type ConnectorInstance,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 import {
   authRequiredServers,
   connectorsAwaitingAuth,

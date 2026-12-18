@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import type {
   ClsApplicationItem,
   ClsAuthMode,
-} from "../../../api/modules/observability";
+} from "@/api/modules/observability";
 
 const { Text } = Typography;
 

@@ -25,7 +25,7 @@ import { useAutoScroll } from "../hooks/useAutoScroll";
 import { findLastBrowserTurnGroupIndex } from "../utils/messageContent";
 import { groupConsecutiveAssistantMessages } from "../utils/messageGrouping";
 import { resolveLiveSpeakerNames } from "../utils/liveSpeakerLabel";
-import { useAgent } from "../../../context/AgentContext";
+import { useAgent } from "@/context/AgentContext";
 import {
   nextCanLoadOlder,
   shouldAutoFillOlderHistory,

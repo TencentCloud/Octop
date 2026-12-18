@@ -1,4 +1,4 @@
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import { laneForKind, type TrajectoryLane } from "./trajectoryModel";
 
 export type SwimlaneMode = "sequence" | "duration" | "actual";

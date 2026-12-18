@@ -33,18 +33,18 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
-import Markdown from "../../../components/Markdown/LazyMarkdown";
+import Markdown from "@/components/Markdown/LazyMarkdown";
 import {
   CHAT_HISTORY_PAGE_SIZE,
   octopThreadsApi,
   type OctopThread,
-} from "../../../api/modules/octopThreads";
+} from "@/api/modules/octopThreads";
 import {
   extractText,
   filterDialogueHistoryMessages,
-} from "../../../utils/messageParser";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
+} from "@/utils/messageParser";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 import {
   CHANNEL_ICONS,
   CHANNEL_LABEL_KEYS,
@@ -60,7 +60,7 @@ import {
   formatMessageTime,
   formatServerDateTime,
   resolveMessageTimestampMs,
-} from "../../../utils/formatMessageTime";
+} from "@/utils/formatMessageTime";
 import { conversationStyles as styles } from "./memoryWorkspaceStyles";
 
 const { Text } = Typography;

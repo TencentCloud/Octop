@@ -8,11 +8,11 @@ import UpdateConfig from "./UpdateConfig";
 import CaptchaSettingsPanel from "./CaptchaSettings";
 import WebauthnSettingsPanel from "./WebauthnSettings";
 import AppConfigPanel from "./AppConfigPanel";
-import PageShell from "../../../layouts/PageShell";
-import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
-import ForbiddenPage from "../../../components/ForbiddenPage";
-import { useGatedSearchTabs } from "../../../hooks/useGatedSearchTabs";
-import { ADVANCED_TAB_PERMISSIONS } from "../../../utils/permissions";
+import PageShell from "@/layouts/PageShell";
+import TabBar, { type TabBarItem } from "@/components/TabLabel/TabBar";
+import ForbiddenPage from "@/components/ForbiddenPage";
+import { useGatedSearchTabs } from "@/hooks/useGatedSearchTabs";
+import { ADVANCED_TAB_PERMISSIONS } from "@/utils/permissions";
 
 type TabKey =
   | "env-vars"

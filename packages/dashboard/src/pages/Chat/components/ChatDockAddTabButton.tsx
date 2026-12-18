@@ -12,8 +12,8 @@ import {
   Terminal,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { PanelMode } from "../../../components/BrowserWorkspace";
-import { CHAT_DOCK_POPUP_MENU_Z } from "../../../components/BrowserWorkspace/ChatDockPanelShell";
+import type { PanelMode } from "@/components/BrowserWorkspace";
+import { CHAT_DOCK_POPUP_MENU_Z } from "@/components/BrowserWorkspace/ChatDockPanelShell";
 import type { DockTab } from "../hooks/useChatDockPanel";
 
 export type ChatDockAddTabHandlers = {

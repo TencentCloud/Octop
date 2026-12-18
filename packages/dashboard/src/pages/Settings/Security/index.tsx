@@ -11,28 +11,28 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import PageShell from "../../../layouts/PageShell";
-import { apiErrorMessage } from "../../../utils/apiError";
+import PageShell from "@/layouts/PageShell";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   securityApi,
   type FilesystemRule,
   type HitlToolCatalogItem,
   type SecurityPolicy,
-} from "../../../api/modules/security";
+} from "@/api/modules/security";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
-import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
+import TabBar, { type TabBarItem } from "@/components/TabLabel/TabBar";
 import AuditLogPanel from "./AuditLogPanel";
 import HitlToolsPicker from "./HitlToolsPicker";
 import ToolGuardRulesPanel from "./ToolGuardRulesPanel";
-import ForbiddenPage from "../../../components/ForbiddenPage";
+import ForbiddenPage from "@/components/ForbiddenPage";
 
 const PANEL_CLASS = "w-full min-w-0 [[hidden]]:hidden!";
-import { useGatedSearchTabs } from "../../../hooks/useGatedSearchTabs";
+import { useGatedSearchTabs } from "@/hooks/useGatedSearchTabs";
 import {
   SECURITY_TAB_PERMISSIONS,
   userCan,
   userCanAny,
-} from "../../../utils/permissions";
+} from "@/utils/permissions";
 
 const { Text } = Typography;
 const { TextArea } = Input;

@@ -1,4 +1,4 @@
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { sortSessions, toSession, type Session } from "../hooks/useSessions";
 
 /** First unread row in list order. Callers that sort with ``sortSessions`` put pinned threads first. */

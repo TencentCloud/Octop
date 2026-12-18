@@ -5,8 +5,8 @@ import { message } from "@/utils/message";
 
 import { CircleCheck, Download, Link, RefreshCw, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../../api/request";
-import { apiErrorMessage } from "../../../../utils/apiError";
+import { request } from "@/api/request";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   OctopCard,
   OctopCardDesc,
@@ -23,7 +23,7 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { SkillHubDetailDrawer } from "./SkillHubDetailDrawer";
 import type { SkillHubSkill } from "./SkillHubDetailDrawer";
 import { loadRankingsCache, saveRankingsCache } from "./skillHubCache";

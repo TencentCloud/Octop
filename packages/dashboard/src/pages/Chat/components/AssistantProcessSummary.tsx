@@ -13,7 +13,7 @@ import {
   ToolContent,
   ToolHeader,
 } from "@octop/ui";
-import Markdown from "../../../components/Markdown/LazyMarkdown";
+import Markdown from "@/components/Markdown/LazyMarkdown";
 import type { DecisionNotice } from "../hooks/useChat";
 import type { AssistantTurnSplit } from "../utils/messageContent";
 import { countProcessStats } from "../utils/messageContent";

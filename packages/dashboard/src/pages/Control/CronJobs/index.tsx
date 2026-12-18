@@ -10,7 +10,7 @@ import {
   Alert,
 } from "@/ui";
 import { LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
-import type { CronJobSpecOutput } from "../../../api/types";
+import type { CronJobSpecOutput } from "@/api/types";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@octop/ui";
@@ -25,12 +25,12 @@ import {
   useCronJobs,
 } from "./components";
 import type { CronJobFormValues } from "./useCronJobs";
-import { useCardTableView } from "../../../hooks/useCardTableView";
-import { showConfirmModal } from "../../../utils/confirmModal";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import { ResizableTable } from "../../../components/ResizableTable";
-import PageShell from "../../../layouts/PageShell";
-import { useAgent } from "../../../context/AgentContext";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { showConfirmModal } from "@/utils/confirmModal";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import { ResizableTable } from "@/components/ResizableTable";
+import PageShell from "@/layouts/PageShell";
+import { useAgent } from "@/context/AgentContext";
 import { taskExampleColumns } from "./taskExamples";
 import { useTaskExamples } from "./useTaskExamples";
 

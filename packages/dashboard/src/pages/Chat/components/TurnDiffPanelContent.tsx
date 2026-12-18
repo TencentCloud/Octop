@@ -6,8 +6,8 @@
 import { useEffect, useState } from "react";
 import { Spin } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { fileCheckpointsApi } from "../../../api/modules/fileCheckpoints";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { fileCheckpointsApi } from "@/api/modules/fileCheckpoints";
+import { apiErrorMessage } from "@/utils/apiError";
 import GitDiffView from "../../Agent/Workspace/components/GitDiffView";
 
 interface TurnDiffPanelContentProps {

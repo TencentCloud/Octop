@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   octopThreadsApi,
   type OctopThreadHistory,
-} from "../../../api/modules/octopThreads";
+} from "@/api/modules/octopThreads";
 import * as chatStore from "./chatStore";
 import { useChat } from "./useChat";
 import {
