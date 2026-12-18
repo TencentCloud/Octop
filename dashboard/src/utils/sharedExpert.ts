@@ -89,3 +89,18 @@ export function ownedTeamAgents<
 >(agents: T[]): T[] {
   return ownedExperts(agents).filter(isTeamAgent);
 }
+
+/** Only locally shared, non-team experts are eligible for personal automation. */
+export function isSharedAutomationExpert(
+  agent:
+    | (SharedExpertAccess & { kind?: string; bridge?: boolean })
+    | null
+    | undefined,
+): boolean {
+  return Boolean(
+    agent &&
+      !agent.bridge &&
+      !isTeamAgent(agent) &&
+      isSharedExpertViewer(agent),
+  );
+}

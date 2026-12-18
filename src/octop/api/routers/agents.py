@@ -687,7 +687,7 @@ async def agent_status(
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     _assert_agent_owner(row, user)
     channels = server.app_runtime.gateway.list_channels(agent_id)
-    cron_jobs = server.app_runtime.cron_manager.list_by_agent(agent_id)
+    cron_jobs = server.app_runtime.cron_manager.list_by_agent(agent_id, user_id=user.id)
     return {
         "state": row.last_state or "unknown",
         "last_error": row.last_error,

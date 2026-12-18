@@ -6,6 +6,7 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from octop.infra.cron.access import assert_task_access
 from octop.infra.cron.delivery import CronDeliveryCommand
 from octop.infra.cron.task_type import normalize_cron_task_type
 from octop.infra.db.repos.audit import ACTOR_SYSTEM
@@ -13,8 +14,8 @@ from octop.infra.errors import ErrorCode, OctopError
 
 if TYPE_CHECKING:
     from octop.infra.cron.delivery import CronDeliveryService
-    from octop.infra.db.repos.audit import AuditRepo
-    from octop.infra.db.repos.cron import CronJobRepo, CronJobRow
+    from octop.infra.db.repos.cron import CronJobRow
+    from octop.infra.db.services import RepoBundle
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +40,7 @@ class CronJob:
         script_source: str | None = None,
         script_path: str | None = None,
         delivery_service: CronDeliveryService,
-        cron_repo: CronJobRepo,
-        audit_repo: AuditRepo,
+        repos: RepoBundle,
     ) -> None:
         self._cron_id = cron_id
         self._name = name
@@ -58,8 +58,7 @@ class CronJob:
         self._script_source = script_source
         self._script_path = script_path
         self._delivery_service = delivery_service
-        self._cron_repo = cron_repo
-        self._audit_repo = audit_repo
+        self._repos = repos
 
     @classmethod
     def from_row(
@@ -67,8 +66,7 @@ class CronJob:
         row: CronJobRow,
         *,
         delivery_service: CronDeliveryService,
-        cron_repo: CronJobRepo,
-        audit_repo: AuditRepo,
+        repos: RepoBundle,
     ) -> CronJob:
         return cls(
             cron_id=row.cron_id,
@@ -87,8 +85,7 @@ class CronJob:
             script_source=row.script_source,
             script_path=row.script_path,
             delivery_service=delivery_service,
-            cron_repo=cron_repo,
-            audit_repo=audit_repo,
+            repos=repos,
         )
 
     async def run(
@@ -105,6 +102,17 @@ class CronJob:
         ts = int(time.time())
 
         try:
+            agent = self._repos.agent_repo.get(self._agent_id)
+            user = self._repos.user_repo.get(self._user_id)
+            if agent is None or user is None or user.disabled:
+                raise OctopError(ErrorCode.FORBIDDEN, "cron job owner or expert is unavailable")
+            assert_task_access(
+                self._repos,
+                agent,
+                user_id=self._user_id,
+                task_type=self._task_type,
+                allow_all=self._allow_all,
+            )
             await self._delivery_service.deliver(
                 CronDeliveryCommand(
                     cron_id=self._cron_id,
@@ -138,7 +146,7 @@ class CronJob:
                 if not recorded:
                     self._lost(raise_on_error=raise_on_error)
                     return False
-                self._audit_repo.write(
+                self._repos.audit_repo.write(
                     actor=ACTOR_SYSTEM,
                     action="cron.run_cancelled",
                     target=self._cron_id,
@@ -158,7 +166,7 @@ class CronJob:
             if not recorded:
                 self._lost(raise_on_error=raise_on_error)
                 return False
-            self._audit_repo.write(
+            self._repos.audit_repo.write(
                 actor=ACTOR_SYSTEM,
                 action="cron.run_failed",
                 target=self._cron_id,
@@ -177,7 +185,7 @@ class CronJob:
         if not recorded_ok:
             self._lost(raise_on_error=raise_on_error)
             return False
-        self._audit_repo.write(
+        self._repos.audit_repo.write(
             actor=ACTOR_SYSTEM,
             action="cron.run_ok",
             target=self._cron_id,
@@ -194,11 +202,11 @@ class CronJob:
         disable_after: bool,
     ) -> bool:
         if lease_token is None:
-            self._cron_repo.set_run_status(self._cron_id, ts=ts, status=status, error=error)
+            self._repos.cron_repo.set_run_status(self._cron_id, ts=ts, status=status, error=error)
             if disable_after:
-                self._cron_repo.update(self._cron_id, enabled=False)
+                self._repos.cron_repo.update(self._cron_id, enabled=False)
             return True
-        return self._cron_repo.finish_run(
+        return self._repos.cron_repo.finish_run(
             self._cron_id,
             token=lease_token,
             ts=ts,
