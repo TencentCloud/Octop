@@ -42,15 +42,6 @@ const toastTypeIcon: Record<Exclude<ToastType, "default">, React.ReactNode> = {
   loading: <Loader2 className="size-4 animate-spin text-muted-foreground" />,
 };
 
-const toastTitleTone: Record<ToastType, string> = {
-  default: "text-popover-foreground",
-  loading: "text-popover-foreground",
-  info: "text-info-foreground",
-  success: "text-success-foreground",
-  warning: "text-warning-foreground",
-  error: "text-destructive-foreground",
-};
-
 function ToastList({ position }: { position: ToastPosition }) {
   const { toasts } = ToastPrimitive.useToastManager();
   const isTop = position === "top-center";
@@ -77,7 +68,7 @@ function ToastList({ position }: { position: ToastPosition }) {
           style={data.style}
           data-slot="toast"
           className={cn(
-            "group pointer-events-auto absolute inset-x-0 top-0 origin-top select-none rounded-[min(32px,var(--radius-3xl,24px))] bg-popover text-popover-foreground shadow-(--shadow-float) ring-1 ring-border/60",
+            "group pointer-events-auto absolute top-0 left-0 right-0 mx-auto w-max max-w-full origin-top select-none rounded-[min(32px,var(--radius-3xl,24px))] bg-popover text-popover-foreground shadow-(--shadow-float) ring-1 ring-border/60",
             "transition-[transform,opacity,height] duration-350 ease-(--octop-ease) motion-reduce:transition-none",
             "z-[calc(1000-var(--toast-index))]",
             "h-(--toast-frontmost-height,var(--toast-height)) data-expanded:h-(--toast-height)",
@@ -126,10 +117,7 @@ function ToastList({ position }: { position: ToastPosition }) {
               {toast.title ? (
                 <ToastPrimitive.Title
                   data-slot="toast-title"
-                  className={cn(
-                    "m-0 text-sm font-medium leading-5",
-                    toastTitleTone[type],
-                  )}
+                  className="m-0 text-sm font-medium leading-5 text-popover-foreground"
                 />
               ) : null}
               {toast.description ? (
