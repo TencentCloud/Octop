@@ -175,7 +175,14 @@ export interface ChannelField {
   /** Visible label (Chinese; falls back when no i18n key). */
   label: string;
   /** Antd input type. */
-  type?: "text" | "password" | "textarea" | "json" | "switch" | "select";
+  type?:
+    | "text"
+    | "password"
+    | "textarea"
+    | "json"
+    | "switch"
+    | "select"
+    | "number";
   options?: string[];
   /** Optional i18n key prefix for select option labels (defaults to Telegram option prefix). */
   optionLabelPrefix?: string;

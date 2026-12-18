@@ -342,6 +342,7 @@
       {
         "name": "port",
         "label": "Port",
+        "type": "number",
         "placeholder": "8883"
       },
       {
