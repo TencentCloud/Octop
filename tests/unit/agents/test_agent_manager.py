@@ -3582,6 +3582,72 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
         assert created[0]["reuse_only"] is True
 
 
+@pytest.mark.asyncio
+async def test_delete_destroys_only_agent_scoped_routes_in_composite_e2b_compat(
+    manager: AgentManager,
+    monkeypatch: Any,
+) -> None:
+    """Composite backends destroy every agent-scoped persistent sandbox and keep user-scoped ones."""
+    from octop_harness.backends import e2b_compat_sandbox
+
+    user_id = manager._repos.user_repo.create(username="dana", password_hash="x", role="admin")
+    manager._repos.storage_backend_repo.create(
+        name="e2b-agent-route",
+        kind="e2b_compat",
+        bucket="tpl-agent",
+        config_json=json.dumps({"lifecycle": "persistent", "sandbox_scope": "agent"}),
+    )
+    manager._repos.storage_backend_repo.create(
+        name="e2b-user-route",
+        kind="e2b_compat",
+        bucket="tpl-user",
+        config_json=json.dumps({"lifecycle": "persistent", "sandbox_scope": "user"}),
+    )
+    agent_id = "AGT_E2B_COMP"
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=user_id,
+        name="e2b-comp",
+        config_json=json.dumps(
+            {
+                "backend": {
+                    "type": "composite",
+                    "default": {"type": "filesystem", "virtual_mode": True},
+                    "routes": {
+                        "/agent-box": {"type": "named", "name": "e2b-agent-route"},
+                        "/user-box": {"type": "named", "name": "e2b-user-route"},
+                    },
+                }
+            }
+        ),
+    )
+    created: list[dict[str, Any]] = []
+
+    class _FakeSandbox:
+        def __init__(self, **kwargs: Any) -> None:
+            created.append(kwargs)
+
+        def destroy(self) -> None:
+            created[-1]["destroyed"] = True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _FakeSandbox)
+    harness_manager = MagicMock()
+    harness_manager.aremove_agent = AsyncMock()
+    manager._harness_manager = harness_manager
+
+    await manager.delete(agent_id)
+
+    assert len(created) == 1
+    assert created[0]["octop_backend"] == "e2b-agent-route"
+    assert created[0]["octop_scope"] == "agent"
+    assert created[0]["octop_agent"] == agent_id
+    assert created[0]["reuse_only"] is True
+    assert created[0]["destroyed"] is True
+
+
 def test_e2b_compat_spec_strips_connection_fields_and_binds_owner(manager: AgentManager) -> None:
     row = _row(agent_id="e2b-agent")
     spec = {

@@ -73,8 +73,8 @@ def test_cubesandbox_probe_checks_command_and_files_and_destroys(
     result = probe_storage_backend(_row(kind="cubesandbox", bucket="tpl-test"))
     assert result == {"ok": True, "message_key": "cubesandbox_probe_ok"}
     create.assert_called_once_with(template="tpl-test", timeout=120, command_timeout=15)
-    probe_path = "/workspace/octop-backend-probe.txt"
-    assert sandbox.upload_files.call_args.args[0][0][0] == probe_path
+    probe_path = sandbox.upload_files.call_args.args[0][0][0]
+    assert probe_path.startswith("/workspace/.harness-probe-")
     assert sandbox.download_files.call_args.args[0] == [probe_path]
     assert probe_path in sandbox.execute.call_args.args[0]
     sandbox.execute.assert_called_once()
@@ -297,8 +297,8 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
         timeout=120,
         command_timeout=15,
     )
-    probe_path = "/workspace/octop-backend-probe.txt"
-    assert sandbox.upload_files.call_args.args[0][0][0] == probe_path
+    probe_path = sandbox.upload_files.call_args.args[0][0][0]
+    assert probe_path.startswith("/workspace/.harness-probe-")
     assert sandbox.download_files.call_args.args[0] == [probe_path]
     assert probe_path in sandbox.execute.call_args.args[0]
     sandbox.execute.assert_called_once()
