@@ -1,11 +1,11 @@
-import { App } from "antd";
+import { App } from "@/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   GitHubStarInvite,
   type InviteAction,
 } from "../components/GitHubStarInvite";
-import styles from "../components/GitHubStarInvite/index.module.less";
+import styles from "../components/GitHubStarInvite/index.module.css";
 import {
   getFocusedChatSession,
   getSnapshot,
@@ -126,6 +126,7 @@ export function useGitHubStarInvite(
         placement: "bottomRight",
         duration: null,
         closable: false,
+        icon: null,
         className: styles.notice,
         onClose: close,
         message: <GitHubStarInvite probe={probe} onAction={action} />,

@@ -36,6 +36,7 @@ export interface ButtonProps extends Omit<
   shape?: "default" | "circle" | "round";
   href?: string;
   target?: string;
+  rel?: string;
   variant?: "outlined" | "borderless" | "solid" | "filled" | "link" | "text";
   color?: string;
   component?: "button" | "a";
@@ -137,6 +138,7 @@ const ButtonBase = forwardRef<
     shape = "default",
     href,
     target,
+    rel,
     className,
     style,
     children,
@@ -207,6 +209,7 @@ const ButtonBase = forwardRef<
         ref={ref as React.Ref<HTMLAnchorElement>}
         href={href}
         target={target}
+        rel={rel}
         className={classes}
         style={style as CSSProperties}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
