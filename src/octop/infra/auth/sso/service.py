@@ -445,10 +445,12 @@ class SsoService:
             )
             token_response.raise_for_status()
             token = token_response.json()
-            id_token = token.get("id_token") if isinstance(token, dict) else None
+            if not isinstance(token, dict):
+                raise jwt.InvalidTokenError("token response must be a JSON object")
+            id_token = token.get("id_token")
             if not isinstance(id_token, str):
                 raise jwt.InvalidTokenError("token response has no ID token")
-            return verify_id_token(
+            claims = verify_id_token(
                 id_token,
                 jwks_uri=jwks_uri,
                 issuer=self._endpoint(discovery, "issuer"),
@@ -456,6 +458,77 @@ class SsoService:
                 nonce=nonce,
                 httpx=client,
             )
+            self._fill_userinfo_claims(
+                client,
+                provider.issuer,
+                discovery.get("userinfo_endpoint"),
+                token.get("access_token"),
+                claims,
+            )
+            return claims
+
+    @staticmethod
+    def _fill_userinfo_claims(
+        client: httpx.Client,
+        issuer: str,
+        endpoint: object,
+        access_token: object,
+        claims: dict[str, Any],
+    ) -> None:
+        if not isinstance(access_token, str) or not access_token.strip():
+            return
+        if not isinstance(endpoint, str) or not endpoint.strip():
+            return
+
+        try:
+            url = httpx.URL(endpoint)
+            issuer_url = httpx.URL(issuer)
+            if (
+                url.scheme != "https"
+                or not url.host
+                or url.userinfo
+                or url.fragment
+                or (url.scheme, url.host, url.port)
+                != (issuer_url.scheme, issuer_url.host, issuer_url.port)
+            ):
+                logger.warning("OIDC UserInfo endpoint must use the issuer's HTTPS origin")
+                return
+            response = client.get(
+                url,
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=5.0,
+                follow_redirects=False,
+            )
+            response.raise_for_status()
+            userinfo = response.json()
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+            logger.warning("OIDC UserInfo lookup failed: %s", type(exc).__name__)
+            return
+
+        if not isinstance(userinfo, dict):
+            return
+        subject = userinfo.get("sub")
+        if not isinstance(subject, str) or not subject or subject != claims.get("sub"):
+            logger.warning("OIDC UserInfo subject is missing or did not match ID token")
+            return
+
+        for key in ("name", "preferred_username"):
+            value = userinfo.get(key)
+            if isinstance(value, str) and value.strip() and claims.get(key) in (None, ""):
+                claims[key] = value
+
+        # Keep the email and its verification status paired with their source.
+        email = userinfo.get("email")
+        email_verified = claims.get("email_verified")
+        if (
+            isinstance(email, str)
+            and email.strip()
+            and userinfo.get("email_verified") is True
+            and claims.get("email") in (None, "")
+            and (email_verified is None or email_verified is True)
+        ):
+            claims["email"] = email
+            claims["email_verified"] = True
 
     @staticmethod
     def _string(
