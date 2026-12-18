@@ -271,3 +271,22 @@ def test_which_explicit_path_checks_safe_host_file(tmp_path: Path) -> None:
     assert acp_host._which(str(tmp_path / "missing"), {}) is None
     if os.name == "posix":
         assert acp_host._which("/etc/passwd", {}) is None
+
+
+def test_pyproject_caps_agent_client_protocol_below_v1() -> None:
+    """pip installs must stay on agent-client-protocol 0.x until harness migrates."""
+    import tomllib
+
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+
+    pyproject = Path(__file__).resolve().parents[3] / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    deps = [Requirement(dep) for dep in data["project"]["dependencies"]]
+    acp_reqs = [req for req in deps if req.name == "agent-client-protocol"]
+    assert len(acp_reqs) == 1
+    spec = acp_reqs[0].specifier
+    assert Version("0.11.0") in spec
+    assert Version("0.12.1") in spec
+    assert Version("1.0.0") not in spec
+    assert Version("1.1.0") not in spec
