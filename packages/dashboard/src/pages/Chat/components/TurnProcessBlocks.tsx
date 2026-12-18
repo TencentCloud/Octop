@@ -2,20 +2,20 @@ import { useMemo } from "react";
 import type { ChatMessage } from "../hooks/useChat";
 import type { AssistantTurnSplit } from "../utils/messageContent";
 import { countProcessStats } from "../utils/messageContent";
-import { partitionPinnedTools } from "../../../plugins/toolRenderers/isPinnedToolUi";
-import { useToolRendererVersion } from "../../../plugins/toolRenderers";
+import { partitionPinnedTools } from "@/plugins/toolRenderers/isPinnedToolUi";
+import { useToolRendererVersion } from "@/plugins/toolRenderers";
 import AssistantProcessSummary from "./AssistantProcessSummary";
 import { ToolDetailsInline } from "./MessageBubble";
 import { managedRunnerId } from "../../Experts/components/ManagedAvatarMark";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
 import { ExpertMessageAvatar } from "./MessageSender";
-import { useAgent } from "../../../context/AgentContext";
+import { useAgent } from "@/context/AgentContext";
 import {
   isTeamAgent,
   isTeamHostSpeaker,
   resolveSpeakerFace,
-} from "../../../utils/teamAgent";
-import { rewritePeerSpeakerId } from "../../../utils/remoteExpert";
+} from "@/utils/teamAgent";
+import { rewritePeerSpeakerId } from "@/utils/remoteExpert";
 import { useTranslation } from "react-i18next";
 
 const PROCESS_SUMMARY_ROW_CLASS =

@@ -12,17 +12,17 @@ import {
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 
-import type { CustomMcpTransport } from "../../../api/modules/connectors";
+import type { CustomMcpTransport } from "@/api/modules/connectors";
 import {
   ResourceAvatar,
   ResourceAvatarPicker,
   CONNECTOR_AVATAR_PRESETS,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
-} from "../../../components/ResourceVisibilityFields";
-import { SharedResourceBadge } from "../../../components/SharedResourceBadge";
+} from "@/components/ResourceVisibilityFields";
+import { SharedResourceBadge } from "@/components/SharedResourceBadge";
 import {
   accentForServerName,
   friendlyServerLabel,

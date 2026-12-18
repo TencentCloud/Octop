@@ -11,22 +11,22 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import { ResourceAudienceFilter } from "../../../components/ResourceAudienceFilter";
-import { SharedResourceBadge } from "../../../components/SharedResourceBadge";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import { ResourceAudienceFilter } from "@/components/ResourceAudienceFilter";
+import { SharedResourceBadge } from "@/components/SharedResourceBadge";
 import {
   matchesResourceAudience,
   type ResourceAudience,
-} from "../../../utils/resourceAudience";
-import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
+} from "@/utils/resourceAudience";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { ExpertIcon } from "../../Experts/components/iconForName";
-import { type BridgeConnection } from "../../../api/modules/bridge";
-import { OctopCardGrid } from "../../../components/OctopCard";
-import TabBar from "../../../components/TabLabel/TabBar";
-import PageShell from "../../../layouts/PageShell";
+import { type BridgeConnection } from "@/api/modules/bridge";
+import { OctopCardGrid } from "@/components/OctopCard";
+import TabBar from "@/components/TabLabel/TabBar";
+import PageShell from "@/layouts/PageShell";
 import { TabPanelHeader } from "./TabPanelHeader";
 import type { Dispatch, SetStateAction } from "react";
-import type { CardTableViewMode } from "../../../hooks/useCardTableView";
+import type { CardTableViewMode } from "@/hooks/useCardTableView";
 import {
   BRIDGE_SCOPE_TABS,
   DEFAULT_BRIDGE_ICON,
@@ -73,7 +73,7 @@ export function BridgeConnectionList({
   actions: ConnectionActions;
   agentsByConn: Record<
     string,
-    import("../../../api/modules/bridge").BridgeRemoteAgent[]
+    import("@/api/modules/bridge").BridgeRemoteAgent[]
   >;
   audience: ResourceAudience;
   setAudience: Dispatch<SetStateAction<ResourceAudience>>;
@@ -81,7 +81,7 @@ export function BridgeConnectionList({
   refreshing: boolean;
   setRefreshing: Dispatch<SetStateAction<boolean>>;
   reload: (opts?: { silent?: boolean }) => Promise<void>;
-  rows: import("../../../api/modules/bridge").BridgeConnection[];
+  rows: import("@/api/modules/bridge").BridgeConnection[];
   scope: BridgeScope;
   setScope: Dispatch<SetStateAction<BridgeScope>>;
   setCreateOpen: Dispatch<SetStateAction<boolean>>;

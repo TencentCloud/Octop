@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import type { ResolvedModel, TokenUsage } from "../../../api/types";
-import { modelOptionValue, modelRef } from "../../../utils/modelOptions";
+import type { ResolvedModel, TokenUsage } from "@/api/types";
+import { modelOptionValue, modelRef } from "@/utils/modelOptions";
 import type { ChatMessage } from "./useChat";
 
 const DEFAULT_MAX = 128_000;

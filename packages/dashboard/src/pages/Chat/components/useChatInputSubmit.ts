@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { textAssistApi } from "../../../api/modules/textAssist";
+import { textAssistApi } from "@/api/modules/textAssist";
 import { stripThinkingTags } from "../utils/chatAttachments";
 import { ensureExpertMentions } from "../utils/expertMention";
 import { materializeSkillSlashes } from "../utils/skillSlash";

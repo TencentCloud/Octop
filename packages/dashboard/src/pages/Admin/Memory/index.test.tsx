@@ -2,20 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     getGlobalMemoryDefaults: vi.fn(),
     putGlobalMemoryDefaults: vi.fn(),
   },
 }));
 
-vi.mock("../../../api/modules/provider", () => ({
+vi.mock("@/api/modules/provider", () => ({
   providerApi: {
     listResolvedModels: vi.fn(),
   },
 }));
 
-vi.mock("../../../layouts/PageShell", () => ({
+vi.mock("@/layouts/PageShell", () => ({
   default: ({
     title,
     subtitle,
@@ -33,8 +33,8 @@ vi.mock("../../../layouts/PageShell", () => ({
   ),
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
-import { providerApi } from "../../../api/modules/provider";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
+import { providerApi } from "@/api/modules/provider";
 import AdminMemoryPage from "./index";
 
 const api = vi.mocked(memoryDashboardApi, true);

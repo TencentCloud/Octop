@@ -7,7 +7,7 @@ import {
   MessageContent,
   Shimmer,
 } from "@octop/ui";
-import { useElapsedSince } from "../../../hooks/useElapsedSeconds";
+import { useElapsedSince } from "@/hooks/useElapsedSeconds";
 
 interface ThinkingBubbleProps {
   onCancel?: () => void;

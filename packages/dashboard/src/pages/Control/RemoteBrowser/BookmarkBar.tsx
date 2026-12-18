@@ -3,7 +3,7 @@ import { Tooltip } from "@/ui";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { RemoteBrowserBookmark } from "../../../api/modules/preferences";
+import type { RemoteBrowserBookmark } from "@/api/modules/preferences";
 
 // ---------- BookmarkBar ----------
 

@@ -17,11 +17,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: vi.fn(),
 }));
 
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import ChannelsPanel from "./ChannelsPanel";
 
 const api = vi.mocked(request, true);

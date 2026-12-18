@@ -1,8 +1,8 @@
-import type { ExtractConfig } from "../../../api/modules/memoryDashboard";
+import type { ExtractConfig } from "@/api/modules/memoryDashboard";
 import {
   MODEL_AUTO_VALUE,
   defaultModelToForm,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 
 export const MIN_IDLE_MINUTES = 1;
 export const MIN_INTERVAL_HOURS = 0.1;

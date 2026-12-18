@@ -4,4 +4,4 @@ export {
   getEditableDocLanguage,
   isEditableDoc,
   type DocKind,
-} from "../../../../utils/docKind";
+} from "@/utils/docKind";

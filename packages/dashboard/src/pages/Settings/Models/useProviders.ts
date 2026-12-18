@@ -5,10 +5,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { providerApi } from "../../../api/modules/provider";
-import { preferencesApi } from "../../../api/modules/preferences";
-import type { ResolvedModel } from "../../../api/types";
+import { request } from "@/api/request";
+import { providerApi } from "@/api/modules/provider";
+import { preferencesApi } from "@/api/modules/preferences";
+import type { ResolvedModel } from "@/api/types";
 
 export type { ResolvedModel };
 

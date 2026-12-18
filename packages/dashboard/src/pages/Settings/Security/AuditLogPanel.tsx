@@ -25,10 +25,10 @@ import { message } from "@/utils/message";
 
 import { RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
-import { request } from "../../../api/request";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
+import { request } from "@/api/request";
 
 const FIELD_CLASS = "flex flex-col gap-0.5 text-xs";
 const FIELD_LABEL_CLASS =

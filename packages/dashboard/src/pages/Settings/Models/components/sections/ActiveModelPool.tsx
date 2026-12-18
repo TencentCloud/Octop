@@ -11,8 +11,8 @@ import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { request } from "../../../../../api/request";
-import { preferencesApi } from "../../../../../api/modules/preferences";
+import { request } from "@/api/request";
+import { preferencesApi } from "@/api/modules/preferences";
 import {
   providerHasCredential,
   type ProviderRow,
@@ -22,7 +22,7 @@ import { ModelMetaTags } from "../../modelMeta";
 import {
   modelOptionLabel,
   providerDisplayLabel,
-} from "../../../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 import {
   POOL_COUNT_TAG_CLASS,
   POOL_DESC_CLASS,

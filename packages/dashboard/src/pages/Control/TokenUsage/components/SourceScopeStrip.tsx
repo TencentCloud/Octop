@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type {
   UsageSourceCard,
   UsageSourceFilter,
-} from "../../../../api/types/usage";
+} from "@/api/types/usage";
 import { formatCompactCount } from "../formatUsageCount";
 import { LEGEND_DOT_CLASS } from "../tokenUsageStyles";
 

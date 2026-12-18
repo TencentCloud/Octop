@@ -17,10 +17,10 @@ import {
   memoryDashboardApi,
   type MemoryStorageInspection,
   type MemoryStorageStatus,
-} from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { message } from "../../../utils/message";
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
+} from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { message } from "@/utils/message";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 import SqliteStorageDetails from "./SqliteStorageDetails";
 import SqliteBackups from "./SqliteBackups";
 

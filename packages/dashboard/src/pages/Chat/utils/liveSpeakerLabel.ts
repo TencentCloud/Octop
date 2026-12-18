@@ -1,4 +1,4 @@
-import { ASK_USER_TOOL_NAME } from "../../../api/types/hitl";
+import { ASK_USER_TOOL_NAME } from "@/api/types/hitl";
 
 /** Resolve display names for speakers still generating in a team room. */
 

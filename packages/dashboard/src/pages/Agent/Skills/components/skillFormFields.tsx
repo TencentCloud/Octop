@@ -4,8 +4,8 @@ import type { FormInstance } from "@/ui";
 import { MinusCircle, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import EmojiPicker from "../../../../components/EmojiPicker";
-import { TextAssistBar } from "../../../../components/TextAssistBar";
+import EmojiPicker from "@/components/EmojiPicker";
+import { TextAssistBar } from "@/components/TextAssistBar";
 import { DEFAULT_SKILL_EMOJI } from "../skillMarkdown";
 import type { SkillFormValues } from "./skillFormModel";
 

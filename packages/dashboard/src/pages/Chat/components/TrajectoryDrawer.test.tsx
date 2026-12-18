@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 
 const { session, useTrajectorySession, messageError } = vi.hoisted(() => {
   const session = {
@@ -33,7 +33,7 @@ vi.mock("../hooks/useTrajectorySession", () => ({
   useTrajectorySession: (...args: unknown[]) => useTrajectorySession(...args),
 }));
 
-vi.mock("../../../hooks/useIsMobile", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => false,
 }));
 
@@ -41,9 +41,9 @@ vi.mock("@/utils/message", () => ({
   message: { error: (...args: unknown[]) => messageError(...args) },
 }));
 
-vi.mock("../../../api/modules/trajectory", async (importOriginal) => {
+vi.mock("@/api/modules/trajectory", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../../api/modules/trajectory")>();
+    await importOriginal<typeof import("@/api/modules/trajectory")>();
   return {
     ...actual,
     trajectoryApi: {

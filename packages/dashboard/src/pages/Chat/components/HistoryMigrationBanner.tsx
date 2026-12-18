@@ -1,6 +1,6 @@
 import { Button } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { HistoryMigrationStatus } from "../../../api/modules/octopThreads";
+import type { HistoryMigrationStatus } from "@/api/modules/octopThreads";
 import "./chatStandalone.css";
 
 interface HistoryMigrationBannerProps {

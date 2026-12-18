@@ -33,8 +33,8 @@ import {
   PromptInputSubmit,
   PromptInputTools,
 } from "@octop/ui";
-import { catalogOffersUnattendedMode } from "../../../api/modules/acp";
-import { acpSessionModeText } from "../../../api/modules/acp";
+import { catalogOffersUnattendedMode } from "@/api/modules/acp";
+import { acpSessionModeText } from "@/api/modules/acp";
 import ContextWindowRing from "./ContextWindowRing";
 import HitlPolicyPicker from "./HitlPolicyPicker";
 import ManagedApprovalPicker from "./ManagedApprovalPicker";

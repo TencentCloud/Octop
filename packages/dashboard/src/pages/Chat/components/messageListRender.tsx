@@ -1,6 +1,6 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
 import { cn, ConversationContent } from "@octop/ui";
-import type { HitlDecisionHandler } from "../../../api/types/hitl";
+import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
 import MessageBubble from "./MessageBubble";

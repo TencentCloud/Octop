@@ -10,15 +10,15 @@ import {
 import { Alert, Button, Form, Input, Spin } from "@/ui";
 import { message } from "@/utils/message";
 
-import { agentChatApi } from "../../../api/modules/agentChat";
+import { agentChatApi } from "@/api/modules/agentChat";
 import {
   publishedExpertsApi,
   type PublishedExpert,
   type PublishExpertBody,
-} from "../../../api/modules/publishedExperts";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { pickLocale } from "../../../utils/localizedText";
+} from "@/api/modules/publishedExperts";
+import type { OctopAgent } from "@/context/AgentContext";
+import { apiErrorMessage } from "@/utils/apiError";
+import { pickLocale } from "@/utils/localizedText";
 
 export interface PublishExpertDrawerProps {
   open: boolean;

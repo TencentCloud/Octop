@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import zh from "../../../locales/zh.json";
+import zh from "@/locales/zh.json";
 import { builtinPluginHost } from "../host";
 import { BuiltinOctopUiFallback } from "./BuiltinOctopUiFallback";
 

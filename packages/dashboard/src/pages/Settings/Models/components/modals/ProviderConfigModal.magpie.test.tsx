@@ -15,7 +15,7 @@ vi.mock("../../providerApi", () => ({
   fetchProviderModels: (...args: unknown[]) => fetchModels(...args),
   testProviderDraft: vi.fn(),
 }));
-vi.mock("../../../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: (...args: unknown[]) => request(...args),
 }));
 

@@ -29,7 +29,7 @@ import {
   type EntityItem,
   type Importance,
   type ListAtomsBody,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import { readMemoryTopics } from "./memoryTopicDirectory";
 import KindBreakdown from "./KindBreakdown";
 import MemoryLayerView from "./shared/MemoryLayerView";

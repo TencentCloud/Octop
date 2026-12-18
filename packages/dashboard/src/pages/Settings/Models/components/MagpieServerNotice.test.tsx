@@ -6,7 +6,7 @@ import { MagpieServerNotice } from "./MagpieServerNotice";
 
 const discoverMagpie = vi.fn();
 
-vi.mock("../../../../api/modules/magpie", () => ({
+vi.mock("@/api/modules/magpie", () => ({
   discoverMagpie: (...args: unknown[]) => discoverMagpie(...args),
 }));
 

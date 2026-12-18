@@ -14,16 +14,16 @@ import {
 import { Heart, ChevronDown, ChevronUp, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import dayjs, { type Dayjs } from "dayjs";
-import api from "../../../api";
-import { providerApi } from "../../../api/modules/provider";
+import api from "@/api";
+import { providerApi } from "@/api/modules/provider";
 import {
   buildModelSelectOptions,
   defaultModelFromForm,
   defaultModelToForm,
   modelOptionValue,
   modelRefLabel,
-} from "../../../utils/modelOptions";
-import type { ProactiveCareConfig, ResolvedModel } from "../../../api/types";
+} from "@/utils/modelOptions";
+import type { ProactiveCareConfig, ResolvedModel } from "@/api/types";
 import { message } from "@/utils/message";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import { memorySettingsStyles as settings } from "./memorySettingsStyles";

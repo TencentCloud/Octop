@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Spin, TreeSelect } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../../api/request";
-import { withFromWorkspace } from "../../../../utils/fromWorkspace";
+import { request } from "@/api/request";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 import { message } from "@/utils/message";
 import {
   insertScriptPathChildren,

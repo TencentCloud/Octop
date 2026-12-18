@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { App } from "@/ui";
 
-import type { ConnectorInstance } from "../../../api/modules/connectors";
+import type { ConnectorInstance } from "@/api/modules/connectors";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
 
 const LONG_TITLE = "一个非常非常长的共享连接器名称用于验证标题截断与悬停提示";

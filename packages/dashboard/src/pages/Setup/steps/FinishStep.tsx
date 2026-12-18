@@ -3,10 +3,10 @@ import { Spin, Alert, Button, Typography, Space } from "@/ui";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
-import { authApi, isMfaChallenge } from "../../../api/modules/auth";
-import { setAuthToken } from "../../../api/request";
-import { refreshServerLabels } from "../../../i18n";
-import { applyUserLocale } from "../../../utils/locale";
+import { authApi, isMfaChallenge } from "@/api/modules/auth";
+import { setAuthToken } from "@/api/request";
+import { refreshServerLabels } from "@/i18n";
+import { applyUserLocale } from "@/utils/locale";
 import {
   wizardApi,
   wizardSession,

@@ -7,13 +7,13 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import type { ChatAttachment, ChatMessage } from "../hooks/useChat";
 import { formatElapsedSeconds } from "../utils/formatElapsedSeconds";
-import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import {
   agentAttachmentAccessUrl,
   isDataUrl,
   workspacePathFromAccessUrl,
-} from "../../../utils/toolMediaBlocks";
-import { copyText } from "../../../utils/copyText";
+} from "@/utils/toolMediaBlocks";
+import { copyText } from "@/utils/copyText";
 import { MessageFileCard } from "./MessageFileCard";
 import {
   DefaultToolRenderer,
@@ -25,18 +25,18 @@ import {
   useToolRendererVersion,
   type ToolRenderProps,
   type ToolRenderStatus,
-} from "../../../plugins/toolRenderers";
-import { BuiltinOctopUiFallback } from "../../../plugins/toolRenderers/builtin/BuiltinOctopUiFallback";
-import { ToolUiErrorBoundary } from "../../../plugins/toolRenderers/ToolUiErrorBoundary";
-import { remotePluginUiUnavailable } from "../../../plugins/toolRenderers/remotePluginUi";
+} from "@/plugins/toolRenderers";
+import { BuiltinOctopUiFallback } from "@/plugins/toolRenderers/builtin/BuiltinOctopUiFallback";
+import { ToolUiErrorBoundary } from "@/plugins/toolRenderers/ToolUiErrorBoundary";
+import { remotePluginUiUnavailable } from "@/plugins/toolRenderers/remotePluginUi";
 import {
   lookupPluginIdForTool,
   useToolPluginIndexVersion,
-} from "../../../plugins/toolRenderers/toolPluginIndex";
+} from "@/plugins/toolRenderers/toolPluginIndex";
 import { useChatToolDock } from "../ChatToolDockContext";
 import { useToolUiDockButtonStyle } from "../hooks/useToolUiDockButtonStyle";
-import type { ParsedToolOutput } from "../../../plugins/toolRenderers/types";
-import type { ToolRendererRegistration } from "../../../plugins/toolRenderers/types";
+import type { ParsedToolOutput } from "@/plugins/toolRenderers/types";
+import type { ToolRendererRegistration } from "@/plugins/toolRenderers/types";
 
 export const MESSAGE_BUBBLE_BASE_CLASS =
   "group/msg-bubble mb-6 grid w-full grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] items-start justify-center gap-x-(--chat-msg-gutter,0px) group-[]/assistant-turn:mb-0 max-md:gap-x-(--chat-msg-gutter)";

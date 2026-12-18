@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { makeAtom } from "../../../test/memoryFixtures";
+import { makeAtom } from "@/test/memoryFixtures";
 import MemoryPortrait from "./MemoryPortrait";
 
 describe("MemoryPortrait", () => {

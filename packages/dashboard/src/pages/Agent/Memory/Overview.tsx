@@ -14,7 +14,7 @@ import {
   type AtomItem,
   type StatsCounts,
   type StatsGrowthResponse,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import RecentMemories from "./RecentMemories";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import { memoryOverviewStyles as styles } from "./memoryOverviewStyles";

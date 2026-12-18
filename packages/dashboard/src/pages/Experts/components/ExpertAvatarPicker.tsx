@@ -5,7 +5,7 @@ import {
   ResourceAvatarPicker,
   splitExpertAvatarUrl,
   validateAvatarFile,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import ExpertAgentAvatar from "../../Chat/components/ExpertAgentAvatar";
 
 export { validateAvatarFile };

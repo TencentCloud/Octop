@@ -2,11 +2,11 @@ import type {
   MessageMetadata,
   TokenUsage,
   CallEntry,
-} from "../../../api/types";
-import { type ContentBlock } from "../../../utils/messageParser";
-import { resolveMessageTimestampMs } from "../../../utils/formatMessageTime";
+} from "@/api/types";
+import { type ContentBlock } from "@/utils/messageParser";
+import { resolveMessageTimestampMs } from "@/utils/formatMessageTime";
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";
-import { agentAttachmentAccessUrl } from "../../../utils/toolMediaBlocks";
+import { agentAttachmentAccessUrl } from "@/utils/toolMediaBlocks";
 import { type ChatAttachment, type ChatMessage } from "./sseHelpers";
 
 export interface InternalChatMessage extends ChatMessage {

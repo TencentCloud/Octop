@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import zh from "../../../locales/zh.json";
+import zh from "@/locales/zh.json";
 import MemoryMaintenanceBanner from "./MemoryMaintenanceBanner";
 
 vi.mock("react-i18next", () => ({

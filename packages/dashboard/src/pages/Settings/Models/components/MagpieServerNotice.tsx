@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Alert, Button } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { discoverMagpie } from "../../../../api/modules/magpie";
-import type { MagpieDiscovery } from "../../../../api/modules/magpie";
+import { discoverMagpie } from "@/api/modules/magpie";
+import type { MagpieDiscovery } from "@/api/modules/magpie";
 import { MAGPIE_DEFAULT_BASE_URL } from "../magpie";
 
 export function MagpieServerNotice() {

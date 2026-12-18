@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import SqliteBackups from "./SqliteBackups";
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "Asia/Shanghai",
 }));
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: { storageBackups: vi.fn(), deleteStorageBackup: vi.fn() },
 }));
 const api = vi.mocked(memoryDashboardApi);

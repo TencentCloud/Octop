@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from "react";
-import { createDetailRequestGate } from "../../../../utils/detailRequestGate";
+import { createDetailRequestGate } from "@/utils/detailRequestGate";
 
 /** Own requests by a committed memory view, including repeated visits to it. */
 export function useMemoryRequestGate(scopeKey: string) {

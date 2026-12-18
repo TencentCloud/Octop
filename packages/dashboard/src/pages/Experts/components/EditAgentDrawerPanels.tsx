@@ -4,23 +4,23 @@ import { Alert, Form, Input, Modal, Select, Spin, Switch } from "@/ui";
 import {
   acpSessionModeText,
   catalogOffersUnattendedMode,
-} from "../../../api/modules/acp";
-import { request } from "../../../api/request";
-import { AgentAdvancedConfigFields } from "../../../components/AgentAdvancedConfigFields";
+} from "@/api/modules/acp";
+import { request } from "@/api/request";
+import { AgentAdvancedConfigFields } from "@/components/AgentAdvancedConfigFields";
 import {
   expertPresetSrc,
   isUploadedAvatarUrl,
-} from "../../../components/AvatarPicker";
-import ExpertColorPicker from "../../../components/ExpertColorPicker";
+} from "@/components/AvatarPicker";
+import ExpertColorPicker from "@/components/ExpertColorPicker";
 import AgentTrajectoryField from "./AgentTrajectoryField";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { octopAgentsApi } from "../../../api/modules/octopAgents";
+import { apiErrorMessage } from "@/utils/apiError";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
 import { CONVERSATION_MODES } from "../../Chat/utils/conversationMode";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
-import { buildModelSelectOptions } from "../../../utils/modelOptions";
-import { expertPaletteColor } from "../../../utils/expertColor";
-import { isCuratedPalette } from "../../../styles/themePalettes";
+import { buildModelSelectOptions } from "@/utils/modelOptions";
+import { expertPaletteColor } from "@/utils/expertColor";
+import { isCuratedPalette } from "@/styles/themePalettes";
 import { metaForFile } from "./iconForName";
 import { DEFAULT_SKILL_EMOJI } from "../../Agent/Skills/skillMarkdown";
 import FileEditModal from "./FileEditModal";

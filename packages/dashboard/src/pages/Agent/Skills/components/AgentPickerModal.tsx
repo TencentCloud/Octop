@@ -1,9 +1,9 @@
 // dashboard/src/pages/Agent/Skills/components/AgentPickerModal.tsx
 import { Modal, List, Avatar, Empty } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { useAgent } from "../../../../context/AgentContext";
-import type { OctopAgent } from "../../../../context/AgentContext";
-import { ownedSoloExperts } from "../../../../utils/sharedExpert";
+import { useAgent } from "@/context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
+import { ownedSoloExperts } from "@/utils/sharedExpert";
 
 interface AgentPickerModalProps {
   open: boolean;

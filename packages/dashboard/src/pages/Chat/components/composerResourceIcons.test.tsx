@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import ChatInputPreviewBar from "./ChatInputPreviewBar";
 import KnowledgePickerPopover from "./KnowledgePickerPopover";
 import MentionPickerMenu from "./MentionPickerMenu";

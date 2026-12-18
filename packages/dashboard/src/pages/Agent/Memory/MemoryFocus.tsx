@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   type AtomItem,
   type EntityItem,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import { message } from "@/utils/message";
 import CreateAtomModal from "./shared/createAtom";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";

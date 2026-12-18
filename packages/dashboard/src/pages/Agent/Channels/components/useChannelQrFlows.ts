@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { FormInstance } from "@/ui";
-import { channelApi } from "../../../../api/modules/channel";
+import { channelApi } from "@/api/modules/channel";
 import type { ChannelKey } from "./constants";
 import type { ChannelFormValues } from "./ChannelDrawerFields";
 import type { QrPhase } from "./channelQrShared";

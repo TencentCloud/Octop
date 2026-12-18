@@ -1,4 +1,4 @@
-import { generateId } from "../../../utils/messageParser";
+import { generateId } from "@/utils/messageParser";
 import {
   type ChatAttachment,
   type ChatMessage,

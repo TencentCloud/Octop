@@ -11,14 +11,14 @@ const gitApi = vi.hoisted(() => ({
   commit: vi.fn(),
 }));
 
-vi.mock("../../../../api/modules/git", () => ({ gitApi }));
+vi.mock("@/api/modules/git", () => ({ gitApi }));
 
 import {
   gitTreeBadges,
   useWorkspaceGit,
   type UseWorkspaceGitResult,
 } from "./gitStatus";
-import type { GitStatus } from "../../../../api/modules/git";
+import type { GitStatus } from "@/api/modules/git";
 
 const REPO_STATUS: GitStatus = {
   is_repo: true,

@@ -1,12 +1,12 @@
-import { generateId } from "../../../utils/messageParser";
+import { generateId } from "@/utils/messageParser";
 import { type SessionStreamState } from "./sseHelpers";
-import { type HarnessChunk } from "../../../utils/parseHarnessChunk";
+import { type HarnessChunk } from "@/utils/parseHarnessChunk";
 import { turnStatusAction } from "./turnStatusGate";
 import {
   isAskHitl,
   normalizeHitlRequest,
   parseActionArgs,
-} from "../../../api/types/hitl";
+} from "@/api/types/hitl";
 import { isPausedAskTool } from "../utils/pendingHitl";
 import { frameBelongsToThread } from "./frameThread";
 import {

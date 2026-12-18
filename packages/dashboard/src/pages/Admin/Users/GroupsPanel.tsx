@@ -51,12 +51,12 @@ import {
   OctopCardTitleBlock,
 } from "@/components/OctopCard";
 import { message } from "@/utils/message";
-import { request } from "../../../api/request";
-import { userGroupsApi, type UserGroup } from "../../../api/modules/userGroups";
-import { useCardTableView } from "../../../hooks/useCardTableView";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
+import { request } from "@/api/request";
+import { userGroupsApi, type UserGroup } from "@/api/modules/userGroups";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { apiErrorMessage } from "@/utils/apiError";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 import { ProfileAvatar, ProfileAvatarPicker } from "./ProfileAvatar";
 import {
   CARD_BODY_ROW_CLASS,

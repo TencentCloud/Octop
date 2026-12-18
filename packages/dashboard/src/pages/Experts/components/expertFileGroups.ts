@@ -1,5 +1,5 @@
-import { request } from "../../../api/request";
-import { withFromWorkspace } from "../../../utils/fromWorkspace";
+import { request } from "@/api/request";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 import { parseSkillPreviewFromMarkdown } from "../../Agent/Skills/skillMarkdown";
 import { parseSubagentForm } from "./SubagentDrawer";
 

@@ -1,12 +1,12 @@
 import { useEffect } from "react";
-import { connectorsApi } from "../../../api/modules/connectors";
-import { providerApi } from "../../../api/modules/provider";
-import { preferencesApi } from "../../../api/modules/preferences";
+import { connectorsApi } from "@/api/modules/connectors";
+import { providerApi } from "@/api/modules/provider";
+import { preferencesApi } from "@/api/modules/preferences";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
   type KnowledgeCapability,
-} from "../../../api/modules/knowledgeBases";
+} from "@/api/modules/knowledgeBases";
 import { CONNECTORS_CHANGED_EVENT } from "../../Agent/Connectors/customMcpUtils";
 import { activeModelToRef } from "./useChatContextWindow";
 import {

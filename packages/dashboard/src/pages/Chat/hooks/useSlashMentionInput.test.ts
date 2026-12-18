@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { SlashCommandSpec } from "../../../api/modules/slash";
+import type { SlashCommandSpec } from "@/api/modules/slash";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import { useSlashMentionInput } from "./useSlashMentionInput";
 

@@ -11,7 +11,7 @@ import {
   type AtomItem,
   type AtomKind,
   type EntityItem,
-} from "../../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 
 const KIND_OPTIONS: { value: AtomKind; label: string }[] = [
   { value: "Fact", label: "事实" },

@@ -28,7 +28,7 @@ import {
   OctopCardNameRow,
   OctopCardOutlineBtn,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   resolveBuiltinSkillIcon,
   resolveFigurativeSkillIcon,

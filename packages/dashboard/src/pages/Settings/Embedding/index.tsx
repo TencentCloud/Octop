@@ -4,14 +4,14 @@ import { App, Select, Input, Button, Radio, Spin, Progress, Alert } from "@/ui";
 
 import { Download, CheckCircle, AlertCircle } from "lucide-react";
 import { cn } from "@octop/ui";
-import api from "../../../api";
-import type { EmbeddingConfig } from "../../../api/types/embedding";
-import { useEmbeddingDownloadWS } from "../../../hooks/useEmbeddingDownloadWS";
+import api from "@/api";
+import type { EmbeddingConfig } from "@/api/types/embedding";
+import { useEmbeddingDownloadWS } from "@/hooks/useEmbeddingDownloadWS";
 import {
   formatDuration,
   getDownloadSpeed,
   getDownloadTransferred,
-} from "../../../utils/embeddingDownload";
+} from "@/utils/embeddingDownload";
 
 const PAGE_CLASS = "mx-auto max-w-225 p-6 max-md:px-3 max-md:py-4";
 const CARD_CLASS =

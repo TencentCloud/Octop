@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import type { OctopAgent } from "../../../context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
 import AgentNotReadyScreen from "./AgentNotReadyScreen";
 
 function agentWith(overrides: Partial<OctopAgent>): OctopAgent {

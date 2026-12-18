@@ -13,7 +13,7 @@ import { ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
 import { isImeComposing } from "@/utils/ime";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import {
   HOST_FS_ROOT,
   ancestorDirPaths,

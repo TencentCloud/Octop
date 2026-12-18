@@ -1,8 +1,8 @@
 import { Button, Spin, Alert } from "@/ui";
 import { message } from "@/utils/message";
 import { CheckCircle2, ClipboardPaste, Copy, Download, ExternalLink, RefreshCw, Sparkles } from "lucide-react";
-import { copyText } from "../../../utils/copyText";
-import { connectorsApi } from "../../../api/modules/connectors";
+import { copyText } from "@/utils/copyText";
+import { connectorsApi } from "@/api/modules/connectors";
 import { AgentlyAuth } from "./AgentlyAuth";
 import { FEISHU_USER_AUTH_BOX_CLASS, FEISHU_USER_AUTH_HINT_CLASS, QUICK_AUTH_BAR_CLASS } from "./connectorStyles";
 import {

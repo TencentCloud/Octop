@@ -1,5 +1,5 @@
 import { type SessionSnapshot, type SessionStreamState } from "./sseHelpers";
-import { type UsageChunk } from "../../../utils/parseHarnessChunk";
+import { type UsageChunk } from "@/utils/parseHarnessChunk";
 
 export const chatStoreMut = {
   focusedChatSessionId: null as string | null,

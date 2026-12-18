@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState } from "react";
-import { memoryDashboardApi as api } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi as api } from "@/api/modules/memoryDashboard";
 import type { AtlasRecord } from "./memoryAtlasLayout";
 
 type Pending = { controller: AbortController; promise: Promise<void> };

@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import type {
   CodexReviewRun,
   LastExtractRun,
-} from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+} from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 
 function ServerExtraction({ run }: { run: LastExtractRun }) {
   const { t } = useTranslation();

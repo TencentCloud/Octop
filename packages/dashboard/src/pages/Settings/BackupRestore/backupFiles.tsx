@@ -1,9 +1,9 @@
 import { Button, Tag } from "@/ui";
 import { Download, RotateCcw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { BackupFileItem } from "../../../api/modules/backup";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+import type { BackupFileItem } from "@/api/modules/backup";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import { MirrorStatusTag } from "./RemoteBackupSection";
 
 export function triggerDownload(blob: Blob, filename: string) {

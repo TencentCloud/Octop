@@ -12,9 +12,9 @@ import { showConfirmModal } from "@/utils/confirmModal";
 import { Database, ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { authApi } from "../../../api/modules/auth";
+import { authApi } from "@/api/modules/auth";
 import { wizardApi, type DatabaseSetupBody } from "../wizardClient";
-import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+import { apiErrorMessage, parseApiError } from "@/utils/apiError";
 
 const { Text } = Typography;
 

@@ -3,10 +3,10 @@ import { Empty, Tooltip } from "@/ui";
 import { ChevronDown, ChevronRight, Download, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
-import { requestBlob } from "../../../api/request";
-import { isNotFoundApiError } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { fileTreeIcon } from "../../../utils/fileTreeIcon";
+import { requestBlob } from "@/api/request";
+import { isNotFoundApiError } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { fileTreeIcon } from "@/utils/fileTreeIcon";
 import {
   buildDockPathTree,
   collectDockFolderPaths,

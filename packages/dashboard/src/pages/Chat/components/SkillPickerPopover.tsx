@@ -5,7 +5,7 @@ import { Check, Import, Info } from "lucide-react";
 import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
-} from "../../../components/ChatPicker/SearchablePickerPanel";
+} from "@/components/ChatPicker/SearchablePickerPanel";
 import { message } from "@/utils/message";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import {

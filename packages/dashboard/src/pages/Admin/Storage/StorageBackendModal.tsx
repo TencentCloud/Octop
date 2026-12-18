@@ -22,14 +22,14 @@ import { message } from "@/utils/message";
 
 import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
-import { ResourceVisibilityCollapse } from "../../../components/ResourceVisibilityFields";
+import { request } from "@/api/request";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
+import { ResourceVisibilityCollapse } from "@/components/ResourceVisibilityFields";
 import {
   clearFormDraft,
   loadFormDraft,
   saveFormDraft,
-} from "../../../utils/formDraft";
+} from "@/utils/formDraft";
 import {
   findStorageTypeDef,
   STORAGE_KINDS,

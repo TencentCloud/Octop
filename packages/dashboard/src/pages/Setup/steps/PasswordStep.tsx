@@ -3,9 +3,9 @@ import { Form, Input, Button, Alert, Typography } from "@/ui";
 import { Lock, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { authApi } from "../../../api/modules/auth";
+import { authApi } from "@/api/modules/auth";
 import { wizardApi, wizardSession } from "../wizardClient";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { apiErrorMessage } from "@/utils/apiError";
 
 const { Text, Paragraph } = Typography;
 

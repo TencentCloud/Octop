@@ -2,11 +2,11 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Tooltip } from "@/ui";
 import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { KnowledgeCitation } from "../../../utils/parseKnowledgeCitations";
+import type { KnowledgeCitation } from "@/utils/parseKnowledgeCitations";
 import {
   knowledgeCitationHasNestedPath,
   knowledgeCitationTooltip,
-} from "../../../utils/knowledgeCitationDisplay";
+} from "@/utils/knowledgeCitationDisplay";
 import { useChatFilePreview } from "../ChatFilePreviewContext";
 
 function isOverflowing(el: HTMLElement | null): boolean {

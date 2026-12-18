@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   collectToolMediaFromToolData,
   workspacePathFromAccessUrl,
-} from "../../../utils/toolMediaBlocks";
+} from "@/utils/toolMediaBlocks";
 import { isWriteToolName } from "../constants";
 import {
   canonicalizeDockFilePath,

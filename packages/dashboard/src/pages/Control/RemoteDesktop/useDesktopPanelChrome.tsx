@@ -14,15 +14,15 @@ import {
 } from "lucide-react";
 import { cn } from "@octop/ui";
 
-import { cancelDesktopInstall } from "../../../hooks/useDesktopInstall";
-import { copyText } from "../../../utils/copyText";
+import { cancelDesktopInstall } from "@/hooks/useDesktopInstall";
+import { copyText } from "@/utils/copyText";
 import {
   DESKTOP_FPS_PRESETS,
   DESKTOP_RESOLUTION_OPTIONS,
   desktopFpsLabel,
   desktopResolutionLabel,
-} from "../../../utils/desktopViewport";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
+} from "@/utils/desktopViewport";
+import { OctopEmptyMascot } from "@/components/EmptyState";
 import { useDesktopPanelContext } from "./desktopPanelContext";
 import {
   INSTALL_LOG_CLASS,

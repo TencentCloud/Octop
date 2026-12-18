@@ -14,33 +14,33 @@ import { useTranslation } from "react-i18next";
 import {
   desktopApi,
   type DesktopStatusResponse,
-} from "../../../api/modules/desktop";
+} from "@/api/modules/desktop";
 import {
   paintBase64JpegToCanvas,
   clearCanvas,
-} from "../../../utils/browserCanvas";
+} from "@/utils/browserCanvas";
 import {
   useDesktopStream,
   type DesktopStreamError,
-} from "../../../hooks/useDesktopStream";
+} from "@/hooks/useDesktopStream";
 import {
   useDesktopInstall,
   startDesktopInstall,
   resetDesktopInstall,
   type DesktopInstallPhase,
-} from "../../../hooks/useDesktopInstall";
-import { useDesktopCanvasInteraction } from "../../../hooks/useDesktopCanvasInteraction";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useLandscapeFullscreen } from "../../../hooks/useLandscapeFullscreen";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
-import { showApiError } from "../../../utils/showApiToast";
-import { wsStreamErrorMessage } from "../../../utils/apiError";
+} from "@/hooks/useDesktopInstall";
+import { useDesktopCanvasInteraction } from "@/hooks/useDesktopCanvasInteraction";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useLandscapeFullscreen } from "@/hooks/useLandscapeFullscreen";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
+import { showApiError } from "@/utils/showApiToast";
+import { wsStreamErrorMessage } from "@/utils/apiError";
 import {
   DESKTOP_FPS_PRESETS,
   isDesktopResolution,
   type DesktopResolution,
-} from "../../../utils/desktopViewport";
+} from "@/utils/desktopViewport";
 import { sendDesktopAction } from "./desktopShortcuts";
 
 export const EMBEDDED_ROOT_CLASS =

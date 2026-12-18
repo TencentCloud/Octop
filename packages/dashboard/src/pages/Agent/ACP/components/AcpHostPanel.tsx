@@ -14,9 +14,9 @@ import {
   acpApi,
   type AcpHostRequest,
   type AcpHostStatus,
-} from "../../../../api/modules/acp";
-import { parseArgsText, parseEnvText } from "../../../../api/types/acp";
-import { copyText } from "../../../../utils/copyText";
+} from "@/api/modules/acp";
+import { parseArgsText, parseEnvText } from "@/api/types/acp";
+import { copyText } from "@/utils/copyText";
 import { AcpSectionToggle } from "./AcpSectionToggle";
 
 const HOST_STATUS_CLASS =

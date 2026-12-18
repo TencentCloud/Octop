@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 
 const eventMock = vi.fn();
 
-vi.mock("../../../api/modules/trajectory", async (importOriginal) => {
+vi.mock("@/api/modules/trajectory", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../../api/modules/trajectory")>();
+    await importOriginal<typeof import("@/api/modules/trajectory")>();
   return {
     ...actual,
     trajectoryApi: {

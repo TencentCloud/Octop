@@ -16,14 +16,14 @@ const gitApi = vi.hoisted(() => ({
   history: vi.fn(),
 }));
 
-vi.mock("../../../api/modules/git", () => ({ gitApi }));
+vi.mock("@/api/modules/git", () => ({ gitApi }));
 
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 
 import ChatGitPanel from "./ChatGitPanel";
-import type { GitStatus } from "../../../api/modules/git";
+import type { GitStatus } from "@/api/modules/git";
 
 const REPO_STATUS: GitStatus = {
   is_repo: true,

@@ -10,14 +10,14 @@ vi.mock("react-pdf", () => ({
 }));
 
 import { Form } from "@/ui";
-import { preferencesApi } from "../../../api/modules/preferences";
+import { preferencesApi } from "@/api/modules/preferences";
 import {
   CollapsiblePermissionsField,
   PermissionCheckboxPicker,
   type PermissionCatalogItem,
 } from "./UsersListPanel";
 
-vi.mock("../../../api/modules/preferences", () => ({
+vi.mock("@/api/modules/preferences", () => ({
   preferencesApi: {
     get: vi.fn(),
   },

@@ -21,16 +21,16 @@ import {
 } from "lucide-react";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import { memoryPaths } from "../../../routes/memoryPaths";
-import { teamsApi } from "../../../api/modules/teams";
-import { request } from "../../../api/request";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { useAgent } from "../../../context/AgentContext";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { memoryPaths } from "@/routes/memoryPaths";
+import { teamsApi } from "@/api/modules/teams";
+import { request } from "@/api/request";
+import type { OctopAgent } from "@/context/AgentContext";
+import { useAgent } from "@/context/AgentContext";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   canManageExpert,
   canReadAgentRuntimeStatus,
-} from "../../../utils/sharedExpert";
+} from "@/utils/sharedExpert";
 import { ExpertIcon } from "./iconForName";
 import { ManagedAvatarMark, managedRunnerId } from "./ManagedAvatarMark";
 import {
@@ -39,19 +39,19 @@ import {
   isAgentChatReady,
   isAgentModelConfigError,
   shortAgentError,
-} from "../../../utils/agentError";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { agentStateStyle } from "../../../utils/agentStateStyle";
-import { TEAM_ICON_NAME, teamPortraitUrl } from "../../../utils/teamAgent";
+} from "@/utils/agentError";
+import { apiErrorMessage } from "@/utils/apiError";
+import { agentStateStyle } from "@/utils/agentStateStyle";
+import { TEAM_ICON_NAME, teamPortraitUrl } from "@/utils/teamAgent";
 import {
   incomingShareProps,
   SharedAvatarMark,
-} from "../../../components/SharedResourceBadge";
+} from "@/components/SharedResourceBadge";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
 import {
   expertDeleteConfirm,
   isRemoteShadowAgent,
-} from "../../../utils/remoteExpert";
+} from "@/utils/remoteExpert";
 import {
   AGENT_CARD2_CHAT_BTN_CLASS,
   AGENT_CARD2_CHIPS_CLASS,

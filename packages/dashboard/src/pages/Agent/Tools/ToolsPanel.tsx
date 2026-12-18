@@ -13,9 +13,9 @@ import { message } from "@/utils/message";
 import {
   agentToolsApi,
   type ToolSettingsItem,
-} from "../../../api/modules/agentTools";
-import { pluginsApi, type AgentPlugin } from "../../../api/modules/plugins";
-import { builtinToolIcon } from "../../../utils/builtinToolIcons";
+} from "@/api/modules/agentTools";
+import { pluginsApi, type AgentPlugin } from "@/api/modules/plugins";
+import { builtinToolIcon } from "@/utils/builtinToolIcons";
 import {
   OctopCard,
   OctopCardDesc,
@@ -26,7 +26,7 @@ import {
   OctopCardName,
   OctopCardNameRow,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { PluginIconView } from "../../Admin/Plugins/PluginIconView";
 import { PluginGroupTag } from "../../Admin/Plugins/PluginGroupTag";
 import {

@@ -1,10 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import { clearWorkspaceMentionIndexCache } from "../utils/fileMention";
 import { useWorkspaceFileMention } from "./useWorkspaceFileMention";
 
-vi.mock("../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: vi.fn(),
 }));
 

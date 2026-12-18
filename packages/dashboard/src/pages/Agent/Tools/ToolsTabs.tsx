@@ -7,9 +7,9 @@
 
 import { useMemo, useState } from "react";
 import { cn } from "@octop/ui";
-import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { canAccessKeys, userCan } from "../../../utils/permissions";
+import TabBar, { type TabBarItem } from "@/components/TabLabel/TabBar";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { canAccessKeys, userCan } from "@/utils/permissions";
 import { ACPPanel } from "../ACP";
 import ComputerUseCard from "./ComputerUseCard";
 import ToolsPanel from "./ToolsPanel";

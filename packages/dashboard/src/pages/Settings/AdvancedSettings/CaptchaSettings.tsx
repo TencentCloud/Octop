@@ -7,8 +7,8 @@ import { showConfirmModal } from "@/utils/confirmModal";
 import {
   octopSettingsApi,
   type CaptchaSettings,
-} from "../../../api/modules/settings";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/settings";
+import { apiErrorMessage } from "@/utils/apiError";
 import { TabPanelHeader } from "./TabPanelHeader";
 
 export default function CaptchaSettingsPanel() {

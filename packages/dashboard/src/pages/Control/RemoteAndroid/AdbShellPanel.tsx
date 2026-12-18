@@ -3,7 +3,7 @@ import TerminalView, {
   type TerminalViewHandle,
 } from "../Terminal/components/TerminalView";
 import { getTerminalTheme } from "../Terminal/terminalThemes";
-import { useTheme } from "../../../context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 import { useAdbShell } from "./useAdbShell";
 
 type AdbShellPanelProps = {

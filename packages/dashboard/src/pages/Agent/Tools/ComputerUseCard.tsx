@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Switch, Tooltip, cn } from "@/ui";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { message } from "@/utils/message";
-import { getConnectorLogo } from "../../../assets/connectors";
+import { getConnectorLogo } from "@/assets/connectors";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
@@ -21,7 +21,7 @@ import {
   type ComputerUsePermission,
   type ComputerUseStatus,
   type ComputerUseTarget,
-} from "../../../api/modules/computerUse";
+} from "@/api/modules/computerUse";
 import DesktopTargetModal from "./DesktopTargetModal";
 
 interface ComputerUseCardProps {

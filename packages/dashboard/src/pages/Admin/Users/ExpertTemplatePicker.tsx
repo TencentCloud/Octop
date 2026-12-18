@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Input, Spin, Tag, cn, type FormInstance } from "@/ui";
 import { Check, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { publishedExpertsApi } from "../../../api/modules/publishedExperts";
+import { request } from "@/api/request";
+import { publishedExpertsApi } from "@/api/modules/publishedExperts";
 import { ExpertIcon } from "../../Experts/components/iconForName";
 
 export const DEFAULT_EXPERT_TEMPLATE_ID = "general-assistant";

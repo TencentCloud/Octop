@@ -12,20 +12,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     listRawEvents: vi.fn(),
     statsCounts: vi.fn(),
   },
 }));
 
-vi.mock("../../../api/modules/settings", () => ({
+vi.mock("@/api/modules/settings", () => ({
   octopSettingsApi: {
     timezone: vi.fn().mockResolvedValue({ timezone: "Asia/Shanghai" }),
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import RawEventsList from "./RawEventsList";
 
 const api = vi.mocked(memoryDashboardApi, true);

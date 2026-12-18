@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Alert, Checkbox, Empty, Modal, Select, Spin } from "@/ui";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
-import { skillPackagesApi } from "../../../../api/modules/skillPackages";
-import type { SkillPackage } from "../../../../api/types/skillPackage";
-import { showApiError } from "../../../../utils/showApiToast";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
+import type { SkillPackage } from "@/api/types/skillPackage";
+import { showApiError } from "@/utils/showApiToast";
 import type { SkillDetail } from "../useSkills";
 import {
   SKILL_PACKAGES_LOADING_CLASS,

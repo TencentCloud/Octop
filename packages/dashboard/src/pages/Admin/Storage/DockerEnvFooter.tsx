@@ -14,8 +14,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { copyText } from "../../../utils/copyText";
+import { request } from "@/api/request";
+import { copyText } from "@/utils/copyText";
 
 const STATUS_ROW_CLASS =
   "flex items-start gap-2 rounded-sm border border-border bg-background px-3 py-2.5";

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { agentChatApi } from "../../../api/modules/agentChat";
-import type { CronTaskExamples } from "../../../api/modules/cronjob";
-import { normalizeUiLocale } from "../../../utils/locale";
+import { agentChatApi } from "@/api/modules/agentChat";
+import type { CronTaskExamples } from "@/api/modules/cronjob";
+import { normalizeUiLocale } from "@/utils/locale";
 import { resolveTaskExamples } from "./taskExamples";
 
 /**

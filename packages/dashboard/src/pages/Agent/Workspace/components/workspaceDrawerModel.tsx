@@ -7,11 +7,11 @@
 import type { TreeDataNode } from "@/ui";
 import { Folder } from "lucide-react";
 import { cn } from "@octop/ui";
-import type { OctopAgent } from "../../../../context/AgentContext";
-import { formatServerIsoDateTime } from "../../../../utils/formatMessageTime";
-import { fileTreeIcon } from "../../../../utils/fileTreeIcon";
-import { dedupeFileTreeInfos } from "../../../../utils/fileTreeNodes";
-import { workspaceEntryPath } from "../../../../utils/workspacePath";
+import type { OctopAgent } from "@/context/AgentContext";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
+import { fileTreeIcon } from "@/utils/fileTreeIcon";
+import { dedupeFileTreeInfos } from "@/utils/fileTreeNodes";
+import { workspaceEntryPath } from "@/utils/workspacePath";
 import { gitTreeBadges } from "./gitStatus";
 
 export const TREE_NODE_TITLE_CLASS = "inline-flex w-full min-w-0 items-center gap-1.5";

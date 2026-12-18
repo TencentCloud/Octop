@@ -16,7 +16,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   CHANNEL_DESCRIPTIONS,
   CHANNEL_LABEL_KEYS,

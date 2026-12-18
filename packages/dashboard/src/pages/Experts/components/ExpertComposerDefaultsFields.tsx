@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, Select } from "@/ui";
 
-import { connectorsApi } from "../../../api/modules/connectors";
-import { knowledgeBasesApi } from "../../../api/modules/knowledgeBases";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { connectorsApi } from "@/api/modules/connectors";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { ConnectorLogo } from "../../Agent/Connectors/connectorDefs";
 import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
 

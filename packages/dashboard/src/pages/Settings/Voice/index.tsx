@@ -25,15 +25,15 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   voiceApi,
   type VoicePreset,
   type VoiceProviderInput,
   type VoiceProviderRow,
-} from "../../../api/modules/voice";
-import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
-import { invalidateVoiceConfigCache } from "../../../hooks/useVoiceConfig";
+} from "@/api/modules/voice";
+import { customProviderLogo, getProviderLogo } from "@/assets/providers";
+import { invalidateVoiceConfigCache } from "@/hooks/useVoiceConfig";
 
 const SECTION_CLASS = "mb-2";
 const SECTION_TITLE_CLASS =

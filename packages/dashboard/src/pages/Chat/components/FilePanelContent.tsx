@@ -20,9 +20,9 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { probeAuthResource, request, requestBlob } from "../../../api/request";
-import { isNotFoundApiError } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
+import { probeAuthResource, request, requestBlob } from "@/api/request";
+import { isNotFoundApiError } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
 import FileViewer from "../../Agent/Workspace/components/FileViewer";
 import { getDocKind } from "../../Agent/Workspace/utils/docKind";
 import { isProbablyText } from "../../Agent/Workspace/utils/fileKind";

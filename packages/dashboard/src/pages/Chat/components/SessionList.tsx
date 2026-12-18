@@ -14,7 +14,7 @@ import { Search } from "lucide-react";
 import { cn } from "@octop/ui";
 import { type Session } from "../hooks/useSessions";
 import { saveSessionShared } from "../utils/shareSession";
-import type { OctopAgent } from "../../../context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
 import { deleteConversation } from "../utils/deleteConversation";
 import { useHiddenSharedExperts } from "../hooks/useHiddenSharedExperts";
 import HiddenExpertsToggle from "./HiddenExpertsToggle";
@@ -22,7 +22,7 @@ import { useExpertSessionCatalog } from "../hooks/useExpertSessionCatalog";
 import { useExpertSort } from "../hooks/useExpertSort";
 import { usePinnedExperts } from "../hooks/usePinnedExperts";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { formatThreadTitle } from "../utils/threadTitle";
 import {
   expertVisibleInNavSearch,

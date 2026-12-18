@@ -1,15 +1,15 @@
 import { UserRound } from "lucide-react";
 
-import adminPortrait from "../../../assets/avatars/admin.png";
-import bossPortrait from "../../../assets/avatars/boss.png";
-import doctorPortrait from "../../../assets/avatars/doctor.png";
-import financePortrait from "../../../assets/avatars/finance.png";
-import nursePortrait from "../../../assets/avatars/nurse.png";
-import opsPortrait from "../../../assets/avatars/ops.png";
-import staffPortrait from "../../../assets/avatars/staff.png";
-import studentPortrait from "../../../assets/avatars/student.png";
-import supportPortrait from "../../../assets/avatars/support.png";
-import teacherPortrait from "../../../assets/avatars/teacher.png";
+import adminPortrait from "@/assets/avatars/admin.png";
+import bossPortrait from "@/assets/avatars/boss.png";
+import doctorPortrait from "@/assets/avatars/doctor.png";
+import financePortrait from "@/assets/avatars/finance.png";
+import nursePortrait from "@/assets/avatars/nurse.png";
+import opsPortrait from "@/assets/avatars/ops.png";
+import staffPortrait from "@/assets/avatars/staff.png";
+import studentPortrait from "@/assets/avatars/student.png";
+import supportPortrait from "@/assets/avatars/support.png";
+import teacherPortrait from "@/assets/avatars/teacher.png";
 import type { AvatarPreset } from "../types";
 
 /** Prefabricated portraits for users / groups (personal settings). */

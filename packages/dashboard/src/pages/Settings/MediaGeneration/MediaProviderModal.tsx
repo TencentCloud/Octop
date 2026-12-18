@@ -18,7 +18,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type {
   MediaProviderName,
   MediaProviderPreset,
-} from "../../../api/modules/mediaGeneration";
+} from "@/api/modules/mediaGeneration";
 import {
   type MediaProviderDraft,
   type ProviderModalMode,

@@ -37,23 +37,23 @@ vi.mock("react-router-dom", async (importOriginal) => ({
   useNavigate: () => navigate,
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => agentState,
 }));
 
-vi.mock("../../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ username: "newbie" }),
 }));
 
-vi.mock("../../../utils/permissions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../utils/permissions")>()),
+vi.mock("@/utils/permissions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/permissions")>()),
   userCan: () => true,
   userCanKey: () => true,
 }));
 
-vi.mock("../../../hooks/usePathTabs", () => ({
+vi.mock("@/hooks/usePathTabs", () => ({
   usePathTabs: () => ({
     activeTab: tabState.activeTab,
     handleTabChange: vi.fn(),
@@ -61,7 +61,7 @@ vi.mock("../../../hooks/usePathTabs", () => ({
   }),
 }));
 
-vi.mock("../../../layouts/PageShell", () => ({
+vi.mock("@/layouts/PageShell", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   pageShellStyles: {},
 }));

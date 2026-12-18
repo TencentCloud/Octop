@@ -4,7 +4,7 @@
 import { memo } from "react";
 import { CheckCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { CatalogTypeCard } from "../../../components/CatalogTypeCard";
+import { CatalogTypeCard } from "@/components/CatalogTypeCard";
 import { storageKindGroup, type StorageTypeDef } from "./useStorageBackends";
 
 interface StorageTypeCardProps {

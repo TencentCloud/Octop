@@ -1,5 +1,5 @@
-import type { TokenUsage } from "../../../api/types";
-import { generateId } from "../../../utils/messageParser";
+import type { TokenUsage } from "@/api/types";
+import { generateId } from "@/utils/messageParser";
 import type {
   ChatAttachment,
   ChatMessage,

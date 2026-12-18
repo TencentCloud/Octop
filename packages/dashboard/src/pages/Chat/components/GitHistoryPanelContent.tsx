@@ -14,10 +14,10 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { gitApi, type GitHistoryRow } from "../../../api/modules/git";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerDateTimeSeconds } from "../../../utils/formatMessageTime";
+import { gitApi, type GitHistoryRow } from "@/api/modules/git";
+import { apiErrorMessage } from "@/utils/apiError";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTimeSeconds } from "@/utils/formatMessageTime";
 
 const SIGNATURE_TONE_CLASS: Record<SignatureBadge["tone"], string> = {
   good: "text-[#1a7f37]",

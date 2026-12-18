@@ -26,7 +26,7 @@ import type {
   AtlasDraftIndex,
   AtomItem,
   CandidateItem,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import {
   CARD,
   layoutAtlas,

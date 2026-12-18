@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import LastExtractionStatus from "./LastExtractionStatus";
 
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "Asia/Shanghai",
 }));
 

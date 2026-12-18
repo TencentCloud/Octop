@@ -10,7 +10,7 @@ import {
   acpSessionModeText,
   isUnattendedSessionMode,
   type AcpSessionMode,
-} from "../../../api/modules/acp";
+} from "@/api/modules/acp";
 
 export function sessionModeIcon(modeId: string): LucideIcon {
   const folded = modeId.toLowerCase();

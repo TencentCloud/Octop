@@ -22,7 +22,7 @@ import MediaPreview from "./MediaPreview";
 import CodeEditor from "./CodeEditor";
 import DocumentPreview from "./DocumentPreview";
 import Model3DPreview from "./Model3DPreview";
-import DocumentPreviewLoading from "../../../../components/DocumentPreviewLoading";
+import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
 import { getMediaKind } from "../utils/mediaKind";
 import { getModelKind } from "../utils/modelKind";
 import {

@@ -7,7 +7,7 @@ import type {
   UsageSplitBy,
   UsageTrendMetric,
   UsageTrendSeries,
-} from "../../../../api/types/usage";
+} from "@/api/types/usage";
 import { formatCompactCount, formatExactCount } from "../formatUsageCount";
 import {
   CARD_HEADER_CLASS,

@@ -4,25 +4,25 @@ import { Button, ToolInput, ToolOutput } from "@octop/ui";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { builtinToolIcon } from "../../../utils/builtinToolIcons";
+import { builtinToolIcon } from "@/utils/builtinToolIcons";
 import {
   collectToolMediaFromToolData,
   parseStructuredToolOutput,
-} from "../../../utils/toolMediaBlocks";
-import { formatToolArguments } from "../../../utils/formatToolArguments";
+} from "@/utils/toolMediaBlocks";
+import { formatToolArguments } from "@/utils/formatToolArguments";
 import {
   useToolDisplayNames,
   deferredCallTargetName,
   resolveDeferredToolLabel,
   resolveToolLabel,
-} from "../../../pages/Chat/hooks/toolDisplayNames";
+} from "@/pages/Chat/hooks/toolDisplayNames";
 import {
   buildAcpPermissionRespondMessage,
   parseAcpPermissionPrompt,
-} from "../../../utils/parseAcpPermission";
-import { MessageFileCard } from "../../../pages/Chat/components/MessageFileCard";
-import { parseKnowledgeCitations } from "../../../utils/parseKnowledgeCitations";
-import "../../../pages/Chat/chat.css";
+} from "@/utils/parseAcpPermission";
+import { MessageFileCard } from "@/pages/Chat/components/MessageFileCard";
+import { parseKnowledgeCitations } from "@/utils/parseKnowledgeCitations";
+import "@/pages/Chat/chat.css";
 import type { ToolRenderProps } from "../types";
 
 const THINKING_DOT_CLASS =

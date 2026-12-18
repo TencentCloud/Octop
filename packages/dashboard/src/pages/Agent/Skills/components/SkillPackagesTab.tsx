@@ -5,16 +5,16 @@ import { Copy, Info, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
-import { skillPackagesApi } from "../../../../api/modules/skillPackages";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
 import type {
   SkillPackage,
   SkillPackageDetail,
   SkillPackageSkill,
-} from "../../../../api/types/skillPackage";
-import { useAgent } from "../../../../context/AgentContext";
-import { PackageIcon } from "../../../SkillPackages/PackageIcon";
-import { OctopEmptyMascot } from "../../../../components/EmptyState";
-import StreamSetupGuide from "../../../../components/StreamSetupGuide/StreamSetupGuide";
+} from "@/api/types/skillPackage";
+import { useAgent } from "@/context/AgentContext";
+import { PackageIcon } from "@/pages/SkillPackages/PackageIcon";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import {
   OctopCard,
   OctopCardChip,
@@ -32,10 +32,10 @@ import {
   OctopCardNameRow,
   OctopCardOutlineBtn,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
-import { showApiError } from "../../../../utils/showApiToast";
-import { createDetailRequestGate } from "../../../../utils/detailRequestGate";
-import { supportsHostSkillPackagesFromConfig } from "../../../Experts/components/agentBackendForm";
+} from "@/components/OctopCard";
+import { showApiError } from "@/utils/showApiToast";
+import { createDetailRequestGate } from "@/utils/detailRequestGate";
+import { supportsHostSkillPackagesFromConfig } from "@/pages/Experts/components/agentBackendForm";
 import { resolveFigurativeSkillIcon } from "../builtinSkillIcon";
 import type { SkillSpec } from "../useSkills";
 import {

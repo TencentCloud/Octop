@@ -12,7 +12,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type {
   ConnectorCatalogEntry,
   ConnectorInstance,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 import { ConnectorCard } from "./ConnectorCard";
 
 const LONG_NAME =

@@ -1,7 +1,7 @@
 import { ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, Card, CardContent, cn } from "@octop/ui";
-import type { HitlActionRequest } from "../../../api/types/hitl";
+import type { HitlActionRequest } from "@/api/types/hitl";
 import { useToolDisplayNames } from "../hooks/toolDisplayNames";
 import type { HitlRequestResolution } from "../hooks/sseHelpers";
 import type { HitlDecisionHandler } from "../utils/hitlSessionPolicy";

@@ -1,10 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
-import { makeAtom } from "../../../test/memoryFixtures";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
+import { makeAtom } from "@/test/memoryFixtures";
 import { useAtlasDetails } from "./useAtlasDetails";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: { getAtom: vi.fn(), getCandidate: vi.fn() },
 }));
 

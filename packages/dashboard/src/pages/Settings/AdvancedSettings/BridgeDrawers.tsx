@@ -22,19 +22,19 @@ import {
   BRIDGE_AVATAR_PRESETS,
   isUploadedAvatarUrl,
   ResourceAvatarPicker,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
-} from "../../../components/ResourceVisibilityFields";
-import { TextAssistBar } from "../../../components/TextAssistBar";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/components/ResourceVisibilityFields";
+import { TextAssistBar } from "@/components/TextAssistBar";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   bridgeApi,
   type BridgeConnection,
   type BridgeProbeResult,
-} from "../../../api/modules/bridge";
+} from "@/api/modules/bridge";
 import type { Dispatch, SetStateAction } from "react";
 import type { FormInstance } from "@/ui";
 import {

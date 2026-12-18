@@ -7,15 +7,15 @@
 import { Suspense, lazy, useCallback } from "react";
 import { App } from "@/ui";
 import { useTranslation } from "react-i18next";
-import DocumentPreviewLoading from "../../../../components/DocumentPreviewLoading";
-import { requestBlob } from "../../../../api/request";
-import { apiErrorMessage } from "../../../../utils/apiError";
-import { saveBlobAsFile } from "../../../../utils/saveBlobAsFile";
-import { withFromWorkspace } from "../../../../utils/fromWorkspace";
+import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
+import { requestBlob } from "@/api/request";
+import { apiErrorMessage } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 import type { Model3DKind } from "../utils/modelKind";
 
 const Model3DPreviewCore = lazy(
-  () => import("../../../../components/Model3DPreviewCore"),
+  () => import("@/components/Model3DPreviewCore"),
 );
 
 interface Model3DPreviewProps {

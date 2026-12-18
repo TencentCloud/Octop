@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
-import { request } from "../../../api/request";
-import { useAgent } from "../../../context/AgentContext";
+import { request } from "@/api/request";
+import { useAgent } from "@/context/AgentContext";
 import BridgeSettingsPanel from "../../Settings/AdvancedSettings/BridgeSettings";
 import CreateFromExpertDrawer, {
   type CreateFromTemplateSource,
 } from "../../Experts/components/CreateFromExpertDrawer";
 import type { ExpertSummary } from "../../Experts/components/ExpertCard";
 import TeamDrawer from "../../Experts/components/TeamDrawer";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { isOwnedExpert } from "../../../utils/sharedExpert";
+import { apiErrorMessage } from "@/utils/apiError";
+import { isOwnedExpert } from "@/utils/sharedExpert";
 import type { ChatNavScope } from "../utils/chatNavScope";
 
 export function ChatNavDrawers({

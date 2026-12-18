@@ -10,9 +10,9 @@ import {
   type CustomMcpServers,
   type CustomMcpTransport,
   type OAuthPendingResult,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 import { pendingOutcome, reportOAuthOutcome } from "./connectorOAuth";
-import { apiErrorMessage, probeErrorMessage } from "../../../utils/apiError";
+import { apiErrorMessage, probeErrorMessage } from "@/utils/apiError";
 import { CustomMcpEditor } from "./CustomMcpEditor";
 import {
   PROBE_ON_SAVE_KEY,

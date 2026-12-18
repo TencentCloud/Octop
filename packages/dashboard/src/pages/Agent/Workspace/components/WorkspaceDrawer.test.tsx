@@ -4,13 +4,13 @@ import { App } from "@/ui";
 
 const TREE_COLLAPSED_KEY = "octop:workspace-drawer-tree-collapsed";
 
-vi.mock("../../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: vi.fn(async () => []),
   requestBlob: vi.fn(),
   requestUpload: vi.fn(),
 }));
 
-vi.mock("../../../../api/modules/workspace", () => ({
+vi.mock("@/api/modules/workspace", () => ({
   workspaceApi: {
     deleteWorkspaceFile: vi.fn(),
     mkdirWorkspaceDir: vi.fn(),
@@ -21,17 +21,17 @@ vi.mock("../../../../api/modules/workspace", () => ({
   },
 }));
 
-vi.mock("../../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({
     agents: [{ agent_id: "agent-1", name: "Demo", state: "running" }],
   }),
 }));
 
-vi.mock("../../../../hooks/useIsMobile", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => false,
 }));
 
-vi.mock("../../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 

@@ -1,5 +1,5 @@
-import { message } from "../../../utils/message";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import { message } from "@/utils/message";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { patchStoredSession } from "../hooks/useSessions";
 
 /** Persist the share flag and tell the user when it does not stick. */

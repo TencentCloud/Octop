@@ -1,6 +1,6 @@
 import { Button, Form, Input, Select, Switch, Alert } from "@/ui";
-import { ResourceVisibilityFields, ResourceVisibilityGate } from "../../../components/ResourceVisibilityFields";
-import { TextAssistBar } from "../../../components/TextAssistBar";
+import { ResourceVisibilityFields, ResourceVisibilityGate } from "@/components/ResourceVisibilityFields";
+import { TextAssistBar } from "@/components/TextAssistBar";
 import { MAIL_PROVIDERS } from "./connectorDefs";
 import { isDifyMcpServerUrl } from "./guidedConnectorUtils";
 import { FEISHU_USER_AUTH_BOX_CLASS, FEISHU_USER_AUTH_HINT_CLASS, FEISHU_USER_AUTH_TITLE_CLASS, FORM_OPTIONS_CLASS, FORM_OPTION_COPY_CLASS, FORM_OPTION_COPY_NONE_CLASS, FORM_OPTION_HINT_CLASS, FORM_OPTION_ROW_CLASS, FORM_OPTION_ROW_VISIBILITY_CLASS, QUICK_AUTH_BAR_CLASS, SWITCH_LABEL_CLASS } from "./connectorStyles";

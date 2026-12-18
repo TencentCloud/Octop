@@ -23,11 +23,11 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
-import { envsApi } from "../../../api/modules/env";
-import api, { type SearchProviderSettings } from "../../../api";
-import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/components/OctopCard";
+import { envsApi } from "@/api/modules/env";
+import api, { type SearchProviderSettings } from "@/api";
+import { customProviderLogo, getProviderLogo } from "@/assets/providers";
+import { apiErrorMessage } from "@/utils/apiError";
 
 const { Text } = Typography;
 

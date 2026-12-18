@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi,
   type SqliteBackup,
-} from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
+} from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 
 export default function SqliteBackups({
   agentId,

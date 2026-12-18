@@ -11,7 +11,7 @@ import {
 } from "@/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { cn } from "@octop/ui";
-import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
+import { customProviderLogo, getProviderLogo } from "@/assets/providers";
 import { interactiveDivProps } from "@/utils/a11y";
 import {
   presetLogoId,

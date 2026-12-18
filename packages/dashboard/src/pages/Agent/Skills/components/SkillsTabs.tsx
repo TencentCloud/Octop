@@ -16,11 +16,11 @@ import InstalledSkillsTab from "./InstalledSkillsTab";
 import SkillPackagesTab from "./SkillPackagesTab";
 import SkillHubTab from "./SkillHubTab";
 import { useSkills } from "../useSkills";
-import { useCurrentUser } from "../../../../hooks/useCurrentUser";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const SKILLS_TABS_CLASS =
   "flex flex-1 min-h-0 flex-col **:data-[slot=tabs]:flex **:data-[slot=tabs]:flex-1 **:data-[slot=tabs]:min-h-0 **:data-[slot=tabs]:flex-col **:data-[slot=tabs-header]:shrink-0 **:data-[slot=tabs-header]:mb-1 **:data-[slot=tabs-content]:flex-1 **:data-[slot=tabs-content]:min-h-0 **:data-[slot=tabs-content]:overflow-auto **:data-[slot=tabs-content]:pr-3 max-md:**:data-[slot=tabs-content]:pr-0 [&_[data-slot=tabs-panel][data-state=active]]:h-full";
-import { userCan, userCanAny, PERM } from "../../../../utils/permissions";
+import { userCan, userCanAny, PERM } from "@/utils/permissions";
 
 type SkillsTab = "custom" | "builtin" | "skillhub" | "packages";
 

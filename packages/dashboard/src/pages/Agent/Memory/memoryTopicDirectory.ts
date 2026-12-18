@@ -1,4 +1,4 @@
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import { readAtlasPages } from "./memoryAtlasLayout";
 
 export function readMemoryTopics(agentId: string, active: () => boolean) {

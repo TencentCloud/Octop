@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi,
   type StatsCounts,
-} from "../../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 
 interface Props {
   agentId: string;

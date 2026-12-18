@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { Alert } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 interface CatalogDrawerProps {
   title: string;

@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import type {
   ConnectorCatalogEntry,
   ConnectorInstance,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 
 const { catalog, instances } = vi.hoisted(() => {
   const catalog: ConnectorCatalogEntry[] = [
@@ -98,7 +98,7 @@ vi.mock("./useConnectors", () => ({
   }),
 }));
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({
     id: 1,
     username: "admin",

@@ -28,14 +28,14 @@ import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
 import SkillCatalogDrawer from "./SkillCatalogDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import { memoryPaths } from "../../../routes/memoryPaths";
+import { memoryPaths } from "@/routes/memoryPaths";
 import ToolCatalogDrawer from "./ToolCatalogDrawer";
 import PluginCatalogDrawer from "./PluginCatalogDrawer";
-import { request } from "../../../api/request";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { useAgent } from "../../../context/AgentContext";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import MbtiPersonaTag from "../../../components/MbtiPersonaTag";
+import { request } from "@/api/request";
+import type { OctopAgent } from "@/context/AgentContext";
+import { useAgent } from "@/context/AgentContext";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import MbtiPersonaTag from "@/components/MbtiPersonaTag";
 import BackendFlag from "./BackendFlag";
 import MbtiCatalogDrawer from "./MbtiCatalogDrawer";
 import { ExpertIcon } from "./iconForName";
@@ -45,27 +45,27 @@ import {
   formatAgentState,
   formatAgentError,
   isAgentModelConfigError,
-} from "../../../utils/agentError";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/utils/agentError";
+import { apiErrorMessage } from "@/utils/apiError";
 
 const TABLE_ACTION_BTN_CLASS =
   "inline-flex cursor-pointer items-center justify-center rounded-sm border border-border bg-transparent px-1.5 py-1 text-muted-foreground transition-[color,border-color,background] duration-150 hover:enabled:bg-accent hover:enabled:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-40";
 const TABLE_CHAT_BTN_CLASS =
   "ml-auto inline-flex shrink-0 cursor-pointer items-center gap-0.75 rounded-sm border border-border bg-transparent px-2 py-1 text-xs whitespace-nowrap text-primary";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
-import { expertDeleteConfirm } from "../../../utils/remoteExpert";
+import { expertDeleteConfirm } from "@/utils/remoteExpert";
 import {
   incomingShareProps,
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../../components/SharedResourceBadge";
+} from "@/components/SharedResourceBadge";
 import {
   canManageExpert,
   canReadAgentRuntimeStatus,
   isSharedExpertViewer,
-} from "../../../utils/sharedExpert";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import type { PublishedExpert } from "../../../api/modules/publishedExperts";
+} from "@/utils/sharedExpert";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import type { PublishedExpert } from "@/api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
 

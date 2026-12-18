@@ -22,25 +22,25 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@octop/ui";
-import PillScroller from "../../../components/PillScroller";
+import PillScroller from "@/components/PillScroller";
 import {
   expertMarketApi,
   type ExpertMarketQuickPrompt,
   type MarketExpert,
-} from "../../../api/modules/expertMarket";
-import type { PublishedExpert } from "../../../api/modules/publishedExperts";
+} from "@/api/modules/expertMarket";
+import type { PublishedExpert } from "@/api/modules/publishedExperts";
 import { PublishedExpertCard } from "./PublishedExpertCard";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import { CardSkeleton } from "../../../components/Skeleton";
-import Markdown from "../../../components/Markdown/LazyMarkdown";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { isCatalogNetworkError } from "../../../utils/networkError";
-import { pickLocale } from "../../../utils/localizedText";
-import { pastelIconBackground } from "../../../utils/pastelIconBackground";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import { CardSkeleton } from "@/components/Skeleton";
+import Markdown from "@/components/Markdown/LazyMarkdown";
+import { apiErrorMessage } from "@/utils/apiError";
+import { isCatalogNetworkError } from "@/utils/networkError";
+import { pickLocale } from "@/utils/localizedText";
+import { pastelIconBackground } from "@/utils/pastelIconBackground";
 import {
   parseWorkflowFrontmatterMeta,
   splitMarkdownFrontmatter,
-} from "../../../utils/markdown";
+} from "@/utils/markdown";
 import { ExpertIcon, iconForName } from "./iconForName";
 import { MARKET_SCENE_FEATURED, visibleMarketExperts } from "./marketFeatured";
 import { interactiveDivProps } from "@/utils/a11y";

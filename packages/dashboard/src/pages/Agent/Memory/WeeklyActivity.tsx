@@ -3,7 +3,7 @@ import { ChartNoAxesColumn, TrendingUp } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { Empty, Skeleton } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { StatsGrowthBucket } from "../../../api/modules/memoryDashboard";
+import type { StatsGrowthBucket } from "@/api/modules/memoryDashboard";
 import { memoryWeeklyStyles as styles } from "./memoryWeeklyStyles";
 
 type Metric = "turns" | "atoms";

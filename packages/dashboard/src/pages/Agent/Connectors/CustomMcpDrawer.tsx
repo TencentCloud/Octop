@@ -16,9 +16,9 @@ import {
   type ConnectorProbeResult,
   type CustomMcpServers,
   type OAuthPendingResult,
-} from "../../../api/modules/connectors";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { apiErrorMessage, probeErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/connectors";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { apiErrorMessage, probeErrorMessage } from "@/utils/apiError";
 import { CustomMcpServerCard } from "./CustomMcpServerCard";
 import { pendingOutcome, reportOAuthOutcome } from "./connectorOAuth";
 import {

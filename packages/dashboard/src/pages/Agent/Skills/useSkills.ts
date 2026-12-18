@@ -2,11 +2,11 @@ import { useCallback, useState } from "react";
 import { App } from "@/ui";
 
 import { useTranslation } from "react-i18next";
-import { request, requestBlob } from "../../../api/request";
-import { useAsyncResource } from "../../../hooks/useAsyncResource";
-import { parseApiError } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { showApiError } from "../../../utils/showApiToast";
+import { request, requestBlob } from "@/api/request";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { parseApiError } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { showApiError } from "@/utils/showApiToast";
 
 /**
  * SkillSpec mirrors the JSON shape returned by octop's

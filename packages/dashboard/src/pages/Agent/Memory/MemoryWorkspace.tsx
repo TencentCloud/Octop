@@ -10,11 +10,11 @@ import {
 } from "lucide-react";
 import cx from "classnames";
 import { useTranslation } from "react-i18next";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { memoryFocusStyles as focusStyles } from "./memoryFocusStyles";
 import memoryDashboardApi, {
   type GlobalMemoryDefaults,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import GlobalDefaultsDrawer from "../../Admin/Memory";
 import RelatedRecords from "./shared/RelatedRecords";
 import CandidatesReview from "./CandidatesReview";
@@ -40,7 +40,7 @@ const tabStyles = {
 };
 
 import { Link, useLocation } from "react-router-dom";
-import { memoryPaths, type MemoryArea } from "../../../routes/memoryPaths";
+import { memoryPaths, type MemoryArea } from "@/routes/memoryPaths";
 
 import type { Judgment, ProfilePage } from "./ProfileSummary";
 

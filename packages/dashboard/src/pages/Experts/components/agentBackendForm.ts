@@ -1,4 +1,4 @@
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 
 export const BUILTIN_BACKENDS = ["local_shell", "filesystem"] as const;
 

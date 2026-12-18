@@ -11,19 +11,19 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ username: "ada", display_name: "Ada" }),
 }));
 
-vi.mock("../../../context/VoiceOutputContext", () => ({
+vi.mock("@/context/VoiceOutputContext", () => ({
   useVoiceOutputContext: () => ({ speakingId: null, speak: vi.fn() }),
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({
     activeAgent: { agent_id: "a1", name: "Helper", icon_name: "bot" },
     agents: [{ agent_id: "a1", name: "Helper", icon_name: "bot" }],

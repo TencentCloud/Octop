@@ -5,13 +5,13 @@ import { Eye, EyeOff, GraduationCap, Info } from "lucide-react";
 import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
-} from "../../../components/ChatPicker/SearchablePickerPanel";
+} from "@/components/ChatPicker/SearchablePickerPanel";
 import { message } from "@/utils/message";
 import ExpertAgentAvatar, { type ChatAgentOption } from "./ExpertAgentAvatar";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
 import RemoteExpertHint from "./RemoteExpertHint";
-import { SharedResourceBadge } from "../../../components/SharedResourceBadge";
-import { groupExpertsByConnection } from "../../../utils/remoteExpert";
+import { SharedResourceBadge } from "@/components/SharedResourceBadge";
+import { groupExpertsByConnection } from "@/utils/remoteExpert";
 import { useHiddenSharedExperts } from "../hooks/useHiddenSharedExperts";
 
 export type { ChatAgentOption };

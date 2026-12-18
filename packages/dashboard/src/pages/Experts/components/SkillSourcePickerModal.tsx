@@ -3,10 +3,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { Button, Empty, Input, List, Segmented, Spin } from "@/ui";
 import { useTranslation } from "react-i18next";
 
-import { request } from "../../../api/request";
-import { useAgent } from "../../../context/AgentContext";
-import { ownedSoloExperts } from "../../../utils/sharedExpert";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { request } from "@/api/request";
+import { useAgent } from "@/context/AgentContext";
+import { ownedSoloExperts } from "@/utils/sharedExpert";
+import { apiErrorMessage } from "@/utils/apiError";
 import { message } from "@/utils/message";
 import SkillHubTab, {
   hubInstallPresentation,

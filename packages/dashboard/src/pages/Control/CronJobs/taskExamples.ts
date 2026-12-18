@@ -1,5 +1,5 @@
-import type { CronTaskExamples } from "../../../api/modules/cronjob";
-import type { UiLocale } from "../../../utils/locale";
+import type { CronTaskExamples } from "@/api/modules/cronjob";
+import type { UiLocale } from "@/utils/locale";
 
 /** Two columns only when there is a full six-card set (desktop). */
 export function taskExampleColumns(count: number): 1 | 2 {

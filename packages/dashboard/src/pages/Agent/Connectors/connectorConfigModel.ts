@@ -1,9 +1,9 @@
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import type {
   ConnectorCatalogEntry,
   ConnectorCredentialsPreview,
   ConnectorInstanceDetail,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 
 export const AUTH_HINT_CLASS =
   "mt-0 mb-3 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground";

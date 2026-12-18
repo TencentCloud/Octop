@@ -5,8 +5,8 @@ const gitApi = vi.hoisted(() => ({
   history: vi.fn(),
 }));
 
-vi.mock("../../../api/modules/git", () => ({ gitApi }));
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/api/modules/git", () => ({ gitApi }));
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 

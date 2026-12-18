@@ -2,9 +2,9 @@ import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Skeleton } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { AtomItem } from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerYmd } from "../../../utils/formatMessageTime";
+import type { AtomItem } from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerYmd } from "@/utils/formatMessageTime";
 import PortraitFigure from "./PortraitFigure";
 import { memoryPortraitStyles as styles } from "./memoryPortraitStyles";
 

@@ -3,8 +3,8 @@ import { buildSubagentMarkdown, parseSubagentForm } from "./SubagentDrawer";
 import {
   expertPaletteColor,
   resolveExpertPalette,
-} from "../../../utils/expertColor";
-import { DEFAULT_PALETTE } from "../../../styles/themePalettes";
+} from "@/utils/expertColor";
+import { DEFAULT_PALETTE } from "@/styles/themePalettes";
 
 describe("SubagentDrawer color frontmatter", () => {
   it("round-trips palette hex through markdown build/parse", () => {

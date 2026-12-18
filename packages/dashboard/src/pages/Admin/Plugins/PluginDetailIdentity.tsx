@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Tag } from "@/ui";
 import { useTranslation } from "react-i18next";
 
-import { CopyableResourceId } from "../../../components/CopyableResourceId";
+import { CopyableResourceId } from "@/components/CopyableResourceId";
 import { PluginIconView } from "./PluginIconView";
 import {
   PLUGIN_DRAWER_SECTION_CLASS,

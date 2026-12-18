@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import {
   deriveSwimlaneSpans,
   orderedRange,

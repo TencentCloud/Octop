@@ -11,9 +11,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import { message } from "@/utils/message";
-import { trajectoryApi } from "../../../api/modules/trajectory";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { trajectoryApi } from "@/api/modules/trajectory";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTrajectorySession } from "../hooks/useTrajectorySession";
 import {
   collapseCallRows,

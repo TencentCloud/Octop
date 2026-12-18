@@ -2,15 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@/ui";
 import { RefreshCw, Sparkles } from "lucide-react";
-import { modal } from "../../../utils/modal";
+import { modal } from "@/utils/modal";
 import {
   getDesktopBridge,
   type DesktopClientSettings,
   type DesktopUpdateCheckResult,
   type DesktopUpdatePhase,
   type DesktopUpdateProgress,
-} from "../../../utils/desktopBridge";
-import { useUpdateStatus } from "../../../hooks/useUpdateStatus";
+} from "@/utils/desktopBridge";
+import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { cn } from "@octop/ui";
 import { TabPanelHeader } from "./TabPanelHeader";
 import {

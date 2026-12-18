@@ -52,8 +52,8 @@ import {
   type CandidateItem,
   type CandidateStatus,
   type ListCandidatesBody,
-} from "../../../api/modules/memoryDashboard";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+} from "@/api/modules/memoryDashboard";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 const styles = {
   candidatesFilters:

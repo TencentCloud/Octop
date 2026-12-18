@@ -29,12 +29,12 @@ import {
   CATALOG_ICON_GLYPH,
   CATALOG_ICON_PHOTO,
   octopCardStyles,
-} from "../../../components/OctopCard";
-import { request } from "../../../api/request";
-import type { OctopAgent } from "../../../context/AgentContext";
-import MbtiPersonaTag from "../../../components/MbtiPersonaTag";
-import { formatAgentError } from "../../../utils/agentError";
-import { agentStateStyle } from "../../../utils/agentStateStyle";
+} from "@/components/OctopCard";
+import { request } from "@/api/request";
+import type { OctopAgent } from "@/context/AgentContext";
+import MbtiPersonaTag from "@/components/MbtiPersonaTag";
+import { formatAgentError } from "@/utils/agentError";
+import { agentStateStyle } from "@/utils/agentStateStyle";
 import { ExpertIcon } from "../../Experts/components/iconForName";
 
 const STARTABLE = new Set(["stopped", "created", "error", "failed"]);

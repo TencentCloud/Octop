@@ -1,20 +1,20 @@
 import "../experts.css";
-import { workspaceApi } from "../../../api/modules/workspace";
-import { isNotFoundApiError } from "../../../utils/apiError";
-import { type OctopAgent } from "../../../context/AgentContext";
+import { workspaceApi } from "@/api/modules/workspace";
+import { isNotFoundApiError } from "@/utils/apiError";
+import { type OctopAgent } from "@/context/AgentContext";
 import { type ConversationMode } from "../../Chat/utils/conversationMode";
 import {
   type AgentCompactionFormValues,
   type AgentRuntimeApiFields,
   type AgentRuntimeFormValues,
-} from "../../../utils/agentRuntimeConfig";
+} from "@/utils/agentRuntimeConfig";
 import {
   mergeWelcomeIntoManifest,
   parseManifestObject,
   resolveWelcomeManifestPaths,
   type WelcomeConfigData,
 } from "./welcomeManifest";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 
 export interface AgentDetail extends AgentRuntimeApiFields {
   id: string;

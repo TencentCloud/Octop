@@ -10,7 +10,7 @@ import {
   MessageResponse,
   Textarea,
 } from "@octop/ui";
-import Markdown from "../../../components/Markdown/LazyMarkdown";
+import Markdown from "@/components/Markdown/LazyMarkdown";
 import {
   RotateCcw,
   Pencil,
@@ -30,16 +30,16 @@ import UserMessageComposerTags, {
 import { deriveMessageContent } from "../utils/messageContent";
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";
 import { ChatMediaPlayer } from "./ChatMediaPlayer";
-import { isImeComposing } from "../../../utils/ime";
-import { formatMessageTime } from "../../../utils/formatMessageTime";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { useVoiceOutputContext } from "../../../context/VoiceOutputContext";
-import { prepareSpeechText } from "../../../utils/plainTextForSpeech";
+import { isImeComposing } from "@/utils/ime";
+import { formatMessageTime } from "@/utils/formatMessageTime";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { useVoiceOutputContext } from "@/context/VoiceOutputContext";
+import { prepareSpeechText } from "@/utils/plainTextForSpeech";
 import {
   chatStreamErrorAction,
   formatChatStreamError,
   isChatStreamError,
-} from "../../../utils/chatStreamError";
+} from "@/utils/chatStreamError";
 import AskQuestionCard from "./AskQuestionCard";
 import {
   ConnectorAuthAction,
@@ -47,23 +47,23 @@ import {
 } from "./ConnectorAuthAction";
 import HitlApprovalCard from "./HitlApprovalCard";
 import { managedRunnerId } from "../../Experts/components/ManagedAvatarMark";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
 import MessageSender, { ExpertMessageAvatar } from "./MessageSender";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { useAgent } from "../../../context/AgentContext";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useAgent } from "@/context/AgentContext";
 import {
   isTeamAgent,
   isTeamHostSpeaker as isTeamHostSpeakerId,
   resolveSpeakerFace,
-} from "../../../utils/teamAgent";
-import { rewritePeerSpeakerId } from "../../../utils/remoteExpert";
+} from "@/utils/teamAgent";
+import { rewritePeerSpeakerId } from "@/utils/remoteExpert";
 import { accountDisplayName } from "../utils/accountDisplayName";
 import { ProfileAvatar } from "../../Admin/Users/ProfileAvatar";
 import {
   extractAskQuestions,
   isAskHitl,
   type HitlDecisionHandler,
-} from "../../../api/types/hitl";
+} from "@/api/types/hitl";
 import {
   ASSISTANT_BUBBLE_CLASS,
   ASSISTANT_BUBBLE_CONTENT_CLASS,

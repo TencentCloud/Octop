@@ -1,18 +1,18 @@
 import "../experts.css";
 import { useCallback, useEffect } from "react";
-import { permissionForSessionMode } from "../../../api/modules/acp";
-import { request } from "../../../api/request";
-import { workspaceApi } from "../../../api/modules/workspace";
-import { skillPackagesApi } from "../../../api/modules/skillPackages";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { isAgentChatReady } from "../../../utils/agentError";
-import { defaultModelFromForm } from "../../../utils/modelOptions";
-import { expertPaletteColor } from "../../../utils/expertColor";
-import { isCuratedPalette } from "../../../styles/themePalettes";
+import { permissionForSessionMode } from "@/api/modules/acp";
+import { request } from "@/api/request";
+import { workspaceApi } from "@/api/modules/workspace";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
+import { apiErrorMessage } from "@/utils/apiError";
+import { isAgentChatReady } from "@/utils/agentError";
+import { defaultModelFromForm } from "@/utils/modelOptions";
+import { expertPaletteColor } from "@/utils/expertColor";
+import { isCuratedPalette } from "@/styles/themePalettes";
 import {
   buildAgentRuntimeRequest,
   omitAgentRuntimeConfig,
-} from "../../../utils/agentRuntimeConfig";
+} from "@/utils/agentRuntimeConfig";
 import { shouldWriteWelcomeManifest } from "./welcomeManifest";
 import { fetchConfigMdFiles } from "./expertFileGroups";
 import {
@@ -27,7 +27,7 @@ import {
   validatePathMappings,
   type PathMapping,
 } from "./agentBackendForm";
-import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
+import { ResourceVisibilityFormItem } from "@/components/ResourceVisibilityFields";
 import { hasRuntimeSettingsErrors } from "./expertDrawer/runtimeSettingsFields";
 import {
   SkillSummary,

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { type TrajectoryMetrics } from "../../../api/modules/trajectory";
+import { type TrajectoryMetrics } from "@/api/modules/trajectory";
 import { formatDurationMs, visibleMetrics } from "../utils/trajectoryModel";
 
 interface TrajectoryMetricsBarProps {
