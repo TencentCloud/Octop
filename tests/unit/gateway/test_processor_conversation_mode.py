@@ -9,6 +9,8 @@ import pytest
 from langchain_core.messages import HumanMessage
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
+from octop.api.routers.chat.models import ChatTurnBody, UserTurnWsFrame
+from octop.api.routers.chat.turn import PreparedDashboardTurn, build_dashboard_inbound
 from octop.infra.gateway.process.processor import GlobalProcessor, _overwrite_last_user_text
 from octop.infra.gateway.slash.dispatcher import SlashDispatcher
 
@@ -41,6 +43,26 @@ def _processor(*, thread: SimpleNamespace | None) -> GlobalProcessor:
         dispatcher=SlashDispatcher(),
         usage_repo=None,
         gateway=None,
+    )
+
+
+def _dashboard_inbound(turn: ChatTurnBody) -> InboundMessage:
+    prepared = PreparedDashboardTurn(
+        thread_id="thr",
+        session_key="sk",
+        mcp_servers=None,
+        skills=None,
+        model_ref=None,
+        inbound_content=[TextContent(text=turn.text or "hello")],
+        composer_context=None,
+        inbound_attachments=[],
+    )
+    return build_dashboard_inbound(
+        agent_id="agent-1",
+        user_id=1,
+        prepared=prepared,
+        turn=turn,
+        ws_connection_id="conn",
     )
 
 
@@ -87,6 +109,79 @@ async def test_dashboard_execute_overwrites_user_text() -> None:
         conversation_mode="craft",
         pending_plan_path=None,
     )
+
+
+@pytest.mark.asyncio
+async def test_dashboard_extensions_flow_from_metadata_to_configurable() -> None:
+    extensions = {"context": {"values": ["读数", 1, True, None]}}
+    turn = ChatTurnBody(text="hello", extensions=extensions)
+    msg = _dashboard_inbound(turn)
+
+    metadata_snapshot = msg.metadata["extensions"]
+    assert metadata_snapshot == {"context": {"values": ["读数", 1, True, None]}}
+    assert metadata_snapshot is not turn.extensions
+    assert metadata_snapshot["context"] is not turn.extensions["context"]
+    extensions["context"]["values"].append("source-only")
+    assert metadata_snapshot == {"context": {"values": ["读数", 1, True, None]}}
+
+    processor = _processor(
+        thread=SimpleNamespace(
+            conversation_mode="craft",
+            pending_plan_path=None,
+            model_ref=None,
+        )
+    )
+    request = await processor._build_dashboard_request(
+        msg,
+        agent_id="agent-1",
+        user_id=1,
+        session_key="sk",
+        thread_id="thr",
+        meta=msg.metadata or {},
+    )
+
+    request_snapshot = request["configurable"]["octop_extensions"]
+    assert request_snapshot == {"context": {"values": ["读数", 1, True, None]}}
+    assert request_snapshot is not metadata_snapshot
+    assert request_snapshot["context"] is not metadata_snapshot["context"]
+    request_snapshot["context"]["values"].append("request-only")
+    assert metadata_snapshot == {"context": {"values": ["读数", 1, True, None]}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_extensions", [False, True], ids=["missing", "explicit-null"])
+async def test_dashboard_extensions_preserve_missing_and_null_through_processor(
+    include_extensions: bool,
+) -> None:
+    frame = (
+        UserTurnWsFrame(text="hello", extensions=None)
+        if include_extensions
+        else UserTurnWsFrame(text="hello")
+    )
+    msg = _dashboard_inbound(frame.to_turn_body())
+    processor = _processor(
+        thread=SimpleNamespace(
+            conversation_mode="craft",
+            pending_plan_path=None,
+            model_ref=None,
+        )
+    )
+    request = await processor._build_dashboard_request(
+        msg,
+        agent_id="agent-1",
+        user_id=1,
+        session_key="sk",
+        thread_id="thr",
+        meta=msg.metadata or {},
+    )
+
+    if include_extensions:
+        assert "extensions" in msg.metadata
+        assert msg.metadata["extensions"] is None
+        assert request["configurable"]["octop_extensions"] is None
+    else:
+        assert "extensions" not in msg.metadata
+        assert "octop_extensions" not in request["configurable"]
 
 
 @pytest.mark.asyncio

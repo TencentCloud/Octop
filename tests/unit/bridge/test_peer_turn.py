@@ -29,6 +29,7 @@ def test_bridge_turn_ws_payload_keeps_composer_fields() -> None:
             "target_agent_ids": ["doctor"],
             "mcp_servers": ["gmail"],
             "skills": ["notes"],
+            "extensions": {"context": {"name": "华东站点", "values": [1, None]}},
         }
     )
     assert out["type"] == "user_turn"
@@ -41,6 +42,7 @@ def test_bridge_turn_ws_payload_keeps_composer_fields() -> None:
     assert out["target_agent_ids"] == ["doctor"]
     assert out["mcp_servers"] == ["gmail"]
     assert out["skills"] == ["notes"]
+    assert out["extensions"] == {"context": {"name": "华东站点", "values": [1, None]}}
     assert "request_id" not in out
     assert "agent_id" not in out
 
@@ -50,6 +52,17 @@ def test_bridge_turn_ws_payload_defaults_empty_text() -> None:
     assert out["type"] == "user_turn"
     assert out["text"] == ""
     assert out["messages"][0]["content"] == "x"
+
+
+def test_bridge_turn_ws_payload_preserves_explicit_null_extensions() -> None:
+    explicit = _bridge_turn_ws_payload({"text": "hi", "extensions": None})
+    missing = _bridge_turn_ws_payload({"text": "hi"})
+
+    assert "extensions" in explicit
+    assert explicit["extensions"] is None
+    assert "extensions" not in missing
+    assert UserTurnWsFrame.model_validate(explicit).to_turn_body().extensions is None
+    assert "extensions" in UserTurnWsFrame.model_validate(explicit).to_turn_body().model_fields_set
 
 
 def test_peer_turn_relay_waits_for_turn_ended() -> None:
@@ -133,6 +146,7 @@ async def test_prepare_peer_turn_admits_steer_when_busy(monkeypatch: pytest.Monk
             "thread_id": "thr-1",
             "delivery": "auto",
             "client_pending_id": "cp1",
+            "extensions": {"steer_only": True},
         },
         ws_connection_id="ws",
     )

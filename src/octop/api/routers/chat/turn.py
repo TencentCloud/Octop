@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -370,6 +371,8 @@ def build_dashboard_inbound(
     if prepared.mcp_servers is not None:
         # Including [] — Dashboard opt-out of default_open for this turn.
         metadata["mcp_servers"] = list(prepared.mcp_servers)
+    if "extensions" in turn.model_fields_set:
+        metadata["extensions"] = deepcopy(turn.extensions)
     if turn.knowledge_base_ids is not None:
         # Including [] — Dashboard opt-out of default_open knowledge bases for this turn.
         metadata["knowledge_base_ids"] = list(turn.knowledge_base_ids)

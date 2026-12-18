@@ -22,6 +22,7 @@ USER_TURN_WS_KEYS = frozenset(
         "knowledge_base_ids",
         "skills",
         "messages",
+        "extensions",
         "target_agent_ids",
         "delivery",
         "client_pending_id",
