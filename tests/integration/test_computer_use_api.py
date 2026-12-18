@@ -82,3 +82,19 @@ async def test_target_route(env_with_provider: Any, monkeypatch: pytest.MonkeyPa
     member = await create_user(client, auth, username="cu-target-member")
     r = await client.put("/api/computer-use/target", headers=member, json={"target": "local"})
     assert r.status_code == 403, r.text
+
+
+async def test_install_route(env_with_provider: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _srv, auth = env_with_provider
+    monkeypatch.setattr(host.shutil, "which", lambda _name: None)
+    r = await client.post("/api/computer-use/install", headers=auth)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is False
+    assert body["install_command"] == "npm install -g open-computer-use"
+    assert body["status"]["installed"] is False
+    assert body["error"]
+
+    member = await create_user(client, auth, username="cu-install-member")
+    r = await client.post("/api/computer-use/install", headers=member)
+    assert r.status_code == 403, r.text

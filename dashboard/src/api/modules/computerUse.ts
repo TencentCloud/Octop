@@ -35,6 +35,14 @@ export interface ComputerUseStatus {
   error?: string | null;
 }
 
+export interface ComputerUseInstallResult {
+  ok: boolean;
+  already_installed: boolean;
+  install_command: string;
+  status: ComputerUseStatus;
+  error?: string | null;
+}
+
 export interface AgentComputerUse {
   enabled: boolean;
   skill_enabled: boolean;
@@ -43,6 +51,10 @@ export interface AgentComputerUse {
 
 export const computerUseApi = {
   status: () => request<ComputerUseStatus>("/computer-use/status"),
+  install: () =>
+    request<ComputerUseInstallResult>("/computer-use/install", {
+      method: "POST",
+    }),
   requestPermissions: () =>
     request<void>("/computer-use/permissions/request", { method: "POST" }),
   openPermission: (permission: ComputerUsePermission) =>

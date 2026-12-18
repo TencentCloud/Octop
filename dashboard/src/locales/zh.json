@@ -2305,6 +2305,7 @@
     "ask_agent": "咨询专家",
     "call_agent": "调用专家",
     "call_deferred_tool": "按需调用",
+    "DeferExecuteTool": "调用工具",
     "acp_runner": "外部智能体协作",
     "external-agent": "托管智能体",
     "browser_use": "使用浏览器",
@@ -2346,7 +2347,11 @@
     "runtimeReady": "已就绪 v{{version}}",
     "runtimeMissing": "未检测到",
     "runtimeUnknown": "检测中…",
-    "installHint": "Octop 桌面客户端已内置运行时。其他部署方式请在运行 Octop 的机器上执行 npm install -g open-computer-use 后重新检测。",
+    "install": "自动安装",
+    "installing": "正在安装…",
+    "installSuccess": "运行时安装成功",
+    "installFailed": "自动安装失败：{{error}}",
+    "installFailedManual": "请在运行 Octop 的机器上手动执行 {{command}} 后重新检测。",
     "permissions": {
       "accessibility": "辅助功能",
       "screenRecording": "屏幕录制"

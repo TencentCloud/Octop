@@ -577,11 +577,18 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
       const targetIdx = callId ? callIdToMergedIndex[callId] : undefined;
       if (targetIdx !== undefined) {
         const existing = merged[targetIdx];
+        const incomingAttachments = current.attachments;
+        const attachments =
+          incomingAttachments && incomingAttachments.length > 0
+            ? mergeAttachments(existing.attachments, incomingAttachments)
+            : existing.attachments;
         merged[targetIdx] = {
           ...existing,
+          attachments:
+            attachments && attachments.length > 0 ? attachments : undefined,
           toolData: {
             ...existing.toolData,
-            output: current.toolData?.output,
+            output: current.toolData?.output || existing.toolData?.output,
             errorCode: current.toolData?.errorCode,
             returnCode: current.toolData?.returnCode,
             ...(current.toolData?.artifact != null

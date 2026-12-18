@@ -1947,7 +1947,6 @@ function ChatPageInner() {
               </div>
             )}
 
-            <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             {pendingAsk ? (
               <div className={styles.askQuestionDock}>
                 <div className={styles.askQuestionDockInner}>
@@ -2029,6 +2028,18 @@ function ChatPageInner() {
               showCard={!hasPendingHitlPause}
               onDecision={handleHitlDecision}
             />
+            {todoPlan ? (
+              <div className={styles.taskDock}>
+                <div className={styles.composerTaskDock}>
+                  <TodoListView
+                    key={activeThreadId ?? ""}
+                    items={todoPlan.items}
+                    isStreaming={todoPlanLive}
+                  />
+                </div>
+              </div>
+            ) : null}
+            <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             <ChatInput
               ref={chatInputRef}
               leading={
@@ -2036,15 +2047,6 @@ function ChatPageInner() {
                   <LocalExecutionBar
                     agentId={resolvedAgentId}
                     threadId={activeThreadId}
-                  />
-                ) : null
-              }
-              taskDock={
-                todoPlan ? (
-                  <TodoListView
-                    key={activeThreadId ?? ""}
-                    items={todoPlan.items}
-                    isStreaming={todoPlanLive}
                   />
                 ) : null
               }
