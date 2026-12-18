@@ -609,7 +609,7 @@ async def test_agent_strips_orphan_thinking_prefix() -> None:
 
 
 @pytest.mark.asyncio
-async def test_delivery_binds_channel_to_latest_conversation(tmp_path: Path) -> None:
+async def test_delivery_uses_cron_channel_thread(tmp_path: Path) -> None:
     db = SqlitePool(tmp_path / "octop.db")
     run_migrations(db)
     UserRepo(db).create(username="u", password_hash="h", role="user")
@@ -685,10 +685,18 @@ async def test_delivery_binds_channel_to_latest_conversation(tmp_path: Path) -> 
     )
     await service.deliver(_command(session_key=session_key))
 
-    assert seen == ["thr_latest"]
+    # The run lands in the job's own cron channel; the chat channel is untouched.
+    assert len(seen) == 1
+    assert seen[0] not in ("thr_latest", "thr_open")
     bound = registry.get_session(session_key)
     assert bound is not None
-    assert bound.thread_id == "thr_latest"
+    assert bound.thread_id == "thr_open"
+    cron_session = registry.get_session(ThreadRegistry.cron_key(agent_id="a1", cron_id="j1"))
+    assert cron_session is not None
+    assert cron_session.channel_type == ThreadRegistry.CHANNEL_CRON
+    assert cron_session.thread_id == seen[0]
+    pushed = gateway.push_session_text.await_args.args[0]
+    assert pushed.session_key == cron_session.session_key
 
 
 @pytest.mark.asyncio
@@ -822,10 +830,15 @@ async def test_fresh_thread_does_not_return_to_latest_conversation(tmp_path: Pat
     )
     await service.deliver(_command(session_key=session_key, fresh_thread=True))
 
+    # Fresh runs rotate the cron channel's thread; the chat channel keeps its own.
     assert seen and seen[0] != "thr_latest"
     bound = registry.get_session(session_key)
     assert bound is not None
-    assert bound.thread_id == seen[0]
+    assert bound.thread_id == "thr_latest"
+    cron_session = registry.get_session(ThreadRegistry.cron_key(agent_id="a1", cron_id="j1"))
+    assert cron_session is not None
+    assert cron_session.channel_type == ThreadRegistry.CHANNEL_CRON
+    assert cron_session.thread_id == seen[0]
 
 
 @pytest.mark.asyncio
@@ -1020,13 +1033,17 @@ async def test_telegram_cron_reloads_topic_routing_from_persisted_session(tmp_pa
     session = SessionRepo(db).get(key)
     assert session is not None
     gateway = MagicMock()
+    gateway.thread_registry = registry
     gateway.run_in_session = _run_locked
-    gateway.require_session.return_value = session
+    gateway.require_session = lambda _agent_id, key: registry.get_session(key)
     gateway.push_session_text = AsyncMock()
     gateway.notify_dashboard_push = AsyncMock()
-    service = CronDeliveryService(gateway=gateway, agent_manager=MagicMock(), repos=MagicMock())
+    agent_manager = MagicMock()
+    agent_manager.get_agent.return_value.aappend_messages = AsyncMock(return_value=[])
+    service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=MagicMock())
     await service.deliver(_command(session_key=key))
     delivered_session = gateway.push_session_text.call_args.args[0]
+    assert delivered_session.session_key == key
     subject = Gateway._resolve_push_subject(gateway, delivered_session)
     assert subject.metadata["chat_id"] == "-100123"
     assert subject.metadata["message_thread_id"] == 42

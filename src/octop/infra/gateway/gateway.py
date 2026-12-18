@@ -588,7 +588,10 @@ class Gateway:
         async def _locked() -> None:
             session = self.require_session(agent_id, session_key)
             await self.push_session_text(session, text, title_source=text)
-            if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
+            if session.channel_type in (
+                ThreadRegistry.CHANNEL_DASHBOARD,
+                ThreadRegistry.CHANNEL_CRON,
+            ):
                 await self.notify_dashboard_push(session, agent_id, text)
 
         await self.run_in_session(agent_id, session_key, _locked)
@@ -667,7 +670,10 @@ class Gateway:
                 self._bump_virtual_session(session, title_source or text)
 
     def _channel_id_for_session(self, session: SessionRow) -> str:
-        if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
+        if session.channel_type in (
+            ThreadRegistry.CHANNEL_DASHBOARD,
+            ThreadRegistry.CHANNEL_CRON,
+        ):
             return WS_CHANNEL_ID
         if session.channel_type == ThreadRegistry.CHANNEL_CLI:
             return CLI_CHANNEL_ID

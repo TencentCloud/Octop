@@ -109,22 +109,11 @@ class CronDeliveryService:
         return None
 
     async def _deliver_untracked(self, command: CronDeliveryCommand) -> None:
-        """Run one delivery under the target channel session lock."""
-        session_key, pinned = self._target_session(command)
+        """Run one delivery under the run session's channel lock."""
+        self._require_delivery_target(command)
+        session_key, pinned = self._run_session_key(command)
         registry = self._gateway.thread_registry
-        recovered_thread_id = None
-        if registry.get_session(session_key) is None:
-            if session_key != ThreadRegistry.dashboard_key(
-                agent_id=command.agent_id, user_id=command.user_id
-            ):
-                raise self._missing_target_error(command.user_id)
-            # Gateway.run_in_session requires the session to resolve its channel.
-            recovered_thread_id = await registry.get_or_create_by_key(
-                session_key=session_key,
-                agent_id=command.agent_id,
-                user_id=command.user_id,
-                channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
-            )
+        recovered_thread_id = await self._ensure_run_session(command, session_key)
 
         async def _locked() -> None:
             session = self._gateway.require_session(command.agent_id, session_key)
@@ -173,7 +162,10 @@ class CronDeliveryService:
     ) -> None:
         projected: list[ThreadMessageInput] = []
         title_source = outbound
-        if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
+        if session.channel_type in (
+            ThreadRegistry.CHANNEL_DASHBOARD,
+            ThreadRegistry.CHANNEL_CRON,
+        ):
             delivery_id = new_ulid()
             locale = resolve_user_locale(
                 user_repo=self._repos.user_repo,
@@ -203,12 +195,12 @@ class CronDeliveryService:
 
         self._project_best_effort(session.thread_id, projected)
         self._remember_thread_title(session, command)
-        await self._gateway.push_session_text(
+        await self._push_outbound(
+            command,
             session,
             outbound,
             title_source=title_source,
         )
-        await self._notify_best_effort(session, command.agent_id, outbound)
 
     async def _deliver_script(
         self,
@@ -395,12 +387,12 @@ class CronDeliveryService:
                 agent_name=str(getattr(agent_row, "name", "") or ""),
                 username=str(getattr(user_row, "username", "") or ""),
             )
-        await self._gateway.push_session_text(
+        await self._push_outbound(
+            command,
             session,
             outbound,
             title_source=command.prompt,
         )
-        await self._notify_best_effort(session, command.agent_id, outbound)
 
     async def _build_agent_request(
         self,
@@ -599,6 +591,85 @@ class CronDeliveryService:
         locale = resolve_user_locale(user_repo=self._repos.user_repo, user_id=user_id)
         return ValueError(tr("cron.missing_target_session", locale))
 
+    def _run_session_key(self, command: CronDeliveryCommand) -> tuple[str, str | None]:
+        """Session that owns this run's thread, plus the pinned thread id (if any).
+
+        Cron executions live in their own virtual ``cron`` channel so scheduled
+        runs never write into (or rebind) the user's chat channels. A job pinned
+        to one historical conversation keeps running inside that conversation.
+        """
+        target_key, pinned = self._target_session(command)
+        if pinned:
+            return target_key, pinned
+        return (
+            ThreadRegistry.cron_key(agent_id=command.agent_id, cron_id=command.cron_id),
+            None,
+        )
+
+    async def _ensure_run_session(
+        self, command: CronDeliveryCommand, session_key: str
+    ) -> str | None:
+        """Create the cron channel session when missing; return its thread id."""
+        registry = self._gateway.thread_registry
+        if registry.get_session(session_key) is not None:
+            return None
+        parts = session_key.split(":", 3)
+        channel_type = parts[1] if len(parts) >= 2 else ThreadRegistry.CHANNEL_CRON
+        chat_type = parts[3] if len(parts) >= 4 else ThreadRegistry.CHAT_TYPE_DM
+        return await registry.get_or_create_by_key(
+            session_key=session_key,
+            agent_id=command.agent_id,
+            user_id=command.user_id,
+            channel_type=channel_type,
+            channel_chat_type=chat_type,
+        )
+
+    def _require_delivery_target(self, command: CronDeliveryCommand) -> None:
+        """Fail before running when an IM delivery target is gone."""
+        target_key, pinned = self._target_session(command)
+        if pinned:
+            return
+        parts = target_key.split(":", 3)
+        channel_type = parts[1] if len(parts) >= 2 else ThreadRegistry.CHANNEL_DASHBOARD
+        if ThreadRegistry.is_virtual_channel(channel_type):
+            return
+        registry = self._gateway.thread_registry
+        target = registry.get_session(target_key)
+        if target is None or registry.get_thread(target.thread_id) is None:
+            raise self._missing_target_error(command.user_id)
+
+    async def _delivery_target_session(
+        self, command: CronDeliveryCommand, run_session: SessionRow
+    ) -> SessionRow:
+        """Session that receives the cron output (channel push target)."""
+        target_key, pinned = self._target_session(command)
+        if pinned:
+            return run_session
+        parts = target_key.split(":", 3)
+        channel_type = parts[1] if len(parts) >= 2 else ThreadRegistry.CHANNEL_DASHBOARD
+        if ThreadRegistry.is_virtual_channel(channel_type):
+            # Dashboard target: push through the cron virtual channel so the
+            # output lands on the cron thread and bumps the cron session.
+            return run_session
+        registry = self._gateway.thread_registry
+        target = registry.get_session(target_key)
+        if target is None or registry.get_thread(target.thread_id) is None:
+            raise self._missing_target_error(command.user_id)
+        return target
+
+    async def _push_outbound(
+        self,
+        command: CronDeliveryCommand,
+        session: SessionRow,
+        text: str,
+        *,
+        title_source: str | None = None,
+    ) -> None:
+        target = await self._delivery_target_session(command, session)
+        await self._gateway.push_session_text(target, text, title_source=title_source)
+        if ThreadRegistry.is_virtual_channel(target.channel_type):
+            await self._notify_best_effort(target, command.agent_id, text)
+
     async def _bind_pinned_thread(self, session_key: str, thread_id: str) -> None:
         """Point the channel at the historical conversation chosen for this job."""
         registry = self._gateway.thread_registry
@@ -717,7 +788,10 @@ class CronDeliveryService:
         agent_id: str,
         text: str,
     ) -> None:
-        if session.channel_type != ThreadRegistry.CHANNEL_DASHBOARD:
+        if session.channel_type not in (
+            ThreadRegistry.CHANNEL_DASHBOARD,
+            ThreadRegistry.CHANNEL_CRON,
+        ):
             return
         try:
             await self._gateway.notify_dashboard_push(session, agent_id, text)

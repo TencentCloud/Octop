@@ -117,6 +117,7 @@ async def test_script_run_records_stdout(monkeypatch: pytest.MonkeyPatch) -> Non
             run_in_session=_run_in_session,
         ),
         _deliver_script=_script,
+        _run_session_key=lambda _command: ("sk", None),
     )
 
     async def _prepare(_service: Any, _command: CronDeliveryCommand) -> Any:

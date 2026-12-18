@@ -32,4 +32,11 @@ describe("ChatNavCreateButton", () => {
     await user.click(screen.getByRole("button", { name: "添加云端" }));
     expect(onCreate).toHaveBeenCalledOnce();
   });
+
+  it("renders no create action on the tasks tab", () => {
+    const { container } = render(
+      <ChatNavCreateButton scope="cron" onCreate={() => undefined} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
 });
