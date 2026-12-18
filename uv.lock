@@ -2812,7 +2812,7 @@ requires-dist = [
     { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
-    { name = "octop-gateway", specifier = ">=1.0.7" },
+    { name = "octop-gateway", specifier = ">=1.0.8" },
     { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.16" },
     { name = "octop-memory", specifier = ">=1.0.8" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
@@ -2885,7 +2885,7 @@ wheels = [
 
 [[package]]
 name = "octop-gateway"
-version = "1.0.7"
+version = "1.0.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2903,9 +2903,9 @@ dependencies = [
     { name = "websockets" },
     { name = "wecom-aibot-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/f4/e48b279bc252228fab9ce9686d7ac91c61c8989c8fc973e1230d446782ac/octop_gateway-1.0.7.tar.gz", hash = "sha256:fa11040e60b2f473c8b97a02a07061edb5cc81898aaafec863c70b37cfccc9da", size = 775115, upload-time = "2026-12-09T02:44:38.262Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/dc/3b27d6dce19928186d2d7a0d16bd212b81cb2b69f48d46eb099b436b4092/octop_gateway-1.0.8.tar.gz", hash = "sha256:9f760f31d5c64e7030d1019e2229905e64b0d91ff905fe0075ff97d56f74af11", size = 787984, upload-time = "2026-12-18T08:24:44.559Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/9c/444b5d2b6ba9058285efb40018d7532085732782733f041d8168dd4ab48c/octop_gateway-1.0.7-py3-none-any.whl", hash = "sha256:4362c3d430599f764702c9e0b752af91199f8910cf8943fe291933f7bd6d071b", size = 254020, upload-time = "2026-12-09T02:44:37.075Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/b0/2d887db59a736d1eb85dbf3be35dbaa9d24b4518f4a134b2a2c6105b131a/octop_gateway-1.0.8-py3-none-any.whl", hash = "sha256:bb7c3bc9a4124322f4bfe37dfb42f95b9a67433df0689db399300dae045e8924", size = 259868, upload-time = "2026-12-18T08:24:43.308Z" },
 ]
 
 [[package]]
