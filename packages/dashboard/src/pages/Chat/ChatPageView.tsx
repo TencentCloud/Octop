@@ -571,7 +571,6 @@ export function ChatPageView(outer: Record<string, any>) {
                   </div>
                 )}
 
-              <ChatComposerChrome sessionUsageLabel={outer.sessionUsageLabel} />
               {outer.pendingAsk ? (
                 <div className={cn("ask-question-dock", outer.DOCK_BAR_CLASS)}>
                   <div
@@ -581,7 +580,9 @@ export function ChatPageView(outer: Record<string, any>) {
                     )}
                   >
                     <AskQuestionCard
-                      key={outer.pendingAsk.messageId}
+                      key={
+                        outer.pendingAsk.pendingId || outer.pendingAsk.messageId
+                      }
                       questions={outer.pendingAsk.questions}
                       status="pending"
                       docked
@@ -591,10 +592,15 @@ export function ChatPageView(outer: Record<string, any>) {
                             type: "respond",
                             message: answer,
                           })),
+                          undefined,
+                          outer.pendingAsk.pendingId,
                         )
                       }
                       onDismiss={() =>
-                        outer.handleAskDismiss(outer.pendingAsk.actions)
+                        outer.handleAskDismiss(
+                          outer.pendingAsk.actions,
+                          outer.pendingAsk.pendingId,
+                        )
                       }
                     />
                   </div>
@@ -636,6 +642,7 @@ export function ChatPageView(outer: Record<string, any>) {
                   </div>
                 </div>
               ) : null}
+              <ChatComposerChrome sessionUsageLabel={outer.sessionUsageLabel} />
               {!outer.showWelcome &&
               !outer.isManagedChat &&
               outer.modelsReady &&

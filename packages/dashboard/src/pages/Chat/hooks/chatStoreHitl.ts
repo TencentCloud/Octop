@@ -176,6 +176,13 @@ export function handleHitlRequired(
         return false;
       }
       if (askPause) {
+        if (
+          hitl?.pending_id &&
+          hitlData.pending_id &&
+          hitl.pending_id !== hitlData.pending_id
+        ) {
+          return false;
+        }
         if (isPausedAskTool(message)) return true;
         return (
           Boolean(hitl) &&

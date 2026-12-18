@@ -120,7 +120,7 @@ export function useChatPageActions(outer: Record<string, any>) {
   /** Close an ask pause without answering: ``respond`` is the only decision
    *  the agent allows for ``ask_user_question``, so tell it to wrap up. */
   const handleAskDismiss = useCallback(
-    (actions: unknown[]) => {
+    (actions: unknown[], pendingId?: string) => {
       outer.resumeHitl(
         actions.map(() => ({
           type: "respond",
@@ -128,6 +128,8 @@ export function useChatPageActions(outer: Record<string, any>) {
         })),
         outer.activeThreadId ?? undefined,
         true,
+        undefined,
+        pendingId,
       );
     },
     [outer.resumeHitl, outer.activeThreadId, outer.t],

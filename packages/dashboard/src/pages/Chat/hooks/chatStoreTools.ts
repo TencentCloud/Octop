@@ -248,7 +248,7 @@ export function closeToolCall(
         if (
           m.role === "assistant" &&
           m.toolData?.callId === toolCallId &&
-          m.status === "streaming" &&
+          (m.status === "streaming" || m.toolData.output === undefined) &&
           sameStreamingSpeaker(
             m.speakerAgentId,
             speaker,
