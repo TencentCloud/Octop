@@ -203,7 +203,7 @@ apps:
 ### 7.1 `iframe` 模式（默认）
 
 #### 静态资源鉴权（解决直接 `<iframe src>` 401 问题）
-浏览器加载 `<iframe src="/api/plugins/{plugin_id}/ui/...">` 及其内部引用的相对 JS/CSS/图片时，不会自动附带 `Authorization: Bearer <token>`。
+浏览器加载 `<iframe src="/api/plugins/{plugin_id}/ui/...">` 时，不会自动附带 `Authorization: Bearer <token>`。
 
 采用**路径受限的短期 HttpOnly Cookie** 方案：
 1. 前端进入 `/apps/:pluginId/:appId` 时，先调用 `POST /api/plugins/{plugin_id}/apps/{app_id}/session`（携带主 Bearer Token）。
@@ -213,6 +213,8 @@ apps:
    - `HttpOnly; SameSite=Strict; Path=/api/plugins/{plugin_id}/ui/`（HTTPS 下附加 `Secure`）
 4. `GET /api/plugins/{plugin_id}/ui/{file_path:path}` 在没有 `Authorization` Header 时，校验该 Cookie 是否有效且 `plugin_id` 匹配，通过即返回静态文件；其他 `/api/*` 路由**完全不认这个 Cookie**。
 5. 容器在 Cookie 临近过期前可静默续期，切换/卸载组件时不影响主登录态。
+
+> **重要打包约定（单文件自包含 HTML）**：由于沙箱 `<iframe>` 未授予 `allow-same-origin`（处于 opaque origin `"null"`）且上述会话 Cookie 为 `SameSite=Strict`，浏览器仅在父页面导航加载入口 HTML 时附带 Cookie；HTML 内部引用的外部 `<link rel="stylesheet" href="./...">` 或 `<script src="./...">` 子资源请求不会携带该 Cookie 并会收到 `401`。因此 `iframe` 模式的入口文件应将 CSS/JS 内联打包为单文件自包含 HTML（参考内置示例 `examples/plugins/expert-workbench-app/ui/workbench/index.html` 与 `bundled/tailscale/ui/admin/index.html`）。
 
 #### 沙箱与隔离
 - `<iframe>` 渲染时显式开启沙箱：
@@ -257,11 +259,11 @@ apps:
        requestId: string,
        path: string,        // 必须以 "/" 开头，不含 "://"，指向 /api/... 相对路径
        method?: string,     // GET / POST / PUT / PATCH / DELETE
-       headers?: Record<string, string>,
        body?: unknown,
+       responseType?: "json" | "dataUrl", // 默认 json；"dataUrl" 用于图片、音频等二进制响应（如 GET 头像、POST /api/voice/tts）
      }
      ```
-   - 宿主校验 `path` 合法性（禁止访问敏感鉴权/管理端点，如 `/auth/password`、`/users/tokens`、`/setup` 等黑名单），使用当前登录态代发请求，将结果回传：
+   - 宿主校验 `path` 合法性（禁止访问敏感鉴权/管理端点，如 `/auth/login`、`/auth/password`、`/auth/mfa`、`/setup` 等黑名单），使用当前登录态代发请求，将结果回传：
      ```ts
      {
        type: "octop:api-response",
