@@ -277,7 +277,7 @@ export function SkillPackagesBrowser({
                           : "hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)]",
                       )}
                     >
-                      <div className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+                      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
                         <SharedAvatarMark
                           shared={item.shared}
                           owned={isPackageOwner(item, user)}
