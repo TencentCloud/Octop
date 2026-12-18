@@ -1096,7 +1096,6 @@ class AgentManager:
                     spec.user_id,
                     config.get("backend"),
                     named_kind=self._named_storage_kind,
-                    require_present=True,
                 )
                 self._assert_model_ref(spec.user_id, spec.default_model)
 
@@ -1371,19 +1370,22 @@ class AgentManager:
                 agent_id, parsed_profile_cfg, pin_workspace_dir=True
             )
             owner_row = self._repos.agent_repo.get(agent_id)
+            previous_cfg = parse_config_json(owner_row.config_json) if owner_row is not None else {}
             if owner_row is not None and getattr(owner_row, "kind", None) == "managed":
                 from octop.infra.agents.managed import preserve_managed_config  # noqa: PLC0415
 
                 preserve_managed_config(
                     parsed_profile_cfg,
-                    parse_config_json(owner_row.config_json),
+                    previous_cfg,
                 )
+            if "backend" not in parsed_profile_cfg and "backend" in previous_cfg:
+                parsed_profile_cfg["backend"] = previous_cfg["backend"]
             if (
                 not compaction_set
                 and COMPACTION_CONFIG_KEY not in parsed_profile_cfg
                 and owner_row is not None
             ):
-                previous = parse_config_json(owner_row.config_json).get(COMPACTION_CONFIG_KEY)
+                previous = previous_cfg.get(COMPACTION_CONFIG_KEY)
                 if isinstance(previous, dict):
                     parsed_profile_cfg[COMPACTION_CONFIG_KEY] = previous
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
@@ -1434,7 +1436,7 @@ class AgentManager:
                     owner_row.user_id,
                     parsed_profile_cfg.get("backend"),
                     named_kind=self._named_storage_kind,
-                    previous=parse_config_json(owner_row.config_json).get("backend"),
+                    previous=previous_cfg.get("backend"),
                 )
             lifted = extract_profile_from_config(parsed_profile_cfg)
             kwargs["config_json"] = dumps_config(parsed_profile_cfg)
@@ -1569,6 +1571,14 @@ class AgentManager:
             row = self._repos.agent_repo.get(agent_id)
             if row is None:
                 raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+            cfg = self._agent_config_dict(row)
+            try:
+                self._assert_backend_types_allowed_for_row(row, cfg.get("backend"))
+            except OctopError as exc:
+                self._repos.agent_repo.set_state(
+                    agent_id, "failed", error=format_agent_start_error(exc)
+                )
+                raise
             await self._start_agent(row, init_workspace=False)
 
     def _lifecycle_lock_for(self, agent_id: str) -> asyncio.Lock:
@@ -4764,6 +4774,22 @@ class AgentManager:
         cfg = parse_config_json(row.config_json)
         return overlay_skill_package_ids(cfg, row)
 
+    def _assert_backend_types_allowed_for_row(
+        self,
+        row: AgentRow,
+        backend_spec: Any,
+    ) -> None:
+        if row.user_id is None:
+            return
+        from octop.infra.users.resource_policy import raise_if_backend_types_disallowed
+
+        raise_if_backend_types_disallowed(
+            self._repos.user_policy_repo,
+            row.user_id,
+            backend_spec,
+            named_kind=self._named_storage_kind,
+        )
+
     def _backend_spec_for_row(
         self,
         row: AgentRow,
@@ -4806,12 +4832,23 @@ class AgentManager:
         resolved = windows_neutralize_host_root(resolved, workspace_dir=workspace_dir)
         return omit_docker_volumes(resolved)
 
+    def _authorized_backend_spec_for_row(
+        self,
+        row: AgentRow,
+        *,
+        cfg: dict[str, Any] | None = None,
+        workspace_dir: Path | None = None,
+    ) -> Any:
+        effective_cfg = self._agent_config_dict(row) if cfg is None else cfg
+        self._assert_backend_types_allowed_for_row(row, effective_cfg.get("backend"))
+        return self._backend_spec_for_row(row, cfg=effective_cfg, workspace_dir=workspace_dir)
+
     def resolved_backend_spec(self, agent_id: str) -> Any:
         """Backend spec for *agent_id* with Octop docker enrichments applied."""
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             return None
-        spec = self._backend_spec_for_row(row)
+        spec = self._authorized_backend_spec_for_row(row)
         return self._prepare_e2b_compat_backend(
             self._prepare_cube_backend(self._prepare_docker_backend(spec, row), row),
             row,
@@ -5087,7 +5124,7 @@ class AgentManager:
         if workspace_dir is None:
             workspace_dir = self.resolve_workspace_dir(row.agent_id)
         backend = self._prepare_docker_backend(
-            self._backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
+            self._authorized_backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
             row,
         )
         backend = self._prepare_cube_backend(backend, row)
@@ -5139,7 +5176,7 @@ class AgentManager:
         if not expert.files and not (expert_dir / MANIFEST_FILENAME).is_file():
             return
 
-        seed_backend = self._backend_spec_for_row(row)
+        seed_backend = self._authorized_backend_spec_for_row(row)
         if self._spec_is_opensandbox(seed_backend) or self._spec_is_ephemeral_e2b_compat(
             seed_backend
         ):
@@ -5216,6 +5253,9 @@ class AgentManager:
                     )
                     return
                 logger.exception("Background reload failed for agent %s", agent_id)
+                if isinstance(exc, OctopError) and exc.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED:
+                    await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
+                    await self._harness_manager.aremove_agent(agent_id)
                 self._repos.agent_repo.set_state(
                     agent_id,
                     "failed",
@@ -5546,7 +5586,8 @@ class AgentManager:
 
         backend = self._prepare_e2b_compat_backend(
             self._prepare_cube_backend(
-                self._backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir), row
+                self._authorized_backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
+                row,
             ),
             row,
         )
