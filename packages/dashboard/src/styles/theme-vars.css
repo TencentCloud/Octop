@@ -949,13 +949,28 @@ html[data-theme="dark"] body {
 
 /* ---- Smooth selection ---- */
 /* Soft brand wash — solid `--fn-color-brand` (black default) reads as a
-   heavy black block. Keep text color so contrast stays natural. */
+   heavy black block. Keep text color so contrast stays natural.
+   Unlayered on purpose so it beats Tailwind `@layer utilities` selection
+   helpers; tooltip override below must stay unlayered for the same reason. */
 ::selection {
-  background: color-mix(in srgb, var(--fn-color-brand) 14%, transparent);
+  background: color-mix(in srgb, var(--fn-color-brand) 28%, transparent);
   color: inherit;
 }
 
 ::-moz-selection {
-  background: color-mix(in srgb, var(--fn-color-brand) 14%, transparent);
+  background: color-mix(in srgb, var(--fn-color-brand) 28%, transparent);
   color: inherit;
+}
+
+/* Dark tooltip chips: brand wash on near-black is invisible. */
+[data-slot="tooltip-content"]::selection,
+[data-slot="tooltip-content"] *::selection {
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--color-tooltip-foreground, #fff);
+}
+
+[data-slot="tooltip-content"]::-moz-selection,
+[data-slot="tooltip-content"] *::-moz-selection {
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--color-tooltip-foreground, #fff);
 }
