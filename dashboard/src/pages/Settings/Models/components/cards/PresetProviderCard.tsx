@@ -1,7 +1,8 @@
 /**
  * PresetProviderCard — card for a built-in preset provider.
  *
- * Local runtimes (Ollama / ONNX): always LocalServiceCard — service switch, no create CTA.
+ * Local runtimes (Ollama / ONNX): always LocalServiceCard, no create CTA.
+ * Only Ollama exposes a service switch.
  * Cloud presets:
  *  - Not configured → gray card; click opens PresetProviderModal
  *  - Configured → ProviderCard
@@ -101,7 +102,7 @@ export function PresetProviderCard({
           onMouseLeave={onMouseLeave}
           onClick={() => setModalOpen(true)}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -218,7 +219,7 @@ export function PresetProviderCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {preset.protocol}
             </Tag>
           </div>

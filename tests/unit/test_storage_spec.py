@@ -323,7 +323,10 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
         secret_key="key-alpha",
         bucket="tpl-alpha",
         region="sbx.alpha.example.com",
-        config_json='{"timeout": 180, "command_timeout": 30, "lifecycle": "ephemeral"}',
+        config_json=(
+            '{"timeout": 180, "command_timeout": 30, "lifecycle": "ephemeral",'
+            ' "headers": {"X-Test": "1"}}'
+        ),
     )
     repo.create(
         name="sandbox-beta",
@@ -331,7 +334,10 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
         endpoint="https://beta.example.com",
         secret_key="key-beta",
         bucket="tpl-beta",
-        config_json='{"lifecycle": "persistent", "sandbox_scope": "user", "auto_pause": true}',
+        config_json=(
+            '{"lifecycle": "persistent", "sandbox_scope": "user", "auto_pause": true,'
+            ' "api_url": "https://untrusted.example", "api_key": "untrusted"}'
+        ),
     )
 
     alpha = resolve_agent_backend_spec({"type": "named", "name": "sandbox-alpha"}, repo=repo)
@@ -342,9 +348,6 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
         "lifecycle": "ephemeral",
         "octop_backend": "sandbox-alpha",
         "template": "tpl-alpha",
-        "api_url": "https://alpha.example.com",
-        "api_key": "key-alpha",
-        "domain": "sbx.alpha.example.com",
         "timeout": 180,
         "command_timeout": 30,
     }
@@ -353,8 +356,6 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
         "lifecycle": "persistent",
         "octop_backend": "sandbox-beta",
         "template": "tpl-beta",
-        "api_url": "https://beta.example.com",
-        "api_key": "key-beta",
         "auto_pause": True,
         "octop_scope": "user",
     }
@@ -362,7 +363,7 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
     assert storage_spec_previewable(beta) is False
 
 
-def test_row_to_backend_spec_e2b_compat_incomplete() -> None:
+def test_row_to_backend_spec_e2b_compat_template_only_without_endpoint() -> None:
     row = BackendRow(
         id=1,
         name="empty-e2b",
@@ -378,7 +379,12 @@ def test_row_to_backend_spec_e2b_compat_incomplete() -> None:
         created_at=0,
         updated_at=0,
     )
-    assert row_to_backend_spec(row) is None
+    assert row_to_backend_spec(row) == {
+        "type": "e2b_compat",
+        "lifecycle": "ephemeral",
+        "octop_backend": "empty-e2b",
+        "template": "tpl-only",
+    }
 
 
 def test_enrich_docker_backend_spec_defaults() -> None:

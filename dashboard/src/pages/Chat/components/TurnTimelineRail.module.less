@@ -105,7 +105,8 @@
 }
 
 .previewOverlay {
-  :global(.ant-popover-inner) {
+  :global(.ant-popover-inner),
+  :global(.octop-popover-inner) {
     padding: 10px 12px;
     border: 1px solid var(--fn-border-primary);
     border-radius: 10px;
@@ -114,7 +115,8 @@
       color-mix(in srgb, var(--fn-text-primary) 12%, transparent);
   }
 
-  :global(.ant-popover-arrow) {
+  :global(.ant-popover-arrow),
+  :global(.octop-popover-arrow) {
     display: none;
   }
 }

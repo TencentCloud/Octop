@@ -395,525 +395,530 @@ export function ObservabilitySettingsPanel() {
   }.${clsInternal ? "cls.tencentyun.com" : "cls.tencentcs.com"}/v1/traces`;
 
   return (
-    <>
+    <div className={tabStyles.panelShell}>
       <TabPanelHeader
         icon={<Activity size={22} />}
         title={t("observability.title")}
         description={t("observability.description")}
       />
 
-      {loading ? (
-        <Text type="secondary">{t("observability.loading")}</Text>
-      ) : (
-        <>
-          {activeBackend === "cls_env" && (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-              message={t("observability.envFallbackBanner")}
-            />
-          )}
+      <div className={tabStyles.panelBody}>
+        {loading ? (
+          <Text type="secondary">{t("observability.loading")}</Text>
+        ) : (
+          <>
+            {activeBackend === "cls_env" && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 16 }}
+                message={t("observability.envFallbackBanner")}
+              />
+            )}
 
-          <div style={{ marginBottom: 20 }}>
-            <Segmented<ObservabilityProvider>
-              value={provider}
-              onChange={(val) => setProvider(val)}
-              options={[
-                {
-                  value: "cls",
-                  label: (
-                    <Space size={6}>
-                      <CloudUpload size={14} />
-                      <span>{t("observability.clsTitle")}</span>
-                      {activeBackend === "cls" && (
-                        <Tag color="green" style={{ marginInlineEnd: 0 }}>
-                          {t("observability.activeTag")}
-                        </Tag>
-                      )}
-                    </Space>
-                  ),
-                },
-                {
-                  value: "langfuse",
-                  label: (
-                    <Space size={6}>
-                      <Activity size={14} />
-                      <span>{t("observability.langfuseTitle")}</span>
-                      {activeBackend === "langfuse" && (
-                        <Tag color="green" style={{ marginInlineEnd: 0 }}>
-                          {t("observability.activeTag")}
-                        </Tag>
-                      )}
-                    </Space>
-                  ),
-                },
-              ]}
-            />
-          </div>
+            <div style={{ marginBottom: 20 }}>
+              <Segmented<ObservabilityProvider>
+                value={provider}
+                onChange={(val) => setProvider(val)}
+                options={[
+                  {
+                    value: "cls",
+                    label: (
+                      <Space size={6}>
+                        <CloudUpload size={14} />
+                        <span>{t("observability.clsTitle")}</span>
+                        {activeBackend === "cls" && (
+                          <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                            {t("observability.activeTag")}
+                          </Tag>
+                        )}
+                      </Space>
+                    ),
+                  },
+                  {
+                    value: "langfuse",
+                    label: (
+                      <Space size={6}>
+                        <Activity size={14} />
+                        <span>{t("observability.langfuseTitle")}</span>
+                        {activeBackend === "langfuse" && (
+                          <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                            {t("observability.activeTag")}
+                          </Tag>
+                        )}
+                      </Space>
+                    ),
+                  },
+                ]}
+              />
+            </div>
 
-          {provider === "cls" ? (
-            <Form
-              form={clsForm}
-              layout="vertical"
-              className={tabStyles.formFields}
-            >
-              <Form.Item
-                name="enabled"
-                label={t("observability.clsEnable")}
-                valuePropName="checked"
+            {provider === "cls" ? (
+              <Form
+                form={clsForm}
+                layout="vertical"
+                className={tabStyles.formFields}
               >
-                <Switch />
-              </Form.Item>
+                <Form.Item
+                  name="enabled"
+                  label={t("observability.clsEnable")}
+                  valuePropName="checked"
+                >
+                  <Switch />
+                </Form.Item>
 
-              {clsEnabled && (
-                <>
-                  <Form.Item label={t("observability.clsAuthMode")}>
-                    <Radio.Group
-                      value={clsAuthMode}
-                      onChange={(e) =>
-                        setClsAuthMode(e.target.value as ClsAuthMode)
-                      }
-                      optionType="button"
-                      buttonStyle="solid"
-                      options={[
-                        {
-                          value: "api_key",
-                          label: t("observability.clsAuthModeApiKey"),
-                        },
-                        {
-                          value: "aksk",
-                          label: t("observability.clsAuthModeAksk"),
-                        },
-                      ]}
-                    />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="region"
-                    label={t("observability.clsRegion")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("observability.clsRegionRequired"),
-                      },
-                    ]}
-                  >
-                    <AutoComplete
-                      options={CLS_REGION_OPTIONS}
-                      placeholder="ap-guangzhou"
-                      filterOption={(inputValue, option) =>
-                        String(option?.label || "")
-                          .toLowerCase()
-                          .includes(inputValue.toLowerCase()) ||
-                        String(option?.value || "")
-                          .toLowerCase()
-                          .includes(inputValue.toLowerCase())
-                      }
-                    />
-                  </Form.Item>
-
-                  {clsAuthMode === "api_key" ? (
-                    <Form.Item
-                      name="api_key"
-                      label={t("observability.clsApiKey")}
-                      extra={
-                        <Space direction="vertical" size={2}>
-                          {clsApiKeySet && (
-                            <Text type="secondary">
-                              <CheckCircle2
-                                size={12}
-                                style={{ marginRight: 4 }}
-                              />
-                              {t("observability.clsApiKeySet", {
-                                masked: clsApiKeyMasked || "****",
-                              })}
-                            </Text>
-                          )}
-                          <Text type="secondary">
-                            {t("observability.clsApiKeyExtra")}
-                          </Text>
-                        </Space>
-                      }
-                      rules={
-                        clsApiKeySet
-                          ? []
-                          : [
-                              {
-                                required: true,
-                                message: t("observability.clsApiKeyRequired"),
-                              },
-                            ]
-                      }
-                    >
-                      <Input.Password
-                        placeholder="cls_ik_..."
-                        autoComplete="new-password"
+                {clsEnabled && (
+                  <>
+                    <Form.Item label={t("observability.clsAuthMode")}>
+                      <Radio.Group
+                        value={clsAuthMode}
+                        onChange={(e) =>
+                          setClsAuthMode(e.target.value as ClsAuthMode)
+                        }
+                        optionType="button"
+                        buttonStyle="solid"
+                        options={[
+                          {
+                            value: "api_key",
+                            label: t("observability.clsAuthModeApiKey"),
+                          },
+                          {
+                            value: "aksk",
+                            label: t("observability.clsAuthModeAksk"),
+                          },
+                        ]}
                       />
                     </Form.Item>
-                  ) : (
-                    <>
-                      <Form.Item
-                        name="secret_id"
-                        label={t("observability.clsSecretId")}
-                        extra={
-                          clsSecretIdSet ? (
-                            <Text type="secondary">
-                              <CheckCircle2
-                                size={12}
-                                style={{ marginRight: 4 }}
-                              />
-                              {t("observability.clsSecretIdSet", {
-                                masked: clsSecretIdMasked || "****",
-                              })}
-                            </Text>
-                          ) : null
-                        }
-                        rules={
-                          clsSecretIdSet
-                            ? []
-                            : [
-                                {
-                                  required: true,
-                                  message: t(
-                                    "observability.clsSecretIdRequired",
-                                  ),
-                                },
-                              ]
-                        }
-                      >
-                        <Input placeholder="AKID..." autoComplete="off" />
-                      </Form.Item>
 
+                    <Form.Item
+                      name="region"
+                      label={t("observability.clsRegion")}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("observability.clsRegionRequired"),
+                        },
+                      ]}
+                    >
+                      <AutoComplete
+                        options={CLS_REGION_OPTIONS}
+                        placeholder="ap-guangzhou"
+                        filterOption={(inputValue, option) =>
+                          String(option?.label || "")
+                            .toLowerCase()
+                            .includes(inputValue.toLowerCase()) ||
+                          String(option?.value || "")
+                            .toLowerCase()
+                            .includes(inputValue.toLowerCase())
+                        }
+                      />
+                    </Form.Item>
+
+                    {clsAuthMode === "api_key" ? (
                       <Form.Item
-                        name="secret_key"
-                        label={t("observability.clsSecretKey")}
+                        name="api_key"
+                        label={t("observability.clsApiKey")}
                         extra={
-                          clsSecretKeySet ? (
+                          <Space direction="vertical" size={2}>
+                            {clsApiKeySet && (
+                              <Text type="secondary">
+                                <CheckCircle2
+                                  size={12}
+                                  style={{ marginRight: 4 }}
+                                />
+                                {t("observability.clsApiKeySet", {
+                                  masked: clsApiKeyMasked || "****",
+                                })}
+                              </Text>
+                            )}
                             <Text type="secondary">
-                              <CheckCircle2
-                                size={12}
-                                style={{ marginRight: 4 }}
-                              />
-                              {t("observability.clsSecretKeySet")}
+                              {t("observability.clsApiKeyExtra")}
                             </Text>
-                          ) : null
+                          </Space>
                         }
                         rules={
-                          clsSecretKeySet
+                          clsApiKeySet
                             ? []
                             : [
                                 {
                                   required: true,
-                                  message: t(
-                                    "observability.clsSecretKeyRequired",
-                                  ),
+                                  message: t("observability.clsApiKeyRequired"),
                                 },
                               ]
                         }
                       >
                         <Input.Password
-                          placeholder="SecretKey"
+                          placeholder="cls_ik_..."
                           autoComplete="new-password"
                         />
                       </Form.Item>
-
-                      <Form.Item label={t("observability.clsMode")}>
-                        <Radio.Group
-                          value={clsAppMode}
-                          onChange={(e) => setClsAppMode(e.target.value)}
-                          optionType="button"
-                          buttonStyle="solid"
-                          options={[
-                            {
-                              value: "create",
-                              label: t("observability.clsModeCreate"),
-                            },
-                            {
-                              value: "existing",
-                              label: t("observability.clsModeExisting"),
-                            },
-                          ]}
-                        />
-                      </Form.Item>
-                    </>
-                  )}
-
-                  <Form.Item
-                    name="application_name"
-                    label={t("observability.clsAppName")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("observability.clsAppNameRequired"),
-                      },
-                      {
-                        validator: (_, val: string) => {
-                          const s = String(val || "").trim();
-                          if (s.includes("|") || s.length > 64) {
-                            return Promise.reject(
-                              new Error(t("observability.clsAppNameInvalid")),
-                            );
-                          }
-                          return Promise.resolve();
-                        },
-                      },
-                    ]}
-                  >
-                    <Input placeholder="octop" />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="access_type"
-                    label={t("observability.clsAccessType")}
-                  >
-                    <Select
-                      options={[
-                        {
-                          value: "Langfuse",
-                          label: t("observability.clsAccessTypeLangfuse"),
-                        },
-                        {
-                          value: "Agent",
-                          label: t("observability.clsAccessTypeAgent"),
-                        },
-                      ]}
-                    />
-                  </Form.Item>
-
-                  {clsAuthMode === "aksk" &&
-                    (clsAppMode === "create" ? (
+                    ) : (
                       <>
                         <Form.Item
-                          name="logset_id"
-                          label={t("observability.clsLogsetId")}
+                          name="secret_id"
+                          label={t("observability.clsSecretId")}
+                          extra={
+                            clsSecretIdSet ? (
+                              <Text type="secondary">
+                                <CheckCircle2
+                                  size={12}
+                                  style={{ marginRight: 4 }}
+                                />
+                                {t("observability.clsSecretIdSet", {
+                                  masked: clsSecretIdMasked || "****",
+                                })}
+                              </Text>
+                            ) : null
+                          }
+                          rules={
+                            clsSecretIdSet
+                              ? []
+                              : [
+                                  {
+                                    required: true,
+                                    message: t(
+                                      "observability.clsSecretIdRequired",
+                                    ),
+                                  },
+                                ]
+                          }
                         >
-                          <Input
-                            placeholder={t(
-                              "observability.clsLogsetIdPlaceholder",
-                            )}
+                          <Input placeholder="AKID..." autoComplete="off" />
+                        </Form.Item>
+
+                        <Form.Item
+                          name="secret_key"
+                          label={t("observability.clsSecretKey")}
+                          extra={
+                            clsSecretKeySet ? (
+                              <Text type="secondary">
+                                <CheckCircle2
+                                  size={12}
+                                  style={{ marginRight: 4 }}
+                                />
+                                {t("observability.clsSecretKeySet")}
+                              </Text>
+                            ) : null
+                          }
+                          rules={
+                            clsSecretKeySet
+                              ? []
+                              : [
+                                  {
+                                    required: true,
+                                    message: t(
+                                      "observability.clsSecretKeyRequired",
+                                    ),
+                                  },
+                                ]
+                          }
+                        >
+                          <Input.Password
+                            placeholder="SecretKey"
+                            autoComplete="new-password"
                           />
                         </Form.Item>
-                        <Form.Item>
-                          <Button
-                            icon={<Plus size={14} />}
-                            loading={creatingClsApp}
-                            onClick={() => void handleCreateClsApp()}
-                          >
-                            {t("observability.clsCreateApp")}
-                          </Button>
+
+                        <Form.Item label={t("observability.clsMode")}>
+                          <Radio.Group
+                            value={clsAppMode}
+                            onChange={(e) => setClsAppMode(e.target.value)}
+                            optionType="button"
+                            buttonStyle="solid"
+                            options={[
+                              {
+                                value: "create",
+                                label: t("observability.clsModeCreate"),
+                              },
+                              {
+                                value: "existing",
+                                label: t("observability.clsModeExisting"),
+                              },
+                            ]}
+                          />
                         </Form.Item>
                       </>
-                    ) : (
-                      <Form.Item
-                        label={t("observability.clsSelectExistingApp")}
-                      >
-                        <Space.Compact style={{ width: "100%" }}>
-                          <Select
-                            style={{ width: "100%" }}
-                            placeholder={t(
-                              "observability.clsSelectExistingPlaceholder",
-                            )}
-                            value={clsBoundAppId || undefined}
-                            onChange={handleSelectExistingClsApp}
-                            allowClear
-                            options={clsApps.map((app) => ({
-                              value: app.application_id,
-                              label: `${app.application_name} (${app.access_type}) — ${app.topic_id}`,
-                            }))}
-                          />
-                          <Button
-                            icon={<Search size={14} />}
-                            loading={fetchingClsApps}
-                            onClick={() => void handleFetchClsApps()}
+                    )}
+
+                    <Form.Item
+                      name="application_name"
+                      label={t("observability.clsAppName")}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("observability.clsAppNameRequired"),
+                        },
+                        {
+                          validator: (_, val: string) => {
+                            const s = String(val || "").trim();
+                            if (s.includes("|") || s.length > 64) {
+                              return Promise.reject(
+                                new Error(t("observability.clsAppNameInvalid")),
+                              );
+                            }
+                            return Promise.resolve();
+                          },
+                        },
+                      ]}
+                    >
+                      <Input placeholder="octop" />
+                    </Form.Item>
+
+                    <Form.Item
+                      name="access_type"
+                      label={t("observability.clsAccessType")}
+                    >
+                      <Select
+                        options={[
+                          {
+                            value: "Langfuse",
+                            label: t("observability.clsAccessTypeLangfuse"),
+                          },
+                          {
+                            value: "Agent",
+                            label: t("observability.clsAccessTypeAgent"),
+                          },
+                        ]}
+                      />
+                    </Form.Item>
+
+                    {clsAuthMode === "aksk" &&
+                      (clsAppMode === "create" ? (
+                        <>
+                          <Form.Item
+                            name="logset_id"
+                            label={t("observability.clsLogsetId")}
                           >
-                            {t("observability.clsFetchApps")}
-                          </Button>
-                        </Space.Compact>
-                      </Form.Item>
-                    ))}
+                            <Input
+                              placeholder={t(
+                                "observability.clsLogsetIdPlaceholder",
+                              )}
+                            />
+                          </Form.Item>
+                          <Form.Item>
+                            <Button
+                              icon={<Plus size={14} />}
+                              loading={creatingClsApp}
+                              onClick={() => void handleCreateClsApp()}
+                            >
+                              {t("observability.clsCreateApp")}
+                            </Button>
+                          </Form.Item>
+                        </>
+                      ) : (
+                        <Form.Item
+                          label={t("observability.clsSelectExistingApp")}
+                        >
+                          <Space.Compact style={{ width: "100%" }}>
+                            <Select
+                              style={{ width: "100%" }}
+                              placeholder={t(
+                                "observability.clsSelectExistingPlaceholder",
+                              )}
+                              value={clsBoundAppId || undefined}
+                              onChange={handleSelectExistingClsApp}
+                              allowClear
+                              options={clsApps.map((app) => ({
+                                value: app.application_id,
+                                label: `${app.application_name} (${app.access_type}) — ${app.topic_id}`,
+                              }))}
+                            />
+                            <Button
+                              icon={<Search size={14} />}
+                              loading={fetchingClsApps}
+                              onClick={() => void handleFetchClsApps()}
+                            >
+                              {t("observability.clsFetchApps")}
+                            </Button>
+                          </Space.Compact>
+                        </Form.Item>
+                      ))}
 
-                  <Form.Item
-                    name="topic_id"
-                    label={t("observability.clsTopicId")}
-                    extra={
-                      <Space direction="vertical" size={2}>
-                        <Text type="secondary">
-                          {clsAuthMode === "api_key"
-                            ? t("observability.clsTopicIdExtraApiKey")
-                            : t("observability.clsTopicIdExtra")}
-                        </Text>
-                        {clsBoundAppId && (
+                    <Form.Item
+                      name="topic_id"
+                      label={t("observability.clsTopicId")}
+                      extra={
+                        <Space direction="vertical" size={2}>
                           <Text type="secondary">
-                            {t("observability.clsApplicationId")}:{" "}
-                            <Text code>{clsBoundAppId}</Text>
+                            {clsAuthMode === "api_key"
+                              ? t("observability.clsTopicIdExtraApiKey")
+                              : t("observability.clsTopicIdExtra")}
                           </Text>
-                        )}
-                        <Text type="secondary">
-                          {t("observability.clsEndpointPreview")}:{" "}
-                          <Text code>{clsEndpointPreview}</Text>
-                        </Text>
-                      </Space>
-                    }
-                    rules={
-                      clsAuthMode === "api_key" || clsAppMode === "existing"
-                        ? [
-                            {
-                              required: true,
-                              message: t("observability.clsTopicIdRequired"),
-                            },
-                          ]
-                        : []
-                    }
+                          {clsBoundAppId && (
+                            <Text type="secondary">
+                              {t("observability.clsApplicationId")}:{" "}
+                              <Text code>{clsBoundAppId}</Text>
+                            </Text>
+                          )}
+                          <Text type="secondary">
+                            {t("observability.clsEndpointPreview")}:{" "}
+                            <Text code>{clsEndpointPreview}</Text>
+                          </Text>
+                        </Space>
+                      }
+                      rules={
+                        clsAuthMode === "api_key" || clsAppMode === "existing"
+                          ? [
+                              {
+                                required: true,
+                                message: t("observability.clsTopicIdRequired"),
+                              },
+                            ]
+                          : []
+                      }
+                    >
+                      <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                    </Form.Item>
+
+                    <Form.Item name="application_id" hidden>
+                      <Input />
+                    </Form.Item>
+
+                    <Form.Item
+                      name="use_internal_endpoint"
+                      label={t("observability.clsInternalEndpoint")}
+                      valuePropName="checked"
+                    >
+                      <Switch />
+                    </Form.Item>
+
+                    <Form.Item
+                      name="mask_content"
+                      label={t("observability.clsMaskContent")}
+                      valuePropName="checked"
+                    >
+                      <Switch />
+                    </Form.Item>
+                  </>
+                )}
+
+                <Space>
+                  <Button
+                    type="primary"
+                    loading={savingCls}
+                    onClick={() => void handleSaveCls()}
                   >
-                    <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
-                  </Form.Item>
-
-                  <Form.Item name="application_id" hidden>
-                    <Input />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="use_internal_endpoint"
-                    label={t("observability.clsInternalEndpoint")}
-                    valuePropName="checked"
+                    {t("common.save")}
+                  </Button>
+                  <Button
+                    loading={testingCls}
+                    disabled={!clsEnabled}
+                    onClick={() => void handleTestCls()}
                   >
-                    <Switch />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="mask_content"
-                    label={t("observability.clsMaskContent")}
-                    valuePropName="checked"
+                    {t("observability.testConnection")}
+                  </Button>
+                  <Button
+                    icon={<RefreshCw size={14} />}
+                    onClick={() => void fetchConfig()}
                   >
-                    <Switch />
-                  </Form.Item>
-                </>
-              )}
-
-              <Space>
-                <Button
-                  type="primary"
-                  loading={savingCls}
-                  onClick={() => void handleSaveCls()}
-                >
-                  {t("common.save")}
-                </Button>
-                <Button
-                  loading={testingCls}
-                  disabled={!clsEnabled}
-                  onClick={() => void handleTestCls()}
-                >
-                  {t("observability.testConnection")}
-                </Button>
-                <Button
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void fetchConfig()}
-                >
-                  {t("common.refresh")}
-                </Button>
-              </Space>
-            </Form>
-          ) : (
-            <Form
-              form={langfuseForm}
-              layout="vertical"
-              className={tabStyles.formFields}
-            >
-              <Form.Item
-                name="enabled"
-                label={t("observability.enable")}
-                valuePropName="checked"
+                    {t("common.refresh")}
+                  </Button>
+                </Space>
+              </Form>
+            ) : (
+              <Form
+                form={langfuseForm}
+                layout="vertical"
+                className={tabStyles.formFields}
               >
-                <Switch />
-              </Form.Item>
+                <Form.Item
+                  name="enabled"
+                  label={t("observability.enable")}
+                  valuePropName="checked"
+                >
+                  <Switch />
+                </Form.Item>
 
-              {langfuseEnabled && (
-                <>
-                  <Alert
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 16 }}
-                    message={t("observability.hint")}
-                  />
-                  <Form.Item
-                    name="host"
-                    label={t("observability.host")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("observability.hostRequired"),
-                      },
-                    ]}
-                  >
-                    <Input placeholder="https://cloud.langfuse.com" />
-                  </Form.Item>
-                  <Form.Item
-                    name="public_key"
-                    label={t("observability.publicKey")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("observability.publicKeyRequired"),
-                      },
-                    ]}
-                  >
-                    <Input placeholder="pk-lf-..." />
-                  </Form.Item>
-                  <Form.Item
-                    name="secret_key"
-                    label={t("observability.secretKey")}
-                    extra={
-                      langfuseSecretSet ? (
-                        <Text type="secondary">
-                          <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-                          {t("observability.secretKeySet")}
-                        </Text>
-                      ) : null
-                    }
-                    rules={
-                      langfuseSecretSet
-                        ? []
-                        : [
-                            {
-                              required: true,
-                              message: t("observability.secretKeyRequired"),
-                            },
-                          ]
-                    }
-                  >
-                    <Input.Password placeholder="sk-lf-..." />
-                  </Form.Item>
-                </>
-              )}
+                {langfuseEnabled && (
+                  <>
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 16 }}
+                      message={t("observability.hint")}
+                    />
+                    <Form.Item
+                      name="host"
+                      label={t("observability.host")}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("observability.hostRequired"),
+                        },
+                      ]}
+                    >
+                      <Input placeholder="https://cloud.langfuse.com" />
+                    </Form.Item>
+                    <Form.Item
+                      name="public_key"
+                      label={t("observability.publicKey")}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("observability.publicKeyRequired"),
+                        },
+                      ]}
+                    >
+                      <Input placeholder="pk-lf-..." />
+                    </Form.Item>
+                    <Form.Item
+                      name="secret_key"
+                      label={t("observability.secretKey")}
+                      extra={
+                        langfuseSecretSet ? (
+                          <Text type="secondary">
+                            <CheckCircle2
+                              size={12}
+                              style={{ marginRight: 4 }}
+                            />
+                            {t("observability.secretKeySet")}
+                          </Text>
+                        ) : null
+                      }
+                      rules={
+                        langfuseSecretSet
+                          ? []
+                          : [
+                              {
+                                required: true,
+                                message: t("observability.secretKeyRequired"),
+                              },
+                            ]
+                      }
+                    >
+                      <Input.Password placeholder="sk-lf-..." />
+                    </Form.Item>
+                  </>
+                )}
 
-              <Space>
-                <Button
-                  type="primary"
-                  loading={savingLangfuse}
-                  onClick={() => void handleSaveLangfuse()}
-                >
-                  {t("common.save")}
-                </Button>
-                <Button
-                  loading={testingLangfuse}
-                  disabled={!langfuseEnabled}
-                  onClick={() => void handleTestLangfuse()}
-                >
-                  {t("observability.testConnection")}
-                </Button>
-                <Button
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void fetchConfig()}
-                >
-                  {t("common.refresh")}
-                </Button>
-              </Space>
-            </Form>
-          )}
-        </>
-      )}
-    </>
+                <Space>
+                  <Button
+                    type="primary"
+                    loading={savingLangfuse}
+                    onClick={() => void handleSaveLangfuse()}
+                  >
+                    {t("common.save")}
+                  </Button>
+                  <Button
+                    loading={testingLangfuse}
+                    disabled={!langfuseEnabled}
+                    onClick={() => void handleTestLangfuse()}
+                  >
+                    {t("observability.testConnection")}
+                  </Button>
+                  <Button
+                    icon={<RefreshCw size={14} />}
+                    onClick={() => void fetchConfig()}
+                  >
+                    {t("common.refresh")}
+                  </Button>
+                </Space>
+              </Form>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
