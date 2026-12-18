@@ -255,11 +255,18 @@ function isAgentScopedPath(path: string): boolean {
   return false;
 }
 
-function buildHeaders(path: string, extra?: HeadersInit): HeadersInit {
+function buildHeaders(
+  path: string,
+  extra?: HeadersInit,
+  body?: BodyInit | null,
+): HeadersInit {
+  const formData = typeof FormData !== "undefined" && body instanceof FormData;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
     "Accept-Language": i18n.language?.startsWith("zh") ? "zh" : "en",
   };
+  if (!formData) {
+    headers["Content-Type"] = "application/json";
+  }
 
   // Apply the global JWT first; the caller's `extra` (including a
   // wizard token) can still override it below.
@@ -281,6 +288,13 @@ function buildHeaders(path: string, extra?: HeadersInit): HeadersInit {
     for (const [k, v] of extraEntries) {
       headers[k] = String(v);
     }
+  }
+
+  // A caller-supplied type without a boundary still prevents the browser
+  // from generating one, so drop it for FormData after merging extras.
+  if (formData) {
+    delete headers["Content-Type"];
+    delete headers["content-type"];
   }
 
   if (
@@ -425,7 +439,7 @@ async function retryWithDesktopSession(
   setAuthToken(issued.access_token, !isSessionOnlyAuth());
   return fetch(url, {
     ...options,
-    headers: buildHeaders(path, options.headers),
+    headers: buildHeaders(path, options.headers, options.body),
   });
 }
 
@@ -437,7 +451,7 @@ export async function request<T = unknown>(
 
   const url = getApiUrl(path);
 
-  const headers = buildHeaders(path, options.headers);
+  const headers = buildHeaders(path, options.headers, options.body);
 
   let response = await fetch(url, {
     ...options,
