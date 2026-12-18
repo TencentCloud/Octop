@@ -12,7 +12,6 @@ import cx from "classnames";
 import { request } from "../../../../../api/request";
 import { parseApiError } from "../../../../../utils/apiError";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
-import { onnxModelApi } from "../../../../../api/modules/onnxModel";
 import {
   CODEX_PROVIDER_NAME,
   isOllamaProviderRow,
@@ -224,22 +223,14 @@ export function ProviderCard({
   const models = provider.models ?? [];
 
   useEffect(() => {
-    if (!isLocalRuntime) return;
+    if (!isOllama) return;
     let cancelled = false;
     void (async () => {
       try {
-        if (isOllama) {
-          const st = await ollamaModelApi.getService();
-          if (!cancelled) {
-            setServiceEnabled(st.enabled);
-            setServiceRunning(st.running);
-          }
-        } else if (isOnnx) {
-          const st = await onnxModelApi.getStatus();
-          if (!cancelled) {
-            setServiceEnabled(st.enabled);
-            setServiceRunning(st.ready || st.enabled);
-          }
+        const st = await ollamaModelApi.getService();
+        if (!cancelled) {
+          setServiceEnabled(st.enabled);
+          setServiceRunning(st.running);
         }
       } catch {
         if (!cancelled) {
@@ -251,20 +242,15 @@ export function ProviderCard({
     return () => {
       cancelled = true;
     };
-  }, [isLocalRuntime, isOllama, isOnnx, provider.id]);
+  }, [isOllama, provider.id]);
 
   const handleServiceToggle = async (next: boolean) => {
+    if (!isOllama) return;
     setServiceBusy(true);
     try {
-      if (isOllama) {
-        const st = await ollamaModelApi.setService(next);
-        setServiceEnabled(st.enabled);
-        setServiceRunning(st.running);
-      } else if (isOnnx) {
-        const st = await onnxModelApi.setService(next);
-        setServiceEnabled(st.enabled);
-        setServiceRunning(st.ready || st.enabled);
-      }
+      const st = await ollamaModelApi.setService(next);
+      setServiceEnabled(st.enabled);
+      setServiceRunning(st.running);
       message.success(
         next
           ? t("models.localServiceStarted")
@@ -350,7 +336,7 @@ export function ProviderCard({
           onClick={() => setModalOpen(true)}
           style={provider.enabled ? undefined : { opacity: 0.85 }}
         >
-          <OctopCardHeader>
+          <OctopCardHeader centered>
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
@@ -378,7 +364,7 @@ export function ProviderCard({
           {facts}
           <OctopCardFooter>
             <OctopCardFooterStart>
-              {isLocalRuntime ? (
+              {isOllama ? (
                 <>
                   <Tooltip title={t("models.localServiceHint")}>
                     <Switch
@@ -389,19 +375,25 @@ export function ProviderCard({
                       onClick={(_, e) => e.stopPropagation()}
                     />
                   </Tooltip>
-                  <span className={styles.cardActionsStatus}>
-                    {serviceEnabled
-                      ? serviceRunning
+                  {serviceEnabled ? (
+                    <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                      {serviceRunning
                         ? t("models.localServiceRunning")
-                        : t("models.localServiceOn")
-                      : t("models.localServiceOff")}
-                  </span>
+                        : t("models.localServiceOn")}
+                    </OctopCardState>
+                  ) : (
+                    <span className={styles.cardActionsStatus}>
+                      {t("models.localServiceOff")}
+                    </span>
+                  )}
                 </>
+              ) : provider.enabled ? (
+                <OctopCardState tone="success">
+                  {t("common.enabled")}
+                </OctopCardState>
               ) : (
                 <span className={styles.cardActionsStatus}>
-                  {provider.enabled
-                    ? t("common.enabled")
-                    : t("common.disabled")}
+                  {t("common.disabled")}
                 </span>
               )}
             </OctopCardFooterStart>
@@ -512,7 +504,7 @@ export function ProviderCard({
 
         <div className={styles.cardActions}>
           <div className={styles.cardActionsLeft}>
-            {isLocalRuntime && (
+            {isOllama && (
               <>
                 <Tooltip title={t("models.localServiceHint")}>
                   <Switch
@@ -523,13 +515,17 @@ export function ProviderCard({
                     onClick={(_, e) => e.stopPropagation()}
                   />
                 </Tooltip>
-                <span className={styles.cardActionsStatus}>
-                  {serviceEnabled
-                    ? serviceRunning
+                {serviceEnabled ? (
+                  <OctopCardState tone={serviceRunning ? "success" : "info"}>
+                    {serviceRunning
                       ? t("models.localServiceRunning")
-                      : t("models.localServiceOn")
-                    : t("models.localServiceOff")}
-                </span>
+                      : t("models.localServiceOn")}
+                  </OctopCardState>
+                ) : (
+                  <span className={styles.cardActionsStatus}>
+                    {t("models.localServiceOff")}
+                  </span>
+                )}
                 <span style={{ width: 8 }} />
               </>
             )}
@@ -540,9 +536,15 @@ export function ProviderCard({
               onChange={(c) => void handleToggle(c)}
               onClick={(_, e) => e.stopPropagation()}
             />
-            <span className={styles.cardActionsStatus}>
-              {provider.enabled ? t("common.enabled") : t("common.disabled")}
-            </span>
+            {provider.enabled ? (
+              <OctopCardState tone="success">
+                {t("common.enabled")}
+              </OctopCardState>
+            ) : (
+              <span className={styles.cardActionsStatus}>
+                {t("common.disabled")}
+              </span>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             {hasApiKey && !isOnnx && (

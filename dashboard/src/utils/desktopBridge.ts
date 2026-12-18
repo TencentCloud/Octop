@@ -83,7 +83,16 @@ export interface DesktopSessionBridge {
   revoke(accessToken: string): Promise<boolean>;
 }
 
+export type StarProbe =
+  | { kind: "already_starred" }
+  | { kind: "can_star"; login: string; ticket: string }
+  | { kind: "web" };
+
 export interface OctopDesktopBridge {
+  githubStar?: {
+    check(): Promise<StarProbe>;
+    star(ticket: string): Promise<"starred" | "account_changed" | "unknown">;
+  };
   session?: DesktopSessionBridge;
   /**
    * Where to dial WebSockets (§5.2). Absent on an older shell, and null when the

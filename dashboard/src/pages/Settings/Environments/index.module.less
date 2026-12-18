@@ -177,6 +177,11 @@
   overflow: hidden;
   transition: all var(--fn-transition-fast);
 
+  &:has(:global(.octop-input-disabled)),
+  &:has(:global(.ant-input-disabled)) {
+    background: var(--fn-bg-primary);
+  }
+
   &:focus-within {
     border-color: var(--fn-border-focus);
     box-shadow: 0 0 0 2px var(--fn-color-brand-shadow);
@@ -219,12 +224,12 @@
   padding: 0 14px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--fn-text-secondary);
+  color: var(--fn-text-tertiary);
   white-space: nowrap;
   user-select: none;
   line-height: 40px;
   border-right: 1px solid var(--fn-border-secondary);
-  background: var(--fn-bg-input-label);
+  background: var(--fn-bg-primary);
   min-width: 60px;
   text-align: center;
   transition: all var(--fn-transition-fast);
@@ -246,24 +251,36 @@
   min-width: 0;
   height: 38px !important;
   border: none !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
   outline: none !important;
   font-family: "SF Mono", "Menlo", "Consolas", monospace;
   font-size: 13px;
-  background: transparent;
+  background: transparent !important;
   padding-left: 12px;
   transition: all var(--fn-transition-fast);
 
   &::placeholder {
     color: var(--fn-text-placeholder);
   }
+
+  &:global(.octop-input-disabled),
+  &:global(.ant-input-disabled),
+  &:disabled {
+    background: transparent !important;
+    color: var(--fn-text-secondary) !important;
+    cursor: default;
+  }
 }
 
 .inputField {
+  :global(.octop-input),
   :global(.ant-input) {
     height: 38px !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
+    background: transparent !important;
     font-family: "SF Mono", "Menlo", "Consolas", monospace;
     font-size: 13px;
     padding-left: 12px;
@@ -282,16 +299,15 @@
   align-items: center;
   flex: 1;
   min-width: 0;
-  border-radius: var(--fn-radius-md);
-  background: var(--fn-bg-secondary);
+  background: transparent;
   transition: all var(--fn-transition-fast);
 
   &:hover {
-    background: var(--fn-bg-secondary-hover);
+    background: var(--fn-bg-quaternary);
   }
 
   &:focus-within {
-    background: var(--fn-bg-secondary-active);
+    background: transparent;
   }
 }
 

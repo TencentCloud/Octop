@@ -76,6 +76,12 @@ _OCTOP_BUILTIN_RUNNERS: dict[str, dict[str, Any]] = {
         "trusted": True,
         "tool_parse_mode": "update_detail",
     },
+    "deepseek_harness": {
+        "command": "dsh",
+        "args": ["acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
 }
 
 

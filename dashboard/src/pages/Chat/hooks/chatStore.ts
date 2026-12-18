@@ -52,6 +52,7 @@ import {
   isPausedAskTool,
   promoteAskUserToolMessage,
 } from "../utils/pendingHitl";
+import { trackLocalTurn } from "./completedLocalTurn";
 import { frameBelongsToThread } from "./frameThread";
 import { inFlightTail, preferLocalTranscript } from "../utils/mergeHistoryTail";
 import { clipThreadTitle } from "../utils/threadTitle";
@@ -3259,6 +3260,13 @@ async function sendTurnWebSocket(
     liveSockets.set(sessionId, live);
 
     let settled = false;
+    const localTurn =
+      clientMessageId &&
+      !state.isTeamRoom &&
+      !text.trimStart().startsWith("/") &&
+      (text.trim() || Array.isArray(messageContent))
+        ? trackLocalTurn(resolvedThreadId, clientMessageId)
+        : null;
     let sawTurnStarted = false;
     const settle = (ok: boolean) => {
       if (settled) return;
@@ -3329,6 +3337,7 @@ async function sendTurnWebSocket(
         if (!data || typeof data !== "object") return;
         if (!frameBelongsToThread(data, live.threadId)) return;
         const frameType = String((data as { type?: unknown }).type || "");
+        localTurn?.observe(data as unknown as Record<string, unknown>);
         if (frameType === "turn.started" || frameType === "turn.resumed") {
           sawTurnStarted = true;
         }
@@ -3393,6 +3402,17 @@ async function sendTurnWebSocket(
               } else {
                 finish("all");
                 closeLiveSocket(sessionId, { intentional: true });
+                if (
+                  !live.userCancelled &&
+                  !controller.signal.aborted &&
+                  !state.isTeamRoom
+                ) {
+                  localTurn?.finish(
+                    data as unknown as Record<string, unknown>,
+                    sessionId,
+                    state.messages,
+                  );
+                }
               }
             }
             settle(true);

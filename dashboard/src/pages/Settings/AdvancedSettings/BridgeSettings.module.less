@@ -237,8 +237,12 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 4px 16px 12px;
+  margin: 10px 16px 12px;
   min-width: 0;
+}
+
+.cardDesc + .cardBodySection {
+  margin-top: 4px;
 }
 
 /* Reconnect is wider than Disconnect. Buttons may wrap; card width stays on the grid. */
@@ -260,7 +264,7 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     max-width: 100%;
-    row-gap: 8px;
+    gap: 8px;
   }
 
   @media (max-width: 767px) {
@@ -356,11 +360,11 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   flex-shrink: 0;
   white-space: nowrap;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 10px;
   border: 1px solid var(--fn-border-secondary, #e5e7eb);
   background: var(--fn-bg-secondary, #f7f8fa);

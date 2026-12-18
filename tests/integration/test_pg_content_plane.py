@@ -17,7 +17,9 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.skill_packages import SkillPackageRepo
 from octop.infra.knowledge.blobs import KnowledgeBlobs
+from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
+from octop.infra.knowledge.segments import group_metadata
 from octop.infra.skills.skill_package_store import SkillPackageStore
 from tests.support.postgresql import requires_postgresql
 
@@ -244,6 +246,16 @@ def test_knowledge_bytes_and_pgvector_search(
     filtered = index.search([1.0, 0.0, 0.0], k=1, doc_ids={"doc1"})
     assert [hit.text for hit in filtered] == ["honey bees"]
     assert index.search([1.0, 0.0, 0.0], k=1, doc_ids=set()) == []
+    content = "intro\n\nhoney bees\n\ntax"
+    parts = units(content, size=800, overlap=120)
+    vectors = [[0.9, 0.1, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    meta = group_metadata(content, parts, vectors, "model")
+    index.replace_doc_chunks("doc2", [p.text for p in parts], vectors, metadata=meta)
+    assert index.graph_passages("doc2").chunks == [(0, "intro\n\nhoney bees"), (2, "tax")]
+    assert index.graph_passage_counts() == {"doc2": 2}
+    assert PgVectorKnowledgeIndex("kb2", database).graph_passage_counts() == {}
+    hits = index.search([1.0, 0.0, 0.0], k=2, doc_ids={"doc2"})
+    assert [(h.ordinal, h.text) for h in hits] == [(1, "intro\n\nhoney bees"), (2, "tax")]
     index.delete_doc("doc2")
 
     with pytest.raises(ValueError, match="finite"):

@@ -1056,6 +1056,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             contextUsedTokens={contextUsedTokens}
             contextMaxTokens={contextMaxTokens}
             decisionSaved={decisionSaved}
+            onCompact={() => onSend("/compact")}
             availableModels={availableModels}
             selectedModel={selectedModel}
             onModelChange={onModelChange}
