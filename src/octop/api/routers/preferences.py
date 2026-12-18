@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Self
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from octop.api.deps import current_user, get_server
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.preferences import (
+    DEFAULT_SEND_KEY,
     MAX_REMOTE_BROWSER_BOOKMARKS,
     PREFERENCES_KEY_TIMEZONE,
     ModelReasoningPreference,
@@ -19,7 +20,9 @@ from octop.infra.users.preferences import (
     get_onboarding_completed_from_json,
     get_preferred_model_from_json,
     get_remote_browser_bookmarks_from_json,
+    get_send_key_from_json,
     get_sidebar_nav_from_json,
+    merge_send_key_json,
     merge_sidebar_nav_json,
     parse_preferences_json,
 )
@@ -80,6 +83,13 @@ class PreferencesResponse(BaseModel):
         default=False,
         description="True once the user finished or skipped the dashboard welcome guide.",
     )
+    send_key: Literal["enter", "ctrl_enter"] = Field(
+        default=DEFAULT_SEND_KEY,
+        description=(
+            "Composer send shortcut: `enter` sends on Enter, `ctrl_enter` sends on "
+            "Ctrl/Cmd+Enter and keeps Enter as a newline."
+        ),
+    )
 
 
 class PatchPreferencesBody(BaseModel):
@@ -99,6 +109,13 @@ class PatchPreferencesBody(BaseModel):
         default=None,
         description="Mark the welcome guide as done (`true`) or show it again (`false`).",
     )
+    send_key: Literal["enter", "ctrl_enter"] | None = Field(
+        default=None,
+        description=(
+            "Composer send shortcut. `enter` (default) sends on Enter and wraps on "
+            "Ctrl/Cmd+Enter; `ctrl_enter` sends on Ctrl/Cmd+Enter and wraps on Enter."
+        ),
+    )
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> Self:
@@ -111,6 +128,7 @@ class PatchPreferencesBody(BaseModel):
                 "timezone",
                 "sidebar_nav",
                 "onboarding_completed",
+                "send_key",
             }
         ):
             raise ValueError("at least one preference field is required")
@@ -145,6 +163,7 @@ def _response(row: Any) -> PreferencesResponse:
         timezone=parse_preferences_json(raw).get(PREFERENCES_KEY_TIMEZONE),
         sidebar_nav=_sidebar_nav_response(raw),
         onboarding_completed=get_onboarding_completed_from_json(raw),
+        send_key=get_send_key_from_json(raw),
     )
 
 
@@ -235,5 +254,12 @@ async def patch_preferences(
         server.services.user_repo.set_preferences_json(user.id, merged)
     if body.onboarding_completed is not None:
         await server.user_manager.set_onboarding_completed(user.username, body.onboarding_completed)
+    if "send_key" in body.model_fields_set:
+        row = server.services.user_repo.get(user.id)
+        merged = merge_send_key_json(
+            row.preferences_json if row else None,
+            body.send_key or DEFAULT_SEND_KEY,
+        )
+        server.services.user_repo.set_preferences_json(user.id, merged)
     row = server.services.user_repo.get(user.id)
     return _response(row)

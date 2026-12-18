@@ -68,6 +68,8 @@ interface UseSlashMentionInputParams {
   onSubmitRef: React.MutableRefObject<() => void>;
   /** When false, Enter inserts a newline; send only via button (mobile). */
   enterToSend?: boolean;
+  /** When true, Ctrl/Cmd+Enter sends and plain Enter keeps its newline. */
+  modifierEnterToSend?: boolean;
   /** Managed experts keep typed slash text, but do not open the shortcut menu. */
   slashMenuEnabled?: boolean;
 }
@@ -92,6 +94,7 @@ export function useSlashMentionInput({
   isStreaming: _isStreaming,
   onSubmitRef,
   enterToSend = true,
+  modifierEnterToSend = false,
   slashMenuEnabled = true,
 }: UseSlashMentionInputParams) {
   const skillDisplayName = useSkillDisplayName();
@@ -495,14 +498,20 @@ export function useSlashMentionInput({
         }
       }
 
-      if (enterToSend && e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        // During streaming, submit queues the message instead of sending.
-        onSubmitRef.current();
+      if (e.key === "Enter" && !e.shiftKey) {
+        const withModifier = e.ctrlKey || e.metaKey;
+        // ``ctrl_enter`` sends on the modifier only; the default mode keeps
+        // sending on plain Enter and on Ctrl/Cmd+Enter, as it always has.
+        if (modifierEnterToSend ? withModifier : enterToSend) {
+          e.preventDefault();
+          // During streaming, submit queues the message instead of sending.
+          onSubmitRef.current();
+        }
       }
     },
     [
       enterToSend,
+      modifierEnterToSend,
       onSubmitRef,
       mentionMenuOpen,
       mentionItems,
