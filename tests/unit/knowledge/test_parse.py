@@ -238,6 +238,75 @@ def test_parse_xlsx_ignores_invalid_created_property(tmp_path: Path) -> None:
     assert xlsx.read_bytes() == original
 
 
+def test_parse_xlsx_sparse_sheet_does_not_pad_empty_rows_to_styled_column(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from openpyxl import Workbook
+    from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+
+    xlsx = tmp_path / "sparse.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Sparse"
+    sheet["A1"] = "first"
+    sheet["C64"] = "last"
+    sheet["XFD64"].number_format = "0.00"  # style only, no value
+    workbook.save(xlsx)
+    workbook.close()
+
+    observed_widths: list[int] = []
+    original_iter_rows = ReadOnlyWorksheet.iter_rows
+
+    def spy_iter_rows(self: ReadOnlyWorksheet, *args: object, **kwargs: object):
+        for row in original_iter_rows(self, *args, **kwargs):
+            observed_widths.append(len(row))
+            yield row
+
+    monkeypatch.setattr(ReadOnlyWorksheet, "iter_rows", spy_iter_rows)
+
+    assert parse_document(xlsx) == "# Sparse\nfirst\n\t\tlast"
+    assert observed_widths
+    assert observed_widths[0] == 1
+    assert sum(observed_widths) < 20_000
+
+
+def test_parse_xlsx_edge_dimensions_far_value_understated_and_empty_sheets(
+    tmp_path: Path,
+) -> None:
+    from openpyxl import Workbook
+
+    far_xlsx = tmp_path / "far.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Far"
+    ws["A1"] = "start"
+    ws["XFD5"] = "edge"
+    wb.create_sheet("Empty")
+    wb.save(far_xlsx)
+    wb.close()
+
+    assert parse_document(far_xlsx) == "# Far\nstart\n" + ("\t" * 16_383) + "edge"
+
+    understated = tmp_path / "understated.xlsx"
+    wb2 = Workbook()
+    ws2 = wb2.active
+    assert ws2 is not None
+    ws2.title = "Data"
+    ws2["A1"] = "a1"
+    ws2["C3"] = "c3"
+    wb2.save(understated)
+    wb2.close()
+    _rewrite_xlsx_member(
+        understated,
+        "xl/worksheets/sheet1.xml",
+        lambda data: re.sub(rb'<dimension ref="[^"]*"', b'<dimension ref="A1:A1"', data),
+    )
+
+    assert parse_document(understated) == "# Data\na1\n\t\tc3"
+
+
 @pytest.mark.parametrize(
     "rewrite",
     [

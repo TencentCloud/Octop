@@ -355,6 +355,9 @@ def _parse_xlsx(path: Path) -> str:
     try:
         parts: list[str] = []
         for sheet in workbook.worksheets:
+            # Drop declared <dimension> bounds so read-only iteration uses actual
+            # row/cell spans instead of padding empty rows out to a styled far column.
+            sheet.reset_dimensions()
             text = _sheet_text(str(sheet.title), sheet.iter_rows(values_only=True))
             if text:
                 parts.append(text)
