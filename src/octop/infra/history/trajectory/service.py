@@ -229,7 +229,7 @@ class TrajectoryService:
         turn_id = event.turn_id
         if not turn_id:
             if event.kind == "user":
-                state.turn_seq += 1
+                state.turn_seq = self._next_turn_seq(event.thread_id)
                 state.turn_id = f"{event.thread_id}:turn:{state.turn_seq}"
                 turn_id = state.turn_id
             elif state.turn_id is not None:
@@ -340,6 +340,13 @@ class TrajectoryService:
             return
         self._publish(event)
 
+    def _next_turn_seq(self, thread_id: str) -> int:
+        state = self._inflight.setdefault(thread_id, _ThreadInFlight())
+        if state.turn_seq == 0:
+            state.turn_seq = _persisted_turn_seq(thread_id, self._store.list_turn_ids(thread_id))
+        state.turn_seq += 1
+        return state.turn_seq
+
     def _next_seq(self, thread_id: str) -> int:
         state = self._inflight.setdefault(thread_id, _ThreadInFlight())
         if state.next_seq is not None:
@@ -350,6 +357,19 @@ class TrajectoryService:
         seq = latest[0].seq + 1 if latest else 1
         state.next_seq = seq + 1
         return seq
+
+
+def _persisted_turn_seq(thread_id: str, turn_ids: list[str]) -> int:
+    """Highest synthesized ``<thread_id>:turn:N`` suffix already persisted."""
+    prefix = f"{thread_id}:turn:"
+    highest = 0
+    for turn_id in turn_ids:
+        if not turn_id.startswith(prefix):
+            continue
+        suffix = turn_id[len(prefix) :]
+        if suffix.isascii() and suffix.isdigit():
+            highest = max(highest, int(suffix))
+    return highest
 
 
 def _stable_event_id(event: TrajectoryEvent, seq: int) -> str:
