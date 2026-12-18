@@ -15,20 +15,20 @@ import { publicUrl } from "../../utils/publicUrl";
 interface CheckItem {
   id: string;
   label: string;
-  status: "pass" | "fail" | "warn" | "loading" | "info";
+  status: "success" | "fail" | "warn" | "loading" | "info";
   detail: string;
 }
 
 function StatusDot({ status }: { status: CheckItem["status"] }) {
   const colors: Record<string, string> = {
-    pass: "#22c55e",
+    success: "#22c55e",
     fail: "#ef4444",
     warn: "#f59e0b",
     loading: "#94a3b8",
     info: "#60a5fa",
   };
   const labels: Record<string, string> = {
-    pass: "✓",
+    success: "✓",
     fail: "✗",
     warn: "!",
     loading: "…",
@@ -82,7 +82,7 @@ export default function PwaDebugPage() {
     items.push({
       id: "https",
       label: "HTTPS / localhost",
-      status: isHttps ? "pass" : "fail",
+      status: isHttps ? "success" : "fail",
       detail: location.protocol + "//" + location.hostname,
     });
     log.push(`protocol: ${location.protocol}  host: ${location.hostname}`);
@@ -92,7 +92,7 @@ export default function PwaDebugPage() {
     items.push({
       id: "sw-support",
       label: "Service Worker 支持",
-      status: swSupported ? "pass" : "fail",
+      status: swSupported ? "success" : "fail",
       detail: swSupported ? "支持" : "浏览器不支持 SW",
     });
     log.push(`SW support: ${swSupported}`);
@@ -127,7 +127,7 @@ export default function PwaDebugPage() {
               {
                 id: "sw-reg",
                 label: "SW 注册状态",
-                status: state === "active" ? "pass" : "warn",
+                status: state === "active" ? "success" : "warn",
                 detail: `scope: ${scope}  state: ${state}`,
               },
             ]);
@@ -140,7 +140,7 @@ export default function PwaDebugPage() {
               {
                 id: "sw-control",
                 label: "SW 控制当前页面",
-                status: controlled ? "pass" : "warn",
+                status: controlled ? "success" : "warn",
                 detail: controlled
                   ? `controller: ${navigator.serviceWorker.controller?.scriptURL}`
                   : "SW 未控制当前页面（需刷新或 clientsClaim）",
@@ -179,7 +179,7 @@ export default function PwaDebugPage() {
             const hasDisplay =
               json.display === "standalone" || json.display === "fullscreen";
             const allOk = hasName && hasIcons && hasStartUrl && hasDisplay;
-            status = allOk ? "pass" : "warn";
+            status = allOk ? "success" : "warn";
             detail = `HTTP ${res.status} | name:${hasName} icons:${hasIcons} start_url:${hasStartUrl} display:${json.display} | CT:${ct}`;
             log.push(
               `manifest: ${JSON.stringify({
@@ -225,7 +225,7 @@ export default function PwaDebugPage() {
                   {
                     id: "icon-sizes",
                     label: "图标尺寸与 manifest 一致",
-                    status: "pass",
+                    status: "success",
                     detail: `已校验 ${icons.length} 个图标`,
                   },
                 ]);
@@ -286,7 +286,7 @@ export default function PwaDebugPage() {
         const ct = res.headers.get("content-type") ?? "(none)";
         const status: CheckItem["status"] = res.ok
           ? cc.includes("no-cache") || cc.includes("no-store")
-            ? "pass"
+            ? "success"
             : "warn"
           : "fail";
         const detail = `HTTP ${res.status} | Cache-Control: ${cc} | Content-Type: ${ct}`;
@@ -346,7 +346,7 @@ export default function PwaDebugPage() {
     items.push({
       id: "dismissed",
       label: "用户已点过「不安装」",
-      status: dismissed ? "warn" : "pass",
+      status: dismissed ? "warn" : "success",
       detail: dismissed ? `已设置（清除方法见下方）` : "未设置",
     });
     log.push(`dismissed flag: ${dismissed ?? "not set"}`);
@@ -364,7 +364,7 @@ export default function PwaDebugPage() {
     {
       id: "bip-live",
       label: "beforeinstallprompt 已捕获",
-      status: installSnap.prompt ? "pass" : "warn",
+      status: installSnap.prompt ? "success" : "warn",
       detail: installSnap.prompt
         ? "✓ 事件已捕获，可触发安装"
         : "未捕获（Chrome 内部评估后未发送事件，可能在沉默期）",
@@ -372,7 +372,7 @@ export default function PwaDebugPage() {
     {
       id: "swready-live",
       label: "前端 swReady 状态",
-      status: installSnap.swReady ? "pass" : "warn",
+      status: installSnap.swReady ? "success" : "warn",
       detail: installSnap.swReady
         ? `swReady=true（按钮应已显示）`
         : `swReady=false（pwa-prompt.ts 检测 SW 失败，按钮隐藏）`,
