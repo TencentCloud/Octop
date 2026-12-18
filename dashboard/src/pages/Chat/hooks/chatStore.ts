@@ -1161,6 +1161,17 @@ export function cancelStream(
   const hadStreaming = state.isStreaming;
   const hadStreamingMsgs = state.messages.some((m) => m.status === "streaming");
   const hadLive = state.liveSpeakers.size > 0;
+  const hadPendingHitl = hasPendingHitl(state.messages);
+  if (hadStreaming || hadStreamingMsgs || hadLive || hadPendingHitl) {
+    const last = state.messages.findLastIndex(
+      (message) => !message.steerPending,
+    );
+    if (last >= 0) {
+      state.messages = state.messages.map((message, i) =>
+        i === last ? { ...message, turnCancelled: true } : message,
+      );
+    }
+  }
   state.abortController?.abort();
   state.abortController = null;
   clearStreamingFlags(state);
@@ -1174,7 +1185,13 @@ export function cancelStream(
       m.status === "streaming" ? { ...m, status: "done" as const } : m,
     );
   }
-  if (hadAbort || hadStreaming || hadStreamingMsgs || hadLive) {
+  if (
+    hadAbort ||
+    hadStreaming ||
+    hadStreamingMsgs ||
+    hadLive ||
+    hadPendingHitl
+  ) {
     notify(state);
   }
 }

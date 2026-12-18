@@ -56,8 +56,20 @@ describe("TodoListView", () => {
     expect(container.querySelectorAll("li")).toHaveLength(4);
   });
 
-  it("本轮结束但仍有未完成步骤时显示已停止", () => {
+  it("本轮正常结束未回写时只显示中性状态，不修改进度", () => {
     const { container } = render(<TodoListView items={sampleItems} />);
+
+    expect(screen.getByText("Progress not updated")).toBeInTheDocument();
+    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
+    expect(screen.getByText("1/4")).toBeInTheDocument();
+    expect(container.querySelector("[data-tone=alert]")).toBeNull();
+    expect(container.querySelector("[data-running]")).toBeNull();
+  });
+
+  it("本轮确实中断且有未完成步骤时显示已停止", () => {
+    const { container } = render(
+      <TodoListView items={sampleItems} interrupted />,
+    );
 
     expect(screen.getByText("Stopped")).toBeInTheDocument();
     expect(card(container)).toHaveAttribute("data-tone", "alert");
