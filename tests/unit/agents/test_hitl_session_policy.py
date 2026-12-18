@@ -302,3 +302,81 @@ def test_ephemeral_allow_all_does_not_persist() -> None:
         assert store.allows("thr_1", "bash")
     assert store.allows("thr_1", "bash") is False
     repo.update_composer.assert_not_called()
+
+
+class _MemRepo:
+    """ThreadRepo double that keeps the persisted hitl_policy in memory."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, str] = {}
+        self.persisted: list[tuple[str, str]] = []
+
+    def get(self, thread_id: str) -> Any:
+        raw = self.rows.get(thread_id)
+        return SimpleNamespace(hitl_policy=raw) if raw is not None else None
+
+    def update_composer(self, thread_id: str, *, hitl_policy: str | None = None) -> None:
+        self.rows[thread_id] = hitl_policy or ""
+        self.persisted.append((thread_id, hitl_policy or ""))
+
+
+def test_compare_set_refuses_when_revision_moved() -> None:
+    repo = _MemRepo()
+    store = HitlSessionPolicyStore(repo)
+    store.set("thr_1", {"mode": "ask"})
+    stale = store.revision("thr_1")
+    store.set("thr_1", {"mode": "allow_all"})  # newer user choice lands
+    assert store.compare_set("thr_1", {"mode": "ask"}, stale) is False
+    assert store.get("thr_1").mode == "allow_all"  # newer choice preserved
+    assert len(repo.persisted) == 2  # only the two real sets persisted
+
+
+def test_compare_set_applies_and_persists() -> None:
+    repo = _MemRepo()
+    store = HitlSessionPolicyStore(repo)
+    store.set("thr_1", {"mode": "ask"})
+    current = store.revision("thr_1")
+    expected_policy = HitlSessionPolicy(mode="allow_tools", tools=("bash",))
+    assert store.compare_set("thr_1", expected_policy, current) is True
+    assert store.get("thr_1").allows("bash")
+    assert store.revision("thr_1") == current + 1
+    assert repo.persisted[-1] == ("thr_1", expected_policy.to_json())
+
+
+def test_ephemeral_is_dropped_when_a_real_set_lands() -> None:
+    repo = MagicMock()
+    store = HitlSessionPolicyStore(repo)
+    with ephemeral_hitl_policy(store, "thr_1", {"mode": "allow_all"}):
+        assert store.get("thr_1").mode == "allow_all"
+        store.set("thr_1", {"mode": "ask"})  # user writes during the run
+    assert store.get("thr_1").mode == "ask"  # the real set is kept
+    repo.update_composer.assert_called_once()
+
+
+def test_concurrent_set_and_compare_set_keep_revision_consistent() -> None:
+    import threading
+
+    store = HitlSessionPolicyStore()
+    applied = []
+    applied_lock = threading.Lock()
+
+    def writer() -> None:
+        for _ in range(2000):
+            store.set("thr_1", {"mode": "allow_all"})
+
+    def caser() -> None:
+        for _ in range(2000):
+            expected = store.revision("thr_1")
+            if store.compare_set("thr_1", {"mode": "ask"}, expected):
+                with applied_lock:
+                    applied.append(expected)
+
+    threads = [threading.Thread(target=writer) for _ in range(2)]
+    threads += [threading.Thread(target=caser) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    # Every mutation is accounted for exactly once in the revision counter.
+    assert store.revision("thr_1") == 2 * 2000 + len(applied)
+    assert len(applied) == len(set(applied))  # no CAS wrote the same revision twice
