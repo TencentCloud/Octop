@@ -148,6 +148,175 @@ async def test_boot_skips_disabled_agents(tmp_path: Path, monkeypatch) -> None:
     fake_hm.acreate_agent.assert_called_once()
 
 
+def _docker_boot_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AgentManager:
+    services = _make_services(tmp_path)
+    _patch_harness(monkeypatch)
+    services.repos.storage_backend_repo.create(
+        name="custom-users",
+        kind="docker",
+        config_json=json.dumps({"sandbox_scope": "user", "image": "test"}),
+    )
+    for username in ("alice", "bob", "carol"):
+        services.repos.user_repo.create(username=username, role="user")
+    return AgentManager(repos=services.repos, paths=services.paths)
+
+
+def _boot_row(
+    registry: AgentManager, aid: str, uid: int, *, kind="expert", **overrides: Any
+) -> None:
+    backend = (
+        {"type": "docker", "sandbox_scope": "user", "image": "test", **overrides}
+        if overrides
+        else {"type": "named", "name": "custom-users"}
+    )
+    registry._repos.agent_repo.create(
+        agent_id=aid, user_id=uid, name=aid, kind=kind, config_json=json.dumps({"backend": backend})
+    )
+
+
+@pytest.mark.asyncio
+async def test_boot_limits_docker_workers_and_serializes_each_owner(
+    tmp_path: Path, monkeypatch
+) -> None:
+    registry = _docker_boot_registry(tmp_path, monkeypatch)
+    monkeypatch.setenv("OCTOP_AGENT_BOOT_CONCURRENCY", "2")
+    _boot_row(registry, "team1", 1, kind="team")
+    _boot_row(registry, "a1", 1)
+    _boot_row(registry, "a2", 1, sandbox_prefix="other")
+    _boot_row(registry, "b1", 2)
+    _boot_row(registry, "c1", 3)
+    _boot_row(registry, "fixed", 2, container_name="shared")
+    _boot_row(registry, "local", 1, type="filesystem")
+    _boot_row(registry, "stopped", 3)
+    registry._repos.agent_repo.set_state("stopped", "stopped")
+    started: list[str] = []
+    active: set[int] = set()
+    overlap = asyncio.Event()
+
+    async def start(row, *, boot_deadline=None):
+        started.append(row.agent_id)
+        if boot_deadline is None:
+            assert not active
+            return object()
+        assert row.user_id not in active
+        active.add(row.user_id)
+        assert len(active) <= 2
+        if len(active) == 2:
+            overlap.set()
+        await overlap.wait()
+        active.remove(row.user_id)
+        return object()
+
+    monkeypatch.setattr(registry, "_start_agent", start)
+    await asyncio.wait_for(registry.boot(), timeout=5)
+    assert overlap.is_set()
+    assert started[:2] == ["fixed", "local"]
+    assert sorted(started[2:-1]) == ["a1", "a2", "b1", "c1"]
+    assert started.index("a1") < started.index("a2")
+    assert started[-1] == "team1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [None, "1", "0", "9", "invalid", "8"])
+async def test_serial_boot_default_invalid_limit_or_colliding_names(
+    tmp_path: Path, monkeypatch, limit: str | None
+) -> None:
+    registry = _docker_boot_registry(tmp_path, monkeypatch)
+    if limit is None:
+        monkeypatch.delenv("OCTOP_AGENT_BOOT_CONCURRENCY", raising=False)
+    else:
+        monkeypatch.setenv("OCTOP_AGENT_BOOT_CONCURRENCY", limit)
+    _boot_row(registry, "a1", 1, username="shared/name")
+    _boot_row(registry, "b1", 2, username="shared:name" if limit == "8" else "bob")
+    start = AsyncMock()
+    monkeypatch.setattr(registry, "_start_agent", start)
+    await registry.boot()
+    assert [call.args[0].agent_id for call in start.await_args_list] == ["a1", "b1"]
+    assert all(not call.kwargs for call in start.await_args_list)
+
+
+@pytest.mark.asyncio
+async def test_parallel_boot_does_not_retry_or_overlap_late_start(
+    tmp_path: Path, monkeypatch
+) -> None:
+    registry = _docker_boot_registry(tmp_path, monkeypatch)
+    monkeypatch.setenv("OCTOP_AGENT_BOOT_CONCURRENCY", "2")
+    _boot_row(registry, "late", 1)
+    _boot_row(registry, "next", 1)
+    _boot_row(registry, "other", 2)
+    release = asyncio.Event()
+    calls: list[str] = []
+
+    async def start(row, *, boot_deadline):
+        calls.append(row.agent_id)
+        if row.agent_id == "late":
+            boot_deadline.reschedule(asyncio.get_running_loop().time())
+            await release.wait()
+        if row.agent_id == "other":
+            while registry._repos.agent_repo.get("late").last_state != "failed":
+                await asyncio.sleep(0)
+            assert "next" not in calls
+            release.set()
+        if row.agent_id == "next":
+            assert release.is_set()
+        return object()
+
+    monkeypatch.setattr(registry, "_start_agent", start)
+    await asyncio.wait_for(registry.boot(), timeout=5)
+    assert calls == ["late", "other", "next"]
+    assert not registry._boot_starts
+
+
+@pytest.mark.asyncio
+async def test_parallel_boot_retries_only_unregistered_failures(
+    tmp_path: Path, monkeypatch
+) -> None:
+    registry = _docker_boot_registry(tmp_path, monkeypatch)
+    monkeypatch.setenv("OCTOP_AGENT_BOOT_CONCURRENCY", "8")
+    _boot_row(registry, "retry", 1)
+    _boot_row(registry, "registered", 2)
+    _boot_row(registry, "third", 3)
+    calls: list[str] = []
+
+    async def fail(row, **kwargs):
+        calls.append(row.agent_id)
+        return None
+
+    monkeypatch.setattr(registry, "_start_agent", fail)
+    monkeypatch.setattr(
+        registry, "_octop_harness_or_none", lambda aid: object() if aid == "registered" else None
+    )
+    await registry.boot()
+    assert calls[:3] == ["retry", "registered", "third"]
+    assert sorted(calls[3:]) == ["retry", "third"]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_waits_for_timed_out_docker_start(tmp_path: Path, monkeypatch) -> None:
+    registry = _docker_boot_registry(tmp_path, monkeypatch)
+    monkeypatch.setenv("OCTOP_AGENT_BOOT_CONCURRENCY", "8")
+    _boot_row(registry, "late", 1)
+    release = asyncio.Event()
+
+    async def start(row, *, boot_deadline):
+        boot_deadline.reschedule(asyncio.get_running_loop().time())
+        await release.wait()
+        assert registry._harness_manager is not None
+
+    monkeypatch.setattr(registry, "_start_agent", start)
+    await asyncio.wait_for(registry.boot(), timeout=5)
+    harness = registry._harness_manager
+    assert harness is not None
+    late = registry._boot_starts[1]
+    shutdown = asyncio.create_task(registry.shutdown())
+    await asyncio.sleep(0)
+    harness.aclose.assert_not_called()
+    release.set()
+    await asyncio.wait_for(shutdown, timeout=5)
+    assert late.done() and late.exception() is None
+    harness.aclose.assert_called_once()
+
+
 @pytest.mark.asyncio
 async def test_boot_start_timeout_marks_failed_and_continues(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
