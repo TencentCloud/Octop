@@ -9,6 +9,7 @@ const SCOPE_LABEL: Record<ChatNavScope, { key: string; fallback: string }> = {
   experts: { key: "chat.navScopeExperts", fallback: "专家" },
   teams: { key: "chat.navScopeTeams", fallback: "团队" },
   cloud: { key: "chat.navScopeCloud", fallback: "云端" },
+  cron: { key: "chat.navScopeCron", fallback: "任务" },
 };
 
 const SORT_OPTIONS: {
@@ -25,6 +26,7 @@ const CREATE_LABEL: Record<ChatNavScope, { key: string; fallback: string }> = {
   experts: { key: "chat.navCreateExpert", fallback: "创建专家" },
   teams: { key: "chat.navCreateTeam", fallback: "创建团队" },
   cloud: { key: "chat.navCreateCloud", fallback: "添加云端" },
+  cron: { key: "chat.navScopeCron", fallback: "任务" },
 };
 
 function FilterMark({ on }: { on: boolean }) {

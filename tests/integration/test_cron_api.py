@@ -175,7 +175,9 @@ async def test_run_now_records_last_status(env: Any) -> None:
 
 
 @pytest.mark.parametrize("fresh_thread", [False, True])
-async def test_run_now_recovers_deleted_dashboard_session(env: Any, fresh_thread: bool) -> None:
+async def test_run_now_survives_deleted_dashboard_session(env: Any, fresh_thread: bool) -> None:
+    from octop.infra.gateway.threads import ThreadRegistry
+
     c, srv, alice_auth, _bob_auth, aid = env
     harness = srv.app_runtime.agent_registry.get_agent(aid)
     harness.chunks = [{"type": "token", "content": "scheduled reminder"}]
@@ -201,16 +203,18 @@ async def test_run_now_recovers_deleted_dashboard_session(env: Any, fresh_thread
     assert r.status_code == 204, r.text
     assert registry.get_session(job.session_key) is None
 
+    cron_key = ThreadRegistry.cron_key(agent_id=aid, cron_id=cid)
     for run_number in (1, 2):
         await srv.app_runtime.cron_manager.run_now(cid, wait=True)
         r = await c.get(f"{base}/{cid}", headers=alice_auth)
         assert r.status_code == 200, r.text
         assert r.json()["last_status"] == "ok", r.json().get("last_error")
-        session = registry.get_session(job.session_key)
+        # Cron runs live in their own channel and never need the chat session.
+        session = registry.get_session(cron_key)
         assert session is not None
-        assert session.thread_id != original.thread_id
+        assert session.channel_type == ThreadRegistry.CHANNEL_CRON
         assert (session.agent_id, session.user_id) == (aid, job.user_id)
-        threads = registry.list_threads_for_session(session_key=job.session_key)
+        threads = registry.list_threads_for_session(session_key=cron_key)
         assert len(threads) == (run_number if fresh_thread else 1)
 
 
@@ -247,6 +251,50 @@ async def test_run_now_reports_deleted_pinned_thread(env: Any) -> None:
     assert r.json()["last_status"] == "error"
     assert r.json()["last_error"] == message
     assert srv.app_runtime.gateway.thread_registry.get_session(session_key) is None
+
+
+async def test_cron_threads_listing_keeps_chat_list_clean(env: Any) -> None:
+    c, srv, alice_auth, bob_auth, aid = env
+    harness = srv.app_runtime.agent_registry.get_agent(aid)
+    harness.chunks = [{"type": "token", "content": "scheduled reminder"}]
+    r = await c.post(
+        f"/api/agents/{aid}/cron",
+        headers=alice_auth,
+        json={
+            "name": "hourly reminder",
+            "trigger": "interval:3600",
+            "prompt": "scheduled reminder",
+            "task_type": "agent",
+            "fresh_thread": True,
+        },
+    )
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    await srv.app_runtime.cron_manager.run_now(cid, wait=True)
+
+    r = await c.get("/api/cron/threads", headers=alice_auth)
+    assert r.status_code == 200, r.text
+    rows = r.json()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["cron_id"] == cid
+    assert row["cron_name"] == "hourly reminder"
+    assert row["agent_id"] == aid
+    assert row["status"] == "ok"
+    assert row["has_messages"] is True
+
+    # Chat thread list hides cron runs unless explicitly requested.
+    r = await c.get(f"/api/agents/{aid}/threads", headers=alice_auth)
+    assert r.status_code == 200, r.text
+    assert all(item["channel_type"] != "cron" for item in r.json())
+    r = await c.get(f"/api/agents/{aid}/threads?include_cron=true", headers=alice_auth)
+    assert r.status_code == 200, r.text
+    assert any(item["channel_type"] == "cron" for item in r.json())
+
+    # Another user cannot see alice's cron runs.
+    r = await c.get("/api/cron/threads", headers=bob_auth)
+    assert r.status_code == 200, r.text
+    assert r.json() == []
 
 
 async def test_cron_settings_returns_timezone(env: Any) -> None:

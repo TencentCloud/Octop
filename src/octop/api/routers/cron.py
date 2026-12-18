@@ -17,6 +17,7 @@ from octop.infra.cron.task_type import (
 )
 from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.gateway.threads import thread_row_has_messages
 from octop.infra.utils.ulid import new_cron_id
 
 router = APIRouter()
@@ -83,6 +84,50 @@ def _assert_cron_manage(
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
     if not _user_may_manage_agent_cron(agent_row=agent_row, user=user):
         raise OctopError(ErrorCode.FORBIDDEN, "cron job not accessible to user")
+
+
+@router.get("/cron/threads", summary="List cron execution threads")
+async def list_cron_threads(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    cron_id: str | None = Query(None),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    """Cron execution conversations for the current user, newest first.
+
+    Every scheduled run writes into its job's own ``cron`` channel session, so
+    these threads never mix with the user's chat conversations.
+    """
+    registry = server.app_runtime.gateway.thread_registry
+    mgr = _get_cron_manager(server)
+    rows = registry.list_cron_threads(user_id=user.id, limit=limit, offset=offset, cron_id=cron_id)
+    agent_registry = server.app_runtime.agent_registry
+    hub = server.app_runtime.gateway.ws_hub
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        parts = r.session_key.split(":", 3)
+        cid = parts[2] if len(parts) >= 3 and parts[1] == "cron" else None
+        job = mgr.get(cid) if cid else None
+        agent_row = agent_registry.get_row(r.agent_id)
+        agent_name = getattr(agent_row, "name", None) if agent_row is not None else None
+        out.append(
+            {
+                "thread_id": r.thread_id,
+                "agent_id": r.agent_id,
+                "agent_name": str(agent_name or r.agent_id),
+                "cron_id": cid,
+                "cron_name": (getattr(job, "name", None) if job is not None else None),
+                "title": r.title,
+                "last_active": r.last_active,
+                "created_at": r.created_at,
+                "status": (getattr(job, "last_status", None) if job is not None else None),
+                "last_error": (getattr(job, "last_error", None) if job is not None else None),
+                "has_messages": thread_row_has_messages(r),
+                "turn_active": hub.is_turn_active(r.thread_id),
+            }
+        )
+    return out
 
 
 @router.get("/cron/settings", summary="Cron server settings")
