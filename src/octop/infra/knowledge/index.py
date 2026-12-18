@@ -1,4 +1,4 @@
-"""Per-knowledge-base SQLite sidecar vector index."""
+"""Per-knowledge-base SQLite sidecar vector and keyword index."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import math
 import sqlite3
 import struct
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -50,8 +50,43 @@ def rank_groups(hits: list[Hit], k: int) -> list[Hit]:
     return result
 
 
+def keyword_terms(query: str) -> list[str]:
+    """Keep identifiers like ERR-9527 intact and ignore punctuation-only tokens."""
+    terms = (
+        word.strip("""'":()[]{}*+-^.,!?，。！？“”""")
+        for word in (query or "").replace("\x00", " ").split()
+    )
+    return list(dict.fromkeys(term for term in terms if any(ch.isalnum() for ch in term)))
+
+
+def keyword_patterns(terms: Sequence[str]) -> list[str]:
+    """Escape literal substring matches for LIKE and ILIKE with a backslash escape."""
+    return [
+        "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        for term in terms
+    ]
+
+
+def rank_index_rows(rows: Iterable[tuple[str, str, int, str, object, float]], k: int) -> list[Hit]:
+    """Decode SQLite JSON text or PostgreSQL JSONB before assembling scored groups."""
+    hits = []
+    for chunk_id, doc_id, ordinal, text, meta_json, score in rows:
+        decoded = json.loads(meta_json) if isinstance(meta_json, str) else meta_json
+        hits.append(
+            Hit(
+                chunk_id,
+                doc_id,
+                ordinal,
+                text,
+                float(score),
+                decoded if isinstance(decoded, dict) else {},
+            )
+        )
+    return rank_groups(hits, k)
+
+
 class KnowledgeIndex:
-    """Store chunk embeddings in one local SQLite database per knowledge base."""
+    """Store chunks in one local SQLite database per knowledge base."""
 
     def __init__(self, kb_id: str) -> None:
         self._path = PathLayout.from_env().knowledge_dir / kb_id / "index.sqlite"
@@ -83,6 +118,33 @@ class KnowledgeIndex:
                 CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id);
                 """
             )
+            try:
+                conn.execute(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING "
+                    "fts5(chunk_id UNINDEXED, doc_id UNINDEXED, text, tokenize='trigram')"
+                )
+            except sqlite3.OperationalError as exc:
+                if "no such module: fts5" in str(exc):
+                    # Keep vector search and literal matching usable on minimal builds.
+                    self._fts_enabled = False
+                    return
+                if "tokenizer" not in str(exc):
+                    raise
+                conn.execute(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING "
+                    "fts5(chunk_id UNINDEXED, doc_id UNINDEXED, text, tokenize='unicode61')"
+                )
+            self._fts_enabled = True
+            if (
+                conn.execute("SELECT 1 FROM chunks LIMIT 1").fetchone()
+                and not conn.execute("SELECT 1 FROM chunks_fts LIMIT 1").fetchone()
+            ):
+                # Recheck under the write lock in case another opener just backfilled.
+                conn.execute(
+                    "INSERT INTO chunks_fts(chunk_id, doc_id, text) "
+                    "SELECT chunk_id, doc_id, text FROM chunks "
+                    "WHERE NOT EXISTS (SELECT 1 FROM chunks_fts LIMIT 1)"
+                )
 
     def replace_doc_chunks(
         self,
@@ -122,6 +184,13 @@ class KnowledgeIndex:
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 rows,
             )
+            if self._fts_enabled:
+                conn.execute("DELETE FROM chunks_fts WHERE doc_id = ?", (doc_id,))
+                conn.execute(
+                    "INSERT INTO chunks_fts(chunk_id, doc_id, text) "
+                    "SELECT chunk_id, doc_id, text FROM chunks WHERE doc_id = ?",
+                    (doc_id,),
+                )
 
     def list_doc_chunks(self, doc_id: str) -> list[tuple[int, str]]:
         """Return stored slices for one document, in ordinal order."""
@@ -175,6 +244,74 @@ class KnowledgeIndex:
     def delete_doc(self, doc_id: str) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+            if self._fts_enabled:
+                conn.execute("DELETE FROM chunks_fts WHERE doc_id = ?", (doc_id,))
+
+    def search_keyword(
+        self, query: str, k: int, *, doc_ids: Collection[str] | None = None
+    ) -> list[Hit]:
+        """Combine BM25 matches with literal matches for terms shorter than a trigram."""
+        if k <= 0 or (doc_ids is not None and not doc_ids):
+            return []
+        terms = keyword_terms(query)
+        if not terms:
+            return []
+        long_terms = [term for term in terms if len(term) >= 3]
+        short_terms = [term for term in terms if len(term) < 3]
+        doc_filter = "" if doc_ids is None else "AND doc_id IN (SELECT value FROM json_each(:docs))"
+        params: dict[str, object] = {"k": k}
+        if doc_ids is not None:
+            params["docs"] = json.dumps(list(doc_ids))
+
+        fts_sql = "SELECT NULL, 0 WHERE 0"
+        if self._fts_enabled and long_terms:
+            params["query"] = " OR ".join(
+                '"' + term.replace('"', '""') + '"' for term in long_terms
+            )
+            # FTS5's rank column defaults to bm25(), with lower values better.
+            fts_sql = f"""
+                SELECT chunk_id, 1.0 - rank FROM chunks_fts
+                WHERE chunks_fts MATCH :query {doc_filter}
+            """
+
+        # Always match short terms literally. Retry long terms only on an FTS
+        # miss (e.g. unicode61 with unsegmented CJK). Combine scores per unit
+        # before choosing groups so a double match never duplicates a sibling.
+        group = "COALESCE(json_extract(c.meta_json, '$.semantic_group'), c.ordinal)"
+        sql = f"""
+            WITH fts(chunk_id, score) AS ({fts_sql}),
+            patterns AS (
+                SELECT value FROM json_each(:short)
+                UNION ALL
+                SELECT value FROM json_each(:long) WHERE NOT EXISTS (SELECT 1 FROM fts)
+            ), scores AS (
+                SELECT chunk_id, score FROM fts
+                UNION ALL
+                SELECT c.chunk_id, COUNT(*) * 1.0 / MAX(1, length(c.text))
+                FROM patterns p CROSS JOIN chunks c
+                WHERE c.text LIKE p.value ESCAPE '\\' {doc_filter}
+                GROUP BY c.chunk_id
+            ), matches AS (
+                SELECT c.chunk_id, c.doc_id, {group} AS grp, SUM(s.score) AS score
+                FROM scores s JOIN chunks c ON c.chunk_id = s.chunk_id
+                GROUP BY c.chunk_id
+            ), winners AS (
+                SELECT doc_id, grp FROM matches
+                GROUP BY doc_id, grp ORDER BY MAX(score) DESC, doc_id, grp LIMIT :k
+            )
+            SELECT c.chunk_id, c.doc_id, c.ordinal, c.text, c.meta_json, COALESCE(m.score, 0)
+            FROM winners w JOIN chunks c ON c.doc_id = w.doc_id AND {group} = w.grp
+            LEFT JOIN matches m ON m.chunk_id = c.chunk_id
+        """
+        with self._connect() as conn:
+            # SQLite limits LIKE patterns in bytes, including escapes and wildcards.
+            limit = conn.getlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH)
+            for name, subset in (("short", short_terms), ("long", long_terms)):
+                params[name] = json.dumps(
+                    [p for p in keyword_patterns(subset) if len(p.encode()) <= limit]
+                )
+            rows = conn.execute(sql, params).fetchall()
+        return rank_index_rows(rows, k)
 
     def search(
         self, query_vec: Sequence[float], k: int, *, doc_ids: Collection[str] | None = None

@@ -45,6 +45,7 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  Globe,
   LayoutGrid,
   List as ListIcon,
   ListTree,
@@ -56,6 +57,7 @@ import {
   PencilLine,
   Plus,
   RefreshCw,
+  ExternalLink,
   Search,
   Settings,
   Signpost,
@@ -174,6 +176,12 @@ import TextDocumentEditorModal, {
   type TextDocumentFormat,
 } from "./TextDocumentEditorModal";
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
+import {
+  defaultKnowledgeBaseConfig,
+  KnowledgeBaseConfigFields,
+  normalizeKnowledgeBaseConfig,
+  validateKnowledgeBaseConfigClient,
+} from "./KnowledgeBaseConfigFields";
 import { KnowledgeBaseCard } from "./KnowledgeBaseCard";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";
@@ -452,6 +460,13 @@ export default function KnowledgeBasesPage() {
     KNOWLEDGE_DOC_TREE_ROOT,
   ]);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
+  const [webModalOpen, setWebModalOpen] = useState(false);
+  const [webUrl, setWebUrl] = useState("");
+  const [webAction, setWebAction] = useState<"preview" | "add" | null>(null);
+  const [webPreview, setWebPreview] = useState<Awaited<
+    ReturnType<typeof knowledgeBasesApi.previewWebPage>
+  > | null>(null);
+  const [refreshingPage, setRefreshingPage] = useState<string | null>(null);
   const [folderName, setFolderName] = useState("");
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<KnowledgeDocument | null>(
@@ -867,6 +882,7 @@ export default function KnowledgeBasesPage() {
   const [baseVisibility, setBaseVisibility] =
     useState<ResourceVisibilityMode>("owner");
   const [baseGroupIds, setBaseGroupIds] = useState<string[]>([]);
+  const [baseConfig, setBaseConfig] = useState(defaultKnowledgeBaseConfig);
   const [uploadState, setUploadState] = useState<{
     baseId: string;
     filename: string;
@@ -1358,6 +1374,7 @@ export default function KnowledgeBasesPage() {
     setDefaultOpenChecked(false);
     setBaseVisibility("owner");
     setBaseGroupIds([]);
+    setBaseConfig(defaultKnowledgeBaseConfig());
     setEditingBaseId(null);
     setBaseDrawerOpen(true);
   };
@@ -1374,6 +1391,18 @@ export default function KnowledgeBasesPage() {
     setDefaultOpenChecked(base.default_open);
     setBaseVisibility(base.visibility ?? (base.shared ? "all" : "owner"));
     setBaseGroupIds(base.group_ids ?? []);
+    setBaseConfig({
+      ...defaultKnowledgeBaseConfig(),
+      ...base.config,
+      index: {
+        ...defaultKnowledgeBaseConfig().index,
+        ...base.config?.index,
+      },
+      query: {
+        ...defaultKnowledgeBaseConfig().query,
+        ...base.config?.query,
+      },
+    });
     setEditingBaseId(base.id);
     setBaseDrawerOpen(true);
   };
@@ -1390,6 +1419,18 @@ export default function KnowledgeBasesPage() {
       message.error(t("resourceVisibility.needGroup"));
       return;
     }
+    const configError = validateKnowledgeBaseConfigClient(
+      baseConfig,
+      capability ?? undefined,
+    );
+    if (configError === "overlap") {
+      message.error(t("knowledgeBases.chunkOverlapLimit"));
+      return;
+    }
+    if (configError === "candidateK") {
+      message.error(t("knowledgeBases.rerankCandidateKLimit"));
+      return;
+    }
     const avatarFile = pendingAvatarFile;
     const payload = {
       ...values,
@@ -1403,6 +1444,7 @@ export default function KnowledgeBasesPage() {
       shared: baseVisibility !== "owner",
       visibility: baseVisibility,
       group_ids: baseGroupIds,
+      config: normalizeKnowledgeBaseConfig(baseConfig),
     };
     try {
       let next = editingId
@@ -1887,6 +1929,68 @@ export default function KnowledgeBasesPage() {
     }
   };
 
+  const addWebPage = async (action: "preview" | "add" = "add") => {
+    if (!selected || webAction) return;
+    const url = webUrl.trim();
+    if (!url) return;
+    setWebAction(action);
+    try {
+      if (action === "preview") {
+        const preview = await knowledgeBasesApi.previewWebPage(
+          selected.id,
+          url,
+        );
+        if (selectedIdRef.current === selected.id) setWebPreview(preview);
+        return;
+      }
+      await knowledgeBasesApi.addWebPage(selected.id, {
+        preview_hash: webPreview?.preview_hash,
+        url,
+        ...(currentFolder ? { path: currentFolder } : {}),
+      });
+      message.success(t("knowledgeBases.addWebPageSuccess"));
+      setWebModalOpen(false);
+      setWebUrl("");
+      if (selectedIdRef.current === selected.id)
+        await loadDetail(selected.id, { silent: true });
+    } catch (error) {
+      setWebPreview(null);
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.addWebPageFailed"), t),
+      );
+    } finally {
+      setWebAction(null);
+    }
+  };
+
+  const refetchWebPage = async (documentId: string) => {
+    if (!selected || refreshingPage) return;
+    setRefreshingPage(documentId);
+    const done = message.loading(t("knowledgeBases.refetchWebPagePending"), 0);
+    try {
+      const { changed } = await knowledgeBasesApi.refetchWebPage(
+        selected.id,
+        documentId,
+      );
+      message.success(
+        t(
+          changed
+            ? "knowledgeBases.refetchWebPageSuccess"
+            : "knowledgeBases.refetchWebPageUnchanged",
+        ),
+      );
+      if (selectedIdRef.current === selected.id)
+        await loadDetail(selected.id, { silent: true });
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.refetchWebPageFailed"), t),
+      );
+    } finally {
+      done();
+      setRefreshingPage(null);
+    }
+  };
+
   const openRenameFolder = (document: KnowledgeDocument) => {
     setRenameTarget(document);
     setRenameName(knowledgeBasename(document.path || document.filename));
@@ -2319,7 +2423,20 @@ export default function KnowledgeBasesPage() {
   const documentMenuItems = (
     document: KnowledgeDocument,
   ): MenuProps["items"] => {
-    if (!canWriteSelected) return [];
+    const sourceItems: MenuProps["items"] = [];
+    if (!document.is_dir && document.source_url?.startsWith("https://")) {
+      const sourceUrl = document.source_url;
+      sourceItems.push({
+        key: "source",
+        icon: <ExternalLink size={14} />,
+        label: t("knowledgeBases.openSourcePage"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          window.open(sourceUrl, "_blank", "noopener,noreferrer");
+        },
+      });
+    }
+    if (!canWriteSelected) return sourceItems;
     const confirmDelete = () => {
       modal.confirm({
         title: document.is_dir
@@ -2360,6 +2477,22 @@ export default function KnowledgeBasesPage() {
           });
         },
       });
+    }
+    if (sourceItems.length) {
+      items.push(
+        {
+          key: "refetch",
+          disabled:
+            !!refreshingPage || !["ready", "failed"].includes(document.status),
+          icon: <Globe size={14} />,
+          label: t("knowledgeBases.refetchWebPage"),
+          onClick: ({ domEvent }) => {
+            domEvent.stopPropagation();
+            void refetchWebPage(document.id);
+          },
+        },
+        ...sourceItems,
+      );
     }
     items.push(
       {
@@ -2830,6 +2963,19 @@ export default function KnowledgeBasesPage() {
                                   }}
                                 >
                                   {t("knowledgeBases.createFolder")}
+                                </Button>
+                              ) : null}
+                              {canWriteSelected ? (
+                                <Button
+                                  icon={<Globe size={14} />}
+                                  disabled={isAtDocumentLimit}
+                                  onClick={() => {
+                                    setWebPreview(null);
+                                    setWebUrl("");
+                                    setWebModalOpen(true);
+                                  }}
+                                >
+                                  {t("knowledgeBases.addWebPage")}
                                 </Button>
                               ) : null}
                               {canWriteSelected ? (
@@ -4022,6 +4168,60 @@ export default function KnowledgeBasesPage() {
       </Modal>
 
       <Modal
+        title={t("knowledgeBases.addWebPage")}
+        open={webModalOpen}
+        onCancel={() => !webAction && setWebModalOpen(false)}
+        closable={!webAction}
+        cancelButtonProps={{ disabled: !!webAction }}
+        onOk={() => void addWebPage()}
+        okText={t("knowledgeBases.addWebPageOk")}
+        cancelText={t("common.cancel")}
+        okButtonProps={{
+          loading: webAction === "add",
+          disabled: !webUrl.trim() || !!webAction,
+        }}
+        destroyOnHidden
+      >
+        <Input
+          value={webUrl}
+          disabled={!!webAction}
+          maxLength={2048}
+          aria-label={t("knowledgeBases.webPageUrl")}
+          onChange={(event) => {
+            setWebPreview(null);
+            setWebUrl(event.target.value);
+          }}
+          placeholder="https://example.com/docs/page"
+          inputMode="url"
+          autoFocus
+          onPressEnter={(event) => {
+            if (!isImeComposing(event)) void addWebPage();
+          }}
+        />
+        <p className={styles.settingsHint}>
+          {t("knowledgeBases.addWebPageHint")}
+        </p>
+        <Button
+          icon={<Eye size={14} />}
+          onClick={() => void addWebPage("preview")}
+          loading={webAction === "preview"}
+          disabled={!!webAction || !webUrl.trim()}
+        >
+          {t("knowledgeBases.previewWebPage")}
+        </Button>
+        {webPreview ? (
+          <div aria-live="polite">
+            <Typography.Paragraph strong ellipsis={{ tooltip: true }}>
+              {webPreview.filename}
+            </Typography.Paragraph>
+            <pre className={styles.previewBody} style={{ maxHeight: "32vh" }}>
+              {webPreview.excerpt}
+            </pre>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
         title={t("knowledgeBases.createFolder")}
         open={folderModalOpen}
         onCancel={() => setFolderModalOpen(false)}
@@ -4338,6 +4538,15 @@ export default function KnowledgeBasesPage() {
               </div>
             </ResourceVisibilityGate>
           </div>
+          <KnowledgeBaseConfigFields
+            key={`${editingBaseId ?? "create"}-${
+              baseDrawerOpen ? "open" : "closed"
+            }`}
+            value={baseConfig}
+            globalDefaults={capability ?? undefined}
+            isEditing={Boolean(editingBaseId)}
+            onChange={setBaseConfig}
+          />
         </Form>
       </Drawer>
 

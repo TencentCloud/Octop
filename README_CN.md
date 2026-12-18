@@ -140,7 +140,7 @@ Octop 不依赖外部消息队列或中间件，而是通过进程内的 `Harnes
 开发说明：**[docs/THEME_DEVELOPMENT.md](docs/THEME_DEVELOPMENT.md)**（English: [docs/themes.md](docs/themes.md)）。
 
 ### 知识库与插件
-- **知识库** — 基于文档的 RAG 检索；支持同实例内共享语料
+- **知识库** — 支持文档检索和同实例共享。选择「添加网页」可预览公开 HTTPS 单页并导入只读 Markdown 快照。文档菜单支持打开原网页和重新抓取。网页地址会随知识库共享，请勿导入带密钥的链接。暂不执行网页脚本或抓取子页面。
 - **插件** — 安装并管理第三方插件（`octop plugin`）；内置插件随安装注入，按需在控制台一键启用
 
 ### ACP（Agent Client Protocol）

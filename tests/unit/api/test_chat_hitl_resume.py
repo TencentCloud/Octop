@@ -298,3 +298,60 @@ async def test_dashboard_hitl_resume_marks_pending_resolved_when_stream_errors()
     assert resolved is not None
     assert resolved.status == "expired"
     assert hitl.store.resolve_pending_for_thread("thr-err", agent_id="agent-1", user_id=1) is None
+
+
+@pytest.mark.asyncio
+async def test_dashboard_hitl_resume_deduplicates_duplicate_followup_hitl_required() -> None:
+    """LangGraph astream v2 emits the same interrupt on updates + values; register once."""
+
+    async def _resume(*_args: object, **_kwargs: object):
+        req = {
+            "action_requests": [
+                {"name": "ask_user_question", "args": {"questions": [{"question": "Round 2?"}]}}
+            ],
+            "review_configs": [
+                {"action_name": "ask_user_question", "allowed_decisions": ["respond"]}
+            ],
+        }
+        yield {"type": "hitl_required", "request": dict(req)}
+        yield {"type": "hitl_required", "request": dict(req)}
+
+    processor = MagicMock()
+    processor.iter_hitl_resume_chunks = _resume
+    hitl = HitlChannelCoordinator()
+    first = hitl.store.register(
+        thread_id="thr-dup",
+        agent_id="agent-1",
+        user_id=1,
+        session_key="sk-dup",
+        channel_type="dashboard",
+        action_requests=[
+            {"name": "ask_user_question", "args": {"questions": [{"question": "Round 1?"}]}}
+        ],
+        review_configs=[{"action_name": "ask_user_question", "allowed_decisions": ["respond"]}],
+    )
+
+    frames: list[str] = []
+    async for frame in iter_dashboard_hitl_resume_sse(
+        server=object(),
+        processor=processor,
+        hitl_coordinator=hitl,
+        agent_id="agent-1",
+        thread_id="thr-dup",
+        user_id=1,
+        decisions=[{"type": "respond", "message": "Answer 1"}],
+        pending=first,
+        session_key="sk-dup",
+        channel_type="dashboard",
+        locale="zh",
+        is_disconnected=AsyncMock(return_value=False),
+    ):
+        frames.append(frame)
+
+    chunks = _parse_sse_chunks("".join(frames))
+    hitl_chunks = [c for c in chunks if c.get("type") == "hitl_required"]
+    assert len(hitl_chunks) == 1
+    assert any(c.get("type") == "done" and c.get("hitl_paused") is True for c in chunks)
+    pending_records = [r for r in hitl.store.bound_to_thread("thr-dup") if r.status == "pending"]
+    assert len(pending_records) == 1
+    assert hitl_chunks[0]["request"]["pending_id"] == pending_records[0].pending_id

@@ -3736,3 +3736,55 @@ def test_build_harness_config_reuses_e2b_compat_backend_instance(
     cfg = manager._build_harness_config(row)
     assert len(instantiated) == 1
     assert isinstance(cfg.backend, _FakeLiveSandbox)
+
+
+@pytest.mark.asyncio
+async def test_authorized_backend_spec_and_start_enforce_allowed_backend_types(
+    manager: AgentManager,
+) -> None:
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    user_id = manager._repos.user_repo.create(username="restricted", password_hash="x", role="user")
+    manager._repos.user_policy_repo.set(user_id, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+
+    manager._repos.agent_repo.create(
+        agent_id="AGT_OMITTED",
+        user_id=user_id,
+        name="omitted",
+        config_json="{}",
+    )
+    omitted_row = manager._repos.agent_repo.get("AGT_OMITTED")
+    assert omitted_row is not None
+
+    with pytest.raises(OctopError) as exc:
+        manager._authorized_backend_spec_for_row(omitted_row)
+    assert exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+    assert exc.value.details["types"] == "local_shell"
+
+    with pytest.raises(OctopError) as resolved_exc:
+        manager.resolved_backend_spec("AGT_OMITTED")
+    assert resolved_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    # Pure resolution (used by delete/cleanup paths) still resolves the stored/fallback backend.
+    cleanup_spec = manager._backend_spec_for_row(omitted_row)
+    assert isinstance(cleanup_spec, dict)
+    assert cleanup_spec["type"] == "local_shell"
+
+    manager._repos.agent_repo.create(
+        agent_id="AGT_SHELL",
+        user_id=user_id,
+        name="shell",
+        config_json=json.dumps({"backend": {"type": "local_shell", "root_dir": "/"}}),
+    )
+    shell_row = manager._repos.agent_repo.get("AGT_SHELL")
+    assert shell_row is not None
+    with pytest.raises(OctopError) as shell_exc:
+        manager._authorized_backend_spec_for_row(shell_row)
+    assert shell_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    with pytest.raises(OctopError) as start_exc:
+        await manager.start("AGT_OMITTED")
+    assert start_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+    updated = manager._repos.agent_repo.get("AGT_OMITTED")
+    assert updated is not None
+    assert updated.last_state == "failed"

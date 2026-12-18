@@ -10,7 +10,6 @@ import {
   Space,
   Spin,
   Tag,
-  Tooltip,
 } from "antd";
 
 import {
@@ -703,6 +702,20 @@ export default function DesktopPanel({
           )}
         </p>
       </div>
+
+      {isStreaming ? (
+        <Button
+          block
+          danger
+          icon={<Unplug size={14} />}
+          onClick={() => {
+            closeControlsDrawer();
+            handleDisconnect();
+          }}
+        >
+          {t("remoteDesktop.disconnect", "断开")}
+        </Button>
+      ) : null}
     </div>
   );
 
@@ -1038,22 +1051,6 @@ export default function DesktopPanel({
     return <ForbiddenPage />;
   }
 
-  const headerActions = isStreaming ? (
-    <Space size={8} wrap>
-      <Tooltip title={t("remoteDesktop.disconnect", "断开")}>
-        <Button
-          size={isMobile ? "small" : "middle"}
-          danger
-          icon={<Unplug size={14} />}
-          onClick={handleDisconnect}
-          aria-label={t("remoteDesktop.disconnect", "断开")}
-        >
-          {!isMobile && t("remoteDesktop.disconnect", "断开")}
-        </Button>
-      </Tooltip>
-    </Space>
-  ) : undefined;
-
   const checkGuideAction = needsMacPermissions
     ? {
         label: t("remoteDesktop.recheck", "重新检测"),
@@ -1122,9 +1119,6 @@ export default function DesktopPanel({
       </Modal>
 
       <div className={styles.remoteDesktopPage}>
-        {embedded && headerActions ? (
-          <div className={styles.embeddedActions}>{headerActions}</div>
-        ) : null}
         {needsMacPermissions && !showStream && (
           <Alert
             type="warning"
@@ -1384,12 +1378,7 @@ export default function DesktopPanel({
   }
 
   return (
-    <PageShell
-      title={pageTitle}
-      subtitle={pageSubtitle}
-      fill
-      actions={headerActions}
-    >
+    <PageShell title={pageTitle} subtitle={pageSubtitle} fill>
       {pageBody}
     </PageShell>
   );

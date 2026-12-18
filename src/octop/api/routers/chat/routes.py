@@ -169,6 +169,10 @@ async def iter_dashboard_hitl_resume_sse(
             if not disconnected:
                 disconnected = await is_disconnected()
             if isinstance(chunk, dict) and chunk.get("type") == "hitl_required":
+                if followup_pause:
+                    # LangGraph astream v2 emits the same interrupt on both
+                    # updates and values frames; register and forward once.
+                    continue
                 followup_pause = True
                 request_payload = chunk.get("request")
                 if isinstance(request_payload, dict):

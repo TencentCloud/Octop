@@ -115,3 +115,48 @@ def test_install_on_one_process_materializes_on_another(tmp_path: Path) -> None:
     copied = (home_b / "plugins" / "echo-tool" / "plugin.yaml").read_text(encoding="utf-8")
     assert "id: echo-tool" in copied
     assert services.settings_repo.get(PLUGINS_REVISION) not in {None, "0"}
+
+
+def _existing_control_plane(tmp_path: Path, flags: dict[str, bool]):
+    """A shared store that already holds plugin flags, as on an upgraded install."""
+    services = _services(tmp_path)
+    services.settings_repo.set(PLUGINS_ENABLED, json.dumps(flags, sort_keys=True))
+    services.settings_repo.set(PLUGINS_REVISION, "1")
+    home = tmp_path / "a"
+    _plugin(home / "plugins", "tailscale", "id: tailscale\nversion: 0.1.0\n")
+    (home / "plugins" / ".control-revision").write_text("1", encoding="utf-8")
+    manager = PluginManager(plugins_dir=home / "plugins", config_path=home / "config.json")
+    manager.attach_control_plane(services.control_file_repo, services.settings_repo)
+    return services, manager, home
+
+
+def test_builtin_infra_plugin_is_off_when_stored_flags_predate_it(tmp_path: Path) -> None:
+    """Flags saved before the plugin shipped have no entry; that must not read as enabled."""
+    services, manager, _home = _existing_control_plane(tmp_path, {"demo": True})
+
+    assert manager.global_enabled_map() == {"demo": True, "tailscale": False}
+    assert [(row["id"], row["enabled"]) for row in manager.list_installed()] == [
+        ("tailscale", False)
+    ]
+    assert manager.list_enabled_apps() == []
+    # Reading the default does not rewrite what other replicas stored.
+    assert json.loads(services.settings_repo.get(PLUGINS_ENABLED) or "{}") == {"demo": True}
+
+
+def test_builtin_infra_plugin_keeps_an_explicit_flag(tmp_path: Path) -> None:
+    _services_, manager, _home = _existing_control_plane(tmp_path, {"tailscale": True})
+
+    assert manager.global_enabled_map() == {"tailscale": True}
+
+
+def test_uninstalling_builtin_infra_plugin_records_it_as_disabled(tmp_path: Path) -> None:
+    """The next boot seeds it again, so the stored flag must not bring it back enabled."""
+    services, manager, home = _existing_control_plane(tmp_path, {"demo": True, "tailscale": True})
+
+    manager.uninstall("tailscale")
+
+    assert not (home / "plugins" / "tailscale").exists()
+    assert json.loads(services.settings_repo.get(PLUGINS_ENABLED) or "{}") == {
+        "demo": True,
+        "tailscale": False,
+    }
