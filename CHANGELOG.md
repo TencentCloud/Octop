@@ -5,6 +5,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [语义化版本规范](https://semver.org/spec/v2.0.0.html)。
 
 ## [Unreleased]
+### 修复
+- 浏览器工作台不再把 `Ctrl/Cmd+Shift+A` 当成全选：只有不带 Shift 的 `Ctrl+A` / `Cmd+A` 才注入 `selectAll`，带 Shift 的组合交还给页面自身的快捷键。
 
 ### 修复
 - 知识库在同一事件循环内按顺序索引同一文档，避免较慢的旧任务覆盖新内容。取消等待后，后台索引完成才释放并发名额（#1654）。
