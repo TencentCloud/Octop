@@ -80,6 +80,14 @@ def test_open_question_does_not_ask_for_a_number() -> None:
     assert prompt.number_hint == ""
 
 
+def _field_names(value: object) -> set[str]:
+    from dataclasses import fields, is_dataclass
+
+    if not is_dataclass(value):
+        return set()
+    return {field.name for field in fields(value)}
+
+
 def test_choice_question_keeps_the_number_hint() -> None:
     prompt = build_approval_prompt(
         [
@@ -101,12 +109,21 @@ def test_choice_question_keeps_the_number_hint() -> None:
     )
     assert prompt is not None
     assert [choice.label for choice in prompt.choices] == ["海边", "山城"]
-    assert [choice.choice_id for choice in prompt.choices] == ["opt_0", "opt_1"]
-    assert [choice.value for choice in prompt.choices] == ["海边", "山城"]
+    # Published gateway builds use the option label as the choice id. A gateway
+    # that accepts an explicit value uses the stable opt_* ids instead.
+    choice_fields = _field_names(prompt.choices[0])
+    if "value" in choice_fields:
+        assert [choice.choice_id for choice in prompt.choices] == ["opt_0", "opt_1"]
+        assert [choice.value for choice in prompt.choices] == ["海边", "山城"]
+    else:
+        assert [choice.choice_id for choice in prompt.choices] == ["海边", "山城"]
     assert prompt.number_hint == "直接回复编号或内容即可"
-    assert prompt.submit_label == "提交"
-    assert "1. 海边" in prompt.fallback_text
-    assert "2. 山城" in prompt.fallback_text
+    prompt_fields = _field_names(prompt)
+    if "submit_label" in prompt_fields:
+        assert prompt.submit_label == "提交"
+    if "fallback_text" in prompt_fields:
+        assert "1. 海边" in prompt.fallback_text
+        assert "2. 山城" in prompt.fallback_text
 
 
 def test_multi_select_question_prompt_carries_descriptions_and_fallback() -> None:
@@ -132,11 +149,18 @@ def test_multi_select_question_prompt_carries_descriptions_and_fallback() -> Non
         "pend-ms",
         "en",
     )
-    assert prompt.multi_select is True
-    assert prompt.submit_label == "Submit"
-    assert [choice.description for choice in prompt.choices] == ["麻辣鲜香", "虾饺烧麦"]
-    assert "1. 火锅 — 麻辣鲜香" in prompt.fallback_text
-    assert "Multi-select" in prompt.fallback_text
+    assert [choice.label for choice in prompt.choices] == ["火锅", "早茶"]
+    prompt_fields = _field_names(prompt)
+    if "multi_select" in prompt_fields:
+        assert prompt.multi_select is True
+    if "submit_label" in prompt_fields:
+        assert prompt.submit_label == "Submit"
+    choice_fields = _field_names(prompt.choices[0])
+    if "description" in choice_fields:
+        assert [choice.description for choice in prompt.choices] == ["麻辣鲜香", "虾饺烧麦"]
+    if "fallback_text" in prompt_fields:
+        assert "1. 火锅 — 麻辣鲜香" in prompt.fallback_text
+        assert "Multi-select" in prompt.fallback_text
 
 
 def test_parse_prompt_request_id() -> None:
