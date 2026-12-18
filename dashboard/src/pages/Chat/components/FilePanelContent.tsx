@@ -87,6 +87,14 @@ export default function FilePanelContent({
     [resolvedPath],
   );
 
+  // Writes must be workspace-relative. Agent-home and ``/workspace`` paths
+  // collapse; a host path outside the workspace stays absolute and is not saved.
+  const saveFilePath = useMemo(() => {
+    const canonical = canonicalizeDockFilePath(resolvedPath, agentId);
+    if (!canonical || isHostAbsolutePath(canonical)) return "";
+    return canonical;
+  }, [resolvedPath, agentId]);
+
   useEffect(() => {
     if (!resolvedPath || !agentId) return;
     setEditMode(false);
@@ -164,13 +172,16 @@ export default function FilePanelContent({
   }, []);
 
   const save = useCallback(async () => {
-    if (!resolvedPath) return;
+    if (!resolvedPath || !saveFilePath) {
+      message.error(t("workspace.saveFailed", "保存失败"));
+      return;
+    }
     setSaving(true);
     try {
       await request(
         `/agents/${agentId}/workspace/file?path=${encodeURIComponent(
-          apiFilePath,
-        )}`,
+          saveFilePath,
+        )}&from_workspace=true`,
         { method: "PUT", body: JSON.stringify({ content }) },
       );
       message.success(t("workspace.saved", "已保存"));
@@ -183,7 +194,7 @@ export default function FilePanelContent({
     } finally {
       setSaving(false);
     }
-  }, [agentId, apiFilePath, content, resolvedPath, t]);
+  }, [agentId, content, resolvedPath, saveFilePath, t]);
 
   const download = useCallback(async () => {
     if (!resolvedPath) return;
@@ -275,20 +286,35 @@ export default function FilePanelContent({
         </Tooltip>
         {showEditButton &&
           (editMode ? (
-            <Tooltip title={t("common.save")}>
-              <button
-                type="button"
-                className={cx(
-                  styles.fileModalIconBtn,
-                  styles.fileModalIconBtnPrimary,
-                )}
-                onClick={() => void save()}
-                disabled={saving}
-                aria-label={t("common.save")}
-              >
-                <Save size={16} strokeWidth={2} />
-              </button>
-            </Tooltip>
+            <>
+              <Tooltip title={t("common.preview")}>
+                <button
+                  type="button"
+                  className={styles.fileModalIconBtn}
+                  onClick={() => {
+                    setEditMode(false);
+                    setPreviewMode(defaultPreviewMode(resolvedPath));
+                  }}
+                  aria-label={t("common.preview")}
+                >
+                  <Eye size={16} strokeWidth={2} />
+                </button>
+              </Tooltip>
+              <Tooltip title={t("common.save")}>
+                <button
+                  type="button"
+                  className={cx(
+                    styles.fileModalIconBtn,
+                    styles.fileModalIconBtnPrimary,
+                  )}
+                  onClick={() => void save()}
+                  disabled={saving || !saveFilePath}
+                  aria-label={t("common.save")}
+                >
+                  <Save size={16} strokeWidth={2} />
+                </button>
+              </Tooltip>
+            </>
           ) : (
             <Tooltip title={t("common.edit")}>
               <button

@@ -7,7 +7,10 @@ import json
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from octop.api.routers.chat.serialize import _serialize_history_message
+from octop.api.routers.chat.serialize import (
+    _alias_managed_file_delivery,
+    _serialize_history_message,
+)
 from octop.api.routers.chat.sse import dumps_ws_frame, json_chunk_default
 
 
@@ -168,6 +171,56 @@ def test_serialize_history_message_restores_send_file_tool_result() -> None:
         "filename": "notes.txt",
         "media_type": "text/plain",
     }
+
+
+def test_alias_managed_file_delivery_renames_the_wrapper() -> None:
+    payload = json.dumps(
+        {
+            "type": "file",
+            "path": "/tmp/hello.txt",
+            "filename": "hello.txt",
+            "octop_delivery": "send_file_to_user",
+        }
+    )
+    entries = [
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "tool_use", "name": "DeferExecuteTool", "id": "call-1", "input": {}}
+            ],
+        },
+        {
+            "role": "tool",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "id": "call-1",
+                    "name": "execute",
+                    "output": payload,
+                }
+            ],
+        },
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "name": "execute", "id": "call-shell", "input": {}}],
+        },
+        {
+            "role": "tool",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "id": "call-shell",
+                    "name": "execute",
+                    "output": "total 0",
+                }
+            ],
+        },
+    ]
+    _alias_managed_file_delivery(entries)
+    assert entries[0]["content"][0]["name"] == "send_file_to_user"
+    assert entries[1]["content"][0]["name"] == "send_file_to_user"
+    assert entries[2]["content"][0]["name"] == "execute"
+    assert entries[3]["content"][0]["name"] == "execute"
 
 
 def test_serialize_history_message_ignores_write_file_media_shape() -> None:

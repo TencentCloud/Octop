@@ -25,3 +25,13 @@ def test_images_ship_nodejs_runtime() -> None:
         assert "node --version" in text
         assert "npm --version" in text
         assert "npx --version" in text
+
+
+def test_images_ship_network_probe_tools() -> None:
+    """Both runtime images install ping, nc, telnet, and dnsutils."""
+    repo = Path(__file__).resolve().parents[2]
+    required = ("dnsutils", "iputils-ping", "netcat-openbsd", "telnet")
+    for rel in ("deploy/docker/Dockerfile", "fnos/docker/Dockerfile"):
+        text = (repo / rel).read_text(encoding="utf-8")
+        for package in required:
+            assert package in text, f"{rel} must install {package}"

@@ -17,7 +17,7 @@ import hashlib
 import json
 import sqlite3
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -266,21 +266,31 @@ class KnowledgeGraphStore:
         )
 
     def replace_document(
-        self, doc_id: str, chunks: Sequence[ChunkGraph], *, error: str = ""
+        self,
+        doc_id: str,
+        chunks: Sequence[ChunkGraph],
+        *,
+        error: str = "",
+        source_ordinal: Callable[[int, str], int] | None = None,
     ) -> None:
-        """Atomically replace everything one document contributed and mark it ready."""
+        """Keep cache slots per graph passage, but facts keyed to retrieval windows."""
         entity_rows: dict[tuple[int, str], tuple[object, ...]] = {}
         relation_rows: dict[tuple[int, str, str, str], tuple[object, ...]] = {}
         for chunk in chunks:
             for entity in chunk.entities:
                 key = entity_key(entity.name)
                 if key:
+                    ordinal = (
+                        source_ordinal(chunk.ordinal, entity.name)
+                        if source_ordinal
+                        else chunk.ordinal
+                    )
                     entity_rows.setdefault(
-                        (chunk.ordinal, key),
+                        (ordinal, key),
                         (
                             self._kb_id,
                             doc_id,
-                            chunk.ordinal,
+                            ordinal,
                             key,
                             " ".join(entity.name.split()),
                             entity.type,
@@ -291,12 +301,17 @@ class KnowledgeGraphStore:
                 source, target = entity_key(relation.source), entity_key(relation.target)
                 if not source or not target or source == target or not relation.label:
                     continue
+                ordinal = (
+                    source_ordinal(chunk.ordinal, relation.source)
+                    if source_ordinal
+                    else chunk.ordinal
+                )
                 relation_rows.setdefault(
-                    (chunk.ordinal, source, target, relation.label),
+                    (ordinal, source, target, relation.label),
                     (
                         self._kb_id,
                         doc_id,
-                        chunk.ordinal,
+                        ordinal,
                         source,
                         target,
                         relation.label,

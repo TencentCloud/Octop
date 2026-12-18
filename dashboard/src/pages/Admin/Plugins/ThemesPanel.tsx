@@ -15,8 +15,8 @@ import {
   type ThemesListView,
 } from "../../../api/modules/themes";
 import { apiErrorMessage } from "../../../utils/apiError";
-import { TabPanelHeader } from "./TabPanelHeader";
-import tabStyles from "./tabContent.module.less";
+import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
+import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import styles from "./ThemesPanel.module.less";
 
 function ThemeCard({
@@ -58,7 +58,11 @@ function ThemeCard({
             {active ? <Tag color="blue">{t("adminThemes.active")}</Tag> : null}
           </div>
           <p className={styles.meta}>
-            {[theme.id, theme.version ? `v${theme.version}` : "", theme.author]
+            {[
+              theme.id,
+              theme.version ? `v${theme.version}` : "",
+              theme.author?.trim() || t("plugins.officialAuthor"),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>

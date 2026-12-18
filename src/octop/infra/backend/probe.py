@@ -306,14 +306,8 @@ def _probe_cubesandbox(row: BackendRow) -> dict[str, Any]:
 
 
 def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:
-    """Install the e2b SDK if needed, then verify command and file APIs in a disposable sandbox."""
-    from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps
+    """Verify command and file APIs in a disposable E2B-compatible sandbox."""
     from octop.infra.backend.e2b_compat_sandbox import E2BCompatSandbox
-
-    try:
-        ensure_e2b_compat_deps(allow_install=True)
-    except RuntimeError as exc:
-        return {"ok": False, "message": str(exc)}
 
     spec = row_to_backend_spec(row)
     if spec is None:
@@ -322,13 +316,8 @@ def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:
     sandbox = None
     content = _PROBE_CONTENT.encode()
     try:
-        headers = spec.get("headers")
         sandbox = E2BCompatSandbox(
             template=spec.get("template"),
-            api_url=spec.get("api_url"),
-            api_key=spec.get("api_key"),
-            domain=spec.get("domain"),
-            headers=dict(headers) if isinstance(headers, dict) else None,
             workspace_dir=str(spec.get("workspace_dir") or "/workspace"),
             lifecycle="ephemeral",
             timeout=120,

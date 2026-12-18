@@ -77,6 +77,7 @@ requires:
 | `version` | 是 | 版本字符串 |
 | `name` | 否 | 显示名。缺省用 `id` |
 | `description` | 否 | 简介。缺省为空 |
+| `author` | 否 | 提供方或作者名称。缺省时按 Octop 官方提供展示 |
 | `kind` | 否 | `tool`、`skill`、`hook`、`channel` 之一。缺省 `tool`。大小写不敏感 |
 | `entry` | 否 | 相对插件根的 Python 文件。缺省 `main.py`。文件必须存在，并定义 `setup(ctx)` |
 | `requires` | 否 | pip 依赖字符串列表。加载时安装；同目录的 `requirements.txt` 也会安装 |
