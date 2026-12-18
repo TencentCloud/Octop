@@ -1,15 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { request } from "../../../api/request";
-import { useAgent } from "../../../context/AgentContext";
+import { request } from "@/api/request";
+import { useAgent } from "@/context/AgentContext";
 import AgentConfigPage from "./index";
 
-vi.mock("../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: vi.fn(),
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: vi.fn(),
 }));
 

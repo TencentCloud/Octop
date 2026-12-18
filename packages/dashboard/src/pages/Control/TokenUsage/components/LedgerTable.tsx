@@ -3,9 +3,9 @@ import { Empty, Input, Pagination, Spin } from "@/ui";
 import { cn } from "@octop/ui";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { UsageLedgerResponse } from "../../../../api/types/usage";
-import { useServerTimezone } from "../../../../hooks/useServerTimezone";
-import { formatServerDateTimeSeconds } from "../../../../utils/formatMessageTime";
+import type { UsageLedgerResponse } from "@/api/types/usage";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTimeSeconds } from "@/utils/formatMessageTime";
 import { formatCompactCount, formatExactCount } from "../formatUsageCount";
 import {
   CARD_HEADER_CLASS,

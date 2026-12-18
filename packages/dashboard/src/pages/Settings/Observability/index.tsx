@@ -18,7 +18,7 @@ import {
   observabilityApi,
   type ClsApplicationItem,
   type ClsAuthMode,
-} from "../../../api/modules/observability";
+} from "@/api/modules/observability";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import { ClsSettingsForm, type ClsAppMode } from "./ClsSettingsForm";
 

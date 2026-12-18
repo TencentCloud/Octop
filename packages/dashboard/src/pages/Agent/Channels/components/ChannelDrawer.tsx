@@ -37,7 +37,7 @@ import {
   type ChannelKey,
 } from "./constants";
 import type { ChannelRow } from "../useChannels";
-import { channelApi } from "../../../../api/modules/channel";
+import { channelApi } from "@/api/modules/channel";
 import {
   DisplaySettingsFields,
   FormItemForField,
@@ -59,7 +59,7 @@ import {
   clearFormDraft,
   loadFormDraft,
   saveFormDraft,
-} from "../../../../utils/formDraft";
+} from "@/utils/formDraft";
 
 /** QR auto-save keys (module-wide) so Strict Mode remounts don't double-submit. */
 const QR_AUTOSAVE_TTL_MS = 10 * 60 * 1000;

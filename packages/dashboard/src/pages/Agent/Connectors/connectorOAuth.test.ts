@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ConnectorInstance } from "../../../api/modules/connectors";
+import type { ConnectorInstance } from "@/api/modules/connectors";
 
 const api = vi.hoisted(() => ({
   oauthStart: vi.fn(),
@@ -12,7 +12,7 @@ const toast = vi.hoisted(() => ({
   success: vi.fn(),
 }));
 
-vi.mock("../../../api/modules/connectors", () => ({ connectorsApi: api }));
+vi.mock("@/api/modules/connectors", () => ({ connectorsApi: api }));
 vi.mock("@/utils/message", () => ({ message: toast }));
 
 import {

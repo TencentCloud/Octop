@@ -9,10 +9,10 @@ import {
 } from "lucide-react";
 import { cn } from "@octop/ui";
 
-import ForbiddenPage from "../../../components/ForbiddenPage";
-import MobileAiPanel from "../../../components/MobileAiPanel";
-import StreamConnectingIndicator from "../../../components/StreamConnectingIndicator";
-import PageShell from "../../../layouts/PageShell";
+import ForbiddenPage from "@/components/ForbiddenPage";
+import MobileAiPanel from "@/components/MobileAiPanel";
+import StreamConnectingIndicator from "@/components/StreamConnectingIndicator";
+import PageShell from "@/layouts/PageShell";
 import AdbShellPanel from "./AdbShellPanel";
 import { useRemoteAndroidContext } from "./remoteAndroidContext";
 import {

@@ -6,7 +6,7 @@ import {
   type ChatConnectorOption,
 } from "./ConnectorPickerPopover";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
-import type { AgentSubagentSummary } from "../../../api/modules/subagents";
+import type { AgentSubagentSummary } from "@/api/modules/subagents";
 import {
   isPathLikeMentionQuery,
   workspaceMentionHintState,
@@ -14,7 +14,7 @@ import {
   type WorkspaceMentionHint,
 } from "../utils/fileMention";
 import ExpertAgentAvatar from "./ExpertAgentAvatar";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
 
 const MENTION_MENU_CLASS =
   "mx-0 mt-1.5 mb-1 max-h-[min(240px,34vh)] overflow-y-auto rounded-md border border-border bg-background px-1.5 py-1 shadow-[0_-4px_16px_rgba(0,0,0,0.1)]";

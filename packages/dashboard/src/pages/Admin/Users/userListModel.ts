@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
 import type { TFunction } from "i18next";
-import { type UserRole } from "../../../api/modules/userRoles";
+import { type UserRole } from "@/api/modules/userRoles";
 import {
   calendarDaysAgo,
   formatServerDateTime,
   formatServerYmd,
-} from "../../../utils/formatMessageTime";
+} from "@/utils/formatMessageTime";
 
 export interface UserRow {
   id: number;

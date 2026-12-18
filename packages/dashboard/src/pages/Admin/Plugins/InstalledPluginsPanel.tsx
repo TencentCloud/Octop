@@ -37,16 +37,16 @@ import {
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { cn } from "@octop/ui";
-import { pluginsApi, type InstalledPlugin } from "../../../api/modules/plugins";
-import { ResizableTable } from "../../../components/ResizableTable";
-import { CardSkeleton } from "../../../components/Skeleton";
-import { useCardTableView } from "../../../hooks/useCardTableView";
+import { pluginsApi, type InstalledPlugin } from "@/api/modules/plugins";
+import { ResizableTable } from "@/components/ResizableTable";
+import { CardSkeleton } from "@/components/Skeleton";
+import { useCardTableView } from "@/hooks/useCardTableView";
 import {
   ensureBuiltinToolRenderers,
   reloadPluginToolUis,
-} from "../../../plugins/toolRenderers";
-import { updateToolPluginIndex } from "../../../plugins/toolRenderers/toolPluginIndex";
-import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
+} from "@/plugins/toolRenderers";
+import { updateToolPluginIndex } from "@/plugins/toolRenderers/toolPluginIndex";
+import { apiErrorMessage, parseApiError } from "@/utils/apiError";
 import {
   OctopCard,
   OctopCardDesc,
@@ -64,7 +64,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   PLUGIN_CARD_DISABLED_CLASS,
   PLUGIN_CARD_GRID_CLASS,

@@ -14,9 +14,9 @@ import {
   appConfigApi,
   type AppConfigInput,
   type AppConfigView,
-} from "../../../api/modules/appConfig";
-import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/appConfig";
+import { useServiceRestartContext } from "@/context/ServiceRestartContext";
+import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@octop/ui";
 import CodeEditor from "../../Agent/Workspace/components/CodeEditor";
 import BrandingSection from "./BrandingSection";

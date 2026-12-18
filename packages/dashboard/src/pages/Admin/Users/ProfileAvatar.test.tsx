@@ -10,7 +10,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("../../../hooks/useAuthImageSrc", () => ({
+vi.mock("@/hooks/useAuthImageSrc", () => ({
   useAuthImageSrc: (url: string) => ({
     src: url || "",
     loadState: url ? "ready" : "idle",

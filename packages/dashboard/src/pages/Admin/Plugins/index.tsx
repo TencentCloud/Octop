@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Tabs } from "@/ui";
-import PageShell from "../../../layouts/PageShell";
+import PageShell from "@/layouts/PageShell";
 import { InstalledPluginsPanel } from "./InstalledPluginsPanel";
 import { PluginMarketPanel } from "./PluginMarketPanel";
 import ThemesPanel from "./ThemesPanel";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { PLUGIN_TAB_PERMISSIONS, userCan } from "../../../utils/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { PLUGIN_TAB_PERMISSIONS, userCan } from "@/utils/permissions";
 
 type TabKey = "installed" | "themes" | "market";
 

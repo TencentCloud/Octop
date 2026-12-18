@@ -8,10 +8,10 @@ const gitApi = vi.hoisted(() => ({
   push: vi.fn(),
 }));
 
-vi.mock("../../../api/modules/git", () => ({ gitApi }));
+vi.mock("@/api/modules/git", () => ({ gitApi }));
 
 import GitCommitDialog from "./GitCommitDialog";
-import type { GitStatus } from "../../../api/modules/git";
+import type { GitStatus } from "@/api/modules/git";
 
 const STATUS: GitStatus = {
   is_repo: true,

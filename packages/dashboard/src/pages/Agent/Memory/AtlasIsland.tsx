@@ -1,7 +1,7 @@
 import { memo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { AtlasAtomIndex } from "../../../api/modules/memoryDashboard";
+import type { AtlasAtomIndex } from "@/api/modules/memoryDashboard";
 import type { AtlasRecord } from "./memoryAtlasLayout";
 import {
   CARD,

@@ -1,4 +1,4 @@
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 
 // ── Tool / stream event hooks (for cross-module bridging) ──
 export type ToolEventKind = "toolStart" | "toolDone";

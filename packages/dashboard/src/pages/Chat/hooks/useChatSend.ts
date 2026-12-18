@@ -293,7 +293,7 @@ export function useChatSend({
       if (autoRecord) {
         setTimeout(async () => {
           try {
-            const { browserApi } = await import("../../../api/modules/browser");
+            const { browserApi } = await import("@/api/modules/browser");
             const data = await browserApi.startRecording({
               name: activeThreadId
                 ? `chat-${activeThreadId}`
@@ -306,7 +306,7 @@ export function useChatSend({
               }
               // Push a system message into the chat about recording started
               const { generateId } =
-                await import("../../../utils/messageParser");
+                await import("@/utils/messageParser");
               const pushMsg = {
                 id: generateId(),
                 role: "assistant" as const,

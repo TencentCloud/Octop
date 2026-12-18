@@ -10,7 +10,7 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../api/modules/connectors", () => ({
+vi.mock("@/api/modules/connectors", () => ({
   connectorsApi: {
     listInstances: vi.fn().mockResolvedValue([
       {
@@ -32,25 +32,25 @@ vi.mock("../../../api/modules/connectors", () => ({
     ]),
   },
 }));
-vi.mock("../../../api/modules/provider", () => ({
+vi.mock("@/api/modules/provider", () => ({
   providerApi: {
     listResolvedModels: vi.fn().mockResolvedValue([]),
     getActiveModel: vi.fn().mockResolvedValue(null),
   },
 }));
-vi.mock("../../../api/modules/preferences", () => ({
+vi.mock("@/api/modules/preferences", () => ({
   preferencesApi: {
     get: vi.fn().mockResolvedValue(null),
     set: vi.fn().mockResolvedValue(undefined),
   },
 }));
-vi.mock("../../../api/modules/octopThreads", () => ({
+vi.mock("@/api/modules/octopThreads", () => ({
   octopThreadsApi: { patch: vi.fn().mockResolvedValue({}) },
 }));
-vi.mock("../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("../../../api/modules/knowledgeBases", () => ({
+vi.mock("@/api/modules/knowledgeBases", () => ({
   knowledgeBasesApi: {
     getCapability: vi.fn().mockResolvedValue({ usable: true }),
     list: vi.fn().mockResolvedValue([
@@ -61,7 +61,7 @@ vi.mock("../../../api/modules/knowledgeBases", () => ({
     ]),
   },
 }));
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 7 }),
 }));
 const { agentState } = vi.hoisted(() => ({
@@ -74,19 +74,19 @@ const { agentState } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({
     agents: agentState.agents,
     loading: agentState.loading,
   }),
 }));
 
-import { connectorsApi } from "../../../api/modules/connectors";
-import { knowledgeBasesApi } from "../../../api/modules/knowledgeBases";
-import { preferencesApi } from "../../../api/modules/preferences";
-import { providerApi } from "../../../api/modules/provider";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import type { ResolvedModel } from "../../../api/types";
+import { connectorsApi } from "@/api/modules/connectors";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
+import { preferencesApi } from "@/api/modules/preferences";
+import { providerApi } from "@/api/modules/provider";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import type { ResolvedModel } from "@/api/types";
 import { useChatComposerResources } from "./useChatComposerResources";
 
 const model = (name: string): ResolvedModel => ({

@@ -12,8 +12,8 @@
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { browserApi } from "../../../api/modules/browser";
-import { request } from "../../../api/request";
+import { browserApi } from "@/api/modules/browser";
+import { request } from "@/api/request";
 import * as chatStore from "../hooks/chatStore";
 
 import { message as antMessage } from "@/utils/message";

@@ -1,6 +1,6 @@
 /** Helpers to map Octop cron rows for dashboard display. */
 
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 
 /** Form value and API token for "follow the channel's latest conversation". */
 export const LATEST_SESSION_TARGET = "latest";

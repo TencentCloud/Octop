@@ -1,14 +1,14 @@
-import opencodeIcon from "../../../assets/acp/opencode.svg";
-import codebuddyIcon from "../../../assets/acp/codebuddy.png";
-import anthropicIcon from "../../../assets/providers/anthropic.png";
-import openaiIcon from "../../../assets/providers/openai.png";
-import moonshotIcon from "../../../assets/acp/moonshot.png";
-import cursorIcon from "../../../assets/acp/cursor.png";
-import piIcon from "../../../assets/acp/pi.png";
-import qwenIcon from "../../../assets/acp/qwen.svg";
-import antigravityIcon from "../../../assets/acp/antigravity.svg";
-import deepseekIcon from "../../../assets/providers/deepseek.png";
-import customRunnerIcon from "../../../assets/providers/custom-provider.svg";
+import opencodeIcon from "@/assets/acp/opencode.svg";
+import codebuddyIcon from "@/assets/acp/codebuddy.png";
+import anthropicIcon from "@/assets/providers/anthropic.png";
+import openaiIcon from "@/assets/providers/openai.png";
+import moonshotIcon from "@/assets/acp/moonshot.png";
+import cursorIcon from "@/assets/acp/cursor.png";
+import piIcon from "@/assets/acp/pi.png";
+import qwenIcon from "@/assets/acp/qwen.svg";
+import antigravityIcon from "@/assets/acp/antigravity.svg";
+import deepseekIcon from "@/assets/providers/deepseek.png";
+import customRunnerIcon from "@/assets/providers/custom-provider.svg";
 
 /** Built-in ACP runner ids (order preserved in the grid). */
 export const BUILTIN_RUNNER_ORDER = [

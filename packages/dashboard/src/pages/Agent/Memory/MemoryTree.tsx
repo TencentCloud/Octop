@@ -17,7 +17,7 @@ import {
   isAtomDeprecated,
   type AtomItem,
   type EntityItem,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import MemoryPipelineEmpty from "./shared/MemoryPipelineEmpty";
 import { confirmDeprecateAtom } from "./shared/deprecateAtom";
 import { confirmEditAtom } from "./shared/editAtom";

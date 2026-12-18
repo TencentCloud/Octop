@@ -1,5 +1,5 @@
-import { request } from "../../../api/request";
-import { withFromWorkspace } from "../../../utils/fromWorkspace";
+import { request } from "@/api/request";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 
 export const WORKSPACE_MENTION_LIMIT = 20;
 

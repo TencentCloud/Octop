@@ -58,8 +58,8 @@ import {
   MapPin,
 } from "lucide-react";
 import { cn } from "@octop/ui";
-import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
-import { needsAuthBlobFetch } from "../../../utils/toolMediaBlocks";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
+import { needsAuthBlobFetch } from "@/utils/toolMediaBlocks";
 
 const iconMap: Record<string, (size: number) => ReactNode> = {
   sparkles: (size) => <Sparkles size={size} />,

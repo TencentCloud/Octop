@@ -6,12 +6,12 @@ import { PanelLeftOpen, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "@/ui";
 import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
-import Markdown from "../../../../components/Markdown/LazyMarkdown";
-import { TextAssistBar } from "../../../../components/TextAssistBar";
-import { request } from "../../../../api/request";
-import { splitMarkdownFrontmatter } from "../../../../utils/markdown";
-import { withFromWorkspace } from "../../../../utils/fromWorkspace";
-import { useListPanelCollapsed } from "../../../../hooks/useListPanelCollapsed";
+import Markdown from "@/components/Markdown/LazyMarkdown";
+import { TextAssistBar } from "@/components/TextAssistBar";
+import { request } from "@/api/request";
+import { splitMarkdownFrontmatter } from "@/utils/markdown";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
+import { useListPanelCollapsed } from "@/hooks/useListPanelCollapsed";
 import type { SkillDetail } from "../useSkills";
 import {
   isSkillManifestPath,

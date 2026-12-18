@@ -12,7 +12,7 @@ import { App, Form } from "@/ui";
 
 import { Key } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../../../api/request";
+import { request } from "@/api/request";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
 import {
   isEmbeddingModel,
@@ -21,8 +21,8 @@ import {
 } from "../../useProviders";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { inferInputModalities } from "../../wizardModelMeta";
-import { getProviderDocs } from "../../../../../assets/providers";
-import { onnxModelApi } from "../../../../../api/modules/onnxModel";
+import { getProviderDocs } from "@/assets/providers";
+import { onnxModelApi } from "@/api/modules/onnxModel";
 import {
   CODEX_PROVIDER_NAME,
   looksLikeOllamaProvider,

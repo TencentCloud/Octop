@@ -9,16 +9,16 @@ vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {} },
 }));
 
-vi.mock("../../../api/modules/preferences", () => ({
+vi.mock("@/api/modules/preferences", () => ({
   preferencesApi: {
     get: vi.fn(),
   },
 }));
 
-vi.mock("../../../api/modules/userRoles", async () => {
+vi.mock("@/api/modules/userRoles", async () => {
   const actual = await vi.importActual<
-    typeof import("../../../api/modules/userRoles")
-  >("../../../api/modules/userRoles");
+    typeof import("@/api/modules/userRoles")
+  >("@/api/modules/userRoles");
   return {
     ...actual,
     userRolesApi: {
@@ -32,7 +32,7 @@ vi.mock("../../../api/modules/userRoles", async () => {
   };
 });
 
-vi.mock("../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: vi.fn(),
 }));
 
@@ -46,9 +46,9 @@ vi.mock("../../Experts/components/agentBackendForm", async () => {
   };
 });
 
-import { preferencesApi } from "../../../api/modules/preferences";
-import { userRolesApi, type UserRole } from "../../../api/modules/userRoles";
-import { request } from "../../../api/request";
+import { preferencesApi } from "@/api/modules/preferences";
+import { userRolesApi, type UserRole } from "@/api/modules/userRoles";
+import { request } from "@/api/request";
 import { fetchFilesystemDefaults } from "../../Experts/components/agentBackendForm";
 import RolesPanel, { buildRolePatchPayload } from "./RolesPanel";
 

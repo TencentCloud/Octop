@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import TabLabel from "../../../components/TabLabel";
+import TabLabel from "@/components/TabLabel";
 import {
   OctopCard,
   OctopCardDesc,
@@ -36,7 +36,7 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   installSubagent,
   listAgentSubagents,
@@ -45,19 +45,19 @@ import {
   type AgentSubagentSummary,
   type SubagentCatalogDivision,
   type SubagentCatalogItem,
-} from "../../../api/modules/subagents";
-import { request } from "../../../api/request";
-import { workspaceApi } from "../../../api/modules/workspace";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { isAgentChatReady } from "../../../utils/agentError";
+} from "@/api/modules/subagents";
+import { request } from "@/api/request";
+import { workspaceApi } from "@/api/modules/workspace";
+import { apiErrorMessage } from "@/utils/apiError";
+import { isAgentChatReady } from "@/utils/agentError";
 import {
   resolveSubagentAccent,
   subagentAccentIconStyle,
-} from "../../../utils/expertColor";
-import { withFromWorkspace } from "../../../utils/fromWorkspace";
-import { normalizeUiLocale } from "../../../utils/locale";
-import { pickLocale } from "../../../utils/localizedText";
-import type { LocalizedText } from "../../../utils/localizedText";
+} from "@/utils/expertColor";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
+import { normalizeUiLocale } from "@/utils/locale";
+import { pickLocale } from "@/utils/localizedText";
+import type { LocalizedText } from "@/utils/localizedText";
 import {
   SubagentDrawer,
   type EditingSubagent,

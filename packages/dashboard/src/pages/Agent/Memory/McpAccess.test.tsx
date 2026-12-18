@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("../../../api/modules/memoryMcp", () => ({
+vi.mock("@/api/modules/memoryMcp", () => ({
   memoryMcpApi: {
     list: vi.fn(),
     create: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("../../../api/modules/memoryMcp", () => ({
   },
 }));
 
-vi.mock("../../../api/modules/provider", () => ({
+vi.mock("@/api/modules/provider", () => ({
   providerApi: {
     listResolvedModels: vi.fn().mockResolvedValue([
       { provider_name: "lab", model: "review", name: "Review" },
@@ -30,7 +30,7 @@ vi.mock("../../../api/modules/provider", () => ({
   },
 }));
 
-vi.mock("../../../api/modules/memorySharing", () => ({
+vi.mock("@/api/modules/memorySharing", () => ({
   memorySharingApi: {
     status: vi.fn(),
     connect: vi.fn(),
@@ -41,21 +41,21 @@ vi.mock("../../../api/modules/memorySharing", () => ({
   },
 }));
 
-vi.mock("../../../utils/message", () => ({
+vi.mock("@/utils/message", () => ({
   message: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "Asia/Shanghai",
 }));
 
-vi.mock("../../../utils/copyText", () => ({
+vi.mock("@/utils/copyText", () => ({
   copyText: vi.fn().mockResolvedValue(true),
 }));
 
 // Token expert ids are agent ids, so the page reads the agent list. Two local
 // experts are enough to exercise the single-select and the default binding.
-vi.mock("../../../context/AgentContext", () => {
+vi.mock("@/context/AgentContext", () => {
   const agents = [
     { agent_id: "agent_a", name: "专家甲", bridge: false },
     { agent_id: "agent_b", name: "专家乙", bridge: false },
@@ -76,10 +76,10 @@ vi.mock("../../../context/AgentContext", () => {
 import {
   memoryMcpApi,
   type MemoryMcpToken,
-} from "../../../api/modules/memoryMcp";
-import { memorySharingApi } from "../../../api/modules/memorySharing";
-import { message } from "../../../utils/message";
-import { copyText } from "../../../utils/copyText";
+} from "@/api/modules/memoryMcp";
+import { memorySharingApi } from "@/api/modules/memorySharing";
+import { message } from "@/utils/message";
+import { copyText } from "@/utils/copyText";
 import McpAccess from "./McpAccess";
 
 const api = vi.mocked(memoryMcpApi, true);

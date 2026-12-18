@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Tooltip } from "@/ui";
 import { Users } from "lucide-react";
 import { cn } from "@octop/ui";
-import { isTeamAgent } from "../../../utils/teamAgent";
+import { isTeamAgent } from "@/utils/teamAgent";
 
 interface TeamChatBadgeProps {
   agent?: { kind?: string } | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import zh from "../../../locales/zh.json";
+import zh from "@/locales/zh.json";
 import { summarizeHitlAction, type HitlTranslate } from "./summarizeHitlAction";
 
 function lookup(bundle: unknown, key: string): string | undefined {

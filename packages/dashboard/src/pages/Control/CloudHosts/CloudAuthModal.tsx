@@ -1,6 +1,6 @@
 import { Alert, Button, Input, Modal, Space, Typography } from "@/ui";
 import { ExternalLink, LogIn, RefreshCw } from "lucide-react";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import { useCloudHostsContext } from "./cloudHostsContext";
 import { clearCache, formatRemaining } from "./cloudHostsShared";
 

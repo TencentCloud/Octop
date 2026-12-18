@@ -6,19 +6,19 @@ import type {
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 
-import { usePathTabs } from "../../../hooks/usePathTabs";
+import { usePathTabs } from "@/hooks/usePathTabs";
 import {
   mobileApi,
   type MobileDeviceInfo,
   type MobileStatusResponse,
-} from "../../../api/modules/mobile";
-import { useMobileStream } from "../../../hooks/useMobileStream";
-import { useCanvasRemotePointer } from "../../../hooks/useCanvasRemotePointer";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useAgent } from "../../../context/AgentContext";
-import { userCan } from "../../../utils/permissions";
-import { showApiError } from "../../../utils/showApiToast";
+} from "@/api/modules/mobile";
+import { useMobileStream } from "@/hooks/useMobileStream";
+import { useCanvasRemotePointer } from "@/hooks/useCanvasRemotePointer";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useAgent } from "@/context/AgentContext";
+import { userCan } from "@/utils/permissions";
+import { showApiError } from "@/utils/showApiToast";
 import {
   MOBILE_AI_PANEL_HEIGHT_KEY,
   MOBILE_AI_PANEL_KEY,

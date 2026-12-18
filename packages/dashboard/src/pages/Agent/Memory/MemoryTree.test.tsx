@@ -7,9 +7,9 @@ import {
   listEntitiesResp,
   makeAtom,
   makeEntity,
-} from "../../../test/memoryFixtures";
+} from "@/test/memoryFixtures";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     listCandidates: vi.fn(),
     atlasAtoms: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
     atom.deprecated_at != null,
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import MemoryTree from "./MemoryTree";
 
 const api = vi.mocked(memoryDashboardApi, true);

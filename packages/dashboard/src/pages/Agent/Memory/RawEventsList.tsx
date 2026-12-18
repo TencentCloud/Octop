@@ -19,12 +19,12 @@ import {
   memoryDashboardApi,
   type ListRawEventsBody,
   type RawEventItem,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import MemoryLayerView from "./shared/MemoryLayerView";
 import MemoryPipelineEmpty from "./shared/MemoryPipelineEmpty";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 
 const PAGE_SIZE = 20;
 

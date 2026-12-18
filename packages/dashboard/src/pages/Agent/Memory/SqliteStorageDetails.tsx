@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type {
   MemoryStorageInspection,
   SqliteCountCheck,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 
 const milliseconds = (value?: number | null) =>
   value == null ? "—" : `${value.toFixed(2)} ms`;

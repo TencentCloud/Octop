@@ -26,17 +26,17 @@ import {
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 
-import StreamEdgeControls from "../../../components/StreamEdgeControls/StreamEdgeControls";
-import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import PageShell from "../../../layouts/PageShell";
-import PeerOnlyRemoteAlert from "../../../components/PeerOnlyRemoteAlert";
-import BrowserAiPanel from "../../../components/BrowserAiPanel";
-import SkillRecordGuideModal from "../../../components/SkillRecordGuideModal";
-import { normalizeUrl } from "../../../utils/normalizeUrl";
-import { useLandscapeFullscreen } from "../../../hooks/useLandscapeFullscreen";
+import StreamEdgeControls from "@/components/StreamEdgeControls/StreamEdgeControls";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import PageShell from "@/layouts/PageShell";
+import PeerOnlyRemoteAlert from "@/components/PeerOnlyRemoteAlert";
+import BrowserAiPanel from "@/components/BrowserAiPanel";
+import SkillRecordGuideModal from "@/components/SkillRecordGuideModal";
+import { normalizeUrl } from "@/utils/normalizeUrl";
+import { useLandscapeFullscreen } from "@/hooks/useLandscapeFullscreen";
 import { useRemoteBrowserContext } from "./remoteBrowserContext";
-import BrowserViewer from "../../../components/BrowserViewer";
+import BrowserViewer from "@/components/BrowserViewer";
 import {
   CONTROLS_LABEL_CLASS,
   CONTROLS_SECTION_CLASS,

@@ -1,20 +1,20 @@
 import { brandMark } from "../../../../context/branding";
 import channelCatalog from "../../../../../../../src/octop/infra/gateway/channels/catalog.json";
-import qqIcon from "../../../../assets/channels/qq.svg";
-import discordIcon from "../../../../assets/channels/discord.svg";
-import dingtalkIcon from "../../../../assets/channels/dingtalk.svg";
-import feishuIcon from "../../../../assets/channels/feishu.svg";
-import dashboardIcon from "../../../../assets/channels/dashboard.svg";
-import yuanbaoIcon from "../../../../assets/channels/yuanbao.svg";
-import wecomIcon from "../../../../assets/channels/wecom.svg";
-import weixinIcon from "../../../../assets/channels/weixin.svg";
-import octopIcon from "../../../../assets/channels/octop.svg";
-import consoleIcon from "../../../../assets/channels/console.svg";
-import telegramIcon from "../../../../assets/channels/telegram.svg";
-import slackIcon from "../../../../assets/channels/slack.svg";
-import whatsappIcon from "../../../../assets/channels/whatsapp.svg";
-import mqttIcon from "../../../../assets/channels/mqtt.png";
-import xiaoyiIcon from "../../../../assets/channels/xiaoyi.png";
+import qqIcon from "@/assets/channels/qq.svg";
+import discordIcon from "@/assets/channels/discord.svg";
+import dingtalkIcon from "@/assets/channels/dingtalk.svg";
+import feishuIcon from "@/assets/channels/feishu.svg";
+import dashboardIcon from "@/assets/channels/dashboard.svg";
+import yuanbaoIcon from "@/assets/channels/yuanbao.svg";
+import wecomIcon from "@/assets/channels/wecom.svg";
+import weixinIcon from "@/assets/channels/weixin.svg";
+import octopIcon from "@/assets/channels/octop.svg";
+import consoleIcon from "@/assets/channels/console.svg";
+import telegramIcon from "@/assets/channels/telegram.svg";
+import slackIcon from "@/assets/channels/slack.svg";
+import whatsappIcon from "@/assets/channels/whatsapp.svg";
+import mqttIcon from "@/assets/channels/mqtt.png";
+import xiaoyiIcon from "@/assets/channels/xiaoyi.png";
 
 /** The shared catalogue also drives the Python CLI. */
 export type ChannelKey =

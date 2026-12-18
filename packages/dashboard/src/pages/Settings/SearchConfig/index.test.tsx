@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "@/ui";
 
-vi.mock("../../../api/modules/env", () => ({
+vi.mock("@/api/modules/env", () => ({
   envsApi: {
     listEnvs: vi.fn(),
     batchSaveEnvs: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("../../../api/modules/env", () => ({
   },
 }));
 
-vi.mock("../../../api", () => ({
+vi.mock("@/api", () => ({
   default: {
     getSearchSettings: vi.fn(),
     saveSearchSettings: vi.fn(),
@@ -30,8 +30,8 @@ vi.mock("../../../api", () => ({
   },
 }));
 
-import { envsApi } from "../../../api/modules/env";
-import rootApi from "../../../api";
+import { envsApi } from "@/api/modules/env";
+import rootApi from "@/api";
 import SearchConfigPage from "./index";
 
 const api = vi.mocked(envsApi, true);

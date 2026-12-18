@@ -1,8 +1,8 @@
 import { Package, Wrench } from "lucide-react";
 import type { CSSProperties } from "react";
-import { FadeInImg } from "../../../components/FadeInImg";
-import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
-import { needsAuthBlobFetch } from "../../../utils/toolMediaBlocks";
+import { FadeInImg } from "@/components/FadeInImg";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
+import { needsAuthBlobFetch } from "@/utils/toolMediaBlocks";
 
 function isIconUrl(icon: string): boolean {
   const value = icon.trim();

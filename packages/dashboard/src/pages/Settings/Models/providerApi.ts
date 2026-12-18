@@ -1,4 +1,4 @@
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import type { ProviderModel } from "./useProviders";
 
 export interface TestProviderDraftParams {

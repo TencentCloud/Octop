@@ -10,21 +10,21 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { App } from "@/ui";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   isPwaDisplay,
   needsComposerVisualViewportFix,
-} from "../../../hooks/viewport";
-import { useKeepInVisualViewport } from "../../../hooks/useKeepInVisualViewport";
-import { useSlashCommands } from "../../../hooks/useSlashCommands";
+} from "@/hooks/viewport";
+import { useKeepInVisualViewport } from "@/hooks/useKeepInVisualViewport";
+import { useSlashCommands } from "@/hooks/useSlashCommands";
 import type { ChatAttachment } from "../hooks/useChat";
-import type { AcpSessionMode } from "../../../api/modules/acp";
-import type { ResolvedModel } from "../../../api/types";
-import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
+import type { AcpSessionMode } from "@/api/modules/acp";
+import type { ResolvedModel } from "@/api/types";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
-import type { AgentSubagentSummary } from "../../../api/modules/subagents";
-import { useVoiceInput } from "../../../hooks/useVoiceInput";
+import type { AgentSubagentSummary } from "@/api/modules/subagents";
+import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { useChatAttachments } from "../hooks/useChatAttachments";
 import { onSteerRestore } from "../hooks/chatStore";
 import { useSlashMentionInput } from "../hooks/useSlashMentionInput";

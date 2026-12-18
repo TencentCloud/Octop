@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAuthToken } from "../../../api/request";
-import { resolveWsUrl } from "../../../utils/desktopWsUrl";
+import { getAuthToken } from "@/api/request";
+import { resolveWsUrl } from "@/utils/desktopWsUrl";
 
 export type AdbShellState = "idle" | "connecting" | "connected" | "error";
 

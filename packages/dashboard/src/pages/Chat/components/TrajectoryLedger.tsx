@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@octop/ui";
-import type { TrajectoryEvent } from "../../../api/modules/trajectory";
+import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import { laneForKind, toLedgerRow } from "../utils/trajectoryModel";
 
 const KIND_ICON_CLASS = "block flex-none";

@@ -7,11 +7,11 @@
 import { useCallback } from "react";
 import { App } from "@/ui";
 import { useTranslation } from "react-i18next";
-import DocumentPreviewCore from "../../../../components/DocumentPreviewCore";
-import { requestBlob } from "../../../../api/request";
-import { apiErrorMessage } from "../../../../utils/apiError";
-import { saveBlobAsFile } from "../../../../utils/saveBlobAsFile";
-import { withFromWorkspace } from "../../../../utils/fromWorkspace";
+import DocumentPreviewCore from "@/components/DocumentPreviewCore";
+import { requestBlob } from "@/api/request";
+import { apiErrorMessage } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 import type { DocKind } from "../utils/docKind";
 
 interface DocumentPreviewProps {

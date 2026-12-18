@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import type { WelcomeQuickCard } from "../components/WelcomeScreen";
 
 const MAX_DEFAULT_ROWS = 2;

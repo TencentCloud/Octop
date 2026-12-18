@@ -3,9 +3,9 @@ import { Button } from "@/ui";
 import { Download, PlugZap, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import type { MobileStatusResponse } from "../../../api/modules/mobile";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import type { MobileStatusResponse } from "@/api/modules/mobile";
 
 type RemotePhoneIdleGuideProps = {
   variant?: "screen" | "shell";

@@ -4,7 +4,7 @@ import { Monitor } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import RootDirSelect from "../../Experts/components/RootDirSelect";
-import { getStorageLogo } from "../../../assets/storage";
+import { getStorageLogo } from "@/assets/storage";
 import { backendPolicyTypeLabel } from "../../Experts/components/agentBackendForm";
 import {
   CREATE_SECTION_CLASS,

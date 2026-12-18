@@ -1,14 +1,14 @@
 import { useCallback, useState } from "react";
 import { Download, Eye, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { downloadAuthFile } from "../../../components/AuthFileDownloadLink";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { isDesktopShell } from "../../../utils/desktopBridge";
+import { downloadAuthFile } from "@/components/AuthFileDownloadLink";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { isDesktopShell } from "@/utils/desktopBridge";
 import {
   isDataUrl,
   needsAuthBlobFetch,
   workspacePathFromAccessUrl,
-} from "../../../utils/toolMediaBlocks";
+} from "@/utils/toolMediaBlocks";
 import { getDocKind } from "../../Agent/Workspace/utils/docKind";
 import { getMediaKind } from "../../Agent/Workspace/utils/mediaKind";
 import { getModelKind } from "../../Agent/Workspace/utils/modelKind";

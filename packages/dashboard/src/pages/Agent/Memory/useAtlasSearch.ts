@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { memoryDashboardApi as api } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi as api } from "@/api/modules/memoryDashboard";
 import { readAtlasPages, type AtlasScope } from "./memoryAtlasLayout";
 
 export function useAtlasSearch(

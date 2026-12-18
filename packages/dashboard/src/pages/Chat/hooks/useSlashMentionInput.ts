@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { SlashCommandSpec } from "../../../api/modules/slash";
-import { resolveSlashIcon } from "../../../utils/slashIcons";
-import { groupSlashByCategory } from "../../../utils/slashCategories";
+import type { SlashCommandSpec } from "@/api/modules/slash";
+import { resolveSlashIcon } from "@/utils/slashIcons";
+import { groupSlashByCategory } from "@/utils/slashCategories";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
 import type { ChatAgentOption } from "../components/ExpertAgentAvatar";
-import type { AgentSubagentSummary } from "../../../api/modules/subagents";
+import type { AgentSubagentSummary } from "@/api/modules/subagents";
 import {
   buildMentionItems,
   firstFileMentionIndex,
@@ -17,7 +17,7 @@ import { isSlashNamePrefix } from "../utils/slashText";
 import {
   slashCommandNeedsInput,
   slashCommandPrefillText,
-} from "../../../utils/quickInputPrefill";
+} from "@/utils/quickInputPrefill";
 import { replaceMentionQuery } from "../utils/expertMention";
 import {
   isPathLikeMentionQuery,

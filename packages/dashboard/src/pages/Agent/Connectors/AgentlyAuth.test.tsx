@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   connectorsApi,
   type AgentlyAuthStatus,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 import { AgentlyAuth } from "./AgentlyAuth";
 
 const status = (value: AgentlyAuthStatus["status"]): AgentlyAuthStatus => ({

@@ -16,10 +16,10 @@ import type { TableColumnsType } from "@/ui";
 import { KeyRound, Plus, Terminal, Trash2, UserRoundCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { SharingBinding, SharingSession, SharingSpace } from "../../../api/modules/memorySharing";
-import type { MemoryMcpToken } from "../../../api/modules/memoryMcp";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+import type { SharingBinding, SharingSession, SharingSpace } from "@/api/modules/memorySharing";
+import type { MemoryMcpToken } from "@/api/modules/memoryMcp";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import { MCP_SETUP_DOCS_URL } from "./mcpAccessLinks";
 import SectionIcon from "./shared/SectionIcon";
 import { memorySettingsStyles as styles } from "./memorySettingsStyles";

@@ -3,8 +3,8 @@ import type {
   MediaProviderInput,
   MediaProviderName,
   MediaProviderSettings,
-} from "../../../api/modules/mediaGeneration";
-import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
+} from "@/api/modules/mediaGeneration";
+import { customProviderLogo, getProviderLogo } from "@/assets/providers";
 
 export interface MediaProviderDraft extends MediaProviderSettings {
   api_key: string;

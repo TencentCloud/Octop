@@ -3,8 +3,8 @@ import {
   connectorsApi,
   type ConnectorCatalogEntry,
   type ConnectorInstance,
-} from "../../../api/modules/connectors";
-import { useAsyncResource } from "../../../hooks/useAsyncResource";
+} from "@/api/modules/connectors";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
 
 const EMPTY = {
   catalog: [] as ConnectorCatalogEntry[],

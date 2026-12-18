@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import { octopAgentsApi } from "../../../api/modules/octopAgents";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
 import * as chatStore from "./chatStore";
 import {
   pickPreferredSession,

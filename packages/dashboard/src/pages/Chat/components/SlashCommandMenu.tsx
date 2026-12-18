@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import cx from "classnames";
-import type { SlashMenuGroup } from "../../../utils/slashCategories";
+import type { SlashMenuGroup } from "@/utils/slashCategories";
 
 export type SlashPickerRow = {
   command: string;

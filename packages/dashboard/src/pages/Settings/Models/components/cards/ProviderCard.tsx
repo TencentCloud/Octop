@@ -9,9 +9,9 @@ import { App, Button, Card, Switch, Tooltip } from "@/ui";
 import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { request } from "../../../../../api/request";
-import { parseApiError } from "../../../../../utils/apiError";
-import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
+import { request } from "@/api/request";
+import { parseApiError } from "@/utils/apiError";
+import { ollamaModelApi } from "@/api/modules/ollamaModel";
 import {
   CODEX_PROVIDER_NAME,
   isOllamaProviderRow,
@@ -23,7 +23,7 @@ import { ProviderConfigModal } from "../modals/ProviderConfigModal";
 import {
   getProviderLogo,
   customProviderLogo,
-} from "../../../../../assets/providers";
+} from "@/assets/providers";
 import {
   OctopCard,
   OctopCardFooter,
@@ -37,7 +37,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   CARD_ACTION_BTN_CLASS,
   CARD_ACTIONS_CLASS,

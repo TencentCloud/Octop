@@ -1,7 +1,7 @@
 import { message } from "@/utils/message";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { clearFormDraft, saveFormDraft } from "../../../utils/formDraft";
-import { connectorsApi, type FeishuUserAuthStartResult } from "../../../api/modules/connectors";
+import { apiErrorMessage } from "@/utils/apiError";
+import { clearFormDraft, saveFormDraft } from "@/utils/formDraft";
+import { connectorsApi, type FeishuUserAuthStartResult } from "@/api/modules/connectors";
 import { extractHttpUrl, isGuidedConnector } from "./guidedConnectorUtils";
 import { isAuthPopupBlocked, navigateAuthWindow, tryOpenAuthPopup } from "./openAuthWindow";
 import {

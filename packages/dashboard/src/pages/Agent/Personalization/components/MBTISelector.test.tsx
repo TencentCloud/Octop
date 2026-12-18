@@ -12,11 +12,11 @@ import { render, screen } from "@testing-library/react";
 
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
 
-vi.mock("../../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({ refresh: vi.fn(), activeAgentId: "ag1" }),
 }));
 
-vi.mock("../../../../api", () => ({
+vi.mock("@/api", () => ({
   default: {
     listMBTITypes: vi.fn(),
     getCurrentMBTI: vi.fn(),
@@ -26,8 +26,8 @@ vi.mock("../../../../api", () => ({
 
 vi.mock("./MBTITest", () => ({ default: () => null }));
 
-import api from "../../../../api";
-import type { MBTIType } from "../../../../api/types";
+import api from "@/api";
+import type { MBTIType } from "@/api/types";
 import MBTISelector from "./MBTISelector";
 
 const INFJ: MBTIType = {

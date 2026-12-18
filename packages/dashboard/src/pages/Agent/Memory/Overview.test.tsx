@@ -6,7 +6,7 @@ import {
   listAtomsResp,
   statsCountsFixture,
   statsGrowthFixture,
-} from "../../../test/memoryFixtures";
+} from "@/test/memoryFixtures";
 
 vi.mock("recharts", async () => {
   const actual = await vi.importActual<typeof import("recharts")>("recharts");
@@ -18,7 +18,7 @@ vi.mock("recharts", async () => {
   };
 });
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     statsCounts: vi.fn(),
     listAtoms: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import Overview from "./Overview";
 
 const api = vi.mocked(memoryDashboardApi, true);

@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("../../../../api/modules/skillPackages", () => ({
+vi.mock("@/api/modules/skillPackages", () => ({
   skillPackagesApi: {
     list: vi.fn(),
     listMounted: vi.fn(),
@@ -13,15 +13,15 @@ vi.mock("../../../../api/modules/skillPackages", () => ({
   },
 }));
 
-vi.mock("../../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({ agents: [{ agent_id: "a1", config: {} }] }),
 }));
 
-vi.mock("../../../Experts/components/agentBackendForm", () => ({
+vi.mock("@/pages/Experts/components/agentBackendForm", () => ({
   supportsHostSkillPackagesFromConfig: () => true,
 }));
 
-vi.mock("../../../../utils/showApiToast", () => ({ showApiError: vi.fn() }));
+vi.mock("@/utils/showApiToast", () => ({ showApiError: vi.fn() }));
 
 vi.mock("@/utils/message", () => ({
   message: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
@@ -42,11 +42,11 @@ vi.mock("react-i18next", () => {
   };
 });
 
-import { skillPackagesApi } from "../../../../api/modules/skillPackages";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
 import type {
   SkillPackage,
   SkillPackageDetail,
-} from "../../../../api/types/skillPackage";
+} from "@/api/types/skillPackage";
 import SkillPackagesTab from "./SkillPackagesTab";
 
 const listMock = vi.mocked(skillPackagesApi.list);

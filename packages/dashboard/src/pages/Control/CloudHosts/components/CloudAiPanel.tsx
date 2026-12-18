@@ -5,16 +5,16 @@ import { History, Plus, Send, Server, Square, Wrench } from "lucide-react";
 import AssistantFrame, {
   readAssistantPlacement,
   type AssistantPlacement,
-} from "../../../../components/AssistantFrame/AssistantFrame";
+} from "@/components/AssistantFrame/AssistantFrame";
 
-import { extractAskQuestions, isAskHitl } from "../../../../api/types/hitl";
-import LazyMarkdown from "../../../../components/Markdown/LazyMarkdown";
-import { useAgent } from "../../../../context/AgentContext";
-import { useAgentThreadChat } from "../../../../hooks/useAgentThreadChat";
-import { findCvmOpsAgent } from "../../../../hooks/useCvmOpsExpert";
+import { extractAskQuestions, isAskHitl } from "@/api/types/hitl";
+import LazyMarkdown from "@/components/Markdown/LazyMarkdown";
+import { useAgent } from "@/context/AgentContext";
+import { useAgentThreadChat } from "@/hooks/useAgentThreadChat";
+import { findCvmOpsAgent } from "@/hooks/useCvmOpsExpert";
 import { cn } from "@octop/ui";
-import AskQuestionCard from "../../../Chat/components/AskQuestionCard";
-import HitlApprovalCard from "../../../Chat/components/HitlApprovalCard";
+import AskQuestionCard from "@/pages/Chat/components/AskQuestionCard";
+import HitlApprovalCard from "@/pages/Chat/components/HitlApprovalCard";
 
 import {
   AI_MSG_CLASS,

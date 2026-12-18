@@ -17,32 +17,32 @@ import {
   catalogOffersUnattendedMode,
   isUnattendedSessionMode,
   permissionForSessionMode,
-} from "../../../api/modules/acp";
-import { useAcpSessionModes } from "../../../hooks/useAcpSessionModes";
-import { skillPackagesApi } from "../../../api/modules/skillPackages";
+} from "@/api/modules/acp";
+import { useAcpSessionModes } from "@/hooks/useAcpSessionModes";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
 import {
   managedAgentsApi,
   managedWorkspaceDir,
   type ManagedQuickPrompt,
   type ManagedWorkspaceFile,
-} from "../../../api/modules/managedAgents";
-import { octopAgentsApi } from "../../../api/modules/octopAgents";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+} from "@/api/modules/managedAgents";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import {
   avatarPickerStyles,
   expertPresetSrc,
-} from "../../../components/AvatarPicker";
-import ExpertColorPicker from "../../../components/ExpertColorPicker";
+} from "@/components/AvatarPicker";
+import ExpertColorPicker from "@/components/ExpertColorPicker";
 import {
   ResourceVisibilityFormItem,
   useResourceVisibilityAvailable,
-} from "../../../components/ResourceVisibilityFields";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { expertPaletteColor } from "../../../utils/expertColor";
+} from "@/components/ResourceVisibilityFields";
+import { apiErrorMessage } from "@/utils/apiError";
+import { expertPaletteColor } from "@/utils/expertColor";
 import {
   DEFAULT_PALETTE,
   isCuratedPalette,
-} from "../../../styles/themePalettes";
+} from "@/styles/themePalettes";
 import AgentTrajectoryField from "./AgentTrajectoryField";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import FileEditModal from "./FileEditModal";

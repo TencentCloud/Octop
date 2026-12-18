@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import type { UserComposerContext } from "../hooks/useChat";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
-import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import ExpertAgentAvatar from "./ExpertAgentAvatar";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
 import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
 import {
   ConnectorFace,
@@ -18,7 +18,7 @@ import { skillChipIcon } from "../utils/skillChipIcon";
 import {
   modelRefLabel,
   type ModelPickerOption,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 
 export interface ComposerTagLookups {
   skills?: SkillSpec[];

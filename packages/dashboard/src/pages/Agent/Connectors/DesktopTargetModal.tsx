@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import type {
   ComputerUseDesktop,
   ComputerUseTarget,
-} from "../../../api/modules/computerUse";
+} from "@/api/modules/computerUse";
 import styles from "./ComputerUseHostPanel.module.less";
 
 interface DesktopTargetModalProps {

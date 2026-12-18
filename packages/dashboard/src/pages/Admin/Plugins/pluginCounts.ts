@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import type { InstalledPlugin } from "../../../api/modules/plugins";
+import type { InstalledPlugin } from "@/api/modules/plugins";
 
 /** Non-zero contributions, e.g. "1 个工具 · 2 个技能". Empty when nothing is registered. */
 export function formatPluginCounts(

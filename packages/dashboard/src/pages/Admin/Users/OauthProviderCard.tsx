@@ -13,9 +13,9 @@ import {
   ssoApi,
   type OauthAppConfig,
   type OauthAppConfigPut,
-} from "../../../api/modules/sso";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { copyText } from "../../../utils/copyText";
+} from "@/api/modules/sso";
+import { apiErrorMessage } from "@/utils/apiError";
+import { copyText } from "@/utils/copyText";
 import SsoAppProviderShell from "./SsoAppProviderShell";
 import SsoProviderCard from "./SsoProviderCard";
 import type { OauthProviderDef } from "./oauthProviders";

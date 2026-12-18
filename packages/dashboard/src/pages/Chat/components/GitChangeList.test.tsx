@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { App } from "@/ui";
 
 import GitChangeList from "./GitChangeList";
-import type { GitStatus } from "../../../api/modules/git";
+import type { GitStatus } from "@/api/modules/git";
 
 const STATUS: GitStatus = {
   is_repo: true,

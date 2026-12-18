@@ -7,32 +7,32 @@ import { useTranslation } from "react-i18next";
 import {
   readAssistantPlacement,
   type AssistantPlacement,
-} from "../../../components/AssistantFrame/AssistantFrame";
-import { type BrowserViewerHandle } from "../../../components/BrowserViewer";
-import { browserApi } from "../../../api/modules/browser";
+} from "@/components/AssistantFrame/AssistantFrame";
+import { type BrowserViewerHandle } from "@/components/BrowserViewer";
+import { browserApi } from "@/api/modules/browser";
 import * as chatStore from "../../Chat/hooks/chatStore";
-import { request } from "../../../api/request";
-import { normalizeUrl } from "../../../utils/normalizeUrl";
-import { clearCanvas } from "../../../utils/browserCanvas";
+import { request } from "@/api/request";
+import { normalizeUrl } from "@/utils/normalizeUrl";
+import { clearCanvas } from "@/utils/browserCanvas";
 import {
   REFRESH_INTERVAL_PRESETS,
   refreshIntervalLabel,
   viewportModeLabel,
-} from "../../../utils/browserViewport";
-import { useBrowserStream } from "../../../hooks/useBrowserStream";
-import { useAutoViewportResize } from "../../../hooks/useAutoViewportResize";
-import { useBrowserViewController } from "../../../hooks/useBrowserViewController";
-import { useRemoteBrowserBookmarks } from "../../../hooks/useRemoteBrowserBookmarks";
-import { copyText } from "../../../utils/copyText";
-import { showApiError } from "../../../utils/showApiToast";
+} from "@/utils/browserViewport";
+import { useBrowserStream } from "@/hooks/useBrowserStream";
+import { useAutoViewportResize } from "@/hooks/useAutoViewportResize";
+import { useBrowserViewController } from "@/hooks/useBrowserViewController";
+import { useRemoteBrowserBookmarks } from "@/hooks/useRemoteBrowserBookmarks";
+import { copyText } from "@/utils/copyText";
+import { showApiError } from "@/utils/showApiToast";
 import {
   useViewportMode,
   VIEWPORT_MODE_OPTIONS,
   type ViewportMode,
-} from "../../../hooks/useViewportMode";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { resolveBrowserProfile } from "../../../utils/browserProfile";
+} from "@/hooks/useViewportMode";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { resolveBrowserProfile } from "@/utils/browserProfile";
 import {
   BROWSER_AI_PANEL_KEY,
   BROWSER_AI_PLACEMENT_KEY,

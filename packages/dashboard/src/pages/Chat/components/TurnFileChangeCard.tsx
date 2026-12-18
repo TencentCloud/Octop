@@ -17,8 +17,9 @@ import {
   fileCheckpointsApi,
   type RewindPreview,
   type TurnSummary,
-} from "../../../api/modules/fileCheckpoints";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/api/modules/fileCheckpoints";
+import { canonicalizeDockFilePath } from "../utils/dockFilePath";
+import { apiErrorMessage } from "@/utils/apiError";
 
 const OPEN_BROWSER_PROMPT_ACTIVE_CLASS =
   "border-[color-mix(in_srgb,var(--primary)_42%,transparent)] bg-[color-mix(in_srgb,var(--primary)_8%,var(--background))]";

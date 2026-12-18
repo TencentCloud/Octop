@@ -4,12 +4,12 @@ import { User, Lock, IdCard, Mail } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { wizardApi, wizardSession } from "../wizardClient";
-import { setAuthToken } from "../../../api/request";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { setAuthToken } from "@/api/request";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   MIN_PASSWORD_LENGTH,
   passwordPolicyIssue,
-} from "../../../utils/passwordPolicy";
+} from "@/utils/passwordPolicy";
 
 const { Text } = Typography;
 

@@ -12,7 +12,7 @@ import i18n from "@/i18n";
 import {
   memoryDashboardApi,
   type AtomItem,
-} from "../../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 
 export function confirmDeprecateAtom({
   agentId,

@@ -3,11 +3,11 @@ import { Button, Form, Input, Select, Switch } from "@/ui";
 import type { FormInstance } from "@/ui";
 import { ChevronDown, ChevronUp, Plus, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ResourceVisibilityMode } from "../../../../../api/modules/userGroups";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
-} from "../../../../../components/ResourceVisibilityFields";
+} from "@/components/ResourceVisibilityFields";
 import type { ProviderModel, ProviderRow } from "../../useProviders";
 import { TokenCountInput } from "@/components/TokenCountInput";
 import {

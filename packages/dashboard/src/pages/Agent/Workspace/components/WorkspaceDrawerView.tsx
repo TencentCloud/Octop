@@ -25,10 +25,10 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { isImeComposing } from "../../../../utils/ime";
-import AgentNotReadyScreen from "../../../Chat/components/AgentNotReadyScreen";
-import { fileTreeIcon } from "../../../../utils/fileTreeIcon";
-import { workspaceEntryPath } from "../../../../utils/workspacePath";
+import { isImeComposing } from "@/utils/ime";
+import AgentNotReadyScreen from "@/pages/Chat/components/AgentNotReadyScreen";
+import { fileTreeIcon } from "@/utils/fileTreeIcon";
+import { workspaceEntryPath } from "@/utils/workspacePath";
 import FileViewer from "./FileViewer";
 import { previewNeedsFillLayout } from "./FilePreview";
 import {

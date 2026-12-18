@@ -7,12 +7,12 @@ import { useTranslation } from "react-i18next";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../../components/SharedResourceBadge";
-import { agentStateStyle } from "../../../utils/agentStateStyle";
+} from "@/components/SharedResourceBadge";
+import { agentStateStyle } from "@/utils/agentStateStyle";
 import {
   type BridgeConnection,
   type BridgeRemoteAgent,
-} from "../../../api/modules/bridge";
+} from "@/api/modules/bridge";
 import {
   OctopCard,
   OctopCardDesc,
@@ -27,7 +27,7 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   BRIDGE_ACCENT,
   BridgeConnectionAvatar,

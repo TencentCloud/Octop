@@ -22,9 +22,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { CloudAuthModal } from "./CloudAuthModal";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import RailEdgeControl from "../../../components/RailEdgeControl";
-import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import RailEdgeControl from "@/components/RailEdgeControl";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import CloudAiPanel from "./components/CloudAiPanel";
 import ClusterDashboard from "./components/ClusterDashboard";
 import NodeDetailView from "./components/NodeDetailView";

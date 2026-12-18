@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Wrench } from "lucide-react";
 
-import type { HitlActionRequest } from "../../../../api/types/hitl";
+import type { HitlActionRequest } from "@/api/types/hitl";
 import { cn } from "@octop/ui";
 
 export const AI_MSG_CLASS =

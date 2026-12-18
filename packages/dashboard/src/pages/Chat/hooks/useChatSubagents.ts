@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   listAgentSubagents,
   type AgentSubagentSummary,
-} from "../../../api/modules/subagents";
+} from "@/api/modules/subagents";
 
 /** Installed workspace subagents for the running chat agent (empty if not ready). */
 export function useChatSubagents(

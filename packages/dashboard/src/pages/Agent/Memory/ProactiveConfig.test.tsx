@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import api from "../../../api";
-import { providerApi } from "../../../api/modules/provider";
+import api from "@/api";
+import { providerApi } from "@/api/modules/provider";
 import ProactiveConfig from "./ProactiveConfig";
 
-vi.mock("../../../api", () => ({
+vi.mock("@/api", () => ({
   default: {
     getProactiveCareConfig: vi.fn(),
     updateProactiveCareConfig: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock("@/utils/message", () => ({
   message: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("../../../api/modules/provider", () => ({
+vi.mock("@/api/modules/provider", () => ({
   providerApi: { listResolvedModels: vi.fn() },
 }));
 

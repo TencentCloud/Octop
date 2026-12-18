@@ -1,7 +1,7 @@
 import { Cable, Mail } from "lucide-react";
 
-import { getConnectorLogo } from "../../../assets/connectors";
-import type { ConnectorCatalogEntry } from "../../../api/modules/connectors";
+import { getConnectorLogo } from "@/assets/connectors";
+import type { ConnectorCatalogEntry } from "@/api/modules/connectors";
 
 export const MAIL_PROVIDERS = [
   {

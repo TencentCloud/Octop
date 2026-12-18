@@ -1,13 +1,13 @@
 import { useLayoutEffect, useState } from "react";
 import { Image } from "@/ui";
 import { useTranslation } from "react-i18next";
-import { requestBlob, getAuthToken } from "../../../api/request";
-import { getApiUrl } from "../../../api/config";
-import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
+import { requestBlob, getAuthToken } from "@/api/request";
+import { getApiUrl } from "@/api/config";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import {
   needsAuthBlobFetch,
   type ToolMediaItem,
-} from "../../../utils/toolMediaBlocks";
+} from "@/utils/toolMediaBlocks";
 import { MessageFileCard } from "./MessageFileCard";
 
 const TOOL_MEDIA_FALLBACK_CLASS = "text-[12px] text-muted-foreground";

@@ -2,20 +2,20 @@ import "../experts.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { App, Form } from "@/ui";
-import { acpApi, isUnattendedSessionMode } from "../../../api/modules/acp";
-import { useAcpSessionModes } from "../../../hooks/useAcpSessionModes";
-import { request } from "../../../api/request";
-import { skillPackagesApi } from "../../../api/modules/skillPackages";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { isAgentChatReady } from "../../../utils/agentError";
-import { useAgentFormResources } from "../../../hooks/useAgentFormResources";
-import { useAgent } from "../../../context/AgentContext";
+import { acpApi, isUnattendedSessionMode } from "@/api/modules/acp";
+import { useAcpSessionModes } from "@/hooks/useAcpSessionModes";
+import { request } from "@/api/request";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
+import { apiErrorMessage } from "@/utils/apiError";
+import { isAgentChatReady } from "@/utils/agentError";
+import { useAgentFormResources } from "@/hooks/useAgentFormResources";
+import { useAgent } from "@/context/AgentContext";
 import { parseConversationMode } from "../../Chat/utils/conversationMode";
-import { defaultModelToForm } from "../../../utils/modelOptions";
-import { parseStoredColor } from "../../../utils/expertColor";
-import { DEFAULT_PALETTE } from "../../../styles/themePalettes";
-import { readAgentRuntimeFormValues } from "../../../utils/agentRuntimeConfig";
-import { isBridgeAgentId } from "../../../utils/remoteExpert";
+import { defaultModelToForm } from "@/utils/modelOptions";
+import { parseStoredColor } from "@/utils/expertColor";
+import { DEFAULT_PALETTE } from "@/styles/themePalettes";
+import { readAgentRuntimeFormValues } from "@/utils/agentRuntimeConfig";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
 import { type WelcomeConfigRef } from "./WelcomeConfig";
 import { fetchConfigMdFiles } from "./expertFileGroups";
@@ -25,8 +25,8 @@ import {
   supportsHostSkillPackages,
   type PathMapping,
 } from "./agentBackendForm";
-import { useResourceVisibilityAvailable } from "../../../components/ResourceVisibilityFields";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+import { useResourceVisibilityAvailable } from "@/components/ResourceVisibilityFields";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import {
   AgentDetail,
   SkillSummary,

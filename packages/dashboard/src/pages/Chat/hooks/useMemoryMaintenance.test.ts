@@ -1,9 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import { useMemoryMaintenance } from "./useMemoryMaintenance";
 
-vi.mock("../../../api/request", () => ({ request: vi.fn() }));
+vi.mock("@/api/request", () => ({ request: vi.fn() }));
 
 afterEach(() => {
   vi.useRealTimers();

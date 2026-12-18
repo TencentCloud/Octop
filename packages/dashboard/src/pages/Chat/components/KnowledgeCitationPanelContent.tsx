@@ -11,23 +11,23 @@ import { ArrowDownToLine, ArrowUpToLine, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import { knowledgeBasesApi } from "../../../api/modules/knowledgeBases";
-import DocumentPreviewCore from "../../../components/DocumentPreviewCore";
-import DocumentPreviewLoading from "../../../components/DocumentPreviewLoading";
-import Markdown from "../../../components/Markdown";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { apiErrorMessage, isNotFoundApiError } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { getDocKind, type DocKind } from "../../../utils/docKind";
-import { knowledgeCitationHref } from "../../../utils/knowledgeCitationDisplay";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
+import DocumentPreviewCore from "@/components/DocumentPreviewCore";
+import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
+import Markdown from "@/components/Markdown";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { getDocKind, type DocKind } from "@/utils/docKind";
+import { knowledgeCitationHref } from "@/utils/knowledgeCitationDisplay";
 import {
   isEditableKnowledgeDocument,
   isKnowledgeMarkdownDocument,
   isRichPreviewFilename,
-} from "../../../utils/knowledgeDocPreview";
-import { stripFrontmatter } from "../../../utils/markdown";
-import type { KnowledgeCitation } from "../../../utils/parseKnowledgeCitations";
-import { resolveCitationDocument } from "../utils/resolveKnowledgeCitationDocument";
+} from "@/utils/knowledgeDocPreview";
+import { stripFrontmatter } from "@/utils/markdown";
+import type { KnowledgeCitation } from "@/utils/parseKnowledgeCitations";
+import { resolveCitationDocument } from "@/pages/Chat/utils/resolveKnowledgeCitationDocument";
 
 const PANEL_CLASS =
   "box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden p-3";

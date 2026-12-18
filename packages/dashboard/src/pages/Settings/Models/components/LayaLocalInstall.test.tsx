@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decisionApi, type LayaStatus } from "../../../../api/modules/decision";
+import { decisionApi, type LayaStatus } from "@/api/modules/decision";
 import { LayaLocalInstall } from "./LayaLocalInstall";
 
-vi.mock("../../../../api/modules/decision", () => ({
+vi.mock("@/api/modules/decision", () => ({
   decisionApi: {
     layaStatus: vi.fn(),
   },

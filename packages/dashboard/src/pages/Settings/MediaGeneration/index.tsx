@@ -7,7 +7,7 @@ import {
   mediaGenerationApi,
   type MediaProviderName,
   type MediaProviderPreset,
-} from "../../../api/modules/mediaGeneration";
+} from "@/api/modules/mediaGeneration";
 import { message } from "@/utils/message";
 
 const ROUTE_FIELD_CLASS =

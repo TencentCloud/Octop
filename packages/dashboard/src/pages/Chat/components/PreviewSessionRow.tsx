@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@octop/ui";
 import { confirmDeleteConversation } from "../utils/deleteConversation";
-import { isImeComposing } from "../../../utils/ime";
+import { isImeComposing } from "@/utils/ime";
 import { type Session } from "../hooks/useSessions";
 import { type SessionWorkStatus } from "../utils/sessionWorkStatus";
 import SessionShareMark from "./SessionShareMark";

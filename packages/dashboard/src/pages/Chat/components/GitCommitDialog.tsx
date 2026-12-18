@@ -14,8 +14,8 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { gitApi, type GitStatus } from "../../../api/modules/git";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { gitApi, type GitStatus } from "@/api/modules/git";
+import { apiErrorMessage } from "@/utils/apiError";
 
 const COMMIT_ACTION_CLASS =
   "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-[6px] border-0 bg-transparent px-2.5 py-2 text-left [font:inherit] text-[13px] text-foreground hover:enabled:bg-accent disabled:cursor-not-allowed disabled:opacity-45";

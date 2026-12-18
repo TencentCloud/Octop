@@ -18,7 +18,7 @@ import type {
   PresetDisplayItem,
   Props,
 } from "./modelStepTypes";
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import {
   wizardApi,
   wizardSession,

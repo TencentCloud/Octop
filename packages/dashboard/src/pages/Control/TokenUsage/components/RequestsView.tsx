@@ -5,7 +5,7 @@ import type {
   UsageOverviewResponse,
   UsageSourceFilter,
   UsageSplitBy,
-} from "../../../../api/types/usage";
+} from "@/api/types/usage";
 import { formatCompactCount, formatExactCount } from "../formatUsageCount";
 import {
   HERO_CARD_CLASS,

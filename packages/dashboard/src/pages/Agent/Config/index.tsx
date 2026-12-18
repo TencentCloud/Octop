@@ -3,13 +3,13 @@ import { Form, Button, Card } from "@/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { AgentAdvancedConfigFields } from "../../../components/AgentAdvancedConfigFields";
-import { useAgent } from "../../../context/AgentContext";
+import { request } from "@/api/request";
+import { AgentAdvancedConfigFields } from "@/components/AgentAdvancedConfigFields";
+import { useAgent } from "@/context/AgentContext";
 import {
   buildAgentRuntimeRequest,
   readAgentRuntimeFormValues,
-} from "../../../utils/agentRuntimeConfig";
+} from "@/utils/agentRuntimeConfig";
 
 const CENTER_STATE_CLASS =
   "flex h-100 flex-col items-center justify-center gap-4";

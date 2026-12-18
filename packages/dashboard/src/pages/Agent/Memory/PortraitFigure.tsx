@@ -6,7 +6,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from "react";
-import type { AtomItem } from "../../../api/modules/memoryDashboard";
+import type { AtomItem } from "@/api/modules/memoryDashboard";
 import { memoryPortraitStyles as styles } from "./memoryPortraitStyles";
 
 // One continuous edge gives the individual layers the same forehead, jaw and nape.

@@ -1,4 +1,4 @@
-import type { TerminalContext } from "../../../api/modules/terminalAi";
+import type { TerminalContext } from "@/api/modules/terminalAi";
 
 export interface TerminalContextLabels {
   os: string;
@@ -11,7 +11,7 @@ export interface TerminalContextLabels {
 export {
   extractBashBlocks,
   isShellLanguage,
-} from "../../../utils/shellCodeBlock";
+} from "@/utils/shellCodeBlock";
 
 /** Format server terminal context as a compact prefix (not shown in the UI input). */
 export function formatTerminalContextBlock(

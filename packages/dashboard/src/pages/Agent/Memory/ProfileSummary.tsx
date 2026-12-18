@@ -8,7 +8,7 @@ import {
   memoryDashboardApi as api,
   type AtomItem,
   type StatsCounts,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import { memoryOverviewStyles as styles } from "./memoryOverviewStyles";
 
 export type ProfilePage = "userFile" | "strong";

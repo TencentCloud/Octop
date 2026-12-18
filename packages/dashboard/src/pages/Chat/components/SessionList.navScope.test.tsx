@@ -17,8 +17,8 @@ vi.mock("../../Settings/AdvancedSettings/BridgeSettings", () => ({
   default: ({ createOnly }: { createOnly?: boolean }) =>
     createOnly ? <div role="dialog" aria-label="cloud-drawer" /> : null,
 }));
-import type { OctopAgent } from "../../../context/AgentContext";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import type { OctopAgent } from "@/context/AgentContext";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
 import SessionList from "./SessionList";
 

@@ -9,9 +9,9 @@ import {
   statsCountsFixture,
   terminalAtomResp,
   terminalEntityResp,
-} from "../../../test/memoryFixtures";
+} from "@/test/memoryFixtures";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     terminalAboutMe: vi.fn(),
     terminalCurrentFocus: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
   },
 }));
 
-import { memoryDashboardApi } from "../../../api/modules/memoryDashboard";
+import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import ProfileOverview from "./ProfileOverview";
 
 const api = vi.mocked(memoryDashboardApi, true);

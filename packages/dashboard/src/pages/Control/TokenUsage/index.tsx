@@ -19,15 +19,15 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import PageShell from "../../../layouts/PageShell";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useUserRole } from "../../../hooks/useUserRole";
-import { useAgent } from "../../../context/AgentContext";
-import { useTheme } from "../../../context/ThemeContext";
-import { brandPrimary } from "../../../styles/themePalettes";
-import { message } from "../../../utils/message";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { usageApi, type UsageQueryScope } from "../../../api/modules/usage";
+import PageShell from "@/layouts/PageShell";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useAgent } from "@/context/AgentContext";
+import { useTheme } from "@/context/ThemeContext";
+import { brandPrimary } from "@/styles/themePalettes";
+import { message } from "@/utils/message";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { usageApi, type UsageQueryScope } from "@/api/modules/usage";
 import type {
   UsageContextResponse,
   UsageLedgerResponse,
@@ -38,7 +38,7 @@ import type {
   UsageSplitBy,
   UsageUserOption,
   UsageViewTab,
-} from "../../../api/types/usage";
+} from "@/api/types/usage";
 import { cn } from "@octop/ui";
 import { ContextView } from "./components/ContextView";
 import { OverviewView } from "./components/OverviewView";

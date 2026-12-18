@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { LdapConfig } from "../../../api/modules/sso";
+import type { LdapConfig } from "@/api/modules/sso";
 
 const { getLdapConfig, putLdapConfig, t } = vi.hoisted(() => ({
   getLdapConfig: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("../../../api/modules/sso", () => ({
+vi.mock("@/api/modules/sso", () => ({
   ssoApi: {
     getLdapConfig,
     putLdapConfig,

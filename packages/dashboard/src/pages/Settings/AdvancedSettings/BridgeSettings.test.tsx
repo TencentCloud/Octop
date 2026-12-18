@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("../../../api/modules/bridge", () => ({
+vi.mock("@/api/modules/bridge", () => ({
   bridgeApi: {
     list: vi.fn(),
     listAgents: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock("../../../api/modules/bridge", () => ({
   },
 }));
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({ refresh: refreshAgents }),
 }));
 
@@ -37,7 +37,7 @@ vi.mock("react-i18next", () => {
   };
 });
 
-import { bridgeApi } from "../../../api/modules/bridge";
+import { bridgeApi } from "@/api/modules/bridge";
 import BridgeSettingsPanel from "./BridgeSettings";
 
 const refreshAgents = vi.fn();

@@ -4,15 +4,15 @@ import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
 
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { authApi } from "../../../api/modules/auth";
-import { userRolesApi, type UserRole } from "../../../api/modules/userRoles";
-import { useCardTableView } from "../../../hooks/useCardTableView";
-import { useSetCurrentUser } from "../../../hooks/useCurrentUser";
-import { useIsMobile } from "../../../hooks/useIsMobile";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { apiErrorMessage } from "../../../utils/apiError";
-import type { OctopAgent } from "../../../context/AgentContext";
+import { request } from "@/api/request";
+import { authApi } from "@/api/modules/auth";
+import { userRolesApi, type UserRole } from "@/api/modules/userRoles";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { useSetCurrentUser } from "@/hooks/useCurrentUser";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { apiErrorMessage } from "@/utils/apiError";
+import type { OctopAgent } from "@/context/AgentContext";
 import {
   DEFAULT_EXPERT_TEMPLATE_ID,
   useExpertTemplates,

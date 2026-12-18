@@ -11,8 +11,8 @@ import {
 import { Button, Form, Input, Spin } from "@/ui";
 import { message } from "@/utils/message";
 
-import { request } from "../../../api/request";
-import { withFromWorkspace } from "../../../utils/fromWorkspace";
+import { request } from "@/api/request";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 
 interface FileEditModalProps {
   open: boolean;

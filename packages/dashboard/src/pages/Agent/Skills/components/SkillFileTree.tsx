@@ -4,10 +4,10 @@ import type { TreeDataNode } from "@/ui";
 import { Folder, PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
-import { request } from "../../../../api/request";
-import { withFromWorkspace } from "../../../../utils/fromWorkspace";
-import { fileTreeIcon } from "../../../../utils/fileTreeIcon";
-import { workspaceEntryPath } from "../../../../utils/workspacePath";
+import { request } from "@/api/request";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
+import { fileTreeIcon } from "@/utils/fileTreeIcon";
+import { workspaceEntryPath } from "@/utils/workspacePath";
 
 const TREE_PANE_CLASS =
   "flex min-h-0 w-55 shrink-0 flex-col border-r border-border bg-muted";

@@ -18,13 +18,13 @@ import type {
   ExtractTriggerMode,
   GlobalMemoryDefaults,
   MemoryOverrideMode,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import {
   MODEL_AUTO_VALUE,
   buildModelSelectOptions,
   defaultModelToForm,
   type ModelPickerOption,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 import { memorySettingsStyles as styles } from "./memorySettingsStyles";
 import MemoryRuleField from "./shared/MemoryRuleField";
 import SectionIcon from "./shared/SectionIcon";

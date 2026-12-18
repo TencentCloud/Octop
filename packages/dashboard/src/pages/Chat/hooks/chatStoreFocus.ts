@@ -1,4 +1,4 @@
-import { buildDashboardChatWsUrl } from "../../../api/modules/wsChat";
+import { buildDashboardChatWsUrl } from "@/api/modules/wsChat";
 import { type ChatAttachment, type SessionStreamState } from "./sseHelpers";
 import {
   isRoomHostSpeaker,

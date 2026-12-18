@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, DragEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { uploadFile } from "../../../api/modules/upload";
-import { agentAttachmentAccessUrl } from "../../../utils/toolMediaBlocks";
+import { uploadFile } from "@/api/modules/upload";
+import { agentAttachmentAccessUrl } from "@/utils/toolMediaBlocks";
 import type { ChatAttachment } from "./useChat";
 import { message as antMessage } from "@/utils/message";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { apiErrorMessage } from "@/utils/apiError";
 
 import { inferAttachmentKind } from "../utils/chatAttachments";
 import {
   DESKTOP_FILE_DROP_EVENT,
   filesFromDesktopDrop,
   type DesktopFileDropDetail,
-} from "../../../utils/desktopFileDrop";
+} from "@/utils/desktopFileDrop";
 import {
   dragHasFiles,
   filesFromSnapshot,
@@ -20,7 +20,7 @@ import {
   snapshotDroppedEntries,
   type CollectedDrop,
 } from "../utils/droppedFiles";
-import { useServerUploadLimit } from "../../../hooks/useServerUploadLimit";
+import { useServerUploadLimit } from "@/hooks/useServerUploadLimit";
 
 export function useChatAttachments(agentId: string | null | undefined) {
   const { t } = useTranslation();

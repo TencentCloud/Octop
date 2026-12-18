@@ -1,9 +1,9 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/ui";
-import { incomingShareProps } from "../../../components/SharedResourceBadge";
-import { isOwnedExpert } from "../../../utils/sharedExpert";
-import { isBridgeAgentId } from "../../../utils/remoteExpert";
+import { incomingShareProps } from "@/components/SharedResourceBadge";
+import { isOwnedExpert } from "@/utils/sharedExpert";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
 import ExpertAgentAvatar from "../../Chat/components/ExpertAgentAvatar";
 import { managedRunnerId } from "./ManagedAvatarMark";
 

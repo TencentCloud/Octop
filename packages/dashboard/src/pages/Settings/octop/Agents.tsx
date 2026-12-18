@@ -33,13 +33,13 @@ import {
   User,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { useCardTableView } from "../../../hooks/useCardTableView";
-import { formatAgentError } from "../../../utils/agentError";
-import type { OctopAgent } from "../../../context/AgentContext";
-import PageShell from "../../../layouts/PageShell";
-import AgentProfileDrawer from "../../../components/AgentProfileDrawer";
-import { OctopCardGrid } from "../../../components/OctopCard";
+import { request } from "@/api/request";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { formatAgentError } from "@/utils/agentError";
+import type { OctopAgent } from "@/context/AgentContext";
+import PageShell from "@/layouts/PageShell";
+import AgentProfileDrawer from "@/components/AgentProfileDrawer";
+import { OctopCardGrid } from "@/components/OctopCard";
 import { AdminAgentCard } from "./AdminAgentCard";
 
 const { Text } = Typography;

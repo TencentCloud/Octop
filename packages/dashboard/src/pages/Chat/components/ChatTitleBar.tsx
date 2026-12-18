@@ -22,7 +22,7 @@ import SessionChannelIcon from "./SessionChannelIcon";
 import SessionShareMark from "./SessionShareMark";
 import TeamChatBadge from "./TeamChatBadge";
 import RemoteExpertHint from "./RemoteExpertHint";
-import { isImeComposing } from "../../../utils/ime";
+import { isImeComposing } from "@/utils/ime";
 import { useCollapseThinking } from "../hooks/useCollapseThinking";
 
 const TITLE_ACTION_BTN_CLASS =

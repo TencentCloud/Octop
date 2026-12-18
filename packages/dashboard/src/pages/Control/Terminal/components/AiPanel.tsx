@@ -11,20 +11,20 @@ import { Button, Input, Spin, Segmented } from "@/ui";
 import { SquareTerminal, Send, Square } from "lucide-react";
 import AssistantFrame, {
   type AssistantPlacement,
-} from "../../../../components/AssistantFrame/AssistantFrame";
-import type { OctopAgent } from "../../../../context/AgentContext";
-import { terminalAiApi } from "../../../../api/modules/terminalAi";
-import { providerApi } from "../../../../api/modules/provider";
+} from "@/components/AssistantFrame/AssistantFrame";
+import type { OctopAgent } from "@/context/AgentContext";
+import { terminalAiApi } from "@/api/modules/terminalAi";
+import { providerApi } from "@/api/modules/provider";
 import {
   apiErrorMessage,
   isNotFoundApiError,
-} from "../../../../utils/apiError";
-import { isAgentModelConfigError } from "../../../../utils/agentError";
+} from "@/utils/apiError";
+import { isAgentModelConfigError } from "@/utils/agentError";
 import { formatOpsEnsureError } from "../useOpsEngineer";
-import type { TerminalContext } from "../../../../api/modules/terminalAi";
-import { useAgentThreadChat } from "../../../../hooks/useAgentThreadChat";
-import { useTerminalAutopilot } from "../../../../hooks/useTerminalAutopilot";
-import MessageList from "../../../Chat/components/MessageList";
+import type { TerminalContext } from "@/api/modules/terminalAi";
+import { useAgentThreadChat } from "@/hooks/useAgentThreadChat";
+import { useTerminalAutopilot } from "@/hooks/useTerminalAutopilot";
+import MessageList from "@/pages/Chat/components/MessageList";
 import { formatTerminalUserMessage } from "../terminalContext";
 import AutopilotPlan from "./AutopilotPlan";
 

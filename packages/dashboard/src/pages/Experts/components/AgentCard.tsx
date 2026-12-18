@@ -21,13 +21,13 @@ import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
 import SkillCatalogDrawer from "./SkillCatalogDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import { memoryPaths } from "../../../routes/memoryPaths";
+import { memoryPaths } from "@/routes/memoryPaths";
 import MbtiCatalogDrawer from "./MbtiCatalogDrawer";
 import ToolCatalogDrawer from "./ToolCatalogDrawer";
 import PluginCatalogDrawer from "./PluginCatalogDrawer";
-import { request } from "../../../api/request";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { useAgent } from "../../../context/AgentContext";
+import { request } from "@/api/request";
+import type { OctopAgent } from "@/context/AgentContext";
+import { useAgent } from "@/context/AgentContext";
 import { ExpertIcon } from "./iconForName";
 import { ManagedAvatarMark } from "./ManagedAvatarMark";
 import {
@@ -36,9 +36,9 @@ import {
   isAgentChatReady,
   isAgentModelConfigError,
   shortAgentError,
-} from "../../../utils/agentError";
-import { agentStateStyle } from "../../../utils/agentStateStyle";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/utils/agentError";
+import { agentStateStyle } from "@/utils/agentStateStyle";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   AGENT_CARD2_CHAT_BTN_CLASS,
   AGENT_CARD2_CHIPS_CLASS,
@@ -68,18 +68,18 @@ import {
   AGENT_CARD_ID_VALUE_CLASS,
 } from "../expertStyles";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
-import { expertDeleteConfirm } from "../../../utils/remoteExpert";
+import { expertDeleteConfirm } from "@/utils/remoteExpert";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../../components/SharedResourceBadge";
+} from "@/components/SharedResourceBadge";
 import {
   canManageExpert,
   canReadAgentRuntimeStatus,
   isSharedExpertViewer,
-} from "../../../utils/sharedExpert";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import type { PublishedExpert } from "../../../api/modules/publishedExperts";
+} from "@/utils/sharedExpert";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import type { PublishedExpert } from "@/api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
 

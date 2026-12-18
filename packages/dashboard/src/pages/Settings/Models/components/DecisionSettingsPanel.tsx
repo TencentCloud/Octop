@@ -24,12 +24,12 @@ import {
   decisionApi,
   type DecisionProvider,
   type DecisionSettings,
-} from "../../../../api/modules/decision";
-import customProviderLogo from "../../../../assets/providers/custom-provider.svg";
-import jevLogo from "../../../../assets/providers/jev.png";
-import layaLogo from "../../../../assets/providers/laya.png";
-import microsoftLogo from "../../../../assets/providers/microsoft.png";
-import { apiErrorMessage } from "../../../../utils/apiError";
+} from "@/api/modules/decision";
+import customProviderLogo from "@/assets/providers/custom-provider.svg";
+import jevLogo from "@/assets/providers/jev.png";
+import layaLogo from "@/assets/providers/laya.png";
+import microsoftLogo from "@/assets/providers/microsoft.png";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   OctopCard,
   OctopCardDesc,
@@ -43,7 +43,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { DrawerFields } from "./DecisionDrawerFields";
 import {
   defaultEndpoint,

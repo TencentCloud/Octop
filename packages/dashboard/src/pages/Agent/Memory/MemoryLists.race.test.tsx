@@ -12,7 +12,7 @@ import {
   makeEntity,
   makeEpisode,
   makeJournal,
-} from "../../../test/memoryFixtures";
+} from "@/test/memoryFixtures";
 
 const mocks = vi.hoisted(() => ({
   atoms: vi.fn(),
@@ -45,17 +45,17 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: mocks.t, i18n: { language: "zh" } }),
 }));
-vi.mock("../../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
-vi.mock("../../../hooks/useServerTimezone", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
-vi.mock("../../../utils/message", () => ({
+vi.mock("@/utils/message", () => ({
   message: { error: mocks.error, success: mocks.success },
 }));
-vi.mock("../../../utils/modal", () => ({
+vi.mock("@/utils/modal", () => ({
   modal: { confirm: mocks.confirmDelete },
 }));
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   memoryDashboardApi: {
     listAtoms: mocks.atoms,
     listRawEvents: mocks.raw,
@@ -68,7 +68,7 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
   },
   isAtomDeprecated: () => false,
 }));
-vi.mock("../../../api/modules/octopThreads", () => ({
+vi.mock("@/api/modules/octopThreads", () => ({
   CHAT_HISTORY_PAGE_SIZE: 50,
   octopThreadsApi: {
     list: mocks.threads,
@@ -78,7 +78,7 @@ vi.mock("../../../api/modules/octopThreads", () => ({
 }));
 vi.mock("./shared/LineageStrip", () => ({ default: () => null }));
 vi.mock("./shared/MemoryPipelineEmpty", () => ({ default: () => null }));
-vi.mock("../../../components/Markdown/LazyMarkdown", () => ({
+vi.mock("@/components/Markdown/LazyMarkdown", () => ({
   default: () => null,
 }));
 vi.mock("./shared/editAtom", () => ({ confirmEditAtom: mocks.edit }));

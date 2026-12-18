@@ -3,7 +3,7 @@ import type {
   CustomMcpServerSpec,
   CustomMcpServers,
   CustomMcpTransport,
-} from "../../../api/modules/connectors";
+} from "@/api/modules/connectors";
 
 export type EditorMode = "visual" | "json";
 

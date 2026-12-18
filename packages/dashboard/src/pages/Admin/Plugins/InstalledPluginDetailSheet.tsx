@@ -3,10 +3,10 @@ import { Alert, Switch, Tag } from "@/ui";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
-import { pluginsApi, type InstalledPlugin } from "../../../api/modules/plugins";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
-import { ResourceVisibilityCollapse } from "../../../components/ResourceVisibilityFields";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { pluginsApi, type InstalledPlugin } from "@/api/modules/plugins";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
+import { ResourceVisibilityCollapse } from "@/components/ResourceVisibilityFields";
+import { apiErrorMessage } from "@/utils/apiError";
 import { PluginCapabilities } from "./PluginCapabilities";
 import { PluginDetailIdentity } from "./PluginDetailIdentity";
 import {

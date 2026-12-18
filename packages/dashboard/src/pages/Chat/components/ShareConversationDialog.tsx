@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 import {
   octopThreadsApi,
   type ThreadShareLink,
-} from "../../../api/modules/octopThreads";
-import { message } from "../../../utils/message";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { copyText } from "../../../utils/copyText";
-import { publicUrl } from "../../../utils/publicUrl";
-import { formatServerDateTime } from "../../../utils/formatMessageTime";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
+} from "@/api/modules/octopThreads";
+import { message } from "@/utils/message";
+import { apiErrorMessage } from "@/utils/apiError";
+import { copyText } from "@/utils/copyText";
+import { publicUrl } from "@/utils/publicUrl";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 
 function sharePageUrl(shareId: string): string {
   return new URL(publicUrl(`share/${shareId}`), window.location.origin).href;

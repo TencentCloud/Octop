@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../api/modules/memoryDashboard", () => ({
+vi.mock("@/api/modules/memoryDashboard", () => ({
   default: {
     getStrongMemory: vi.fn(),
     putStrongMemory: vi.fn(),
@@ -12,12 +12,12 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
     reviewManualMemory: vi.fn(),
   },
 }));
-vi.mock("../../../utils/message", () => ({
+vi.mock("@/utils/message", () => ({
   message: { success: vi.fn(), error: vi.fn() },
 }));
 
-import memoryApi from "../../../api/modules/memoryDashboard";
-import { message } from "../../../utils/message";
+import memoryApi from "@/api/modules/memoryDashboard";
+import { message } from "@/utils/message";
 import StrongMemory from "./StrongMemory";
 
 const api = vi.mocked(memoryApi);

@@ -3,9 +3,9 @@ import { Empty } from "@/ui";
 import { cn } from "@octop/ui";
 import { Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { UsageContextResponse } from "../../../../api/types/usage";
-import { useServerTimezone } from "../../../../hooks/useServerTimezone";
-import { formatServerDateTimeSeconds } from "../../../../utils/formatMessageTime";
+import type { UsageContextResponse } from "@/api/types/usage";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerDateTimeSeconds } from "@/utils/formatMessageTime";
 import { formatCompactCount } from "../formatUsageCount";
 import {
   CARD_HEADER_CLASS,

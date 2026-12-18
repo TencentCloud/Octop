@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { request } from "../../../../api/request";
+import { request } from "@/api/request";
 import type { ProviderModel, ProviderRow } from "../useProviders";
 import { isEmbeddingModel, providerHasCredential } from "../useProviders";
 import { isOnnxProviderRow } from "../presetUtils";

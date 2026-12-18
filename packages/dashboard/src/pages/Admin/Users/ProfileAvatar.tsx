@@ -1,4 +1,4 @@
-import { request, requestUpload } from "../../../api/request";
+import { request, requestUpload } from "@/api/request";
 import {
   ResourceAvatar,
   ResourceAvatarPicker,
@@ -6,7 +6,7 @@ import {
   resolveAvatarPreset as resolveCatalogPreset,
   USER_AVATAR_PRESETS,
   type AvatarPresetCatalog,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import {
   ROLE_SELECT_ICON_CLASS,
   ROLE_SELECT_NAME_CLASS,

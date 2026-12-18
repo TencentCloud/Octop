@@ -5,14 +5,14 @@ import { X } from "lucide-react";
 import SessionList from "./SessionList";
 import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
 import type { Session } from "../hooks/useSessions";
-import type { OctopAgent } from "../../../context/AgentContext";
-import RailEdgeControl from "../../../components/RailEdgeControl";
+import type { OctopAgent } from "@/context/AgentContext";
+import RailEdgeControl from "@/components/RailEdgeControl";
 import { EXPAND_CHAT_RAIL_EVENT } from "../chatRailEvents";
 import {
   isMacPlatform,
   railShortcutAria,
   railShortcutLabel,
-} from "../../../utils/railShortcuts";
+} from "@/utils/railShortcuts";
 
 interface ChatSidebarPanelProps {
   isMobile: boolean;

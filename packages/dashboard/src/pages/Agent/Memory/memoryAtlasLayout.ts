@@ -4,7 +4,7 @@ import type {
   AtomItem,
   CandidateItem,
   EntityItem,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };

@@ -3,8 +3,8 @@ import { Drawer, Empty, Pagination, Spin } from "@/ui";
 import { ArrowUpRight, History } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import type { CronJobSpecOutput } from "../../../../api/types";
-import { octopCronApi, type CronRunRow } from "../../../../api/modules/cronjob";
+import type { CronJobSpecOutput } from "@/api/types";
+import { octopCronApi, type CronRunRow } from "@/api/modules/cronjob";
 import {
   OctopCard,
   OctopCardDesc,
@@ -19,7 +19,7 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
   type OctopCardStateTone,
-} from "../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import { formatCronTimestamp } from "../cronDisplay";
 
 type CronJob = CronJobSpecOutput;

@@ -6,16 +6,16 @@ import {
   memoryMcpApi,
   type MemoryMcpToken,
   type CodexStatus,
-} from "../../../api/modules/memoryMcp";
-import { providerApi } from "../../../api/modules/provider";
+} from "@/api/modules/memoryMcp";
+import { providerApi } from "@/api/modules/provider";
 import {
   modelOptionLabel,
   modelOptionValue,
-} from "../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 import { message } from "@/utils/message";
 
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
-import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 
 interface Props {
   view: "model" | "setup" | "onboarding";

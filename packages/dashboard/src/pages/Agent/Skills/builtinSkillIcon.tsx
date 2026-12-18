@@ -1,18 +1,18 @@
 import type { ReactNode } from "react";
 
-import cloudIcon from "../../../assets/skills/cloud.svg";
-import codeIcon from "../../../assets/skills/code.svg";
-import filesIcon from "../../../assets/skills/files.svg";
-import genericIcon from "../../../assets/skills/generic.svg";
-import installSkillIcon from "../../../assets/skills/install-skill.svg";
-import memoryIcon from "../../../assets/skills/memory.svg";
-import newsIcon from "../../../assets/skills/news.svg";
-import settingsIcon from "../../../assets/skills/settings.svg";
-import sheetsIcon from "../../../assets/skills/sheets.svg";
-import shieldIcon from "../../../assets/skills/shield.svg";
-import skillManagerIcon from "../../../assets/skills/skill-manager.svg";
-import slidesIcon from "../../../assets/skills/slides.svg";
-import webSearchIcon from "../../../assets/skills/web-search.svg";
+import cloudIcon from "@/assets/skills/cloud.svg";
+import codeIcon from "@/assets/skills/code.svg";
+import filesIcon from "@/assets/skills/files.svg";
+import genericIcon from "@/assets/skills/generic.svg";
+import installSkillIcon from "@/assets/skills/install-skill.svg";
+import memoryIcon from "@/assets/skills/memory.svg";
+import newsIcon from "@/assets/skills/news.svg";
+import settingsIcon from "@/assets/skills/settings.svg";
+import sheetsIcon from "@/assets/skills/sheets.svg";
+import shieldIcon from "@/assets/skills/shield.svg";
+import skillManagerIcon from "@/assets/skills/skill-manager.svg";
+import slidesIcon from "@/assets/skills/slides.svg";
+import webSearchIcon from "@/assets/skills/web-search.svg";
 
 const ICON_SIZE = 44;
 

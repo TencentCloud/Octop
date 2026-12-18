@@ -3,22 +3,22 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
-import { type AcpSessionMode } from "../../../api/modules/acp";
-import { preferencesApi } from "../../../api/modules/preferences";
-import type { ResolvedModel } from "../../../api/types";
-import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
+import { type AcpSessionMode } from "@/api/modules/acp";
+import { preferencesApi } from "@/api/modules/preferences";
+import type { ResolvedModel } from "@/api/types";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
-import type { AgentSubagentSummary } from "../../../api/modules/subagents";
+import type { AgentSubagentSummary } from "@/api/modules/subagents";
 import {
   modelOptionLabel,
   modelOptionValue,
-} from "../../../utils/modelOptions";
-import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
-import type { SlashMenuGroup } from "../../../utils/slashCategories";
+} from "@/utils/modelOptions";
+import { customProviderLogo, getProviderLogo } from "@/assets/providers";
+import type { SlashMenuGroup } from "@/utils/slashCategories";
 import type { SlashMenuItem } from "../hooks/useSlashMentionInput";
 import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
-import { isSttAvailable } from "../../../hooks/useVoiceInput";
+import { isSttAvailable } from "@/hooks/useVoiceInput";
 import { parseSkillSlugsInText } from "../utils/skillSlash";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
 import {

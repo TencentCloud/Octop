@@ -10,8 +10,8 @@ import { App, Button, Form, Input, Switch, Tooltip } from "@/ui";
 import { Check, Download, Pencil, Search, Trash2, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { request } from "../../../../../api/request";
-import type { ResourceVisibilityMode } from "../../../../../api/modules/userGroups";
+import { request } from "@/api/request";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
 import {
   isEmbeddingModel,

@@ -14,10 +14,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import dayjs, { type Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "@/ui";
-import { providerApi } from "../../../../api/modules/provider";
-import { connectorsApi } from "../../../../api/modules/connectors";
-import { octopThreadsApi } from "../../../../api/modules/octopThreads";
-import { isBridgeAgentId } from "../../../../utils/remoteExpert";
+import { providerApi } from "@/api/modules/provider";
+import { connectorsApi } from "@/api/modules/connectors";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
 import {
   buildDefaultFormValues,
   SCHEDULE_PRESETS,
@@ -30,8 +30,8 @@ import {
   CRON_PROMPT_MAX_LEN,
   CRON_SCRIPT_MAX_LEN,
 } from "../constants";
-import { CHANNEL_LABEL_KEYS } from "../../../Agent/Channels/components/constants";
-import ExpertComposerDefaultsFields from "../../../Experts/components/ExpertComposerDefaultsFields";
+import { CHANNEL_LABEL_KEYS } from "@/pages/Agent/Channels/components/constants";
+import ExpertComposerDefaultsFields from "@/pages/Experts/components/ExpertComposerDefaultsFields";
 import { LATEST_SESSION_TARGET, channelFromSessionKey } from "../cronDisplay";
 import { defaultOnceRunAt, isFutureWallClock } from "../onceSchedule";
 import type { CronJobFormValues } from "../useCronJobs";
@@ -40,7 +40,7 @@ import {
   defaultModelToForm,
   MODEL_AUTO_VALUE,
   type ModelPickerOption,
-} from "../../../../utils/modelOptions";
+} from "@/utils/modelOptions";
 const { Text } = Typography;
 
 interface JobDrawerProps {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { request } from "../../../api/request";
-import type { HitlActionRequest } from "../../../api/types/hitl";
+import { request } from "@/api/request";
+import type { HitlActionRequest } from "@/api/types/hitl";
 
 export interface ThreadExecution {
   phase: "idle" | "queued" | "running" | "waiting_approval";

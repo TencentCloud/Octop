@@ -8,9 +8,9 @@ import {
   tlsApi,
   type PreflightCheck,
   type TlsStatus,
-} from "../../../api/modules/tls";
-import { updateApi } from "../../../api/modules/update";
-import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
+} from "@/api/modules/tls";
+import { updateApi } from "@/api/modules/update";
+import { useServiceRestartContext } from "@/context/ServiceRestartContext";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 
 const RESTART_BLOCK_CLASS = "mt-1 flex flex-col gap-2.5 [&_p]:m-0";

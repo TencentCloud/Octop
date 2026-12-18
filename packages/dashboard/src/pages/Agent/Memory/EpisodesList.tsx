@@ -28,15 +28,15 @@ import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi,
   type EpisodeItem,
-} from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
+} from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import {
   calendarDaysAgo,
   formatServerHourMinute,
   formatServerIsoDateTime,
   formatServerYmd,
-} from "../../../utils/formatMessageTime";
+} from "@/utils/formatMessageTime";
 
 const styles = {
   description: "mt-0 mb-3 text-[13px] leading-[1.6] text-(--mem-muted)",

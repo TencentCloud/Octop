@@ -41,7 +41,7 @@ import memoryPortableApi, {
   type AdoptSummary,
   type DoctorCheck,
   type DoctorReport,
-} from "../../../api/modules/memoryPortable";
+} from "@/api/modules/memoryPortable";
 
 const { Text, Paragraph } = Typography;
 

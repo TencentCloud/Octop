@@ -1,6 +1,6 @@
 import type { FormInstance } from "@/ui";
 
-import { splitMarkdownFrontmatter } from "../../../../utils/markdown";
+import { splitMarkdownFrontmatter } from "@/utils/markdown";
 import type { SkillDetail } from "../useSkills";
 import { DEFAULT_SKILL_EMOJI } from "../skillMarkdown";
 

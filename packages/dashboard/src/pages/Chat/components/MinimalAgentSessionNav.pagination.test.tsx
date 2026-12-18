@@ -25,8 +25,8 @@ vi.mock("../../Settings/AdvancedSettings/BridgeSettings", () => ({
 import {
   octopThreadsApi,
   type OctopThread,
-} from "../../../api/modules/octopThreads";
-import type { OctopAgent } from "../../../context/AgentContext";
+} from "@/api/modules/octopThreads";
+import type { OctopAgent } from "@/context/AgentContext";
 import { emitSessionEvent } from "../hooks/chatStore";
 import type { Session } from "../hooks/useSessions";
 import MinimalAgentSessionNav from "./MinimalAgentSessionNav";

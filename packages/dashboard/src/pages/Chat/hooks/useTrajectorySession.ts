@@ -3,7 +3,7 @@ import {
   trajectoryApi,
   type TrajectoryEvent,
   type TrajectoryMetrics,
-} from "../../../api/modules/trajectory";
+} from "@/api/modules/trajectory";
 
 interface UseTrajectorySessionOptions {
   agentId?: string;

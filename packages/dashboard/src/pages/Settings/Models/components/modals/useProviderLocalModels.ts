@@ -11,14 +11,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App, Form } from "@/ui";
 
 import { useTranslation } from "react-i18next";
-import { request } from "../../../../../api/request";
-import { ApiResponseError } from "../../../../../api/responseError";
-import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
-import { onnxModelApi } from "../../../../../api/modules/onnxModel";
+import { request } from "@/api/request";
+import { ApiResponseError } from "@/api/responseError";
+import { ollamaModelApi } from "@/api/modules/ollamaModel";
+import { onnxModelApi } from "@/api/modules/onnxModel";
 import {
   setOnnxDownloadProgressHandler,
   watchOnnxDownload,
-} from "../../../../../api/modules/onnxDownloadWatcher";
+} from "@/api/modules/onnxDownloadWatcher";
 import { expandOllamaDownloadedIds } from "../../ollamaNames";
 
 const POLL_INTERVAL_MS = 3000;

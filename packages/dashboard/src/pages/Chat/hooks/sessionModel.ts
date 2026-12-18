@@ -2,8 +2,8 @@ import {
   normalizeThreadArtifacts,
   type ThreadArtifact,
   type TurnOutcome,
-} from "../../../api/modules/octopThreads";
-import type { HitlSessionPolicy } from "../../../api/types/hitl";
+} from "@/api/modules/octopThreads";
+import type { HitlSessionPolicy } from "@/api/types/hitl";
 import { formatThreadTitle } from "../utils/threadTitle";
 import { parseHitlSessionPolicy } from "../utils/hitlSessionPolicy";
 

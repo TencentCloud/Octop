@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getStorageLogo } from "../../../assets/storage";
+import { getStorageLogo } from "@/assets/storage";
 import {
   STORAGE_KINDS,
   STORAGE_TYPE_DEFS,

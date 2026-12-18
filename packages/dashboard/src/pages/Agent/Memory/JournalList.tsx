@@ -24,14 +24,14 @@ import {
   type ExtractRunStats,
   type JournalItem,
   type ListJournalBody,
-} from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
+} from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import {
   calendarDaysAgo,
   formatServerHourMinute,
   formatServerYmd,
-} from "../../../utils/formatMessageTime";
+} from "@/utils/formatMessageTime";
 
 const PAGE_SIZE = 30;
 

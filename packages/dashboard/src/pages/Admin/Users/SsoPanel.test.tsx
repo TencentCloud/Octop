@@ -8,7 +8,7 @@ const { getOidcConfig, putOidcConfig, testOidcConfig } = vi.hoisted(() => ({
   testOidcConfig: vi.fn(),
 }));
 
-vi.mock("../../../api/modules/sso", () => ({
+vi.mock("@/api/modules/sso", () => ({
   ssoApi: {
     getOidcConfig,
     putOidcConfig,

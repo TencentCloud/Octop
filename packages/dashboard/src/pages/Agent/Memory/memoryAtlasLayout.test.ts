@@ -3,7 +3,7 @@ import {
   makeAtom,
   makeCandidate,
   makeEntity,
-} from "../../../test/memoryFixtures";
+} from "@/test/memoryFixtures";
 import {
   CARD,
   layoutAtlas,

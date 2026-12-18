@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OctopAgent } from "../../../context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
 
 const state = vi.hoisted(() => ({ activeAgentId: null as string | null }));
 const agents = [
@@ -16,7 +16,7 @@ const agents = [
   },
 ] as OctopAgent[];
 
-vi.mock("../../../context/AgentContext", () => ({
+vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({
     agents,
     activeAgentId: state.activeAgentId,
@@ -29,10 +29,10 @@ vi.mock("../../../context/AgentContext", () => ({
 }));
 
 vi.mock("./useTaskExamples", () => ({ useTaskExamples: () => [] }));
-vi.mock("../../../components/RemoteDisconnectBanner", () => ({
+vi.mock("@/components/RemoteDisconnectBanner", () => ({
   default: () => null,
 }));
-vi.mock("../../../components/EmptyState", () => ({
+vi.mock("@/components/EmptyState", () => ({
   OctopEmptyMascot: () => null,
 }));
 vi.mock("./components", () => ({

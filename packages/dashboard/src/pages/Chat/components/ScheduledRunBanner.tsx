@@ -1,6 +1,6 @@
 import { Alert } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { HitlActionRequest } from "../../../api/types/hitl";
+import type { HitlActionRequest } from "@/api/types/hitl";
 import type { HitlDecisionHandler } from "../utils/hitlSessionPolicy";
 import HitlApprovalCard from "./HitlApprovalCard";
 

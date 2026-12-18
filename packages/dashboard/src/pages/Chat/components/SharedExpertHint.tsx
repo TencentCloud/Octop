@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { OctopAgent } from "../../../context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../../components/SharedResourceBadge";
-import { isSharedExpertViewer } from "../../../utils/sharedExpert";
+} from "@/components/SharedResourceBadge";
+import { isSharedExpertViewer } from "@/utils/sharedExpert";
 
 /** Puts the shared pip on an expert avatar and names the owner on hover. */
 export default function SharedExpertHint({

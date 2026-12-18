@@ -11,13 +11,13 @@ import { message } from "@/utils/message";
 import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { request } from "../../../../../api/request";
-import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
-import { onnxModelApi } from "../../../../../api/modules/onnxModel";
+import { request } from "@/api/request";
+import { ollamaModelApi } from "@/api/modules/ollamaModel";
+import { onnxModelApi } from "@/api/modules/onnxModel";
 import {
   getProviderLogo,
   customProviderLogo,
-} from "../../../../../assets/providers";
+} from "@/assets/providers";
 import {
   OctopCard,
   OctopCardFooter,
@@ -30,7 +30,7 @@ import {
   OctopCardNameRow,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../../../components/OctopCard";
+} from "@/components/OctopCard";
 import type {
   ProviderModel,
   ProviderPreset,

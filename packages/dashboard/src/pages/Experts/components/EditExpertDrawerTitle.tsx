@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import BetaBadge from "../../../components/BetaBadge";
-import { isBridgeAgentId } from "../../../utils/remoteExpert";
+import BetaBadge from "@/components/BetaBadge";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
 import { TITLE_WITH_BETA_CLASS } from "../expertStyles";
 

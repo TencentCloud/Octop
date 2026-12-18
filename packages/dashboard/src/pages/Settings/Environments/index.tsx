@@ -3,8 +3,8 @@ import { App, Button } from "@/ui";
 
 import { useTranslation } from "react-i18next";
 
-import api from "../../../api";
-import { useIsMobile } from "../../../hooks/useIsMobile";
+import api from "@/api";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useEnvVars } from "./useEnvVars";
 import {
   PageHeader,
@@ -15,7 +15,7 @@ import {
   EnvRowCard,
   type Row,
 } from "./components";
-import { ListSkeleton } from "../../../components/Skeleton";
+import { ListSkeleton } from "@/components/Skeleton";
 
 const TABLE_CARD_CLASS =
   "overflow-hidden rounded-md border border-border bg-background";

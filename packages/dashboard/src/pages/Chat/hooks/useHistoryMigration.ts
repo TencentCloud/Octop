@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   octopThreadsApi,
   type HistoryMigrationStatus,
-} from "../../../api/modules/octopThreads";
+} from "@/api/modules/octopThreads";
 
 export function useHistoryMigration(
   agentId: string | null | undefined,

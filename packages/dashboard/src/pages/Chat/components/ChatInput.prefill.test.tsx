@@ -2,18 +2,18 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { createRef } from "react";
 
-vi.mock("../../../hooks/useIsMobile", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => false,
 }));
 
-vi.mock("../../../hooks/useSlashCommands", () => ({
+vi.mock("@/hooks/useSlashCommands", () => ({
   useSlashCommands: () => ({
     commands: [],
     labelFor: (cmd: string) => cmd,
   }),
 }));
 
-vi.mock("../../../hooks/useVoiceInput", () => ({
+vi.mock("@/hooks/useVoiceInput", () => ({
   useVoiceInput: () => ({
     recording: false,
     transcribing: false,
@@ -24,11 +24,11 @@ vi.mock("../../../hooks/useVoiceInput", () => ({
   }),
 }));
 
-vi.mock("../../../hooks/useKeepInVisualViewport", () => ({
+vi.mock("@/hooks/useKeepInVisualViewport", () => ({
   useKeepInVisualViewport: () => undefined,
 }));
 
-vi.mock("../../../hooks/viewport", () => ({
+vi.mock("@/hooks/viewport", () => ({
   isPwaDisplay: () => false,
   needsComposerVisualViewportFix: () => false,
 }));

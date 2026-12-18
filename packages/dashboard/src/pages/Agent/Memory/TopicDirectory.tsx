@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { EntityItem } from "../../../api/modules/memoryDashboard";
+import type { EntityItem } from "@/api/modules/memoryDashboard";
 import { memoryFocusStyles as styles } from "./memoryFocusStyles";
 
 const PAGE_SIZE = 50;

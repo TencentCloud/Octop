@@ -11,9 +11,9 @@ import { Spin, Tabs, Tooltip } from "@/ui";
 import { HardDrive, LayoutGrid, RefreshCw } from "lucide-react";
 
 import { useTranslation } from "react-i18next";
-import PageShell from "../../../layouts/PageShell";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
+import PageShell from "@/layouts/PageShell";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import {
   useStorageBackends,
   STORAGE_TYPE_DEFS,

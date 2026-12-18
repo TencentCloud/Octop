@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { ChevronRight, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import type { HitlDecisionHandler } from "../../../api/types/hitl";
+import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import {
   splitAssistantTurn,
@@ -10,7 +10,7 @@ import {
   turnUsedBrowserTool,
 } from "../utils/messageContent";
 import { layoutAssistantTurnHitl } from "../utils/layoutAssistantTurnHitl";
-import { useAgent } from "../../../context/AgentContext";
+import { useAgent } from "@/context/AgentContext";
 import MessageBubble from "./MessageBubble";
 import { ToolMediaStrip } from "./ToolMediaStrip";
 import {
@@ -18,8 +18,8 @@ import {
   turnHasProcessSummary,
   turnHasVisibleProcess,
 } from "./TurnProcessBlocks";
-import { collectTurnToolMedia } from "../../../utils/collectTurnToolMedia";
-import { collectTurnKnowledgeCitations } from "../../../utils/collectTurnKnowledgeCitations";
+import { collectTurnToolMedia } from "@/utils/collectTurnToolMedia";
+import { collectTurnKnowledgeCitations } from "@/utils/collectTurnKnowledgeCitations";
 import { KnowledgeCitationsStrip } from "./KnowledgeCitationsStrip";
 import { messageSpeakerId } from "../utils/messageGrouping";
 import { isAssistantProcessLive } from "./liveAssistantTurn";

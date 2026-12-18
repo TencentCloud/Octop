@@ -10,12 +10,12 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
-import { pluginsApi, type MarketPlugin } from "../../../api/modules/plugins";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
-import PillScroller from "../../../components/PillScroller";
-import { CardSkeleton } from "../../../components/Skeleton";
-import { apiErrorMessage } from "../../../utils/apiError";
-import { isCatalogNetworkError } from "../../../utils/networkError";
+import { pluginsApi, type MarketPlugin } from "@/api/modules/plugins";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import PillScroller from "@/components/PillScroller";
+import { CardSkeleton } from "@/components/Skeleton";
+import { apiErrorMessage } from "@/utils/apiError";
+import { isCatalogNetworkError } from "@/utils/networkError";
 import {
   OctopCard,
   OctopCardDesc,
@@ -32,7 +32,7 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   PLUGIN_CARD_GRID_CLASS,
   PLUGIN_DRAWER_CONTENT_CLASS,

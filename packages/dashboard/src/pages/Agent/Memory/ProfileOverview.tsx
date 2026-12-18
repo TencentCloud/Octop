@@ -16,11 +16,11 @@ import {
   User,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 import {
   calendarDaysAgo,
   formatServerYmd,
-} from "../../../utils/formatMessageTime";
+} from "@/utils/formatMessageTime";
 import type { TFunction } from "i18next";
 import { cn } from "@octop/ui";
 
@@ -29,7 +29,7 @@ import {
   type AtomItem,
   type EntityItem,
   type StatsCounts,
-} from "../../../api/modules/memoryDashboard";
+} from "@/api/modules/memoryDashboard";
 import { MEMORY_COLOR_VARS } from "./memoryStyles";
 
 const STAT_ITEM_CLASS =

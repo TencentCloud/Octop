@@ -9,12 +9,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useAgent } from "../../../../context/AgentContext";
-import { isAgentChatReady } from "../../../../utils/agentError";
-import { CardSkeleton } from "../../../../components/Skeleton";
-import { useCardTableView } from "../../../../hooks/useCardTableView";
-import { OctopEmptyMascot } from "../../../../components/EmptyState";
-import StreamSetupGuide from "../../../../components/StreamSetupGuide/StreamSetupGuide";
+import { useAgent } from "@/context/AgentContext";
+import { isAgentChatReady } from "@/utils/agentError";
+import { CardSkeleton } from "@/components/Skeleton";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { SkillCard } from "./SkillCard";
 import { SkillDrawer, type SkillFormValues } from "./SkillDrawer";
 import { SkillImportModal } from "./SkillImportModal";

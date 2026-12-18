@@ -6,9 +6,9 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { FlaskConical, Sparkles, Check } from "lucide-react";
 import { cn } from "@octop/ui";
-import api from "../../../../api";
-import type { MBTIType } from "../../../../api/types";
-import { useAgent } from "../../../../context/AgentContext";
+import api from "@/api";
+import type { MBTIType } from "@/api/types";
+import { useAgent } from "@/context/AgentContext";
 import MBTITest from "./MBTITest";
 import "../personalization.css";
 

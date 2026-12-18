@@ -10,9 +10,9 @@
  */
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../api/request";
-import { useAsyncResource } from "../../../hooks/useAsyncResource";
-import { showApiError } from "../../../utils/showApiToast";
+import { request } from "@/api/request";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { showApiError } from "@/utils/showApiToast";
 
 import { message } from "@/utils/message";
 

@@ -8,7 +8,7 @@ import {
   hiddenExpertsStorageKey,
 } from "../utils/hiddenExpertsPrefs";
 
-vi.mock("../../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 1, username: "tester" }),
 }));
 

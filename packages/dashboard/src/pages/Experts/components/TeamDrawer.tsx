@@ -10,36 +10,36 @@ import {
 import { Alert, Button, Form, Input, Select, Spin } from "@/ui";
 import { message } from "@/utils/message";
 
-import { request } from "../../../api/request";
+import { request } from "@/api/request";
 import {
   teamsApi,
   type TeamRecord,
   type TeamTemplateFile,
-} from "../../../api/modules/teams";
-import { octopAgentsApi } from "../../../api/modules/octopAgents";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
+} from "@/api/modules/teams";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import {
   expertPresetSrc,
   isUploadedAvatarUrl,
   ResourceAvatarPicker,
   splitExpertAvatarUrl,
   TEAM_AVATAR_PRESETS,
-} from "../../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import {
   ResourceVisibilityFormItem,
   useResourceVisibilityAvailable,
-} from "../../../components/ResourceVisibilityFields";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { useAgentFormResources } from "../../../hooks/useAgentFormResources";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { apiErrorMessage } from "../../../utils/apiError";
+} from "@/components/ResourceVisibilityFields";
+import type { OctopAgent } from "@/context/AgentContext";
+import { useAgentFormResources } from "@/hooks/useAgentFormResources";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   buildModelSelectOptions,
   defaultModelFromForm,
   defaultModelToForm,
   MODEL_AUTO_VALUE,
-} from "../../../utils/modelOptions";
-import { TEAM_AVATAR_URL, TEAM_ICON_NAME } from "../../../utils/teamAgent";
+} from "@/utils/modelOptions";
+import { TEAM_AVATAR_URL, TEAM_ICON_NAME } from "@/utils/teamAgent";
 import ExpertAgentAvatar from "../../Chat/components/ExpertAgentAvatar";
 import {
   buildBackendSpec,

@@ -1,7 +1,7 @@
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { memoryPaths, type MemoryArea } from "../../../routes/memoryPaths";
-import { userCan } from "../../../utils/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { memoryPaths, type MemoryArea } from "@/routes/memoryPaths";
+import { userCan } from "@/utils/permissions";
 import MemoryWorkspace from "./MemoryWorkspace";
 
 interface Props {

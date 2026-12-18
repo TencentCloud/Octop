@@ -1,12 +1,12 @@
 import { Skeleton } from "@/ui";
 import { ArrowRight, History } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { AtomItem } from "../../../api/modules/memoryDashboard";
-import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import type { AtomItem } from "@/api/modules/memoryDashboard";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 import {
   formatServerIsoDateTime,
   formatServerYmd,
-} from "../../../utils/formatMessageTime";
+} from "@/utils/formatMessageTime";
 import {
   MEMORY_DIGEST_ROW_CLASS,
   MEMORY_MORE_LINK_CLASS,

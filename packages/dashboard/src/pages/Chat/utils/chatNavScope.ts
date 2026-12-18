@@ -1,5 +1,5 @@
-import { isRemoteShadowAgent } from "../../../utils/remoteExpert";
-import { isTeamAgent } from "../../../utils/teamAgent";
+import { isRemoteShadowAgent } from "@/utils/remoteExpert";
+import { isTeamAgent } from "@/utils/teamAgent";
 
 /** Classic chat-nav filter under the search box. */
 export type ChatNavScope = "experts" | "teams" | "cloud";

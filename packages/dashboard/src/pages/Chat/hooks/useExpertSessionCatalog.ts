@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import type { OctopAgent } from "../../../context/AgentContext";
-import { isAgentChatReady } from "../../../utils/agentError";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import type { OctopAgent } from "@/context/AgentContext";
+import { isAgentChatReady } from "@/utils/agentError";
 import { sortSessions, toSession, type Session } from "./useSessions";
 
 /** How many threads to scan per expert while the nav search box is active. */

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import { type KnowledgeBase } from "../../../api/modules/knowledgeBases";
-import type { ResolvedModel } from "../../../api/types";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { useAgent } from "../../../context/AgentContext";
-import { useAcpSessionModes } from "../../../hooks/useAcpSessionModes";
-import { isUnattendedSessionMode } from "../../../api/modules/acp";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import { type KnowledgeBase } from "@/api/modules/knowledgeBases";
+import type { ResolvedModel } from "@/api/types";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useAgent } from "@/context/AgentContext";
+import { useAcpSessionModes } from "@/hooks/useAcpSessionModes";
+import { isUnattendedSessionMode } from "@/api/modules/acp";
 import { saveConnectors, saveKnowledgeBaseIds } from "../utils/chatStorage";
 import {
   isPendingThread,
@@ -14,7 +14,7 @@ import {
   syncSessionMode,
   syncSessionModel,
 } from "./useSessions";
-import { isTeamAgent } from "../../../utils/teamAgent";
+import { isTeamAgent } from "@/utils/teamAgent";
 import * as chatStore from "./chatStore";
 import {
   DEFAULT_CONVERSATION_MODE,

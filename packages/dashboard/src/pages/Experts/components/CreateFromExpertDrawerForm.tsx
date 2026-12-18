@@ -7,13 +7,13 @@ import {
   SheetTitle,
 } from "@octop/ui";
 import { Alert, Button, Form, Input, Select, Spin } from "@/ui";
-import { AgentAdvancedConfigFields } from "../../../components/AgentAdvancedConfigFields";
-import { expertPresetSrc } from "../../../components/AvatarPicker";
-import ExpertColorPicker from "../../../components/ExpertColorPicker";
+import { AgentAdvancedConfigFields } from "@/components/AgentAdvancedConfigFields";
+import { expertPresetSrc } from "@/components/AvatarPicker";
+import ExpertColorPicker from "@/components/ExpertColorPicker";
 import AgentTrajectoryField from "./AgentTrajectoryField";
-import { expertPaletteColor } from "../../../utils/expertColor";
-import { isCuratedPalette } from "../../../styles/themePalettes";
-import { MODEL_AUTO_VALUE } from "../../../utils/modelOptions";
+import { expertPaletteColor } from "@/utils/expertColor";
+import { isCuratedPalette } from "@/styles/themePalettes";
+import { MODEL_AUTO_VALUE } from "@/utils/modelOptions";
 import {
   CONVERSATION_MODES,
   DEFAULT_CONVERSATION_MODE,
@@ -21,7 +21,7 @@ import {
 import { metaForFile } from "./iconForName";
 import AgentBackendFields from "./AgentBackendFields";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
-import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
+import { ResourceVisibilityFormItem } from "@/components/ResourceVisibilityFields";
 import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
 import WelcomeConfig from "./WelcomeConfig";
 import FileEditModal from "./FileEditModal";

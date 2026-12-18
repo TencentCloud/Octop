@@ -10,8 +10,8 @@
  */
 
 import { useTranslation } from "react-i18next";
-import { normalizeUiLocale, type UiLocale } from "../../../utils/locale";
-import { pickLocale, type LocalizedText } from "../../../utils/localizedText";
+import { normalizeUiLocale, type UiLocale } from "@/utils/locale";
+import { pickLocale, type LocalizedText } from "@/utils/localizedText";
 
 export interface SkillLabelInput {
   slug?: string;

@@ -20,13 +20,13 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-vi.mock("../../../api/modules/octopThreads", () => ({
+vi.mock("@/api/modules/octopThreads", () => ({
   octopThreadsApi: {
     rebind: (...args: unknown[]) => rebindMock(...args),
   },
 }));
 
-vi.mock("../../../api/modules/octopAgents", () => ({
+vi.mock("@/api/modules/octopAgents", () => ({
   octopAgentsApi: {
     markRead: (...args: unknown[]) => markReadMock(...args),
   },

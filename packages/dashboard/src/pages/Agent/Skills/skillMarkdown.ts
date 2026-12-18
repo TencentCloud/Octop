@@ -1,4 +1,4 @@
-import { splitMarkdownFrontmatter } from "../../../utils/markdown";
+import { splitMarkdownFrontmatter } from "@/utils/markdown";
 import type { SkillDetail } from "./useSkills";
 
 export const DEFAULT_SKILL_EMOJI = "✨";

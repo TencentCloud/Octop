@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { CronJobSpecOutput } from "../../../api/types";
+import type { CronJobSpecOutput } from "@/api/types";
 import { buildDefaultFormValues } from "./components/constants";
 import { jobToFormValues, toOctopCreateBody } from "./useCronJobs";
 

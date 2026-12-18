@@ -13,7 +13,7 @@ import {
   withdrawCommittedSteer,
 } from "./chatStore";
 
-vi.mock("../../../api/config", () => ({
+vi.mock("@/api/config", () => ({
   getApiUrl: (path: string) => `/api${path}`,
 }));
 

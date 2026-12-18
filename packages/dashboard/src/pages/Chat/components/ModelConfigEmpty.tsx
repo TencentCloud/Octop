@@ -1,7 +1,7 @@
 import { Button } from "@/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { OctopEmptyMascot } from "../../../components/EmptyState";
+import { OctopEmptyMascot } from "@/components/EmptyState";
 
 interface ModelConfigEmptyProps {
   canConfigure: boolean;
