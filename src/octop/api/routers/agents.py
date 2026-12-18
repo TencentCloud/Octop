@@ -17,7 +17,7 @@ from octop.api.common.agent import (
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.common.workspace import require_agent_workspace
-from octop.api.deps import current_user, get_server
+from octop.api.deps import SKIP_SLIDING_RENEWAL_ATTR, current_user, get_server
 from octop.infra.agents.experts.avatar import (
     agent_avatar_api_path,
     avatar_etag,
@@ -593,6 +593,7 @@ async def get_agent_avatar(
     server: Any = Depends(get_server),
 ) -> Response:
     """Return the uploaded avatar bytes. Owner or shared-agent viewers."""
+    setattr(request.state, SKIP_SLIDING_RENEWAL_ATTR, True)
     workspace = await require_agent_workspace(agent_id, user=user, server=server, owner_only=False)
     found = await read_workspace_avatar(workspace)
     if found is None:
