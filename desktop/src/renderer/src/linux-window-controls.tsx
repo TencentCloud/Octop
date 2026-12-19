@@ -3,7 +3,6 @@ import CloseIcon from "../../../../packages/dashboard/src/assets/window-controls
 import MaximizeIcon from "../../../../packages/dashboard/src/assets/window-controls/maximize.svg?react";
 import MinimizeIcon from "../../../../packages/dashboard/src/assets/window-controls/minimize.svg?react";
 import RestoreIcon from "../../../../packages/dashboard/src/assets/window-controls/restore.svg?react";
-import styles from "./linux-window-controls.module.less";
 
 const GLYPH = {
   minimize: MinimizeIcon,
@@ -11,6 +10,9 @@ const GLYPH = {
   restore: RestoreIcon,
   close: CloseIcon,
 } as const;
+
+const CAPTION_BTN_BASE =
+  "m-0 flex h-full w-[46px] cursor-default items-center justify-center rounded-none border-0 bg-transparent p-0 text-(--text) [&_svg]:block [&_svg]:size-3.5";
 
 function linuxDesktop(): boolean {
   return (
@@ -52,12 +54,23 @@ export function LinuxWindowControls() {
   const controls = window.octopDesktop?.windowControls;
 
   return (
-    <div className={styles.controls} role="group" aria-label="窗口控制">
-      <button type="button" title="最小化" aria-label="最小化" onClick={() => controls?.minimize()}>
+    <div
+      className="fixed top-0 right-0 z-[3] flex h-8 [direction:ltr]"
+      role="group"
+      aria-label="窗口控制"
+    >
+      <button
+        type="button"
+        className={`${CAPTION_BTN_BASE} hover:bg-[rgba(127,127,127,0.2)] active:bg-[rgba(127,127,127,0.32)]`}
+        title="最小化"
+        aria-label="最小化"
+        onClick={() => controls?.minimize()}
+      >
         <CaptionGlyph kind="minimize" />
       </button>
       <button
         type="button"
+        className={`${CAPTION_BTN_BASE} hover:bg-[rgba(127,127,127,0.2)] active:bg-[rgba(127,127,127,0.32)]`}
         title={maximized ? "还原" : "最大化"}
         aria-label={maximized ? "还原" : "最大化"}
         onClick={() => controls?.toggleMaximize()}
@@ -66,7 +79,7 @@ export function LinuxWindowControls() {
       </button>
       <button
         type="button"
-        className={styles.close}
+        className={`${CAPTION_BTN_BASE} hover:bg-[#e81123] hover:text-white active:bg-[#c50f1f] active:text-white`}
         title="关闭"
         aria-label="关闭"
         onClick={() => controls?.close()}

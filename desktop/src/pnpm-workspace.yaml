@@ -18,6 +18,7 @@ nodeLinker: hoisted
 # which downloads the platform binary into node_modules/electron/dist/.
 allowBuilds:
   esbuild: true
+  "@tailwindcss/oxide": true
   app-builder-bin: true
   electron-builder: true
   electron-winstaller: true
