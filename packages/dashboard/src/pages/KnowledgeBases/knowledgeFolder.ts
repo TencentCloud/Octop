@@ -9,7 +9,7 @@ import {
   knowledgeBasename,
   knowledgePathParent,
   normalizeKnowledgePath,
-} from "../../utils/knowledgePath";
+} from "@/utils/knowledgePath";
 
 export {
   isDirectKnowledgeChild,
@@ -19,7 +19,7 @@ export {
   knowledgeFileNameParts,
   knowledgePathParent,
   normalizeKnowledgePath,
-} from "../../utils/knowledgePath";
+} from "@/utils/knowledgePath";
 
 export function shouldOpenKnowledgeFolder(
   isDir: boolean,

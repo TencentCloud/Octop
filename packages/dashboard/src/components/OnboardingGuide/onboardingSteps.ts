@@ -1,4 +1,4 @@
-import { navAllowed, type PermissionHolder } from "../../utils/permissions";
+import { navAllowed, type PermissionHolder } from "@/utils/permissions";
 
 export type OnboardingStepKey =
   | "chat"

@@ -6,7 +6,7 @@
  * Authorization header path.
  */
 
-import { request } from "../../api/request";
+import { request } from "@/api/request";
 
 export interface VerifyResponse {
   wizard_token: string;

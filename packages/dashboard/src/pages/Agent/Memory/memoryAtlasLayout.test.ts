@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  makeAtom,
-  makeCandidate,
-  makeEntity,
-} from "@/test/memoryFixtures";
+import { makeAtom, makeCandidate, makeEntity } from "@/test/memoryFixtures";
 import {
   CARD,
   layoutAtlas,

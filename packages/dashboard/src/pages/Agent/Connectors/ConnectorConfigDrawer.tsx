@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Form } from "@/ui";
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@octop/ui";
+import {
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -10,9 +16,25 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { userCanAny, PERM } from "@/utils/permissions";
 import { apiErrorMessage, probeErrorMessage } from "@/utils/apiError";
 import { copyText } from "@/utils/copyText";
-import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/utils/formDraft";
-import { connectorsApi, type ConnectorAuthInfo, type ConnectorCatalogEntry, type ConnectorCliInstallResult, type ConnectorInstance, type ConnectorInstanceDetail, type FeishuUserAuthStartResult } from "@/api/modules/connectors";
-import { INLINE_CREDENTIAL_GUIDE_KINDS, HIDE_INLINE_FIELD_GUIDE_KINDS, mailProviderById } from "./connectorDefs";
+import {
+  clearFormDraft,
+  loadFormDraft,
+  saveFormDraft,
+} from "@/utils/formDraft";
+import {
+  connectorsApi,
+  type ConnectorAuthInfo,
+  type ConnectorCatalogEntry,
+  type ConnectorCliInstallResult,
+  type ConnectorInstance,
+  type ConnectorInstanceDetail,
+  type FeishuUserAuthStartResult,
+} from "@/api/modules/connectors";
+import {
+  INLINE_CREDENTIAL_GUIDE_KINDS,
+  HIDE_INLINE_FIELD_GUIDE_KINDS,
+  mailProviderById,
+} from "./connectorDefs";
 import { isGuidedConnector } from "./guidedConnectorUtils";
 import { oauthCallbackSupported } from "./oauthCallback";
 import { openExternalBrowserUrl } from "./openAuthWindow";
@@ -235,7 +257,6 @@ export function ConnectorConfigDrawer({
     if (!url) return;
     openExternalBrowserUrl(url);
   };
-
 
   const handleOpenAuthorize = async () => {
     if (!entry) return;
@@ -575,15 +596,33 @@ export function ConnectorConfigDrawer({
     handleDetectLocalWeKnora,
     handleOAuth,
   } = bindConnectorAuthFlows({
-    entry, form, instance, onClose,
-    onSaved, t,
-    authorizing, setAuthorizing, detectingLocalWeKnora,
-    setDetectingLocalWeKnora, feishuUserAuth, setFeishuUserAuth,
-    feishuUserAuthBusy, setFeishuUserAuthBusy, setFeishuUserReady,
-    setFeishuAuthNeedsReauth, connectorVisibility, connectorGroupIds,
-    browserLoginPhase, setBrowserLoginPhase, setBrowserLoginUrl,
-    setBrowserLoginUserCode, setBrowserLoginError, browserLoginTokenRef,
-    browserLoginExtraRef, hasStoredCredentials, draftScope,
+    entry,
+    form,
+    instance,
+    onClose,
+    onSaved,
+    t,
+    authorizing,
+    setAuthorizing,
+    detectingLocalWeKnora,
+    setDetectingLocalWeKnora,
+    feishuUserAuth,
+    setFeishuUserAuth,
+    feishuUserAuthBusy,
+    setFeishuUserAuthBusy,
+    setFeishuUserReady,
+    setFeishuAuthNeedsReauth,
+    connectorVisibility,
+    connectorGroupIds,
+    browserLoginPhase,
+    setBrowserLoginPhase,
+    setBrowserLoginUrl,
+    setBrowserLoginUserCode,
+    setBrowserLoginError,
+    browserLoginTokenRef,
+    browserLoginExtraRef,
+    hasStoredCredentials,
+    draftScope,
     openUrl,
   });
   return (
@@ -615,18 +654,42 @@ export function ConnectorConfigDrawer({
           <div className="flex flex-col gap-0">
             <ConnectorConfigPreamble
               model={{
-                open, entry, instance,
-                onSaved, canInstallCli, authorizing,
-                openingAuthorize, setInstanceDetail, loadingDetail,
-                cliInfo, installingCli, detectingLocalWeKnora,
-                browserLoginPhase, browserLoginUrl, browserLoginUserCode,
-                browserLoginError, openUrl, handleOpenAuthorize,
-                handleOpenLogin, handleCopyInstallCommand, handleInstallCli,
-                hasOAuthPopup, isBrowserLoginKind, hasAuthorizeUrl,
-                hasLoginUrl, guideUrl, authHint,
-                guidedKind, hideTopAuth, hideGuideLink,
-                cancelBrowserLogin, handleStartBrowserLogin, handlePasteToken,
-                handleGuidedPaste, handleDetectLocalWeKnora, handleOAuth,
+                open,
+                entry,
+                instance,
+                onSaved,
+                canInstallCli,
+                authorizing,
+                openingAuthorize,
+                setInstanceDetail,
+                loadingDetail,
+                cliInfo,
+                installingCli,
+                detectingLocalWeKnora,
+                browserLoginPhase,
+                browserLoginUrl,
+                browserLoginUserCode,
+                browserLoginError,
+                openUrl,
+                handleOpenAuthorize,
+                handleOpenLogin,
+                handleCopyInstallCommand,
+                handleInstallCli,
+                hasOAuthPopup,
+                isBrowserLoginKind,
+                hasAuthorizeUrl,
+                hasLoginUrl,
+                guideUrl,
+                authHint,
+                guidedKind,
+                hideTopAuth,
+                hideGuideLink,
+                cancelBrowserLogin,
+                handleStartBrowserLogin,
+                handlePasteToken,
+                handleGuidedPaste,
+                handleDetectLocalWeKnora,
+                handleOAuth,
               }}
             />
             <Form
@@ -644,14 +707,30 @@ export function ConnectorConfigDrawer({
             >
               <ConnectorConfigFields
                 model={{
-                  entry, form, showManual, setShowManual,
-                  feishuUserAuth, feishuUserAuthBusy, feishuUserReady,
-                  feishuAuthNeedsReauth, feishuRefreshExpiresAt, connectorVisibility,
-                  setConnectorVisibility, connectorGroupIds, setConnectorGroupIds,
-                  hasStoredCredentials, mailProvider, defaultOpen,
-                  selectedMailProvider, openUrl, hasOAuthPopup,
-                  manualUrl, preview,
-                  secretRequired, hideFieldGuide, handleFeishuUserAuthStart,
+                  entry,
+                  form,
+                  showManual,
+                  setShowManual,
+                  feishuUserAuth,
+                  feishuUserAuthBusy,
+                  feishuUserReady,
+                  feishuAuthNeedsReauth,
+                  feishuRefreshExpiresAt,
+                  connectorVisibility,
+                  setConnectorVisibility,
+                  connectorGroupIds,
+                  setConnectorGroupIds,
+                  hasStoredCredentials,
+                  mailProvider,
+                  defaultOpen,
+                  selectedMailProvider,
+                  openUrl,
+                  hasOAuthPopup,
+                  manualUrl,
+                  preview,
+                  secretRequired,
+                  hideFieldGuide,
+                  handleFeishuUserAuthStart,
                   handleFeishuUserAuthComplete,
                 }}
               />

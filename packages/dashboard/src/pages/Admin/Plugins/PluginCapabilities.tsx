@@ -1,10 +1,7 @@
 import { LayoutGrid, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  InstalledPlugin,
-  PluginAppItem,
-} from "@/api/modules/plugins";
+import type { InstalledPlugin, PluginAppItem } from "@/api/modules/plugins";
 import { formatPluginCounts } from "./pluginCounts";
 import {
   PLUGIN_DETAIL_TOOLS_CLASS,

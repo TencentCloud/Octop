@@ -1,4 +1,4 @@
-import { knowledgeCitationDirectory } from "../../utils/knowledgeCitationDisplay";
+import { knowledgeCitationDirectory } from "@/utils/knowledgeCitationDisplay";
 
 export type KnowledgeDeepLinkDocument = {
   id: string;

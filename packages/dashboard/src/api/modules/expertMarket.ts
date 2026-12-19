@@ -1,5 +1,5 @@
 import { request } from "../request";
-import type { AgentRuntimeApiFields } from "../../utils/agentRuntimeConfig";
+import type { AgentRuntimeApiFields } from "@/utils/agentRuntimeConfig";
 
 export interface LocalizedText {
   zh?: string;

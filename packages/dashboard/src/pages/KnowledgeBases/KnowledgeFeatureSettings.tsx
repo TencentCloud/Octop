@@ -12,7 +12,7 @@ import {
 } from "@/ui";
 import { Download } from "lucide-react";
 import { cn } from "@octop/ui";
-import { formatSizeGb } from "../../utils/embeddingDownload";
+import { formatSizeGb } from "@/utils/embeddingDownload";
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";
 import {

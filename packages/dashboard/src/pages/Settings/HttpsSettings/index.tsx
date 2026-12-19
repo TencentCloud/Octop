@@ -4,11 +4,7 @@ import { message } from "@/utils/message";
 
 import { Lock, Power, RefreshCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  tlsApi,
-  type PreflightCheck,
-  type TlsStatus,
-} from "@/api/modules/tls";
+import { tlsApi, type PreflightCheck, type TlsStatus } from "@/api/modules/tls";
 import { updateApi } from "@/api/modules/update";
 import { useServiceRestartContext } from "@/context/ServiceRestartContext";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";

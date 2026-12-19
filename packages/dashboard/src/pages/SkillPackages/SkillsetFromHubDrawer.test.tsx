@@ -10,20 +10,20 @@ import {
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("../../api/modules/expertMarket", () => ({
+vi.mock("@/api/modules/expertMarket", () => ({
   expertMarketApi: {
     list: vi.fn(),
   },
 }));
 
-vi.mock("../../api/modules/skillPackages", () => ({
+vi.mock("@/api/modules/skillPackages", () => ({
   skillPackagesApi: {
     fromSkillHub: vi.fn(),
   },
 }));
 
-import { expertMarketApi } from "../../api/modules/expertMarket";
-import { skillPackagesApi } from "../../api/modules/skillPackages";
+import { expertMarketApi } from "@/api/modules/expertMarket";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
 import { SkillsetFromHubDrawer } from "./SkillsetFromHubDrawer";
 
 const createdPackage = {

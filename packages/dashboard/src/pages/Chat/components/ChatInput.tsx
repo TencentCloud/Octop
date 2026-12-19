@@ -11,10 +11,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { App } from "@/ui";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import {
-  isPwaDisplay,
-  needsComposerVisualViewportFix,
-} from "@/hooks/viewport";
+import { isPwaDisplay, needsComposerVisualViewportFix } from "@/hooks/viewport";
 import { useKeepInVisualViewport } from "@/hooks/useKeepInVisualViewport";
 import { useSlashCommands } from "@/hooks/useSlashCommands";
 import type { ChatAttachment } from "../hooks/useChat";

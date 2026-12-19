@@ -13,13 +13,13 @@ const { patchMock, userRef } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../../api/modules/preferences", () => ({
+vi.mock("@/api/modules/preferences", () => ({
   preferencesApi: { patch: patchMock },
 }));
-vi.mock("../../hooks/useCurrentUser", () => ({
+vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => userRef.current,
 }));
-vi.mock("../../hooks/useIsMobile", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => false,
 }));
 

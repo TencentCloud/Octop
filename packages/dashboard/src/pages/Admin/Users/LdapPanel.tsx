@@ -13,11 +13,7 @@ import {
 import { FlaskConical, Lock, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
-import {
-  ssoApi,
-  type LdapConfig,
-  type LdapConfigPut,
-} from "@/api/modules/sso";
+import { ssoApi, type LdapConfig, type LdapConfigPut } from "@/api/modules/sso";
 import { apiErrorMessage } from "@/utils/apiError";
 import {
   SSO_ADVANCED_CLASS,

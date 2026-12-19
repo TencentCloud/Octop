@@ -1,8 +1,4 @@
-import type {
-  MessageMetadata,
-  TokenUsage,
-  CallEntry,
-} from "@/api/types";
+import type { MessageMetadata, TokenUsage, CallEntry } from "@/api/types";
 import { type ContentBlock } from "@/utils/messageParser";
 import { resolveMessageTimestampMs } from "@/utils/formatMessageTime";
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";

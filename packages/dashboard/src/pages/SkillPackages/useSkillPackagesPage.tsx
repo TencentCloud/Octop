@@ -4,29 +4,29 @@ import type { MenuProps } from "@/ui";
 import { message } from "@/utils/message";
 import { Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { authApi, type OctopUser } from "../../api/modules/auth";
-import { skillPackagesApi } from "../../api/modules/skillPackages";
+import { authApi, type OctopUser } from "@/api/modules/auth";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
 import type {
   SkillPackage,
   SkillPackageDetail,
   SkillPackageSkillDetail,
-} from "../../api/types/skillPackage";
-import { useCardTableView } from "../../hooks/useCardTableView";
-import { useHorizontalResize } from "../../hooks/useHorizontalResize";
-import { useIsMobile } from "../../hooks/useIsMobile";
-import { useListPanelCollapsed } from "../../hooks/useListPanelCollapsed";
+} from "@/api/types/skillPackage";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { useHorizontalResize } from "@/hooks/useHorizontalResize";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useListPanelCollapsed } from "@/hooks/useListPanelCollapsed";
 import {
   apiErrorMessage,
   isNotFoundApiError,
   parseApiError,
-} from "../../utils/apiError";
+} from "@/utils/apiError";
 import { type SkillFormValues } from "../Agent/Skills/components/SkillDrawer";
 import { type ZipImportSummary } from "../Agent/Skills/components/SkillImportModal";
 import type { ParsedZipSkill } from "../Agent/Skills/components/parseSkillZip";
-import { showConfirmModal } from "../../utils/confirmModal";
-import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
-import { createDetailRequestGate } from "../../utils/detailRequestGate";
-import type { ResourceVisibilityMode } from "../../api/modules/userGroups";
+import { showConfirmModal } from "@/utils/confirmModal";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { createDetailRequestGate } from "@/utils/detailRequestGate";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 
 export const EMPTY_LAYOUT_CLASS = "flex h-full min-h-0 flex-col overflow-auto";
 export const CENTERED_CLASS =

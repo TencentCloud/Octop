@@ -4,11 +4,11 @@ import { useTranslation } from "react-i18next";
 import {
   fetchPublicShare,
   type PublicShareView,
-} from "../../api/modules/octopThreads";
-import { isNotFoundApiError } from "../../utils/apiError";
-import { primeServerTimezone } from "../../hooks/useServerTimezone";
-import { VoiceOutputProvider } from "../../context/VoiceOutputContext";
-import { useBranding } from "../../context/branding";
+} from "@/api/modules/octopThreads";
+import { isNotFoundApiError } from "@/utils/apiError";
+import { primeServerTimezone } from "@/hooks/useServerTimezone";
+import { VoiceOutputProvider } from "@/context/VoiceOutputContext";
+import { useBranding } from "@/context/branding";
 import { convertHistoryMessages } from "../Chat/hooks/useChat";
 import { groupConsecutiveAssistantMessages } from "../Chat/utils/messageGrouping";
 import AssistantTurnView from "../Chat/components/AssistantTurnView";

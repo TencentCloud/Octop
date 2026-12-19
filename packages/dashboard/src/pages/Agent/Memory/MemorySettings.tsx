@@ -33,7 +33,6 @@ interface Props {
   onSaved?: () => void;
 }
 
-
 export default function MemorySettings({
   agentId,
   savedDefaults,

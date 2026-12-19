@@ -13,7 +13,10 @@ import {
 import type { FormInstance } from "@/ui";
 import { useTranslation } from "react-i18next";
 
-import type { MemoryMcpToken, MemoryMcpTokenCreated } from "@/api/modules/memoryMcp";
+import type {
+  MemoryMcpToken,
+  MemoryMcpTokenCreated,
+} from "@/api/modules/memoryMcp";
 import { copyText } from "@/utils/copyText";
 import CodexModelSetup from "./CodexModelSetup";
 

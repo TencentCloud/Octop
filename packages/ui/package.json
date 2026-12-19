@@ -13,7 +13,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint .",
+    "lint": "oxlint -c ../.oxlintrc.json .",
     "format": "oxfmt .",
     "format:check": "oxfmt --check ."
   },

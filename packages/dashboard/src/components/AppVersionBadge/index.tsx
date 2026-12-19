@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Tooltip } from "@/ui";
 import { ArrowUpCircle } from "lucide-react";
-import { useUpdateStatus } from "../../hooks/useUpdateStatus";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { userCan } from "../../utils/permissions";
+import { useUpdateStatus } from "@/hooks/useUpdateStatus";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
 
 interface AppVersionBadgeProps {
   isMobile?: boolean;

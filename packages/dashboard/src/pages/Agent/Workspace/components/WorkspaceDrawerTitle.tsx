@@ -9,7 +9,11 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import type { WorkspaceDrawerModel } from "./useWorkspaceDrawer";
 
-export function WorkspaceDrawerTitle({ model }: { model: WorkspaceDrawerModel }) {
+export function WorkspaceDrawerTitle({
+  model,
+}: {
+  model: WorkspaceDrawerModel;
+}) {
   const { t } = useTranslation();
   const {
     embedded,

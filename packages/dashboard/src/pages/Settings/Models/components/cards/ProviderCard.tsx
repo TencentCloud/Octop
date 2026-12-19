@@ -20,10 +20,7 @@ import {
 import type { ProviderRow } from "../../useProviders";
 import { providerDisplayName, providerHasCredential } from "../../useProviders";
 import { ProviderConfigModal } from "../modals/ProviderConfigModal";
-import {
-  getProviderLogo,
-  customProviderLogo,
-} from "@/assets/providers";
+import { getProviderLogo, customProviderLogo } from "@/assets/providers";
 import {
   OctopCard,
   OctopCardFooter,

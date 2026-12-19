@@ -29,10 +29,7 @@ import {
 } from "../../presetUtils";
 import { ProviderCard } from "./ProviderCard";
 import { PresetProviderModal } from "../modals/PresetProviderModal";
-import {
-  getProviderLogo,
-  customProviderLogo,
-} from "@/assets/providers";
+import { getProviderLogo, customProviderLogo } from "@/assets/providers";
 import {
   CARD_ACTIONS_CLASS,
   CARD_ACTIONS_LEFT_CLASS,

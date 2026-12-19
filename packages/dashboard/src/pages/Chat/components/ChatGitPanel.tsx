@@ -15,11 +15,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  gitApi,
-  type GitCommitEntry,
-  type GitDiff,
-} from "@/api/modules/git";
+import { gitApi, type GitCommitEntry, type GitDiff } from "@/api/modules/git";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerIsoDateTime } from "@/utils/formatMessageTime";

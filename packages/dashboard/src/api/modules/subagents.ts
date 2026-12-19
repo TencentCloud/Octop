@@ -1,5 +1,5 @@
 import { request } from "../request";
-import type { LocalizedText } from "../../utils/localizedText";
+import type { LocalizedText } from "@/utils/localizedText";
 
 export interface SubagentCatalogDivision {
   id: string;

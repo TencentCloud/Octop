@@ -14,10 +14,7 @@ import { cn } from "@octop/ui";
 import { request } from "@/api/request";
 import { ollamaModelApi } from "@/api/modules/ollamaModel";
 import { onnxModelApi } from "@/api/modules/onnxModel";
-import {
-  getProviderLogo,
-  customProviderLogo,
-} from "@/assets/providers";
+import { getProviderLogo, customProviderLogo } from "@/assets/providers";
 import {
   OctopCard,
   OctopCardFooter,

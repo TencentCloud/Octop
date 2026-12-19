@@ -10,8 +10,8 @@ import { App, Form } from "@/ui";
 import type { InputRef } from "@/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { userCan } from "../../utils/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
@@ -21,23 +21,23 @@ import {
   type KnowledgeDocumentChunks,
   type KnowledgeGraphOptions,
   type KnowledgeOnnxModel,
-} from "../../api/modules/knowledgeBases";
-import type { ResourceVisibilityMode } from "../../api/modules/userGroups";
-import { useCardTableView } from "../../hooks/useCardTableView";
-import { useHorizontalResize } from "../../hooks/useHorizontalResize";
-import { useIsMobile } from "../../hooks/useIsMobile";
-import { useListPanelCollapsed } from "../../hooks/useListPanelCollapsed";
-import { useServerTimezone } from "../../hooks/useServerTimezone";
-import { createDetailRequestGate } from "../../utils/detailRequestGate";
-import { type DocKind } from "../../utils/docKind";
-import { stripFrontmatter } from "../../utils/markdown";
+} from "@/api/modules/knowledgeBases";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import { useHorizontalResize } from "@/hooks/useHorizontalResize";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useListPanelCollapsed } from "@/hooks/useListPanelCollapsed";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
+import { createDetailRequestGate } from "@/utils/detailRequestGate";
+import { type DocKind } from "@/utils/docKind";
+import { stripFrontmatter } from "@/utils/markdown";
 import {
   extractMarkdownOutline,
   stripMdInlineMarks,
   type MdOutlineItem,
 } from "./mdOutline";
 import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
-import { canPreviewKnowledgeDocument } from "../../utils/knowledgeDocPreview";
+import { canPreviewKnowledgeDocument } from "@/utils/knowledgeDocPreview";
 import { type TextDocumentFormat } from "./TextDocumentEditorModal";
 import { defaultKnowledgeBaseConfig } from "./KnowledgeBaseConfigFields";
 import {

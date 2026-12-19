@@ -2,7 +2,7 @@ import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import { KnowledgeBaseDetail } from "./KnowledgeBaseDetail";
 import { KnowledgeBasesCatalog } from "./KnowledgeBasesCatalog";
 import { Plus, Settings } from "lucide-react";
-import StreamSetupGuide from "../../components/StreamSetupGuide/StreamSetupGuide";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 
 export function KnowledgeBasesMinePanel({
   kbPage,

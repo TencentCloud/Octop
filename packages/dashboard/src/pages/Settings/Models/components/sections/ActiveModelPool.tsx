@@ -19,10 +19,7 @@ import {
   type ResolvedModel,
 } from "../../useProviders";
 import { ModelMetaTags } from "../../modelMeta";
-import {
-  modelOptionLabel,
-  providerDisplayLabel,
-} from "@/utils/modelOptions";
+import { modelOptionLabel, providerDisplayLabel } from "@/utils/modelOptions";
 import {
   POOL_COUNT_TAG_CLASS,
   POOL_DESC_CLASS,

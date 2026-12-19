@@ -36,8 +36,8 @@ import {
   SidebarInput,
   cn,
 } from "@octop/ui";
-import AvatarDropdown from "../../components/AvatarDropdown";
-import type { OctopUser } from "../../api/modules/auth";
+import AvatarDropdown from "@/components/AvatarDropdown";
+import type { OctopUser } from "@/api/modules/auth";
 import type { WorkspaceProject } from "./types";
 
 interface ProjectSidebarProps {

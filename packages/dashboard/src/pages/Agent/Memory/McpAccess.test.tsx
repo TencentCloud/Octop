@@ -73,10 +73,7 @@ vi.mock("@/context/AgentContext", () => {
   };
 });
 
-import {
-  memoryMcpApi,
-  type MemoryMcpToken,
-} from "@/api/modules/memoryMcp";
+import { memoryMcpApi, type MemoryMcpToken } from "@/api/modules/memoryMcp";
 import { memorySharingApi } from "@/api/modules/memorySharing";
 import { message } from "@/utils/message";
 import { copyText } from "@/utils/copyText";

@@ -2,8 +2,8 @@ import { Button } from "@/ui";
 import { ArrowUpRight, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getDesktopBridge, type StarProbe } from "../../utils/desktopBridge";
-import { GITHUB_URL } from "../../utils/projectUrl";
+import { getDesktopBridge, type StarProbe } from "@/utils/desktopBridge";
+import { GITHUB_URL } from "@/utils/projectUrl";
 import styles from "./index.module.css";
 
 export type InviteAction =
@@ -108,8 +108,8 @@ export function GitHubStarInvite({
             state === "unknown"
               ? "starInvite.unknown"
               : state === "changed"
-              ? "starInvite.changed"
-              : "starInvite.body",
+                ? "starInvite.changed"
+                : "starInvite.body",
           )}
         </p>
       )}
@@ -148,11 +148,7 @@ export function GitHubStarInvite({
                 true,
               )
             )}
-            <Button
-              className={styles.later}
-              disabled={busy}
-              onClick={dismiss}
-            >
+            <Button className={styles.later} disabled={busy} onClick={dismiss}>
               {t("starInvite.later")}
             </Button>
           </>

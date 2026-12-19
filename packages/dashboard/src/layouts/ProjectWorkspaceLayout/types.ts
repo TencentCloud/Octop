@@ -1,5 +1,5 @@
-import type { OctopAgent } from "../../context/AgentContext";
-import type { OctopThread } from "../../api/modules/octopThreads";
+import type { OctopAgent } from "@/context/AgentContext";
+import type { OctopThread } from "@/api/modules/octopThreads";
 
 export interface WorkspaceProject {
   id: string;

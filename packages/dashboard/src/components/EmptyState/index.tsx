@@ -78,4 +78,4 @@ export function EmptyState({
 }
 
 export { OctopEmptyMascot } from "./OctopEmptyMascot";
-export { OCTOP_EMPTY_MASCOT_SRC } from "../../assets/mascot";
+export { OCTOP_EMPTY_MASCOT_SRC } from "@/assets/mascot";

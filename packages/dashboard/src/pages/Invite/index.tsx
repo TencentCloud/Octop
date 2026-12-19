@@ -11,21 +11,21 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { setAuthToken } from "../../api";
-import { invitesApi } from "../../api/modules/invites";
+import { setAuthToken } from "@/api";
+import { invitesApi } from "@/api/modules/invites";
 import { message } from "@/utils/message";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   applyGuestLocale,
   applyUserLocale,
   storeUiLocale,
   type UiLocale,
-} from "../../utils/locale";
+} from "@/utils/locale";
 import {
   MIN_PASSWORD_LENGTH,
   passwordPolicyIssue,
-} from "../../utils/passwordPolicy";
-import { ensureLocaleBundle, refreshServerLabels } from "../../i18n";
+} from "@/utils/passwordPolicy";
+import { ensureLocaleBundle, refreshServerLabels } from "@/i18n";
 
 const { Text, Title } = Typography;
 

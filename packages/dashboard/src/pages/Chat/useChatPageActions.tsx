@@ -7,14 +7,14 @@ import { mergeAllowTools } from "./utils/hitlSessionPolicy";
 import {
   disableProviderStreamUsage,
   providerIdForTurn,
-} from "../../utils/disableProviderStreamUsage";
-import { browserApi } from "../../api/modules/browser";
-import { octopThreadsApi } from "../../api/modules/octopThreads";
+} from "@/utils/disableProviderStreamUsage";
+import { browserApi } from "@/api/modules/browser";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import ChatSidebarPanel from "./components/ChatSidebarPanel";
 import { ChatSidePanelToggle } from "./components/ChatTitleBar";
 import { findAutoResumableApproval } from "./utils/pendingHitl";
-import { apiErrorMessage } from "../../utils/apiError";
-import { promptNeedsUserInput } from "../../utils/quickInputPrefill";
+import { apiErrorMessage } from "@/utils/apiError";
+import { promptNeedsUserInput } from "@/utils/quickInputPrefill";
 
 export function useChatPageActions(outer: Record<string, any>) {
   const handleNewChat = useCallback(() => {

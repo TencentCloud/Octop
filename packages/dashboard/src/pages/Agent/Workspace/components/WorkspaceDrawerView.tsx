@@ -59,8 +59,11 @@ import {
 } from "./workspaceDrawerModel";
 import type { WorkspaceDrawerModel } from "./useWorkspaceDrawer";
 
-
-export function WorkspaceDrawerBody({ model }: { model: WorkspaceDrawerModel }) {
+export function WorkspaceDrawerBody({
+  model,
+}: {
+  model: WorkspaceDrawerModel;
+}) {
   const { t } = useTranslation();
   const {
     agentId,

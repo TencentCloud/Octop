@@ -1,6 +1,6 @@
-import i18n from "../../i18n";
+import i18n from "@/i18n";
 import { requestStream } from "../request";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorMessage } from "@/utils/apiError";
 import { request, getAuthToken } from "../request";
 
 export interface DesktopStatusResponse {

@@ -13,11 +13,11 @@ import {
 import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
-import PageLoading from "../../components/PageLoading";
-import GlobalErrorBoundary from "../../components/ErrorBoundary";
-import { ServiceRestartProvider } from "../../context/ServiceRestartContext";
-import { BackupOperationProvider } from "../../context/BackupOperationContext";
-import { PwaAutoPrompt } from "../../components/PwaInstallPrompt";
+import PageLoading from "@/components/PageLoading";
+import GlobalErrorBoundary from "@/components/ErrorBoundary";
+import { ServiceRestartProvider } from "@/context/ServiceRestartContext";
+import { BackupOperationProvider } from "@/context/BackupOperationContext";
+import { PwaAutoPrompt } from "@/components/PwaInstallPrompt";
 import {
   routeConfigs,
   resolveSelectedKey,
@@ -25,20 +25,20 @@ import {
   MOBILE_FULLSCREEN_PATHS,
   SELF_HEADER_PATHS,
   isWorkbenchPath,
-} from "../../routes";
+} from "@/routes";
 import { CHAT_HISTORY_RAIL_ID, isChatPath } from "../chatHistoryRail";
-import { useIsMobile } from "../../hooks/useIsMobile";
-import { useKeyboardOffset } from "../../hooks/useKeyboardOffset";
-import { useChatSidebarOpen } from "../../pages/Chat/hooks/useChatSidebarState";
-import { EXPAND_CHAT_RAIL_EVENT } from "../../pages/Chat/chatRailEvents";
-import RailEdgeControl from "../../components/RailEdgeControl";
-import DesktopWindowDragBand from "../../components/DesktopWindowDragBand";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useKeyboardOffset } from "@/hooks/useKeyboardOffset";
+import { useChatSidebarOpen } from "@/pages/Chat/hooks/useChatSidebarState";
+import { EXPAND_CHAT_RAIL_EVENT } from "@/pages/Chat/chatRailEvents";
+import RailEdgeControl from "@/components/RailEdgeControl";
+import DesktopWindowDragBand from "@/components/DesktopWindowDragBand";
 import { useTranslation } from "react-i18next";
 import {
   isMacPlatform,
   railShortcutAria,
   railShortcutLabel,
-} from "../../utils/railShortcuts";
+} from "@/utils/railShortcuts";
 import { readNavCollapsed, writeNavCollapsed } from "../navCollapsed";
 import { EXPANDED_WIDTH, COLLAPSED_WIDTH } from "../sidebarNav";
 import {
@@ -50,17 +50,17 @@ import {
   resolveNavEdgeDrag,
   writeNavWidth,
 } from "../navRailWidth";
-import { beginPointerDragSession } from "../../hooks/usePointerDragSession";
-import RequirePermission from "../../components/RequirePermission";
-import { routeNeedsPermission } from "../../utils/permissions";
-import { useLayoutMode } from "../../context/LayoutModeContext";
-import { useGitHubStarInvite } from "../../hooks/useGitHubStarInvite";
-import { useDashboardPushToast } from "../../hooks/useDashboardPushToast";
-import { useRailShortcuts } from "../../hooks/useRailShortcuts";
-import { DESKTOP_CHROME_HEIGHT } from "../../utils/desktopChrome";
+import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
+import RequirePermission from "@/components/RequirePermission";
+import { routeNeedsPermission } from "@/utils/permissions";
+import { useLayoutMode } from "@/context/LayoutModeContext";
+import { useGitHubStarInvite } from "@/hooks/useGitHubStarInvite";
+import { useDashboardPushToast } from "@/hooks/useDashboardPushToast";
+import { useRailShortcuts } from "@/hooks/useRailShortcuts";
+import { DESKTOP_CHROME_HEIGHT } from "@/utils/desktopChrome";
 
-const Chat = lazy(() => import("../../pages/Chat"));
-const WorkbenchPage = lazy(() => import("../../pages/Control/Workbench"));
+const Chat = lazy(() => import("@/pages/Chat"));
+const WorkbenchPage = lazy(() => import("@/pages/Control/Workbench"));
 const ProjectWorkspaceLayout = lazy(() => import("../ProjectWorkspaceLayout"));
 
 const { Content } = Layout;

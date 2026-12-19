@@ -2,10 +2,10 @@ import { type DragEvent } from "react";
 import {
   knowledgeBasesApi,
   type KnowledgeDocument,
-} from "../../api/modules/knowledgeBases";
-import { apiErrorMessage } from "../../utils/apiError";
-import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
-import { getDocKind } from "../../utils/docKind";
+} from "@/api/modules/knowledgeBases";
+import { apiErrorMessage } from "@/utils/apiError";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { getDocKind } from "@/utils/docKind";
 import {
   joinKnowledgePath,
   knowledgeBasename,
@@ -17,7 +17,7 @@ import {
   canRichPreviewKnowledgeDocument,
   isEditableKnowledgeDocument,
   isKnowledgeMarkdownDocument,
-} from "../../utils/knowledgeDocPreview";
+} from "@/utils/knowledgeDocPreview";
 import { fileMatchesAccept } from "./knowledgeBasesShared";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";

@@ -1,6 +1,6 @@
-import { getApiUrl } from "../../api/config";
-import { getAuthToken } from "../../api/request";
-import type { InstalledPlugin } from "../../api/modules/plugins";
+import { getApiUrl } from "@/api/config";
+import { getAuthToken } from "@/api/request";
+import type { InstalledPlugin } from "@/api/modules/plugins";
 import { createPluginUiHost } from "./host";
 import { unregisterPluginRenderers } from "./registry";
 import type { PluginUiModule } from "./types";

@@ -1,4 +1,8 @@
-import { type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import { Alert, Button, Spin } from "@/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslation } from "react-i18next";
@@ -50,7 +54,9 @@ export function ChannelQrPanels({
     config: Record<string, unknown>,
     enabledOverride?: boolean,
   ) => Promise<boolean>;
-  mergeDisplayConfig: (config: Record<string, unknown>) => Record<string, unknown>;
+  mergeDisplayConfig: (
+    config: Record<string, unknown>,
+  ) => Record<string, unknown>;
   getQqGroupContextConfig: () => unknown;
   startQqQr: () => Promise<void>;
   startWecomQr: () => Promise<void>;

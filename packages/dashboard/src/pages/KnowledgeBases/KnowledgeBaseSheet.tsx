@@ -7,19 +7,19 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@octop/ui";
-import { knowledgeBasesApi } from "../../api/modules/knowledgeBases";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
 import {
   isUploadedAvatarUrl,
   KNOWLEDGE_AVATAR_PRESETS,
   ResourceAvatarPicker,
   avatarPickerStyles,
-} from "../../components/AvatarPicker";
+} from "@/components/AvatarPicker";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
-} from "../../components/ResourceVisibilityFields";
-import { TextAssistBar } from "../../components/TextAssistBar";
-import { apiErrorMessage } from "../../utils/apiError";
+} from "@/components/ResourceVisibilityFields";
+import { TextAssistBar } from "@/components/TextAssistBar";
+import { apiErrorMessage } from "@/utils/apiError";
 import { KnowledgeBaseConfigFields } from "./KnowledgeBaseConfigFields";
 import {
   FORM_OPTIONS_CLASS,

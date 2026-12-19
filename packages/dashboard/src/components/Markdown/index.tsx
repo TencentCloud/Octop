@@ -20,9 +20,9 @@ import {
   AuthFileDownloadLink,
   isAuthDownloadHref,
 } from "../AuthFileDownloadLink";
-import { useTheme } from "../../context/ThemeContext";
-import { isShellLanguage } from "../../utils/shellCodeBlock";
-import { copyText } from "../../utils/copyText";
+import { useTheme } from "@/context/ThemeContext";
+import { isShellLanguage } from "@/utils/shellCodeBlock";
+import { copyText } from "@/utils/copyText";
 import { loadMermaid } from "./mermaidLoader";
 import { HighlightedCode } from "./syntaxHighlight";
 import { useMathPlugins } from "./mathPlugins";

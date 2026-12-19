@@ -16,25 +16,22 @@ import {
   User,
 } from "lucide-react";
 import { cn } from "@octop/ui";
-import { api } from "../../api";
-import { bridgeApi } from "../../api/modules/bridge";
-import type {
-  BrowserSession,
-  DisplayEnvironment,
-} from "../../api/types/browser";
-import { useBrowserStream } from "../../hooks/useBrowserStream";
-import { useAutoViewportResize } from "../../hooks/useAutoViewportResize";
+import { api } from "@/api";
+import { bridgeApi } from "@/api/modules/bridge";
+import type { BrowserSession, DisplayEnvironment } from "@/api/types/browser";
+import { useBrowserStream } from "@/hooks/useBrowserStream";
+import { useAutoViewportResize } from "@/hooks/useAutoViewportResize";
 import {
   useBrowserViewController,
   deriveActiveTabUrl,
-} from "../../hooks/useBrowserViewController";
+} from "@/hooks/useBrowserViewController";
 import {
   useViewportMode,
   VIEWPORT_MODE_OPTIONS,
-} from "../../hooks/useViewportMode";
-import { normalizeUrl } from "../../utils/normalizeUrl";
-import { viewportModeLabel } from "../../utils/browserViewport";
-import { showApiError } from "../../utils/showApiToast";
+} from "@/hooks/useViewportMode";
+import { normalizeUrl } from "@/utils/normalizeUrl";
+import { viewportModeLabel } from "@/utils/browserViewport";
+import { showApiError } from "@/utils/showApiToast";
 import BrowserViewer, { type BrowserViewerHandle } from "../BrowserViewer";
 
 export type PanelMode = "hidden" | "bottom" | "right" | "popup";

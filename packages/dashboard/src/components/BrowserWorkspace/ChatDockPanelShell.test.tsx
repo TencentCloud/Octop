@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { DesktopChromeProvider } from "../../hooks/useDesktopChrome";
-import { WINDOW_CONTROLS_SPACER_ATTR } from "../../utils/desktopChrome";
+import { DesktopChromeProvider } from "@/hooks/useDesktopChrome";
+import { WINDOW_CONTROLS_SPACER_ATTR } from "@/utils/desktopChrome";
 import ChatDockPanelShell from "./ChatDockPanelShell";
 
 const baseProps = {

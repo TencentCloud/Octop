@@ -1,5 +1,5 @@
 import { request } from "../request";
-import type { OctopAgent } from "../../context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
 import type { ResourceVisibilityMode } from "./userGroups";
 
 export interface ManagedWorkspaceFile {

@@ -20,10 +20,7 @@ import {
 } from "./onceSchedule";
 import { message } from "@/utils/message";
 
-import {
-  defaultModelFromForm,
-  defaultModelToForm,
-} from "@/utils/modelOptions";
+import { defaultModelFromForm, defaultModelToForm } from "@/utils/modelOptions";
 
 type CronJob = CronJobSpecOutput;
 

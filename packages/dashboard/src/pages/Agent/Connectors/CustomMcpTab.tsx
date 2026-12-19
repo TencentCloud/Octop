@@ -33,7 +33,6 @@ import {
 } from "./openAuthWindow";
 import { LOADING_STATE_CLASS } from "./connectorStyles";
 
-
 interface CustomMcpTabProps {
   focusServerName?: string | null;
 }

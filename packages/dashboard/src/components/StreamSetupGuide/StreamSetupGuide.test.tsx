@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const isMobileRef = { current: false };
 
-vi.mock("../../hooks/useIsMobile", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => isMobileRef.current,
 }));
 

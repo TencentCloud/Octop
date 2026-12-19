@@ -305,8 +305,7 @@ export function useChatSend({
                 onAutoRecordingStarted(data.recordingId);
               }
               // Push a system message into the chat about recording started
-              const { generateId } =
-                await import("@/utils/messageParser");
+              const { generateId } = await import("@/utils/messageParser");
               const pushMsg = {
                 id: generateId(),
                 role: "assistant" as const,

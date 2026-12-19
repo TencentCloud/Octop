@@ -20,13 +20,13 @@
 import "./experts.css";
 import { useMemo } from "react";
 import { Tabs } from "@/ui";
-import PageShell from "../../layouts/PageShell";
-import TabLabel from "../../components/TabLabel";
+import PageShell from "@/layouts/PageShell";
+import TabLabel from "@/components/TabLabel";
 import EditAgentDrawer from "./components/EditAgentDrawer";
 import CreateFromExpertDrawer from "./components/CreateFromExpertDrawer";
 import ManagedDrawer from "./components/ManagedDrawer";
 import TeamDrawer from "./components/TeamDrawer";
-import type { TeamRecord } from "../../api/modules/teams";
+import type { TeamRecord } from "@/api/modules/teams";
 import ExpertMarketTab from "./components/ExpertMarketTab";
 import { TabKey } from "./useExpertsPage";
 import { useExpertsPage } from "./useExpertsPage";

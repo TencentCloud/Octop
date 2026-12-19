@@ -2,7 +2,7 @@ import { App } from "@/ui";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { knowledgeBasesApi } from "../../api/modules/knowledgeBases";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 
 // The shared mock hands out a new `t` on every render; the entity panel loads
@@ -16,7 +16,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t, i18n: { language: "en" } }),
 }));
 
-vi.mock("../../api/modules/knowledgeBases", () => ({
+vi.mock("@/api/modules/knowledgeBases", () => ({
   knowledgeBasesApi: {
     getGraph: vi.fn(),
     getGraphEntity: vi.fn(),

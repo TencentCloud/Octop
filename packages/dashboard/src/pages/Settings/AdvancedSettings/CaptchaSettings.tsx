@@ -4,10 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
-import {
-  octopSettingsApi,
-  type CaptchaSettings,
-} from "@/api/modules/settings";
+import { octopSettingsApi, type CaptchaSettings } from "@/api/modules/settings";
 import { apiErrorMessage } from "@/utils/apiError";
 import { TabPanelHeader } from "./TabPanelHeader";
 

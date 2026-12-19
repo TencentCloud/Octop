@@ -4,13 +4,10 @@ import {
   getPwaInstallSnapshot,
   triggerInstall,
   waitForInstallPrompt,
-} from "../../pwa-prompt";
-import {
-  DesktopInstallGuide,
-  IosGuide,
-} from "../../components/PwaInstallPrompt";
-import { copyText } from "../../utils/copyText";
-import { publicUrl } from "../../utils/publicUrl";
+} from "@/pwa-prompt";
+import { DesktopInstallGuide, IosGuide } from "@/components/PwaInstallPrompt";
+import { copyText } from "@/utils/copyText";
+import { publicUrl } from "@/utils/publicUrl";
 
 interface CheckItem {
   id: string;

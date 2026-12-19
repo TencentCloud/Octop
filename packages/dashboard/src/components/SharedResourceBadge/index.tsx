@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import {
   isSharedExpertViewer,
   type SharedExpertAccess,
-} from "../../utils/sharedExpert";
+} from "@/utils/sharedExpert";
 
 type Props = {
   /** Resource is shared beyond its owner. */

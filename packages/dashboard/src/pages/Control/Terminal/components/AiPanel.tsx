@@ -15,10 +15,7 @@ import AssistantFrame, {
 import type { OctopAgent } from "@/context/AgentContext";
 import { terminalAiApi } from "@/api/modules/terminalAi";
 import { providerApi } from "@/api/modules/provider";
-import {
-  apiErrorMessage,
-  isNotFoundApiError,
-} from "@/utils/apiError";
+import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
 import { isAgentModelConfigError } from "@/utils/agentError";
 import { formatOpsEnsureError } from "../useOpsEngineer";
 import type { TerminalContext } from "@/api/modules/terminalAi";

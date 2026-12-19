@@ -10,8 +10,8 @@ import {
 import { Eye, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import DocumentPreviewLoading from "../../components/DocumentPreviewLoading";
-import Markdown from "../../components/Markdown";
+import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
+import Markdown from "@/components/Markdown";
 
 // Re-export preview helpers so existing page imports keep working.
 export {
@@ -21,7 +21,7 @@ export {
   isEditableKnowledgeDocument,
   isKnowledgeMarkdownDocument,
   isRichPreviewFilename,
-} from "../../utils/knowledgeDocPreview";
+} from "@/utils/knowledgeDocPreview";
 
 export type TextDocumentFormat = "md" | "txt";
 

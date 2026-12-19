@@ -25,11 +25,11 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 
-import { preferencesApi } from "../../api/modules/preferences";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { useIsMobile } from "../../hooks/useIsMobile";
-import { navAllowed } from "../../utils/permissions";
-import { publicUrl } from "../../utils/publicUrl";
+import { preferencesApi } from "@/api/modules/preferences";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { navAllowed } from "@/utils/permissions";
+import { publicUrl } from "@/utils/publicUrl";
 import {
   buildOnboardingSteps,
   type OnboardingStep,

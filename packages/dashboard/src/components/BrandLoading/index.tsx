@@ -1,8 +1,8 @@
 import { cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
-import { useTheme } from "../../context/ThemeContext";
-import { useBranding, wordmark } from "../../context/branding";
+import { useTheme } from "@/context/ThemeContext";
+import { useBranding, wordmark } from "@/context/branding";
 import OctopSpinner from "../OctopSpinner";
 
 interface BrandLoadingProps {

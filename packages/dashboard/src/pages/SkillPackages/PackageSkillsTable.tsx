@@ -3,7 +3,7 @@ import type { ColumnsType } from "@/ui";
 import { Eye, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import type { SkillPackageSkill } from "../../api/types/skillPackage";
+import type { SkillPackageSkill } from "@/api/types/skillPackage";
 import { ResizableTable } from "@/components/ResizableTable";
 import {
   SKILLS_TABLE_CLASS,

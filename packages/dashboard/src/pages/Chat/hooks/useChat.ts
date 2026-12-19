@@ -44,10 +44,7 @@ export type {
 
 export type { ContentBlockItem } from "@/utils/messageParser";
 
-export {
-  extractContentBlocks,
-  extractText,
-} from "@/utils/messageParser";
+export { extractContentBlocks, extractText } from "@/utils/messageParser";
 
 // ── The hook ──────────────────────────────────────────────────────────────
 

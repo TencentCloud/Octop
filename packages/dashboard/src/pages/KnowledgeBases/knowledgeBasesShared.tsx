@@ -3,18 +3,18 @@ import { Alert, Empty, Typography } from "@/ui";
 import type { TreeDataNode } from "@/ui";
 import { Check, Folder, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { OctopUser } from "../../api/modules/auth";
+import type { OctopUser } from "@/api/modules/auth";
 import {
   type KnowledgeBase,
   type KnowledgeDocument,
-} from "../../api/modules/knowledgeBases";
-import AgentSelector from "../../components/AgentSelector";
-import { useAgent } from "../../context/AgentContext";
-import { ownedExperts } from "../../utils/sharedExpert";
-import type { AtomItem } from "../../api/modules/memoryDashboard";
+} from "@/api/modules/knowledgeBases";
+import AgentSelector from "@/components/AgentSelector";
+import { useAgent } from "@/context/AgentContext";
+import { ownedExperts } from "@/utils/sharedExpert";
+import type { AtomItem } from "@/api/modules/memoryDashboard";
 import MemoryAtlas from "../Agent/Memory/MemoryAtlas";
 import { AtomDetailDrawer } from "../Agent/Memory/MemoryTree";
-import { fileTreeIconSpec } from "../../utils/fileTreeIcon";
+import { fileTreeIconSpec } from "@/utils/fileTreeIcon";
 
 export const MD_FIND_FLASH_CLASSES = [
   "outline-solid",

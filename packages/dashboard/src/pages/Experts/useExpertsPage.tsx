@@ -5,26 +5,26 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Input, Tooltip } from "@/ui";
 import { message } from "@/utils/message";
 import { RefreshCw, Search } from "lucide-react";
-import { useIsMobile } from "../../hooks/useIsMobile";
-import { request } from "../../api/request";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { request } from "@/api/request";
 import {
   publishedExpertsApi,
   type PublishedExpert,
-} from "../../api/modules/publishedExperts";
-import { useAgent } from "../../context/AgentContext";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { useCardTableView } from "../../hooks/useCardTableView";
-import type { OctopAgent } from "../../context/AgentContext";
+} from "@/api/modules/publishedExperts";
+import { useAgent } from "@/context/AgentContext";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useCardTableView } from "@/hooks/useCardTableView";
+import type { OctopAgent } from "@/context/AgentContext";
 import type { ExpertSummary } from "./components/ExpertCard";
 import { type CreateFromTemplateSource } from "./components/CreateFromExpertDrawer";
-import { isOwnedExpert, ownedExperts } from "../../utils/sharedExpert";
+import { isOwnedExpert, ownedExperts } from "@/utils/sharedExpert";
 import {
   matchesExpertLocation,
   type ExpertLocationFilter,
-} from "../../utils/resourceAudience";
-import { ResourceAudienceFilter } from "../../components/ResourceAudienceFilter";
-import { apiErrorMessage } from "../../utils/apiError";
-import { navAllowed } from "../../utils/permissions";
+} from "@/utils/resourceAudience";
+import { ResourceAudienceFilter } from "@/components/ResourceAudienceFilter";
+import { apiErrorMessage } from "@/utils/apiError";
+import { navAllowed } from "@/utils/permissions";
 import { SPINNING_CLASS, TOOLBAR_ICON_BTN_CLASS } from "./expertStyles";
 
 export const EMPTY_LAYOUT_CLASS = "flex h-full min-h-0 flex-col overflow-auto";

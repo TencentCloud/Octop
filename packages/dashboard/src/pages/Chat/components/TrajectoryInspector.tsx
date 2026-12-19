@@ -1,10 +1,7 @@
 import { Tabs } from "@/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  trajectoryApi,
-  type TrajectoryEvent,
-} from "@/api/modules/trajectory";
+import { trajectoryApi, type TrajectoryEvent } from "@/api/modules/trajectory";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerDateTime } from "@/utils/formatMessageTime";

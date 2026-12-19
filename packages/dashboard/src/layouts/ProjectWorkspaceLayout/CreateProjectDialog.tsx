@@ -12,7 +12,7 @@ import {
   DialogTitle,
   Input,
 } from "@octop/ui";
-import type { OctopAgent } from "../../context/AgentContext";
+import type { OctopAgent } from "@/context/AgentContext";
 
 interface CreateProjectDialogProps {
   open: boolean;

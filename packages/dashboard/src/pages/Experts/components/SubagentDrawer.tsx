@@ -14,10 +14,7 @@ import ExpertColorPicker from "@/components/ExpertColorPicker";
 import EmojiPicker from "@/components/EmojiPicker";
 import { expertPaletteColor } from "@/utils/expertColor";
 import { splitMarkdownFrontmatter } from "@/utils/markdown";
-import {
-  DEFAULT_PALETTE,
-  isCuratedPalette,
-} from "@/styles/themePalettes";
+import { DEFAULT_PALETTE, isCuratedPalette } from "@/styles/themePalettes";
 
 const BODY_BLOCK_CLASS = "flex min-h-55 flex-auto flex-col gap-2";
 const BODY_LABEL_CLASS = "text-sm font-medium text-foreground";

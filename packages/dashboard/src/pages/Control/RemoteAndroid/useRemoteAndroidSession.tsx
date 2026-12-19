@@ -20,10 +20,7 @@ import {
 } from "lucide-react";
 import { cn } from "@octop/ui";
 
-import {
-  paintBase64JpegToCanvas,
-  clearCanvas,
-} from "@/utils/browserCanvas";
+import { paintBase64JpegToCanvas, clearCanvas } from "@/utils/browserCanvas";
 import RemotePhoneIdleGuide from "./RemotePhoneIdleGuide";
 import type { RemoteAndroidPanels } from "./useRemoteAndroidPanels";
 import {

@@ -4,11 +4,8 @@ import { cn } from "@octop/ui";
 import { Wand2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  textAssistApi,
-  type TextAssistKind,
-} from "../../api/modules/textAssist";
-import { apiErrorMessage } from "../../utils/apiError";
+import { textAssistApi, type TextAssistKind } from "@/api/modules/textAssist";
+import { apiErrorMessage } from "@/utils/apiError";
 import { message } from "@/utils/message";
 
 export type TextAssistBarProps = {

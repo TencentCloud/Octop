@@ -1,4 +1,4 @@
-import { isBridgeAgentId } from "../../utils/remoteExpert";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
 import {
   isToolPluginIndexReady,
   lookupPluginIdForTool,

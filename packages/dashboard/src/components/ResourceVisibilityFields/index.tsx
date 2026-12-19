@@ -8,9 +8,9 @@ import {
   userGroupsApi,
   type ResourceVisibilityMode,
   type UserGroup,
-} from "../../api/modules/userGroups";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { userCan } from "../../utils/permissions";
+} from "@/api/modules/userGroups";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
 import { ResourceAvatar, ROLE_AVATAR_PRESETS } from "../AvatarPicker";
 import {
   isVisibilityControlVisible,

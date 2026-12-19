@@ -48,10 +48,7 @@ import {
   SharedAvatarMark,
 } from "@/components/SharedResourceBadge";
 import RemoteExpertHint from "../../Chat/components/RemoteExpertHint";
-import {
-  expertDeleteConfirm,
-  isRemoteShadowAgent,
-} from "@/utils/remoteExpert";
+import { expertDeleteConfirm, isRemoteShadowAgent } from "@/utils/remoteExpert";
 import {
   AGENT_CARD2_CHAT_BTN_CLASS,
   AGENT_CARD2_CHIPS_CLASS,

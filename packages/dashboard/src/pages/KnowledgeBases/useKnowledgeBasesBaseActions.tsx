@@ -4,8 +4,8 @@ import { MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
-} from "../../api/modules/knowledgeBases";
-import { apiErrorMessage } from "../../utils/apiError";
+} from "@/api/modules/knowledgeBases";
+import { apiErrorMessage } from "@/utils/apiError";
 import { setPendingAttachKnowledgeBaseId } from "../Chat/utils/pendingAttachKnowledgeBase";
 import {
   defaultKnowledgeBaseConfig,

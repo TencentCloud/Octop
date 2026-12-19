@@ -17,12 +17,12 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
   octopCardStyles,
-} from "../../components/OctopCard";
-import { OctopEmptyMascot } from "../../components/EmptyState";
-import StreamSetupGuide from "../../components/StreamSetupGuide/StreamSetupGuide";
-import { formatBytes } from "../../utils/embeddingDownload";
-import { fileTreeIconSpec } from "../../utils/fileTreeIcon";
-import { formatServerDateTime } from "../../utils/formatMessageTime";
+} from "@/components/OctopCard";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
+import { formatBytes } from "@/utils/embeddingDownload";
+import { fileTreeIconSpec } from "@/utils/fileTreeIcon";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 import { GRID_COUNT_CLASS } from "../Agent/Skills/skillStyles";
 import {
   KNOWLEDGE_DOC_TREE_ROOT,

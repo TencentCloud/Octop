@@ -7,25 +7,25 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@octop/ui";
-import { skillPackagesApi } from "../../api/modules/skillPackages";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
 import {
   isUploadedAvatarUrl,
   ResourceAvatarPicker,
   avatarPickerStyles,
   SKILL_PACKAGE_AVATAR_PRESETS,
-} from "../../components/AvatarPicker";
-import { TextAssistBar } from "../../components/TextAssistBar";
-import PageShell from "../../layouts/PageShell";
-import { apiErrorMessage } from "../../utils/apiError";
+} from "@/components/AvatarPicker";
+import { TextAssistBar } from "@/components/TextAssistBar";
+import PageShell from "@/layouts/PageShell";
+import { apiErrorMessage } from "@/utils/apiError";
 import { SkillDrawer } from "../Agent/Skills/components/SkillDrawer";
 import { SkillImportModal } from "../Agent/Skills/components/SkillImportModal";
 import SkillHubTab from "../Agent/Skills/components/SkillHubTab";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
-} from "../../components/ResourceVisibilityFields";
+} from "@/components/ResourceVisibilityFields";
 import { SkillPackageMarketPanel } from "./SkillPackageMarketPanel";
-import TabLabel from "../../components/TabLabel";
+import TabLabel from "@/components/TabLabel";
 import { SKILL_URL_PREFIXES } from "./useSkillPackagesPage";
 import { useSkillPackagesPage } from "./useSkillPackagesPage";
 import { SkillPackagesBrowser } from "./SkillPackagesBrowser";

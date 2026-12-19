@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { cn } from "@octop/ui";
 
-import { useAuthImageSrc } from "../../hooks/useAuthImageSrc";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import type { AvatarPreset, AvatarPresetCatalog } from "./types";
 
 export function resolveAvatarPreset(

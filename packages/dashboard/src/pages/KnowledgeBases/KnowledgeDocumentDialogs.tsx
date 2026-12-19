@@ -1,7 +1,7 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import { Button, Input, Modal, Spin, Tree, Typography } from "@/ui";
 import { Eye } from "lucide-react";
-import { isImeComposing } from "../../utils/ime";
+import { isImeComposing } from "@/utils/ime";
 import {
   knowledgeBasename,
   knowledgeFileNameParts,

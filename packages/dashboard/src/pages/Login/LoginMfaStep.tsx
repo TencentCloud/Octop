@@ -2,7 +2,7 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Button, CardContent, Input, Spinner, Tray, TrayCard } from "@octop/ui";
 import { Fingerprint, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { MfaChallengeResponse, MfaMethod } from "../../api/modules/auth";
+import type { MfaChallengeResponse, MfaMethod } from "@/api/modules/auth";
 
 type MfaStepMode = "totp" | "recovery" | "passkey";
 

@@ -11,7 +11,7 @@ import type {
   PublicKeyCreationOptionsJSON,
   PublicKeyRequestOptionsJSON,
   RegistrationCredentialJSON,
-} from "../../utils/webauthn";
+} from "@/utils/webauthn";
 
 /**
  * Auth + setup module — adapted to octop's multi-user backend.

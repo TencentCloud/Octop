@@ -22,11 +22,11 @@ import { cn } from "@octop/ui";
 import type {
   BrowserStreamState,
   BrowserTab as StreamTab,
-} from "../../hooks/useBrowserStream";
-import { useBrowserCanvasInteraction } from "../../hooks/useBrowserCanvasInteraction";
-import { useBrowserKeyboard } from "../../hooks/useBrowserKeyboard";
-import { paintBase64JpegToCanvas } from "../../utils/browserCanvas";
-import { normalizeUrl } from "../../utils/normalizeUrl";
+} from "@/hooks/useBrowserStream";
+import { useBrowserCanvasInteraction } from "@/hooks/useBrowserCanvasInteraction";
+import { useBrowserKeyboard } from "@/hooks/useBrowserKeyboard";
+import { paintBase64JpegToCanvas } from "@/utils/browserCanvas";
+import { normalizeUrl } from "@/utils/normalizeUrl";
 import { ChromeTabBar } from "../ChromeTabBar";
 import StreamConnectingIndicator from "../StreamConnectingIndicator";
 
