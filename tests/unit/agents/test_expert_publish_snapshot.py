@@ -477,9 +477,10 @@ def test_published_creation_imports_when_psycopg_has_no_libpq(
     import importlib
     import sys
 
+    from octop.infra.agents import experts
+
     target = "octop.infra.agents.experts.published_creation"
-    importlib.import_module(target)
-    saved = sys.modules.pop(target)
+    saved = importlib.import_module(target)
     real_import = builtins.__import__
 
     def _import(
@@ -493,14 +494,18 @@ def test_published_creation_imports_when_psycopg_has_no_libpq(
             raise ImportError("no pq wrapper available")
         return real_import(name, globals, locals, fromlist, level)
 
-    monkeypatch.setattr(builtins, "__import__", _import)
-    try:
+    with monkeypatch.context() as patch:
+        # Re-importing binds the module in both sys.modules and the parent package.
+        patch.delitem(sys.modules, target)
+        patch.delattr(experts, "published_creation")
+        patch.setattr(builtins, "__import__", _import)
         module = importlib.import_module(target)
         assert module.PsycopgIntegrityError is None
         assert len(module._DB_INTEGRITY_ERRORS) == 1
         assert module._DB_INTEGRITY_ERRORS[0] is module.SqliteIntegrityError
-    finally:
-        sys.modules[target] = saved
+
+    assert experts.published_creation is saved
+    assert importlib.import_module(target) is saved
 
 
 @pytest.mark.asyncio
