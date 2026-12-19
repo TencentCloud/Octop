@@ -764,8 +764,8 @@ export function ChatPageView(outer: Record<string, any>) {
                 onDecision={outer.handleHitlDecision}
               />
               {outer.todoPlan ? (
-                <div className="box-border w-full shrink-0 px-[var(--chat-column-pad-x,32px)] max-md:px-3">
-                  <div className="mx-auto max-w-[var(--chat-column-max,1000px)] min-w-[280px] px-3">
+                <div className="box-border w-full shrink-0 px-(--chat-column-pad-x,32px) max-md:px-3">
+                  <div className="mx-auto max-w-(--chat-column-max,1000px) min-w-70 px-3">
                     <TodoListView
                       key={outer.activeThreadId ?? ""}
                       items={outer.todoPlan.items}

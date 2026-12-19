@@ -74,7 +74,6 @@ import {
   ED_DRAWER_CLASS,
   ED_FORM_AREA_CLASS,
 } from "./expertDrawer/expertDrawerStyles";
-import "../experts.css";
 
 function audienceFromTeam(team: OctopAgent | null | undefined): {
   visibility: ResourceVisibilityMode;

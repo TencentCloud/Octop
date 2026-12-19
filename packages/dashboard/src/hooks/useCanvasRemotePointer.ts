@@ -85,7 +85,7 @@ export function useCanvasRemotePointer({
         type,
         x: coords.x,
         y: coords.y,
-        ...(enrichPayload?.(coords) ?? {}),
+        ...enrichPayload?.(coords),
         ...extra,
       });
     },

@@ -8,7 +8,7 @@ import type {
 import { Table } from "@/ui";
 import type { TableProps } from "@/ui";
 import type { ColumnsType, ColumnType, ColumnGroupType } from "@/ui";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 import styles from "./ResizableTable.module.css";
 
 const DEFAULT_MIN_WIDTH = 48;

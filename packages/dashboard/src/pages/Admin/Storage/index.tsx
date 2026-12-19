@@ -22,7 +22,6 @@ import {
 import { StorageBackendCard } from "./StorageBackendCard";
 import { StorageTypeCard } from "./StorageTypeCard";
 import { StorageBackendDrawer } from "./StorageBackendModal";
-import "./storage.css";
 
 const GRID_TOOLBAR_CLASS = "flex items-center justify-between pt-1";
 const GRID_COUNT_CLASS = "text-[13px] text-muted-foreground";

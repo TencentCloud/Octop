@@ -38,7 +38,6 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { publicUrl } from "@/utils/publicUrl";
 import { refreshServerLabels } from "@/i18n";
 import { applyUserLocale, applyGuestLocale } from "@/utils/locale";
-import "./login.css";
 import {
   isSsoPopup,
   isSsoPopupMessage,

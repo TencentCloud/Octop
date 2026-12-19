@@ -249,7 +249,7 @@ export default function ComputerUseCard({ agentId }: ComputerUseCardProps) {
         {installError && !status?.installed ? (
           <div className="flex flex-col gap-0.5">
             {installError.error ? (
-              <p className="m-0 text-xs leading-normal break-words text-destructive">
+              <p className="m-0 text-xs leading-normal wrap-break-word text-destructive">
                 {t("computerUse.installFailed", { error: installError.error })}
               </p>
             ) : null}

@@ -32,7 +32,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import {
   CHAT_HISTORY_PAGE_SIZE,

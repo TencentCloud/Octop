@@ -32,7 +32,7 @@ export function monotoneCubicPath(points: readonly Point2D[]): string {
     slope.push(dxi === 0 ? 0 : dyi / dxi);
   }
 
-  const m: number[] = new Array<number>(n).fill(0);
+  const m: number[] = Array.from<number>({ length: n }).fill(0);
   m[0] = slope[0];
   m[n - 1] = slope[n - 2];
   for (let i = 1; i < n - 1; i++) {

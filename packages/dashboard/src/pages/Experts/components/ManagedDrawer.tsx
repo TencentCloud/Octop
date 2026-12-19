@@ -64,7 +64,6 @@ import {
   RUNNER_MANAGE_LINK_CLASS,
   TITLE_WITH_BETA_CLASS,
 } from "../expertStyles";
-import "../experts.css";
 
 interface ManagedDrawerProps {
   open: boolean;

@@ -1,4 +1,3 @@
-import "../experts.css";
 import { useCallback, useEffect } from "react";
 import { permissionForSessionMode } from "@/api/modules/acp";
 import { request } from "@/api/request";

@@ -11,7 +11,7 @@ import {
 import { Button, Tooltip } from "@/ui";
 import { Minus, Plus, RotateCcw, Scan } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 
 import type {
   KnowledgeGraphEdge,

@@ -33,7 +33,6 @@ import CloudOverviewBoard, {
   type BoardInstance,
 } from "./components/CloudOverviewBoard";
 import RegionPicker from "./components/RegionPicker";
-import "./cloudHosts.css";
 import { useCloudHostsContext } from "./cloudHostsContext";
 import {
   CredentialBadge,

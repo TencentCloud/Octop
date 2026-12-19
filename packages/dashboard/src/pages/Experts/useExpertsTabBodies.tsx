@@ -1,4 +1,3 @@
-import "./experts.css";
 import { useMemo } from "react";
 import { Segmented, Tooltip } from "@/ui";
 import { message } from "@/utils/message";

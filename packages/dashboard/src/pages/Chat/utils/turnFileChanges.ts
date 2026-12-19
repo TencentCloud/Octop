@@ -133,8 +133,8 @@ function toLines(text: string): string[] {
 
 function lcsLength(a: string[], b: string[]): number {
   const width = b.length;
-  let prev = new Array<number>(width + 1).fill(0);
-  let curr = new Array<number>(width + 1).fill(0);
+  let prev = Array.from<number>({ length: width + 1 }).fill(0);
+  let curr = Array.from<number>({ length: width + 1 }).fill(0);
   for (let i = 0; i < a.length; i++) {
     const line = a[i];
     for (let j = 1; j <= width; j++) {

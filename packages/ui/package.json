@@ -14,8 +14,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "oxlint -c ../.oxlintrc.json .",
-    "format": "oxfmt .",
-    "format:check": "oxfmt --check ."
+    "format": "oxfmt -c ../.oxfmtrc.json .",
+    "format:check": "oxfmt -c ../.oxfmtrc.json --check ."
   },
   "dependencies": {
     "@base-ui/react": "catalog:",

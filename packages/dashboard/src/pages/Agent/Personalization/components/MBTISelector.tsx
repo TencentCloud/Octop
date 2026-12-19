@@ -10,7 +10,6 @@ import api from "@/api";
 import type { MBTIType } from "@/api/types";
 import { useAgent } from "@/context/AgentContext";
 import MBTITest from "./MBTITest";
-import "../personalization.css";
 
 const DIM_LABEL_BASE_CLASS =
   "min-w-3.5 shrink-0 text-center text-[11px] font-semibold whitespace-nowrap text-muted-foreground transition-colors duration-150";

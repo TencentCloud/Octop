@@ -1,4 +1,3 @@
-import "../experts.css";
 import { workspaceApi } from "@/api/modules/workspace";
 import { isNotFoundApiError } from "@/utils/apiError";
 import { type OctopAgent } from "@/context/AgentContext";

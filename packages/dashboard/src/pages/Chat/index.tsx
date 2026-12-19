@@ -1,4 +1,3 @@
-import "./chat.css";
 import { useChatPageSession } from "./useChatPageSession";
 import { useChatPageComposer } from "./useChatPageComposer";
 import { useChatPageActions } from "./useChatPageActions";
