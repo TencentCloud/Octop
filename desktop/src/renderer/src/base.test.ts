@@ -1,35 +1,36 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
 
-const require = createRequire(import.meta.url);
-const less = require("less") as {
-  render: (
-    input: string,
-    options?: { filename?: string },
-  ) => Promise<{ css: string }>;
-};
-
-const rendered = await less.render(
-  readFileSync(new URL("./base.less", import.meta.url), "utf8"),
-  { filename: "base.less" },
+const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8").replace(
+  /\/\*[\s\S]*?\*\//g,
+  "",
 );
-const css = rendered.css.replace(/\/\*[\s\S]*?\*\//g, "");
-const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
-  selectors: match[1]!.split(",").map((selector) => selector.trim()),
-  declarations: Object.fromEntries(
-    match[2]!.split(";").filter((declaration) => declaration.trim()).map((declaration) => {
-      const colon = declaration.indexOf(":");
-      return [declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim()];
-    }),
-  ),
-}));
+
+function parseRules(source: string) {
+  // Flatten `@layer base { ... }` blocks while leaving nested `@keyframes`/`@media` rules out.
+  const flattened = source.replace(/@layer\s+base\s*\{([\s\S]*?)\n\}/g, "$1");
+  return [...flattened.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((match) => ({
+    selectors: match[1]!.split(",").map((selector) => selector.trim()),
+    declarations: Object.fromEntries(
+      match[2]!
+        .split(";")
+        .filter((declaration) => declaration.trim())
+        .map((declaration) => {
+          const colon = declaration.indexOf(":");
+          return [declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim()];
+        }),
+    ),
+  }));
+}
+
+const rules = parseRules(css);
 
 test("启动页与错误页仅在固定顶部全宽 58px 内允许拖动", () => {
-  const dragRules = rules.filter(({ declarations }) =>
-    declarations["-webkit-app-region"] === "drag" || declarations["app-region"] === "drag",
+  const dragRules = rules.filter(
+    ({ declarations }) =>
+      declarations["-webkit-app-region"] === "drag" || declarations["app-region"] === "drag",
   );
   assert.equal(dragRules.length, 1, "不能恢复整页拖动区域");
   const drag = dragRules[0]!;
@@ -46,19 +47,30 @@ test("启动页与错误页仅在固定顶部全宽 58px 内允许拖动", () =>
     "-webkit-app-region": "drag",
     "app-region": "drag",
   });
+  const mountSource = readFileSync(new URL("./mount.tsx", import.meta.url), "utf8");
+  assert.match(mountSource, /import "\.\/globals\.css";/);
   for (const page of ["splash", "error"]) {
     const source = readFileSync(new URL(`./${page}.tsx`, import.meta.url), "utf8");
-    assert.match(source, /import "\.\/base\.less";/);
+    assert.match(source, /import \{ mount \} from "\.\/mount";/);
+    assert.match(source, /mount\(/);
   }
 });
 
 test("按钮、表单、详情和可编辑内容保持 no-drag", () => {
   for (const selector of [
-    "button", "summary", "a", "input", "textarea", "select", "pre",
-    '[role="button"]', "[contenteditable]",
+    "button",
+    "summary",
+    "a",
+    "input",
+    "textarea",
+    "select",
+    "pre",
+    '[role="button"]',
+    "[contenteditable]",
   ]) {
-    const rule = rules.find(({ selectors, declarations }) =>
-      selectors.includes(selector) && declarations["app-region"] === "no-drag",
+    const rule = rules.find(
+      ({ selectors, declarations }) =>
+        selectors.includes(selector) && declarations["app-region"] === "no-drag",
     );
     assert.ok(rule, `${selector} 必须允许正常交互`);
     assert.equal(rule.declarations["-webkit-app-region"], "no-drag");
