@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 import type { SlashMenuGroup } from "@/utils/slashCategories";
 
 export type SlashPickerRow = {

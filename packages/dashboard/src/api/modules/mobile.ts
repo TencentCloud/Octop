@@ -51,11 +51,12 @@ function streamMobileSse(
     onDone(ok, error);
   };
 
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   requestStream(path, {
     method: "POST",
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers,
     signal: controller.signal,
   })
     .then(async (res) => {

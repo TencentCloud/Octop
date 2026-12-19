@@ -69,7 +69,7 @@ describe("index.html boot theme", () => {
       THEME_STORAGE_KEY,
       JSON.stringify({ preference: "light", palette: "rose" }),
     );
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
   });
 
@@ -79,23 +79,23 @@ describe("index.html boot theme", () => {
       THEME_STORAGE_KEY,
       JSON.stringify({ preference: "dark", palette: "rose" }),
     );
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
   it("follows the OS when preference is system or missing", () => {
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 
     document.documentElement.removeAttribute("data-theme");
     stubMatchMedia(false);
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
   });
 
   it("migrates a legacy plain theme string", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "light");
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
   });
 
@@ -109,7 +109,7 @@ describe("index.html boot theme", () => {
       }),
     );
     window.history.replaceState(null, "", "/?octopTheme=light");
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!)).toEqual({
       preference: "light",
@@ -125,7 +125,7 @@ describe("index.html boot theme", () => {
       JSON.stringify({ preference: "light", palette: "rose" }),
     );
     window.history.replaceState(null, "", "/?octopTheme=system");
-    eval(bootThemeScript());
+    new Function(bootThemeScript())();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!)).toMatchObject({
       preference: "system",

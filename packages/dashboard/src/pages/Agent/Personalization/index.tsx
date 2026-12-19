@@ -29,7 +29,6 @@ import MBTISelector from "./components/MBTISelector";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
 import MemoryPanel from "../Memory/MemoryPanel";
 import ChannelsPanel from "../Channels/ChannelsPanel";
-import "./personalization.css";
 
 const PANEL_CLASS = "flex min-h-0 flex-1 flex-col overflow-auto";
 

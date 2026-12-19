@@ -29,7 +29,7 @@ export function isCacheableAvatarUrl(url: string): boolean {
     ? new URL(url).pathname
     : url.split("?")[0];
   return (
-    /\/avatar$/.test(path) ||
+    path.endsWith("/avatar") ||
     /^\/api\/connectors\/custom-mcp\/avatars\/[^/]+$/.test(path)
   );
 }

@@ -20,7 +20,7 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 import KnowledgeGraphCanvas, { GRAPH_KEYFRAMES } from "./KnowledgeGraphCanvas";
 import { entityType } from "./knowledgeGraphView";
 import { typeClass, highlight } from "./useKnowledgeGraphModel";

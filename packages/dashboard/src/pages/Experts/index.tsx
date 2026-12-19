@@ -17,7 +17,6 @@
  *   DELETE /agents/{id}                   → delete (via AgentCard)
  */
 
-import "./experts.css";
 import { useMemo } from "react";
 import { Tabs } from "@/ui";
 import PageShell from "@/layouts/PageShell";

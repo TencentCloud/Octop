@@ -429,7 +429,7 @@ export default function TurnFileChangeCard({
       // Restoring this turn also discards files written by later turns,
       // so every cached summary in this thread may be stale.
       const prefix = `${threadId}:`;
-      for (const key of [...turnSummaryCache.keys()]) {
+      for (const key of Array.from(turnSummaryCache.keys())) {
         if (key.startsWith(prefix)) turnSummaryCache.delete(key);
       }
       void refreshSummary();

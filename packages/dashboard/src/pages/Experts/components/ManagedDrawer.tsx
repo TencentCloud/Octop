@@ -62,7 +62,6 @@ import {
   RUNNER_FIELD_LABEL_CLASS,
   RUNNER_MANAGE_LINK_CLASS,
 } from "../expertStyles";
-import "../experts.css";
 
 interface ManagedDrawerProps {
   open: boolean;

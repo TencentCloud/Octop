@@ -121,7 +121,7 @@ export function upsertToolCall(
           ...m,
           speakerAgentId: speaker ?? m.speakerAgentId,
           toolData: {
-            ...(m.toolData ?? {}),
+            ...m.toolData,
             name: nextName,
             displayName: nextDisplay,
             callId: nextCallId,
@@ -321,7 +321,7 @@ export function closeToolCall(
           }
         : undefined,
       toolData: {
-        ...(target.toolData ?? {}),
+        ...target.toolData,
         output,
         errorCode,
         ...(artifact != null ? { artifact } : {}),
@@ -367,7 +367,7 @@ export function patchToolResultData(callId: string, nextData: unknown): void {
       {
         ...target,
         toolData: {
-          ...(target.toolData ?? {}),
+          ...target.toolData,
           output,
         },
       },

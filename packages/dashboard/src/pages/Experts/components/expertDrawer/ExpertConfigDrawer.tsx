@@ -11,7 +11,6 @@ import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { expertDrawerWidth } from "./expertDrawerWidth";
 import { ED_DRAWER_CLASS } from "./expertDrawerStyles";
-import "../../experts.css";
 
 interface ExpertConfigDrawerProps extends AriaAttributes {
   id?: string;

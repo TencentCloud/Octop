@@ -1,3 +1,57 @@
+/* Consolidated non-atomic page styles for packages/dashboard.
+   Imported once from App.tsx so pages and components avoid side-effect CSS imports. */
+
+/* === Admin/Storage === */
+
+@keyframes cardFlash {
+  0% {
+    box-shadow: 0 0 0 3px var(--primary);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+@layer components {
+  .storage-card-new {
+    animation: cardFlash 0.8s ease-out forwards;
+  }
+}
+
+/* === Agent/Personalization === */
+
+@keyframes pulseAccent {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@layer components {
+  .mbti-thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .mbti-thin-scroll::-webkit-scrollbar {
+    width: 3px;
+  }
+
+  .mbti-thin-scroll::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 2px;
+  }
+
+  .mbti-accent-pulse {
+    animation: pulseAccent 2s infinite;
+  }
+}
+
+/* === Chat === */
+
 /* Match 5173 dark chat column and dock panel (#1e1e1e). */
 html[data-theme="dark"] .chat-main,
 html[data-theme="dark"] [data-dock-panel] {
@@ -449,4 +503,381 @@ html[data-theme="dark"] [data-dock-panel] {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* === Chat/components (standalone) === */
+
+@keyframes historyMigrationProgress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes turnTimelineFlash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 40%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+
+@layer components {
+  .turn-timeline-flash {
+    animation: turnTimelineFlash 700ms ease-out;
+    border-radius: 12px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .turn-timeline-flash {
+      animation: none;
+    }
+  }
+}
+
+/* === Control/CloudHosts === */
+
+@keyframes cloudDashIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cloudDrawerIn {
+  from {
+    opacity: 0.6;
+    transform: translateX(35px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cloudFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .cloud-hosts-scroll,
+  .cloud-hosts-scroll-sm {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .cloud-hosts-scroll:hover,
+  .cloud-hosts-scroll-sm:hover {
+    scrollbar-color: var(--muted-foreground) transparent;
+  }
+
+  .cloud-hosts-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  .cloud-hosts-scroll-sm::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .cloud-hosts-scroll::-webkit-scrollbar-track,
+  .cloud-hosts-scroll-sm::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .cloud-hosts-scroll::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+
+  .cloud-hosts-scroll-sm::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 2px;
+  }
+
+  .cloud-hosts-scroll:hover::-webkit-scrollbar-thumb,
+  .cloud-hosts-scroll-sm:hover::-webkit-scrollbar-thumb {
+    background: var(--muted-foreground);
+  }
+
+  .cloud-hosts-scroll:hover::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
+}
+
+/* === Experts === */
+
+@media (max-width: 767px) {
+  :root {
+    --octop-expert-drawer-width: 100vw;
+  }
+}
+
+@keyframes expertCardFlash {
+  0% {
+    box-shadow: 0 0 0 3px var(--primary);
+  }
+  100% {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+}
+
+@layer components {
+  .octop-expert-drawer {
+    --ed-fs-body: 14px;
+    --ed-fs-aux: 12px;
+    --ed-space-field: 16px;
+    --ed-space-section: 32px;
+    --ed-space-title: 12px;
+  }
+
+  .octop-expert-drawer .octop-drawer-body {
+    padding: 0;
+  }
+
+  @media (max-width: 767px) {
+    .octop-expert-drawer {
+      --ed-fs-body: 15px;
+      --ed-fs-aux: 13px;
+    }
+  }
+
+  .octop-agent-card-new {
+    animation: expertCardFlash 0.8s ease-out forwards;
+  }
+
+  .octop-expert-workflow-markdown {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--foreground);
+    word-break: break-word;
+  }
+
+  .octop-expert-workflow-markdown h1,
+  .octop-expert-workflow-markdown h2,
+  .octop-expert-workflow-markdown h3,
+  .octop-expert-workflow-markdown h4 {
+    margin: 0.85em 0 0.4em;
+    color: var(--foreground);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .octop-expert-workflow-markdown h1 {
+    font-size: 16px;
+  }
+
+  .octop-expert-workflow-markdown h2 {
+    font-size: 14px;
+  }
+
+  .octop-expert-workflow-markdown h3,
+  .octop-expert-workflow-markdown h4 {
+    font-size: 13px;
+  }
+
+  .octop-expert-workflow-markdown h1:first-child,
+  .octop-expert-workflow-markdown h2:first-child,
+  .octop-expert-workflow-markdown h3:first-child,
+  .octop-expert-workflow-markdown p:first-child {
+    margin-top: 0;
+  }
+
+  .octop-expert-workflow-markdown p {
+    margin: 0.45em 0;
+    color: var(--muted-foreground);
+  }
+
+  .octop-expert-workflow-markdown ul,
+  .octop-expert-workflow-markdown ol {
+    margin: 0.4em 0 0.6em;
+    padding-left: 1.35em;
+    color: var(--muted-foreground);
+  }
+
+  .octop-expert-workflow-markdown li {
+    margin: 0.2em 0;
+  }
+
+  .octop-expert-workflow-markdown li::marker {
+    color: var(--muted-foreground);
+  }
+
+  .octop-expert-workflow-markdown strong {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+
+  .octop-expert-workflow-markdown code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    font-size: 12px;
+  }
+
+  .octop-expert-workflow-markdown hr {
+    margin: 12px 0;
+    border: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .octop-expert-workflow-markdown blockquote {
+    margin: 0.6em 0;
+    padding: 0.2em 0 0.2em 0.85em;
+    border-left: 3px solid var(--border);
+    color: var(--muted-foreground);
+  }
+}
+
+/* === KnowledgeBases === */
+
+@layer components {
+  .kb-doc-tree-scroll .octop-tree {
+    background: transparent;
+    font-size: 13px;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-switcher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    color: var(--muted-foreground);
+  }
+
+  .kb-doc-tree-scroll .octop-tree-treenode {
+    align-items: center;
+    padding-bottom: 2px;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-indent-unit {
+    width: 14px;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-node-content-wrapper {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 28px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    line-height: 28px;
+    transition: background 0.15s ease;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-node-content-wrapper:hover {
+    background: var(--accent);
+  }
+
+  .kb-doc-tree-scroll .octop-tree-node-content-wrapper.octop-tree-node-selected,
+  .kb-doc-tree-scroll
+    .octop-tree-node-content-wrapper.octop-tree-node-selected:hover {
+    background: var(--accent) !important;
+    color: var(--foreground) !important;
+  }
+
+  .kb-doc-tree-scroll .octop-tree-title {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+/* === Login === */
+
+/* Colors sampled from the dark Octop login in Ego Lite.
+   Scoped to this screen so the rest of the dashboard keeps its theme. */
+.login-screen {
+  color-scheme: dark;
+  --background: #0e0e0e;
+  --foreground: rgba(255, 255, 255, 0.9);
+  --card: #1e1e1e;
+  --card-foreground: rgba(255, 255, 255, 0.9);
+  --primary: #e8e8ed;
+  --primary-foreground: #0a0a0a;
+  --muted: #0e0e0e;
+  --muted-foreground: rgba(255, 255, 255, 0.35);
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.12);
+  --faint: rgba(255, 255, 255, 0.16);
+  --sidebar: #0e0e0e;
+  --tray: transparent;
+  --shadow-surface: none;
+  --color-background-primary-default: #141414;
+  --color-background-primary-hover: #1a1a1a;
+  --color-background-secondary-default: #0e0e0e;
+  --color-border-button-default: rgba(255, 255, 255, 0.12);
+  --color-border-button-hover: rgba(255, 255, 255, 0.22);
+  --color-border-checkbox-default: rgba(255, 255, 255, 0.2);
+  --color-border-focus-ring: rgba(255, 255, 255, 0.22);
+  --login-slide-fill: rgba(255, 255, 255, 0.16);
+  --login-slide-icon: rgba(255, 255, 255, 0.6);
+  background: #0e0e0e;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.login-screen [data-slot="tray"] {
+  background: transparent;
+  border-color: transparent;
+}
+
+.login-screen [data-slot="tray-card"] {
+  background: #1e1e1e;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+}
+
+.login-screen [data-slot="input"] {
+  background: #141414;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+  box-shadow: none;
+}
+
+.login-screen [data-slot="input"]::placeholder {
+  color: rgba(255, 255, 255, 0.16);
+}
+
+.login-screen .login-field-icon {
+  color: rgba(255, 255, 255, 0.2);
+}
+
+.login-screen .login-eye {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.login-screen .login-eye:hover {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.login-screen .octop-btn-primary:disabled {
+  opacity: 1;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.login-screen [data-slot="checkbox"][data-checked] {
+  border-color: #dcdcdc;
+  background: #dcdcdc;
+  color: #141414;
 }

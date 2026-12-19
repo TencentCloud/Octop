@@ -8,7 +8,7 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { memoryFocusStyles as focusStyles } from "./memoryFocusStyles";

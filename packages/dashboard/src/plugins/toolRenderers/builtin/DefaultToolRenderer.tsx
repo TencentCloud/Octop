@@ -22,7 +22,6 @@ import {
 } from "@/utils/parseAcpPermission";
 import { MessageFileCard } from "@/pages/Chat/components/MessageFileCard";
 import { parseKnowledgeCitations } from "@/utils/parseKnowledgeCitations";
-import "@/pages/Chat/chat.css";
 import type { ToolRenderProps } from "../types";
 
 const THINKING_DOT_CLASS =

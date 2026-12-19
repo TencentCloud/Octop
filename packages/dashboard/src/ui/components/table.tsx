@@ -427,7 +427,7 @@ export function Table<T extends object = any>({
                         style={{
                           width: column?.width,
                           minWidth: column?.minWidth,
-                          ...((cellProps.style as CSSProperties) ?? {}),
+                          ...(cellProps.style as CSSProperties | undefined),
                         }}
                       >
                         {canSort ? (

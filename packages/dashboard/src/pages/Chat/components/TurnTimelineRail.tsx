@@ -32,7 +32,6 @@ import {
   visibleTurnWindow,
   type TurnTimelineItem,
 } from "../utils/turnTimeline";
-import "./chatStandalone.css";
 
 const FLASH_CLASS = "turn-timeline-flash";
 const FLASH_MS = 700;

@@ -55,13 +55,13 @@ export function registerToolRenderer(reg: ToolRendererRegistration): void {
 
 export function unregisterPluginRenderers(pluginId: string): void {
   let changed = false;
-  for (const [key, reg] of [...byKey.entries()]) {
+  for (const [key, reg] of Array.from(byKey.entries())) {
     if (reg.pluginId === pluginId) {
       byKey.delete(key);
       changed = true;
     }
   }
-  for (const [tool, reg] of [...byToolName.entries()]) {
+  for (const [tool, reg] of Array.from(byToolName.entries())) {
     if (reg.pluginId === pluginId) {
       byToolName.delete(tool);
       changed = true;

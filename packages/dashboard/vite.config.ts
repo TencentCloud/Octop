@@ -175,7 +175,6 @@ export default defineConfig(({ mode }) => {
           globPatterns: [
             "assets/app-entry.*.js",
             "assets/vendor-react.*.js",
-            "assets/vendor-antd.*.js",
             "assets/*.woff2",
           ],
           globIgnores: ["**/*.br", "**/*.gz"],

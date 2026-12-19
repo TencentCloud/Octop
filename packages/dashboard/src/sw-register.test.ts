@@ -50,7 +50,7 @@ function mockRegistration(opts: {
         );
       },
       emit: (type: string) => {
-        for (const fn of [...(swListeners.get(type) ?? [])]) fn();
+        for (const fn of Array.from(swListeners.get(type) ?? [])) fn();
       },
     },
   });

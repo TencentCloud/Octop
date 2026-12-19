@@ -12,7 +12,7 @@ import {
 } from "@/ui";
 import { Cpu, Database, ScrollText, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
+import { cn as cx } from "@octop/ui";
 
 import type {
   ExtractTriggerMode,

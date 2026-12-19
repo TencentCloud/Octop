@@ -1,4 +1,3 @@
-import "../experts.css";
 import {
   Sheet,
   SheetContent,

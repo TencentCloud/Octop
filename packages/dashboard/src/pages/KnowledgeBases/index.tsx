@@ -10,7 +10,6 @@ import { cn } from "@octop/ui";
 import TabLabel from "@/components/TabLabel";
 import PageShell from "@/layouts/PageShell";
 import { CENTERED_CLASS, KnowledgeMemoryTab } from "./knowledgeBasesShared";
-import "./knowledgeBases.css";
 
 export default function KnowledgeBasesPage() {
   const kbPage = useKnowledgeBasesPage();

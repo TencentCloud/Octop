@@ -142,7 +142,7 @@ export function wsStreamErrorMessage(
 ): string {
   if (error.code && t) {
     const key = `apiErrors.${error.code}`;
-    const translated = t(key, { ...(error.details ?? {}), defaultValue: "" });
+    const translated = t(key, { ...error.details, defaultValue: "" });
     if (translated && translated !== key) return translated;
   }
   if (error.message.trim()) return error.message;

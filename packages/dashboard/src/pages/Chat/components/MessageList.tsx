@@ -47,7 +47,6 @@ import {
   renderMessageGroup,
   virtuosoComponents,
 } from "./messageListRender";
-import "../chat.css";
 
 export default function MessageList(props: MessageListProps) {
   const {

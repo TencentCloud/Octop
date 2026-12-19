@@ -2,6 +2,7 @@ import "./styles/theme-vars.css";
 import "@octop/ui/styles.css";
 import "./styles/components.css";
 import "./styles/layout.css";
+import "./styles/pages.css";
 
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";

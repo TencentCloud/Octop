@@ -1,4 +1,3 @@
-import "../experts.css";
 import { Link } from "react-router-dom";
 import { Alert, Form, Input, Modal, Select, Spin, Switch } from "@/ui";
 import {

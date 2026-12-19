@@ -247,7 +247,7 @@ function isAgentScopedPath(path: string): boolean {
   // The path passed to request() is stripped of the /api prefix.
   if (/^\/agents\/[^/]+(\/|$)/.test(path)) return true;
   // MBTI endpoints that read/write the active agent's persona config.
-  if (/^\/mbti\//.test(path)) return true;
+  if (path.startsWith("/mbti/")) return true;
   if (path === "/cron/settings") return true;
   if (path === "/subagent-catalog" || path.startsWith("/subagent-catalog/")) {
     return true;

@@ -65,7 +65,6 @@ import {
   SPINNING_CLASS,
   TOOLBAR_ICON_BTN_CLASS,
 } from "../expertStyles";
-import "../experts.css";
 
 const MARKET_SOURCE_TAB_CLASS =
   "m-0 cursor-pointer appearance-none border-0 bg-transparent px-0 py-1 text-[15px] leading-5.5 font-medium whitespace-nowrap text-muted-foreground hover:text-muted-foreground";

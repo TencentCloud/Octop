@@ -34,7 +34,7 @@ describe("PcmFrameBuffer", () => {
 
     expect(frames).toHaveLength(1);
     expect(frames[0].byteLength).toBe(FRAME_BYTES);
-    expect([...frames[0].slice(0, 2)]).toEqual([1, 0]);
+    expect(Array.from(frames[0].slice(0, 2))).toEqual([1, 0]);
   });
 
   it("carries the remainder into the next frame", () => {
@@ -45,10 +45,10 @@ describe("PcmFrameBuffer", () => {
 
     expect(frames).toHaveLength(1);
     expect([...new Int16Array(frames[0].buffer)].slice(0, 320)).toEqual(
-      new Array(320).fill(1),
+      Array.from({ length: 320 }, () => 1),
     );
     expect([...new Int16Array(frames[0].buffer)].slice(320)).toEqual(
-      new Array(320).fill(2),
+      Array.from({ length: 320 }, () => 2),
     );
   });
 
@@ -65,7 +65,7 @@ describe("PcmFrameBuffer", () => {
     expect(buffer.push(new Int16Array(320).fill(2))).toHaveLength(0);
     const frames = buffer.push(new Int16Array(320).fill(2));
     expect([...new Int16Array(frames[0].buffer)].slice(0, 320)).toEqual(
-      new Array(320).fill(2),
+      Array.from({ length: 320 }, () => 2),
     );
   });
 });

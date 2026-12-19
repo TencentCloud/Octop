@@ -1,4 +1,7 @@
 {
   "css.customData": [".vscode/css-custom-data.json"],
-  "less.customData": [".vscode/css-custom-data.json"]
+  "less.customData": [
+    ".vscode/css-custom-data.json"
+  ],
+  "js/ts.tsdk.path": "node_modules/typescript/lib"
 }

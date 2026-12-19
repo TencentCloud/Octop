@@ -6,7 +6,6 @@ import { useCvmOpsExpert } from "@/hooks/useCvmOpsExpert";
 import { ALERT_MIN, WARN_MIN } from "./theme";
 import { type NodeHealth, type NodeLoad } from "./components/NodeOverview";
 import { type TrendPoint } from "./components/CloudOverviewBoard";
-import "./cloudHosts.css";
 import {
   CloudStatus,
   Instance,
