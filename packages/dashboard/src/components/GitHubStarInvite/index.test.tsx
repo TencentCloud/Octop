@@ -14,7 +14,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 const star = vi.fn();
-vi.mock("../../utils/desktopBridge", () => ({
+vi.mock("@/utils/desktopBridge", () => ({
   getDesktopBridge: () => ({ githubStar: { star } }),
 }));
 const probe = {

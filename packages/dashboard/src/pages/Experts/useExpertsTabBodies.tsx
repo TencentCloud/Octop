@@ -4,12 +4,12 @@ import { Segmented, Tooltip } from "@/ui";
 import { message } from "@/utils/message";
 import { Cable, Cloudy, LayoutGrid, List, Plus, Store } from "lucide-react";
 import { cn } from "@octop/ui";
-import BetaBadge from "../../components/BetaBadge";
-import StreamSetupGuide from "../../components/StreamSetupGuide/StreamSetupGuide";
+import BetaBadge from "@/components/BetaBadge";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { AgentCard } from "./components/AgentCard";
 import { TeamCard } from "./components/TeamCard";
 import AgentExpertsTable from "./components/AgentExpertsTable";
-import { OctopEmptyMascot } from "../../components/EmptyState";
+import { OctopEmptyMascot } from "@/components/EmptyState";
 import {
   CARD_GRID_CLASS,
   GRID_TOOLBAR_CLASS,

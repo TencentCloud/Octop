@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { remotePluginUiUnavailable } from "./remotePluginUi";
 import { clearToolPluginIndex, updateToolPluginIndex } from "./toolPluginIndex";
-import type { InstalledPlugin } from "../../api/modules/plugins";
+import type { InstalledPlugin } from "@/api/modules/plugins";
 
 const weather = {
   id: "weather",

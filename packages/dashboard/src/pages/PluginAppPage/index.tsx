@@ -10,15 +10,15 @@ import React, {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { getApiUrl } from "../../api/config";
-import { getAuthToken, request } from "../../api/request";
-import { pluginsApi, type PluginAppItem } from "../../api/modules/plugins";
+import { getApiUrl } from "@/api/config";
+import { getAuthToken, request } from "@/api/request";
+import { pluginsApi, type PluginAppItem } from "@/api/modules/plugins";
 import { PLUGINS_CHANGED_EVENT } from "../Admin/Plugins/pluginsEvents";
-import { useTheme } from "../../context/ThemeContext";
-import { useAgent } from "../../context/AgentContext";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import PageLoading from "../../components/PageLoading";
-import NotFoundPage from "../../components/NotFoundPage";
+import { useTheme } from "@/context/ThemeContext";
+import { useAgent } from "@/context/AgentContext";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import PageLoading from "@/components/PageLoading";
+import NotFoundPage from "@/components/NotFoundPage";
 import { PLUGIN_IFRAME_SANDBOX } from "./sandbox";
 
 export interface PluginAppContext {

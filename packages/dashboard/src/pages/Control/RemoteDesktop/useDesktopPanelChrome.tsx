@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Alert, Button, Result, Select, Space, Tag, Tooltip } from "@/ui";
+import { Alert, Button, Result, Select, Space, Tag } from "@/ui";
 
 import {
   CheckCircle2,

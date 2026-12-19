@@ -7,12 +7,12 @@ import {
   getRememberLoginPreference,
   isSessionOnlyAuth,
   setAuthToken,
-} from "../../api";
-import { authApi } from "../../api/modules/auth";
-import { refreshServerLabels } from "../../i18n";
-import { apiErrorMessage } from "../../utils/apiError";
-import { applyUserLocale } from "../../utils/locale";
-import { notifySsoOpener } from "../../utils/ssoPopup";
+} from "@/api";
+import { authApi } from "@/api/modules/auth";
+import { refreshServerLabels } from "@/i18n";
+import { apiErrorMessage } from "@/utils/apiError";
+import { applyUserLocale } from "@/utils/locale";
+import { notifySsoOpener } from "@/utils/ssoPopup";
 
 const DEFAULT_REDIRECT = "/chat";
 

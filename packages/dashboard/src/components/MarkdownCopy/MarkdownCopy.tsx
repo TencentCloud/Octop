@@ -6,8 +6,8 @@ import { Copy } from "lucide-react";
 import Markdown from "../Markdown/LazyMarkdown";
 import { useTranslation } from "react-i18next";
 import type { CSSProperties } from "react";
-import { stripFrontmatter } from "../../utils/markdown";
-import { copyText } from "../../utils/copyText";
+import { stripFrontmatter } from "@/utils/markdown";
+import { copyText } from "@/utils/copyText";
 
 interface MarkdownCopyProps {
   content: string;

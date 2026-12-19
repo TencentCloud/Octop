@@ -17,7 +17,7 @@ import MessageList from "./components/MessageList";
 import WelcomeScreen from "./components/WelcomeScreen";
 import AgentNotReadyScreen from "./components/AgentNotReadyScreen";
 import ModelConfigEmpty from "./components/ModelConfigEmpty";
-import AgentProfileDrawer from "../../components/AgentProfileDrawer";
+import AgentProfileDrawer from "@/components/AgentProfileDrawer";
 import ChatDockPanels from "./components/ChatDockPanels";
 import ChatDockSplit from "./components/ChatDockSplit";
 import { ChatFilePreviewProvider } from "./ChatFilePreviewContext";
@@ -31,11 +31,11 @@ import TeamChatBadge from "./components/TeamChatBadge";
 import RemoteExpertHint from "./components/RemoteExpertHint";
 import ChatComposerChrome from "./components/ChatComposerChrome";
 import AskQuestionCard from "./components/AskQuestionCard";
-import { TodoListView } from "../../components/TodoProgressPanel";
+import { TodoListView } from "@/components/TodoProgressPanel";
 import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
-import PwaInstallPrompt from "../../components/PwaInstallPrompt";
-import { OPEN_NAV_RECORDS_EVENT } from "../../layouts/chatHistoryRail";
+import PwaInstallPrompt from "@/components/PwaInstallPrompt";
+import { OPEN_NAV_RECORDS_EVENT } from "@/layouts/chatHistoryRail";
 import { ChatPageComposer } from "./ChatPageComposer";
 
 export function ChatPageView(outer: Record<string, any>) {

@@ -19,34 +19,34 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("../Sidebar", () => ({ default: () => <aside /> }));
 
-vi.mock("../../components/PageLoading", () => ({
+vi.mock("@/components/PageLoading", () => ({
   default: () => <div data-testid="page-loading" />,
 }));
 
-vi.mock("../../context/ServiceRestartContext", () => ({
+vi.mock("@/context/ServiceRestartContext", () => ({
   ServiceRestartProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("../../context/BackupOperationContext", () => ({
+vi.mock("@/context/BackupOperationContext", () => ({
   BackupOperationProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("../../context/LayoutModeContext", () => ({
+vi.mock("@/context/LayoutModeContext", () => ({
   useLayoutMode: () => ({ layoutMode: "classic" }),
 }));
 
-vi.mock("../../components/PwaUpdatePrompt", () => ({ default: () => null }));
-vi.mock("../../components/PwaInstallPrompt", () => ({
+vi.mock("@/components/PwaUpdatePrompt", () => ({ default: () => null }));
+vi.mock("@/components/PwaInstallPrompt", () => ({
   PwaAutoPrompt: () => null,
 }));
-vi.mock("../../components/RequirePermission", () => ({
+vi.mock("@/components/RequirePermission", () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("../../utils/permissions", () => ({
+vi.mock("@/utils/permissions", () => ({
   routeNeedsPermission: () => false,
 }));
 
-vi.mock("../../routes", () => ({
+vi.mock("@/routes", () => ({
   routeConfigs: [
     { path: "/chat", useWrapper: true },
     { path: "/tasks", element: <div data-testid="tasks-page" /> },
@@ -58,36 +58,36 @@ vi.mock("../../routes", () => ({
   isWorkbenchPath: () => false,
 }));
 
-vi.mock("../../pages/Chat", () => ({
+vi.mock("@/pages/Chat", () => ({
   default: () => <div data-testid="chat-page" />,
 }));
 
-vi.mock("../../pages/Control/Workbench", () => ({
+vi.mock("@/pages/Control/Workbench", () => ({
   default: () => <div data-testid="workbench-page" />,
 }));
 
-vi.mock("../../pages/Chat/hooks/useChatSidebarState", () => ({
+vi.mock("@/pages/Chat/hooks/useChatSidebarState", () => ({
   useChatSidebarOpen: () => [state.chatSidebarOpen, state.setChatSidebarOpen],
 }));
 
-vi.mock("../../pages/Chat/chatRailEvents", () => ({
+vi.mock("@/pages/Chat/chatRailEvents", () => ({
   EXPAND_CHAT_RAIL_EVENT: "octop:expand-chat-rail",
 }));
 
-vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
-vi.mock("../../hooks/useKeyboardOffset", () => ({
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/useKeyboardOffset", () => ({
   useKeyboardOffset: () => undefined,
 }));
-vi.mock("../../hooks/useDashboardPushToast", () => ({
+vi.mock("@/hooks/useDashboardPushToast", () => ({
   useDashboardPushToast: () => undefined,
 }));
-vi.mock("../../hooks/useDesktopChrome", () => ({
+vi.mock("@/hooks/useDesktopChrome", () => ({
   useDesktopChromeStyle: () => null,
 }));
-vi.mock("../../hooks/useWindowFullscreen", () => ({
+vi.mock("@/hooks/useWindowFullscreen", () => ({
   useWindowFullscreen: () => false,
 }));
-vi.mock("../../hooks/useRailShortcuts", () => ({
+vi.mock("@/hooks/useRailShortcuts", () => ({
   useRailShortcuts: () => undefined,
 }));
 

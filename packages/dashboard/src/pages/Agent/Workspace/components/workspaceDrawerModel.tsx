@@ -14,8 +14,10 @@ import { dedupeFileTreeInfos } from "@/utils/fileTreeNodes";
 import { workspaceEntryPath } from "@/utils/workspacePath";
 import { gitTreeBadges } from "./gitStatus";
 
-export const TREE_NODE_TITLE_CLASS = "inline-flex w-full min-w-0 items-center gap-1.5";
-export const TREE_FILE_ICON_CLASS = "inline-flex shrink-0 items-center leading-none";
+export const TREE_NODE_TITLE_CLASS =
+  "inline-flex w-full min-w-0 items-center gap-1.5";
+export const TREE_FILE_ICON_CLASS =
+  "inline-flex shrink-0 items-center leading-none";
 export const TREE_NODE_NAME_CLASS = "min-w-0 flex-1 truncate";
 export const TREE_GIT_BADGE_CLASS =
   "ml-auto shrink-0 text-[10px] font-bold text-[#9a6700]";
@@ -43,8 +45,10 @@ export const TOOL_BTN_PRIMARY_CLASS = cn(
 );
 export const TOOL_BTN_ICON_CLASS = cn(TOOL_BTN_CLASS, "w-7.5 px-0");
 export const VIEWER_LOADING_CLASS = "flex justify-center p-8";
-export const VIEWER_EMPTY_CLASS = "flex min-h-0 flex-1 items-center justify-center";
-export const VIEWER_BODY_CLASS = "min-h-0 flex-1 overflow-auto overscroll-contain";
+export const VIEWER_EMPTY_CLASS =
+  "flex min-h-0 flex-1 items-center justify-center";
+export const VIEWER_BODY_CLASS =
+  "min-h-0 flex-1 overflow-auto overscroll-contain";
 export const DIR_LISTING_GRID_CLASS =
   "grid w-full min-w-0 grid-cols-[minmax(0,2fr)_72px_72px_minmax(0,1fr)] items-center gap-2 px-3.5 py-2 text-left *:min-w-0 *:truncate max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden @max-[420px]/workspace-embed:grid-cols-[minmax(0,1fr)_64px_56px] @max-[420px]/workspace-embed:[&>*:nth-child(4)]:hidden";
 export const DIR_LISTING_META_CLASS = "truncate text-xs text-muted-foreground";
@@ -70,7 +74,10 @@ export function pathFromKey(key: string): TreeKey {
   return { is_dir: key[0] === "d", path: key.slice(sep + 1) };
 }
 
-export function formatModified(ts: string | undefined, timeZone: string): string {
+export function formatModified(
+  ts: string | undefined,
+  timeZone: string,
+): string {
   if (!ts) return "—";
   return formatServerIsoDateTime(ts, timeZone);
 }
@@ -182,7 +189,10 @@ export function joinPath(dir: string, name: string): string {
   return `${base}/${name}`;
 }
 
-export function toTreeNodes(infos: FileInfo[], listedPath?: string): TreeDataNode[] {
+export function toTreeNodes(
+  infos: FileInfo[],
+  listedPath?: string,
+): TreeDataNode[] {
   return dedupeFileTreeInfos(infos, listedPath).map((info) => {
     const fullPath = workspaceEntryPath(info.path);
     const fname = fullPath.split("/").filter(Boolean).pop() || fullPath;

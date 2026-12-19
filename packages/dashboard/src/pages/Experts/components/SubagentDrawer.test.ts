@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSubagentMarkdown, parseSubagentForm } from "./SubagentDrawer";
-import {
-  expertPaletteColor,
-  resolveExpertPalette,
-} from "@/utils/expertColor";
+import { expertPaletteColor, resolveExpertPalette } from "@/utils/expertColor";
 import { DEFAULT_PALETTE } from "@/styles/themePalettes";
 
 describe("SubagentDrawer color frontmatter", () => {

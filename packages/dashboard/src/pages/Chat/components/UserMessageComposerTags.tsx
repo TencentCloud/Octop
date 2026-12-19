@@ -15,10 +15,7 @@ import {
 } from "./ConnectorPickerPopover";
 import ContextChip, { type ContextChipVariant } from "./ContextChip";
 import { skillChipIcon } from "../utils/skillChipIcon";
-import {
-  modelRefLabel,
-  type ModelPickerOption,
-} from "@/utils/modelOptions";
+import { modelRefLabel, type ModelPickerOption } from "@/utils/modelOptions";
 
 export interface ComposerTagLookups {
   skills?: SkillSpec[];

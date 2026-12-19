@@ -3,10 +3,7 @@ import { Image } from "@/ui";
 import { useTranslation } from "react-i18next";
 import { requestBlob } from "@/api/request";
 import { isNotFoundApiError } from "@/utils/apiError";
-import {
-  asImageBlob,
-  toMediaPreviewSource,
-} from "@/utils/toolMediaBlocks";
+import { asImageBlob, toMediaPreviewSource } from "@/utils/toolMediaBlocks";
 import type { MediaKind } from "../utils/mediaKind";
 
 const MEDIA_PREVIEW_FRAME_CLASS =

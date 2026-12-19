@@ -1,6 +1,6 @@
-import { request } from "../../api/request";
-import * as chatStore from "../../pages/Chat/hooks/chatStore";
-import i18n from "../../i18n";
+import { request } from "@/api/request";
+import * as chatStore from "@/pages/Chat/hooks/chatStore";
+import i18n from "@/i18n";
 import {
   mergePatchedToolOutput,
   parseOctopToolOutput,

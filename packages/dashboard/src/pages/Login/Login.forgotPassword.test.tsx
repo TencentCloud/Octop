@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../../context/ThemeContext", () => ({
+vi.mock("@/context/ThemeContext", () => ({
   useTheme: () => ({ isDark: false }),
 }));
 
-vi.mock("../../api/modules/auth", () => ({
+vi.mock("@/api/modules/auth", () => ({
   authApi: {
     getAuthStatus: () => Promise.resolve({ setup_required: false }),
     getOauthStatus: () => Promise.resolve({ providers: [] }),
@@ -17,7 +17,7 @@ vi.mock("../../api/modules/auth", () => ({
   },
 }));
 
-vi.mock("../../utils/locale", () => ({
+vi.mock("@/utils/locale", () => ({
   applyGuestLocale: () => Promise.resolve(),
   applyUserLocale: () => Promise.resolve(),
 }));

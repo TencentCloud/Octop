@@ -1,6 +1,6 @@
 import { Form, InputNumber } from "@/ui";
 import { useTranslation } from "react-i18next";
-import type { KnowledgeAdvancedSettings } from "../../api/modules/knowledgeBases";
+import type { KnowledgeAdvancedSettings } from "@/api/modules/knowledgeBases";
 
 const fields = [
   { name: "chunk_size", label: "chunkSize", min: 100, max: 8000 },

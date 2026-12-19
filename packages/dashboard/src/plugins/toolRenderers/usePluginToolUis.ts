@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { pluginsApi } from "../../api/modules/plugins";
+import { pluginsApi } from "@/api/modules/plugins";
 import {
   ensureBuiltinToolRenderers,
   loadInstalledPluginUis,

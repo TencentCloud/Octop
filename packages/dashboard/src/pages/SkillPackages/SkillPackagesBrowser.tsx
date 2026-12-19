@@ -14,10 +14,10 @@ import {
   Store,
 } from "lucide-react";
 import { cn } from "@octop/ui";
-import { CardSkeleton } from "../../components/Skeleton";
-import { CopyableResourceId } from "../../components/CopyableResourceId";
-import { OctopEmptyMascot } from "../../components/EmptyState";
-import StreamSetupGuide from "../../components/StreamSetupGuide/StreamSetupGuide";
+import { CardSkeleton } from "@/components/Skeleton";
+import { CopyableResourceId } from "@/components/CopyableResourceId";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import {
   CHANNEL_WIDTH_GRID_CLASS,
   GRID_COUNT_CLASS,
@@ -34,7 +34,7 @@ import { PackageIcon } from "./PackageIcon";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../components/SharedResourceBadge";
+} from "@/components/SharedResourceBadge";
 import { PackageSkillCard } from "./PackageSkillCard";
 import PackageSkillsTable from "./PackageSkillsTable";
 import {

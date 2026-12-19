@@ -20,8 +20,8 @@ import {
   getPwaInstallSnapshot,
   triggerInstall,
   waitForInstallPrompt,
-} from "../../pwa-prompt";
-import { isDesktopShell } from "../../utils/desktopBridge";
+} from "@/pwa-prompt";
+import { isDesktopShell } from "@/utils/desktopBridge";
 
 const GUIDE_LIST_CLASS =
   "m-0 mb-5 flex list-none flex-col gap-3.5 p-0 [&_li]:flex [&_li]:items-start [&_li]:gap-3 [&_li]:text-sm [&_li]:leading-[1.55] [&_li]:text-foreground/80";

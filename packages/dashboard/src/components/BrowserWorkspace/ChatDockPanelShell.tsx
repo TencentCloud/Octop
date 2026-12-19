@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@octop/ui";
-import { beginPointerDragSession } from "../../hooks/usePointerDragSession";
+import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 import type { PanelMode } from "./index";
 
 interface ChatDockPanelShellProps {

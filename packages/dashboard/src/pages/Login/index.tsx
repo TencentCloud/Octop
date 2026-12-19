@@ -25,7 +25,7 @@ import {
   clearAuthToken,
   setAuthToken,
   setRememberLoginPreference,
-} from "../../api";
+} from "@/api";
 import {
   authApi,
   isMfaChallenge,
@@ -33,18 +33,18 @@ import {
   type MfaChallengeResponse,
   type MfaMethod,
   type OauthProviderStatus,
-} from "../../api/modules/auth";
-import { apiErrorMessage } from "../../utils/apiError";
-import { publicUrl } from "../../utils/publicUrl";
-import { refreshServerLabels } from "../../i18n";
-import { applyUserLocale, applyGuestLocale } from "../../utils/locale";
+} from "@/api/modules/auth";
+import { apiErrorMessage } from "@/utils/apiError";
+import { publicUrl } from "@/utils/publicUrl";
+import { refreshServerLabels } from "@/i18n";
+import { applyUserLocale, applyGuestLocale } from "@/utils/locale";
 import "./login.css";
 import {
   isSsoPopup,
   isSsoPopupMessage,
   notifySsoOpener,
   openSsoPopup,
-} from "../../utils/ssoPopup";
+} from "@/utils/ssoPopup";
 import {
   isConditionalMediationAvailable,
   isWebAuthnAbortError,
@@ -53,11 +53,11 @@ import {
   webauthnErrorMessage,
   webauthnGet,
   webauthnGetConditional,
-} from "../../utils/webauthn";
-import feishuIcon from "../../assets/channels/feishu.svg";
-import dingtalkIcon from "../../assets/channels/dingtalk.svg";
-import wecomIcon from "../../assets/channels/wecom.svg";
-import googleIcon from "../../assets/providers/google.svg";
+} from "@/utils/webauthn";
+import feishuIcon from "@/assets/channels/feishu.svg";
+import dingtalkIcon from "@/assets/channels/dingtalk.svg";
+import wecomIcon from "@/assets/channels/wecom.svg";
+import googleIcon from "@/assets/providers/google.svg";
 import CaptchaField, { type CaptchaFieldHandle } from "./CaptchaField";
 import { LoginMfaStep } from "./LoginMfaStep";
 import ForgotPasswordModal from "./ForgotPasswordModal";
@@ -67,8 +67,8 @@ import {
   isLocalDesktopUser,
   releaseDesktopLocalAutoLogin,
   renewDesktopSession,
-} from "../../api/desktopSession";
-import { isDesktopShell } from "../../utils/desktopBridge";
+} from "@/api/desktopSession";
+import { isDesktopShell } from "@/utils/desktopBridge";
 
 // Per page load, not per mount: the point is to stop a renew/refuse cycle from
 // ping-ponging between /login and /chat.

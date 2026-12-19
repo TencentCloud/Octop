@@ -11,16 +11,27 @@ import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { OctopEmptyMascot } from "@/components/EmptyState/OctopEmptyMascot";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { CONNECTOR_TAB_PERMISSIONS, userCan } from "@/utils/permissions";
-import { connectorsApi, type ConnectorCatalogEntry, type ConnectorInstance } from "@/api/modules/connectors";
+import {
+  connectorsApi,
+  type ConnectorCatalogEntry,
+  type ConnectorInstance,
+} from "@/api/modules/connectors";
 import { OctopCardGrid } from "@/components/OctopCard";
 import { ConnectorCard } from "./ConnectorCard";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
 import { CustomMcpDrawer } from "./CustomMcpDrawer";
-import { CONNECTOR_CATEGORY_ALL, connectorCategoryOptions, matchesConnectorCategory } from "./connectorCategories";
+import {
+  CONNECTOR_CATEGORY_ALL,
+  connectorCategoryOptions,
+  matchesConnectorCategory,
+} from "./connectorCategories";
 import { notifyConnectorsChanged } from "./customMcpUtils";
 import { useConnectorInstances } from "./useConnectors";
 import { ResourceAudienceFilter } from "@/components/ResourceAudienceFilter";
-import { matchesResourceAudience, type ResourceAudience } from "@/utils/resourceAudience";
+import {
+  matchesResourceAudience,
+  type ResourceAudience,
+} from "@/utils/resourceAudience";
 import { LOADING_STATE_CLASS } from "./connectorStyles";
 import {
   FILTER_EMPTY_CLASS,

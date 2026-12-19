@@ -1,4 +1,4 @@
-import type { ResourceVisibilityMode } from "../../api/modules/userGroups";
+import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 
 /** Loaded sharing context for the who-can-use picker. */
 export type AudienceSnapshot = {

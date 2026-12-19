@@ -16,7 +16,11 @@ import type { TableColumnsType } from "@/ui";
 import { KeyRound, Plus, Terminal, Trash2, UserRoundCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { SharingBinding, SharingSession, SharingSpace } from "@/api/modules/memorySharing";
+import type {
+  SharingBinding,
+  SharingSession,
+  SharingSpace,
+} from "@/api/modules/memorySharing";
 import type { MemoryMcpToken } from "@/api/modules/memoryMcp";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerIsoDateTime } from "@/utils/formatMessageTime";

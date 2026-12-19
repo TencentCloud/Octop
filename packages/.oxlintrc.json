@@ -1,8 +1,7 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": null,
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
   "categories": {},
-  "jsPlugins": ["./packages/dashboard/oxlint/canonical-classes.js"],
+  "jsPlugins": ["./dashboard/oxlint/canonical-classes.js"],
   "rules": {
     "max-lines": ["error", { "max": 800, "skipBlankLines": true, "skipComments": true }],
     "tailwind/canonical-classes": "warn"
@@ -24,5 +23,5 @@
       }
     }
   ],
-  "ignorePatterns": ["**/dist/**", "**/coverage/**", "src/octop/dashboard/**"]
+  "ignorePatterns": ["**/dist/**", "**/coverage/**", "../src/octop/dashboard/**"]
 }

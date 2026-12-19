@@ -5,7 +5,7 @@ import FilePanelContent from "./FilePanelContent";
 
 const requestMock = vi.fn();
 
-vi.mock("../../../api/request", () => ({
+vi.mock("@/api/request", () => ({
   request: (...args: unknown[]) => requestMock(...args),
   requestBlob: vi.fn(),
   probeAuthResource: vi.fn(),

@@ -57,7 +57,6 @@ const CONTENT_VIEW_LABEL_CLASS = "text-sm font-medium text-foreground";
 const VIEW_SCROLL_CLASS = "h-full min-h-0 overflow-y-auto p-6";
 const SIBLING_EMPTY_CLASS = "min-h-50 p-3 text-[13px] text-muted-foreground";
 
-
 type ViewTab = "preview" | "source";
 type EditorTab = "form" | "source";
 
@@ -374,7 +373,6 @@ export function SkillDrawer({
     </>
   );
 
-
   const bodyEditBlock = (
     <div className={BODY_BLOCK_CLASS}>
       <div className={BODY_LABEL_CLASS}>
@@ -579,11 +577,11 @@ export function SkillDrawer({
             {nameField}
             {descriptionField}
             <SkillPresentationFields
-                    form={form}
-                    fieldsEditable={fieldsEditable}
-                    presentationLocale={presentationLocale}
-                    setPresentationLocale={setPresentationLocale}
-                  />
+              form={form}
+              fieldsEditable={fieldsEditable}
+              presentationLocale={presentationLocale}
+              setPresentationLocale={setPresentationLocale}
+            />
             <SkillEmojiField fieldsEditable={fieldsEditable} />
             <Form.Item name="source" label={t("skills.sourceLabel")}>
               <Input disabled />

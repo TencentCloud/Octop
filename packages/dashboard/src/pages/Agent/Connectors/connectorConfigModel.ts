@@ -27,7 +27,11 @@ export type BrowserLoginPhase =
   | "authorized"
   | "error";
 
-export const BROWSER_LOGIN_KINDS = new Set(["kdocs", "wps-knowledgebase", "cnb"]);
+export const BROWSER_LOGIN_KINDS = new Set([
+  "kdocs",
+  "wps-knowledgebase",
+  "cnb",
+]);
 
 export function nextAvailableDisplayName(
   baseName: string,
@@ -321,4 +325,3 @@ export function isHostCliConnector(kind: string): boolean {
     "dingtalk-cli",
   ].includes(kind);
 }
-

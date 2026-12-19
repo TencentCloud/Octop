@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@octop/ui";
 import { Search } from "lucide-react";
-import { useFilteredList } from "../../hooks/useFilteredList";
+import { useFilteredList } from "@/hooks/useFilteredList";
 
 export const pickerStyles = {
   itemText: "flex min-w-0 flex-1 flex-col gap-0.5",

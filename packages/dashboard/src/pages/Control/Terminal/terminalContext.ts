@@ -8,10 +8,7 @@ export interface TerminalContextLabels {
   cwd: string;
 }
 
-export {
-  extractBashBlocks,
-  isShellLanguage,
-} from "@/utils/shellCodeBlock";
+export { extractBashBlocks, isShellLanguage } from "@/utils/shellCodeBlock";
 
 /** Format server terminal context as a compact prefix (not shown in the UI input). */
 export function formatTerminalContextBlock(

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { InstalledPlugin } from "../../api/modules/plugins";
+import type { InstalledPlugin } from "@/api/modules/plugins";
 
 /** tool_name → plugin_id from the last loaded plugin list. */
 const toolToPlugin = new Map<string, string>();

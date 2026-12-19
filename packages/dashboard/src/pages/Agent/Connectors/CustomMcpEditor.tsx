@@ -6,7 +6,11 @@ import { cn } from "@octop/ui";
 
 import type { CustomMcpTransport } from "@/api/modules/connectors";
 import { CustomMcpServerCard } from "./CustomMcpServerCard";
-import { EXAMPLE_JSON, type EditorMode, type ServerCardState } from "./customMcpUtils";
+import {
+  EXAMPLE_JSON,
+  type EditorMode,
+  type ServerCardState,
+} from "./customMcpUtils";
 import {
   CUSTOM_MCP_JSON_AREA_CLASS,
   CUSTOM_MCP_JSON_EDITOR_CLASS,

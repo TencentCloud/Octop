@@ -1,6 +1,6 @@
 import React from "react";
 import BrowserWorkspace, { type PanelMode } from "./index";
-import type { DisplayEnvironment } from "../../api/types/browser";
+import type { DisplayEnvironment } from "@/api/types/browser";
 import ChatDockPanelShell from "./ChatDockPanelShell";
 
 interface ChatBrowserPanelProps {

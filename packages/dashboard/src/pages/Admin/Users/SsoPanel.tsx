@@ -31,11 +31,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
-import {
-  ssoApi,
-  type OidcConfig,
-  type OidcConfigPut,
-} from "@/api/modules/sso";
+import { ssoApi, type OidcConfig, type OidcConfigPut } from "@/api/modules/sso";
 import { apiErrorMessage } from "@/utils/apiError";
 import { copyText } from "@/utils/copyText";
 import {

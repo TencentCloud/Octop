@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Folder } from "lucide-react";
-import { DEFAULT_KNOWLEDGE_LIMITS } from "../../api/modules/knowledgeBases";
+import { DEFAULT_KNOWLEDGE_LIMITS } from "@/api/modules/knowledgeBases";
 import { KnowledgeBaseAvatar } from "./knowledgeIcons";
 import {
   buildKnowledgeFileTree,

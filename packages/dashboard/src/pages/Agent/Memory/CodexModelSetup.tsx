@@ -8,10 +8,7 @@ import {
   type CodexStatus,
 } from "@/api/modules/memoryMcp";
 import { providerApi } from "@/api/modules/provider";
-import {
-  modelOptionLabel,
-  modelOptionValue,
-} from "@/utils/modelOptions";
+import { modelOptionLabel, modelOptionValue } from "@/utils/modelOptions";
 import { message } from "@/utils/message";
 
 import { useServerTimezone } from "@/hooks/useServerTimezone";

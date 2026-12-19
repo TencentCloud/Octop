@@ -18,17 +18,17 @@ import { cn } from "@octop/ui";
 import {
   knowledgeBasesApi,
   type KnowledgeDocument,
-} from "../../api/modules/knowledgeBases";
-import { OctopCardChip, OctopCardMoreBtn } from "../../components/OctopCard";
-import { OctopEmptyMascot } from "../../components/EmptyState";
-import { apiErrorMessage } from "../../utils/apiError";
+} from "@/api/modules/knowledgeBases";
+import { OctopCardChip, OctopCardMoreBtn } from "@/components/OctopCard";
+import { OctopEmptyMascot } from "@/components/EmptyState";
+import { apiErrorMessage } from "@/utils/apiError";
 import { knowledgeBasename } from "./knowledgeFolder";
 import { resolveKnowledgeDeepLink } from "./knowledgeDeepLink";
 import {
   canDownloadKnowledgeOriginal,
   canPreviewKnowledgeDocument,
   isEditableKnowledgeDocument,
-} from "../../utils/knowledgeDocPreview";
+} from "@/utils/knowledgeDocPreview";
 import { type TextDocumentFormat } from "./TextDocumentEditorModal";
 import {
   CATALOG_VIEW_STORAGE_KEY,

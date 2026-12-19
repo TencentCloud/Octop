@@ -11,14 +11,8 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  desktopApi,
-  type DesktopStatusResponse,
-} from "@/api/modules/desktop";
-import {
-  paintBase64JpegToCanvas,
-  clearCanvas,
-} from "@/utils/browserCanvas";
+import { desktopApi, type DesktopStatusResponse } from "@/api/modules/desktop";
+import { paintBase64JpegToCanvas, clearCanvas } from "@/utils/browserCanvas";
 import {
   useDesktopStream,
   type DesktopStreamError,

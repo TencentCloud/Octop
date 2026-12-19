@@ -1,9 +1,9 @@
 import {
   knowledgeBasesApi,
   type KnowledgeAdvancedSettings,
-} from "../../api/modules/knowledgeBases";
-import { apiErrorMessage } from "../../utils/apiError";
-import { formatSizeGb } from "../../utils/embeddingDownload";
+} from "@/api/modules/knowledgeBases";
+import { apiErrorMessage } from "@/utils/apiError";
+import { formatSizeGb } from "@/utils/embeddingDownload";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
 import type { KnowledgeBasesLoaders } from "./useKnowledgeBasesLoaders";

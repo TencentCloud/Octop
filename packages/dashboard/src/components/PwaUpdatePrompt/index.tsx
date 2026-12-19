@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { applyUpdate, hasPendingAppUpdate } from "../../pwa";
-import { updateApi } from "../../api/modules/update";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { userCan } from "../../utils/permissions";
+import { applyUpdate, hasPendingAppUpdate } from "@/pwa";
+import { updateApi } from "@/api/modules/update";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
 
 /**
  * Dismissal flag for the current tab. The waiting Service Worker survives a

@@ -1,4 +1,9 @@
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import {
+  useEffect,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import type { FormInstance } from "@/ui";
 import { channelApi } from "@/api/modules/channel";
 import type { ChannelKey } from "./constants";

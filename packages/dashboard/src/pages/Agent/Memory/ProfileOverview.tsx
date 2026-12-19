@@ -17,10 +17,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
-import {
-  calendarDaysAgo,
-  formatServerYmd,
-} from "@/utils/formatMessageTime";
+import { calendarDaysAgo, formatServerYmd } from "@/utils/formatMessageTime";
 import type { TFunction } from "i18next";
 import { cn } from "@octop/ui";
 

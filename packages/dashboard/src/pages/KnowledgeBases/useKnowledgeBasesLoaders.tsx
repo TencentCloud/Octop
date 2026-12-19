@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
-import { knowledgeBasesApi } from "../../api/modules/knowledgeBases";
-import { apiErrorMessage, isNotFoundApiError } from "../../utils/apiError";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
+import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
 import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";

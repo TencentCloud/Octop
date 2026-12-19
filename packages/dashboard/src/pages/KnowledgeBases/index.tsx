@@ -7,8 +7,8 @@ import { KnowledgeFeatureSettings } from "./KnowledgeFeatureSettings";
 import { Button, Spin, Tabs } from "@/ui";
 import { Settings } from "lucide-react";
 import { cn } from "@octop/ui";
-import TabLabel from "../../components/TabLabel";
-import PageShell from "../../layouts/PageShell";
+import TabLabel from "@/components/TabLabel";
+import PageShell from "@/layouts/PageShell";
 import { CENTERED_CLASS, KnowledgeMemoryTab } from "./knowledgeBasesShared";
 import "./knowledgeBases.css";
 

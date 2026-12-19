@@ -3,12 +3,9 @@ import { Empty, Spin, Tooltip } from "@/ui";
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  expertMarketApi,
-  type MarketExpert,
-} from "../../api/modules/expertMarket";
-import { skillPackagesApi } from "../../api/modules/skillPackages";
-import type { SkillPackageDetail } from "../../api/types/skillPackage";
+import { expertMarketApi, type MarketExpert } from "@/api/modules/expertMarket";
+import { skillPackagesApi } from "@/api/modules/skillPackages";
+import type { SkillPackageDetail } from "@/api/types/skillPackage";
 import {
   OctopCard,
   OctopCardDesc,
@@ -24,9 +21,9 @@ import {
   OctopCardNameRow,
   OctopCardOutlineBtn,
   OctopCardTitleBlock,
-} from "../../components/OctopCard";
-import { pickLocale } from "../../utils/localizedText";
-import { showApiError } from "../../utils/showApiToast";
+} from "@/components/OctopCard";
+import { pickLocale } from "@/utils/localizedText";
+import { showApiError } from "@/utils/showApiToast";
 import {
   GRID_COUNT_CLASS,
   GRID_TOOLBAR_CLASS,

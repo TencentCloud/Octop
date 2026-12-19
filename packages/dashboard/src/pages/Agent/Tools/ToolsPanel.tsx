@@ -10,10 +10,7 @@ import { Empty, Segmented, Spin, Switch, Tooltip } from "@/ui";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
-import {
-  agentToolsApi,
-  type ToolSettingsItem,
-} from "@/api/modules/agentTools";
+import { agentToolsApi, type ToolSettingsItem } from "@/api/modules/agentTools";
 import { pluginsApi, type AgentPlugin } from "@/api/modules/plugins";
 import { builtinToolIcon } from "@/utils/builtinToolIcons";
 import {

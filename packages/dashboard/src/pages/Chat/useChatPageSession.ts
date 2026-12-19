@@ -3,11 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { GraduationCap, Users } from "lucide-react";
 import { message as antMessage } from "@/utils/message";
-import { showConfirmModal } from "../../utils/confirmModal";
-import { useIsMobile } from "../../hooks/useIsMobile";
-import { useHitlEnabled } from "../../hooks/useHitlEnabled";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { navAllowed, userCan } from "../../utils/permissions";
+import { showConfirmModal } from "@/utils/confirmModal";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useHitlEnabled } from "@/hooks/useHitlEnabled";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { navAllowed, userCan } from "@/utils/permissions";
 import { useChat } from "./hooks/useChat";
 import { useThreadExecution } from "./hooks/useThreadExecution";
 import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
@@ -22,34 +22,34 @@ import {
   WORKBENCH_BROWSER_PATH,
 } from "./utils/chromeInstallGate";
 import { isFileToolName } from "./constants";
-import { browserApi } from "../../api/modules/browser";
+import { browserApi } from "@/api/modules/browser";
 import { type ChatInputHandle } from "./components/ChatInput";
 import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useSkills } from "../Agent/Skills/useSkills";
 import { useChatSubagents } from "./hooks/useChatSubagents";
-import { useAgent, selectEnabledExperts } from "../../context/AgentContext";
-import { useLayoutMode } from "../../context/LayoutModeContext";
-import { useBrowserSessionState } from "../../hooks/useBrowserSessionState";
-import { prefetchVoiceConfig } from "../../hooks/useVoiceConfig";
+import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
+import { useLayoutMode } from "@/context/LayoutModeContext";
+import { useBrowserSessionState } from "@/hooks/useBrowserSessionState";
+import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
   canReadAgentRuntimeStatus,
   chatSkillCatalogAgentId,
   isSharedExpertViewer,
-} from "../../utils/sharedExpert";
-import { isRemoteShadowAgent } from "../../utils/remoteExpert";
-import { isTeamAgent } from "../../utils/teamAgent";
+} from "@/utils/sharedExpert";
+import { isRemoteShadowAgent } from "@/utils/remoteExpert";
+import { isTeamAgent } from "@/utils/teamAgent";
 import type { ChatDockAddTabHandlers } from "./components/ChatDockPanel";
 import { dockTabIdForToolCall } from "./ChatToolDockContext";
 import { publicShareAvailable } from "./utils/publicShareHost";
 import { findPendingAsk, hasPendingHitl } from "./utils/pendingHitl";
-import { isAgentChatReady } from "../../utils/agentError";
+import { isAgentChatReady } from "@/utils/agentError";
 import { useMemoryMaintenance } from "./hooks/useMemoryMaintenance";
 import { useHistoryMigration } from "./hooks/useHistoryMigration";
-import { latestTodoPlan } from "../../utils/parseWriteTodos";
+import { latestTodoPlan } from "@/utils/parseWriteTodos";
 import {
   usePluginToolUis,
   setPluginUiDockHandlers,
-} from "../../plugins/toolRenderers";
+} from "@/plugins/toolRenderers";
 
 export function useChatPageSession() {
   const { t } = useTranslation();

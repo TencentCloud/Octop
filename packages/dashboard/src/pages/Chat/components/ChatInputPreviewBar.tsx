@@ -13,10 +13,7 @@ import {
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";
 import { ChatMediaPlayer } from "./ChatMediaPlayer";
 import ContextChip from "./ContextChip";
-import {
-  modelNameLabel,
-  type ModelPickerOption,
-} from "@/utils/modelOptions";
+import { modelNameLabel, type ModelPickerOption } from "@/utils/modelOptions";
 
 const PREVIEW_BOX_CLASS =
   "octop-chip-in relative size-16 shrink-0 overflow-hidden rounded-md border border-border leading-none";

@@ -13,13 +13,13 @@ import { useChatSessionActions } from "./hooks/useChatSessionActions";
 import { useChatComposerResources } from "./hooks/useChatComposerResources";
 import { useChatContextWindow } from "./hooks/useChatContextWindow";
 import { useSkillRecordingWorkflow } from "./hooks/useSkillRecordingWorkflow";
-import type { TokenUsage } from "../../api/types";
+import type { TokenUsage } from "@/api/types";
 import type { ChatAttachment } from "./hooks/useChat";
 import {
   selectEnabledExperts,
   projectChatAgentOption,
-} from "../../context/AgentContext";
-import { isTeamAgent, teamMemberChatOption } from "../../utils/teamAgent";
+} from "@/context/AgentContext";
+import { isTeamAgent, teamMemberChatOption } from "@/utils/teamAgent";
 import { findPendingAsk, hasPendingHitl } from "./utils/pendingHitl";
 
 export function useChatPageComposer(outer: Record<string, any>) {

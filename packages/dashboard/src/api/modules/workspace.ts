@@ -1,6 +1,6 @@
 import { request, requestBlob, requestUpload, getAuthToken } from "../request";
 import { getApiUrl } from "../config";
-import { withFromWorkspace } from "../../utils/fromWorkspace";
+import { withFromWorkspace } from "@/utils/fromWorkspace";
 import type {
   MdFileInfo,
   MdFileContent,

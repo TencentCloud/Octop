@@ -3,7 +3,13 @@ import type {
   AtlasDraftIndex,
   EntityItem,
 } from "@/api/modules/memoryDashboard";
-import { CARD, recordId, type AtlasGroup, type Box, type Point } from "./memoryAtlasLayout";
+import {
+  CARD,
+  recordId,
+  type AtlasGroup,
+  type Box,
+  type Point,
+} from "./memoryAtlasLayout";
 
 export type Camera = Point & { k: number };
 export type Data = { atoms: AtlasAtomIndex[]; topics: EntityItem[] };

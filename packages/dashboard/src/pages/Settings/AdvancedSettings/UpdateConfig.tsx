@@ -12,11 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { cn } from "@octop/ui";
-import {
-  updateApi,
-  UpdateStatus,
-  UpgradeProgress,
-} from "@/api/modules/update";
+import { updateApi, UpdateStatus, UpgradeProgress } from "@/api/modules/update";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import { useServiceRestartContext } from "@/context/ServiceRestartContext";
 import {

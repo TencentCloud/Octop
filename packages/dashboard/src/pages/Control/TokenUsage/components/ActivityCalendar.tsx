@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import type {
-  UsageCalendar,
-  UsageCalendarDay,
-} from "@/api/types/usage";
+import type { UsageCalendar, UsageCalendarDay } from "@/api/types/usage";
 import { formatCompactCount, formatExactCount } from "../formatUsageCount";
 import {
   CARD_HEADER_CLASS,

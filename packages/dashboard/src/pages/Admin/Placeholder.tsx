@@ -1,6 +1,6 @@
 import { Empty } from "@/ui";
 import { useTranslation } from "react-i18next";
-import PageShell from "../../layouts/PageShell";
+import PageShell from "@/layouts/PageShell";
 
 interface Props {
   title?: string;

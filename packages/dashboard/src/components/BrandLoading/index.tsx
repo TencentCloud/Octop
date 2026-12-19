@@ -1,8 +1,8 @@
 import { cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
-import { useTheme } from "../../context/ThemeContext";
-import { publicUrl } from "../../utils/publicUrl";
+import { useTheme } from "@/context/ThemeContext";
+import { publicUrl } from "@/utils/publicUrl";
 import OctopSpinner from "../OctopSpinner";
 
 interface BrandLoadingProps {

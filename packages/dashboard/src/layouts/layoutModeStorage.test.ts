@@ -9,7 +9,7 @@ import {
   saveLayoutMode,
   saveMinimalNavPane,
   saveMinimalNewUiPreview,
-} from "../../src/layouts/layoutModeStorage";
+} from "@/layouts/layoutModeStorage";
 
 describe("layoutModeStorage", () => {
   afterEach(() => {

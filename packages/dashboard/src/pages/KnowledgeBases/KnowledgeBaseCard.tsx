@@ -3,7 +3,7 @@ import { Dropdown, Tooltip } from "@/ui";
 import { MoreHorizontal, Waypoints } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { KnowledgeBase } from "../../api/modules/knowledgeBases";
+import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import {
   OctopCard,
   OctopCardDesc,
@@ -21,11 +21,11 @@ import {
   OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
-} from "../../components/OctopCard";
+} from "@/components/OctopCard";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
-} from "../../components/SharedResourceBadge";
+} from "@/components/SharedResourceBadge";
 import { KnowledgeBaseAvatar } from "./knowledgeIcons";
 
 function formatKnowledgeOwner(

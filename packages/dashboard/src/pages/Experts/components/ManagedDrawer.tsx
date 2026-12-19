@@ -28,10 +28,7 @@ import {
 } from "@/api/modules/managedAgents";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
-import {
-  avatarPickerStyles,
-  expertPresetSrc,
-} from "@/components/AvatarPicker";
+import { avatarPickerStyles, expertPresetSrc } from "@/components/AvatarPicker";
 import BetaBadge from "@/components/BetaBadge";
 import ExpertColorPicker from "@/components/ExpertColorPicker";
 import {
@@ -40,10 +37,7 @@ import {
 } from "@/components/ResourceVisibilityFields";
 import { apiErrorMessage } from "@/utils/apiError";
 import { expertPaletteColor } from "@/utils/expertColor";
-import {
-  DEFAULT_PALETTE,
-  isCuratedPalette,
-} from "@/styles/themePalettes";
+import { DEFAULT_PALETTE, isCuratedPalette } from "@/styles/themePalettes";
 import AgentTrajectoryField from "./AgentTrajectoryField";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import FileEditModal from "./FileEditModal";

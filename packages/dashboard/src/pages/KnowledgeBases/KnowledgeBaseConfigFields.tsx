@@ -7,7 +7,7 @@ import type {
   KnowledgeBaseIndexConfig,
   KnowledgeBaseQueryConfig,
   KnowledgePdfParseMode,
-} from "../../api/modules/knowledgeBases";
+} from "@/api/modules/knowledgeBases";
 
 export const KB_PRESET_CONFIGS: Record<
   Exclude<KnowledgeBaseConfigPreset, "custom">,

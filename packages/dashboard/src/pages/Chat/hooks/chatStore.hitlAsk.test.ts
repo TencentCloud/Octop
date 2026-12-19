@@ -8,7 +8,7 @@ import {
 } from "./chatStore";
 import { findPendingAsk } from "../utils/pendingHitl";
 
-vi.mock("../../../api/config", () => ({
+vi.mock("@/api/config", () => ({
   getApiUrl: (path: string) => `/api${path}`,
 }));
 

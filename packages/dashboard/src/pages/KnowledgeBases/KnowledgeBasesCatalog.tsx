@@ -11,8 +11,8 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { OctopCardGrid } from "../../components/OctopCard";
-import { formatServerDateTime } from "../../utils/formatMessageTime";
+import { OctopCardGrid } from "@/components/OctopCard";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 import {
   GRID_COUNT_CLASS,
   SPINNING_CLASS,

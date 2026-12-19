@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convertHistoryMessages } from "./useChat";
-import { collectTurnToolMedia } from "../../../utils/collectTurnToolMedia";
+import { collectTurnToolMedia } from "@/utils/collectTurnToolMedia";
 import { splitAssistantTurn } from "../utils/messageContent";
 
 describe("history token usage", () => {

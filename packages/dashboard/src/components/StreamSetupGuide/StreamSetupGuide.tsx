@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button, Tooltip } from "@/ui";
 import { cn } from "@octop/ui";
 
-import { useIsMobile } from "../../hooks/useIsMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 export interface SetupGuideStep {
   label: string;

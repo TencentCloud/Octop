@@ -5,10 +5,7 @@ import { Form } from "@/ui";
 import { message } from "@/utils/message";
 import { request } from "@/api/request";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
-import {
-  expertMarketApi,
-  type MarketExpert,
-} from "@/api/modules/expertMarket";
+import { expertMarketApi, type MarketExpert } from "@/api/modules/expertMarket";
 import {
   publishedExpertsApi,
   type PublishedExpert,
@@ -17,14 +14,8 @@ import { skillPackagesApi } from "@/api/modules/skillPackages";
 import type { SkillPackage } from "@/api/types/skillPackage";
 import { expertPresetSrc } from "@/components/AvatarPicker";
 import { apiErrorMessage } from "@/utils/apiError";
-import {
-  expertPaletteColor,
-  parseStoredColor,
-} from "@/utils/expertColor";
-import {
-  DEFAULT_PALETTE,
-  isCuratedPalette,
-} from "@/styles/themePalettes";
+import { expertPaletteColor, parseStoredColor } from "@/utils/expertColor";
+import { DEFAULT_PALETTE, isCuratedPalette } from "@/styles/themePalettes";
 import {
   buildAgentRuntimeRequest,
   emptyAgentRuntimeFormValues,

@@ -21,10 +21,7 @@ import {
 } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { acpApi } from "@/api/modules/acp";
-import type {
-  ACPToolParseMode,
-  ACPRunnerConfig,
-} from "@/api/types/acp";
+import type { ACPToolParseMode, ACPRunnerConfig } from "@/api/types/acp";
 import {
   parseArgsText,
   parseEnvText,

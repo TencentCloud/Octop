@@ -1,6 +1,6 @@
 import { requestStream } from "../request";
-import { apiErrorMessage } from "../../utils/apiError";
-import i18n from "../../i18n";
+import { apiErrorMessage } from "@/utils/apiError";
+import i18n from "@/i18n";
 import { getAuthToken, request } from "../request";
 
 export type DecisionProvider = "laya" | "jev" | "microsoft" | "custom";

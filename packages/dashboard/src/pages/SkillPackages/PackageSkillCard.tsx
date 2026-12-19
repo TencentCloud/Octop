@@ -1,7 +1,7 @@
 import { Popconfirm } from "@/ui";
 import { FileCode2, Info, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { SkillPackageSkill } from "../../api/types/skillPackage";
+import type { SkillPackageSkill } from "@/api/types/skillPackage";
 import {
   OctopCard,
   OctopCardChip,
@@ -16,7 +16,7 @@ import {
   OctopCardName,
   OctopCardNameRow,
   OctopCardTitleBlock,
-} from "../../components/OctopCard";
+} from "@/components/OctopCard";
 import { PackageIcon } from "./PackageIcon";
 import { SHRINK_CARD_CLASS } from "../Agent/Skills/skillStyles";
 

@@ -120,23 +120,32 @@ describe("WelcomeConfig", () => {
     try {
       render(
         <App>
-          <Drawer open title="Edit expert">
-            <Form
-              initialValues={{
-                name: "托管编码专家",
-                welcome_message: "",
-              }}
-              onFinish={onSave}
-            >
-              <Form.Item name="name" label="Expert name">
-                <Input />
-              </Form.Item>
-              <Form.Item name="welcome_message" noStyle>
-                <WelcomeConfig initialPrompts={prompts} />
-              </Form.Item>
-              <button type="submit">Save expert</button>
-            </Form>
-          </Drawer>
+          <Sheet open>
+            <SheetContent side="right" className="sm:max-w-none">
+              <SheetHeader className="shrink-0 border-b border-border pr-12">
+                <SheetTitle className="min-w-0 truncate text-base leading-none">
+                  Edit expert
+                </SheetTitle>
+              </SheetHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+                <Form
+                  initialValues={{
+                    name: "托管编码专家",
+                    welcome_message: "",
+                  }}
+                  onFinish={onSave}
+                >
+                  <Form.Item name="name" label="Expert name">
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name="welcome_message" noStyle>
+                    <WelcomeConfig initialPrompts={prompts} />
+                  </Form.Item>
+                  <button type="submit">Save expert</button>
+                </Form>
+              </div>
+            </SheetContent>
+          </Sheet>
         </App>,
       );
 
@@ -144,7 +153,9 @@ describe("WelcomeConfig", () => {
       fireEvent.click(
         within(main).getByRole("button", { name: /experts.pageConfigTitle/ }),
       );
-      const editor = within((await screen.findAllByRole("dialog"))[1]);
+      const editor = within(
+        (await screen.findAllByRole("dialog", { hidden: true }))[1],
+      );
       const welcome = editor.getByPlaceholderText(
         "experts.welcomeMessagePlaceholder",
       );

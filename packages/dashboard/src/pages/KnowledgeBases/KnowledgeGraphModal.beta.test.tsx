@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 
-vi.mock("../../api/modules/knowledgeBases", () => ({
+vi.mock("@/api/modules/knowledgeBases", () => ({
   knowledgeBasesApi: {
     getGraph: vi.fn().mockResolvedValue({
       stats: {

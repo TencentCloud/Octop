@@ -21,7 +21,7 @@ import {
   Wrench,
 } from "lucide-react";
 
-import { useAuthImageSrc } from "../../hooks/useAuthImageSrc";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 
 export const KNOWLEDGE_ICON_NAMES = [
   "book-open",

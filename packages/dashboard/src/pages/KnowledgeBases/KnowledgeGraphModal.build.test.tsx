@@ -2,10 +2,10 @@ import { App } from "@/ui";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { knowledgeBasesApi } from "../../api/modules/knowledgeBases";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 
-vi.mock("../../api/modules/knowledgeBases", () => ({
+vi.mock("@/api/modules/knowledgeBases", () => ({
   knowledgeBasesApi: {
     getGraph: vi.fn(),
     getGraphEntity: vi.fn(),

@@ -12,13 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/ui";
-import {
-  ChevronDown,
-  Maximize2,
-  Minimize2,
-  Pause,
-  Play,
-} from "lucide-react";
+import { ChevronDown, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { useAtlasDetails } from "./useAtlasDetails";
 import { useAtlasSearch } from "./useAtlasSearch";
 import { placeTopicLabels } from "./atlasTopicLabels";

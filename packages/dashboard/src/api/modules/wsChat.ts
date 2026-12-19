@@ -1,5 +1,5 @@
 import { getAuthToken } from "../request";
-import { resolveWsUrl } from "../../utils/desktopWsUrl";
+import { resolveWsUrl } from "@/utils/desktopWsUrl";
 
 export function buildDashboardChatWsUrl(agentId: string): string {
   const token = getAuthToken();

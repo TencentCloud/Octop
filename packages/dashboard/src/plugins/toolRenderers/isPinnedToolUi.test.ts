@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { parseOctopToolOutput } from "./parseToolOutput";
 import { isPinnedToolUiMessage, partitionPinnedTools } from "./isPinnedToolUi";
-import type { ChatMessage } from "../../pages/Chat/hooks/useChat";
+import type { ChatMessage } from "@/pages/Chat/hooks/useChat";
 import {
   countProcessStats,
   type AssistantTurnSplit,
-} from "../../pages/Chat/utils/messageContent";
+} from "@/pages/Chat/utils/messageContent";
 
 describe("parseOctopToolOutput object input", () => {
   it("accepts already-parsed envelope objects", () => {

@@ -16,7 +16,7 @@ import cx from "classnames";
 import type {
   KnowledgeGraphEdge,
   KnowledgeGraphNode,
-} from "../../api/modules/knowledgeBases";
+} from "@/api/modules/knowledgeBases";
 import { neighborIds, type LayoutPoint } from "./knowledgeGraphLayout";
 import {
   centerOn,

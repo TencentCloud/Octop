@@ -1,6 +1,6 @@
 import { cn } from "@octop/ui";
 
-import { OCTOP_EMPTY_MASCOT_SRC } from "../../assets/mascot";
+import { OCTOP_EMPTY_MASCOT_SRC } from "@/assets/mascot";
 
 interface OctopEmptyMascotProps {
   className?: string;

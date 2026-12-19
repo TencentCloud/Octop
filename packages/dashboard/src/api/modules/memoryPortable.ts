@@ -9,7 +9,7 @@
  */
 
 import { requestBlob, requestUpload } from "../request";
-import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
 
 // ---------------------------------------------------------------------------
 // Wire types

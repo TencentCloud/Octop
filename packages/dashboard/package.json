@@ -12,7 +12,7 @@
     "build:test": "tsc -b && vite build --mode test",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "lint": "oxlint .",
+    "lint": "oxlint -c ../.oxlintrc.json .",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",

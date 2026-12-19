@@ -21,11 +21,11 @@ import {
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import SegmentPreview from "./SegmentPreview";
-import DocumentPreviewCore from "../../components/DocumentPreviewCore";
-import DocumentPreviewLoading from "../../components/DocumentPreviewLoading";
-import Markdown from "../../components/Markdown";
-import { isImeComposing } from "../../utils/ime";
-import { stripFrontmatter } from "../../utils/markdown";
+import DocumentPreviewCore from "@/components/DocumentPreviewCore";
+import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
+import Markdown from "@/components/Markdown";
+import { isImeComposing } from "@/utils/ime";
+import { stripFrontmatter } from "@/utils/markdown";
 import {
   MD_OUTLINE_ITEM_ACTIVE_CLASS,
   MD_OUTLINE_ITEM_CLASS,

@@ -1,7 +1,7 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
-import type { SkillPackageDetail } from "../../api/types/skillPackage";
+import type { SkillPackageDetail } from "@/api/types/skillPackage";
 import { SkillPackageMarketPanel } from "./SkillPackageMarketPanel";
 
 interface SkillsetFromHubDrawerProps {

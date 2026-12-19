@@ -16,8 +16,8 @@ import {
   knowledgeBasesApi,
   type KnowledgeGraph,
   type KnowledgeGraphEntityDetail,
-} from "../../api/modules/knowledgeBases";
-import { apiErrorMessage } from "../../utils/apiError";
+} from "@/api/modules/knowledgeBases";
+import { apiErrorMessage } from "@/utils/apiError";
 import { type GraphLocateRequest } from "./KnowledgeGraphCanvas";
 import { layoutGraph } from "./knowledgeGraphLayout";
 import { ENTITY_TYPES, entityType } from "./knowledgeGraphView";

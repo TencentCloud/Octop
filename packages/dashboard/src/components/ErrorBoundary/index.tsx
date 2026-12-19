@@ -1,9 +1,9 @@
 import { Component, type ReactNode } from "react";
-import i18n from "../../i18n";
+import i18n from "@/i18n";
 import {
   isChunkLoadError,
   tryReloadOnStaleChunk,
-} from "../../utils/reloadOnStaleChunk";
+} from "@/utils/reloadOnStaleChunk";
 import ErrorFallback, { type ErrorFallbackAction } from "./ErrorFallback";
 
 interface Props {

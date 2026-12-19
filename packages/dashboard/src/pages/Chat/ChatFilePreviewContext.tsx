@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { KnowledgeCitation } from "../../utils/parseKnowledgeCitations";
+import type { KnowledgeCitation } from "@/utils/parseKnowledgeCitations";
 
 interface ChatFilePreviewContextValue {
   /** Open the shared file panel on a workspace path (preview / download cards). */

@@ -1,5 +1,5 @@
-import type { ChatMessage } from "../../pages/Chat/hooks/useChat";
-import type { AssistantTurnSplit } from "../../pages/Chat/utils/messageContent";
+import type { ChatMessage } from "@/pages/Chat/hooks/useChat";
+import type { AssistantTurnSplit } from "@/pages/Chat/utils/messageContent";
 import { parseOctopToolOutput } from "./parseToolOutput";
 import { resolveToolRenderer } from "./registry";
 import { lookupPluginIdForTool } from "./toolPluginIndex";

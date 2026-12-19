@@ -28,94 +28,94 @@ export function AtlasLandmarks({
   const { t } = useTranslation();
   return (
     <>
-        {landmarks.length > 0 && (
-          <svg className={styles.labelLeaders} aria-hidden>
-            {landmarks.map(({ x, y, topics }) => {
-              const anchor = topics[0];
-              return (
-                topics.length === 1 &&
-                Math.hypot(x - anchor.x, y - anchor.y) > 14 && (
-                  <line
-                    key={anchor.group.id}
-                    x1={anchor.x}
-                    y1={anchor.y}
-                    x2={x}
-                    y2={y}
-                  />
-                )
-              );
-            })}
-          </svg>
-        )}
-        {landmarks.map(({ topics, x, y, width }) => {
-          const { group } = topics[0];
-          const stacked = topics.length > 1;
-          const name = stacked
-            ? t("memory.atlas.nearbyTopics", "附近 {{n}} 个主题", {
-                n: topics.length,
-              })
-            : group.name;
-          const button = (
-            <button
-              type="button"
-              key={group.id}
-              className={styles.landmark}
-              data-atlas-label={group.id}
-              data-topic-count={topics.length}
-              style={{ left: x, top: y, maxWidth: width }}
-              data-tone={
-                topics.every((item) => item.group.proposed)
-                  ? "candidate"
-                  : "memory"
-              }
-              title={name}
-              aria-haspopup={stacked ? "menu" : undefined}
-              onPointerDown={(e) => {
-                skipClick.current = false;
-                e.stopPropagation();
-              }}
-              onClick={stacked ? undefined : () => select(group.id)}
-            >
-              {stacked ? (
-                <Layers size={12} aria-hidden />
-              ) : (
-                <i className={styles.dot} />
-              )}
-              <strong>{name}</strong>
-              {!stacked && <b>{group.cards.length}</b>}
-            </button>
-          );
-          return stacked ? (
-            <Dropdown
-              key={group.id}
-              trigger={["click"]}
-              menu={{
-                items: topics.map(({ group: g }) => ({
-                  key: g.id,
-                  label: (
-                    <span className={styles.topicChoice}>
-                      <strong>{g.name}</strong>
-                      <span>{g.cards.length}</span>
-                    </span>
-                  ),
-                })),
-                onClick: ({ key }) => {
-                  viewport?.focus({ preventScroll: true });
-                  select(key);
-                },
-                style: {
-                  maxHeight: "min(300px,48vh)",
-                  maxWidth: "min(320px,85vw)",
-                  overflowY: "auto",
-                },
-              }}
-            >
-              {button}
-            </Dropdown>
-          ) : (
-            button
-          );
-        })}
+      {landmarks.length > 0 && (
+        <svg className={styles.labelLeaders} aria-hidden>
+          {landmarks.map(({ x, y, topics }) => {
+            const anchor = topics[0];
+            return (
+              topics.length === 1 &&
+              Math.hypot(x - anchor.x, y - anchor.y) > 14 && (
+                <line
+                  key={anchor.group.id}
+                  x1={anchor.x}
+                  y1={anchor.y}
+                  x2={x}
+                  y2={y}
+                />
+              )
+            );
+          })}
+        </svg>
+      )}
+      {landmarks.map(({ topics, x, y, width }) => {
+        const { group } = topics[0];
+        const stacked = topics.length > 1;
+        const name = stacked
+          ? t("memory.atlas.nearbyTopics", "附近 {{n}} 个主题", {
+              n: topics.length,
+            })
+          : group.name;
+        const button = (
+          <button
+            type="button"
+            key={group.id}
+            className={styles.landmark}
+            data-atlas-label={group.id}
+            data-topic-count={topics.length}
+            style={{ left: x, top: y, maxWidth: width }}
+            data-tone={
+              topics.every((item) => item.group.proposed)
+                ? "candidate"
+                : "memory"
+            }
+            title={name}
+            aria-haspopup={stacked ? "menu" : undefined}
+            onPointerDown={(e) => {
+              skipClick.current = false;
+              e.stopPropagation();
+            }}
+            onClick={stacked ? undefined : () => select(group.id)}
+          >
+            {stacked ? (
+              <Layers size={12} aria-hidden />
+            ) : (
+              <i className={styles.dot} />
+            )}
+            <strong>{name}</strong>
+            {!stacked && <b>{group.cards.length}</b>}
+          </button>
+        );
+        return stacked ? (
+          <Dropdown
+            key={group.id}
+            trigger={["click"]}
+            menu={{
+              items: topics.map(({ group: g }) => ({
+                key: g.id,
+                label: (
+                  <span className={styles.topicChoice}>
+                    <strong>{g.name}</strong>
+                    <span>{g.cards.length}</span>
+                  </span>
+                ),
+              })),
+              onClick: ({ key }) => {
+                viewport?.focus({ preventScroll: true });
+                select(key);
+              },
+              style: {
+                maxHeight: "min(300px,48vh)",
+                maxWidth: "min(320px,85vw)",
+                overflowY: "auto",
+              },
+            }}
+          >
+            {button}
+          </Dropdown>
+        ) : (
+          button
+        );
+      })}
     </>
   );
 }
@@ -217,38 +217,38 @@ export function AtlasFoot({
 }) {
   const { t } = useTranslation();
   return (
-      <div className={styles.foot}>
-        <span className={styles.hint} id={hint}>
-          <MousePointer2 size={14} />
-          <span className={styles.pointerHint}>
-            {label("hint", "拖动画布或卡片 · 滚轮或双指缩放")}
-          </span>
-          <span className={styles.touchHint}>
-            {label("touchHint", "双指缩放")}
-          </span>
+    <div className={styles.foot}>
+      <span className={styles.hint} id={hint}>
+        <MousePointer2 size={14} />
+        <span className={styles.pointerHint}>
+          {label("hint", "拖动画布或卡片 · 滚轮或双指缩放")}
         </span>
-        <span className={styles.shown}>
-          {t("memory.atlas.visible", "当前 {{n}} 张", { n: atlas.count })}
+        <span className={styles.touchHint}>
+          {label("touchHint", "双指缩放")}
         </span>
-        {focused && !focused.proposed && onOpenTopic && (
-          <button
-            className={styles.jump}
-            type="button"
-            onClick={() => onOpenTopic(focused.id)}
-          >
-            {t("memory.topicBrowser.openTopic", "在记忆树中查看此主题")}
-          </button>
+      </span>
+      <span className={styles.shown}>
+        {t("memory.atlas.visible", "当前 {{n}} 张", { n: atlas.count })}
+      </span>
+      {focused && !focused.proposed && onOpenTopic && (
+        <button
+          className={styles.jump}
+          type="button"
+          onClick={() => onOpenTopic(focused.id)}
+        >
+          {t("memory.topicBrowser.openTopic", "在记忆树中查看此主题")}
+        </button>
+      )}
+      <div className={styles.zoom}>
+        {tool(
+          label("zoomOut", "缩小"),
+          () => zoom(1 / 1.45),
+          <Minus size={15} />,
         )}
-        <div className={styles.zoom}>
-          {tool(
-            label("zoomOut", "缩小"),
-            () => zoom(1 / 1.45),
-            <Minus size={15} />,
-          )}
-          <output>{Math.round(camera.k * 100)}%</output>
-          {tool(label("zoomIn", "放大"), () => zoom(1.45), <Plus size={15} />)}
-          {tool(label("fit", "回到全景"), reset, <Focus size={16} />)}
-        </div>
+        <output>{Math.round(camera.k * 100)}%</output>
+        {tool(label("zoomIn", "放大"), () => zoom(1.45), <Plus size={15} />)}
+        {tool(label("fit", "回到全景"), reset, <Focus size={16} />)}
       </div>
+    </div>
   );
 }

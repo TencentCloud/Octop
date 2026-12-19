@@ -86,7 +86,11 @@ describe("<EpisodesList />", () => {
   it("renders empty state on no items", async () => {
     api.listEpisodes.mockResolvedValue(listEpisodesResp([]));
     render(<EpisodesList agentId="ZYWZTD" />);
-    await waitFor(() => expect(api.listEpisodes).toHaveBeenCalled());
-    expect(document.querySelector('[data-slot="empty-image"]')).not.toBeNull();
+    await waitFor(() => {
+      expect(api.listEpisodes).toHaveBeenCalled();
+      expect(
+        document.querySelector('[data-slot="empty-image"]'),
+      ).not.toBeNull();
+    });
   });
 });

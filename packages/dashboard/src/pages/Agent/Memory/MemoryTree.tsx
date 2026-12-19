@@ -61,7 +61,6 @@ export default function MemoryTree(props: Props) {
   );
 }
 
-
 function TopicTree({
   agentId,
   initialExpandEntityId,
@@ -549,4 +548,3 @@ function TopicTree({
     </section>
   );
 }
-

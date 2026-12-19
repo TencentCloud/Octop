@@ -132,7 +132,11 @@ export function SkillPresentationFields({
   );
 }
 
-export function SkillEmojiField({ fieldsEditable }: { fieldsEditable: boolean }) {
+export function SkillEmojiField({
+  fieldsEditable,
+}: {
+  fieldsEditable: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <Form.Item

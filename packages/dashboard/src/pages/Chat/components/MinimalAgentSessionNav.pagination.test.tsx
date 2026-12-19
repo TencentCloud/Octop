@@ -22,10 +22,7 @@ vi.mock("../../Experts/components/CreateFromExpertDrawer", () => ({
 vi.mock("../../Settings/AdvancedSettings/BridgeSettings", () => ({
   default: () => null,
 }));
-import {
-  octopThreadsApi,
-  type OctopThread,
-} from "@/api/modules/octopThreads";
+import { octopThreadsApi, type OctopThread } from "@/api/modules/octopThreads";
 import type { OctopAgent } from "@/context/AgentContext";
 import { emitSessionEvent } from "../hooks/chatStore";
 import type { Session } from "../hooks/useSessions";

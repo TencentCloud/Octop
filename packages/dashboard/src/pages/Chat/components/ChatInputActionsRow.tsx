@@ -10,10 +10,7 @@ import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import type { AgentSubagentSummary } from "@/api/modules/subagents";
-import {
-  modelOptionLabel,
-  modelOptionValue,
-} from "@/utils/modelOptions";
+import { modelOptionLabel, modelOptionValue } from "@/utils/modelOptions";
 import { customProviderLogo, getProviderLogo } from "@/assets/providers";
 import type { SlashMenuGroup } from "@/utils/slashCategories";
 import type { SlashMenuItem } from "../hooks/useSlashMentionInput";

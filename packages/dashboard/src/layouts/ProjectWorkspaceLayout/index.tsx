@@ -21,14 +21,11 @@ import {
   TabsList,
   TabsTrigger,
 } from "@octop/ui";
-import { useAgent, selectEnabledExperts } from "../../context/AgentContext";
-import { useTheme } from "../../context/ThemeContext";
-import { useLayoutMode } from "../../context/LayoutModeContext";
-import { useCurrentUser, useSetCurrentUser } from "../../hooks/useCurrentUser";
-import {
-  octopThreadsApi,
-  type OctopThread,
-} from "../../api/modules/octopThreads";
+import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
+import { useTheme } from "@/context/ThemeContext";
+import { useLayoutMode } from "@/context/LayoutModeContext";
+import { useCurrentUser, useSetCurrentUser } from "@/hooks/useCurrentUser";
+import { octopThreadsApi, type OctopThread } from "@/api/modules/octopThreads";
 import { isChatPath } from "../chatHistoryRail";
 import {
   useProjectWorkspaceStore,
