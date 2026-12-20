@@ -475,8 +475,9 @@ class UserRepo:
         """
         ts = now if now is not None else now_ts()
         with self._db.transaction() as conn:
+            lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
             row = conn.execute(
-                "SELECT mfa_failed_count, mfa_locked_until FROM users WHERE id = ?",
+                "SELECT mfa_failed_count, mfa_locked_until FROM users WHERE id = ?" + lock,
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -520,8 +521,9 @@ class UserRepo:
         """Increment failure count; lock when threshold reached. Returns retry_after seconds if locked."""
         ts = now if now is not None else now_ts()
         with self._db.transaction() as conn:
+            lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
             row = conn.execute(
-                "SELECT login_failed_count, login_locked_until FROM users WHERE id = ?",
+                "SELECT login_failed_count, login_locked_until FROM users WHERE id = ?" + lock,
                 (user_id,),
             ).fetchone()
             if row is None:
