@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Space, Spin, Typography } from "@/ui";
+import { Alert, Button, Input, Space, Spin, Typography } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { ExternalLink, RefreshCw } from "lucide-react";

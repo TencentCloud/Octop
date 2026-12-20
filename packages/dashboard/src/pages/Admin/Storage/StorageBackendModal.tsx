@@ -10,8 +10,12 @@
  * Collapsible advanced section: raw JSON config
  */
 import { useEffect, useRef, useState } from "react";
-import { Button, Collapse, Form, Input, Select } from "@/ui";
 import {
+  Button,
+  Collapse,
+  Form,
+  Input,
+  Select,
   Sheet,
   SheetContent,
   SheetFooter,

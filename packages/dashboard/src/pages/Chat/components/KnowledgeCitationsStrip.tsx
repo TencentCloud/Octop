@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { KnowledgeCitation } from "@/utils/parseKnowledgeCitations";

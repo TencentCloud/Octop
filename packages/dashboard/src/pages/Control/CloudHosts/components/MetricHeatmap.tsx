@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerClock, formatServerDate } from "@/utils/formatMessageTime";
-import { Tooltip } from "@/ui";
-
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 
 const WRAP_CLASS =
   "flex w-full flex-col gap-2 [--sc-heat-0:#eef2f6] [--sc-heat-1:#d9f0e4] [--sc-heat-2:#fee6ce] [--sc-heat-3:#f3a06a] [--sc-heat-4:#df5665] [--sc-mono:var(--font-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace)] dark:[--sc-heat-0:#1f1f23] dark:[--sc-heat-1:#43230f] dark:[--sc-heat-2:#7c3a12] dark:[--sc-heat-3:#c2410c] dark:[--sc-heat-4:#ff9f0a]";

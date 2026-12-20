@@ -8,7 +8,12 @@ import {
   Space,
   Spin,
   Tooltip,
-} from "@/ui";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 
 import {
   AlertCircle,
@@ -24,7 +29,6 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 
 import StreamEdgeControls from "@/components/StreamEdgeControls/StreamEdgeControls";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";

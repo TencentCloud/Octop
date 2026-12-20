@@ -9,7 +9,7 @@ import {
   Tabs,
   Tag,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import {
   Info,
   KeyRound,

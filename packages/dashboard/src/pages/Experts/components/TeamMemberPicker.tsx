@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Select } from "@/ui";
+import { Select } from "@octop/ui";
 import { incomingShareProps } from "@/components/SharedResourceBadge";
 import { isOwnedExpert } from "@/utils/sharedExpert";
 import { isBridgeAgentId } from "@/utils/remoteExpert";

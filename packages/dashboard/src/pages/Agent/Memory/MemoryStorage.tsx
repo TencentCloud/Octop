@@ -11,7 +11,7 @@ import {
   Table,
   Tag,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi,

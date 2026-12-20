@@ -1,5 +1,5 @@
 // dashboard/src/pages/Agent/Skills/components/AgentPickerModal.tsx
-import { Modal, List, Avatar, Empty } from "@/ui";
+import { Modal, List, Avatar, Empty } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useAgent } from "@/context/AgentContext";
 import type { OctopAgent } from "@/context/AgentContext";

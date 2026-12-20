@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Tabs } from "@/ui";
 import {
+  Tabs,
   Sheet,
   SheetContent,
   SheetFooter,

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Share2 } from "lucide-react";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   isSharedExpertViewer,

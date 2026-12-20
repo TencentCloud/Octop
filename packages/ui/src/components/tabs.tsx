@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import * as React from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -35,16 +36,6 @@ const tabsTriggerVariants = cva(
   },
 );
 
-function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
-  return (
-    <TabsPrimitive.Root
-      data-slot="tabs"
-      className={cn("flex flex-col", className)}
-      {...props}
-    />
-  );
-}
-
 export type TabsListProps = TabsPrimitive.List.Props &
   VariantProps<typeof tabsListVariants>;
 
@@ -58,10 +49,6 @@ function TabsList({
   const indicatorRef = React.useRef<HTMLSpanElement | null>(null);
   const resolvedVariant = variant ?? "pill";
 
-  // Position is written onto the indicator node. Storing it in state and
-  // measuring from a layout effect re-entered the same commit when the active
-  // tab changed (the previous box was applied again), and React aborted with
-  // "Maximum update depth exceeded".
   const measure = React.useCallback(() => {
     const listEl = listRef.current;
     const indicatorEl = indicatorRef.current;
@@ -151,6 +138,161 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
       className={cn("octop-tab-in outline-none", className)}
       {...props}
     />
+  );
+}
+
+export interface TabItem {
+  key: string;
+  label?: React.ReactNode;
+  children?: React.ReactNode;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  closable?: boolean;
+  forceRender?: boolean;
+  [key: string]: any;
+}
+
+export type TabsProps = Omit<TabsPrimitive.Root.Props, "onChange"> & {
+  items?: TabItem[];
+  activeKey?: string;
+  defaultActiveKey?: string;
+  onChange?: (activeKey: string) => void;
+  onTabClick?: (key: string, event: React.MouseEvent) => void;
+  type?: "line" | "card" | "editable-card";
+  variant?: "pill" | "line";
+  size?: "small" | "middle" | "large";
+  tabBarExtraContent?: React.ReactNode;
+  tabBarStyle?: React.CSSProperties;
+  destroyInactiveTabPane?: boolean;
+  destroyOnHidden?: boolean;
+  centered?: boolean;
+  tabPosition?: "top" | "bottom" | "left" | "right";
+  hideAdd?: boolean;
+  onEdit?: (...args: any[]) => void;
+  [key: string]: any;
+};
+
+function Tabs({
+  items,
+  activeKey,
+  defaultActiveKey,
+  onChange,
+  onTabClick,
+  type: _type = "line",
+  variant = "line",
+  size = "middle",
+  tabBarExtraContent,
+  tabBarStyle,
+  destroyInactiveTabPane,
+  destroyOnHidden,
+  centered,
+  tabPosition = "top",
+  className,
+  style,
+  hideAdd,
+  onEdit,
+  children,
+  ...rest
+}: TabsProps) {
+  const [innerKey, setInnerKey] = React.useState(
+    defaultActiveKey ?? items?.[0]?.key,
+  );
+
+  if (items === undefined) {
+    return (
+      <TabsPrimitive.Root
+        data-slot="tabs"
+        className={cn("flex flex-col", className)}
+        style={style}
+        {...rest}
+      >
+        {children}
+      </TabsPrimitive.Root>
+    );
+  }
+
+  const isLine = variant === "line";
+  const current = activeKey ?? innerKey;
+  const destroy = destroyInactiveTabPane ?? destroyOnHidden ?? false;
+  const hasPanels = items.some((item) => item.children !== undefined);
+  void hideAdd;
+  void onEdit;
+
+  const activate = (key: string, event?: React.MouseEvent) => {
+    if (activeKey === undefined) setInnerKey(key);
+    onChange?.(key);
+    if (event) onTabClick?.(key, event);
+  };
+
+  return (
+    <TabsPrimitive.Root
+      data-slot="tabs"
+      value={current}
+      onValueChange={(val) => activate(String(val))}
+      className={cn("flex w-full flex-col", className)}
+      style={style}
+      {...rest}
+    >
+      <div
+        data-slot="tabs-header"
+        className={cn(
+          "flex items-center gap-2",
+          tabPosition === "bottom" && "order-2",
+          centered && "justify-center",
+        )}
+      >
+        <TabsList
+          variant={isLine ? "plain" : "pill"}
+          className={cn(
+            isLine
+              ? "w-full max-w-full min-w-0 justify-start overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden"
+              : "max-w-full min-w-0 justify-start overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden",
+            centered && "mx-auto",
+          )}
+          style={tabBarStyle}
+        >
+          {items.map((item) => (
+            <TabsTrigger
+              key={item.key}
+              value={item.key}
+              variant={isLine ? "plain" : "pill"}
+              disabled={item.disabled}
+              onClick={(event) => onTabClick?.(item.key, event)}
+              className={cn(
+                size === "small" && (isLine ? "h-8 text-xs" : "px-2 text-xs"),
+                size === "large" && !isLine && "px-4",
+              )}
+            >
+              {item.icon ? (
+                <span className="flex items-center [&_svg]:size-3.5">
+                  {item.icon}
+                </span>
+              ) : null}
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tabBarExtraContent ? (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {tabBarExtraContent}
+          </div>
+        ) : null}
+      </div>
+      {hasPanels ? (
+        <div data-slot="tabs-content" className="pt-3">
+          {items.map((item) => (
+            <TabsContent
+              key={item.key}
+              value={item.key}
+              keepMounted={Boolean(item.forceRender) && !destroy}
+              data-slot="tabs-panel"
+            >
+              {item.children}
+            </TabsContent>
+          ))}
+        </div>
+      ) : null}
+    </TabsPrimitive.Root>
   );
 }
 

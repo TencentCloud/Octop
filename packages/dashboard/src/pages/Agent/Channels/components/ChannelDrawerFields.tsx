@@ -8,11 +8,12 @@ import {
   Select,
   Switch,
   Tooltip,
-} from "@/ui";
-import type { FormInstance, Rule } from "@/ui";
+  cn,
+  type FormInstance,
+  type Rule,
+} from "@octop/ui";
 import { CircleHelp } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import {
   DEFAULT_CHANNEL_DISPLAY_CONFIG,
   normalizeChannelFieldValue,
@@ -22,7 +23,7 @@ import {
   type QqGroupActivation,
   type QqGroupContextConfig,
   type QqGroupVisibility,
-} from "./constants";
+} from "@/constants/channels";
 
 const QQ_POLICY_DESC_CLASS =
   "mt-0.75 text-xs leading-normal text-muted-foreground";

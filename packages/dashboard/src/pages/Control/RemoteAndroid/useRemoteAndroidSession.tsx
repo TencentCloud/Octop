@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
-import { Button, Select, Space, Spin, Tooltip } from "@/ui";
+import { Button, Select, Space, Spin, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   Bot,
@@ -18,7 +18,6 @@ import {
   Volume1,
   Volume2,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 
 import { paintBase64JpegToCanvas, clearCanvas } from "@/utils/browserCanvas";
 import RemotePhoneIdleGuide from "./RemotePhoneIdleGuide";

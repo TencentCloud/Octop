@@ -1,6 +1,5 @@
-import { cn } from "@octop/ui";
+import { cn, Tooltip } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { Tooltip } from "@/ui";
 
 interface BetaBadgeProps {
   isMobile?: boolean;

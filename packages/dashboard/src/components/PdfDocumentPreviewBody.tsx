@@ -1,6 +1,14 @@
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { Button, Tooltip } from "@/ui";
+import {
+  Button,
+  Tooltip,
+  cn,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import {
   ListTree,
   Maximize2,
@@ -10,7 +18,6 @@ import {
   Scan,
 } from "lucide-react";
 import { Document, Page } from "react-pdf";
-import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import DocumentPreviewLoading from "./DocumentPreviewLoading";
 import { PdfLoadingBar } from "./PdfViewerSkeleton";
 import {

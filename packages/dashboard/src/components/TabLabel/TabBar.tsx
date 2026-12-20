@@ -1,5 +1,4 @@
-import { Tabs } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tabs, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import TabLabel, { type TabIcon } from "./index";
 

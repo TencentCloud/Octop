@@ -1,6 +1,6 @@
 import SectionIcon from "../../Agent/Memory/shared/SectionIcon";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Drawer, Select, Skeleton } from "@/ui";
+import { Alert, Button, Card, Drawer, Select, Skeleton } from "@octop/ui";
 import { Cpu, ScrollText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

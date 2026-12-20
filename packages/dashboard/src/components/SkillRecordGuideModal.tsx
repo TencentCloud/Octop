@@ -7,7 +7,7 @@
  * starts.
  */
 import { useState } from "react";
-import { Modal, Button, Steps, Typography, Space, Alert } from "@/ui";
+import { Modal, Button, Steps, Typography, Space, Alert } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { Sparkles, ArrowRight } from "lucide-react";
 

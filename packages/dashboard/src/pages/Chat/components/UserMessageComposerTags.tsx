@@ -8,7 +8,7 @@ import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import ExpertAgentAvatar from "./ExpertAgentAvatar";
 import { incomingShareProps } from "@/components/SharedResourceBadge";
-import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
+import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
 import {
   ConnectorFace,
   type ChatConnectorOption,

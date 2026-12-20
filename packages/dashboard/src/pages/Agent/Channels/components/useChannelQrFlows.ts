@@ -4,9 +4,9 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import type { FormInstance } from "@/ui";
+import type { FormInstance } from "@octop/ui";
 import { channelApi } from "@/api/modules/channel";
-import type { ChannelKey } from "./constants";
+import type { ChannelKey } from "@/constants/channels";
 import type { ChannelFormValues } from "./ChannelDrawerFields";
 import type { QrPhase } from "./channelQrShared";
 

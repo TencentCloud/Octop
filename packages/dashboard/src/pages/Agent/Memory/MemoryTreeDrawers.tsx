@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Drawer, Skeleton, Space, Tag, Typography } from "@/ui";
+import { Button, Drawer, Skeleton, Space, Tag, Typography } from "@octop/ui";
 import { BookOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

@@ -9,10 +9,9 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Popover } from "@/ui";
-import { cn } from "@octop/ui";
+import { Popover, cn } from "@octop/ui";
 import RootDirSelect from "../../Experts/components/RootDirSelect";
-import { fetchFilesystemDefaults } from "../../Experts/components/agentBackendForm";
+import { fetchFilesystemDefaults } from "@/utils/agentBackendForm";
 import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
 import {
   isDraftExecutionThread,

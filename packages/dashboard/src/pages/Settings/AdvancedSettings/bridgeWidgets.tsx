@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, Tag, Tooltip } from "@/ui";
+import { Button, Tag, Tooltip } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -7,7 +7,7 @@ import {
   isUploadedAvatarUrl,
 } from "@/components/AvatarPicker";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
-import { ExpertIcon } from "../../Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import {
   ManagedAvatarMark,
   managedRunnerId,

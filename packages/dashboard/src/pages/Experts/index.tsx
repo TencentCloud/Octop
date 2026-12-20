@@ -18,7 +18,7 @@
  */
 
 import { useMemo } from "react";
-import { Tabs } from "@/ui";
+import { Tabs } from "@octop/ui";
 import PageShell from "@/layouts/PageShell";
 import TabLabel from "@/components/TabLabel";
 import EditAgentDrawer from "./components/EditAgentDrawer";

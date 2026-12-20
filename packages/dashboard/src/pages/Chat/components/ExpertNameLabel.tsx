@@ -1,4 +1,4 @@
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 
 /** Expert title that ellipsizes, with a hover tip for the full name. */
 export default function ExpertNameLabel({

@@ -9,8 +9,9 @@ import {
   Dropdown,
   Popconfirm,
   Input,
-} from "@/ui";
-import type { TreeProps } from "@/ui";
+  cn,
+  type TreeProps,
+} from "@octop/ui";
 import {
   Folder,
   RefreshCw,
@@ -24,9 +25,8 @@ import {
   FilePlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { isImeComposing } from "@/utils/ime";
-import AgentNotReadyScreen from "@/pages/Chat/components/AgentNotReadyScreen";
+import AgentNotReadyScreen from "@/components/AgentNotReadyScreen";
 import { fileTreeIcon } from "@/utils/fileTreeIcon";
 import { workspaceEntryPath } from "@/utils/workspacePath";
 import FileViewer from "./FileViewer";

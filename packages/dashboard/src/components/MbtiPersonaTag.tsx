@@ -1,4 +1,4 @@
-import { Tag, Tooltip } from "@/ui";
+import { Tag, Tooltip } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 interface MbtiPersonaTagProps {

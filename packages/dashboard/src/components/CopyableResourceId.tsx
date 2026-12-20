@@ -1,6 +1,5 @@
 import { useCallback } from "react";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 import { Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

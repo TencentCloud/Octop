@@ -6,11 +6,10 @@
  * Opening settings auto-provisions the provider row when missing, then opens config.
  */
 import { useEffect, useState } from "react";
-import { Button, Card, Switch, Tag, Tooltip } from "@/ui";
+import { Button, Card, Switch, Tag, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { request } from "@/api/request";
 import { ollamaModelApi } from "@/api/modules/ollamaModel";
 import { onnxModelApi } from "@/api/modules/onnxModel";

@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useEffect } from "react";
-import { Checkbox, Form, Segmented, Tooltip } from "@/ui";
+import { Checkbox, Form, Segmented, Tooltip } from "@octop/ui";
 import {
   Download,
   FileDown,

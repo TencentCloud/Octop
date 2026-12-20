@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Button, Tooltip, cn } from "@octop/ui";
 
 import { useIsMobile } from "@/hooks/useIsMobile";
 

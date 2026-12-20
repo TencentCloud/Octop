@@ -5,9 +5,8 @@
  * ``dashboard/src/pages/Settings/Models/components/sections/LoadingState.tsx``
  * except labels are translated via i18n.
  */
-import { Button } from "@/ui";
+import { Button, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 interface LoadingStateProps {
   message: string;

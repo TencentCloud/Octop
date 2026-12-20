@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import { Tag } from "@/ui";
+import { Tag } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import { CopyableResourceId } from "@/components/CopyableResourceId";
-import { PluginIconView } from "./PluginIconView";
+import { PluginIconView } from "@/components/plugins/PluginIconView";
 import {
   PLUGIN_DRAWER_SECTION_CLASS,
   PLUGIN_DRAWER_SECTION_TITLE_CLASS,
-} from "./pluginStyles";
+} from "@/components/plugins/pluginStyles";
 
 /** Basic-info block, same shape as the expert profile drawer. */
 export function PluginDetailIdentity({

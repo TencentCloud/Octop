@@ -3,7 +3,7 @@
  * Lives under Agent/Channels — shared by Personalization tab and Experts drawer.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Form, Button, Empty } from "@/ui";
+import { Form, Button, Empty } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";

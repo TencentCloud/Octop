@@ -1,6 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button } from "@/ui";
-import { cn } from "@octop/ui";
+import { Button, cn } from "@octop/ui";
 import { Wand2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

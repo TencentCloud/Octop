@@ -5,10 +5,14 @@ import type {
   TdHTMLAttributes,
   ThHTMLAttributes,
 } from "react";
-import { Table } from "@/ui";
-import type { TableProps } from "@/ui";
-import type { ColumnsType, ColumnType, ColumnGroupType } from "@/ui";
-import { cn as cx } from "@octop/ui";
+import {
+  Table,
+  cn as cx,
+  type TableProps,
+  type ColumnsType,
+  type ColumnType,
+  type ColumnGroupType,
+} from "@octop/ui";
 import styles from "./ResizableTable.module.css";
 
 const DEFAULT_MIN_WIDTH = 48;

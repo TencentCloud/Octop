@@ -1,4 +1,4 @@
-import { Modal } from "@/ui";
+import { Modal } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { CronJobSpecOutput } from "@/api/types";
 

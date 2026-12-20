@@ -1,6 +1,6 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import { KnowledgeBaseDocuments } from "./KnowledgeBaseDocuments";
-import { Button, Segmented, Spin } from "@/ui";
+import { Button, Segmented, Spin, cn } from "@octop/ui";
 import {
   ChevronLeft,
   FilePlus,
@@ -11,7 +11,6 @@ import {
   List as ListIcon,
   Signpost,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import {
   GRID_TOOLBAR_CLASS,
   GRID_TOOLBAR_RIGHT_CLASS,

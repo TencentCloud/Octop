@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Input, Spin } from "@/ui";
 import {
+  Button,
+  Checkbox,
+  Input,
+  Spin,
   Sheet,
   SheetContent,
   SheetFooter,

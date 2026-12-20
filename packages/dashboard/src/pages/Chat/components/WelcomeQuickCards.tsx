@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import { Button, cn, Suggestion, Suggestions } from "@octop/ui";
-import { ExpertIcon } from "../../Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import { pastelIconBackground } from "@/utils/pastelIconBackground";
 import { expertMentionToken, withExpertMention } from "../utils/expertMention";
 import type { WelcomeQuickCard } from "./WelcomeScreen";

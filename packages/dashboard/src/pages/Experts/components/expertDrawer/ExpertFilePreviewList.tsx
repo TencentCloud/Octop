@@ -1,4 +1,4 @@
-import { Collapse, Button, Tooltip } from "@/ui";
+import { Collapse, Button, Tooltip } from "@octop/ui";
 
 import { useTextOverflow } from "./useTextOverflow";
 

@@ -8,12 +8,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Popconfirm, Switch, Tag, Tooltip } from "@/ui";
+import { Popconfirm, Switch, Tag, Tooltip, type ColumnsType } from "@octop/ui";
 import { message } from "@/utils/message";
 import { copyText } from "@/utils/copyText";
 import { ResizableTable } from "@/components/ResizableTable";
 
-import type { ColumnsType } from "@/ui";
 import {
   Copy,
   Pencil,
@@ -38,7 +37,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import MbtiPersonaTag from "@/components/MbtiPersonaTag";
 import BackendFlag from "./BackendFlag";
 import MbtiCatalogDrawer from "./MbtiCatalogDrawer";
-import { ExpertIcon } from "./iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import { ManagedAvatarMark } from "./ManagedAvatarMark";
 import {
   isAgentChatReady,

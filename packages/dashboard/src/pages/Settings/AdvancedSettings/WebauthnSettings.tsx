@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Switch } from "@/ui";
+import { Button, Form, Input, Switch } from "@octop/ui";
 import { KeyRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

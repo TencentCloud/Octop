@@ -1,4 +1,4 @@
-import { Tabs } from "@/ui";
+import { Tabs, cn } from "@octop/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { trajectoryApi, type TrajectoryEvent } from "@/api/modules/trajectory";
@@ -12,7 +12,6 @@ import {
   coerceToolResultText,
   coerceToolArgsText,
 } from "../utils/trajectoryModel";
-import { cn } from "@octop/ui";
 
 const FIELD_CLASS =
   "m-0 grid min-w-0 grid-cols-[minmax(4.5em,34%)_minmax(0,1fr)] items-baseline gap-2";

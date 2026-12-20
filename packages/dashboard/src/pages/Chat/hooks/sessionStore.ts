@@ -5,7 +5,7 @@ import {
 } from "@/api/modules/octopThreads";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
 import * as chatStore from "./chatStore";
-import { parseHitlSessionPolicy } from "../utils/hitlSessionPolicy";
+import { parseHitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import { sortSessions, toSession, type Session } from "./sessionModel";
 
 /** Update one thread already held in the chat session store. */

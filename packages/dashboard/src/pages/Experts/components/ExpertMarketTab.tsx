@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Button, Input, Result, Spin, Tag, Tooltip } from "@/ui";
+import {
+  Button,
+  Input,
+  Result,
+  Spin,
+  Tag,
+  Tooltip,
+  cn,
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import {
@@ -14,14 +27,6 @@ import {
 } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import {
-  cn,
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@octop/ui";
 import PillScroller from "@/components/PillScroller";
 import {
   expertMarketApi,
@@ -41,7 +46,7 @@ import {
   parseWorkflowFrontmatterMeta,
   splitMarkdownFrontmatter,
 } from "@/utils/markdown";
-import { ExpertIcon, iconForName } from "./iconForName";
+import { ExpertIcon, iconForName } from "@/components/iconForName";
 import { MARKET_SCENE_FEATURED, visibleMarketExperts } from "./marketFeatured";
 import { interactiveDivProps } from "@/utils/a11y";
 import {

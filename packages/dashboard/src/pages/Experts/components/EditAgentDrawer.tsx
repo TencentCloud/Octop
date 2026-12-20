@@ -6,8 +6,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Button,
 } from "@octop/ui";
-import { Button } from "@/ui";
 import EditExpertDrawerTitle from "./EditExpertDrawerTitle";
 import { expertDrawerWidth } from "./expertDrawer/expertDrawerWidth";
 import { ED_DRAWER_CLASS } from "./expertDrawer/expertDrawerStyles";

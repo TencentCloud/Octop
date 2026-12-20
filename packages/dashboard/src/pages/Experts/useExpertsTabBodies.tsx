@@ -1,8 +1,7 @@
 import { useMemo } from "react";
-import { Segmented, Tooltip } from "@/ui";
+import { Segmented, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Cable, Cloudy, LayoutGrid, List, Plus, Store } from "lucide-react";
-import { cn } from "@octop/ui";
 import BetaBadge from "@/components/BetaBadge";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { AgentCard } from "./components/AgentCard";

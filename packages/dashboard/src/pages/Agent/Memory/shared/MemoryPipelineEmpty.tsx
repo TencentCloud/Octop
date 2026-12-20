@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Empty, Skeleton } from "@/ui";
+import { Empty, Skeleton } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import {

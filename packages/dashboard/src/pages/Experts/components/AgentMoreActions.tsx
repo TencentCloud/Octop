@@ -1,5 +1,4 @@
-import { Dropdown } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, type MenuProps } from "@octop/ui";
 import {
   Bot,
   Brain,

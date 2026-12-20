@@ -514,9 +514,18 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
+      dayjs:
+        specifier: 'catalog:'
+        version: 1.11.23
+      i18next:
+        specifier: ^25.8.4
+        version: 25.10.10(typescript@5.8.3)
       lucide-react:
         specifier: 'catalog:'
         version: 0.562.0(react@19.3.1)
+      react-hook-form:
+        specifier: 'catalog:'
+        version: 7.92.0(@types/react@19.3.3)(react@19.3.1)
       react-resizable-panels:
         specifier: 'catalog:'
         version: 4.27.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -524,12 +533,24 @@ importers:
         specifier: 'catalog:'
         version: 3.7.1
     devDependencies:
+      '@testing-library/jest-dom':
+        specifier: ^6.9.1
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: ^16.3.2
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: ^5.2.0
+        version: 5.2.0(supports-color@7.2.0)(vite@6.4.6(@types/node@25.9.9)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(lightningcss@1.33.0)(terser@5.51.4))
+      jsdom:
+        specifier: ^25.0.1
+        version: 25.0.1(supports-color@7.2.0)
       oxfmt:
         specifier: 'catalog:'
         version: 0.41.0
@@ -548,6 +569,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.8.3
+      vitest:
+        specifier: ^3.2.6
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@25.9.9)(jiti@2.7.0)(jsdom@25.0.1(supports-color@7.2.0))(less@4.9.1(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(terser@5.51.4)
 
 packages:
 

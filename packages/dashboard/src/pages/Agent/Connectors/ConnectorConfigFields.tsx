@@ -1,10 +1,10 @@
-import { Button, Form, Input, Select, Switch, Alert } from "@/ui";
+import { Button, Form, Input, Select, Switch, Alert } from "@octop/ui";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
 } from "@/components/ResourceVisibilityFields";
 import { TextAssistBar } from "@/components/TextAssistBar";
-import { MAIL_PROVIDERS } from "./connectorDefs";
+import { MAIL_PROVIDERS } from "@/components/connectorDefs";
 import { isDifyMcpServerUrl } from "./guidedConnectorUtils";
 import {
   FEISHU_USER_AUTH_BOX_CLASS,

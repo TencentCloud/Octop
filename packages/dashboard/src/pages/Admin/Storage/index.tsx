@@ -7,7 +7,7 @@
  * Mirrors the Experts page two-tab pattern.
  */
 import { useCallback, useMemo, useState } from "react";
-import { Spin, Tabs, Tooltip } from "@/ui";
+import { Spin, Tabs, Tooltip } from "@octop/ui";
 import { HardDrive, LayoutGrid, RefreshCw } from "lucide-react";
 
 import { useTranslation } from "react-i18next";

@@ -3,11 +3,10 @@
  */
 import { useMemo, useState } from "react";
 import { Check, Info, X, Zap } from "lucide-react";
-import { Button, Empty, Space, Tag, Tooltip } from "@/ui";
+import { Button, Empty, Space, Tag, Tooltip, cn } from "@octop/ui";
 import { Link } from "react-router-dom";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { request } from "@/api/request";
 import type { ProviderModel, ProviderRow } from "../useProviders";
 import { isEmbeddingModel, providerHasCredential } from "../useProviders";

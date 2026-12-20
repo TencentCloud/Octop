@@ -1,4 +1,4 @@
-import { Button, Spin, Alert } from "@/ui";
+import { Button, Spin, Alert } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   CheckCircle2,

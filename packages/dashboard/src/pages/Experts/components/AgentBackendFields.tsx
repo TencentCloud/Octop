@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Form, Input, Select } from "@/ui";
+import { Form, Input, Select } from "@octop/ui";
 import RootDirSelect from "./RootDirSelect";
 import { MinusCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +25,7 @@ import {
   resolveCreateBackendChoice,
   resolveRestrictedCompositeDefault,
   restrictedBackendTypes,
-} from "./agentBackendForm";
+} from "@/utils/agentBackendForm";
 import { HOST_FS_ROOT } from "./rootDirTree";
 
 interface AgentBackendFieldsProps {

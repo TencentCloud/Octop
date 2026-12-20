@@ -12,7 +12,7 @@ import {
   PLUGIN_DETAIL_TOOL_NAME_CLASS,
   PLUGIN_DRAWER_SECTION_CLASS,
   PLUGIN_DRAWER_SECTION_TITLE_CLASS,
-} from "./pluginStyles";
+} from "@/components/plugins/pluginStyles";
 
 type PluginTool = NonNullable<InstalledPlugin["tools"]>[number];
 

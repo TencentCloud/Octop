@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { Dropdown } from "@/ui";
+import { Dropdown } from "@octop/ui";
 import { Focus, Layers, Minus, MousePointer2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

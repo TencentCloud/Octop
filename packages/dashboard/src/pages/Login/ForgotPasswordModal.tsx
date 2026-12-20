@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Modal, Segmented, Typography } from "@/ui";
+import { Button, Modal, Segmented, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 type Platform = "linux" | "mac" | "windows" | "docker";

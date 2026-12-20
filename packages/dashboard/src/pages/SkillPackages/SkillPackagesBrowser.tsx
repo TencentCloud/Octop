@@ -1,5 +1,14 @@
 import { type CSSProperties } from "react";
-import { Button, Dropdown, Empty, Segmented, Spin, Tag, Tooltip } from "@/ui";
+import {
+  Button,
+  Dropdown,
+  Empty,
+  Segmented,
+  Spin,
+  Tag,
+  Tooltip,
+  cn,
+} from "@octop/ui";
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,7 +22,6 @@ import {
   Signpost,
   Store,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { CardSkeleton } from "@/components/Skeleton";
 import { CopyableResourceId } from "@/components/CopyableResourceId";
 import { OctopEmptyMascot } from "@/components/EmptyState";
@@ -30,7 +38,7 @@ import {
   TOOLBAR_ICON_BTN_CLASS,
   VIEW_MODE_LABEL_CLASS,
 } from "../Agent/Skills/skillStyles";
-import { PackageIcon } from "./PackageIcon";
+import { PackageIcon } from "@/components/PackageIcon";
 import {
   SharedAvatarMark,
   SharedResourceBadge,

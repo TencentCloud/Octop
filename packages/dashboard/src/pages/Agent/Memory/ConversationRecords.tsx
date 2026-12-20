@@ -19,10 +19,11 @@ import {
   Table,
   Tooltip,
   Typography,
-} from "@/ui";
+  cn as cx,
+  type ColumnsType,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
-import type { ColumnsType } from "@/ui";
 import {
   Clock3,
   Eye,
@@ -32,7 +33,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn as cx } from "@octop/ui";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import {
   CHAT_HISTORY_PAGE_SIZE,
@@ -50,7 +50,7 @@ import {
   CHANNEL_LABEL_KEYS,
   CHANNEL_LABELS,
   type ChannelKey,
-} from "../Channels/components/constants";
+} from "@/constants/channels";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import {
   confirmDeleteConversation,

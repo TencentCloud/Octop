@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Switch, Tooltip, cn } from "@/ui";
+import { Button, Switch, Tooltip, cn } from "@octop/ui";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { message } from "@/utils/message";
 import { getConnectorLogo } from "@/assets/connectors";

@@ -11,9 +11,13 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { requestBlob } from "../api/request";
-import { saveBlobAsFile } from "../utils/saveBlobAsFile";
-import { isDataUrl, needsAuthBlobFetch } from "../utils/toolMediaBlocks";
+import { requestBlob } from "@/api/request";
+import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import {
+  dataUrlToBlob,
+  isDataUrl,
+  needsAuthBlobFetch,
+} from "@/utils/toolMediaBlocks";
 
 import { message as antMessage } from "@/utils/message";
 
@@ -67,8 +71,7 @@ export async function downloadAuthFile(
 ): Promise<void> {
   let blob: Blob;
   if (isDataUrl(url)) {
-    const res = await fetch(url);
-    blob = await res.blob();
+    blob = dataUrlToBlob(url);
   } else {
     blob = await requestBlob(apiPathForBlobFetch(url));
   }

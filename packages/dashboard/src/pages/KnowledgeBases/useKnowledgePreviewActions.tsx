@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Dropdown, Tooltip } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, Tooltip, cn, type MenuProps } from "@octop/ui";
 import {
   Download,
   Eye,
@@ -14,7 +13,6 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import {
   knowledgeBasesApi,
   type KnowledgeDocument,

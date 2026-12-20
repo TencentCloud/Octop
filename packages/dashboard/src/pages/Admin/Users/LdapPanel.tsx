@@ -9,7 +9,7 @@ import {
   Spin,
   Switch,
   Tag,
-} from "@/ui";
+} from "@octop/ui";
 import { FlaskConical, Lock, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

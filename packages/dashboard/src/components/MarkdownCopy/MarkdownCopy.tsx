@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Button, Switch, Input } from "@/ui";
+import { Button, Switch, Input } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { Copy } from "lucide-react";

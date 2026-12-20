@@ -1,7 +1,6 @@
 import { useEffect, useRef, useCallback, useState, useMemo, memo } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Dropdown, Tooltip } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Button, Dropdown, Tooltip, cn, type MenuProps } from "@octop/ui";
 import {
   Plus,
   SquareTerminal,
@@ -11,7 +10,6 @@ import {
   Bot,
   RefreshCw,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { ChromeTabBar } from "@/components/ChromeTabBar";
 import AiPanel from "./components/AiPanel";
 import TerminalView, {

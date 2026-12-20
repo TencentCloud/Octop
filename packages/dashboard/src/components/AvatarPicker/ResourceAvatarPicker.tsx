@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button } from "@/ui";
-import { cn } from "@octop/ui";
+import { Button, cn } from "@octop/ui";
 import { ImagePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

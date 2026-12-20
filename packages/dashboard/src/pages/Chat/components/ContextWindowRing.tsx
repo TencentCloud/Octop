@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Popover, Spin } from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+import {
+  Popover,
+  Spin,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import { Archive } from "lucide-react";
 import {
   octopThreadsApi,

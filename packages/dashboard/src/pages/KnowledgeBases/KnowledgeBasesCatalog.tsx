@@ -1,5 +1,5 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Button, Empty, Input, Segmented, Tooltip } from "@/ui";
+import { Button, Empty, Input, Segmented, Tooltip } from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
 import {
   LayoutGrid,
@@ -20,7 +20,7 @@ import {
   TOOLBAR_ICON_BTN_CLASS,
   VIEW_MODE_LABEL_CLASS,
 } from "../Agent/Skills/skillStyles";
-import { KnowledgeBaseAvatar } from "./knowledgeIcons";
+import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
 import { KnowledgeBaseCard } from "./KnowledgeBaseCard";
 import {
   TABLE_ACTIONS_CLASS,

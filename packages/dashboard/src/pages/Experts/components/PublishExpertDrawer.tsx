@@ -6,8 +6,12 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Alert,
+  Button,
+  Form,
+  Input,
+  Spin,
 } from "@octop/ui";
-import { Alert, Button, Form, Input, Spin } from "@/ui";
 import { message } from "@/utils/message";
 
 import { agentChatApi } from "@/api/modules/agentChat";

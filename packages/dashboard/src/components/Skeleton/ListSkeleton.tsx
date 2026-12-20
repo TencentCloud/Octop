@@ -1,4 +1,4 @@
-import { Skeleton } from "@/ui";
+import { Skeleton } from "@octop/ui";
 
 interface ListSkeletonProps {
   rows?: number;

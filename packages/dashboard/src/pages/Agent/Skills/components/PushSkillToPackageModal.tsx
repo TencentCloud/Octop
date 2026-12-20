@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Checkbox, Empty, Modal, Select, Spin } from "@/ui";
+import { Alert, Checkbox, Empty, Modal, Select, Spin } from "@octop/ui";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 import { skillPackagesApi } from "@/api/modules/skillPackages";

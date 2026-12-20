@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
-import { Spin } from "@/ui";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, Spin } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";

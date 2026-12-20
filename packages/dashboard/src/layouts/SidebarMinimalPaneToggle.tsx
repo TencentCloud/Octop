@@ -1,7 +1,6 @@
 import { ArrowLeftRight, Sparkles } from "lucide-react";
-import { Tooltip } from "@/ui";
+import { Tooltip, Button as UiButton } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { Button as UiButton } from "@octop/ui";
 import { useLayoutMode } from "../context/LayoutModeContext";
 import type { MinimalNavPane } from "./layoutModeStorage";
 

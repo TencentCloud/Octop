@@ -1,4 +1,4 @@
-import { Alert } from "@/ui";
+import { Alert } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useAgent } from "../context/AgentContext";
 

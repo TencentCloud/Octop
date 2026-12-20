@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 import {
   FolderOpen,

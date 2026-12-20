@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore, useState } from "react";
-import { Tooltip } from "@/ui";
 import {
+  Tooltip,
   Dialog,
   DialogContent,
   DialogDescription,

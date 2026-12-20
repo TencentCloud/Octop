@@ -2,11 +2,20 @@
  * StorageBrowseDrawer — browse files/directories on a configured storage backend.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Empty, Modal, Spin, Tree } from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+import {
+  Button,
+  Empty,
+  Modal,
+  Spin,
+  Tree,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  type TreeDataNode,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
-import type { TreeDataNode } from "@/ui";
 import { ArrowDownToLine, Folder, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request, requestBlob } from "@/api/request";

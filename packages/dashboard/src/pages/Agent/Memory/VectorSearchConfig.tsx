@@ -1,9 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Select, Input, Button, Radio, Spin, Progress, Alert } from "@/ui";
+import {
+  App,
+  Select,
+  Input,
+  Button,
+  Radio,
+  Spin,
+  Progress,
+  Alert,
+  cn,
+} from "@octop/ui";
 
 import { Download, CheckCircle, AlertCircle } from "lucide-react";
-import { cn } from "@octop/ui";
 import api from "@/api";
 import type { EmbeddingConfig } from "@/api/types/embedding";
 import { useEmbeddingDownloadWS } from "@/hooks/useEmbeddingDownloadWS";

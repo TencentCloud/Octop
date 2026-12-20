@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Empty, Input, Pagination } from "@/ui";
-import { cn } from "@octop/ui";
+import { Empty, Input, Pagination, cn } from "@octop/ui";
 import { Search, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -10,7 +9,7 @@ import type {
 } from "@/api/types/usage";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerDateTimeSeconds } from "@/utils/formatMessageTime";
-import { useToolDisplayNames } from "@/pages/Chat/hooks/toolDisplayNames";
+import { useToolDisplayNames } from "@/hooks/useToolDisplayNames";
 import { formatCompactCount, formatExactCount } from "../formatUsageCount";
 import {
   CARD_HEADER_CLASS,

@@ -1,4 +1,4 @@
-import { Collapse, InputNumber, Select } from "@/ui";
+import { Collapse, InputNumber, Select } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type {
   KnowledgeAdvancedSettings,

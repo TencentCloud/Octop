@@ -8,7 +8,12 @@ import {
   Segmented,
   Spin,
   Tooltip,
-} from "@/ui";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,7 +24,6 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import SegmentPreview from "./SegmentPreview";
 import DocumentPreviewCore from "@/components/DocumentPreviewCore";
 import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";

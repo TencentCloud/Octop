@@ -1,4 +1,4 @@
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";

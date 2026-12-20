@@ -25,7 +25,7 @@ import {
   DEFAULT_HITL_SESSION_POLICY,
   parseHitlSessionPolicy,
   type HitlSessionPolicy,
-} from "../utils/hitlSessionPolicy";
+} from "@/utils/hitlSessionPolicy";
 import { useComposerResourceEffects } from "./useComposerResourceEffects";
 
 const EMPTY_MODELS: ResolvedModel[] = [];

@@ -6,7 +6,7 @@
  * Service cards use the shared catalog card.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Divider, Typography } from "@/ui";
+import { Divider, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { ProviderPreset, ProviderRow } from "../useProviders";
 import { isEmbeddingProvider } from "../useProviders";

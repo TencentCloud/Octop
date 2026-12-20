@@ -1,8 +1,7 @@
 import { type Dispatch, type SetStateAction } from "react";
-import { Alert } from "@/ui";
+import { Alert, cn } from "@octop/ui";
 import { Check, CheckCircle2, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import {
   SSO_ALERT_CLASS,
   SSO_ASIDE_CARD_CLASS,

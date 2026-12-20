@@ -17,7 +17,7 @@ vi.mock("@/context/AgentContext", () => ({
   useAgent: () => ({ agents: [{ agent_id: "a1", config: {} }] }),
 }));
 
-vi.mock("@/pages/Experts/components/agentBackendForm", () => ({
+vi.mock("@/utils/agentBackendForm", () => ({
   supportsHostSkillPackagesFromConfig: () => true,
 }));
 

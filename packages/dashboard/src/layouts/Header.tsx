@@ -1,5 +1,4 @@
-import { Layout } from "@/ui";
-import { Button as UiButton } from "@octop/ui";
+import { Layout, Button as UiButton } from "@octop/ui";
 import { Menu as MenuIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import PwaInstallPrompt from "../components/PwaInstallPrompt";

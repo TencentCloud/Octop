@@ -1,4 +1,4 @@
-import { Button } from "@/ui";
+import { Button } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { HistoryMigrationStatus } from "@/api/modules/octopThreads";
 

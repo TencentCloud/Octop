@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Checkbox, Empty, Modal, Spin, Switch } from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+import {
+  Alert,
+  Checkbox,
+  Empty,
+  Modal,
+  Spin,
+  Switch,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import { Copy, Info, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { message } from "@/utils/message";
@@ -12,7 +22,7 @@ import type {
   SkillPackageSkill,
 } from "@/api/types/skillPackage";
 import { useAgent } from "@/context/AgentContext";
-import { PackageIcon } from "@/pages/SkillPackages/PackageIcon";
+import { PackageIcon } from "@/components/PackageIcon";
 import { OctopEmptyMascot } from "@/components/EmptyState";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import {
@@ -35,7 +45,7 @@ import {
 } from "@/components/OctopCard";
 import { showApiError } from "@/utils/showApiToast";
 import { createDetailRequestGate } from "@/utils/detailRequestGate";
-import { supportsHostSkillPackagesFromConfig } from "@/pages/Experts/components/agentBackendForm";
+import { supportsHostSkillPackagesFromConfig } from "@/utils/agentBackendForm";
 import { resolveFigurativeSkillIcon } from "../builtinSkillIcon";
 import type { SkillSpec } from "../useSkills";
 import {

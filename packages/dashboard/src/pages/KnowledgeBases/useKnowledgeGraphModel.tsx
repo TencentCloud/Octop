@@ -10,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { App, Popconfirm } from "@/ui";
+import { App, Popconfirm } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   knowledgeBasesApi,

@@ -1,6 +1,13 @@
 import { useState } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
-import { Button, Form, Input } from "@/ui";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  Button,
+  Form,
+  Input,
+} from "@octop/ui";
 import {
   fireEvent,
   render,

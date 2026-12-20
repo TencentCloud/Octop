@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Form } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Form, type MenuProps } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";

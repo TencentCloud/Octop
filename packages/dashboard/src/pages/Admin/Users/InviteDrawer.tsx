@@ -13,8 +13,11 @@ import {
   Switch,
   Tag,
   Typography,
-} from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import { Copy, Link2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {

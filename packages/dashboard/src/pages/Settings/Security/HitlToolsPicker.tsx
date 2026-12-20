@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Button, Checkbox, Space, Typography } from "@/ui";
+import { Button, Checkbox, Space, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { HitlToolCatalogItem } from "@/api/modules/security";
 

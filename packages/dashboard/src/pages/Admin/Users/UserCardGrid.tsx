@@ -9,11 +9,11 @@ import {
   Tag,
   Checkbox,
   Typography,
-} from "@/ui";
+  cn,
+} from "@octop/ui";
 
 import { Bot, KeyRound, Lock, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { type UserRole } from "@/api/modules/userRoles";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import type { OctopAgent } from "@/context/AgentContext";

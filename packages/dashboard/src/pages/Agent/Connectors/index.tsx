@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Spin } from "@/ui";
+import { Button, Spin } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Plug, Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";

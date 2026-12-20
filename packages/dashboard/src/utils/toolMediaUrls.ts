@@ -24,6 +24,28 @@ export function isDataUrl(url: string): boolean {
   return url.startsWith("data:");
 }
 
+/** Decode a ``data:`` URL (base64 or URI-encoded) into a ``Blob`` without ``fetch()``. */
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const commaIdx = dataUrl.indexOf(",");
+  if (commaIdx < 0) {
+    throw new Error("Invalid data URL");
+  }
+  const meta = dataUrl.slice(5, commaIdx);
+  const data = dataUrl.slice(commaIdx + 1);
+  const isBase64 = meta.toLowerCase().endsWith(";base64");
+  const mimePart = isBase64 ? meta.slice(0, -7) : meta;
+  const mimeType = mimePart.trim() || "text/plain;charset=US-ASCII";
+  if (isBase64) {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  }
+  return new Blob([decodeURIComponent(data)], { type: mimeType });
+}
+
 /** URLs that require Authorization and must be fetched via requestBlob. */
 export function needsAuthBlobFetch(url: string): boolean {
   const path = url.startsWith("http")

@@ -31,13 +31,15 @@ export interface ToolCallData {
   pluginId?: string;
 }
 
+import type { HitlRequestResolution } from "@/api/types/hitl";
+
+export type { HitlRequestResolution };
+
 export interface HitlActionRequest {
   name: string;
   args?: Record<string, unknown>;
   description?: string;
 }
-
-export type HitlRequestResolution = "approve" | "allow_tool" | "allow_all";
 
 export interface HitlRequestData {
   action_requests: HitlActionRequest[];

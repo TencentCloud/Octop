@@ -14,7 +14,7 @@ import { modelOptionLabel, modelOptionValue } from "@/utils/modelOptions";
 import { customProviderLogo, getProviderLogo } from "@/assets/providers";
 import type { SlashMenuGroup } from "@/utils/slashCategories";
 import type { SlashMenuItem } from "../hooks/useSlashMentionInput";
-import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
+import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import { isSttAvailable } from "@/hooks/useVoiceInput";
 import { parseSkillSlugsInText } from "../utils/skillSlash";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";

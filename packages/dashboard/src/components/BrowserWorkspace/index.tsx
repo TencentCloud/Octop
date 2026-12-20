@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Button, Select, Tag, Tooltip, Space } from "@/ui";
+import { Button, Select, Tag, Tooltip, Space, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -15,7 +15,6 @@ import {
   RefreshCw,
   User,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { api } from "@/api";
 import { bridgeApi } from "@/api/modules/bridge";
 import type { BrowserSession, DisplayEnvironment } from "@/api/types/browser";

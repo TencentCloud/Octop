@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Empty, Input, Result, Tag } from "@/ui";
+import {
+  Button,
+  Empty,
+  Input,
+  Result,
+  Tag,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   ArrowUpCircle,
@@ -9,7 +20,6 @@ import {
   Search,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import { pluginsApi, type MarketPlugin } from "@/api/modules/plugins";
 import { OctopEmptyMascot } from "@/components/EmptyState";
 import PillScroller from "@/components/PillScroller";
@@ -45,10 +55,13 @@ import {
   PLUGIN_TOOLBAR_COUNT_CLASS,
   PLUGIN_TOOLBAR_LEFT_CLASS,
   PLUGIN_TOOLBAR_RIGHT_CLASS,
-} from "./pluginStyles";
+} from "@/components/plugins/pluginStyles";
 import { PluginDetailIdentity } from "./PluginDetailIdentity";
-import { PluginIconView } from "./PluginIconView";
-import { PLUGIN_GROUP_ORDER, isKnownPluginGroup } from "./pluginGroups";
+import { PluginIconView } from "@/components/plugins/PluginIconView";
+import {
+  PLUGIN_GROUP_ORDER,
+  isKnownPluginGroup,
+} from "@/components/plugins/pluginGroups";
 import { notifyPluginsChanged } from "./pluginsEvents";
 
 const GROUP_ALL = "all";

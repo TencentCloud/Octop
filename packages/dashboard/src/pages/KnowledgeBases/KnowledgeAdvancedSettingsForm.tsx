@@ -1,4 +1,4 @@
-import { Form, InputNumber } from "@/ui";
+import { Form, InputNumber } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { KnowledgeAdvancedSettings } from "@/api/modules/knowledgeBases";
 

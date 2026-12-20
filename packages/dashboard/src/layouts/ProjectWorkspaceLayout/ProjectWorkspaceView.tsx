@@ -103,7 +103,7 @@ export default function ProjectWorkspaceView({
             )}
           </p>
         </div>
-        <Button size="sm" onClick={onOpenCreateProject}>
+        <Button variant="default" size="sm" onClick={onOpenCreateProject}>
           {t("projectWorkspace.newProject", "新建项目")}
         </Button>
       </div>
@@ -167,6 +167,7 @@ export default function ProjectWorkspaceView({
               </p>
             </div>
             <Button
+              variant="default"
               size="sm"
               onClick={() => onStartTaskWithPrompt(project)}
               className="gap-1.5"
@@ -305,6 +306,7 @@ export default function ProjectWorkspaceView({
               {t("nav.workbench", "工作台")}
             </Button>
             <Button
+              variant="default"
               size="sm"
               onClick={() => onStartTaskWithPrompt(project)}
               className="gap-1.5"

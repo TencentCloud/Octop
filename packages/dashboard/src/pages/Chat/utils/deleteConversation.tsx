@@ -1,4 +1,4 @@
-import { Button } from "@/ui";
+import { Button } from "@octop/ui";
 import type { TFunction } from "i18next";
 import {
   octopThreadsApi,

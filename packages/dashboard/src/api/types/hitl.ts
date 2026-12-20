@@ -7,6 +7,8 @@ export interface HitlSessionPolicy {
 
 export type HitlDecision = { type: string; message?: string };
 
+export type HitlRequestResolution = "approve" | "allow_tool" | "allow_all";
+
 export type HitlDecisionHandler = (
   decisions: HitlDecision[],
   policy?: HitlSessionPolicy,

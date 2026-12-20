@@ -1,4 +1,4 @@
-import { Button, Space, Tooltip, Upload } from "@/ui";
+import { Button, Space, Tooltip, Upload, cn } from "@octop/ui";
 import {
   Archive,
   Download,
@@ -6,7 +6,6 @@ import {
   Upload as UploadIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { WorkspaceDrawerModel } from "./useWorkspaceDrawer";
 
 export function WorkspaceDrawerTitle({

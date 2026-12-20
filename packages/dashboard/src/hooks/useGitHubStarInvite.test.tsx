@@ -12,7 +12,7 @@ let record: InviteRecord;
 let focused: string;
 let pendingApproval: boolean;
 
-vi.mock("@/ui", () => ({
+vi.mock("@octop/ui", () => ({
   App: { useApp: () => ({ notification, message }) },
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }));

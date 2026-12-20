@@ -1,4 +1,15 @@
-import { Button, Form, Input, Switch } from "@/ui";
+import {
+  Button,
+  Form,
+  Input,
+  Switch,
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 
 import {
   CircleHelp,
@@ -9,14 +20,6 @@ import {
   User,
   Mail,
 } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  cn,
-} from "@octop/ui";
 import {
   DEFAULT_EXPERT_TEMPLATE_ID,
   ExpertTemplatePicker,

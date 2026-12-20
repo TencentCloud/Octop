@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Segmented, Steps, Typography } from "@/ui";
+import { Segmented, Steps, Typography, cn } from "@octop/ui";
 import { Lock, UserCog, Cpu, CheckCircle, Wand2, Database } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { ensureLocaleBundle } from "@/i18n";
 import { storeUiLocale, type UiLocale } from "@/utils/locale";
 

@@ -1,6 +1,13 @@
 import { useCallback, useMemo } from "react";
-import { Button, Segmented, Spin, Table, Tag, Tooltip } from "@/ui";
-import type { ColumnsType } from "@/ui";
+import {
+  Button,
+  Segmented,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+  type ColumnsType,
+} from "@octop/ui";
 import {
   LayoutGrid,
   List,
@@ -19,7 +26,7 @@ import {
   type ResourceAudience,
 } from "@/utils/resourceAudience";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
-import { ExpertIcon } from "../../Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import { type BridgeConnection } from "@/api/modules/bridge";
 import { OctopCardGrid } from "@/components/OctopCard";
 import TabBar from "@/components/TabLabel/TabBar";

@@ -5,7 +5,7 @@
  */
 
 import { Suspense, lazy, useCallback } from "react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
 import { requestBlob } from "@/api/request";

@@ -2,8 +2,12 @@
  * CustomProviderModal — create a new custom provider (right-side drawer).
  */
 import { useEffect, useMemo, useState } from "react";
-import { Button, Divider, Form, Input, Select } from "@/ui";
 import {
+  Button,
+  Divider,
+  Form,
+  Input,
+  Select,
   Sheet,
   SheetContent,
   SheetFooter,

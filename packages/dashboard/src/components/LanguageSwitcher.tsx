@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { preferencesApi } from "../api/modules/preferences";

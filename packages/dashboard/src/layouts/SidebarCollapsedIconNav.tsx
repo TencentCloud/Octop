@@ -1,7 +1,6 @@
 import type { TFunction } from "i18next";
 import { ArrowLeftRight } from "lucide-react";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 import { prefetchRoute } from "../routes/prefetch";
 import { navItemLabel, type NavItem } from "./sidebarNav";
 

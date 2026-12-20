@@ -1,4 +1,4 @@
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

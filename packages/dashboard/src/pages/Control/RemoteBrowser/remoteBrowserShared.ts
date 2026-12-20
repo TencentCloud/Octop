@@ -1,4 +1,4 @@
-import { Typography } from "@/ui";
+import { Typography } from "@octop/ui";
 
 import { deriveActiveTabUrl } from "@/hooks/useBrowserViewController";
 

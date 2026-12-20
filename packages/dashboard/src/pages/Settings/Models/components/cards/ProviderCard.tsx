@@ -4,11 +4,10 @@
  * All providers are admin-managed. Local runtimes cannot be deleted.
  */
 import { useEffect, useState } from "react";
-import { App, Button, Card, Switch, Tooltip } from "@/ui";
+import { App, Button, Card, Switch, Tooltip, cn } from "@octop/ui";
 
 import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { request } from "@/api/request";
 import { parseApiError } from "@/utils/apiError";
 import { ollamaModelApi } from "@/api/modules/ollamaModel";

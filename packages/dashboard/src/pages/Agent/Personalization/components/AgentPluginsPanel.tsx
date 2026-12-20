@@ -9,10 +9,14 @@ import {
   Segmented,
   Spin,
   Switch,
-} from "@/ui";
+  cn,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import { Info, Settings2, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import {
   pluginsApi,
   type AgentPlugin,
@@ -36,11 +40,11 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
 } from "@/components/OctopCard";
-import { PluginIconView } from "@/pages/Admin/Plugins/PluginIconView";
+import { PluginIconView } from "@/components/plugins/PluginIconView";
 import {
   PLUGIN_GROUP_ORDER,
   isKnownPluginGroup,
-} from "@/pages/Admin/Plugins/pluginGroups";
+} from "@/components/plugins/pluginGroups";
 import { message } from "@/utils/message";
 import { apiErrorMessage } from "@/utils/apiError";
 import {
@@ -54,7 +58,7 @@ import {
   PLUGIN_DETAIL_TOOL_META_CLASS,
   PLUGIN_DETAIL_TOOL_NAME_CLASS,
   PLUGIN_GROUP_TABS_WRAP_CLASS,
-} from "@/pages/Admin/Plugins/pluginStyles";
+} from "@/components/plugins/pluginStyles";
 
 const GROUP_ALL = "all";
 

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Button, Input, Tooltip } from "@/ui";
+import { Button, Input, Tooltip, cn } from "@octop/ui";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +17,6 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 import type {
   BrowserStreamState,

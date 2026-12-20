@@ -5,7 +5,7 @@
  * sections, optional review action, and no fabricated backend-unsupported data.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Button, Skeleton, Space, Tag, Tooltip } from "@/ui";
+import { Button, Skeleton, Space, Tag, Tooltip, cn } from "@octop/ui";
 import {
   ChevronRight,
   Crosshair,
@@ -19,7 +19,6 @@ import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { calendarDaysAgo, formatServerYmd } from "@/utils/formatMessageTime";
 import type { TFunction } from "i18next";
-import { cn } from "@octop/ui";
 
 import {
   memoryDashboardApi,

@@ -1,5 +1,4 @@
-import { Layout } from "@/ui";
-import { SidebarInset, SidebarProvider } from "@octop/ui";
+import { Layout, SidebarInset, SidebarProvider } from "@octop/ui";
 import {
   lazy,
   Suspense,

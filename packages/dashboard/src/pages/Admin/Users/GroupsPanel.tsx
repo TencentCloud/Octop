@@ -12,7 +12,12 @@ import {
   Switch,
   Tooltip,
   Typography,
-} from "@/ui";
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@octop/ui";
 import {
   LayoutGrid,
   List,
@@ -23,13 +28,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
 import { TextAssistBar } from "@/components/TextAssistBar";
 import {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Input, Tooltip } from "@/ui";
+import { Input, Tooltip } from "@octop/ui";
 import { message } from "@/utils/message";
 import { RefreshCw, Search } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";

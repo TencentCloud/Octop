@@ -1,5 +1,4 @@
-import type { MenuProps } from "@/ui";
-import { Dropdown, Tooltip } from "@/ui";
+import { Dropdown, Tooltip, type MenuProps } from "@octop/ui";
 import { MoreHorizontal, Waypoints } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -26,7 +25,7 @@ import {
   SharedAvatarMark,
   SharedResourceBadge,
 } from "@/components/SharedResourceBadge";
-import { KnowledgeBaseAvatar } from "./knowledgeIcons";
+import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
 
 function formatKnowledgeOwner(
   base: Pick<

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { Button, Input, Popconfirm } from "@/ui";
 import {
+  Button,
+  Input,
+  Popconfirm,
   Sheet,
   SheetContent,
   SheetFooter,

@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { Button } from "@/ui";
+import { Button } from "@octop/ui";
 import { Download, PlugZap, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

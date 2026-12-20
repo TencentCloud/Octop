@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Popover } from "@/ui";
-import { cn } from "@octop/ui";
+import { Popover, cn } from "@octop/ui";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

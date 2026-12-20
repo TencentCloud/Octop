@@ -10,7 +10,7 @@
 
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 import type { ConnectorInstance } from "@/api/modules/connectors";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";

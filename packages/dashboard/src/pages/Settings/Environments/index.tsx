@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from "react";
-import { App, Button } from "@/ui";
+import { App, Button } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 

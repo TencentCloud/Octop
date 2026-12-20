@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ChannelCard } from "./ChannelCard";
-import { replacePluginChannelKinds, type ChannelKey } from "./constants";
+import {
+  replacePluginChannelKinds,
+  type ChannelKey,
+} from "@/constants/channels";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

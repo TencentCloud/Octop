@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Form } from "@/ui";
 import {
+  Button,
+  Form,
   Sheet,
   SheetContent,
   SheetFooter,
@@ -34,7 +35,7 @@ import {
   INLINE_CREDENTIAL_GUIDE_KINDS,
   HIDE_INLINE_FIELD_GUIDE_KINDS,
   mailProviderById,
-} from "./connectorDefs";
+} from "@/components/connectorDefs";
 import { isGuidedConnector } from "./guidedConnectorUtils";
 import { oauthCallbackSupported } from "./oauthCallback";
 import { openExternalBrowserUrl } from "./openAuthWindow";

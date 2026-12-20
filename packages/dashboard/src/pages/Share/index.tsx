@@ -156,7 +156,9 @@ export default function SharePage() {
         {state.kind === "error" ? (
           <div className={STATE_CLASS}>
             <p>{t("chat.sharePage.loadFailed")}</p>
-            <Button onClick={() => void load()}>{t("common.retry")}</Button>
+            <Button variant="default" onClick={() => void load()}>
+              {t("common.retry")}
+            </Button>
           </div>
         ) : null}
 

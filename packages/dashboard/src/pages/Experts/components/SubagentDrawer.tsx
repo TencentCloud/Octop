@@ -5,10 +5,14 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Button,
+  Form,
+  Input,
+  Segmented,
+  Spin,
+  type FormInstance,
 } from "@octop/ui";
-import { Button, Form, Input, Segmented, Spin } from "@/ui";
 import { message } from "@/utils/message";
-import type { FormInstance } from "@/ui";
 import { useTranslation } from "react-i18next";
 import ExpertColorPicker from "@/components/ExpertColorPicker";
 import EmojiPicker from "@/components/EmojiPicker";

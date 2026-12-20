@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Input, Select } from "@/ui";
+import { Alert, Button, Input, Select } from "@octop/ui";
 import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

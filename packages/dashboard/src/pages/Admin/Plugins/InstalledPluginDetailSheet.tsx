@@ -1,6 +1,14 @@
 import { type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { Alert, Switch, Tag } from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
+import {
+  Alert,
+  Switch,
+  Tag,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 import { pluginsApi, type InstalledPlugin } from "@/api/modules/plugins";
@@ -14,7 +22,7 @@ import {
   PLUGIN_DRAWER_SECTION_CLASS,
   PLUGIN_DRAWER_SECTION_TITLE_CLASS,
   PLUGIN_REQUIRES_TAGS_CLASS,
-} from "./pluginStyles";
+} from "@/components/plugins/pluginStyles";
 
 export const DETAIL_ROW_CLASS = "flex min-w-0 flex-col gap-0.5";
 export const DETAIL_LABEL_CLASS = "text-xs leading-[1.4] text-muted-foreground";

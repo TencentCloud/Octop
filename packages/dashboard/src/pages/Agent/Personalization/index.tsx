@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
-import { Alert, Button, Empty } from "@/ui";
+import { Alert, Button, Empty } from "@octop/ui";
 import {
   Bot,
   Brain,

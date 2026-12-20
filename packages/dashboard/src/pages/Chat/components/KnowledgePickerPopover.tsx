@@ -1,16 +1,15 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Switch } from "@/ui";
+import { Switch, cn } from "@octop/ui";
 import { Info, Settings2 } from "lucide-react";
-import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
 } from "@/components/ChatPicker/SearchablePickerPanel";
 import { message } from "@/utils/message";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
+import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
 
 interface KnowledgePickerPopoverProps {
   knowledgeBases: KnowledgeBase[];

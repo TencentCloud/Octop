@@ -9,7 +9,7 @@ import {
   Switch,
   Tag,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { Activity, CheckCircle2, CloudUpload, RefreshCw } from "lucide-react";

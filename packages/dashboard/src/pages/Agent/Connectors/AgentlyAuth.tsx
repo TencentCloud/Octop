@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Spin } from "@/ui";
+import { Alert, Button, Spin, cn } from "@octop/ui";
 import { CircleCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 import {
   connectorsApi,

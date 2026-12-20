@@ -5,7 +5,15 @@
  * Configured: segmented tabs switch between site-specific ProviderCards.
  */
 import { useMemo, useState } from "react";
-import { Card, Tag } from "@/ui";
+import {
+  Card,
+  Tag,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   OctopCard,
@@ -19,7 +27,6 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
 } from "@/components/OctopCard";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import type { ProviderPreset, ProviderRow } from "../../useProviders";
 import {
   findConfiguredProvider,

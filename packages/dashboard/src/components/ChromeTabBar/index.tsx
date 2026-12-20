@@ -1,6 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 import { Plus, X } from "lucide-react";
 
 export type ChromeTabItem = {

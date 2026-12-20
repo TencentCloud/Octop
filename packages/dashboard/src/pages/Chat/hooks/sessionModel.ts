@@ -5,7 +5,7 @@ import {
 } from "@/api/modules/octopThreads";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
 import { formatThreadTitle } from "../utils/threadTitle";
-import { parseHitlSessionPolicy } from "../utils/hitlSessionPolicy";
+import { parseHitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 
 export interface Session {
   id: string;

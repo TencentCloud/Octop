@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Collapse, Switch } from "@/ui";
+import { App, Collapse, Switch, cn } from "@octop/ui";
 import {
   BookOpen,
   CheckCircle,
@@ -11,7 +11,6 @@ import {
   Power,
   Sparkles,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { updateApi, UpdateStatus, UpgradeProgress } from "@/api/modules/update";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import { useServiceRestartContext } from "@/context/ServiceRestartContext";

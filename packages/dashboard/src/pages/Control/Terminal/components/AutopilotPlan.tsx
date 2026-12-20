@@ -1,5 +1,4 @@
-import { Button } from "@/ui";
-import { cn } from "@octop/ui";
+import { Button, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type {
   AutopilotStatus,

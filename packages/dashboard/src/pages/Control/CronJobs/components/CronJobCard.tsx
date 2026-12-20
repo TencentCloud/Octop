@@ -1,5 +1,4 @@
-import { Dropdown, Switch, Tooltip } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, Switch, Tooltip, type MenuProps } from "@octop/ui";
 import {
   Pencil,
   Play,
@@ -31,10 +30,7 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
 } from "@/components/OctopCard";
-import {
-  CHANNEL_ICONS,
-  CHANNEL_LABEL_KEYS,
-} from "@/pages/Agent/Channels/components/constants";
+import { CHANNEL_ICONS, CHANNEL_LABEL_KEYS } from "@/constants/channels";
 import {
   extractPromptFromJob,
   formatCronTimestamp,

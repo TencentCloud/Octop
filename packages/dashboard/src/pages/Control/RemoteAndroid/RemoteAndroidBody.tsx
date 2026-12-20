@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Alert, Button, Select, Spin, Tooltip } from "@/ui";
+import { Alert, Button, Select, Spin, Tooltip, cn } from "@octop/ui";
 import {
   Cpu,
   Download,
@@ -7,7 +7,6 @@ import {
   MonitorSmartphone,
   Smartphone,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 
 import ForbiddenPage from "@/components/ForbiddenPage";
 import MobileAiPanel from "@/components/MobileAiPanel";

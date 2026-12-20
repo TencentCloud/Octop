@@ -1,5 +1,4 @@
-import { App } from "@/ui";
-import { cn } from "@octop/ui";
+import { App, cn } from "@octop/ui";
 import { Bell } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { buildDashboardNotifyWsUrl } from "../api/modules/wsNotifications";
 import { getAuthToken } from "../api/request";
 import { useAgent, type OctopAgent } from "../context/AgentContext";
-import { ExpertIcon } from "../pages/Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import {
   ManagedAvatarMark,
   managedRunnerId,

@@ -23,7 +23,7 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
 } from "@/components/OctopCard";
-import { ConnectorLogo, connectorAccent } from "./connectorDefs";
+import { ConnectorLogo, connectorAccent } from "@/components/connectorDefs";
 
 interface ConnectorCardProps {
   entry: ConnectorCatalogEntry;

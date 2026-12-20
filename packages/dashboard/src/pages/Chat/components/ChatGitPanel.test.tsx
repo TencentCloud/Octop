@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 const gitApi = vi.hoisted(() => ({
   status: vi.fn(),

@@ -5,8 +5,7 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "@/ui";
-import { cn } from "@octop/ui";
+import { Alert, cn } from "@octop/ui";
 
 const DIFF_ROW_KIND_CLASS: Record<DiffRow["kind"], string> = {
   add: "[--git-diff-tint-color:rgb(46,160,67)] [--git-diff-tint-pct:14%] bg-[color-mix(in_srgb,rgb(46,160,67)_14%,transparent)]",

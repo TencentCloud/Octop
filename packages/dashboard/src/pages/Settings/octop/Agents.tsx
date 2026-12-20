@@ -17,10 +17,10 @@ import {
   Segmented,
   Empty,
   Spin,
-} from "@/ui";
+  type ColumnsType,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
-import type { ColumnsType } from "@/ui";
 import {
   RefreshCw,
   AlertCircle,

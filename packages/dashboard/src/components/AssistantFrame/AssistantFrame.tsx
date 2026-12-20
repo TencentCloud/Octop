@@ -7,8 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Button, Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Button, Tooltip, cn } from "@octop/ui";
 import {
   AppWindow,
   GripHorizontal,

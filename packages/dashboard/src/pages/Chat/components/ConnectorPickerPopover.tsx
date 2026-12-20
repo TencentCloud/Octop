@@ -1,9 +1,8 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Switch } from "@/ui";
+import { Switch, cn } from "@octop/ui";
 import { Settings2 } from "lucide-react";
-import { cn } from "@octop/ui";
 import SearchablePickerPanel, {
   pickerStyles,
 } from "@/components/ChatPicker/SearchablePickerPanel";
@@ -11,7 +10,7 @@ import {
   CONNECTOR_AVATAR_PRESETS,
   ResourceAvatar,
 } from "@/components/AvatarPicker";
-import { ConnectorLogo } from "../../Agent/Connectors/connectorDefs";
+import { ConnectorLogo } from "@/components/connectorDefs";
 
 export interface ChatConnectorOption {
   mcp_server_name: string;

@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { App, Button, Empty, Spin, Tooltip } from "@/ui";
+import { App, Button, Empty, Spin, Tooltip } from "@octop/ui";
 import {
   ChevronDown,
   ChevronRight,

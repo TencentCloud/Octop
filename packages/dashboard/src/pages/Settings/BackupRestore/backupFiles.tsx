@@ -1,4 +1,4 @@
-import { Button, Tag } from "@/ui";
+import { Button, Tag } from "@octop/ui";
 import { Download, RotateCcw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BackupFileItem } from "@/api/modules/backup";

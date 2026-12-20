@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 

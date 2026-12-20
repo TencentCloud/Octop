@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Spin, TreeSelect } from "@/ui";
+import { Spin, TreeSelect } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
 import { withFromWorkspace } from "@/utils/fromWorkspace";

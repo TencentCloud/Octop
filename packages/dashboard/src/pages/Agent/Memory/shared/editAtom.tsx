@@ -1,7 +1,7 @@
 /**
  * editAtom — shared confirmation flow for replacing one memory's assertion.
  */
-import { Modal, Input, Typography } from "@/ui";
+import { Modal, Input, Typography } from "@octop/ui";
 import { message } from "@/utils/message";
 import i18n from "@/i18n";
 

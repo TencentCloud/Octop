@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Button, Card, Form, Select, Switch, Typography } from "@/ui";
+import { App, Button, Card, Form, Select, Switch, Typography } from "@octop/ui";
 import { Box, Images, Plus, RefreshCw, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

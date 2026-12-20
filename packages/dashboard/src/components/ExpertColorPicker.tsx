@@ -1,7 +1,5 @@
-import { ColorPicker, Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { ColorPicker, Tooltip, cn, type AggregationColor } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import type { AggregationColor } from "@/ui";
 import {
   DEFAULT_PALETTE,
   PALETTE_SWATCH,

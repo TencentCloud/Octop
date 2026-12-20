@@ -1,6 +1,6 @@
 // dashboard/src/pages/Agent/Skills/components/SkillHubTab.tsx
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Button, Input, Spin, Segmented } from "@/ui";
+import { Button, Input, Spin, Segmented } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { CircleCheck, Download, Link, RefreshCw, Zap } from "lucide-react";

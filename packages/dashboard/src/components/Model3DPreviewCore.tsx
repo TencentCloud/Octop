@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Tooltip } from "@/ui";
+import { Button, Tooltip, cn } from "@octop/ui";
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { cn } from "@octop/ui";
 import { isNotFoundApiError } from "../utils/apiError";
 import type { Model3DKind } from "../utils/modelKind";
 import DocumentPreviewLoading from "./DocumentPreviewLoading";

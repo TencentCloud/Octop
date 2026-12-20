@@ -3,7 +3,10 @@ import { type SessionStreamState } from "./sseHelpers";
 import { type ToolCallChunk } from "@/utils/parseHarnessChunk";
 import { isChatStreamError } from "@/utils/chatStreamError";
 import { parseToolExecutionFeedback } from "@/utils/toolMediaBlocks";
-import { isPlaceholderToolName, preferToolName } from "./toolDisplayNames";
+import {
+  isPlaceholderToolName,
+  preferToolName,
+} from "@/hooks/useToolDisplayNames";
 import {
   isRoomHostSpeaker,
   sameStreamingSpeaker,

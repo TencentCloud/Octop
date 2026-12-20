@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { AutoComplete, Button, Form, Input, Radio } from "@/ui";
+import { AutoComplete, Button, Form, Input, Radio } from "@octop/ui";
 import type { LayaStatus } from "@/api/modules/decision";
 import { LayaLocalInstall } from "./LayaLocalInstall";
 import {

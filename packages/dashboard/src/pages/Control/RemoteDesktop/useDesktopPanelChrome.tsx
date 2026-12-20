@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Alert, Button, Result, Select, Space, Tag } from "@/ui";
+import { Alert, Button, Result, Select, Space, Tag, cn } from "@octop/ui";
 
 import {
   CheckCircle2,
@@ -12,7 +12,6 @@ import {
   Trash2,
   Unplug,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 
 import { cancelDesktopInstall } from "@/hooks/useDesktopInstall";
 import { copyText } from "@/utils/copyText";

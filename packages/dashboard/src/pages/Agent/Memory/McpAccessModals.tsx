@@ -9,8 +9,8 @@ import {
   Space,
   Tabs,
   Typography,
-} from "@/ui";
-import type { FormInstance } from "@/ui";
+  type FormInstance,
+} from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import type {

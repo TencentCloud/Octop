@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Alert, Form, Input, Modal, Select, Spin, Switch } from "@/ui";
+import { Alert, Form, Input, Modal, Select, Spin, Switch } from "@octop/ui";
 import {
   acpSessionModeText,
   catalogOffersUnattendedMode,
@@ -20,14 +20,14 @@ import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import { buildModelSelectOptions } from "@/utils/modelOptions";
 import { expertPaletteColor } from "@/utils/expertColor";
 import { isCuratedPalette } from "@/styles/themePalettes";
-import { metaForFile } from "./iconForName";
+import { metaForFile } from "@/components/iconForName";
 import { DEFAULT_SKILL_EMOJI } from "../../Agent/Skills/skillMarkdown";
 import FileEditModal from "./FileEditModal";
 import WelcomeConfig from "./WelcomeConfig";
 import AgentBackendFields from "./AgentBackendFields";
 import ManagedRunnerPicker from "./ManagedRunnerPicker";
 import RootDirSelect from "./RootDirSelect";
-import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
+import ExpertComposerDefaultsFields from "@/components/ExpertComposerDefaultsFields";
 import SkillCatalogDrawer from "./SkillCatalogDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
 import ExpertTextAssistField from "./expertDrawer/ExpertTextAssistField";

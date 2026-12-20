@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Switch, Tag, Tooltip } from "@/ui";
+import { Switch, Tag, Tooltip } from "@octop/ui";
 import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
 import { copyText } from "@/utils/copyText";
@@ -28,7 +28,7 @@ import PluginCatalogDrawer from "./PluginCatalogDrawer";
 import { request } from "@/api/request";
 import type { OctopAgent } from "@/context/AgentContext";
 import { useAgent } from "@/context/AgentContext";
-import { ExpertIcon } from "./iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import { ManagedAvatarMark } from "./ManagedAvatarMark";
 import {
   formatAgentError,

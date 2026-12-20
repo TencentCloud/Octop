@@ -1,8 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Dropdown, Switch, Tooltip } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, Switch, Tooltip, type MenuProps } from "@octop/ui";
 import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
 import { copyText } from "@/utils/copyText";
@@ -31,7 +30,7 @@ import {
   canManageExpert,
   canReadAgentRuntimeStatus,
 } from "@/utils/sharedExpert";
-import { ExpertIcon } from "./iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import { ManagedAvatarMark, managedRunnerId } from "./ManagedAvatarMark";
 import {
   formatAgentError,

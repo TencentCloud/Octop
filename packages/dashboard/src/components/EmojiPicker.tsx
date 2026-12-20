@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Input, Popover } from "@/ui";
-import { cn } from "@octop/ui";
+import { Input, Popover, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { SUBAGENT_EMOJI_OPTIONS } from "../utils/subagentEmojis";
 

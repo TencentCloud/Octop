@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Alert, App, Empty, Form, Input, Spin, Tabs } from "@/ui";
+import { Alert, App, Empty, Form, Input, Spin, Tabs, cn } from "@octop/ui";
 
 import {
   Download,
@@ -21,7 +21,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import TabLabel from "@/components/TabLabel";
 import {
   OctopCard,

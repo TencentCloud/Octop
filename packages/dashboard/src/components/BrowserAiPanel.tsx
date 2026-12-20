@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Button, Input, Tooltip, Tag, Spin } from "@/ui";
+import { Button, Input, Tooltip, Tag, Spin } from "@octop/ui";
 import { message as antMessage } from "@/utils/message";
 
 import { Bot, Square, Play, Loader2, Send } from "lucide-react";

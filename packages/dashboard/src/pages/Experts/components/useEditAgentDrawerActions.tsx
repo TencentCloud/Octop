@@ -25,7 +25,7 @@ import {
   shouldProbeRootDir,
   validatePathMappings,
   type PathMapping,
-} from "./agentBackendForm";
+} from "@/utils/agentBackendForm";
 import { ResourceVisibilityFormItem } from "@/components/ResourceVisibilityFields";
 import { hasRuntimeSettingsErrors } from "./expertDrawer/runtimeSettingsFields";
 import {

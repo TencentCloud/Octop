@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Button, Form, Input, Select, Spin, Switch, Tag } from "@/ui";
+import { Button, Form, Input, Select, Spin, Switch, Tag } from "@octop/ui";
 import { FlaskConical, Lock, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

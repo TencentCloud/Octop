@@ -1,4 +1,4 @@
-import { Tooltip } from "@/ui";
+import { Tooltip, cn } from "@octop/ui";
 import {
   Archive,
   Box,
@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { BackendFlagIcon } from "./backendFlagModel";
 import { backendFlagIcon, resolveBackendFlag } from "./backendFlagModel";
 import { useNamedStorageBackends } from "./useNamedStorageBackends";

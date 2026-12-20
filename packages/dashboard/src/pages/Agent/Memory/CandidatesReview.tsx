@@ -41,7 +41,7 @@ import {
   Space,
   Tag,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import { Modal } from "@/ui";
+import { Modal } from "@octop/ui";
 
 type ModalApi = typeof Modal;
 

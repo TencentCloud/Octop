@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Spin, Tooltip } from "@/ui";
+import { Button, Spin, Tooltip, cn } from "@octop/ui";
 import {
   History,
   RefreshCw,
@@ -13,7 +13,6 @@ import {
   ShieldX,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { gitApi, type GitHistoryRow } from "@/api/modules/git";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useServerTimezone } from "@/hooks/useServerTimezone";

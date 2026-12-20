@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Collapse } from "@/ui";
+import { Collapse } from "@octop/ui";
 import { SSO_KIND_BADGE_CLASS } from "./userStyles";
 
 interface SsoProviderCardProps {

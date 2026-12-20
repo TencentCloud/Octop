@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Progress, Select, Space, Tag, Typography } from "@/ui";
+import { Button, Progress, Select, Space, Tag, Typography } from "@octop/ui";
 import { Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";

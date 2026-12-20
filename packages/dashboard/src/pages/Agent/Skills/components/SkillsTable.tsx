@@ -1,8 +1,14 @@
-import { Popconfirm, Switch, Table, Tag, Tooltip } from "@/ui";
-import type { ColumnsType } from "@/ui";
+import {
+  Popconfirm,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  cn,
+  type ColumnsType,
+} from "@octop/ui";
 import { Eye, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { SkillSpec } from "../useSkills";
 import { useSkillDisplayName } from "../skillDisplayNames";
 import {

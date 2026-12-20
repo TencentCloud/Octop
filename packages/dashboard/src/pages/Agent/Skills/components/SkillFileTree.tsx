@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Spin, Tooltip, Tree } from "@/ui";
-import type { TreeDataNode } from "@/ui";
+import { Spin, Tooltip, Tree, type TreeDataNode } from "@octop/ui";
 import { Folder, PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

@@ -1,10 +1,8 @@
 import { useMemo, useState, useCallback, useRef } from "react";
-import { Image, Popover, Tooltip } from "@/ui";
-import { Button, MessageAction } from "@octop/ui";
+import { Image, Popover, Tooltip, Button, MessageAction, cn } from "@octop/ui";
 import { message as antMessage } from "@/utils/message";
 import { Copy, Check, Coins, Info, PanelRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { ChatAttachment, ChatMessage } from "../hooks/useChat";
 import { formatElapsedSeconds } from "../utils/formatElapsedSeconds";
 import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";

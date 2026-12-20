@@ -11,8 +11,8 @@ import {
   Table,
   Tag,
   Typography,
-} from "@/ui";
-import type { TableColumnsType } from "@/ui";
+  type TableColumnsType,
+} from "@octop/ui";
 import { KeyRound, Plus, Terminal, Trash2, UserRoundCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

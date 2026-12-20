@@ -1,4 +1,4 @@
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 import { MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -6,7 +6,7 @@ import {
   CHANNEL_LABEL_KEYS,
   CHANNEL_LABELS,
   type ChannelKey,
-} from "../../Agent/Channels/components/constants";
+} from "@/constants/channels";
 
 function isChannelKey(value: string): value is ChannelKey {
   return Object.prototype.hasOwnProperty.call(CHANNEL_ICONS, value);

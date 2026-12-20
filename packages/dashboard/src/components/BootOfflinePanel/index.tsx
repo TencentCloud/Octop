@@ -1,4 +1,4 @@
-import { Button, Result } from "@/ui";
+import { Button, Result } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { OctopEmptyMascot } from "../EmptyState";
 

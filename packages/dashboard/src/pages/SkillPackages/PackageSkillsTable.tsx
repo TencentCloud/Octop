@@ -1,8 +1,6 @@
-import { Popconfirm, Tooltip } from "@/ui";
-import type { ColumnsType } from "@/ui";
+import { Popconfirm, Tooltip, cn, type ColumnsType } from "@octop/ui";
 import { Eye, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { SkillPackageSkill } from "@/api/types/skillPackage";
 import { ResizableTable } from "@/components/ResizableTable";
 import {

@@ -1,4 +1,4 @@
-import { Input, Typography } from "@/ui";
+import { Input, Typography } from "@octop/ui";
 
 import { getApiUrl } from "../api/config";
 import { requestUpload } from "../api/request";

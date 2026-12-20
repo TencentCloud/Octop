@@ -1,25 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Inbox } from "lucide-react";
 
+import { uiText } from "../lib/locale";
 import { cn } from "../lib/utils";
-
-function Empty({
-  className,
-  bordered = false,
-  ...props
-}: React.ComponentProps<"div"> & { bordered?: boolean }) {
-  return (
-    <div
-      data-slot="empty"
-      className={cn(
-        "flex min-w-0 flex-1 flex-col items-center justify-center gap-5 rounded-[14px] p-6 text-center text-balance md:p-8",
-        bordered && "border border-dashed border-(--border-strong)",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
 
 function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -68,10 +53,7 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty-title"
-      className={cn(
-        "text-sm font-medium tracking-tight text-foreground",
-        className,
-      )}
+      className={cn("text-lg font-medium tracking-tight", className)}
       {...props}
     />
   );
@@ -79,10 +61,10 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
 
 function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
   return (
-    <p
+    <div
       data-slot="empty-description"
       className={cn(
-        "m-0 text-[13px] leading-4.75 text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-foreground",
+        "text-muted-foreground [&>a:hover]:text-primary text-sm/relaxed [&>a]:underline [&>a]:underline-offset-4",
         className,
       )}
       {...props}
@@ -103,11 +85,92 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+export interface EmptyProps extends React.ComponentProps<"div"> {
+  bordered?: boolean;
+  image?: React.ReactNode;
+  description?: React.ReactNode;
+  styles?: { image?: React.CSSProperties; description?: React.CSSProperties };
+  [key: string]: any;
+}
+
+function Empty({
+  className,
+  bordered = false,
+  image,
+  description,
+  children,
+  style,
+  styles: _styles,
+  ...rest
+}: EmptyProps) {
+  const isCompound =
+    image === undefined &&
+    description === undefined &&
+    React.Children.toArray(children).some(
+      (child) =>
+        React.isValidElement(child) &&
+        (child.type === EmptyHeader ||
+          child.type === EmptyMedia ||
+          child.type === EmptyTitle ||
+          child.type === EmptyDescription ||
+          child.type === EmptyContent),
+    );
+
+  if (isCompound) {
+    return (
+      <div
+        data-slot="empty"
+        className={cn(
+          "flex min-w-0 flex-1 flex-col items-center justify-center gap-5 rounded-[14px] p-6 text-center text-balance md:p-8",
+          bordered && "border border-dashed border-(--border-strong)",
+          className,
+        )}
+        style={style}
+        {...rest}
+      >
+        {children}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-slot="empty"
+      className={cn(
+        "flex min-w-0 flex-1 flex-col items-center justify-center gap-2 rounded-[14px] px-4 py-8 text-center text-balance md:p-8",
+        bordered && "border border-dashed border-(--border-strong)",
+        className,
+      )}
+      style={style}
+      {...rest}
+    >
+      <EmptyHeader>
+        <EmptyMedia
+          variant="icon"
+          data-slot="empty-image"
+          className="mb-1 border border-border bg-muted/50 text-muted-foreground"
+        >
+          {image ?? <Inbox className="size-5 stroke-[1.5]" aria-hidden />}
+        </EmptyMedia>
+        <EmptyDescription>
+          {description ?? uiText("暂无数据", "No data")}
+        </EmptyDescription>
+      </EmptyHeader>
+      {children}
+    </div>
+  );
+}
+
+Empty.PRESENTED_IMAGE_SIMPLE = (
+  <Inbox className="size-5 stroke-[1.5] text-muted-foreground" aria-hidden />
+);
+Empty.PRESENTED_IMAGE_DEFAULT = null;
+
 export {
   Empty,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   EmptyDescription,
   EmptyContent,
+  EmptyMedia,
 };

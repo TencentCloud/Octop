@@ -5,7 +5,7 @@
  * enabled toggle, edit and delete actions.
  */
 import { useState, type CSSProperties } from "react";
-import { App, Switch, Tooltip } from "@/ui";
+import { App, Switch, Tooltip } from "@octop/ui";
 import { Activity, FolderOpen, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";

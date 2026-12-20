@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProviderConfigModal } from "./ProviderConfigModal";
 

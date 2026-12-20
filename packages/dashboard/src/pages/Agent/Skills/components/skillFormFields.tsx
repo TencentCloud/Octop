@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Form, Input, Button, Segmented } from "@/ui";
-import type { FormInstance } from "@/ui";
+import { Form, Input, Button, Segmented, type FormInstance } from "@octop/ui";
 import { MinusCircle, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

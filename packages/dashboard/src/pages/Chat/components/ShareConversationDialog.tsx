@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Modal, Popconfirm, Space, Spin } from "@/ui";
+import { Button, Input, Modal, Popconfirm, Space, Spin } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   octopThreadsApi,

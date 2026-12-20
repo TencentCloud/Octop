@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Form } from "@/ui";
+import { Form } from "@octop/ui";
 import { message } from "@/utils/message";
 import { request } from "@/api/request";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
@@ -38,7 +38,7 @@ import {
   groupExpertFiles,
   type NamedFileContent,
 } from "./expertFileGroups";
-import { metaForFile } from "./iconForName";
+import { metaForFile } from "@/components/iconForName";
 import {
   buildBackendSpec,
   DEFAULT_BACKEND,
@@ -54,7 +54,7 @@ import {
   supportsHostSkillPackages,
   validatePathMappings,
   type PathMapping,
-} from "./agentBackendForm";
+} from "@/utils/agentBackendForm";
 import { useResourceVisibilityAvailable } from "@/components/ResourceVisibilityFields";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import { type WelcomeConfigRef } from "./WelcomeConfig";

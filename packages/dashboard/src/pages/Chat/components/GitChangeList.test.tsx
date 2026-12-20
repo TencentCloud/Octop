@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 import GitChangeList from "./GitChangeList";
 import type { GitStatus } from "@/api/modules/git";

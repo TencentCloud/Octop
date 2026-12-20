@@ -1,6 +1,6 @@
 import { libraryStyles as ui } from "./memoryStyles";
 import { useEffect, useRef, useState } from "react";
-import { Button, Drawer, Empty, Input } from "@/ui";
+import { Button, Drawer, Empty, Input, cn as cx } from "@octop/ui";
 import {
   ChevronRight,
   Inbox,
@@ -8,7 +8,6 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { cn as cx } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { memoryFocusStyles as focusStyles } from "./memoryFocusStyles";

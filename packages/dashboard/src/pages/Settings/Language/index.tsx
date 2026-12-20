@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Radio, Space } from "@/ui";
+import { Radio, Space } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { preferencesApi } from "@/api/modules/preferences";

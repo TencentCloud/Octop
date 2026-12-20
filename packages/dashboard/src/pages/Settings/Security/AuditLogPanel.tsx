@@ -20,7 +20,7 @@ import {
   DatePicker,
   Form,
   Tag,
-} from "@/ui";
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { RefreshCw, Search } from "lucide-react";

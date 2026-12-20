@@ -1,4 +1,4 @@
-import { Alert, Descriptions, Table, Typography } from "@/ui";
+import { Alert, Descriptions, Table, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type {
   MemoryStorageInspection,

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Checkbox, Modal, Segmented } from "@/ui";
+import { Button, Checkbox, Modal, Segmented, cn } from "@octop/ui";
 import { Upload as UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { parseSkillZip, type ParsedZipSkill } from "./parseSkillZip";
 
 const IMPORT_HINT_BLOCK_CLASS =

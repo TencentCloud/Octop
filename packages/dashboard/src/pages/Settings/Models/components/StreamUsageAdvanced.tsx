@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Form, Switch } from "@/ui";
+import { Button, Form, Switch } from "@octop/ui";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

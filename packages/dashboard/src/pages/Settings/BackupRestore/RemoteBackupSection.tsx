@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { App, Select, Tag } from "@/ui";
+import { App, Select, Tag } from "@octop/ui";
 import { Cloud, HardDrive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";

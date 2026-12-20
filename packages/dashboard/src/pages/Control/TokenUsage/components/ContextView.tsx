@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Empty } from "@/ui";
-import { cn } from "@octop/ui";
+import { Empty, cn } from "@octop/ui";
 import { Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { UsageContextResponse } from "@/api/types/usage";

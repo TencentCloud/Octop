@@ -9,8 +9,8 @@ import {
   Space,
   Switch,
   Typography,
-} from "@/ui";
-import type { FormInstance } from "@/ui";
+  type FormInstance,
+} from "@octop/ui";
 import { CheckCircle2, Plus, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {

@@ -1,4 +1,4 @@
-import { Alert, Button, Input, Modal, Space, Typography } from "@/ui";
+import { Alert, Button, Input, Modal, Space, Typography } from "@octop/ui";
 import { ExternalLink, LogIn, RefreshCw } from "lucide-react";
 import { request } from "@/api/request";
 import { useCloudHostsContext } from "./cloudHostsContext";

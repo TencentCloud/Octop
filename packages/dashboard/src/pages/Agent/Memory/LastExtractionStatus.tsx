@@ -1,4 +1,4 @@
-import { Alert, Typography } from "@/ui";
+import { Alert, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import type {

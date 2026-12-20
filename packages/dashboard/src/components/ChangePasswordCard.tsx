@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Form, Input } from "@/ui";
+import { Button, Form, Input } from "@octop/ui";
 import { Lock, LockOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

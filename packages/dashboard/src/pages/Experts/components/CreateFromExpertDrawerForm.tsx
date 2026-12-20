@@ -4,8 +4,13 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Alert,
+  Button,
+  Form,
+  Input,
+  Select,
+  Spin,
 } from "@octop/ui";
-import { Alert, Button, Form, Input, Select, Spin } from "@/ui";
 import { AgentAdvancedConfigFields } from "@/components/AgentAdvancedConfigFields";
 import { expertPresetSrc } from "@/components/AvatarPicker";
 import ExpertColorPicker from "@/components/ExpertColorPicker";
@@ -17,11 +22,11 @@ import {
   CONVERSATION_MODES,
   DEFAULT_CONVERSATION_MODE,
 } from "../../Chat/utils/conversationMode";
-import { metaForFile } from "./iconForName";
+import { metaForFile } from "@/components/iconForName";
 import AgentBackendFields from "./AgentBackendFields";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import { ResourceVisibilityFormItem } from "@/components/ResourceVisibilityFields";
-import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
+import ExpertComposerDefaultsFields from "@/components/ExpertComposerDefaultsFields";
 import WelcomeConfig from "./WelcomeConfig";
 import FileEditModal from "./FileEditModal";
 import SkillSourcePickerModal from "./SkillSourcePickerModal";

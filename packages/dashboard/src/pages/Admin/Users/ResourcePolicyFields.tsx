@@ -1,11 +1,10 @@
-import { Form, Switch, Select } from "@/ui";
+import { Form, Switch, Select, cn } from "@octop/ui";
 
 import { Monitor } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import RootDirSelect from "../../Experts/components/RootDirSelect";
 import { getStorageLogo } from "@/assets/storage";
-import { backendPolicyTypeLabel } from "../../Experts/components/agentBackendForm";
+import { backendPolicyTypeLabel } from "@/utils/agentBackendForm";
 import {
   CREATE_SECTION_CLASS,
   CREATE_SECTION_TITLE_CLASS,

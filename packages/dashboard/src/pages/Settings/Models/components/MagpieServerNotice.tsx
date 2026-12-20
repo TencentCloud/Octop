@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button } from "@/ui";
+import { Alert, Button } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { discoverMagpie } from "@/api/modules/magpie";
 import type { MagpieDiscovery } from "@/api/modules/magpie";

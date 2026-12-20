@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, type MenuProps } from "@octop/ui";
 import {
   Eye,
   EyeOff,

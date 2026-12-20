@@ -1,6 +1,6 @@
 import SectionIcon from "./shared/SectionIcon";
 import { useEffect, useRef, useState, useId } from "react";
-import { Button, Skeleton } from "@/ui";
+import { Button, Skeleton } from "@octop/ui";
 import {
   ArrowRight,
   BookOpen,

@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
-import { iconForName } from "../../Experts/components/iconForName";
+import { Tooltip, cn } from "@octop/ui";
+import { iconForName } from "@/components/iconForName";
 
 interface RemoteExpertHintProps {
   agent?: {

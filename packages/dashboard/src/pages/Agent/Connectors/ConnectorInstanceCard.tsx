@@ -1,4 +1,4 @@
-import { App, Switch, Tooltip } from "@/ui";
+import { App, Switch, Tooltip } from "@octop/ui";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
@@ -33,7 +33,7 @@ import {
   OctopCardTitleBlock,
   OctopCardDesc,
 } from "@/components/OctopCard";
-import { ConnectorLogo, connectorAccent } from "./connectorDefs";
+import { ConnectorLogo, connectorAccent } from "@/components/connectorDefs";
 import { CUSTOM_MCP_AVATAR_MARK_CLASS } from "./connectorStyles";
 
 interface ConnectorInstanceCardProps {
