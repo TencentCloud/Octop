@@ -1033,14 +1033,17 @@ class AgentManager:
                 DEFAULT_SYSTEM_FILES_PATH,
                 assert_backend_not_control_plane,
                 assert_safe_workspace_dir,
+                default_agent_workspace_dir,
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
+                POLICY_MAX_AGENTS,
                 POLICY_WORKSPACE_ROOT_DIR,
                 apply_default_backend_type,
                 apply_workspace_root_to_config,
                 assert_agent_quota_available,
                 effective_workspace_root_dir,
+                max_agents_of,
                 raise_if_backend_outside_user_root,
                 raise_if_backend_types_disallowed,
                 raise_if_workspace_dir_outside_user_root,
@@ -1115,6 +1118,9 @@ class AgentManager:
                 storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
             )
             raw_explicit_ws = config.get("workspace_dir")
+            workspace_dir_was_configured = isinstance(raw_explicit_ws, str) and bool(
+                raw_explicit_ws.strip()
+            )
             if isinstance(raw_explicit_ws, str) and raw_explicit_ws.strip():
                 assert_safe_workspace_dir(
                     raw_explicit_ws,
@@ -1126,7 +1132,8 @@ class AgentManager:
             # Create-time: user-assigned workspace_dir wins when allowed by policy;
             # otherwise allocate the server-assigned default directory.
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
-            seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+            # Defer mkdir until the atomic quota check succeeds.
+            seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id, ensure=False)
             if kind == "managed":
                 from octop.infra.agents.managed import require_managed_fields  # noqa: PLC0415
 
@@ -1193,7 +1200,25 @@ class AgentManager:
                 knowledge_base_ids=knowledge_ids_json,
                 mcp_servers=mcp_servers_json,
                 kind=kind,
+                max_agents=(
+                    max_agents_of(self._repos.user_policy_repo.get(spec.user_id, POLICY_MAX_AGENTS))
+                    if spec.user_id is not None and kind != "team"
+                    else None
+                ),
             )
+            try:
+                if workspace_dir_was_configured:
+                    seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+                else:
+                    default_agent_workspace_dir(
+                        self._paths,
+                        agent_id,
+                        cfg=config,
+                        ensure=True,
+                    )
+            except OSError:
+                self._repos.agent_repo.delete(agent_id)
+                raise
             row = self._repos.agent_repo.get(agent_id)
             assert row is not None
             if spec.is_shared:

@@ -11,14 +11,17 @@ Without the env var these tests are skipped — default CI stays SQLite-only.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlparse
 
 import pytest
@@ -119,6 +122,164 @@ def _drop_auth_test_schema(pool: PostgresPool, schema: str) -> None:
     pool.close()
     with psycopg.connect(_conninfo(), autocommit=True) as conn:
         conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+
+
+@pytest.fixture
+def agent_quota_pools() -> Iterator[tuple[PostgresPool, PostgresPool]]:
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    from octop.infra.db.migrate import run_migrations
+
+    schema = "agent_quota_" + uuid.uuid4().hex[:12]
+    with psycopg.connect(_conninfo(), autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA "{schema}"')
+    info = conninfo_to_dict(_conninfo())
+    info["options"] = f"-c search_path={schema} -c statement_timeout=15000"
+    conninfo = make_conninfo(**info)
+    migration_pool = PostgresPool(conninfo)
+    first = PostgresPool(conninfo, max_size=1)
+    second = PostgresPool(conninfo, max_size=1)
+    try:
+        try:
+            run_migrations(migration_pool)
+        finally:
+            migration_pool.close()
+        yield first, second
+    finally:
+        first.close()
+        second.close()
+        with psycopg.connect(_conninfo(), autocommit=True) as conn:
+            conn.execute(f'DROP SCHEMA "{schema}" CASCADE')
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_pg_concurrent_agent_creation_enforces_quota(
+    agent_quota_pools: tuple[PostgresPool, PostgresPool],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import psycopg
+
+    from octop.infra.agents.manager import AgentCreateSpec, AgentManager
+    from octop.infra.db.repos.agents import AgentRepo
+    from octop.infra.db.services import RepoBundle
+    from octop.infra.errors import ErrorCode, OctopError
+    from octop.infra.utils.paths import PathLayout
+
+    repos = [RepoBundle.from_pool(pool) for pool in agent_quota_pools]
+    uid = repos[0].user_repo.create(username="quota_user", password_hash="h", role="user")
+    repos[0].user_policy_repo.set(uid, "max_agents", "1")
+    paths = PathLayout(tmp_path)
+    managers = [AgentManager(repos=repo, paths=paths) for repo in repos]
+    starts = [AsyncMock(return_value=None) for _ in managers]
+    for manager, start in zip(managers, starts, strict=True):
+        monkeypatch.setattr(manager, "_start_agent", start)
+
+    ready = threading.Barrier(3)
+    original_create = AgentRepo.create
+
+    def create_after_both_prechecks(self: AgentRepo, **kwargs: Any) -> str:
+        ready.wait(timeout=10)
+        return original_create(self, **kwargs)
+
+    monkeypatch.setattr(AgentRepo, "create", create_after_both_prechecks)
+    pids = []
+    for pool in agent_quota_pools:
+        with pool.connect() as conn:
+            pids.append(conn.execute("SELECT pg_backend_pid()").fetchone()[0])
+
+    def create(index: int) -> str | OctopError:
+        try:
+            row = asyncio.run(
+                managers[index].create(
+                    AgentCreateSpec(agent_id=f"quota{index}", name=f"expert-{index}", user_id=uid)
+                )
+            )
+            return row.agent_id
+        except OctopError as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        with (
+            psycopg.connect(_conninfo(), autocommit=True) as blocker,
+            blocker.transaction(),
+        ):
+            with agent_quota_pools[0].connect() as conn:
+                schema = conn.execute("SELECT current_schema()").fetchone()[0]
+            blocker.execute(f'SELECT id FROM "{schema}".users WHERE id = %s FOR UPDATE', (uid,))
+            futures = [workers.submit(create, index) for index in range(2)]
+            ready.wait(timeout=10)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                waiting = blocker.execute(
+                    "SELECT COUNT(*) FROM pg_locks WHERE pid = ANY(%s) AND NOT granted",
+                    (pids,),
+                ).fetchone()[0]
+                if waiting == 2:
+                    break
+                time.sleep(0.01)
+            else:
+                pytest.fail("both agent creators did not reach the user row lock")
+        results = [future.result(timeout=10) for future in futures]
+
+    successes = [result for result in results if isinstance(result, str)]
+    errors = [result for result in results if isinstance(result, OctopError)]
+    assert len(successes) == 1, results
+    assert len(errors) == 1, results
+    assert errors[0].code is ErrorCode.AGENT_QUOTA_EXCEEDED
+    assert errors[0].details == {"used": 1, "quota": 1}
+    assert repos[0].agent_repo.count_by_user(uid, kind="expert") == 1
+    rejected_id = ({"quota0", "quota1"} - set(successes)).pop()
+    assert not paths.agent_workspace(rejected_id).exists()
+    assert sum(start.await_count for start in starts) == 1
+    assert len(repos[0].audit_repo.query(action="agent.create")) == 1
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_pg_team_creation_bypasses_agent_quota(
+    agent_quota_pools: tuple[PostgresPool, PostgresPool],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.infra.agents.manager import AgentCreateSpec, AgentManager
+    from octop.infra.db.services import RepoBundle
+    from octop.infra.utils.paths import PathLayout
+
+    repos = RepoBundle.from_pool(agent_quota_pools[0])
+    uid = repos.user_repo.create(username="team_owner", password_hash="h", role="user")
+    repos.user_policy_repo.set(uid, "max_agents", "1")
+    repos.agent_repo.create(agent_id="expert", user_id=uid, name="expert")
+    manager = AgentManager(repos=repos, paths=PathLayout(tmp_path))
+    monkeypatch.setattr(manager, "_start_agent", AsyncMock(return_value=None))
+    monkeypatch.setattr(manager, "_backend_workspace_for_row", MagicMock())
+    monkeypatch.setattr("octop.infra.agents.teams.service.seed_team_template", AsyncMock())
+    for index in range(2):
+        row = asyncio.run(
+            manager.create(AgentCreateSpec(name=f"team-{index}", user_id=uid, kind="team"))
+        )
+        assert row.kind == "team"
+    assert repos.agent_repo.count_by_user(uid, kind="team") == 2
+    assert repos.agent_repo.count_by_user(uid, kind="expert") == 1
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_pg_agent_quota_unowned_and_missing_user(
+    agent_quota_pools: tuple[PostgresPool, PostgresPool],
+) -> None:
+    import psycopg
+
+    from octop.infra.db.repos.agents import AgentRepo
+
+    repo = AgentRepo(agent_quota_pools[0])
+    repo.create(agent_id="system", user_id=None, name="system", max_agents=0)
+    assert repo.get("system") is not None
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        repo.create(agent_id="orphan", user_id=999999, name="orphan", max_agents=1)
+    assert repo.get("orphan") is None
 
 
 @requires_postgresql
