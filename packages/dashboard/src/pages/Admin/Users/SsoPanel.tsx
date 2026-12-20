@@ -18,7 +18,8 @@ import {
   Tag,
   Tooltip,
   Typography,
-} from "@/ui";
+  cn,
+} from "@octop/ui";
 import {
   Check,
   CheckCircle2,
@@ -29,7 +30,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { ssoApi, type OidcConfig, type OidcConfigPut } from "@/api/modules/sso";
 import { apiErrorMessage } from "@/utils/apiError";

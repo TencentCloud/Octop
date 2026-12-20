@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Input, Select, Tag, Typography } from "@/ui";
+import { Alert, Button, Input, Select, Tag, Typography } from "@octop/ui";
 import { ArrowRight, Copy, RefreshCw, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {

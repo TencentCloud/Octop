@@ -1,7 +1,7 @@
 /**
  * Lightweight step cue for create-provider drawers (embedding / presets).
  */
-import { Steps } from "@/ui";
+import { Steps } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 interface SetupDrawerStepsProps {

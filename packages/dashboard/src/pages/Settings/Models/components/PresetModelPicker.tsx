@@ -1,7 +1,7 @@
 /**
  * Card-grid picker for preset initial models (name, hint, context, modalities).
  */
-import { Button, Checkbox, Space, Typography } from "@/ui";
+import { Button, Checkbox, Space, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { enrichWizardModel } from "../wizardModelMeta";
 import type { ProviderPresetModel } from "../useProviders";

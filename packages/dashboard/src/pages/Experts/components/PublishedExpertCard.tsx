@@ -1,10 +1,9 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Modal, Tooltip } from "@/ui";
+import { Button, Modal, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Download, Trash2, Zap } from "lucide-react";
-import { cn } from "@octop/ui";
-import { ExpertIcon } from "./iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import {
   publishedExpertsApi,
   type PublishedExpert,

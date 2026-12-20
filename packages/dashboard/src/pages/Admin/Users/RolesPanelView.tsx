@@ -10,7 +10,13 @@ import {
   Tag,
   Tooltip,
   Typography,
-} from "@/ui";
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import {
   IdCard,
   LayoutGrid,
@@ -20,14 +26,6 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  cn,
-} from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
 import { TextAssistBar } from "@/components/TextAssistBar";
 import {

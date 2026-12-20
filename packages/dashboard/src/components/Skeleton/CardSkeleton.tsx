@@ -1,4 +1,4 @@
-import { Card, Skeleton } from "@/ui";
+import { Card, Skeleton } from "@octop/ui";
 
 interface CardSkeletonProps {
   count?: number;

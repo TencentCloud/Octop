@@ -8,7 +8,7 @@
  *     with local model list, download, and delete UI
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { App, Form } from "@/ui";
+import { App, Form } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
@@ -43,7 +43,7 @@ type LocalRuntimeArgs = {
   downloadProgressModel: string;
   downloadProgressOpen: boolean;
   draftModels: import("../../useProviders").ProviderModel[];
-  form: import("@/ui").FormInstance;
+  form: import("@octop/ui").FormInstance;
   isOllama: boolean;
   isOnnx: boolean;
   onOnnxDepsChange?: (available: boolean) => void;

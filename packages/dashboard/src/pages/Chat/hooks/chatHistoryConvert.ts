@@ -11,7 +11,10 @@ import {
   mergeAttachments,
 } from "@/utils/messageParser";
 import { normalizeComposerContext } from "../utils/chatMessages";
-import { isPlaceholderToolName, preferToolName } from "./toolDisplayNames";
+import {
+  isPlaceholderToolName,
+  preferToolName,
+} from "@/hooks/useToolDisplayNames";
 import { parseToolExecutionFeedback } from "@/utils/toolMediaBlocks";
 import { injectPendingHitlMessage } from "@/utils/injectPendingHitlMessage";
 import {

@@ -2,7 +2,7 @@
  * createAtom — modal for manually adding an Entity + AtomCard.
  */
 import { useEffect } from "react";
-import { Form, Input, Modal, Radio, Select } from "@/ui";
+import { Form, Input, Modal, Radio, Select } from "@octop/ui";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 

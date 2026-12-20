@@ -7,7 +7,7 @@ import {
   syncSessionComposerSettings,
   type Session,
 } from "./useSessions";
-import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
+import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import * as chatStore from "./chatStore";
 import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
 import { localDirectoryMissing, pinLocalExecution } from "../localExecution";

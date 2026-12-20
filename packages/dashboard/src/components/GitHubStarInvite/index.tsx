@@ -1,4 +1,4 @@
-import { Button } from "@/ui";
+import { Button } from "@octop/ui";
 import { ArrowUpRight, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Tooltip } from "@/ui";
+import { Button, Tooltip } from "@octop/ui";
 
 import { CircleHelp } from "lucide-react";
 

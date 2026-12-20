@@ -1,4 +1,4 @@
-import { Skeleton } from "@/ui";
+import { Skeleton } from "@octop/ui";
 import { ArrowRight, History } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AtomItem } from "@/api/modules/memoryDashboard";

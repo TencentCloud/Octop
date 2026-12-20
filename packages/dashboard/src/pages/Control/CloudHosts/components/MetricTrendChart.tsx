@@ -5,7 +5,7 @@ import {
   formatServerClock,
   formatServerMonthDayTime,
 } from "@/utils/formatMessageTime";
-import { Segmented } from "@/ui";
+import { Segmented, cn } from "@octop/ui";
 import { X } from "lucide-react";
 import {
   Area,
@@ -18,8 +18,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-
-import { cn } from "@octop/ui";
 
 const WRAP_CLASS =
   "flex w-full flex-col gap-2 [--sc-accent:#ea580c] [--sc-accent-soft:rgba(234,88,12,0.06)] [--sc-muted:#71717a] [--sc-danger:#ef4444] [--sc-mono:var(--font-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace)] dark:[--sc-accent:#ff9f0a] dark:[--sc-accent-soft:rgba(255,159,10,0.1)] dark:[--sc-muted:#a1a1aa] dark:[--sc-danger:#f87171]";

@@ -6,9 +6,10 @@ import {
   Tag,
   Divider,
   Segmented,
+  Badge as UiBadge,
+  Button as UiButton,
   type FormInstance,
-} from "@/ui";
-import { Badge as UiBadge, Button as UiButton } from "@octop/ui";
+} from "@octop/ui";
 import { KeyRound, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { authApi, type OctopUser } from "../api/modules/auth";

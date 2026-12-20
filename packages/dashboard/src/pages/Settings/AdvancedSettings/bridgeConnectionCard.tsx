@@ -1,6 +1,6 @@
 import { type CSSProperties } from "react";
 import type { TFunction } from "i18next";
-import { Button, Popconfirm, Switch, Tag, Tooltip } from "@/ui";
+import { Button, Popconfirm, Switch, Tag, Tooltip } from "@octop/ui";
 import { Cloudy, Pencil, Trash2, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

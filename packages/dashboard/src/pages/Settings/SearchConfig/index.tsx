@@ -1,9 +1,12 @@
 import { useEffect, useState, useCallback } from "react";
-import { App, Button, Form, Input, Radio, Typography, Spin } from "@/ui";
-
-import { Activity, Check, CheckCircle, Search, Trash2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import {
+  App,
+  Button,
+  Form,
+  Input,
+  Radio,
+  Typography,
+  Spin,
   Sheet,
   SheetContent,
   SheetFooter,
@@ -11,6 +14,9 @@ import {
   SheetTitle,
   cn,
 } from "@octop/ui";
+
+import { Activity, Check, CheckCircle, Search, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   OctopCard,
   OctopCardDesc,

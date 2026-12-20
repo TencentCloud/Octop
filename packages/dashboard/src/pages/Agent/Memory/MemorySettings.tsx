@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Button, Skeleton } from "@/ui";
+import { Button, Skeleton } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";

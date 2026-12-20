@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Empty, Tooltip } from "@/ui";
+import { Empty, Tooltip } from "@octop/ui";
 import { ChevronDown, ChevronRight, Download, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

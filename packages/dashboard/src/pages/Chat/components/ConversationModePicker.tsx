@@ -6,8 +6,7 @@ import {
   MessageCircleQuestion,
   type LucideIcon,
 } from "lucide-react";
-import { Popover, Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Popover, Tooltip, cn } from "@octop/ui";
 import type { ConversationMode } from "../utils/conversationMode";
 
 const SECONDARY_BTN_CLASS =

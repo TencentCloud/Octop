@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Empty, Input, Pagination, Spin } from "@/ui";
-import { cn } from "@octop/ui";
+import { Empty, Input, Pagination, Spin, cn } from "@octop/ui";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { UsageLedgerResponse } from "@/api/types/usage";

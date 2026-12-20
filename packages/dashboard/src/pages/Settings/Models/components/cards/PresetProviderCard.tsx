@@ -8,9 +8,8 @@
  *  - Configured → ProviderCard
  */
 import { useState } from "react";
-import { Card, Tag } from "@/ui";
+import { Card, Tag, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import {
   OctopCard,
   OctopCardFooter,

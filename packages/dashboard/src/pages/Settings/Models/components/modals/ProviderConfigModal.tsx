@@ -8,7 +8,7 @@
  *     with local model list, download, and delete UI
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Form } from "@/ui";
+import { App, Form } from "@octop/ui";
 
 import { Key } from "lucide-react";
 import { useTranslation } from "react-i18next";

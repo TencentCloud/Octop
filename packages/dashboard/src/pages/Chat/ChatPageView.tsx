@@ -8,15 +8,14 @@ import {
   Activity,
   Link2,
 } from "lucide-react";
-import { Alert, Button, Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Alert, Button, Tooltip, cn } from "@octop/ui";
 import PlanReadyCard from "./components/PlanReadyCard";
 import ScheduledRunBanner from "./components/ScheduledRunBanner";
 import * as chatStore from "./hooks/chatStore";
 import MessageList from "./components/MessageList";
 import WelcomeScreen from "./components/WelcomeScreen";
-import AgentNotReadyScreen from "./components/AgentNotReadyScreen";
-import ModelConfigEmpty from "./components/ModelConfigEmpty";
+import AgentNotReadyScreen from "@/components/AgentNotReadyScreen";
+import ModelConfigEmpty from "@/components/ModelConfigEmpty";
 import AgentProfileDrawer from "@/components/AgentProfileDrawer";
 import ChatDockPanels from "./components/ChatDockPanels";
 import ChatDockSplit from "./components/ChatDockSplit";
@@ -30,7 +29,7 @@ import SessionShareMark from "./components/SessionShareMark";
 import TeamChatBadge from "./components/TeamChatBadge";
 import RemoteExpertHint from "./components/RemoteExpertHint";
 import ChatComposerChrome from "./components/ChatComposerChrome";
-import AskQuestionCard from "./components/AskQuestionCard";
+import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import { TodoListView } from "@/components/TodoProgressPanel";
 import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";

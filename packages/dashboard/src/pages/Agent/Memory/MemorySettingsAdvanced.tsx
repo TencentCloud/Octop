@@ -6,7 +6,7 @@ import {
   Select,
   Space,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import { SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

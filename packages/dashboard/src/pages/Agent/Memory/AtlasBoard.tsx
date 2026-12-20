@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@/ui";
+import { Dropdown } from "@octop/ui";
 import { ChevronDown, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { useAtlasDetails } from "./useAtlasDetails";
 import { useAtlasSearch } from "./useAtlasSearch";

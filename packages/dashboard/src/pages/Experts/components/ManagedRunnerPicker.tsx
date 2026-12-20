@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Input } from "@/ui";
+import { Input, cn } from "@octop/ui";
 import { Check } from "lucide-react";
-import { cn } from "@octop/ui";
 
 import {
   BUILTIN_RUNNER_ORDER,

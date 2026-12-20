@@ -1,6 +1,6 @@
 import { Monitor, Sun, Moon } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 type ThemePreference = "system" | "light" | "dark";

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Button, Input, Space, Tooltip, Typography } from "@/ui";
+import { Button, Input, Space, Tooltip, Typography, cn } from "@octop/ui";
 import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import SsoProviderCard from "./SsoProviderCard";
 import {
   SSO_ASIDE_CARD_CLASS,

@@ -1,4 +1,4 @@
-import { Button, Empty, Switch, Tooltip } from "@/ui";
+import { Button, Empty, Switch, Tooltip } from "@octop/ui";
 import { Box, Images, Pencil, Trash2, Video, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {

@@ -1,7 +1,6 @@
-import { InputNumber } from "@/ui";
+import { InputNumber, cn } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 export const TOKEN_QUOTA_FIELD_CLASS = "flex flex-col gap-2";
 export const TOKEN_QUOTA_PRESETS_CLASS = "flex flex-wrap items-center gap-1.5";

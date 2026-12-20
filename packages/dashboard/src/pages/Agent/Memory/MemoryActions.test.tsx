@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Modal, type ModalFuncProps } from "@/ui";
+import { Modal, type ModalFuncProps } from "@octop/ui";
 import { makeAtom, makeEntity } from "@/test/memoryFixtures";
 
 const mocks = vi.hoisted(() => ({

@@ -8,12 +8,12 @@ import {
   Spin,
   Tooltip,
   Alert,
-} from "@/ui";
+  cn,
+} from "@octop/ui";
 import { LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
 import type { CronJobSpecOutput } from "@/api/types";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { cn } from "@octop/ui";
 import { setPendingPrefillText } from "../../Chat/hooks/chatStore";
 import {
   createColumns,

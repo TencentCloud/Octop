@@ -1,16 +1,16 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
-import { Button } from "@octop/ui/components/button";
-import { Input } from "@octop/ui/components/input";
-import { Separator } from "@octop/ui/components/separator";
+import { Button } from "./button";
+import { Input } from "./input-primitive";
+import { Separator } from "./separator";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@octop/ui/components/tooltip";
-import { cn } from "@octop/ui/lib/utils";
+} from "./tooltip";
+import { cn } from "../lib/utils";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_ICON = "3.5rem";

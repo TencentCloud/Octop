@@ -7,34 +7,41 @@
     ".": "./src/index.ts",
     "./lib/utils": "./src/lib/utils.ts",
     "./components/*": "./src/components/*.tsx",
-    "./ai-elements": "./src/ai-elements/index.ts",
-    "./ai-elements/*": "./src/ai-elements/*.tsx",
     "./styles.css": "./src/styles/globals.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "oxlint -c ../.oxlintrc.json .",
     "format": "oxfmt -c ../.oxfmtrc.json .",
-    "format:check": "oxfmt -c ../.oxfmtrc.json --check ."
+    "format:check": "oxfmt -c ../.oxfmtrc.json --check .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@tanstack/react-table": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "dayjs": "catalog:",
+    "i18next": "^25.8.4",
     "lucide-react": "catalog:",
+    "react-hook-form": "catalog:",
     "react-resizable-panels": "catalog:",
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^5.2.0",
+    "jsdom": "^25.0.1",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwindcss": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "^3.2.6"
   },
   "peerDependencies": {
     "react": "catalog:",

@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { Form, Input, Button, Segmented, Tooltip } from "@/ui";
+import {
+  Form,
+  Input,
+  Button,
+  Segmented,
+  Tooltip,
+  cn,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  type FormInstance,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { PanelLeftOpen, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { FormInstance } from "@/ui";
-import { cn, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import { TextAssistBar } from "@/components/TextAssistBar";
 import { request } from "@/api/request";

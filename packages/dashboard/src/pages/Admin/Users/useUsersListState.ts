@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { Form } from "@/ui";
+import { Form } from "@octop/ui";
 import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
 
@@ -17,7 +17,7 @@ import {
   DEFAULT_EXPERT_TEMPLATE_ID,
   useExpertTemplates,
 } from "./ExpertTemplatePicker";
-import { fetchFilesystemDefaults } from "../../Experts/components/agentBackendForm";
+import { fetchFilesystemDefaults } from "@/utils/agentBackendForm";
 import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
 
 import { uploadUserAvatar } from "./ProfileAvatar";

@@ -1,10 +1,13 @@
-import { Button, Form, Input } from "@/ui";
 import {
+  Button,
+  Form,
+  Input,
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  type FormInstance,
 } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
@@ -36,7 +39,6 @@ import {
   type BridgeProbeResult,
 } from "@/api/modules/bridge";
 import type { Dispatch, SetStateAction } from "react";
-import type { FormInstance } from "@/ui";
 import {
   CREATE_FORM_CLASS,
   CREATE_SECTION_CLASS,

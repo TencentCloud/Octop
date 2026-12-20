@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Shield, ShieldAlert, ShieldCheck, X } from "lucide-react";
-import { Popover, Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
-import { useToolDisplayNames } from "../hooks/toolDisplayNames";
+import { Popover, Tooltip, cn } from "@octop/ui";
+import { useToolDisplayNames } from "@/hooks/useToolDisplayNames";
 import {
   isHitlBypassPolicy,
   withoutAllowTools,
   type HitlSessionPolicy,
-} from "../utils/hitlSessionPolicy";
+} from "@/utils/hitlSessionPolicy";
 
 const MODE_MENU_ITEM_CLASS =
   "flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left transition-[background] duration-150 hover:bg-accent";

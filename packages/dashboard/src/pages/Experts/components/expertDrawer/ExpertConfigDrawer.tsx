@@ -5,8 +5,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Button,
 } from "@octop/ui";
-import { Button } from "@/ui";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { expertDrawerWidth } from "./expertDrawerWidth";

@@ -1,5 +1,14 @@
 import type { CSSProperties } from "react";
-import { Alert, App, Button, Input, Select, Switch, Typography } from "@/ui";
+import {
+  Alert,
+  App,
+  Button,
+  Input,
+  Select,
+  Switch,
+  Typography,
+  cn,
+} from "@octop/ui";
 import {
   Activity,
   Cable,
@@ -10,7 +19,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 import type { CustomMcpTransport } from "@/api/modules/connectors";
 import {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Spin } from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+import { Spin, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { ChevronLeft } from "lucide-react";
 import { request } from "../api/request";
 import { withFromWorkspace } from "../utils/fromWorkspace";

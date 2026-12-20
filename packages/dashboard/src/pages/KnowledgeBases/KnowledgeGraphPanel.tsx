@@ -11,7 +11,8 @@ import {
   Tag,
   Tooltip,
   Typography,
-} from "@/ui";
+  cn as cx,
+} from "@octop/ui";
 import {
   LocateFixed,
   RefreshCw,
@@ -20,7 +21,6 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
-import { cn as cx } from "@octop/ui";
 import KnowledgeGraphCanvas, { GRAPH_KEYFRAMES } from "./KnowledgeGraphCanvas";
 import { entityType } from "./knowledgeGraphView";
 import { typeClass, highlight } from "./useKnowledgeGraphModel";

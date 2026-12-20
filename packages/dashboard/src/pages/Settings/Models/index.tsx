@@ -11,7 +11,7 @@
  *  3. Embedding tab — ONNX + purpose=embedding providers (scheme A).
  */
 import { useMemo, useState } from "react";
-import { Button, Divider, Empty, Space, Tabs, Typography } from "@/ui";
+import { Button, Divider, Empty, Space, Tabs, Typography } from "@octop/ui";
 import { Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";

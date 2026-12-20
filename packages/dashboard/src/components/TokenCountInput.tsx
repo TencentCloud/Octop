@@ -2,8 +2,7 @@
  * Numeric token input with quick presets and a human-readable K/M preview.
  * Stores absolute token counts; presets/preview prefer K (or M when ≥1M).
  */
-import { InputNumber } from "@/ui";
-import { cn } from "@octop/ui";
+import { InputNumber, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 export function formatTokenScaleLabel(tokens: number): string {

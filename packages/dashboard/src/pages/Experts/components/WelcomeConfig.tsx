@@ -8,14 +8,21 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Button, Form, Input, Typography, type InputRef } from "@/ui";
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  Typography,
+  cn,
+  type InputRef,
+} from "@octop/ui";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { agentChatApi } from "@/api/modules/agentChat";
 import { pickLocale } from "@/utils/localizedText";
 import { pastelIconBackground } from "@/utils/pastelIconBackground";
-import { iconForName } from "./iconForName";
-import { cn } from "@octop/ui";
+import { iconForName } from "@/components/iconForName";
 import ExpertConfigDrawer from "./expertDrawer/ExpertConfigDrawer";
 import ExpertTextAssistField from "./expertDrawer/ExpertTextAssistField";
 

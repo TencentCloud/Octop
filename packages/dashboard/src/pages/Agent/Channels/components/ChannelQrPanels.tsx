@@ -3,10 +3,10 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import { Alert, Button, Spin } from "@/ui";
+import { Alert, Button, Spin } from "@octop/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslation } from "react-i18next";
-import type { ChannelKey } from "./constants";
+import type { ChannelKey } from "@/constants/channels";
 import {
   YUANBAO_DEFAULT_API_DOMAIN,
   YUANBAO_DEFAULT_WS_URL,

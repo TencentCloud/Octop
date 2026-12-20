@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Form, Button, Card } from "@/ui";
+import { Form, Button, Card } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";

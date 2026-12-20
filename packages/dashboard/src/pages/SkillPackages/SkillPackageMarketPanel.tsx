@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Empty, Spin, Tooltip } from "@/ui";
+import { Empty, Spin, Tooltip } from "@octop/ui";
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -31,7 +31,7 @@ import {
   SPINNING_CLASS,
   TOOLBAR_ICON_BTN_CLASS,
 } from "../Agent/Skills/skillStyles";
-import { PackageIcon } from "./PackageIcon";
+import { PackageIcon } from "@/components/PackageIcon";
 
 interface SkillPackageMarketPanelProps {
   onCreated: (pkg: SkillPackageDetail) => void;

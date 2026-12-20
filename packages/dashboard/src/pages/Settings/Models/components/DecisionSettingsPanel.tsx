@@ -9,10 +9,6 @@ import {
   Slider,
   Switch,
   Typography,
-} from "@/ui";
-import { Activity } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import {
   Sheet,
   SheetContent,
   SheetFooter,
@@ -20,6 +16,8 @@ import {
   SheetTitle,
   cn,
 } from "@octop/ui";
+import { Activity } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   decisionApi,
   type DecisionProvider,

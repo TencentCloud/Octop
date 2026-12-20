@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
-import { Alert } from "@/ui";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, Alert } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/hooks/useIsMobile";
 

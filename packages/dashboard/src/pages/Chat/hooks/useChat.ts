@@ -465,7 +465,6 @@ export function useChat(
         // in flight. `snap` is from before the await and must not be the
         // message source — a send during the fetch lives only on the store.
         const current = chatStore.getSnapshot(key);
-        chatStore.hydrateTurn(key, loaded.lastTurn, loaded.turnActive);
         const local = messagesWithInflightCache(
           key,
           current.messages,

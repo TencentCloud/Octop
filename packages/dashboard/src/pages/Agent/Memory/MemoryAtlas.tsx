@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Spin } from "@/ui";
+import { Button, Spin } from "@octop/ui";
 
 import {
   memoryDashboardApi as api,

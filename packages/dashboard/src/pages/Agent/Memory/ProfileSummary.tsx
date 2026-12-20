@@ -2,7 +2,7 @@ import SectionIcon from "./shared/SectionIcon";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import MemoryPortrait from "./MemoryPortrait";
 import { ContactRound, ChevronDown, NotebookPen } from "lucide-react";
-import { Button } from "@/ui";
+import { Button } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi as api,

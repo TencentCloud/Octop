@@ -1,11 +1,10 @@
-import { Image } from "@/ui";
-import { cn, Spinner } from "@octop/ui";
+import { Image, cn, Spinner } from "@octop/ui";
 import { X, FileText, Cpu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import type { ChatAttachment } from "../hooks/useChat";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
-import { KnowledgeBaseAvatar } from "../../KnowledgeBases/knowledgeIcons";
+import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
 import {
   ConnectorFace,
   type ChatConnectorOption,

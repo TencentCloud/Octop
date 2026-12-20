@@ -1,4 +1,4 @@
-import { Spin } from "@/ui";
+import { Spin } from "@octop/ui";
 import { useLocation } from "react-router-dom";
 import { useCurrentUser } from "../hooks/useCurrentUser";
 import { canAccessPath } from "../utils/permissions";

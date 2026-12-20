@@ -117,8 +117,8 @@ vi.mock("@octop/ui", async (importOriginal) => {
 
 // Keep the real list components and their event handlers. Lightweight display
 // controls expose loading/count state without animation or portal timing.
-vi.mock("@/ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/ui")>();
+vi.mock("@octop/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@octop/ui")>();
   const Pagination = ({
     total,
     current = 1,

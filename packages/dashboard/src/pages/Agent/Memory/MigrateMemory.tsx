@@ -21,7 +21,9 @@ import {
   Tag,
   Typography,
   Upload,
-} from "@/ui";
+  type MenuProps,
+  type UploadFile,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import {
@@ -33,8 +35,6 @@ import {
   Upload as UploadIcon,
   XCircle,
 } from "lucide-react";
-import type { MenuProps } from "@/ui";
-import type { UploadFile } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 import memoryPortableApi, {

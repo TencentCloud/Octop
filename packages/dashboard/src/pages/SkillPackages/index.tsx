@@ -1,12 +1,18 @@
-import { Radio, Button, Form, Input, Switch, Typography, Tabs } from "@/ui";
-import { message } from "@/utils/message";
 import {
+  Radio,
+  Button,
+  Form,
+  Input,
+  Switch,
+  Typography,
+  Tabs,
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@octop/ui";
+import { message } from "@/utils/message";
 import { skillPackagesApi } from "@/api/modules/skillPackages";
 import {
   isUploadedAvatarUrl,

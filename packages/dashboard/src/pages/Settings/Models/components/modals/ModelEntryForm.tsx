@@ -1,6 +1,12 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { Button, Form, Input, Select, Switch } from "@/ui";
-import type { FormInstance } from "@/ui";
+import {
+  Button,
+  Form,
+  Input,
+  Select,
+  Switch,
+  type FormInstance,
+} from "@octop/ui";
 import { ChevronDown, ChevronUp, Plus, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";

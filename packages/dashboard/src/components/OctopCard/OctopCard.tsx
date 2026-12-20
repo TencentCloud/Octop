@@ -6,8 +6,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { cn } from "@octop/ui";
-import { Tooltip } from "@/ui";
+import { cn, Tooltip } from "@octop/ui";
 import { CheckCircle, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

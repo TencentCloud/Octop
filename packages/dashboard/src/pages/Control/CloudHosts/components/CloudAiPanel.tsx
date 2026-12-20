@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dropdown, Input, Spin, Typography } from "@/ui";
+import { Button, Dropdown, Input, Spin, Typography, cn } from "@octop/ui";
 import { History, Plus, Send, Server, Square, Wrench } from "lucide-react";
 
 import AssistantFrame, {
@@ -12,9 +12,8 @@ import LazyMarkdown from "@/components/Markdown/LazyMarkdown";
 import { useAgent } from "@/context/AgentContext";
 import { useAgentThreadChat } from "@/hooks/useAgentThreadChat";
 import { findCvmOpsAgent } from "@/hooks/useCvmOpsExpert";
-import { cn } from "@octop/ui";
-import AskQuestionCard from "@/pages/Chat/components/AskQuestionCard";
-import HitlApprovalCard from "@/pages/Chat/components/HitlApprovalCard";
+import AskQuestionCard from "@/components/hitl/AskQuestionCard";
+import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
 
 import {
   AI_MSG_CLASS,

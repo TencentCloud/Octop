@@ -9,9 +9,9 @@ import {
   Spin,
   Switch,
   Typography,
-} from "@/ui";
+  cn,
+} from "@octop/ui";
 import { Download } from "lucide-react";
-import { cn } from "@octop/ui";
 import { formatSizeGb } from "@/utils/embeddingDownload";
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";

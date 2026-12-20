@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { App, Tooltip } from "@/ui";
+import { App, Tooltip } from "@octop/ui";
 import { ArrowDownToLine, ArrowUpToLine, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";

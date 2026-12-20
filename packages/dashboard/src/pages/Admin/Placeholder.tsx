@@ -1,4 +1,4 @@
-import { Empty } from "@/ui";
+import { Empty } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import PageShell from "@/layouts/PageShell";
 

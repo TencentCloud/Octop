@@ -1,7 +1,15 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "../lib/utils";
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  InfoIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "./icons";
 
 const alertVariants = cva(
   "relative w-full rounded-lg border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[--spacing(4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
@@ -24,19 +32,19 @@ const alertVariants = cva(
   },
 );
 
-export type AlertProps = React.ComponentProps<"div"> &
-  VariantProps<typeof alertVariants>;
+const alertVariantMap = {
+  success: "success",
+  info: "info",
+  warning: "warning",
+  error: "destructive",
+} as const;
 
-function Alert({ className, variant, ...props }: AlertProps) {
-  return (
-    <div
-      data-slot="alert"
-      role="alert"
-      className={cn(alertVariants({ variant }), className)}
-      {...props}
-    />
-  );
-}
+const alertIcons: Record<string, React.ReactNode> = {
+  success: <CircleCheckIcon className="size-4 text-success" />,
+  info: <InfoIcon className="size-4 text-info" />,
+  warning: <TriangleAlertIcon className="size-4 text-warning" />,
+  error: <CircleAlertIcon className="size-4 text-destructive" />,
+};
 
 function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -64,6 +72,124 @@ function AlertDescription({
       )}
       {...props}
     />
+  );
+}
+
+export type AlertProps = React.ComponentProps<"div"> &
+  VariantProps<typeof alertVariants> & {
+    type?: "success" | "info" | "warning" | "error";
+    message?: React.ReactNode;
+    description?: React.ReactNode;
+    showIcon?: boolean;
+    icon?: React.ReactNode;
+    closable?: boolean;
+    onClose?: () => void;
+    action?: React.ReactNode;
+    banner?: boolean;
+    [key: string]: any;
+  };
+
+function Alert({
+  className,
+  variant,
+  type,
+  message,
+  description,
+  showIcon = false,
+  icon,
+  closable,
+  onClose,
+  action,
+  banner,
+  style,
+  children,
+  ...rest
+}: AlertProps) {
+  const [closed, setClosed] = React.useState(false);
+
+  const isShorthand =
+    type !== undefined ||
+    message !== undefined ||
+    description !== undefined ||
+    showIcon ||
+    icon !== undefined ||
+    closable !== undefined ||
+    action !== undefined ||
+    banner !== undefined;
+
+  if (!isShorthand) {
+    return (
+      <div
+        data-slot="alert"
+        role="alert"
+        className={cn(alertVariants({ variant }), className)}
+        style={style}
+        {...rest}
+      >
+        {children}
+      </div>
+    );
+  }
+
+  if (closed) return null;
+  const resolvedType = type ?? "info";
+  const hasIcon = Boolean(showIcon || icon);
+
+  return (
+    <div
+      data-slot="alert"
+      role="alert"
+      className={cn(
+        alertVariants({
+          variant: variant ?? alertVariantMap[resolvedType] ?? "default",
+        }),
+        "flex w-full items-start gap-3",
+        banner && "rounded-none border-x-0",
+        className,
+      )}
+      style={style}
+      {...rest}
+    >
+      {hasIcon ? (
+        <span className="mt-0.5 shrink-0">
+          {icon ?? alertIcons[resolvedType]}
+        </span>
+      ) : null}
+      <div className="min-w-0 flex-1">
+        {message ? (
+          <AlertTitle className="line-clamp-none leading-tight">
+            {message}
+          </AlertTitle>
+        ) : null}
+        {description ? (
+          <AlertDescription
+            className={cn(
+              "mt-1",
+              resolvedType === "error"
+                ? "text-destructive/90"
+                : "text-muted-foreground",
+            )}
+          >
+            {description}
+          </AlertDescription>
+        ) : null}
+        {children}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+      {closable ? (
+        <button
+          type="button"
+          aria-label="close"
+          onClick={() => {
+            setClosed(true);
+            onClose?.();
+          }}
+          className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded text-current/70 hover:bg-black/10"
+        >
+          <XIcon className="size-3" />
+        </button>
+      ) : null}
+    </div>
   );
 }
 

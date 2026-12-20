@@ -9,11 +9,14 @@ import {
   Typography,
   Alert,
   DatePicker,
-} from "@/ui";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  type FormInstance,
+} from "@octop/ui";
 import dayjs, { type Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
-import type { FormInstance } from "@/ui";
 import { providerApi } from "@/api/modules/provider";
 import { connectorsApi } from "@/api/modules/connectors";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
@@ -30,8 +33,8 @@ import {
   CRON_PROMPT_MAX_LEN,
   CRON_SCRIPT_MAX_LEN,
 } from "../constants";
-import { CHANNEL_LABEL_KEYS } from "@/pages/Agent/Channels/components/constants";
-import ExpertComposerDefaultsFields from "@/pages/Experts/components/ExpertComposerDefaultsFields";
+import { CHANNEL_LABEL_KEYS } from "@/constants/channels";
+import ExpertComposerDefaultsFields from "@/components/ExpertComposerDefaultsFields";
 import { LATEST_SESSION_TARGET, channelFromSessionKey } from "../cronDisplay";
 import { defaultOnceRunAt, isFutureWallClock } from "../onceSchedule";
 import type { CronJobFormValues } from "../useCronJobs";

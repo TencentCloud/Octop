@@ -1,4 +1,4 @@
-import { Switch, Tooltip } from "@/ui";
+import { Switch, Tooltip } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { ACPRunnerConfig } from "@/api/types/acp";
 import {

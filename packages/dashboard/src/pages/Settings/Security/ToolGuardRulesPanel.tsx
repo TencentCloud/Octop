@@ -9,10 +9,10 @@ import {
   Table,
   Tag,
   Typography,
-} from "@/ui";
+  type ColumnsType,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
-import type { ColumnsType } from "@/ui";
 import { useTranslation } from "react-i18next";
 import { securityApi, type ToolGuardRule } from "@/api/modules/security";
 

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Checkbox, Modal } from "@/ui";
+import { Checkbox, Modal } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { BackupFileItem } from "@/api/modules/backup";
 

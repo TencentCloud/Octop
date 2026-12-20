@@ -1,4 +1,14 @@
-import { Button, Empty, Space, Spin } from "@/ui";
+import {
+  Button,
+  Empty,
+  Space,
+  Spin,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import { Download, RefreshCw, X } from "lucide-react";
 import {
   useEffect,
@@ -9,7 +19,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { trajectoryApi } from "@/api/modules/trajectory";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";

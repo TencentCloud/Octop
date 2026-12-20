@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle, AlertTriangle, Power } from "lucide-react";
-import { Button, Spin } from "@/ui";
+import { Button, Spin } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { RestartPhase } from "../hooks/useServiceRestart";
 

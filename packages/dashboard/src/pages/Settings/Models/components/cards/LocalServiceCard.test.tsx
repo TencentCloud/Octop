@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { beforeEach, expect, it, vi } from "vitest";
 import { request } from "@/api/request";
 import type { ProviderPreset, ProviderRow } from "../../useProviders";

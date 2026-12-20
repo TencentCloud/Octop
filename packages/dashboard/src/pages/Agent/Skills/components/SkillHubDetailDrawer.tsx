@@ -1,7 +1,9 @@
 // dashboard/src/pages/Agent/Skills/components/SkillHubDetailDrawer.tsx
 import type { ReactNode } from "react";
-import { Button, Tag, Empty } from "@/ui";
 import {
+  Button,
+  Tag,
+  Empty,
   Sheet,
   SheetContent,
   SheetFooter,

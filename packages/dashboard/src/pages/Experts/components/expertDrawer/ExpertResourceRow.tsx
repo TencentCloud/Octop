@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Button, Dropdown, Tooltip } from "@/ui";
+import { Button, Dropdown, Tooltip, cn } from "@octop/ui";
 import { MoreHorizontal } from "lucide-react";
 
-import { cn } from "@octop/ui";
 import { useTextOverflow } from "./useTextOverflow";
 import {
   ED_ROW_CLASS,

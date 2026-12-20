@@ -1,7 +1,7 @@
 /**
  * Shared helpers for rendering model capability metadata (modalities, token limits).
  */
-import { Tag } from "@/ui";
+import { Tag } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 const CAPABILITY_TAG_CLASS =

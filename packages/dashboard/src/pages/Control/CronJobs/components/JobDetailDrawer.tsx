@@ -6,8 +6,6 @@ import {
   Typography,
   Divider,
   Alert,
-} from "@/ui";
-import {
   Sheet,
   SheetContent,
   SheetFooter,
@@ -19,7 +17,7 @@ import { useNavigate } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
 import type { CronJobSpecOutput } from "@/api/types";
 import { setPendingPrefillText } from "@/pages/Chat/hooks/chatStore";
-import { CHANNEL_LABEL_KEYS } from "@/pages/Agent/Channels/components/constants";
+import { CHANNEL_LABEL_KEYS } from "@/constants/channels";
 import {
   extractPromptFromJob,
   formatCronTimestamp,

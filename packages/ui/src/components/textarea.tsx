@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@octop/ui/lib/utils";
+import { cn } from "../lib/utils";
 
 const Textarea = React.forwardRef<
   HTMLTextAreaElement,

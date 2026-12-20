@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Dropdown, Tooltip } from "@/ui";
+import { App, Dropdown, Tooltip } from "@octop/ui";
 import { Upload } from "lucide-react";
 import {
   publishedExpertsApi,

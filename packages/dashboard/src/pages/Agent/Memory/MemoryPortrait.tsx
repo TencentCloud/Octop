@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { Skeleton } from "@/ui";
+import { Skeleton } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { AtomItem } from "@/api/modules/memoryDashboard";
 import { useServerTimezone } from "@/hooks/useServerTimezone";

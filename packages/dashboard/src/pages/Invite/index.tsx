@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Button, Form, Input, Segmented, Steps, Typography } from "@/ui";
+import { Button, Form, Input, Segmented, Steps, Typography } from "@octop/ui";
 import {
   CheckCircle2,
   IdCard,

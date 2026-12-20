@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Drawer, Empty, Pagination, Spin } from "@/ui";
+import { Drawer, Empty, Pagination, Spin } from "@octop/ui";
 import { ArrowUpRight, History } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";

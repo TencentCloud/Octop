@@ -1,5 +1,4 @@
-import { Popover } from "@/ui";
-import { cn } from "@octop/ui";
+import { Popover, cn } from "@octop/ui";
 import { Check, ListFilter, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ExpertSortMode } from "../utils/pinnedExpertsPrefs";

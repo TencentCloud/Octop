@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
-import { Spin, Modal } from "@/ui";
+import { Spin, Modal, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { FlaskConical, Sparkles, Check } from "lucide-react";
-import { cn } from "@octop/ui";
 import api from "@/api";
 import type { MBTIType } from "@/api/types";
 import { useAgent } from "@/context/AgentContext";

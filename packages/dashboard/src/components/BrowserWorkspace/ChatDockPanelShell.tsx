@@ -5,8 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Dropdown, Tooltip } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, Tooltip, cn, type MenuProps } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -18,7 +17,6 @@ import {
   PictureInPicture2,
   X,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 import type { PanelMode } from "./index";
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 const TREE_COLLAPSED_KEY = "octop:workspace-drawer-tree-collapsed";
 

@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Form, Input, InputNumber, Select, Switch } from "@/ui";
+import { Form, Input, InputNumber, Select, Switch, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 export const SECTION_CLASS =
   "mb-4 rounded-lg border border-border bg-background px-4.5 py-4";

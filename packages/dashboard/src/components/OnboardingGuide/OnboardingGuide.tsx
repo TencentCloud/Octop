@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type ComponentType,
 } from "react";
-import { Button, Modal, Tour, type TourStepProps } from "@/ui";
+import { Button, Modal, Tour, cn, type TourStepProps } from "@octop/ui";
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 import { preferencesApi } from "@/api/modules/preferences";
 import { useCurrentUser } from "@/hooks/useCurrentUser";

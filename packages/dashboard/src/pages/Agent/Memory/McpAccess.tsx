@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Card, Form } from "@/ui";
+import { Card, Form } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import {

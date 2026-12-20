@@ -10,10 +10,10 @@ import {
   Space,
   Switch,
   Typography,
-} from "@/ui";
-import type { FormInstance } from "@/ui";
+  cn,
+  type FormInstance,
+} from "@octop/ui";
 import { Plus, Trash2, Zap } from "lucide-react";
-import { cn } from "@octop/ui";
 import { ModelMetaTags } from "../../Settings/Models/modelMeta";
 import { enrichWizardModel } from "../../Settings/Models/wizardModelMeta";
 import { type PresetGroup } from "../../Settings/Models/presetUtils";

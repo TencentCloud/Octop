@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
-import { Tooltip } from "@/ui";
 import {
+  Tooltip,
   Badge,
   Button,
   Message,
@@ -9,6 +9,7 @@ import {
   MessageContent,
   MessageResponse,
   Textarea,
+  cn,
 } from "@octop/ui";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import {
@@ -21,7 +22,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { cn } from "@octop/ui";
 import type { ChatMessage } from "../hooks/useChat";
 import UserMessageComposerTags, {
   hasUserComposerTags,
@@ -40,12 +40,12 @@ import {
   formatChatStreamError,
   isChatStreamError,
 } from "@/utils/chatStreamError";
-import AskQuestionCard from "./AskQuestionCard";
+import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import {
   ConnectorAuthAction,
   isConnectorAuthError,
 } from "./ConnectorAuthAction";
-import HitlApprovalCard from "./HitlApprovalCard";
+import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
 import { managedRunnerId } from "../../Experts/components/ManagedAvatarMark";
 import { incomingShareProps } from "@/components/SharedResourceBadge";
 import MessageSender, { ExpertMessageAvatar } from "./MessageSender";

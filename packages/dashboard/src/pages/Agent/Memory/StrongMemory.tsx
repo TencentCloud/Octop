@@ -1,6 +1,6 @@
 import { libraryStyles as ui } from "./memoryStyles";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Skeleton } from "@/ui";
+import { Alert, Button, Input, Skeleton } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import memoryApi from "@/api/modules/memoryDashboard";

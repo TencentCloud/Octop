@@ -18,8 +18,9 @@ import {
   Plus,
   ChevronLeft,
 } from "lucide-react";
-import { Tooltip, Popover } from "@/ui";
 import {
+  Tooltip,
+  Popover,
   cn,
   Menu,
   MenuContent,

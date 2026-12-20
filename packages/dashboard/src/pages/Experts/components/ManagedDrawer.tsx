@@ -7,8 +7,13 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Alert,
+  Button,
+  Form,
+  Input,
+  Select,
+  Switch,
 } from "@octop/ui";
-import { Alert, Button, Form, Input, Select, Switch } from "@/ui";
 import { message } from "@/utils/message";
 
 import {
@@ -40,7 +45,7 @@ import { DEFAULT_PALETTE, isCuratedPalette } from "@/styles/themePalettes";
 import AgentTrajectoryField from "./AgentTrajectoryField";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import FileEditModal from "./FileEditModal";
-import { metaForFile } from "./iconForName";
+import { metaForFile } from "@/components/iconForName";
 import ManagedRunnerPicker from "./ManagedRunnerPicker";
 import RootDirSelect from "./RootDirSelect";
 import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";

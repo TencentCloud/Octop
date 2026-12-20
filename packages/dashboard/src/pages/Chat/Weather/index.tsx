@@ -1,5 +1,5 @@
 import { Sun, Cloud, CloudRain } from "lucide-react";
-import { Card, Typography } from "@/ui";
+import { Card, Typography } from "@octop/ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";

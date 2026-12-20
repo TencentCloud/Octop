@@ -7,7 +7,7 @@ import {
   Typography,
   InputNumber,
   Space,
-} from "@/ui";
+} from "@octop/ui";
 import { showConfirmModal } from "@/utils/confirmModal";
 import { Database, ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";

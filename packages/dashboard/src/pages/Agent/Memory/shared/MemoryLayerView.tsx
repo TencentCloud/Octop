@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
  */
 
 import type { ReactNode } from "react";
-import { Drawer, Empty, Pagination, Skeleton } from "@/ui";
+import { Drawer, Empty, Pagination, Skeleton } from "@octop/ui";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
 interface MemoryLayerViewProps<T> {

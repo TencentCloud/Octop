@@ -1,13 +1,15 @@
-import { Button, Dropdown, Tag, Tooltip } from "@/ui";
-import type { ColumnsType } from "@/ui";
-import type { MenuProps } from "@/ui";
+import {
+  Button,
+  Dropdown,
+  Tag,
+  Tooltip,
+  type ColumnsType,
+  type MenuProps,
+} from "@octop/ui";
 import type { CronJobSpecOutput } from "@/api/types";
 import { History, MessageSquare, MoreHorizontal, Play } from "lucide-react";
 import { TFunction } from "i18next";
-import {
-  CHANNEL_ICONS,
-  CHANNEL_LABEL_KEYS,
-} from "@/pages/Agent/Channels/components/constants";
+import { CHANNEL_ICONS, CHANNEL_LABEL_KEYS } from "@/constants/channels";
 import {
   extractPromptFromJob,
   formatCronTimestamp,

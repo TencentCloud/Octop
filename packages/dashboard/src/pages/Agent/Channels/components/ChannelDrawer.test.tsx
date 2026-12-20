@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Form } from "@/ui";
+import { Form } from "@octop/ui";
 import { FormItemForField } from "./ChannelDrawer";
 
 afterEach(cleanup);

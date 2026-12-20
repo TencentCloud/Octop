@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Modal, Space, Table, Typography } from "@/ui";
+import { Alert, Button, Modal, Space, Table, Typography } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   memoryDashboardApi,

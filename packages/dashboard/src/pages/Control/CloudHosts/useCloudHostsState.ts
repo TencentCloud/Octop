@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { request } from "@/api/request";
 import { useCvmOpsExpert } from "@/hooks/useCvmOpsExpert";
 import { ALERT_MIN, WARN_MIN } from "./theme";

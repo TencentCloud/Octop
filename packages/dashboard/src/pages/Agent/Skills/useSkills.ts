@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 import { request, requestBlob } from "@/api/request";

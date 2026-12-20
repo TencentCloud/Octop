@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Tooltip } from "@/ui";
+import { Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import {
@@ -19,7 +19,6 @@ import {
   Code2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { probeAuthResource, request, requestBlob } from "@/api/request";
 import { isNotFoundApiError } from "@/utils/apiError";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";

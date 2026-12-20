@@ -1,5 +1,5 @@
-import { Button } from "@/ui";
 import {
+  Button,
   Empty,
   EmptyContent,
   EmptyDescription,

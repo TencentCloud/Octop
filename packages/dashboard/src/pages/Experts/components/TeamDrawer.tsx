@@ -6,8 +6,13 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Alert,
+  Button,
+  Form,
+  Input,
+  Select,
+  Spin,
 } from "@octop/ui";
-import { Alert, Button, Form, Input, Select, Spin } from "@/ui";
 import { message } from "@/utils/message";
 
 import { request } from "@/api/request";
@@ -56,9 +61,9 @@ import {
   shouldProbeWorkspaceDir,
   validatePathMappings,
   type PathMapping,
-} from "./agentBackendForm";
+} from "@/utils/agentBackendForm";
 import AgentBackendFields from "./AgentBackendFields";
-import { metaForFile } from "./iconForName";
+import { metaForFile } from "@/components/iconForName";
 import TeamMemberPicker, {
   mergeTeamPickerExperts,
   selectedRosterIds,

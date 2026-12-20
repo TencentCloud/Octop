@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button } from "@/ui";
+import { Alert, App, Button, cn } from "@octop/ui";
 import { Copy, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 import {
   decisionApi,

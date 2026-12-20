@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Form } from "@/ui";
+import { App, Form } from "@octop/ui";
 import { acpApi, isUnattendedSessionMode } from "@/api/modules/acp";
 import { useAcpSessionModes } from "@/hooks/useAcpSessionModes";
 import { request } from "@/api/request";
@@ -23,7 +23,7 @@ import {
   parseBackendSpec,
   supportsHostSkillPackages,
   type PathMapping,
-} from "./agentBackendForm";
+} from "@/utils/agentBackendForm";
 import { useResourceVisibilityAvailable } from "@/components/ResourceVisibilityFields";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import {

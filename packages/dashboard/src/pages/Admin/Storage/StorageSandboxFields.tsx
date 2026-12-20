@@ -1,4 +1,4 @@
-import { Form, Input, Select } from "@/ui";
+import { Form, Input, Select } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 export function StorageSandboxFields({

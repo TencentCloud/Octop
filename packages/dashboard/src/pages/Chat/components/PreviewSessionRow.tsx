@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, cn, type MenuProps } from "@octop/ui";
 import {
   GitFork,
   Link2,
@@ -12,7 +11,6 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { confirmDeleteConversation } from "../utils/deleteConversation";
 import { isImeComposing } from "@/utils/ime";
 import { type Session } from "../hooks/useSessions";

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Input, Spin } from "@/ui";
+import { Button, Input, Spin } from "@octop/ui";
 import { Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { type AtomItem, type EntityItem } from "@/api/modules/memoryDashboard";

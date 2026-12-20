@@ -18,10 +18,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Image, Tabs } from "@/ui";
+import { Button, Image, Tabs, cn } from "@octop/ui";
 import { ArrowDownToLine } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { isNotFoundApiError } from "../utils/apiError";
 import type { DocKind } from "../utils/docKind";
 import DocumentPreviewLoading from "./DocumentPreviewLoading";

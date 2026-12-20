@@ -1,6 +1,5 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { Alert, Empty, Typography } from "@/ui";
-import type { TreeDataNode } from "@/ui";
+import { Alert, Empty, Typography, type TreeDataNode } from "@octop/ui";
 import { Check, Folder, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { OctopUser } from "@/api/modules/auth";

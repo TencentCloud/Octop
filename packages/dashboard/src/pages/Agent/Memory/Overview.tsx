@@ -1,10 +1,9 @@
 import SectionIcon from "./shared/SectionIcon";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Popover, Skeleton, Tooltip } from "@/ui";
+import { Button, Card, Popover, Skeleton, Tooltip, cn as cx } from "@octop/ui";
 import { Loader2, RefreshCw, Settings2, Workflow, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { cn as cx } from "@octop/ui";
 
 import MigrateMemory from "./MigrateMemory";
 import LastExtractionStatus from "./LastExtractionStatus";

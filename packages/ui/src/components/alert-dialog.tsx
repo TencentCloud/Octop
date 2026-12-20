@@ -2,7 +2,8 @@ import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 
 import { cn } from "../lib/utils";
-import { buttonVariants, type ButtonProps } from "./button";
+import { type VariantProps } from "class-variance-authority";
+import { buttonVariants } from "./button";
 
 const AlertDialog = AlertDialogPrimitive.Root;
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
@@ -102,7 +103,7 @@ function AlertDialogAction({
   variant = "default",
   size = "default",
   ...props
-}: AlertDialogPrimitive.Close.Props & Pick<ButtonProps, "variant" | "size">) {
+}: AlertDialogPrimitive.Close.Props & VariantProps<typeof buttonVariants>) {
   return (
     <AlertDialogPrimitive.Close
       data-slot="alert-dialog-action"
@@ -117,7 +118,7 @@ function AlertDialogCancel({
   variant = "outline",
   size = "default",
   ...props
-}: AlertDialogPrimitive.Close.Props & Pick<ButtonProps, "variant" | "size">) {
+}: AlertDialogPrimitive.Close.Props & VariantProps<typeof buttonVariants>) {
   return (
     <AlertDialogPrimitive.Close
       data-slot="alert-dialog-cancel"

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { useState } from "react";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { request } from "@/api/request";

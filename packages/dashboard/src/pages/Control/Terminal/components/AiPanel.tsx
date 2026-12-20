@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Button, Input, Spin, Segmented } from "@/ui";
+import { Button, Input, Spin, Segmented } from "@octop/ui";
 import { SquareTerminal, Send, Square } from "lucide-react";
 import AssistantFrame, {
   type AssistantPlacement,

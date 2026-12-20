@@ -1,5 +1,5 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Button, Input, Modal, Spin, Tree, Typography } from "@/ui";
+import { Button, Input, Modal, Spin, Tree, Typography } from "@octop/ui";
 import { Eye } from "lucide-react";
 import { isImeComposing } from "@/utils/ime";
 import {

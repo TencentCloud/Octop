@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Select, Switch, Typography } from "@/ui";
+import { Button, Form, Input, Select, Switch, Typography } from "@octop/ui";
 import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
 import {

@@ -1,4 +1,4 @@
-import { Input } from "@/ui";
+import { Input } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 const RULE_FIELD_CLASS =

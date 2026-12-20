@@ -3,8 +3,11 @@
  * Local runtimes (Ollama / ONNX) use LocalServiceCard + ProviderConfigModal instead.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Button, Divider, Form, Input } from "@/ui";
 import {
+  Button,
+  Divider,
+  Form,
+  Input,
   Sheet,
   SheetContent,
   SheetFooter,

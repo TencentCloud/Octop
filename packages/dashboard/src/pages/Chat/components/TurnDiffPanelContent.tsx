@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Spin } from "@/ui";
+import { Spin } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { fileCheckpointsApi } from "@/api/modules/fileCheckpoints";
 import { apiErrorMessage } from "@/utils/apiError";

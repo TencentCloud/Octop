@@ -13,9 +13,9 @@ import {
   Switch,
   Table,
   Upload,
-} from "@/ui";
+  type ColumnsType,
+} from "@octop/ui";
 
-import type { ColumnsType } from "@/ui";
 import {
   Archive,
   CalendarClock,

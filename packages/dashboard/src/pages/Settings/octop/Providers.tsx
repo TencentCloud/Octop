@@ -23,7 +23,7 @@ import {
   Space,
   Popconfirm,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { Plus, RefreshCw } from "lucide-react";

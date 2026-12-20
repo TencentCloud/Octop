@@ -6,11 +6,19 @@
  */
 import { useMemo, useState } from "react";
 import { Brain, Check, Info, Star, X, Zap } from "lucide-react";
-import { Button, Empty, Popover, Segmented, Select, Tag, Tooltip } from "@/ui";
+import {
+  Button,
+  Empty,
+  Popover,
+  Segmented,
+  Select,
+  Tag,
+  Tooltip,
+  cn,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { request } from "@/api/request";
 import { preferencesApi } from "@/api/modules/preferences";
 import {

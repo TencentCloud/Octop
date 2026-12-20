@@ -7,10 +7,9 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react";
-import { Popover } from "@/ui";
+import { Popover, cn } from "@octop/ui";
 import type { VirtuosoHandle } from "react-virtuoso";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { ChatMessage } from "../hooks/useChat";
 import type { MessageGroup } from "../utils/messageGrouping";
 import {

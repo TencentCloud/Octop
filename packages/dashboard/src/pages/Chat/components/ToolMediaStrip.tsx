@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { Image } from "@/ui";
+import { Image } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { requestBlob, getAuthToken } from "@/api/request";
 import { getApiUrl } from "@/api/config";

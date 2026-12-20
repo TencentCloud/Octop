@@ -2,8 +2,8 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import { message as antMessage } from "@/utils/message";
 import * as chatStore from "./hooks/chatStore";
 import { assistantTurnsFromEnd } from "./utils/chatMessages";
-import type { HitlSessionPolicy } from "./utils/hitlSessionPolicy";
-import { mergeAllowTools } from "./utils/hitlSessionPolicy";
+import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
+import { mergeAllowTools } from "@/utils/hitlSessionPolicy";
 import {
   disableProviderStreamUsage,
   providerIdForTurn,

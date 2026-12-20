@@ -3,8 +3,7 @@
  * Prefer Spin + short tip over blank white canvases while bytes parse or pages paint.
  */
 
-import { Progress, Spin } from "@/ui";
-import { cn } from "@octop/ui";
+import { Progress, Spin, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 export type DocumentPreviewLoadingPhase = "file" | "parse" | "render";

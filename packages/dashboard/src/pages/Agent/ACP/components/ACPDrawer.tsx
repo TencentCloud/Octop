@@ -8,17 +8,15 @@ import {
   Spin,
   Switch,
   Tooltip,
-} from "@/ui";
-import { MessageSquare } from "lucide-react";
-import type { FormInstance } from "@/ui";
-import {
   cn,
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  type FormInstance,
 } from "@octop/ui";
+import { MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { acpApi } from "@/api/modules/acp";
 import type { ACPToolParseMode, ACPRunnerConfig } from "@/api/types/acp";

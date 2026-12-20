@@ -4,10 +4,9 @@
  * unstage or discard with confirmation.
  */
 
-import { Popconfirm, Tooltip } from "@/ui";
+import { Popconfirm, Tooltip, cn } from "@octop/ui";
 import { Plus, RotateCcw, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { GitFileChange, GitStatus } from "@/api/modules/git";
 import { GIT_STATUS_LETTER } from "../../Agent/Workspace/components/gitStatus";
 

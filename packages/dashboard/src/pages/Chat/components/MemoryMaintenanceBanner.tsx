@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Progress, Spin } from "@/ui";
+import { Button, Progress, Spin } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { MemoryMaintenanceStatus } from "../hooks/useMemoryMaintenance";
 

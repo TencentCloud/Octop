@@ -34,4 +34,4 @@ export {
   type ChannelKey,
   type ChannelField,
   type PluginChannelKindInfo,
-} from "./constants";
+} from "@/constants/channels";

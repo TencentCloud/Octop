@@ -6,7 +6,7 @@ import {
   type AskQuestion,
 } from "@/api/types/hitl";
 import type { ChatMessage, HitlActionRequest } from "../hooks/sseHelpers";
-import type { HitlSessionPolicy } from "./hitlSessionPolicy";
+import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 
 export type PendingAsk = {
   messageId: string;

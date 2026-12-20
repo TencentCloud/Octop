@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, Button, Empty, Form, Switch } from "@/ui";
+import { Alert, App, Button, Empty, Form, Switch } from "@octop/ui";
 
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -12,7 +12,7 @@ import {
   type ACPRunnerConfig,
 } from "@/api/types/acp";
 import { useAgent } from "@/context/AgentContext";
-import { blocksAcpOutboundFromConfig } from "../../Experts/components/agentBackendForm";
+import { blocksAcpOutboundFromConfig } from "@/utils/agentBackendForm";
 import { OctopCardGrid } from "@/components/OctopCard";
 import { ACPCard } from "./components/ACPCard";
 import {

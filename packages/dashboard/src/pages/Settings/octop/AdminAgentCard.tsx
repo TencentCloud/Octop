@@ -1,5 +1,5 @@
 import { memo, useCallback, useState, type CSSProperties } from "react";
-import { Popconfirm, Tag, Tooltip } from "@/ui";
+import { Popconfirm, Tag, Tooltip } from "@octop/ui";
 import { message } from "@/utils/message";
 import { useTranslation } from "react-i18next";
 import {
@@ -35,7 +35,7 @@ import type { OctopAgent } from "@/context/AgentContext";
 import MbtiPersonaTag from "@/components/MbtiPersonaTag";
 import { formatAgentError } from "@/utils/agentError";
 import { agentStateStyle } from "@/utils/agentStateStyle";
-import { ExpertIcon } from "../../Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 
 const STARTABLE = new Set(["stopped", "created", "error", "failed"]);
 

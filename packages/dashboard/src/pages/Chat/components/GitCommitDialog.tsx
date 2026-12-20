@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Button, Checkbox, Input, Modal, Tooltip } from "@/ui";
+import { App, Button, Checkbox, Input, Modal, Tooltip, cn } from "@octop/ui";
 import {
   CloudUpload,
   GitBranch,
@@ -13,7 +13,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { gitApi, type GitStatus } from "@/api/modules/git";
 import { apiErrorMessage } from "@/utils/apiError";
 

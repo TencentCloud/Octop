@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
-import { Modal } from "@/ui";
+import { Modal, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
-import { cn } from "@octop/ui";
 import api from "@/api";
 import type { MBTITestQuestion, MBTIType } from "@/api/types";
 

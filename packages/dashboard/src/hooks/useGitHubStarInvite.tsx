@@ -1,4 +1,4 @@
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {

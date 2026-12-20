@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, Form, Radio, Select, Tag } from "@/ui";
-import { cn } from "@octop/ui";
+import { Button, Form, Radio, Select, Tag, cn } from "@octop/ui";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";

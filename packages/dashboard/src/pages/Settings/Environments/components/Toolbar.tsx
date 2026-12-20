@@ -1,7 +1,6 @@
-import { Checkbox, Button } from "@/ui";
+import { Checkbox, Button, cn } from "@octop/ui";
 import { Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 
 interface ToolbarProps {
   workingRowsLength: number;

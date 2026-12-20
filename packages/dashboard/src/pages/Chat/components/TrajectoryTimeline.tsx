@@ -1,4 +1,4 @@
-import { Tooltip } from "@/ui";
+import { Tooltip, cn } from "@octop/ui";
 import {
   useEffect,
   useMemo,
@@ -9,7 +9,6 @@ import {
   type PointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import {
   clamp,

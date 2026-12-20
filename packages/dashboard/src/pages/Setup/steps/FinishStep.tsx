@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Spin, Alert, Button, Typography, Space } from "@/ui";
+import { Spin, Alert, Button, Typography, Space } from "@octop/ui";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 

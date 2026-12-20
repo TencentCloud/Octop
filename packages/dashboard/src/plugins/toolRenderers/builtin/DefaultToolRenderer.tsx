@@ -1,9 +1,7 @@
 import { useMemo, useState } from "react";
-import { Image } from "@/ui";
-import { Button, ToolInput, ToolOutput } from "@octop/ui";
+import { Image, Button, ToolInput, ToolOutput, cn } from "@octop/ui";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { builtinToolIcon } from "@/utils/builtinToolIcons";
 import {
   collectToolMediaFromToolData,
@@ -15,7 +13,7 @@ import {
   deferredCallTargetName,
   resolveDeferredToolLabel,
   resolveToolLabel,
-} from "@/pages/Chat/hooks/toolDisplayNames";
+} from "@/hooks/useToolDisplayNames";
 import {
   buildAcpPermissionRespondMessage,
   parseAcpPermissionPrompt,

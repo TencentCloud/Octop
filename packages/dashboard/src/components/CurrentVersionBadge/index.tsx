@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { cn } from "@octop/ui";
+import { cn, Tooltip } from "@octop/ui";
 import { useBranding } from "@/context/branding";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Tooltip } from "@/ui";
 import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { userCan } from "@/utils/permissions";

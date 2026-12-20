@@ -1,8 +1,8 @@
-import { Alert } from "@/ui";
+import { Alert } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { HitlActionRequest } from "@/api/types/hitl";
-import type { HitlDecisionHandler } from "../utils/hitlSessionPolicy";
-import HitlApprovalCard from "./HitlApprovalCard";
+import type { HitlDecisionHandler } from "@/utils/hitlSessionPolicy";
+import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
 
 interface ScheduledRunBannerProps {
   phase: "idle" | "queued" | "running" | "waiting_approval";

@@ -1,6 +1,5 @@
 import { Maximize2, SlidersHorizontal } from "lucide-react";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 
 const ICON_BTN_CLASS =
   "flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-[rgba(15,18,22,0.42)] text-white/88 transition-[background-color,color] duration-150 hover:bg-[rgba(15,18,22,0.72)] hover:text-white focus-visible:bg-[rgba(15,18,22,0.72)] focus-visible:text-white";

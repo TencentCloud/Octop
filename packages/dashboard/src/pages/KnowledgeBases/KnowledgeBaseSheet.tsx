@@ -1,6 +1,10 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Button, Form, Input, InputNumber, Switch } from "@/ui";
 import {
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Switch,
   Sheet,
   SheetContent,
   SheetFooter,

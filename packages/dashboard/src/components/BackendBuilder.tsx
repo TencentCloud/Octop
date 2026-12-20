@@ -32,7 +32,7 @@ import {
   Tag,
   Tooltip,
   Typography,
-} from "@/ui";
+} from "@octop/ui";
 import { Trash2, Plus, Info } from "lucide-react";
 
 const { Text } = Typography;

@@ -1,4 +1,4 @@
-import { Form, Switch } from "@/ui";
+import { Form, Switch } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 export default function AgentTrajectoryField({

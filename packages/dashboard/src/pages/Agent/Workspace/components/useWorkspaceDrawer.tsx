@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App } from "@/ui";
-import type { TreeDataNode, TreeProps } from "@/ui";
+import { App, type TreeDataNode, type TreeProps } from "@octop/ui";
 import { Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request, requestBlob, requestUpload } from "@/api/request";

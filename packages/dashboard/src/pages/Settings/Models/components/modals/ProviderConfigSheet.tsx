@@ -7,13 +7,20 @@
  *   - Ollama section (only shown when kind=openai and name/base_url suggests Ollama)
  *     with local model list, download, and delete UI
  */
-import { Button, Divider, Form, Input, Modal, Progress, Select } from "@/ui";
 import {
+  Button,
+  Divider,
+  Form,
+  Input,
+  Modal,
+  Progress,
+  Select,
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  type FormInstance,
 } from "@octop/ui";
 
 import { Download, Loader2, Trash2, X, Zap } from "lucide-react";
@@ -32,7 +39,6 @@ import {
 } from "../../modelStyles";
 
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import type { FormInstance } from "@/ui";
 import { useProviderLocalModels } from "./useProviderLocalModels";
 
 function formatFileSize(bytes: number): string {

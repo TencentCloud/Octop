@@ -1,14 +1,10 @@
 import { type ReactNode } from "react";
-import { Collapse, Spin, Tag } from "@/ui";
-import { cn } from "@octop/ui";
+import { Collapse, Spin, Tag, cn } from "@octop/ui";
 import { isAgentChatReady } from "../utils/agentError";
 import { isTeamAgent } from "../utils/teamAgent";
 import MbtiPersonaTag from "./MbtiPersonaTag";
 import { CopyableResourceId } from "./CopyableResourceId";
-import {
-  ExpertIcon,
-  metaForFile,
-} from "../pages/Experts/components/iconForName";
+import { ExpertIcon, metaForFile } from "@/components/iconForName";
 import { ManagedAvatarMark } from "../pages/Experts/components/ManagedAvatarMark";
 import { incomingShareProps, SharedAvatarMark } from "./SharedResourceBadge";
 import { DEFAULT_SKILL_EMOJI } from "../pages/Agent/Skills/skillMarkdown";

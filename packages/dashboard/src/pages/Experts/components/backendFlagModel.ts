@@ -1,4 +1,4 @@
-import { isNamedBackend, parseBackendSpec } from "./agentBackendForm";
+import { isNamedBackend, parseBackendSpec } from "@/utils/agentBackendForm";
 
 export interface BackendFlagModel {
   /** Storage-page logo kind, when one exists. */

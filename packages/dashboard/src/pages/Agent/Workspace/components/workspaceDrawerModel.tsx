@@ -4,9 +4,8 @@
  * without modifying the global active-agent selection.
  */
 
-import type { TreeDataNode } from "@/ui";
+import { cn, type TreeDataNode } from "@octop/ui";
 import { Folder } from "lucide-react";
-import { cn } from "@octop/ui";
 import type { OctopAgent } from "@/context/AgentContext";
 import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import { fileTreeIcon } from "@/utils/fileTreeIcon";

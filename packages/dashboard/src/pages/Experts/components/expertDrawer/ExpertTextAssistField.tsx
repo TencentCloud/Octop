@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Form } from "@/ui";
+import { Form } from "@octop/ui";
 
 import {
   TextAssistBar,

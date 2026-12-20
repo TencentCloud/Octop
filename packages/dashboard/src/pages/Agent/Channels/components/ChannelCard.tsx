@@ -1,4 +1,4 @@
-import { Switch, Tooltip } from "@/ui";
+import { Switch, Tooltip } from "@octop/ui";
 import { CheckCircle, Loader2, Plug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
@@ -23,7 +23,7 @@ import {
   CHANNEL_LABELS,
   CHANNEL_ICONS,
   type ChannelKey,
-} from "./constants";
+} from "@/constants/channels";
 import type { ChannelRow } from "../useChannels";
 
 interface ChannelCardProps {

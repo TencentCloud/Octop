@@ -1,7 +1,7 @@
 import { useBranding } from "../../context/branding";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 import { ArrowUpCircle } from "lucide-react";
 import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { useCurrentUser } from "@/hooks/useCurrentUser";

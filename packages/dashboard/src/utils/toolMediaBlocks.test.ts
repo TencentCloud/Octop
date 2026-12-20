@@ -4,6 +4,7 @@ import {
   agentMediaPreviewUrl,
   canonicalizeMediaApiUrl,
   collectToolMediaFromToolData,
+  dataUrlToBlob,
   isHostAbsoluteMediaPath,
   isMediaPushTool,
   needsAuthBlobFetch,
@@ -12,6 +13,29 @@ import {
   toMediaPreviewSource,
   workspaceDownloadUrl,
 } from "./toolMediaBlocks";
+
+function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
+describe("dataUrlToBlob", () => {
+  it("decodes base64 data URLs with MIME type", async () => {
+    const blob = dataUrlToBlob("data:text/plain;base64,SGVsbG8=");
+    expect(blob.type).toBe("text/plain");
+    expect(await readBlobText(blob)).toBe("Hello");
+  });
+
+  it("decodes URI-encoded plain text data URLs", async () => {
+    const blob = dataUrlToBlob("data:text/plain;charset=utf-8,hello%20world");
+    expect(blob.type).toBe("text/plain;charset=utf-8");
+    expect(await readBlobText(blob)).toBe("hello world");
+  });
+});
 
 describe("workspaceDownloadUrl", () => {
   it("keeps host-absolute paths as-is", () => {

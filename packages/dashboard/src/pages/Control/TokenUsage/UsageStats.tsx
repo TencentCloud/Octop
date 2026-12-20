@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Popover } from "@/ui";
+import { Popover } from "@octop/ui";
 import { MoreVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

@@ -1,4 +1,4 @@
-import { Checkbox } from "@/ui";
+import { Checkbox } from "@octop/ui";
 import {
   Archive,
   Code2,

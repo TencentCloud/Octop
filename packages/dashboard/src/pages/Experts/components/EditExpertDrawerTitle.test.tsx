@@ -8,7 +8,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("./iconForName", () => ({
+vi.mock("@/components/iconForName", () => ({
   iconForName: () => <span data-testid="peer-icon" />,
 }));
 

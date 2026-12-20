@@ -8,10 +8,9 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import { Button, Tooltip } from "@/ui";
+import { Button, Tooltip, cn as cx } from "@octop/ui";
 import { Minus, Plus, RotateCcw, Scan } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn as cx } from "@octop/ui";
 
 import type {
   KnowledgeGraphEdge,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Segmented, Spin, Typography } from "@/ui";
+import { Button, Segmented, Spin, Typography } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   AlertCircle,

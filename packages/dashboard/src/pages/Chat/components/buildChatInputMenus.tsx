@@ -23,8 +23,7 @@ import {
   Search,
   Star,
 } from "lucide-react";
-import { Tooltip } from "@/ui";
-import { cn } from "@octop/ui";
+import { Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { acpSessionModeText } from "@/api/modules/acp";
 import { modelOptionLabel, modelOptionValue } from "@/utils/modelOptions";

@@ -14,6 +14,7 @@ export type { ToolMediaItem } from "./toolMediaUrls";
 export {
   isFileMediaUrl,
   isDataUrl,
+  dataUrlToBlob,
   needsAuthBlobFetch,
   agentMediaPreviewUrl,
   extractWorkspaceRel,

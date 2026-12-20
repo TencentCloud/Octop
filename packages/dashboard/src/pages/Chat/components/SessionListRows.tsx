@@ -1,7 +1,6 @@
 import { memo, useCallback, useMemo, useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, cn, type MenuProps } from "@octop/ui";
 import {
   GitFork,
   Link2,
@@ -12,13 +11,12 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { cn } from "@octop/ui";
 import { type Session } from "../hooks/useSessions";
 import type { OctopAgent } from "@/context/AgentContext";
 import { isAgentChatReady } from "@/utils/agentError";
 import { confirmDeleteConversation } from "../utils/deleteConversation";
 import { isImeComposing } from "@/utils/ime";
-import { ExpertIcon } from "../../Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import {
   ManagedAvatarMark,
   managedRunnerId,

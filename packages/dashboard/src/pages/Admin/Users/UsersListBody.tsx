@@ -9,7 +9,12 @@ import {
   Spin,
   Segmented,
   Checkbox,
-} from "@/ui";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+} from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
 
 import {
@@ -29,7 +34,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, cn } from "@octop/ui";
 import { AgentCard } from "../../Experts/components/AgentCard";
 import EditAgentDrawer from "../../Experts/components/EditAgentDrawer";
 import InviteDrawer from "./InviteDrawer";

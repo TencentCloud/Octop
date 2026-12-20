@@ -1,10 +1,9 @@
 /**
  * AddProviderCard — dashed "+" card that opens the custom-provider drawer.
  */
-import { Card } from "@/ui";
+import { Card, cn } from "@octop/ui";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { OctopCard } from "@/components/OctopCard";
 import {
   PROVIDER_CARD_CLASS,

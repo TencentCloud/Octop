@@ -1,4 +1,4 @@
-import type { ModalFuncProps } from "@/ui";
+import type { ModalFuncProps } from "@octop/ui";
 import { modal } from "./modal";
 
 const MOBILE_BREAKPOINT = 768;

@@ -8,7 +8,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import { Spin, Tooltip } from "@/ui";
+import { Spin, Tooltip, cn } from "@octop/ui";
 import {
   Activity,
   BookOpen,
@@ -22,7 +22,6 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import BrowserWorkspace, {
   type PanelMode,
 } from "@/components/BrowserWorkspace";

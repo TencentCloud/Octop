@@ -9,10 +9,10 @@ import {
   Space,
   Switch,
   Typography,
-} from "@/ui";
+  cn as cx,
+} from "@octop/ui";
 import { Cpu, Database, ScrollText, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn as cx } from "@octop/ui";
 
 import type {
   ExtractTriggerMode,

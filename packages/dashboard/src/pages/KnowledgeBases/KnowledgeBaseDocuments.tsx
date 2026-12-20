@@ -1,8 +1,16 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Alert, Empty, Progress, Tag, Tooltip, Tree, Typography } from "@/ui";
+import {
+  Alert,
+  Empty,
+  Progress,
+  Tag,
+  Tooltip,
+  Tree,
+  Typography,
+  cn,
+} from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
 import { ChevronLeft, ChevronRight, FilePlus, FileUp } from "lucide-react";
-import { cn } from "@octop/ui";
 import {
   OctopCard,
   OctopCardChips,

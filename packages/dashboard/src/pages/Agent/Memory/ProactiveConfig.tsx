@@ -10,7 +10,7 @@ import {
   Spin,
   Switch,
   TimePicker,
-} from "@/ui";
+} from "@octop/ui";
 import { Heart, ChevronDown, ChevronUp, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import dayjs, { type Dayjs } from "dayjs";

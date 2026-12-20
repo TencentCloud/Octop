@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import * as catalogue from "./constants";
-import type { ChannelKey } from "./constants";
+import * as catalogue from "@/constants/channels";
+import type { ChannelKey } from "@/constants/channels";
 
 const entry = {
   kind: "acme",

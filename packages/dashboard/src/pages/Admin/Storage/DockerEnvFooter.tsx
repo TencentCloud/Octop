@@ -4,7 +4,7 @@
  * Three install paths: auto / manual script / Octop agent prompt.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Button, Spin, Typography } from "@/ui";
+import { Button, Spin, Typography } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   AlertCircle,

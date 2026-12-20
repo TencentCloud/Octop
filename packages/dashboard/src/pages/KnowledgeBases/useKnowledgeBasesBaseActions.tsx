@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { MenuProps } from "@/ui";
+import type { MenuProps } from "@octop/ui";
 import { MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import {
   knowledgeBasesApi,

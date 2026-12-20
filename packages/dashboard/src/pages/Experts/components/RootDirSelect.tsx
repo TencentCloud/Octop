@@ -7,8 +7,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { Input, Spin, TreeSelect } from "@/ui";
-import type { TreeSelectProps } from "@/ui";
+import { Input, Spin, TreeSelect, type TreeSelectProps } from "@octop/ui";
 import { ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";

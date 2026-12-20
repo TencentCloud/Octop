@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, FilePen, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { App, Button, Modal, Spin } from "@/ui";
-import { cn } from "@octop/ui";
+import { App, Button, Modal, Spin, cn } from "@octop/ui";
 import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { isWriteToolName } from "../constants";
 import type { ChatMessage } from "../hooks/useChat";

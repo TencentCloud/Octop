@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Empty } from "@/ui";
-import { cn } from "@octop/ui";
+import { Empty, cn } from "@octop/ui";
 import { BarChart3, TrendingUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {

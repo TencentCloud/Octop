@@ -1,9 +1,8 @@
 import { useRef } from "react";
-import { Form, Input, Tag, Select } from "@/ui";
+import { Form, Input, Tag, Select, cn } from "@octop/ui";
 import { showConfirmModal } from "@/utils/confirmModal";
 
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import {
   snapshotRoleLabel,
   userRoleDrift,

@@ -6,8 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { App, Form } from "@/ui";
-import type { InputRef } from "@/ui";
+import { App, Form, type InputRef } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCurrentUser } from "@/hooks/useCurrentUser";

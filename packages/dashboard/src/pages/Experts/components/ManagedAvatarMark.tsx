@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Tooltip } from "@/ui";
+import { Tooltip } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
 import {

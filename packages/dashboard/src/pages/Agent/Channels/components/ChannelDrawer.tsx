@@ -7,19 +7,17 @@ import {
   Segmented,
   Select,
   Spin,
-} from "@/ui";
-import { Activity } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import type { FormInstance } from "@/ui";
-import {
   cn,
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  type FormInstance,
 } from "@octop/ui";
+import { Activity } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   isPluginChannelKind,
   CHANNEL_FIELDS,
@@ -35,7 +33,7 @@ import {
   normalizeChannelFieldValue,
   normalizeQqGroupContextConfig,
   type ChannelKey,
-} from "./constants";
+} from "@/constants/channels";
 import type { ChannelRow } from "../useChannels";
 import { channelApi } from "@/api/modules/channel";
 import {

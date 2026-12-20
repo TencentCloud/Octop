@@ -20,7 +20,8 @@ import {
   Tabs,
   Tag,
   Typography,
-} from "@/ui";
+  cn,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 import { modal } from "@/utils/modal";
 
@@ -36,7 +37,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { cn } from "@octop/ui";
 import { pluginsApi, type InstalledPlugin } from "@/api/modules/plugins";
 import { ResizableTable } from "@/components/ResizableTable";
 import { CardSkeleton } from "@/components/Skeleton";
@@ -74,9 +74,9 @@ import {
   PLUGIN_TOOLBAR_COUNT_CLASS,
   PLUGIN_TOOLBAR_LEFT_CLASS,
   PLUGIN_TOOLBAR_RIGHT_CLASS,
-} from "./pluginStyles";
-import { PluginIconView } from "./PluginIconView";
-import { PluginGroupTag } from "./PluginGroupTag";
+} from "@/components/plugins/pluginStyles";
+import { PluginIconView } from "@/components/plugins/PluginIconView";
+import { PluginGroupTag } from "@/components/plugins/PluginGroupTag";
 import {
   InstalledPluginDetailSheet,
   DETAIL_MONO_CLASS,

@@ -6,9 +6,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Empty, Segmented, Spin, Switch, Tooltip } from "@/ui";
+import { Empty, Segmented, Spin, Switch, Tooltip, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { agentToolsApi, type ToolSettingsItem } from "@/api/modules/agentTools";
 import { pluginsApi, type AgentPlugin } from "@/api/modules/plugins";
@@ -24,12 +23,12 @@ import {
   OctopCardNameRow,
   OctopCardTitleBlock,
 } from "@/components/OctopCard";
-import { PluginIconView } from "../../Admin/Plugins/PluginIconView";
-import { PluginGroupTag } from "../../Admin/Plugins/PluginGroupTag";
+import { PluginIconView } from "@/components/plugins/PluginIconView";
+import { PluginGroupTag } from "@/components/plugins/PluginGroupTag";
 import {
   PLUGIN_GROUP_ORDER,
   isKnownPluginGroup,
-} from "../../Admin/Plugins/pluginGroups";
+} from "@/components/plugins/pluginGroups";
 import {
   PLUGIN_CARD_DISABLED_CLASS,
   PLUGIN_CARD_GRID_CLASS,
@@ -40,7 +39,7 @@ import {
   PLUGIN_DETAIL_TOOL_META_CLASS,
   PLUGIN_DETAIL_TOOL_NAME_ROW_CLASS,
   PLUGIN_GROUP_TABS_WRAP_CLASS,
-} from "../../Admin/Plugins/pluginStyles";
+} from "@/components/plugins/pluginStyles";
 
 const PANEL_CLASS =
   "flex h-full flex-col gap-5 overflow-auto pr-3 pb-2 max-md:pr-0";

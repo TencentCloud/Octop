@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Form, Input, InputNumber, Select, Spin } from "@/ui";
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Select,
+  Spin,
+  cn,
+} from "@octop/ui";
 import {
   ChevronLeft,
   ChevronRight,
@@ -17,7 +26,6 @@ import {
 } from "@/api/modules/appConfig";
 import { useServiceRestartContext } from "@/context/ServiceRestartContext";
 import { apiErrorMessage } from "@/utils/apiError";
-import { cn } from "@octop/ui";
 import CodeEditor from "../../Agent/Workspace/components/CodeEditor";
 import BrandingSection from "./BrandingSection";
 import { TabPanelHeader } from "./TabPanelHeader";

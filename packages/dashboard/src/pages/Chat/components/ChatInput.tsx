@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { App } from "@/ui";
+import { App } from "@octop/ui";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isPwaDisplay, needsComposerVisualViewportFix } from "@/hooks/viewport";
 import { useKeepInVisualViewport } from "@/hooks/useKeepInVisualViewport";
@@ -41,7 +41,7 @@ import type {
   EnqueueChatItemInput,
   QueuedChatItem,
 } from "../hooks/useChatMessageQueue";
-import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
+import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import { useChatInputSubmit } from "./useChatInputSubmit";
 import { ChatInputBody } from "./ChatInputBody";
 

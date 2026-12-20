@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Modal } from "@/ui";
+import { Modal } from "@octop/ui";
 import { Monitor, MonitorSmartphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {

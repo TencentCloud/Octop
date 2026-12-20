@@ -36,10 +36,10 @@ vi.mock("@/api/request", () => ({
   request: vi.fn(),
 }));
 
-vi.mock("../../Experts/components/agentBackendForm", async () => {
+vi.mock("@/utils/agentBackendForm", async () => {
   const actual = await vi.importActual<
     typeof import("../../Experts/components/agentBackendForm")
-  >("../../Experts/components/agentBackendForm");
+  >("@/utils/agentBackendForm");
   return {
     ...actual,
     fetchFilesystemDefaults: vi.fn(),
@@ -49,7 +49,7 @@ vi.mock("../../Experts/components/agentBackendForm", async () => {
 import { preferencesApi } from "@/api/modules/preferences";
 import { userRolesApi, type UserRole } from "@/api/modules/userRoles";
 import { request } from "@/api/request";
-import { fetchFilesystemDefaults } from "../../Experts/components/agentBackendForm";
+import { fetchFilesystemDefaults } from "@/utils/agentBackendForm";
 import RolesPanel, { buildRolePatchPayload } from "./RolesPanel";
 
 const ROLE_FIXTURE: UserRole = {

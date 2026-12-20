@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Checkbox, Input } from "@/ui";
+import { Checkbox, Input, cn } from "@octop/ui";
 import { Plus, Trash2, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
 import { isSensitiveKey } from "../utils";
 import {
   ENV_ROW_ERROR_CLASS,

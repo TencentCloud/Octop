@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Dropdown, Switch } from "@/ui";
-import type { MenuProps } from "@/ui";
+import { Dropdown, Switch, Button, cn, type MenuProps } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   MoreVertical,
@@ -15,7 +14,6 @@ import {
   Link2,
   Share2,
 } from "lucide-react";
-import { Button, cn } from "@octop/ui";
 import { confirmDeleteConversation } from "../utils/deleteConversation";
 import type { Session } from "../hooks/useSessions";
 import SessionChannelIcon from "./SessionChannelIcon";

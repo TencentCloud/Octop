@@ -1,7 +1,11 @@
-import { Dropdown, Select, Spin } from "@/ui";
-import type { DefaultOptionType } from "@/ui";
-import type { MenuProps } from "@/ui";
-import { cn } from "@octop/ui";
+import {
+  Dropdown,
+  Select,
+  Spin,
+  cn,
+  type DefaultOptionType,
+  type MenuProps,
+} from "@octop/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
@@ -15,7 +19,7 @@ import {
   type BarChipSize,
 } from "../utils/agentSelector";
 import { isTeamAgent } from "../utils/teamAgent";
-import { ExpertIcon } from "../pages/Experts/components/iconForName";
+import { ExpertIcon } from "@/components/iconForName";
 import {
   ManagedAvatarMark,
   managedRunnerId,

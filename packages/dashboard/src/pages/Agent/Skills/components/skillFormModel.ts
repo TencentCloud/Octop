@@ -1,4 +1,4 @@
-import type { FormInstance } from "@/ui";
+import type { FormInstance } from "@octop/ui";
 
 import { splitMarkdownFrontmatter } from "@/utils/markdown";
 import type { SkillDetail } from "../useSkills";
