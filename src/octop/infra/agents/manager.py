@@ -1525,7 +1525,8 @@ class AgentManager:
                 or self._agent_persistent_e2b_compat_spec(backend_spec) is not None
             ):
                 prepared = self._prepare_e2b_compat_backend(
-                    self._prepare_cube_backend(backend_spec, row), row
+                    self._prepare_cube_backend(backend_spec, row, include_workspace_backup=False),
+                    row,
                 )
                 await asyncio.to_thread(
                     destroy_persistent_sandbox,
@@ -4950,14 +4951,20 @@ class AgentManager:
                     return found
         return None
 
-    def _prepare_cube_backend(self, backend: Any, row: AgentRow) -> Any:
+    def _prepare_cube_backend(
+        self, backend: Any, row: AgentRow, *, include_workspace_backup: bool = True
+    ) -> Any:
         """Bind CubeSandbox ownership to the persisted agent and trusted host settings."""
         if isinstance(backend, dict) and backend.get("type") == "composite":
             return {
                 **backend,
-                "default": self._prepare_cube_backend(backend.get("default"), row),
+                "default": self._prepare_cube_backend(
+                    backend.get("default"), row, include_workspace_backup=include_workspace_backup
+                ),
                 "routes": {
-                    prefix: self._prepare_cube_backend(route, row)
+                    prefix: self._prepare_cube_backend(
+                        route, row, include_workspace_backup=include_workspace_backup
+                    )
                     for prefix, route in (backend.get("routes") or {}).items()
                 },
             }
@@ -4975,7 +4982,10 @@ class AgentManager:
             "octop_user": str(row.user_id),
             "octop_agent": row.agent_id,
         }
-        prepared.update(self._cube_workspace_backup())
+        # Runtime startup resolves the backup spec. Deletion only reuses an
+        # existing sandbox, so it must not pass the raw restore configuration.
+        if include_workspace_backup:
+            prepared.update(self._cube_workspace_backup())
         return prepared
 
     @staticmethod
