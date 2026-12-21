@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  chromeTopBandPx,
-  WINDOW_CONTROLS_INSET,
+  DESKTOP_CHROME_HEIGHT,
   type DesktopChromeStyle,
 } from "../../utils/desktopChrome";
 
@@ -187,7 +186,7 @@ describe("MainLayout 共享顶栏", () => {
     expect(container.querySelector(".octop-shell-drag-band")).toBeNull();
   });
 
-  it("macOS 拖拽区域限制在顶栏且避开交通灯", () => {
+  it("macOS 拖拽区域覆盖整个 58px 顶栏（含交通灯周围空白）", () => {
     state.desktopChrome = "mac";
     const { container } = render(<MainLayout />);
     const bands = container.querySelectorAll(".octop-shell-drag-band");
@@ -199,8 +198,8 @@ describe("MainLayout 共享顶栏", () => {
     expect(bands[0]).toHaveStyle({
       position: "absolute",
       top: "0px",
-      height: `${chromeTopBandPx("mac")}px`,
-      left: `${WINDOW_CONTROLS_INSET.mac}px`,
+      height: `${DESKTOP_CHROME_HEIGHT}px`,
+      left: "0px",
       right: "0px",
       pointerEvents: "none",
     });
