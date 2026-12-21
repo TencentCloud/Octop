@@ -144,7 +144,11 @@ def find_uv_executable() -> str:
 
 def get_local_version() -> str:
     try:
+        import importlib
         from importlib.metadata import version
+
+        # pip/uv can replace dist-info while this process is still running.
+        importlib.invalidate_caches()
 
         target = green_packages_dir()
         fpk_target = os.environ.get("OCTOP_FPK_SITE_PACKAGES", "").strip()
