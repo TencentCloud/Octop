@@ -188,7 +188,12 @@ function PageShell({
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         {titleActions && (
-          <div style={{ flexShrink: 0, paddingTop: 2 }}>{titleActions}</div>
+          <div
+            className={DESKTOP_NO_DRAG_CLASS}
+            style={{ flexShrink: 0, paddingTop: 2 }}
+          >
+            {titleActions}
+          </div>
         )}
       </div>
 

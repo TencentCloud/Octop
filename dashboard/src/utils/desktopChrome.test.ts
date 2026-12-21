@@ -233,6 +233,37 @@ describe("desktopChrome", () => {
     }
   });
 
+  it("excludes closed drawer wrappers from [tabindex] no-drag while keeping masks no-drag", () => {
+    const css = readFileSync(
+      resolve(__dirname, "../styles/layout.css"),
+      "utf8",
+    );
+    const tabindexSelector = "[tabindex]:not(.octop-drawer):not(.ant-drawer)";
+    expect(css).toContain(
+      `html[data-octop-desktop-chrome] ${tabindexSelector}`,
+    );
+    expect(css).toContain("html[data-octop-desktop-chrome] .octop-drawer-mask");
+    expect(css).toContain("html[data-octop-desktop-chrome] .ant-drawer-mask");
+
+    const closedDrawer = document.createElement("div");
+    closedDrawer.className = "octop-drawer octop-drawer-right";
+    closedDrawer.setAttribute("tabindex", "-1");
+    expect(closedDrawer.matches(tabindexSelector)).toBe(false);
+
+    const antDrawer = document.createElement("div");
+    antDrawer.className = "ant-drawer ant-drawer-right";
+    antDrawer.setAttribute("tabindex", "-1");
+    expect(antDrawer.matches(tabindexSelector)).toBe(false);
+
+    const focusable = document.createElement("div");
+    focusable.setAttribute("tabindex", "0");
+    expect(focusable.matches(tabindexSelector)).toBe(true);
+
+    const drawerMask = document.createElement("div");
+    drawerMask.className = "octop-drawer-mask";
+    expect(drawerMask.matches(".octop-drawer-mask")).toBe(true);
+  });
+
   it("shares the top row height across Web, native chrome and chat themes", () => {
     const theme = readFileSync(
       resolve(__dirname, "../styles/theme-vars.css"),
