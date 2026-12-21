@@ -441,6 +441,9 @@ class ThreadRegistry:
     ) -> None:
         self._threads.append_artifacts(thread_id, paths, agent_id=agent_id)
 
+    def save_turn(self, thread_id: str, turn_id: str, data: str, expected: str | None) -> bool:
+        return self._threads.save_turn(thread_id, turn_id, data, expected)
+
     def get_thread(self, thread_id: str) -> ThreadRow | None:
         return self._threads.get(thread_id)
 
