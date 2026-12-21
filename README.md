@@ -468,7 +468,7 @@ After `octop run`, open **http://127.0.0.1:8088**.
 - **Connectors** — OAuth apps and MCP gateways
 - **Channels** — IM platform setup
 - **Cron** — visual cron job management
-- **Knowledge base** — manage document corpora, semantic retrieval, and in-deployment sharing
+- **Knowledge base** — manage document corpora, semantic retrieval, and in-deployment sharing. Click a document’s child count or select **Segments** in its preview to inspect the original chunks under each parent passage. Search matches child chunks and the graph reads the same parent passages. Reindex existing documents to apply the new boundaries.
 - **Plugins** — install, enable, and configure plugins
 - **Remote desktop** — live screen and input from the dashboard
 - **ACP** — configure outbound coding-agent runners
