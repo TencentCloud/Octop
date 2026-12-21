@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import random
 import re
 import shutil
 import threading
@@ -44,7 +46,11 @@ from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
-from octop.infra.agents.providers.health import ModelHealthRegistry
+from octop.infra.agents.providers.health import (
+    ModelHealthRegistry,
+    provider_status,
+    transient_model_failure,
+)
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.security import SecuritySettingsStore, ToolGuardRulesStore
 from octop.infra.agents.security.hitl_session import (
@@ -2394,6 +2400,68 @@ class AgentManager:
         finally:
             self._end_invocation(agent_id)
 
+    def _chat_recovery(
+        self, agent_id: str, req: dict[str, Any], state: dict[str, Any]
+    ) -> dict[str, Any]:
+        from octop.infra.agents.managed import is_managed_agent
+
+        agent = self._octop_harness_or_none(agent_id)
+        protocol = getattr(agent, "protocol", None)
+        manual = state.pop("resume_checkpoint", None)
+        if getattr(protocol, "supports_model_resume", False) is not True or is_managed_agent(
+            self.get_row(agent_id)
+        ):
+            if manual:
+                raise ValueError("This agent does not support model recovery")
+            return {}
+        cfg = self.get_config(agent_id)
+        retry = resolve_model_retry(cfg)
+        attempts = cfg.get("turn_resume_max_attempts")
+        maximum = min(10, max(0, attempts)) if isinstance(attempts, int) else 0
+        # The signature is a guard, never a source of authority. Every request
+        # is rebuilt with the current user's permissions and resource policies.
+        scope = {
+            k: req.get(k)
+            for k in (
+                "agent_id",
+                "thread_id",
+                "user",
+                "allowed_tools",
+                "skills",
+                "mcp_servers",
+                "conversation_mode",
+            )
+        }
+        fingerprint = hashlib.sha256(
+            json.dumps(scope, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        state.update(scope=fingerprint, maximum=maximum)
+        state.pop("checkpoint", None)
+        if manual and state.pop("resume_scope", None) != fingerprint:
+            raise ValueError("Turn resources changed, cannot resume")
+        opts = req.get("configurable") or {}
+        automatic = opts.get("octop_auto_route") is True
+        ref = str(req.get("model") or opts.get("model") or "")
+
+        def decide(exc: Exception, checkpoint: dict[str, Any]) -> float | None:
+            from langgraph.errors import GraphRecursionError
+
+            if isinstance(exc, GraphRecursionError) or transient_model_failure(exc):
+                state["checkpoint"] = checkpoint
+            count = int(state.get("count", 0))
+            if (
+                not transient_model_failure(exc)
+                or count >= maximum
+                or state.get("sent_partial")
+                or state.get("stopped")
+            ):
+                return None
+            state["interruption"] = provider_status(exc) or type(exc).__name__
+            delay = min(retry.max_delay, retry.initial_delay * 2**count) * random.uniform(0.8, 1.0)
+            return float(max(delay, self._model_health.retry_after(ref) if automatic else 0.0))
+
+        return {"on_model_failure": decide, "resume_checkpoint": manual}
+
     async def stream(self, agent_id: str, request: dict[str, Any]) -> AsyncIterator[Any]:
         """Stream harness chunks (Langfuse tracing handled inside octop-harness)."""
         if self._harness_manager is None:
@@ -2405,7 +2473,11 @@ class AgentManager:
             self._track_invocation(agent_id),
         ):
             self._apply_pending_bootstrap_graph_refresh(agent_id)
+            request = dict(request)
+            recovery = request.pop("_octop_turn", None)
             req = self._prepare_stream_request(agent_id, request)
+            if recovery is not None:
+                recovery["recursion_limit"] = req.get("recursion_limit") or 9999
             await attach_managed_turn(self, agent_id, req)
             from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
                 bind_turn_file_target,
@@ -2417,7 +2489,10 @@ class AgentManager:
                 self._turn_model_access_from_request(req),
                 bind_turn_file_target(req),
             ):
-                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req))
+                options = (
+                    self._chat_recovery(agent_id, req, recovery) if recovery is not None else {}
+                )
+                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req), **options)
                 try:
                     async for chunk in chunk_stream:
                         yield chunk

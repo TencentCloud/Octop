@@ -1,3 +1,4 @@
+import type { TurnOutcome } from "../../../api/modules/octopThreads";
 /**
  * Chat message and per-session stream state types.
  *
@@ -244,6 +245,7 @@ export interface SessionStreamState {
   liveSpeakers: Set<string>;
   /** Mid-turn steer: ``turn.started`` / ``turn.resumed`` id (issue #1300). */
   activeTurnId?: string | null;
+  lastTurn?: TurnOutcome | null;
   /** User who started ``activeTurnId``. Shared sessions block everyone else. */
   activeTurnUserId?: number | null;
   /** Server-acked undrained steers (internal; drives transcript lifecycle). */
@@ -275,4 +277,5 @@ export interface SessionSnapshot {
   /** Sorted speaker keys still generating (see SessionStreamState.liveSpeakers). */
   liveSpeakers: string[];
   activeTurnId?: string | null;
+  lastTurn?: TurnOutcome | null;
 }
