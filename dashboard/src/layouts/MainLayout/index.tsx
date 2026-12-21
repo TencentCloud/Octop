@@ -279,7 +279,7 @@ export default function MainLayout() {
             } as React.CSSProperties
           }
         >
-          {/* macOS only: one drag strip beside the traffic lights. Windows drags
+          {/* macOS only: one drag strip across the top band. Windows drags
               from the caption menu row, not from the page. */}
           {shellTopBand > 0 && <DesktopWindowDragBand position="absolute" />}
 
