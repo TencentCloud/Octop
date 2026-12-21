@@ -41,13 +41,18 @@ import { notifyPluginsChanged } from "./pluginsEvents";
 
 const GROUP_ALL = "all";
 
-function matchesMarketQuery(row: MarketPlugin, query: string): boolean {
+function matchesMarketQuery(
+  row: MarketPlugin,
+  query: string,
+  officialLabel: string,
+): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const haystack = [
     row.id,
     row.name,
     row.description,
+    row.author?.trim() || officialLabel,
     row.kind,
     row.group,
     row.version,
@@ -156,8 +161,11 @@ export function PluginMarketPanel() {
             (row) => (row.group || "").trim().toLowerCase() === activeGroup,
           );
     if (!keyword.trim()) return byGroup;
-    return byGroup.filter((row) => matchesMarketQuery(row, keyword));
-  }, [activeGroup, items, keyword]);
+    const officialLabel = t("plugins.officialAuthor");
+    return byGroup.filter((row) =>
+      matchesMarketQuery(row, keyword, officialLabel),
+    );
+  }, [activeGroup, items, keyword, t]);
 
   useEffect(() => {
     if (
@@ -303,7 +311,7 @@ export function PluginMarketPanel() {
                   <OctopCardFooter>
                     <OctopCardFooterStart>
                       <OctopCardHint>
-                        {t("plugins.clickToViewDetails")}
+                        {row.author?.trim() || t("plugins.officialAuthor")}
                       </OctopCardHint>
                     </OctopCardFooterStart>
                     <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
@@ -356,6 +364,7 @@ export function PluginMarketPanel() {
               name={detail.name}
               id={detail.id}
               description={detail.description}
+              author={detail.author}
               error={detail.error}
               version={detail.version}
               crossOrigin="anonymous"

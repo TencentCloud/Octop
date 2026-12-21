@@ -81,4 +81,29 @@ describe("WorkspaceDrawer embedded tree", () => {
       screen.getByRole("button", { name: "收起目录树" }),
     ).toBeInTheDocument();
   });
+
+  it("uses explicit agent prop when agentId is not in current user's AgentContext", async () => {
+    render(
+      <App>
+        <WorkspaceDrawer
+          agentId="other-user-agent"
+          agent={{
+            agent_id: "other-user-agent",
+            name: "Other User Expert",
+            state: "running",
+          }}
+          open
+          onClose={() => undefined}
+          embedded
+        />
+      </App>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "显示目录树" }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("chat.pickAgent")).not.toBeInTheDocument();
+  });
 });

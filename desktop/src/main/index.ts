@@ -10,6 +10,7 @@ import {
   screen,
   shell,
   Tray,
+  type IpcMainInvokeEvent,
   type NativeImage,
   type WebContents,
 } from "electron";
@@ -27,6 +28,7 @@ import {
   type ShellUpdatePhase,
   type UpdateCheckResult,
 } from "../shared/ipc-contract";
+import { createGitHubStar, isStarDashboard } from "./github-star";
 import { resolveAppVersion } from "./app-version";
 import { desktopLog, installDesktopLog } from "./log/desktop-log";
 import { DeviceCredentialStore } from "./session/device-credential";
@@ -88,6 +90,7 @@ import {
   type WindowsMenuCommandId,
 } from "./windows/app-menu";
 import { createEarlyWindow } from "./windows/early-window";
+import { startComputerUseOverlay, stopComputerUseOverlay } from "./computer-use/overlay";
 import { createMainWindow, installDashboardGuards } from "./windows/main-window";
 import type { EarlyWindow } from "./windows/early-window";
 import { isWindowOnScreen, presentWindows, shouldKeepWindowOnClose } from "./windows/present";
@@ -255,6 +258,9 @@ async function writeLocalVersion(octopHome: string, version: string): Promise<vo
   await fs.writeFile(join(dir, "version.json"), JSON.stringify({ version, sha256: "" }, null, 2), "utf8");
 }
 
+const starDocuments = new WeakMap<WebContents, ReturnType<typeof createGitHubStar>>();
+let allowLocalStar: (url: string) => boolean = () => false;
+
 function registerProtocol(staticRootDir: string, octopHome: string): void {
   let cachedStamp = "";
   let cachedTheme: ReturnType<typeof resolveActiveThemeRoot> | null = null;
@@ -307,6 +313,24 @@ function registerProtocol(staticRootDir: string, octopHome: string): void {
     return resolved;
   };
 
+  // Custom themes share octop://app with the bundled UI. Once a different
+  // root has served code, a switch back must not elevate that document.
+  let builtinOnly =
+    app.isPackaged &&
+    process.env.OCTOP_DESKTOP_GITHUB_STAR === "1" &&
+    !process.env.OCTOP_DASHBOARD_DIR &&
+    !process.env.OCTOP_PORTABLE_DIR;
+  allowLocalStar = (url) => {
+    if (!builtinOnly || apiAdmissionClosed) return false;
+    const theme = resolveTheme();
+    return (
+      theme.ok &&
+      theme.themeId === "default" &&
+      theme.root === staticRootDir &&
+      isStarDashboard(url, staticRootDir)
+    );
+  };
+
   protocol.handle("octop", async (request) => {
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -327,6 +351,7 @@ function registerProtocol(staticRootDir: string, octopHome: string): void {
 
     // Re-read config.json only when it, the manifest, or index.html changes.
     const theme = resolveTheme();
+    if (!theme.ok || theme.themeId !== "default") builtinOnly = false;
     const swRequest = pathname === "/sw.js" || pathname === "sw.js";
     if (swRequest && theme.themeId !== "default") {
       const customSw = theme.ok ? join(theme.root, "sw.js") : "";
@@ -536,7 +561,31 @@ async function runShellUpdate(
   }
 }
 
+function starDocument(event: IpcMainInvokeEvent) {
+  const { sender, senderFrame } = event;
+  const service = starDocuments.get(sender);
+  if (!service || !senderFrame) return null;
+  const url = senderFrame.url;
+  const valid = () =>
+    !sender.isDestroyed() &&
+    starDocuments.get(sender) === service &&
+    senderFrame === sender.mainFrame &&
+    senderFrame.url === url &&
+    sender.isFocused() &&
+    Boolean(BrowserWindow.fromWebContents(sender)?.isVisible()) &&
+    allowLocalStar(url);
+  return { service, valid };
+}
+
 function registerIpcHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.githubStarCheck, (event) => {
+    const doc = starDocument(event);
+    return doc?.service.check(doc.valid) ?? { kind: "web" };
+  });
+  ipcMain.handle(IPC_CHANNELS.githubStarSubmit, (event, ticket: unknown) => {
+    const doc = starDocument(event);
+    return doc?.service.star(ticket, doc.valid) ?? "unknown";
+  });
   ipcMain.handle(IPC_CHANNELS.getPlatformInfo, (): PlatformInfo => ({
     platform: process.platform as PlatformInfo["platform"],
     arch: process.arch,
@@ -727,6 +776,9 @@ function openExternal(url: string): void {
 
 /** Close-to-tray and the "backend ready" signal. Shared by the first window and a later one. */
 function watchDashboardLifetime(win: BrowserWindow): void {
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) starDocuments.delete(win.webContents);
+  });
   win.on("close", (event) => {
     if (
       !shouldKeepWindowOnClose({
@@ -749,6 +801,9 @@ function watchDashboardLifetime(win: BrowserWindow): void {
   });
   win.webContents.on("did-finish-load", () => {
     if (win.isDestroyed()) return;
+    if (allowLocalStar(win.webContents.getURL())) {
+      starDocuments.set(win.webContents, createGitHubStar());
+    }
     win.webContents.send(IPC_CHANNELS.onBackendReady, { ok: true });
   });
 }
@@ -1065,6 +1120,8 @@ async function boot(): Promise<void> {
   installDesktopLog(octopHome);
   desktopLog().info(`desktop ${appVersion} home=${octopHome}`);
   await installSystemTray();
+  // The backend marks computer use turns under <home>/run; show the takeover overlay.
+  startComputerUseOverlay(octopHome, "Octop");
 
   // Local dev escape hatch: point at an already-extracted runtime (e.g. the one
   // `pnpm dev:runtime` writes to .dev-runtime) and skip bundling/extraction.
@@ -1225,6 +1282,7 @@ app.on("activate", () => {
 app.on("before-quit", (event) => {
   if (quitting) return;
   destroySystemTray();
+  stopComputerUseOverlay();
   const sidecar = supervisor;
   const relay = wsRelay;
   if (!sidecar && !relay) return;

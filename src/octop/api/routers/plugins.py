@@ -97,6 +97,7 @@ class AgentPluginItem(BaseModel):
     name: str | None = None
     kind: str | None = None
     description: str | None = None
+    author: str | None = None
     icon: str | None = None
     group: str | None = None
     loaded: bool = False
@@ -453,6 +454,8 @@ async def patch_plugin(
     item: dict[str, Any] | None = None
     if body.enabled is not None:
         item = mgr.set_enabled(plugin_id, body.enabled)
+        if plugin_id == "tailscale" and server.tailscale_manager is not None:
+            await server.tailscale_manager.on_plugin_enabled_changed(body.enabled)
         if server.app_runtime is not None:
             await server.refresh_plugin_channels()
             await server.app_runtime.agent_registry.reload_all()
@@ -483,6 +486,9 @@ async def uninstall_plugin(
 ) -> dict[str, str]:
     from octop.infra.users.groups import RESOURCE_PLUGIN
 
+    if plugin_id == "tailscale" and server.tailscale_manager is not None:
+        # Removing the plugin must not leave the node on the tailnet.
+        await server.tailscale_manager.disconnect()
     _plugin_manager(server).uninstall(plugin_id)
     _plugin_group_access(server).clear(RESOURCE_PLUGIN, plugin_id)
     if server.app_runtime is not None:
@@ -604,6 +610,7 @@ def _agent_plugins_response(
                 name=plugin.get("name"),
                 kind=plugin.get("kind"),
                 description=plugin.get("description"),
+                author=plugin.get("author"),
                 icon=plugin.get("icon"),
                 group=plugin.get("group"),
                 loaded=bool(plugin.get("loaded")),
