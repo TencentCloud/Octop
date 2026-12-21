@@ -129,7 +129,7 @@ async def test_install_then_probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def ok(command: str, args: list[str], env: dict[str, str]) -> tuple[bool, str]:
         assert command == "agent"
-        assert args == ["acp"]
+        assert args == ["--trust", "acp"]
         assert env
         return True, ""
 

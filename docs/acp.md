@@ -33,7 +33,7 @@ Legacy per-agent `config_json.acp.runners` is migrated to the user-global store 
 | `claude_code` | `npx` | `-y`, `@zed-industries/claude-agent-acp` |
 | `codex` | `npx` | `-y`, `@zed-industries/codex-acp` |
 | `kimi_code` | `kimi` | `acp` |
-| `cursor_cli` | `agent` | `acp` |
+| `cursor_cli` | `agent` | `--trust`, `acp` |
 | `pi` | `npx` | `-y`, `pi-acp` |
 | `qwen_code` | `qwen` | `--acp` |
 | `antigravity` | `agy` | `acp` |
