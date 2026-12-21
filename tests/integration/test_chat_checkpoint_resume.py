@@ -48,7 +48,7 @@ class ModelStream(httpx.AsyncByteStream):
                             "function": {
                                 "name": "write_file",
                                 "arguments": json.dumps(
-                                    {"file_path": str(path), "content": path.name}
+                                    {"file_path": f"/{path.name}", "content": path.name}
                                 ),
                             },
                         }
@@ -80,11 +80,14 @@ class ModelStream(httpx.AsyncByteStream):
         "503",
     ],
 )
-async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
+async def test_resume_model_after_write(tmp_octop_home, tmp_path, monkeypatch, mode):
     limit = {"limit": 3, "limit10": 10, "limit80": 80}.get(mode)
     if mode == "limit_after_resume":
         limit = 80
-    files = [tmp_octop_home / f"probe-{n}.txt" for n in range(1, 151)]
+    # Deep Agents file tools take virtual paths, never host drive letters.
+    root = tmp_path / "turn-files"
+    root.mkdir()
+    files = [root / f"probe-{n}.txt" for n in range(1, 151)]
     writes = []
     calls = []
     recovered = False
@@ -104,7 +107,7 @@ async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
                 writes.extend(batch)
                 stream = ModelStream(len(calls), batch)
             elif len(calls) == 1:
-                stream = ModelStream(1, [tmp_octop_home / "probe812.txt"])
+                stream = ModelStream(1, [root / "probe812.txt"])
             elif recovered:
                 stream = ModelStream(len(calls), [])
             elif mode == "partial":
@@ -150,7 +153,15 @@ async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
         await bootstrap_admin(client, tmp_octop_home)
         auth = await auth_header(client)
         await seed_openai_provider(client, auth)
-        aid = await create_agent(client, auth)
+        aid = await create_agent(
+            client,
+            auth,
+            config={
+                "providers": ["openai"],
+                "default_model": "openai:gpt-4o",
+                "backend": {"type": "filesystem", "root_dir": str(root), "virtual_mode": True},
+            },
+        )
         manager = server.app_runtime.agent_registry
         manager._model_health._base_cooldown_s = 0.001
         cfg = manager.get_config(aid)
@@ -248,7 +259,7 @@ async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
             ]
             assert len(ids) == len(set(ids)) == 150
             assert sum(len(f["messages"]) for f in frames if f["type"] == "tool_result") == 150
-            assert sorted(backend_writes) == sorted(str(path) for path in files)
+            assert sorted(backend_writes) == sorted(f"/{path.name}" for path in files)
         elif mode == "cancel":
             assert len(runs) == 1
         else:
@@ -256,7 +267,7 @@ async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
                 assert len(runs) == 3 and runs[1:] == [None, None] and result["resume_count"] == 2
             else:
                 assert len(runs) == 2 and runs[1] is None
-            assert (tmp_octop_home / "probe812.txt").read_text() == "probe812.txt"
+            assert (root / "probe812.txt").read_text() == "probe812.txt"
             if mode == "exhaust":
                 assert len(calls) == 13 and result["provider_status"] == 524
             else:
