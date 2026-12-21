@@ -168,6 +168,23 @@ def _mock_async_client(*, post: AsyncMock) -> AsyncMock:
     return mock_client
 
 
+def _rerank_row(**overrides: Any) -> SimpleNamespace:
+    models = overrides.pop(
+        "models",
+        [{"id": "bge-reranker-v2-m3", "name": "bge-reranker-v2-m3", "task": "rerank"}],
+    )
+    data = {
+        "name": "bge-reranker",
+        "kind": "openai",
+        "base_url": "https://api.example.com/v1/",
+        "api_key": "sk-test",
+        "extra_json": None,
+        "get_models": lambda: models,
+    }
+    data.update(overrides)
+    return SimpleNamespace(**data)
+
+
 @pytest.mark.asyncio
 async def test_embedding_probe_posts_embeddings_endpoint() -> None:
     request = httpx.Request("POST", "https://api.example.com/v1/embeddings")
@@ -409,6 +426,90 @@ async def test_embedding_probe_empty_exception_message_returns_type_name() -> No
 
     assert result["ok"] is False
     assert result["error"] == "OSError"
+
+
+@pytest.mark.asyncio
+async def test_rerank_probe_posts_rerank_endpoint() -> None:
+    request = httpx.Request("POST", "https://api.example.com/v1/rerank")
+    response = httpx.Response(
+        200,
+        json={"results": [{"index": 0, "relevance_score": 0.9}]},
+        request=request,
+    )
+    post = AsyncMock(return_value=response)
+    with (
+        patch(
+            "octop.infra.agents.providers.probe.httpx.AsyncClient",
+            return_value=_mock_async_client(post=post),
+        ),
+        patch("octop.infra.agents.providers.probe.build_probe_chat_model") as chat,
+    ):
+        result = await probe_provider_row(_rerank_row(), model_id="bge-reranker-v2-m3")
+
+    assert result["ok"] is True
+    assert isinstance(result["latency_ms"], int)
+    chat.assert_not_called()
+    args, kwargs = post.await_args
+    assert args[0] == "https://api.example.com/v1/rerank"
+    assert kwargs["headers"]["Authorization"] == "Bearer sk-test"
+    assert kwargs["json"]["model"] == "bge-reranker-v2-m3"
+    assert kwargs["json"]["query"]
+    assert kwargs["json"]["documents"]
+
+
+@pytest.mark.asyncio
+async def test_rerank_probe_wins_over_explicit_embedding_flag() -> None:
+    # Regression: dashboards pass embedding=true for models under an
+    # embedding-purpose provider; a rerank model must still be probed via
+    # POST /rerank, never POST /embeddings (which rerankers do not serve).
+    request = httpx.Request("POST", "https://api.example.com/v1/rerank")
+    response = httpx.Response(
+        200,
+        json={"results": [{"index": 0, "relevance_score": 0.1}]},
+        request=request,
+    )
+    post = AsyncMock(return_value=response)
+    with patch(
+        "octop.infra.agents.providers.probe.httpx.AsyncClient",
+        return_value=_mock_async_client(post=post),
+    ):
+        result = await probe_provider_row(
+            _rerank_row(), model_id="bge-reranker-v2-m3", embedding=True
+        )
+
+    assert result["ok"] is True
+    assert post.await_args.args[0] == "https://api.example.com/v1/rerank"
+
+
+@pytest.mark.asyncio
+async def test_rerank_probe_reports_http_error() -> None:
+    request = httpx.Request("POST", "https://api.example.com/v1/rerank")
+    response = httpx.Response(404, text='{"detail":"Not Found"}', request=request)
+    post = AsyncMock(return_value=response)
+    with patch(
+        "octop.infra.agents.providers.probe.httpx.AsyncClient",
+        return_value=_mock_async_client(post=post),
+    ):
+        result = await probe_provider_row(_rerank_row(), model_id="bge-reranker-v2-m3")
+
+    assert result["ok"] is False
+    assert "404" in result["error"]
+    assert "/rerank" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_rerank_probe_rejects_payload_without_scores() -> None:
+    request = httpx.Request("POST", "https://api.example.com/v1/rerank")
+    response = httpx.Response(200, json={"results": []}, request=request)
+    post = AsyncMock(return_value=response)
+    with patch(
+        "octop.infra.agents.providers.probe.httpx.AsyncClient",
+        return_value=_mock_async_client(post=post),
+    ):
+        result = await probe_provider_row(_rerank_row(), model_id="bge-reranker-v2-m3")
+
+    assert result["ok"] is False
+    assert "Jina" in result["error"]
 
 
 def test_friendly_probe_error_empty_string_passthrough() -> None:

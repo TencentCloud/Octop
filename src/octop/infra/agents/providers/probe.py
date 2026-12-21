@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 _DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 _FETCH_MODELS_TIMEOUT_S = 30.0
 _EMBEDDING_PROBE_TEXT = "ping"
+_RERANK_PROBE_QUERY = "ping"
+_RERANK_PROBE_DOCUMENT = "pong"
 
 
 def parse_provider_extra(row: Any) -> dict[str, Any]:
@@ -186,12 +188,19 @@ def _probe_model_entry(row: Any, model_id: str) -> dict[str, Any]:
 
 
 def _should_probe_embedding(row: Any, *, model_id: str, embedding: bool | None) -> bool:
+    from octop.infra.agents.providers.model_flags import is_embedding_model, is_rerank_model
+
+    entry = _probe_model_entry(row, model_id)
+    if is_rerank_model(entry):
+        # Rerankers answer ``/rerank`` with relevance scores, never
+        # ``/embeddings`` with vectors: an explicit ``embedding=True`` flag
+        # (sent by dashboards for embedding-purpose providers) must not
+        # hijack a rerank model into the embeddings probe.
+        return False
     if embedding is True:
         return True
-    from octop.infra.agents.providers.model_flags import is_embedding_model
-
     return is_embedding_model(
-        _probe_model_entry(row, model_id),
+        entry,
         provider_name=getattr(row, "name", None),
         provider_api_key=getattr(row, "api_key", None),
     )
@@ -270,6 +279,78 @@ async def _probe_embedding_endpoint(
     return {"ok": True, "latency_ms": latency_ms}
 
 
+async def _probe_rerank_endpoint(
+    row: Any, *, model_id: str, locale: str = "en"
+) -> dict[str, Any]:
+    """POST Jina-style ``{base}/rerank`` and time the round-trip.
+
+    The probe mirrors :func:`octop.infra.knowledge.rerank.rerank_scores`:
+    same endpoint, same request shape, same score fields
+    (``relevance_score`` or ``score``) so a green test button means the
+    knowledge-base rerank stage will actually work.
+    """
+    started = time.perf_counter()
+    root = (getattr(row, "base_url", None) or "").strip().rstrip("/") or _DEFAULT_OPENAI_BASE_URL
+    url = f"{root}/rerank"
+    headers: dict[str, str] = {"Authorization": f"Bearer {getattr(row, 'api_key', None) or ''}"}
+    extra = assemble_provider_headers(
+        getattr(row, "name", None),
+        provider_headers(row),
+        base_url=getattr(row, "base_url", None),
+        extra=parse_provider_extra(row),
+        probe=True,
+    )
+    headers.update(extra)
+    try:
+        async with httpx.AsyncClient(timeout=_FETCH_MODELS_TIMEOUT_S) as client:
+            response = await client.post(
+                url,
+                headers=headers,
+                json={
+                    "model": model_id,
+                    "query": _RERANK_PROBE_QUERY,
+                    "documents": [_RERANK_PROBE_DOCUMENT],
+                    "top_n": 1,
+                },
+            )
+    except Exception as exc:
+        logger.info(
+            "rerank probe failed for %s: %r (%s)",
+            getattr(row, "name", "?"),
+            exc,
+            type(exc).__name__,
+        )
+        return {"ok": False, "error": _friendly_probe_error(exc, locale=locale)}
+
+    if response.status_code >= 400:
+        detail = response.text.strip()
+        if len(detail) > 300:
+            detail = detail[:300] + "…"
+        error = f"HTTP {response.status_code} POST {url}"
+        if detail:
+            error = f"{error}: {detail}"
+        return {"ok": False, "error": _friendly_probe_error(error, locale=locale)}
+
+    try:
+        payload = response.json()
+    except Exception:
+        return {
+            "ok": False,
+            "error": "response is not valid JSON (expected Jina-compatible /rerank)",
+        }
+
+    results = payload.get("results") if isinstance(payload, dict) else None
+    first = results[0] if isinstance(results, list) and results else None
+    score = first.get("relevance_score", first.get("score")) if isinstance(first, dict) else None
+    if not isinstance(score, (int, float)) or isinstance(score, bool):
+        return {
+            "ok": False,
+            "error": "response is not Jina-compatible (expected {results: [{relevance_score, …}]})",
+        }
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    return {"ok": True, "latency_ms": latency_ms}
+
+
 async def probe_provider_row(
     row: Any,
     *,
@@ -279,8 +360,11 @@ async def probe_provider_row(
     embedding: bool | None = None,
     locale: str = "en",
 ) -> dict[str, Any]:
-    """Probe a provider: chat models get a one-token ping; embedding models POST /embeddings."""
-    from octop.infra.agents.providers.model_flags import is_onnx_local_provider
+    """Probe a provider: chat ping, ``POST /embeddings`` for embedding models, ``POST /rerank`` for rerankers."""
+    from octop.infra.agents.providers.model_flags import (
+        is_onnx_local_provider,
+        is_rerank_model,
+    )
 
     if is_onnx_local_provider(
         getattr(row, "name", None), provider_api_key=getattr(row, "api_key", None)
@@ -297,6 +381,8 @@ async def probe_provider_row(
         return result
 
     mid = _probe_model_id(row, model_id)
+    if is_rerank_model(_probe_model_entry(row, mid)):
+        return await _probe_rerank_endpoint(row, model_id=mid, locale=locale)
     if _should_probe_embedding(row, model_id=mid, embedding=embedding):
         return await _probe_embedding_endpoint(row, model_id=mid, locale=locale)
     started = time.perf_counter()
