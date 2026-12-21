@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { textAssistApi } from "@/api/modules/textAssist";
 import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";
 import { normalizeQuickPrompts } from "./welcomeManifest";
 
@@ -97,5 +98,78 @@ describe("WelcomeConfig", () => {
         welcome_message: "Edited title",
       }),
     );
+  });
+
+  it("generates welcome copy via AI polish when welcome_message is empty", async () => {
+    const assistSpy = vi
+      .spyOn(textAssistApi, "assist")
+      .mockResolvedValue({ text: "你好，我是你的托管编码助手！" });
+    const onSave = vi.fn();
+    try {
+      render(
+        <App>
+          <Drawer open title="Edit expert">
+            <Form
+              initialValues={{
+                name: "托管编码专家",
+                welcome_message: "",
+              }}
+              onFinish={onSave}
+            >
+              <Form.Item name="name" label="Expert name">
+                <Input />
+              </Form.Item>
+              <Form.Item name="welcome_message" noStyle>
+                <WelcomeConfig initialPrompts={prompts} />
+              </Form.Item>
+              <button type="submit">Save expert</button>
+            </Form>
+          </Drawer>
+        </App>,
+      );
+
+      const main = screen.getByRole("dialog");
+      fireEvent.click(
+        within(main).getByRole("button", { name: /experts.pageConfigTitle/ }),
+      );
+      const editor = within((await screen.findAllByRole("dialog"))[1]);
+      const welcome = editor.getByPlaceholderText(
+        "experts.welcomeMessagePlaceholder",
+      );
+      expect(welcome).toHaveValue("");
+
+      fireEvent.click(
+        editor.getByRole("button", { name: /textAssist.action/ }),
+      );
+      await waitFor(() => expect(assistSpy).toHaveBeenCalledTimes(1));
+      expect(assistSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "expert.welcome_message",
+          text: "",
+          context: { name: "托管编码专家" },
+        }),
+      );
+      await waitFor(() =>
+        expect(welcome).toHaveValue("你好，我是你的托管编码助手！"),
+      );
+
+      fireEvent.click(
+        editor.getByRole("button", { name: "experts.configDone" }),
+      );
+      await waitFor(() =>
+        expect(screen.getAllByRole("dialog")).toHaveLength(1),
+      );
+      fireEvent.click(
+        within(main).getByRole("button", { name: "Save expert" }),
+      );
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith({
+          name: "托管编码专家",
+          welcome_message: "你好，我是你的托管编码助手！",
+        }),
+      );
+    } finally {
+      assistSpy.mockRestore();
+    }
   });
 });

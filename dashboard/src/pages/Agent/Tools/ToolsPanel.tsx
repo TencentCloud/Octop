@@ -4,6 +4,7 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { Empty, Spin, Switch, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
@@ -100,6 +101,8 @@ interface ToolsPanelProps {
   source?: "builtin" | "plugin";
   /** Managed experts only list tools Octop can attach. */
   managed?: boolean;
+  /** Optional content rendered inside the built-in tools scroll area under the hint. */
+  header?: ReactNode;
 }
 
 /**
@@ -109,6 +112,7 @@ export default function ToolsPanel({
   agentId,
   source = "builtin",
   managed = false,
+  header,
 }: ToolsPanelProps) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -483,6 +487,7 @@ export default function ToolsPanel({
       <p className={styles.hint}>
         {t(managed ? "toolSettings.hintManaged" : "toolSettings.hint")}
       </p>
+      {header}
       <div className={styles.groups}>
         {builtinGroups.map((group) => (
           <section key={group.key} className={styles.group}>

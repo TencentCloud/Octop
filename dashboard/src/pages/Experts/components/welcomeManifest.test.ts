@@ -5,6 +5,7 @@ import {
   mergeWelcomeIntoManifest,
   normalizeQuickPrompts,
   parseManifestObject,
+  resolveWelcomeManifestPaths,
   serializeQuickPrompts,
   shouldWriteWelcomeManifest,
 } from "./welcomeManifest";
@@ -17,6 +18,47 @@ const prompt = (over: Partial<QuickPrompt> = {}): QuickPrompt => ({
   color: "#e8f4ff",
   icon_name: "sparkles",
   ...over,
+});
+
+describe("resolveWelcomeManifestPaths", () => {
+  it("defaults to .octop/manifest.json with root fallback", () => {
+    expect(resolveWelcomeManifestPaths(undefined)).toEqual({
+      primary: "/.octop/manifest.json",
+      readPaths: ["/.octop/manifest.json", "/manifest.json"],
+    });
+    expect(resolveWelcomeManifestPaths(".octop")).toEqual({
+      primary: "/.octop/manifest.json",
+      readPaths: ["/.octop/manifest.json", "/manifest.json"],
+    });
+  });
+
+  it("uses the managed runner system directory first when configured", () => {
+    expect(resolveWelcomeManifestPaths(".claude")).toEqual({
+      primary: "/.claude/manifest.json",
+      readPaths: [
+        "/.claude/manifest.json",
+        "/.octop/manifest.json",
+        "/manifest.json",
+      ],
+    });
+    expect(resolveWelcomeManifestPaths("/.codebuddy/")).toEqual({
+      primary: "/.codebuddy/manifest.json",
+      readPaths: [
+        "/.codebuddy/manifest.json",
+        "/.octop/manifest.json",
+        "/manifest.json",
+      ],
+    });
+  });
+
+  it("ignores unsafe or empty system_files_path values", () => {
+    expect(resolveWelcomeManifestPaths("../etc").primary).toBe(
+      "/.octop/manifest.json",
+    );
+    expect(resolveWelcomeManifestPaths(".").primary).toBe(
+      "/.octop/manifest.json",
+    );
+  });
 });
 
 describe("shouldWriteWelcomeManifest", () => {

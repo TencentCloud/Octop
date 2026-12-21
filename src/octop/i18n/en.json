@@ -176,7 +176,9 @@
       "not_owner": "Only the user who was asked can answer.",
       "answered_prefix": "User answered: ",
       "native_title": "A few questions first",
-      "native_number_hint": "Reply with the number.",
+      "native_number_hint": "Reply with a number or your answer.",
+      "native_multi_hint": "Multi-select: reply with numbers (e.g. 1,3) or your answer.",
+      "native_submit": "Submit",
       "native_settled": "Chose: {answer}"
     },
     "title": {
@@ -608,6 +610,13 @@
     "PLUGIN_INSTALL_FAILED": "Failed to download or install the plugin: {reason}",
     "PLUGIN_MARKET_FAILED": "Plugin market is temporarily unavailable. Please try again later.",
     "PLUGIN_ALREADY_EXISTS": "Plugin {id} is already installed.",
+    "TAILSCALE_UNSUPPORTED": "Tailscale is not supported on this platform (v1: Docker and Linux servers only).",
+    "TAILSCALE_DOWNLOAD_FAILED": "Failed to download Tailscale binaries.",
+    "TAILSCALE_NOT_INSTALLED": "Tailscale binaries are not installed yet.",
+    "TAILSCALE_DAEMON_FAILED": "Tailscale daemon failed.",
+    "TAILSCALE_AUTH_TIMEOUT": "Timed out waiting for Tailscale authentication.",
+    "TAILSCALE_PLUGIN_DISABLED": "Enable the Tailscale plugin before connecting.",
+    "TAILSCALE_NOT_OWNER": "Another Octop replica owns the Tailscale lease.",
     "KNOWLEDGE_FEATURE_DISABLED": "Knowledge bases are disabled by the administrator.",
     "KNOWLEDGE_PREREQUISITES_RESTART_REQUIRED": "The knowledge-base embedding components were installed but cannot be loaded by this process yet. Restart the server for them to take effect.",
     "KNOWLEDGE_PREREQUISITES_FAILED": "Knowledge-base embedding prerequisites are not ready.",
@@ -778,9 +787,22 @@
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
     "call_deferred_tool": "Call on demand",
+    "DeferExecuteTool": "Run tool",
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
+    "computer_use_list_apps": "List apps",
+    "computer_use_get_app_state": "Look at app",
+    "computer_use_click": "Click",
+    "computer_use_perform_secondary_action": "Secondary action",
+    "computer_use_scroll": "Scroll",
+    "computer_use_drag": "Drag",
+    "computer_use_type_text": "Type text",
+    "computer_use_press_key": "Press key",
+    "computer_use_set_value": "Set value",
+    "computer_use_select_text": "Select text",
+    "computer_use_query": "Find UI elements",
+    "computer_use_list_windows": "List windows",
     "browser_control": "Browser control",
     "send_file_to_user": "Send file",
     "mobile_screenshot": "Mobile screenshot",
@@ -1483,5 +1505,8 @@
     "missing_ocr": "Provider {provider_id} no longer exists, so OCR model {model} cannot be used. Choose another provider in knowledge-base settings, or turn OCR off.",
     "missing_rerank": "Provider {provider_id} no longer exists, so rerank model {model} cannot be used. Choose another provider in knowledge-base settings, or turn reranking off.",
     "missing_graph": "Provider {provider_id} no longer exists, so extraction model {model} cannot be used. Choose another provider under Extraction model, or turn the knowledge graph off."
+  },
+  "computer_use": {
+    "activity": "{action}…"
   }
 }
