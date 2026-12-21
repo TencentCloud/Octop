@@ -7653,8 +7653,6 @@
     "title": "主题",
     "description": "每个主题都是一套完整前端。可以上传 ZIP 安装，点击截图放大预览，选用后刷新页面即可生效。",
     "builtinDescription": "Octop 官方内置控制台，提供完整的智能体对话、专家管理、自动化任务与系统设置界面。",
-    "downloadTemplate": "下载主题模板",
-    "downloadFailed": "模板下载失败",
     "upload": "上传主题",
     "uploaded": "已安装主题 {{name}}",
     "uploadFailed": "主题上传失败",
