@@ -77,6 +77,7 @@ export interface OctopCronRow {
   task_type: "text" | "agent" | "script";
   model: string | null;
   mcp_servers?: string[];
+  knowledge_base_ids?: string[];
   allow_all?: boolean;
   script_lang?: "python" | "bash" | "powershell" | null;
   script_source?: "inline" | "file" | null;
@@ -97,6 +98,7 @@ export interface OctopCronCreateBody {
   model?: string | null;
   task_type?: "text" | "agent" | "script";
   mcp_servers?: string[];
+  knowledge_base_ids?: string[];
   allow_all?: boolean;
   script_lang?: "python" | "bash" | "powershell" | null;
   script_source?: "inline" | "file" | null;
@@ -114,6 +116,7 @@ export interface OctopCronPatchBody {
   model?: string | null;
   task_type?: "text" | "agent" | "script";
   mcp_servers?: string[];
+  knowledge_base_ids?: string[];
   allow_all?: boolean;
   script_lang?: "python" | "bash" | "powershell" | null;
   script_source?: "inline" | "file" | null;

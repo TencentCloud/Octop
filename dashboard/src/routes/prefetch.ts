@@ -32,7 +32,8 @@ const ROUTE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   "/memory": () => import("../pages/Agent/Personalization"),
   "/admin/models": () => import("../pages/Settings/Models"),
   "/admin/users": () => import("../pages/Admin/Users"),
-  "/admin/memory": () => import("../pages/Admin/Memory"),
+  "/personalization/memory/settings/global": () =>
+    import("../pages/Agent/Personalization"),
   "/admin/backend": () => import("../pages/Admin/Storage"),
   "/admin/plugins": () => import("../pages/Admin/Plugins"),
   "/admin/security": () => import("../pages/Settings/Security"),

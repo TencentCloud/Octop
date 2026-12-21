@@ -216,6 +216,68 @@ describe("TrajectoryDrawer", () => {
     );
   });
 
+  it("opens the lower pane from a ledger row, resizes it, and closes it", async () => {
+    await renderDrawer(
+      <TrajectoryDrawer agentId="A1" threadId="T1" open onClose={() => {}} />,
+    );
+
+    const split = document.querySelector("[data-inspector-open]");
+    expect(split).toHaveAttribute("data-inspector-open", "false");
+    expect(
+      screen.queryByRole("separator", { name: "Drag to resize the panes" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /hello/ }));
+    expect(split).toHaveAttribute("data-inspector-open", "true");
+    const separator = screen.getByRole("separator", {
+      name: "Drag to resize the panes",
+      hidden: true,
+    });
+    expect(screen.getByTestId("trajectory-inspector-pane")).toHaveStyle({
+      flex: "0 0 38%",
+    });
+
+    const splitEl = split as HTMLElement;
+    vi.spyOn(splitEl, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      bottom: 400,
+      right: 320,
+      width: 320,
+      height: 400,
+      toJSON() {
+        return {};
+      },
+    });
+    fireEvent.pointerDown(separator, { clientY: 240 });
+    const move = new MouseEvent("pointermove", {
+      bubbles: true,
+      cancelable: true,
+      clientY: 100,
+    });
+    Object.defineProperty(move, "clientY", { value: 100 });
+    act(() => {
+      separator.dispatchEvent(move);
+    });
+    expect(screen.getByTestId("trajectory-inspector-pane")).toHaveStyle({
+      flex: "0 0 72%",
+    });
+    fireEvent.pointerUp(separator);
+
+    fireEvent.click(
+      screen.getByTestId("trajectory-inspector-close", { hidden: true }),
+    );
+    expect(split).toHaveAttribute("data-inspector-open", "false");
+    expect(
+      screen.queryByRole("separator", { name: "Drag to resize the panes" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /hello/ }));
+    expect(split).toHaveAttribute("data-inspector-open", "true");
+  });
+
   it("keeps the inspector visible and shows a placeholder until a record is selected", async () => {
     await renderDrawer(
       <TrajectoryDrawer agentId="A1" threadId="T1" open onClose={() => {}} />,

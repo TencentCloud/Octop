@@ -2,7 +2,20 @@
 export const TEAM_ICON_NAME = "users";
 
 /** Bundled cartoon portrait, same style as expert avatars. */
-export const TEAM_AVATAR_URL = "/experts/avatars/team-host.svg";
+export const TEAM_AVATAR_URL = "/experts/avatars/team-1.svg";
+
+/** Retired team portraits remapped to ``TEAM_AVATAR_URL``. */
+const LEGACY_TEAM_AVATARS = new Set([
+  "/experts/avatars/multi-agent-orchestrator.svg",
+  "/experts/avatars/team-host.svg",
+  "/experts/avatars/team-lead.svg",
+  "/experts/avatars/team-standup.svg",
+  "/experts/avatars/team-pair.svg",
+  "/experts/avatars/team-circle.svg",
+  "/experts/avatars/team-brainstorm.svg",
+  "/experts/avatars/team-remote.svg",
+  "/experts/avatars/team-crew.svg",
+]);
 
 /** True when this agent is a team host (group chat), not a solo expert. */
 export function isTeamAgent(
@@ -105,7 +118,7 @@ export function resolveSpeakerFace<T extends { agent_id: string }>(
 /** Team card / chat portrait; falls back to the bundled cartoon. */
 export function teamPortraitUrl(iconUrl?: string | null): string {
   const url = iconUrl?.trim() || "";
-  if (!url || url === "/experts/avatars/multi-agent-orchestrator.svg") {
+  if (!url || LEGACY_TEAM_AVATARS.has(url)) {
     return TEAM_AVATAR_URL;
   }
   return url;

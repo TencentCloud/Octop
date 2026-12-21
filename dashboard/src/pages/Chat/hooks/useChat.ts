@@ -1,3 +1,4 @@
+import type { TurnOutcome } from "../../../api/modules/octopThreads";
 import {
   useState,
   useCallback,
@@ -577,11 +578,18 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
       const targetIdx = callId ? callIdToMergedIndex[callId] : undefined;
       if (targetIdx !== undefined) {
         const existing = merged[targetIdx];
+        const incomingAttachments = current.attachments;
+        const attachments =
+          incomingAttachments && incomingAttachments.length > 0
+            ? mergeAttachments(existing.attachments, incomingAttachments)
+            : existing.attachments;
         merged[targetIdx] = {
           ...existing,
+          attachments:
+            attachments && attachments.length > 0 ? attachments : undefined,
           toolData: {
             ...existing.toolData,
-            output: current.toolData?.output,
+            output: current.toolData?.output || existing.toolData?.output,
             errorCode: current.toolData?.errorCode,
             returnCode: current.toolData?.returnCode,
             ...(current.toolData?.artifact != null
@@ -828,6 +836,7 @@ async function loadThreadHistory(
   hasMore: boolean;
   nextOffset: number;
   nextCursor: string | null;
+  lastTurn?: TurnOutcome | null;
   turnActive: boolean;
   artifacts: ThreadArtifact[];
   projectionLoading: boolean;
@@ -866,23 +875,27 @@ async function loadThreadHistory(
     syncSessionMode(threadId, history.session_mode);
     chatStore.setPendingPlanPath(threadId, history.pending_plan_path);
   }
-  const messages = injectPendingHitlMessage(
-    convertHistoryMessages(
-      history.messages.filter(
-        (message) =>
-          message.role === "user" ||
-          message.role === "assistant" ||
-          message.role === "tool",
-      ),
-      agentId,
+  const converted = convertHistoryMessages(
+    history.messages.filter(
+      (message) =>
+        message.role === "user" ||
+        message.role === "assistant" ||
+        message.role === "tool",
     ),
-    history.hitl_pending,
+    agentId,
   );
+  // The pending pause belongs to the latest page. Injecting it into an older
+  // page would hand its pending id to an older orphan ask card.
+  const messages =
+    offset === 0
+      ? injectPendingHitlMessage(converted, history.hitl_pending)
+      : converted;
   return {
     messages,
     hasMore: Boolean(history.has_more),
     nextOffset: offset + limit,
     nextCursor: history.next_cursor ?? null,
+    lastTurn: history.last_turn,
     turnActive: Boolean(history.turn_active),
     artifacts,
     projectionLoading: Boolean(history.history_loading),
@@ -990,6 +1003,7 @@ export function useChat(
     pendingPlanPath,
     liveSpeakers,
     activeTurnId,
+    lastTurn,
   } = useSyncExternalStore(subscribeStore, getStoreSnapshot);
 
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -1170,6 +1184,7 @@ export function useChat(
           !chatStore.isHistoryReadCurrent(key, epoch)
         )
           return;
+        chatStore.hydrateTurn(key, loaded.lastTurn, loaded.turnActive);
         // Re-read after the await. A send during this fetch appends a local
         // turn the server page does not have yet; replacing the list drops
         // that bubble while the websocket turn keeps running. A browser cache
@@ -1330,6 +1345,7 @@ export function useChat(
 
       try {
         const {
+          lastTurn,
           messages: latest,
           hasMore,
           nextOffset,
@@ -1343,6 +1359,7 @@ export function useChat(
         )
           return;
 
+        chatStore.hydrateTurn(key, lastTurn, turnActive);
         // Keep older pages and any local turn sent while this refresh was
         // in flight. `snap` is from before the await and must not be the
         // message source — a send during the fetch lives only on the store.
@@ -1484,6 +1501,7 @@ export function useChat(
     pendingPlanPath,
     liveSpeakers,
     activeTurnId,
+    lastTurn,
     sendMessage,
     editAndResend,
     cancelStream,

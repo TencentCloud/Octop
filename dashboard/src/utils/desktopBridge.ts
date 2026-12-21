@@ -11,6 +11,19 @@ export interface DesktopClientSettings {
   stableOnly: boolean;
 }
 
+export type DesktopUpdatePhase =
+  | "downloading"
+  | "stopping"
+  | "installing"
+  | "error";
+
+/** Shell upgrade progress. Older shells omit ``onUpdateProgress``. */
+export interface DesktopUpdateProgress {
+  phase: DesktopUpdatePhase;
+  /** 0–100, or null when the phase has no quantity. */
+  percent: number | null;
+}
+
 export interface DesktopUpdateCheckResult {
   status: "update-available" | "up-to-date" | "error";
   currentVersion: string;
@@ -70,7 +83,16 @@ export interface DesktopSessionBridge {
   revoke(accessToken: string): Promise<boolean>;
 }
 
+export type StarProbe =
+  | { kind: "already_starred" }
+  | { kind: "can_star"; login: string; ticket: string }
+  | { kind: "web" };
+
 export interface OctopDesktopBridge {
+  githubStar?: {
+    check(): Promise<StarProbe>;
+    star(ticket: string): Promise<"starred" | "account_changed" | "unknown">;
+  };
   session?: DesktopSessionBridge;
   /**
    * Where to dial WebSockets (§5.2). Absent on an older shell, and null when the
@@ -120,6 +142,13 @@ export interface OctopDesktopBridge {
   checkForUpdates(): Promise<DesktopUpdateCheckResult>;
   /** Start the shell install. Takes no arguments; the page confirms first. */
   installUpdate(): Promise<void>;
+  /**
+   * Download, service-exit, and handoff progress. Absent on a shell from
+   * before this event; the page then keeps working without a bar.
+   */
+  onUpdateProgress?(
+    callback: (progress: DesktopUpdateProgress) => void,
+  ): () => void;
 }
 
 declare global {

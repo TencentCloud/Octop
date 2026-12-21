@@ -2,17 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Tabs } from "antd";
-import { Puzzle, Store } from "lucide-react";
 import PageShell from "../../../layouts/PageShell";
-import TabLabel from "../../../components/TabLabel";
 import { InstalledPluginsPanel } from "./InstalledPluginsPanel";
 import { PluginMarketPanel } from "./PluginMarketPanel";
+import ThemesPanel from "./ThemesPanel";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { PLUGIN_TAB_PERMISSIONS, userCan } from "../../../utils/permissions";
 
-type TabKey = "installed" | "market";
+type TabKey = "installed" | "themes" | "market";
 
 function parseTab(raw: string | null): TabKey {
+  if (raw === "themes") return "themes";
   if (raw === "market") return "market";
   // Legacy ?tab=agent-tools redirects to installed (tools live in plugin detail).
   return "installed";
@@ -27,7 +27,7 @@ export default function AdminPluginsPage() {
   );
   const visibleTabs = useMemo(
     () =>
-      (["installed", "market"] as const).filter((key) =>
+      (["installed", "themes", "market"] as const).filter((key) =>
         userCan(user, PLUGIN_TAB_PERMISSIONS[key]),
       ),
     [user],
@@ -64,12 +64,17 @@ export default function AdminPluginsPage() {
             ? [
                 {
                   key: "installed",
-                  label: (
-                    <TabLabel icon={Puzzle}>
-                      {t("plugins.tabInstalled")}
-                    </TabLabel>
-                  ),
+                  label: t("plugins.tabInstalled"),
                   children: <InstalledPluginsPanel />,
+                },
+              ]
+            : []),
+          ...(visibleTabs.includes("themes")
+            ? [
+                {
+                  key: "themes",
+                  label: t("plugins.tabThemes"),
+                  children: <ThemesPanel />,
                 },
               ]
             : []),
@@ -77,9 +82,7 @@ export default function AdminPluginsPage() {
             ? [
                 {
                   key: "market",
-                  label: (
-                    <TabLabel icon={Store}>{t("plugins.tabMarket")}</TabLabel>
-                  ),
+                  label: t("plugins.tabMarket"),
                   children: <PluginMarketPanel />,
                 },
               ]

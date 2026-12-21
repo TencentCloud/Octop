@@ -1,3 +1,4 @@
+import { memoryPaths } from "../routes/memoryPaths";
 import type { ReactNode } from "react";
 import {
   Monitor,
@@ -6,9 +7,8 @@ import {
   SlidersHorizontal,
   Waypoints,
   Link2,
-  Database,
+  ChartNetwork,
   Cpu,
-  Brain,
   Users as UsersIcon,
   Activity,
   Share2,
@@ -20,8 +20,21 @@ import {
   GraduationCap,
   Shield,
   PanelsTopLeft,
+  Blocks,
+  Kanban,
+  LayoutGrid,
+  Compass,
+  Rocket,
+  Terminal,
+  Bot,
+  Layers,
+  Gauge,
+  Globe,
+  ClipboardList,
+  Radar,
 } from "lucide-react";
 import type { OctopUser } from "../api/modules/auth";
+import type { PluginAppItem } from "../api/modules/plugins";
 import { navAllowed, userCan } from "../utils/permissions";
 
 export const EXPANDED_WIDTH = 220;
@@ -37,6 +50,7 @@ const PERSONALIZATION_NAV_TABS = [
   { key: "agent_plugins", path: "/personalization/plugins" },
   { key: "mbti", path: "/personalization/mbti" },
   { key: "memory", path: "/personalization/memory" },
+  { key: "memory_defaults", path: memoryPaths.global },
 ] as const;
 
 function personalizationNavPath(user: OctopUser | null): string {
@@ -51,7 +65,107 @@ export interface NavItem {
   path: string;
   icon: ReactNode;
   labelKey: string;
+  /** Direct label for plugin-contributed app items; takes precedence over labelKey. */
+  label?: string;
   badge?: string;
+}
+
+const PLUGIN_APP_NAV_KEY_RE =
+  /^app:[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,47}$/;
+
+export function isPluginAppNavKey(key: string): boolean {
+  return PLUGIN_APP_NAV_KEY_RE.test(key);
+}
+
+export function navItemLabel(
+  item: NavItem,
+  translate: (key: string) => string,
+): string {
+  return item.label ?? translate(item.labelKey);
+}
+
+function resolvePluginAppLabel(app: PluginAppItem, locale?: string): string {
+  const labels = app.labels;
+  if (!labels) return app.name;
+  const normalized = (locale ?? "").trim();
+  if (normalized) {
+    if (labels[normalized]) return labels[normalized];
+    const lower = normalized.toLowerCase();
+    const base = lower.split(/[-_]/)[0];
+    for (const [k, v] of Object.entries(labels)) {
+      if (!v) continue;
+      const kl = k.toLowerCase();
+      if (kl === lower || kl === base || kl.split(/[-_]/)[0] === base) {
+        return v;
+      }
+    }
+  }
+  return app.name;
+}
+
+function renderPluginAppIcon(name?: string): ReactNode {
+  const raw = (name ?? "").trim();
+  const props = { size: iconSize, strokeWidth: iconStroke };
+  switch (raw.toLowerCase()) {
+    case "kanban":
+      return <Kanban {...props} />;
+    case "layout-grid":
+    case "grid":
+      return <LayoutGrid {...props} />;
+    case "compass":
+      return <Compass {...props} />;
+    case "rocket":
+      return <Rocket {...props} />;
+    case "terminal":
+      return <Terminal {...props} />;
+    case "bot":
+      return <Bot {...props} />;
+    case "activity":
+      return <Activity {...props} />;
+    case "puzzle":
+      return <Puzzle {...props} />;
+    case "sparkles":
+      return <Sparkles {...props} />;
+    case "layers":
+      return <Layers {...props} />;
+    case "gauge":
+      return <Gauge {...props} />;
+    case "globe":
+      return <Globe {...props} />;
+    case "clipboard-list":
+      return <ClipboardList {...props} />;
+    case "monitor":
+      return <Monitor {...props} />;
+    case "radar":
+      return <Radar {...props} />;
+    case "cpu":
+      return <Cpu {...props} />;
+    case "users":
+      return <UsersIcon {...props} />;
+    case "blocks":
+    case "":
+      return <Blocks {...props} />;
+    default:
+      if (/[^\u0020-\u007e]/.test(raw) && [...raw].length <= 4) {
+        return (
+          <span
+            aria-hidden
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: iconSize,
+              height: iconSize,
+              fontSize: 14,
+              lineHeight: 1,
+            }}
+          >
+            {raw}
+          </span>
+        );
+      }
+      return <Blocks {...props} />;
+  }
 }
 
 export interface NavSection {
@@ -73,27 +187,32 @@ export const SIDEBAR_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
+  "skill-packages",
   "bridge",
   "workbench",
   "remote-desktop",
   "acp",
   "admin-users",
   "models",
-  "admin-memory",
   "admin-storage",
   "admin-plugins",
   "admin-security",
   "admin-advanced",
 ] as const;
 
-export const BUILTIN_NAV_GROUP_IDS = ["settings", "control", "admin"] as const;
+export const BUILTIN_NAV_GROUP_IDS = [
+  "apps",
+  "settings",
+  "control",
+  "admin",
+] as const;
 
 const BUILTIN_NAV_GROUP_LABEL_KEYS: Record<
   (typeof BUILTIN_NAV_GROUP_IDS)[number],
   string
 > = {
+  apps: "nav.apps",
   settings: "nav.settings",
   control: "nav.control",
   admin: "nav.admin",
@@ -128,15 +247,14 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
+  "skill-packages",
   "bridge",
   "workbench",
   "remote-desktop",
   "acp",
   "admin-users",
   "models",
-  "admin-memory",
   "admin-storage",
   "admin-plugins",
   "admin-security",
@@ -152,7 +270,11 @@ export function isGroupedNavKey(key: string): boolean {
 
 export function buildNavSections(
   user: OctopUser | null,
-  opts?: { mobileEnabled?: boolean },
+  opts?: {
+    mobileEnabled?: boolean;
+    pluginApps?: PluginAppItem[];
+    locale?: string;
+  },
 ): NavSection[] {
   const topItems: NavItem[] = [
     {
@@ -188,6 +310,27 @@ export function buildNavSections(
   }
   const sections: NavSection[] = [{ items: topItems }];
 
+  const appItems: NavItem[] = [];
+  for (const app of opts?.pluginApps ?? []) {
+    if (!isPluginAppNavKey(app.key) || !app.plugin_id || !app.app_id) continue;
+    appItems.push({
+      key: app.key,
+      path: `/apps/${encodeURIComponent(app.plugin_id)}/${encodeURIComponent(
+        app.app_id,
+      )}`,
+      icon: renderPluginAppIcon(app.icon),
+      labelKey: app.key,
+      label: resolvePluginAppLabel(app, opts?.locale),
+    });
+  }
+  if (appItems.length > 0) {
+    sections.push({
+      id: "apps",
+      groupKey: "nav.apps",
+      items: appItems,
+    });
+  }
+
   const settingsItems: NavItem[] = [];
   if (navAllowed(user, "personalization")) {
     settingsItems.push({
@@ -213,20 +356,20 @@ export function buildNavSections(
       labelKey: "nav.connectors",
     });
   }
+  if (navAllowed(user, "knowledge-bases")) {
+    settingsItems.push({
+      key: "knowledge-bases",
+      path: "/knowledge-bases",
+      icon: <ChartNetwork size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.knowledgeBases",
+    });
+  }
   if (navAllowed(user, "skill-packages")) {
     settingsItems.push({
       key: "skill-packages",
       path: "/skill-packages",
       icon: <Package size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.skillPackages",
-    });
-  }
-  if (navAllowed(user, "knowledge-bases")) {
-    settingsItems.push({
-      key: "knowledge-bases",
-      path: "/knowledge-bases",
-      icon: <Database size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.knowledgeBases",
     });
   }
   if (navAllowed(user, "bridge")) {
@@ -298,14 +441,6 @@ export function buildNavSections(
       path: "/admin/models",
       icon: <Cpu size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.models",
-    });
-  }
-  if (navAllowed(user, "admin-memory")) {
-    adminItems.push({
-      key: "admin-memory",
-      path: "/admin/memory",
-      icon: <Brain size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.adminMemory",
     });
   }
   if (navAllowed(user, "admin-storage")) {

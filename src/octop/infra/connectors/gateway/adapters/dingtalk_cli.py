@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import shlex
 from typing import Any
 
-from octop.infra.connectors.gateway.cli_dirs import resolve_cli_config_key
+from octop.infra.connectors.gateway.cli_dirs import cli_instance_dirs, scrubbed_environ
 from octop.infra.connectors.gateway.cli_runner import resolve_binary, run_cli
-from octop.infra.utils.paths import PathLayout
 
 _KIND = "dingtalk-cli"
 _TIMEOUT_S = 60.0
@@ -95,15 +93,17 @@ def probe_credentials(creds: dict[str, Any]) -> None:
 def prepare_env(creds: dict[str, Any]) -> dict[str, str]:
     client_id = str(creds.get("client_id") or "").strip()
     client_secret = str(creds.get("client_secret") or "").strip()
-    config_dir = PathLayout.from_env().ensure_connector_cli_instance_dir(
-        _KIND, resolve_cli_config_key(creds)
+    config_dir, keychain_dir = cli_instance_dirs(_KIND, creds)
+    # Config dir alone does not isolate tokens. The keychain path has to be
+    # absolute and present on login, status, tool calls, and logout.
+    # scrubbed_environ drops every inherited DWS_* name, including ones added
+    # by a future CLI release. The app pair below is this instance's own.
+    env = scrubbed_environ("DWS_")
+    env.update(
+        DWS_CONFIG_DIR=str(config_dir),
+        DWS_KEYCHAIN_DIR=str(keychain_dir),
+        DWS_DISABLE_KEYCHAIN="1",
     )
-    env = os.environ.copy()
-    env.update(DWS_CONFIG_DIR=str(config_dir), DWS_DISABLE_KEYCHAIN="1")
-    # Without a custom app pair, dws logs in through DingTalk's official app;
-    # never inherit a host-wide pair into another user's instance.
-    env.pop("DWS_CLIENT_ID", None)
-    env.pop("DWS_CLIENT_SECRET", None)
     if client_id and client_secret:
         env.update(DWS_CLIENT_ID=client_id, DWS_CLIENT_SECRET=client_secret)
     return env

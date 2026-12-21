@@ -73,15 +73,15 @@ function ServerExtraction({ run }: { run: LastExtractRun }) {
 export default function LastExtractionStatus({
   run,
   codex,
+  flat = false,
 }: {
   run?: LastExtractRun | null;
   codex?: CodexReviewRun | null;
+  flat?: boolean;
 }) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
-  if (!codex) return run ? <ServerExtraction run={run} /> : null;
-
-  const review = (
+  const review = codex && (
     <Alert
       style={{ marginBottom: 16 }}
       showIcon
@@ -111,6 +111,31 @@ export default function LastExtractionStatus({
       }
     />
   );
+  if (flat) {
+    const server = run && (
+      <div data-source="server">
+        <div data-source-label>
+          {t("memory.pipeline.serverExtraction", "上一次服务端提取")}
+        </div>
+        <ServerExtraction run={run} />
+      </div>
+    );
+    const reviewBlock = review && <div data-source="review">{review}</div>;
+    return codex &&
+      run?.timestamp &&
+      Date.parse(codex.timestamp) > Date.parse(run.timestamp) ? (
+      <>
+        {reviewBlock}
+        {server}
+      </>
+    ) : (
+      <>
+        {server}
+        {reviewBlock}
+      </>
+    );
+  }
+  if (!codex) return run ? <ServerExtraction run={run} /> : null;
   if (!run) return review;
   const serverLabel = t("memory.pipeline.serverExtraction", "上一次服务端提取");
   if (

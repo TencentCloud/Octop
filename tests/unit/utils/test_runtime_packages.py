@@ -6,7 +6,11 @@ import subprocess
 import sys
 
 import pytest
+from packaging.requirements import Requirement
 
+from octop.infra.agents.providers import onnx_service
+from octop.infra.backend import opensandbox_deps
+from octop.infra.knowledge import ocr
 from octop.infra.utils import runtime_packages as mod
 
 
@@ -94,7 +98,18 @@ def test_install_packages_bootstraps_pip_on_missing_module(monkeypatch) -> None:
     assert any(cmd[:3] == [sys.executable, "-m", "ensurepip"] for cmd in calls)
 
 
-def test_install_packages_extra_fallback(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "spec",
+    [
+        onnx_service._LOCAL_EMBEDDING_SPEC,
+        ocr._LOCAL_SPEC,
+        ocr._PDF_SPEC,
+        opensandbox_deps._OPENSANDBOX_SPEC,
+    ],
+)
+@pytest.mark.parametrize("uv_bin", ["/usr/bin/uv", None])
+def test_install_packages_never_requests_octop(monkeypatch, spec, uv_bin) -> None:
+    """A failed install must not fall back to resolving ``octop`` (#1964: app downgrade)."""
     calls: list[list[str]] = []
 
     class FakeProc:
@@ -102,12 +117,18 @@ def test_install_packages_extra_fallback(monkeypatch) -> None:
         stderr = "network error"
         stdout = ""
 
-    monkeypatch.setattr(mod, "find_uv_binary", lambda: None)
+    monkeypatch.setattr(mod, "find_uv_binary", lambda: uv_bin)
     monkeypatch.setattr(subprocess, "run", lambda cmd, **_kw: calls.append(list(cmd)) or FakeProc())
-    spec = mod.PackageInstallSpec(packages=("fastembed>=0.4",), extra_fallback="local-embedding")
     with pytest.raises(RuntimeError, match="Could not install optional Python components"):
         mod.install_packages(spec, is_satisfied=lambda: False)
-    assert any("octop[local-embedding]" in cmd for cmd in calls)
+    install_cmds = [cmd for cmd in calls if "install" in cmd]
+    assert install_cmds
+    for cmd in install_cmds:
+        reqs = cmd[cmd.index("install") + 1 :]
+        args = [arg for arg in reqs if not arg.startswith("-") and arg != sys.executable]
+        names = {Requirement(arg).name for arg in args}
+        assert names == {Requirement(pkg).name for pkg in spec.packages}
+        assert "octop" not in names
 
 
 def test_find_uv_binary_uses_custom_search_paths(monkeypatch, tmp_path) -> None:

@@ -21,6 +21,37 @@ export interface WelcomeManifestSnapshot {
   data: WelcomeConfigData;
 }
 
+const DEFAULT_MANIFEST_PATH = "/.octop/manifest.json";
+const LEGACY_MANIFEST_PATH = "/manifest.json";
+
+/**
+ * Resolve workspace manifest read/write paths for an agent.
+ * Mirrors backend ``workspace_manifest_rel`` / ``_manifest_read_paths`` so
+ * managed experts with a runner-specific ``system_files_path`` (e.g. ``.claude``)
+ * persist quick-start cards to the same manifest the backend reads first.
+ */
+export function resolveWelcomeManifestPaths(systemFilesPath?: unknown): {
+  primary: string;
+  readPaths: string[];
+} {
+  let prefix = "";
+  if (typeof systemFilesPath === "string") {
+    const cleaned = systemFilesPath
+      .trim()
+      .replace(/\\/g, "/")
+      .replace(/^\/+|\/+$/g, "");
+    if (cleaned && cleaned !== "." && !cleaned.split("/").includes("..")) {
+      prefix = cleaned;
+    }
+  }
+  const primary = prefix ? `/${prefix}/manifest.json` : DEFAULT_MANIFEST_PATH;
+  const readPaths = [primary];
+  for (const fallback of [DEFAULT_MANIFEST_PATH, LEGACY_MANIFEST_PATH]) {
+    if (!readPaths.includes(fallback)) readPaths.push(fallback);
+  }
+  return { primary, readPaths };
+}
+
 /** Only persist page config after a successful load, and only if the user edited it. */
 export function shouldWriteWelcomeManifest(
   status: WelcomeManifestStatus,

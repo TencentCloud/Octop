@@ -7,8 +7,10 @@ from typing import Any, Protocol
 from octop.infra.connectors.gateway.adapters import (
     agently_cli,
     baidu_map,
+    cnb,
     ctrip_wendao,
     dingtalk_cli,
+    eastmoney_mxds,
     feishu_cli,
     fliggy,
     gitea,
@@ -22,6 +24,7 @@ from octop.infra.connectors.gateway.adapters import (
     wechat_reading,
     wecom_cli,
     weknora,
+    wps_knowledgebase,
     yuandian,
 )
 
@@ -53,6 +56,9 @@ _ADAPTERS: dict[str, GatewayAdapter] = {
     "weknora": weknora,
     "ragflow": ragflow,
     "gitea": gitea,
+    "cnb": cnb,
+    "eastmoney-mxds": eastmoney_mxds,
+    "wps-knowledgebase": wps_knowledgebase,
 }
 
 

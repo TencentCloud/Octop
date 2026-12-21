@@ -230,6 +230,25 @@ export interface FeishuUserAuthCompleteResult {
   cli_config_key: string;
 }
 
+export interface BrowserLoginStartResult {
+  kind: string;
+  code: string;
+  authorize_url: string;
+  expires_in?: number;
+  user_code?: string;
+  interval?: number;
+}
+
+export interface BrowserLoginPollResult {
+  status: "pending" | "authorized" | "cancelled" | "error";
+  token?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  oauth_client_id?: string;
+  slow_down?: boolean;
+  error?: string;
+}
+
 export interface AgentlyAuthStatus {
   status: "idle" | "pending" | "authorized" | "expired" | "error";
   verification_url: string | null;
@@ -342,6 +361,24 @@ export const connectorsApi = {
     request<{ credentials: Record<string, unknown> }>(
       `/connectors/auth/${kind}/exchange-code`,
       { method: "POST", body: JSON.stringify(body) },
+    ),
+
+  startBrowserLogin: (kind: string, baseUrl?: string) =>
+    request<BrowserLoginStartResult>(
+      `/connectors/auth/${encodeURIComponent(kind)}/browser-login/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(baseUrl ? { base_url: baseUrl } : {}),
+      },
+    ),
+
+  pollBrowserLogin: (kind: string, code: string, baseUrl?: string) =>
+    request<BrowserLoginPollResult>(
+      `/connectors/auth/${encodeURIComponent(kind)}/browser-login/poll`,
+      {
+        method: "POST",
+        body: JSON.stringify(baseUrl ? { code, base_url: baseUrl } : { code }),
+      },
     ),
 
   testCredentials: (body: {

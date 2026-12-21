@@ -95,19 +95,22 @@ export interface CreateMarketExpertBody extends AgentRuntimeApiFields {
   quick_prompts?: ExpertMarketQuickPrompt[];
 }
 
-function hubListPath(query: string, scene: string): string {
+function hubListPath(query: string, scene: string, skillset = false): string {
   const params = new URLSearchParams();
   const q = query.trim();
   const s = scene.trim();
   if (q) params.set("q", q);
   if (s) params.set("scene", s);
+  if (skillset) params.set("skillset", "1");
   const qs = params.toString();
   return qs ? `/experts/hub?${qs}` : "/experts/hub";
 }
 
 export const expertMarketApi = {
-  list: (query: string, scene = "") =>
-    request<ExpertHubListResponse>(hubListPath(query, scene)),
+  list: (query: string, scene = "", options?: { skillset?: boolean }) =>
+    request<ExpertHubListResponse>(
+      hubListPath(query, scene, Boolean(options?.skillset)),
+    ),
 
   get: (slug: string) =>
     request<MarketExpert>(`/experts/hub/${encodeURIComponent(slug)}`),

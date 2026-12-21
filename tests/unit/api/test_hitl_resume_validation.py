@@ -5,11 +5,24 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from octop.api.routers.chat.models import HitlResumeBody
+from octop.api.routers.chat.models import HitlResumeBody, UserTurnWsFrame
 
 
 def _body(decisions: list[dict]) -> HitlResumeBody:
     return HitlResumeBody(thread_id="thr1", decisions=decisions)
+
+
+def test_user_turn_accepts_smart_hitl_policy() -> None:
+    frame = UserTurnWsFrame.model_validate(
+        {
+            "type": "user_turn",
+            "thread_id": "thr_01M955KYZA1F6J4W092SVFNHEQ",
+            "text": "列出工作区文件",
+            "hitl_policy": {"mode": "smart"},
+        }
+    )
+    assert frame.hitl_policy is not None
+    assert frame.hitl_policy.mode == "smart"
 
 
 class TestAccepted:

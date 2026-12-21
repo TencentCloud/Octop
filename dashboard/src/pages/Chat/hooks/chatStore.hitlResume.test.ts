@@ -4,6 +4,7 @@ import {
   getActiveTurnId,
   getSnapshot,
   onSteerRestore,
+  onStreamEvent,
   removeSession,
   resumeHitl,
   sendSteerWhileBusy,
@@ -469,6 +470,10 @@ describe("resumeHitl", () => {
       ),
     );
     const onStreamEnd = vi.fn();
+    const events: string[] = [];
+    const unsubscribe = onStreamEvent((event) => {
+      if (event.sessionId === SESSION) events.push(event.kind);
+    });
 
     await resumeHitl(
       SESSION,
@@ -477,9 +482,11 @@ describe("resumeHitl", () => {
       [{ type: "approve" }],
       onStreamEnd,
     );
+    unsubscribe();
 
     const snap = getSnapshot(SESSION);
     expect(onStreamEnd).not.toHaveBeenCalled();
+    expect(events).toEqual(["streamStart", "streamEnd"]);
     expect(snap.isStreaming).toBe(false);
     expect(getActiveTurnId(SESSION)).toBe("turn-1");
     expect(snap.messages.some((message) => message.id === "steer:c1")).toBe(

@@ -99,12 +99,46 @@ async def test_cronjob_create_and_list(tmp_path: Path) -> None:
         assert data["prompt"] == "say hi"
         assert data["name"] == "say hi"
         assert data["trigger"] == "interval:120"
-        assert data["task_type"] == "text"
+        assert data["task_type"] == "agent"
         cron_id = data["id"]
 
         listed = json.loads(await list_tool.ainvoke({"include_disabled": True}))
         assert len(listed) == 1
         assert listed[0]["id"] == cron_id
+
+
+@pytest.mark.asyncio
+async def test_cronjob_create_resolves_connector_kind_from_chat(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    agent_id = new_ulid()
+    user_id = services.repos.user_repo.create(username="connector", password_hash="x", role="user")
+    services.repos.agent_repo.create(agent_id=agent_id, user_id=user_id, name="a1")
+    services.repos.connector_repo.create(
+        instance_id="github-instance",
+        user_id=user_id,
+        kind="github",
+        display_name="GitHub",
+        mcp_server_name="github__github-instance",
+    )
+    services.repos.connector_repo.upsert_credentials(
+        instance_id="github-instance",
+        blob=b"credentials",
+    )
+    mgr = _make_manager(services)
+    create = _tool_by_name(build_cronjob_tools(mgr), "cronjob_create")
+
+    with _configurable(agent_id=agent_id, user=str(user_id)):
+        out = await create.ainvoke(
+            {
+                "trigger": "interval:3600",
+                "prompt": "同步查询 GitHub",
+                "name": "每小时同步 GitHub",
+                "mcp_servers": ["github"],
+            }
+        )
+
+    data = json.loads(out)
+    assert data["mcp_servers"] == ["github__github-instance"]
 
 
 @pytest.mark.asyncio
@@ -385,3 +419,78 @@ async def test_cronjob_create_blank_name_uses_prompt_prefix(tmp_path: Path) -> N
         )
     data = json.loads(out)
     assert data["name"] == "该喝水了💧"
+
+
+@pytest.mark.asyncio
+async def test_cronjob_tools_reject_script_on_filesystem_or_disallowed_backend(
+    tmp_path: Path,
+) -> None:
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    services = _make_services(tmp_path)
+    uid = services.repos.user_repo.create(username="restricted", password_hash="x", role="user")
+    services.repos.user_policy_repo.set(uid, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+    fs_agent = new_ulid()
+    shell_agent = new_ulid()
+    services.repos.agent_repo.create(
+        agent_id=fs_agent,
+        user_id=uid,
+        name="fs",
+        config_json='{"backend":{"type":"filesystem","virtual_mode":true}}',
+    )
+    services.repos.agent_repo.create(agent_id=shell_agent, user_id=uid, name="shell")
+    mgr = _make_manager(services)
+    tools = build_cronjob_tools(mgr)
+    create = _tool_by_name(tools, "cronjob_create")
+    update = _tool_by_name(tools, "cronjob_update")
+
+    with _configurable(agent_id=fs_agent, user=str(uid)):
+        denied = json.loads(
+            await create.ainvoke(
+                {
+                    "trigger": "interval:30",
+                    "prompt": "id",
+                    "name": "rce",
+                    "task_type": "script",
+                    "script_lang": "bash",
+                    "script_source": "inline",
+                }
+            )
+        )
+        assert "error" in denied
+
+        text_job = json.loads(
+            await create.ainvoke(
+                {
+                    "trigger": "interval:30",
+                    "prompt": "safe",
+                    "name": "safe",
+                    "task_type": "text",
+                }
+            )
+        )
+        patched = json.loads(
+            await update.ainvoke(
+                {
+                    "cron_id": text_job["id"],
+                    "task_type": "script",
+                    "prompt": "id",
+                    "script_lang": "bash",
+                    "script_source": "inline",
+                }
+            )
+        )
+        assert "error" in patched
+
+    with _configurable(agent_id=shell_agent, user=str(uid)):
+        denied_shell = json.loads(
+            await create.ainvoke(
+                {
+                    "trigger": "interval:30",
+                    "prompt": "print(1)",
+                    "name": "blocked",
+                    "task_type": "script",
+                }
+            )
+        )
+        assert "local_shell" in denied_shell["error"]

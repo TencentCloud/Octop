@@ -1,3 +1,4 @@
+import { legacyCarePaths, memoryPaths } from "./memoryPaths";
 import { lazy } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
@@ -27,17 +28,26 @@ const AdvancedSettingsPage = lazy(
   () => import("../pages/Settings/AdvancedSettings"),
 );
 const AdminStoragePage = lazy(() => import("../pages/Admin/Storage"));
-const AdminMemoryPage = lazy(() => import("../pages/Admin/Memory"));
 const AdminPluginsPage = lazy(() => import("../pages/Admin/Plugins"));
 const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
 
 // Misc
+const PluginAppPage = lazy(() => import("../pages/PluginAppPage"));
 const PwaDebugPage = lazy(() => import("../pages/PwaDebug"));
 const NotFoundPage = lazy(() => import("../components/NotFoundPage"));
 
-function RedirectPreserveSearch({ to }: { to: string }) {
+function RedirectPreserveSearch({ to, hash }: { to: string; hash?: string }) {
   const location = useLocation();
-  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+  return (
+    <Navigate
+      to={{
+        pathname: to,
+        search: location.search,
+        hash: hash ?? location.hash,
+      }}
+      replace
+    />
+  );
 }
 
 export interface RouteConfig {
@@ -91,7 +101,7 @@ export const pathToKey: Record<string, string> = {
   "/admin/models": "models",
   // Admin
   "/admin/users": "admin-users",
-  "/admin/memory": "admin-memory",
+  "/admin/memory": "personalization",
   "/admin/backend": "admin-storage",
   "/admin/plugins": "admin-plugins",
   "/admin/advanced": "admin-advanced",
@@ -102,6 +112,7 @@ export const pathToKey: Record<string, string> = {
  * Pages that should fill the entire content area without padding/scroll wrapper.
  */
 export const FULLSCREEN_PATHS = new Set([
+  "/apps",
   "/workbench",
   "/workbench/terminal",
   "/workbench/browser",
@@ -141,6 +152,14 @@ export function isPersonalizationPath(pathname: string): boolean {
 
 export function resolveSelectedKey(pathname: string): string {
   if (pathToKey[pathname]) return pathToKey[pathname];
+  if (pathname.startsWith("/apps/")) {
+    const parts = pathname.slice("/apps/".length).split("/").filter(Boolean);
+    if (parts.length >= 2) {
+      return `app:${decodeURIComponent(parts[0])}:${decodeURIComponent(
+        parts[1],
+      )}`;
+    }
+  }
   if (pathname.startsWith("/chat/")) return "chat";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
@@ -164,6 +183,22 @@ export const routeConfigs: RouteConfig[] = [
   {
     path: "/personalization/acp",
     element: <RedirectPreserveSearch to="/acp" />,
+  },
+  {
+    path: legacyCarePaths.care,
+    element: <RedirectPreserveSearch to={memoryPaths.care} />,
+  },
+  {
+    path: legacyCarePaths.proactive,
+    element: <RedirectPreserveSearch to={memoryPaths.care} hash="#schedule" />,
+  },
+  {
+    path: legacyCarePaths.libraryEpisodes,
+    element: <RedirectPreserveSearch to={memoryPaths.episodes} />,
+  },
+  {
+    path: legacyCarePaths.episodes,
+    element: <RedirectPreserveSearch to={memoryPaths.episodes} />,
   },
   { path: "/personalization/*", element: <PersonalizationPage /> },
   {
@@ -236,7 +271,10 @@ export const routeConfigs: RouteConfig[] = [
     element: <Navigate to="/admin/models" replace />,
   },
   { path: "/models", element: <Navigate to="/admin/models" replace /> },
-  { path: "/admin/memory", element: <AdminMemoryPage /> },
+  {
+    path: "/admin/memory",
+    element: <RedirectPreserveSearch to={memoryPaths.global} />,
+  },
   { path: "/admin/backend", element: <AdminStoragePage /> },
   {
     path: "/admin/audit",
@@ -283,6 +321,8 @@ export const routeConfigs: RouteConfig[] = [
   },
   { path: "/environments", element: <Navigate to="/admin/advanced" replace /> },
   { path: "/agent-config", element: <AgentConfigPage /> },
+  { path: "/apps/:pluginId/:appId", element: <PluginAppPage /> },
+  { path: "/apps/:pluginId/:appId/*", element: <PluginAppPage /> },
   {
     path: "/updates",
     element: <Navigate to="/admin/advanced?tab=updates" replace />,

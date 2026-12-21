@@ -137,3 +137,48 @@ def test_status_only_model_does_not_emit_fake_controls() -> None:
     assert capability is not None
     assert capability["efforts"] == []
     assert reasoning_request_parameters(capability, mode="disabled", effort="high") == {}
+
+
+def test_thinking_switched_off_sends_no_effort() -> None:
+    # DeepSeek V4 presets default to the "high" effort; it must not ride along
+    # when the caller switches thinking off (chat toggle, memory extraction).
+    disabled = {"thinking": {"type": "disabled"}}
+    for adapter in ("thinking", "thinking_nested_effort"):
+        capability = reasoning_capability(
+            {
+                "id": "deepseek-v4-flash",
+                "reasoning_config": {
+                    "adapter": adapter,
+                    "toggle": True,
+                    "efforts": ["high", "max"],
+                    "default_effort": "high",
+                },
+            }
+        )
+        assert reasoning_request_parameters(capability, mode="disabled", effort=None) == {
+            "extra_body": disabled
+        }
+        assert reasoning_request_parameters(capability, mode="disabled", effort="max") == {
+            "extra_body": disabled
+        }
+
+
+def test_thinking_effort_still_applies_when_enabled_or_auto() -> None:
+    capability = reasoning_capability(
+        {
+            "id": "deepseek-v4-flash",
+            "reasoning_config": {
+                "adapter": "thinking",
+                "toggle": True,
+                "default_mode": "auto",
+                "efforts": ["high", "max"],
+                "default_effort": "high",
+            },
+        }
+    )
+    assert reasoning_request_parameters(capability, mode=None, effort=None) == {
+        "extra_body": {"reasoning_effort": "high"}
+    }
+    assert reasoning_request_parameters(capability, mode="enabled", effort="max") == {
+        "extra_body": {"thinking": {"type": "enabled"}, "reasoning_effort": "max"}
+    }

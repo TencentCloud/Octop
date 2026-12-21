@@ -13,6 +13,7 @@ from octop.i18n.domains.stream import (
     PATH_OUTSIDE_ROOT,
     RECURSION_LIMIT,
     STREAM_STALL,
+    TOOL_CALL_RUN_LIMIT,
     classify_stream_error_message,
     exception_display_message,
     format_stream_error,
@@ -191,6 +192,18 @@ def test_format_tool_call_repeat_zh_names_the_tool() -> None:
     assert "40" in text
     assert "运行配置" in text
     assert "[tool_call_repeat]" not in text
+
+
+def test_format_tool_call_run_limit_zh_guides_to_config() -> None:
+    msg = "Tool call limit reached: run limit exceeded (41/40 calls)."
+    assert classify_stream_error_message(msg) == TOOL_CALL_RUN_LIMIT
+    text = format_stream_error(msg, "zh")
+    assert "41/40" in text
+    assert "运行配置" in text
+    assert "工具调用上限" in text
+    assert "run limit exceeded" not in text
+    thread = "Tool call limit reached: thread limit exceeded (6/5 calls)."
+    assert "6/5" in format_stream_error(thread, "zh")
 
 
 def test_format_recursion_limit_zh_guides_to_config() -> None:

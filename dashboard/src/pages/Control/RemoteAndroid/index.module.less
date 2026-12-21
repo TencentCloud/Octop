@@ -345,7 +345,7 @@
   display: flex;
   align-items: stretch;
   justify-content: stretch;
-  background: var(--fn-bg-secondary);
+  background: var(--fn-bg-primary, #fff);
   overflow: hidden;
 }
 
@@ -491,6 +491,11 @@
   border-radius: 22px;
   touch-action: none;
   outline: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand, #4b74fa);
+    outline-offset: 2px;
+  }
 }
 
 .phoneClusterLandscape {

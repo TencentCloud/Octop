@@ -278,7 +278,12 @@ async def test_create_and_update_reject_before_persisting(monkeypatch):
 
     monkeypatch.setattr(telegram, "TelegramConfig", OldConfig)
     repos = MagicMock()
-    repos.channel_repo.get.return_value = SimpleNamespace(kind="telegram", config_json="{}")
+    repos.channel_repo.get.return_value = SimpleNamespace(
+        kind="telegram",
+        name="tg",
+        enabled=1,
+        config_json="{}",
+    )
     gateway = Gateway(agent_manager=MagicMock(), repos=repos)
     with pytest.raises(OctopError) as error:
         await gateway.create_channel(

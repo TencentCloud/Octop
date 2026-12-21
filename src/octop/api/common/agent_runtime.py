@@ -29,7 +29,7 @@ class AgentCompactionSettings(BaseModel):
         default=None,
         gt=0,
         le=1,
-        description="Fraction of the context window that starts compaction. Default 0.85.",
+        description="Fraction of the context window that starts compaction. Default 0.80.",
     )
     keep_fraction: float | None = Field(
         default=None,
@@ -81,6 +81,12 @@ class AgentRuntimeFields(BaseModel):
     model_retry_enabled: bool | None = Field(
         default=None,
         description="Retry a model call that raises. Omit to leave retries on.",
+    )
+    turn_resume_max_attempts: int | None = Field(
+        default=None,
+        ge=0,
+        le=10,
+        description="Checkpoint recoveries per turn after request retries. Zero disables recovery.",
     )
     model_retry_max_retries: int | None = Field(
         default=None,

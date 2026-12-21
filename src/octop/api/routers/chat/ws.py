@@ -16,7 +16,7 @@ from starlette.websockets import WebSocketState
 from octop.api.common.agent import assert_agent_access
 from octop.api.deps import resolve_user_from_token
 from octop.api.routers.chat.models import UserTurnWsFrame
-from octop.api.routers.chat.sse import json_chunk_default
+from octop.api.routers.chat.sse import dumps_ws_frame
 from octop.api.routers.chat.turn import (
     build_dashboard_inbound,
     prepare_dashboard_turn,
@@ -97,9 +97,10 @@ async def dashboard_chat_ws(
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
-        await websocket.send_text(
-            json.dumps(frame, ensure_ascii=False, default=json_chunk_default),
-        )
+        payload = await dumps_ws_frame(frame)
+        if websocket.application_state != WebSocketState.CONNECTED:
+            return
+        await websocket.send_text(payload)
 
     hub.register(connection_id, send_frame)
 
@@ -190,7 +191,11 @@ async def dashboard_chat_ws(
                             "thread_id": thread_id,
                         },
                     )
+                mark = getattr(getattr(gateway, "processor", None), "mark_turn_stopped", None)
+                if callable(mark):
+                    mark(thread_id)
                 server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+                gateway.session_executions.cancel(thread_id)
                 continue
 
             if msg_type == "steer_remove":
@@ -204,6 +209,27 @@ async def dashboard_chat_ws(
                 )
                 continue
 
+            resume_of = ""
+            if msg_type == "resume_turn":
+                thread_id = str(payload.get("thread_id") or "")
+                resume_of = str(payload.get("expected_turn_id") or "")
+                previous = gateway.thread_registry.get_thread(thread_id)
+                saved = json.loads(getattr(previous, "last_turn_json", None) or "{}")
+                if (
+                    not resume_of
+                    or not previous
+                    or previous.agent_id != agent_id
+                    or previous.user_id != user.id
+                    or saved.get("_owner") != user.id
+                    or saved.get("id") != resume_of
+                    or not saved.get("can_resume")
+                    or hub.is_turn_active(thread_id)
+                    or _thread_hitl_paused(gateway, thread_id, agent_id)
+                ):
+                    await send_frame({"type": "resume.rejected", "thread_id": thread_id})
+                    continue
+                payload = {**saved.get("_options", {}), "thread_id": thread_id}
+                msg_type = "user_turn"
             if msg_type != "user_turn":
                 await send_frame({"type": "error", "message": f"unknown message type: {msg_type}"})
                 continue
@@ -277,7 +303,7 @@ async def dashboard_chat_ws(
             if steered:
                 continue
 
-            if not turn_has_content(turn):
+            if not resume_of and not turn_has_content(turn):
                 await send_frame({"type": "error", "message": "empty message"})
                 await send_frame({"type": "done"})
                 continue
@@ -290,6 +316,8 @@ async def dashboard_chat_ws(
                 ws_connection_id=connection_id,
                 user_is_admin=bool(getattr(user, "is_admin", False)),
             )
+            if resume_of:
+                inbound.metadata = {**(inbound.metadata or {}), "_resume_of": resume_of}
             channel_manager.enqueue(WS_CHANNEL_ID, inbound)
 
     except WebSocketDisconnect:
@@ -333,9 +361,10 @@ async def _bridge_chat_ws(
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
-        await websocket.send_text(
-            json.dumps(frame, ensure_ascii=False, default=json_chunk_default),
-        )
+        payload = await dumps_ws_frame(frame)
+        if websocket.application_state != WebSocketState.CONNECTED:
+            return
+        await websocket.send_text(payload)
 
     listen_task: asyncio.Task[None] | None = None
     listen_thread_id = ""

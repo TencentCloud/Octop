@@ -28,7 +28,11 @@ from octop.infra.gateway.channels import dingtalk_registration, qr_bind
 from octop.infra.gateway.gateway import ChannelKind
 from octop.infra.utils.locale import DEFAULT_LOCALE, resolve_request_locale
 from octop.infra.utils.secret_fields import merge_blank_secrets, redact_mapping
-from octop.infra.utils.subprocess_io import parse_subprocess_json_lines
+from octop.infra.utils.subprocess_io import (
+    parse_json_lines,
+    parse_subprocess_json_lines,
+    read_available_bytes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +84,7 @@ class FeishuBotCreatorStartBody(BaseModel):
     platform: Literal["feishu", "lark"] = "feishu"
     avatar_url: str = ""
     greeting: str = ""
+    replace: bool = False
 
 
 class YuanbaoBotCreatorStartBody(BaseModel):
@@ -229,13 +234,16 @@ async def create_channel(
     from octop.infra.gateway.gateway import ChannelCreateSpec  # noqa: PLC0415
     from octop.infra.utils.ulid import new_ulid as _new_ulid  # noqa: PLC0415
 
+    config = dict(body.config)
+    if str(body.kind) == "feishu":
+        config = _keep_feishu_open_id(server, agent_id, config)
     spec = ChannelCreateSpec(
         channel_id=_new_ulid(),
         agent_id=agent_id,
         user_id=_acting_user_id(user, as_user),
         kind=body.kind,
         name=body.name,
-        config=body.config,
+        config=config,
     )
     row = await server.app_runtime.gateway.create_channel(spec)
     return _row_to_dict(
@@ -283,6 +291,8 @@ async def patch_channel(
             _load_channel_config(existing.config_json),
             extra_keys=_plugin_secret_names(kind),
         )
+        if kind == "feishu":
+            config = _keep_feishu_open_id(server, agent_id, config)
     row = await server.app_runtime.gateway.update_channel(
         channel_id,
         kind=str(body.kind) if body.kind is not None else None,
@@ -872,8 +882,10 @@ async def weixin_qrcode_poll(
 
 # ─── Feishu Bot Creator ──────────────────────────────────────────────────────
 
-# Per-agent-id creator state: agent_id -> {proc, lines, lock}
+# One scan per agent. A second start does not kill it: switching the drawer
+# used to restart the subprocess and drop the device code after the app existed.
 _feishu_creator_states: dict[str, dict[str, Any]] = {}
+_FEISHU_BIND_ATTEMPTS = 3
 
 
 def _get_feishu_state(agent_id: str) -> dict[str, Any]:
@@ -881,9 +893,238 @@ def _get_feishu_state(agent_id: str) -> dict[str, Any]:
         _feishu_creator_states[agent_id] = {
             "proc": None,
             "lines": [],
+            "pending": bytearray(),
             "lock": asyncio.Lock(),
+            "generation": 0,
+            "channel_id": None,
+            "user_id": None,
+            "bind_attempts": 0,
+            "watch": None,
         }
     return _feishu_creator_states[agent_id]
+
+
+def _creator_still_running(proc: Any) -> bool:
+    if proc is None:
+        return False
+    try:
+        return proc.poll() is None
+    except Exception:
+        return False
+
+
+def _split_creator_lines(pending: bytearray, *, flush: bool) -> list[dict[str, Any]]:
+    """Parse complete JSON lines, keeping a trailing partial line in *pending*."""
+    text = bytes(pending).decode("utf-8", errors="replace")
+    if not flush and "\n" not in text:
+        return []
+    if flush:
+        pending.clear()
+        chunk = text
+    else:
+        done, _sep, rest = text.rpartition("\n")
+        pending[:] = rest.encode("utf-8")
+        chunk = done
+    return parse_json_lines(chunk.encode("utf-8"))
+
+
+def _drain_creator_stdout(proc: Any, pending: bytearray) -> list[dict[str, Any]]:
+    stdout = getattr(proc, "stdout", None)
+    if stdout is None:
+        return []
+    pending.extend(read_available_bytes(stdout))
+    exited = not _creator_still_running(proc)
+    if exited:
+        try:
+            rest = stdout.read()
+        except Exception:
+            rest = b""
+        if rest:
+            pending.extend(rest)
+    return _split_creator_lines(pending, flush=exited)
+
+
+def _feishu_finish_fields(
+    lines: list[dict[str, Any]],
+) -> tuple[str | None, str | None, str | None, str | None]:
+    qr_url, app_id, app_secret = extract_feishu_credentials(lines)
+    open_id: str | None = None
+    for ev in lines:
+        if ev.get("action") != "finish" or ev.get("level") != "success":
+            continue
+        data = ev.get("data")
+        if not isinstance(data, dict):
+            continue
+        raw = data.get("open_id")
+        if isinstance(raw, str) and raw.strip():
+            open_id = raw.strip()
+    app_id_text = str(app_id).strip() if isinstance(app_id, str) and app_id.strip() else None
+    secret_text = (
+        str(app_secret).strip() if isinstance(app_secret, str) and app_secret.strip() else None
+    )
+    return qr_url, app_id_text, secret_text, open_id
+
+
+def _existing_feishu_open_id(server: Any, agent_id: str) -> str | None:
+    rows = server.app_runtime.gateway.list_channels(agent_id)
+    for row in rows:
+        if getattr(row, "kind", None) != "feishu":
+            continue
+        try:
+            parsed = json.loads(getattr(row, "config_json", None) or "{}")
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            raw = parsed.get("open_id")
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()
+    return None
+
+
+def _keep_feishu_open_id(server: Any, agent_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """A scan bind stores open_id; a later client save that omits it must not wipe it."""
+    if isinstance(config.get("open_id"), str) and str(config["open_id"]).strip():
+        return config
+    kept = _existing_feishu_open_id(server, agent_id)
+    if not kept:
+        return config
+    merged = dict(config)
+    merged["open_id"] = kept
+    return merged
+
+
+async def _bind_scanned_feishu(
+    server: Any,
+    agent_id: str,
+    user_id: int,
+    app_id: str,
+    app_secret: str,
+    open_id: str | None,
+) -> Any:
+    """Create or enable this agent's Feishu channel with the scanned credentials."""
+    from octop.infra.gateway.gateway import ChannelCreateSpec  # noqa: PLC0415
+    from octop.infra.utils.ulid import new_ulid as _new_ulid  # noqa: PLC0415
+
+    gateway = server.app_runtime.gateway
+    incoming: dict[str, Any] = {
+        "app_id": app_id,
+        "app_secret": app_secret,
+    }
+    if open_id:
+        incoming["open_id"] = open_id
+    existing = next(
+        (row for row in gateway.list_channels(agent_id) if getattr(row, "kind", None) == "feishu"),
+        None,
+    )
+    if existing is None:
+        created = {
+            **incoming,
+            "response_mode": "stream",
+            "show_thinking": False,
+            "show_tool_hints": False,
+        }
+        return await gateway.create_channel(
+            ChannelCreateSpec(
+                channel_id=_new_ulid(),
+                agent_id=agent_id,
+                user_id=user_id,
+                kind="feishu",
+                name="feishu",
+                config=created,
+            )
+        )
+    try:
+        old = json.loads(getattr(existing, "config_json", None) or "{}")
+    except json.JSONDecodeError:
+        old = {}
+    merged = dict(old) if isinstance(old, dict) else {}
+    merged.update(incoming)
+    merged.setdefault("response_mode", "stream")
+    merged.setdefault("show_thinking", False)
+    merged.setdefault("show_tool_hints", False)
+    row = await gateway.update_channel(
+        existing.channel_id,
+        config_json=json.dumps(merged),
+        enabled=1,
+    )
+    return row if row is not None else existing
+
+
+async def _watch_feishu_creator(agent_id: str, generation: int, server: Any) -> None:
+    """Read the scan subprocess and bind the channel as soon as credentials arrive."""
+    state = _get_feishu_state(agent_id)
+    try:
+        while True:
+            async with state["lock"]:
+                if state["generation"] != generation:
+                    return
+                proc = state["proc"]
+                if proc is None:
+                    return
+                drained = await asyncio.to_thread(_drain_creator_stdout, proc, state["pending"])
+                state["lines"].extend(drained)
+                lines = list(state["lines"])
+                exited = not _creator_still_running(proc)
+                user_id = state["user_id"]
+                already = state["channel_id"]
+                attempts = int(state["bind_attempts"])
+            _qr, app_id, app_secret, open_id = _feishu_finish_fields(lines)
+            if (
+                already is None
+                and app_id
+                and app_secret
+                and isinstance(user_id, int)
+                and attempts < _FEISHU_BIND_ATTEMPTS
+            ):
+                async with state["lock"]:
+                    if state["generation"] != generation:
+                        return
+                    state["bind_attempts"] = attempts + 1
+                try:
+                    row = await _bind_scanned_feishu(
+                        server, agent_id, user_id, app_id, app_secret, open_id
+                    )
+                except Exception:
+                    logger.exception("Feishu scan bind failed agent=%s", agent_id)
+                else:
+                    async with state["lock"]:
+                        if state["generation"] == generation:
+                            state["channel_id"] = row.channel_id
+                    logger.info(
+                        "Feishu app bound channel=%s agent=%s app_id=%s",
+                        row.channel_id,
+                        agent_id,
+                        app_id,
+                    )
+            if exited:
+                if not app_id:
+                    logger.info("Feishu bot creator exited without credentials agent=%s", agent_id)
+                return
+            await asyncio.sleep(0.4)
+    except Exception:
+        logger.exception("Feishu bot creator watch failed agent=%s", agent_id)
+
+
+def _schedule_feishu_watch(agent_id: str, generation: int, server: Any, proc: Any) -> None:
+    stdout = getattr(proc, "stdout", None)
+    fileno = getattr(stdout, "fileno", None)
+    if not callable(fileno):
+        return
+    try:
+        pipe = fileno()
+    except Exception:
+        return
+    if not isinstance(pipe, int):
+        return
+    state = _get_feishu_state(agent_id)
+    previous = state.get("watch")
+    if previous is not None and hasattr(previous, "cancel"):
+        previous.cancel()
+    task = asyncio.create_task(
+        _watch_feishu_creator(agent_id, generation, server),
+        name=f"feishu-scan-{agent_id}",
+    )
+    state["watch"] = task
 
 
 @router.post("/agents/{agent_id}/channels/feishu/bot-creator/start")
@@ -894,31 +1135,46 @@ async def feishu_bot_creator_start(
     user: Any = Depends(require_permission("channels")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Start the Feishu bot creator subprocess."""
+    """Start the Feishu bot creator subprocess.
+
+    A scan that is already waiting is left running. Pass ``replace`` to cancel
+    it and show a new QR code.
+    """
     _require_agent_access(agent_id, user=user, as_user=as_user, server=server)
     state = _get_feishu_state(agent_id)
-
-    async with state["lock"]:
-        proc = state["proc"]
-        if proc is not None and proc.poll() is None:
-            proc.kill()
-            await asyncio.to_thread(proc.wait, 5)
-        state["proc"] = None
-        state["lines"] = []
-
     parsed = _parse_bot_creator_body(FeishuBotCreatorStartBody, body)
     assert isinstance(parsed, FeishuBotCreatorStartBody)
+    if parsed.avatar_url:
+        _sanitize_subprocess_arg(parsed.avatar_url, "avatar_url")
+    if parsed.greeting:
+        _sanitize_subprocess_arg(parsed.greeting, "greeting")
+
+    async with state["lock"]:
+        current = state["proc"]
+        if _creator_still_running(current) and not parsed.replace:
+            logger.info(
+                "Feishu bot creator already running for agent %s, pid=%s",
+                agent_id,
+                current.pid,
+            )
+            return {"status": "started", "pid": current.pid}
+        if _creator_still_running(current):
+            current.kill()
+            await asyncio.to_thread(current.wait, 5)
+        state["generation"] = int(state["generation"]) + 1
+        generation = int(state["generation"])
+        state["proc"] = None
+        state["lines"] = []
+        state["pending"] = bytearray()
+        state["channel_id"] = None
+        state["bind_attempts"] = 0
+        state["user_id"] = _acting_user_id(user, as_user)
+
     target_platform = parsed.platform
     avatar_url = parsed.avatar_url
     greeting = parsed.greeting
 
-    if avatar_url:
-        _sanitize_subprocess_arg(avatar_url, "avatar_url")
-    if greeting:
-        _sanitize_subprocess_arg(greeting, "greeting")
-
     script_path = _bot_creator_script("feishu_bot_creator.py")
-
     cmd = [sys.executable, script_path, "create", "--platform", target_platform]
     if avatar_url:
         cmd.extend(["--avatar-url", avatar_url])
@@ -930,16 +1186,25 @@ async def feishu_bot_creator_start(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+            env={
+                **os.environ,
+                "PYTHONUNBUFFERED": "1",
+                "OCTOP_FEISHU_CREATOR_SCOPE": agent_id,
+            },
             shell=False,
         )
-        async with state["lock"]:
-            state["proc"] = proc
-        logger.info("Feishu bot creator started for agent %s, pid=%s", agent_id, proc.pid)
-        return {"status": "started", "pid": proc.pid}
     except Exception as exc:
         logger.exception("Failed to start feishu bot creator for agent %s", agent_id)
         raise HTTPException(status_code=500, detail=f"Failed to start creator: {exc}") from exc
+
+    async with state["lock"]:
+        if state["generation"] != generation:
+            proc.kill()
+            return {"status": "started", "pid": proc.pid}
+        state["proc"] = proc
+    _schedule_feishu_watch(agent_id, generation, server, proc)
+    logger.info("Feishu bot creator started for agent %s, pid=%s", agent_id, proc.pid)
+    return {"status": "started", "pid": proc.pid}
 
 
 @router.post("/agents/{agent_id}/channels/feishu/bot-creator/poll")
@@ -949,51 +1214,39 @@ async def feishu_bot_creator_poll(
     user: Any = Depends(require_permission("channels")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Poll feishu bot creator subprocess for new output."""
+    """Poll feishu bot creator progress. The channel is bound server-side."""
     _require_agent_access(agent_id, user=user, as_user=as_user, server=server)
     state = _get_feishu_state(agent_id)
 
     async with state["lock"]:
         proc = state["proc"]
-        if proc is None:
+        if proc is None and not state["lines"]:
             return {"status": "not_started", "events": []}
+        # Tests and a watcher that never started still need a direct read.
+        if state.get("watch") is None and proc is not None:
+            drained = await asyncio.to_thread(_drain_creator_stdout, proc, state["pending"])
+            state["lines"].extend(drained)
+        lines = list(state["lines"])
+        return_code = proc.poll() if proc is not None else None
+        channel_id = state["channel_id"]
 
-        new_lines = await asyncio.to_thread(parse_subprocess_json_lines, proc)
-        state["lines"].extend(new_lines)
-
-        return_code = proc.poll()
-        finished = return_code is not None
-
-        if finished and proc.stdout:
-            remaining_bytes = proc.stdout.read()
-            if remaining_bytes:
-                remaining = remaining_bytes.decode("utf-8", errors="replace")
-                for line in remaining.strip().split("\n"):
-                    line = line.strip()
-                    if line:
-                        try:
-                            data = json.loads(line)
-                            new_lines.append(data)
-                            state["lines"].append(data)
-                        except json.JSONDecodeError:
-                            new_lines.append(
-                                {"action": "log", "level": "info", "step": "raw", "message": line}
-                            )
-
-        status = "running"
-        if finished:
-            status = "finished" if return_code == 0 else "failed"
-
-        qr_url, app_id, app_secret = extract_feishu_credentials(state["lines"])
-
-        return {
-            "status": status,
-            "events": new_lines,
-            "qr_url": qr_url,
-            "app_id": app_id,
-            "app_secret": app_secret,
-            "return_code": return_code,
-        }
+    finished = isinstance(return_code, int)
+    status = "running"
+    if finished:
+        status = "finished" if return_code == 0 else "failed"
+    elif channel_id:
+        status = "finished"
+    qr_url, app_id, app_secret, open_id = _feishu_finish_fields(lines)
+    return {
+        "status": status,
+        "events": lines,
+        "qr_url": qr_url,
+        "app_id": app_id,
+        "app_secret": app_secret,
+        "open_id": open_id,
+        "channel_id": channel_id,
+        "return_code": return_code if finished else None,
+    }
 
 
 @router.post("/agents/{agent_id}/channels/feishu/bot-creator/stop")
@@ -1003,20 +1256,18 @@ async def feishu_bot_creator_stop(
     user: Any = Depends(require_permission("channels")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Stop the feishu bot creator subprocess."""
+    """Detach the UI from the scan. Closing the drawer must not drop the device code."""
     _require_agent_access(agent_id, user=user, as_user=as_user, server=server)
     state = _get_feishu_state(agent_id)
 
     async with state["lock"]:
         proc = state["proc"]
-        if proc is None:
-            return {"status": "not_running"}
-        if proc.poll() is None:
-            proc.kill()
-            await asyncio.to_thread(proc.wait, 5)
+        if _creator_still_running(proc):
+            return {"status": "detached"}
         state["proc"] = None
         state["lines"] = []
-    return {"status": "stopped"}
+        state["pending"] = bytearray()
+    return {"status": "not_running" if proc is None else "stopped"}
 
 
 # ─── YuanBao Bot Creator ─────────────────────────────────────────────────────

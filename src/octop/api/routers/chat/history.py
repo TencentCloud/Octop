@@ -286,6 +286,7 @@ async def list_threads(
             "session_mode": _listed_session_mode(agent_config, r),
             "pending_plan_path": r.pending_plan_path,
             "hitl_policy": _hitl_policy_payload(r, default_yolo=default_yolo),
+            "last_turn": getattr(r, "last_turn", None),
             "turn_active": hub.is_turn_active(r.thread_id),
             "awaiting_user": r.thread_id
             in (shared_awaiting_ids if r.contributed else awaiting_ids),
@@ -437,6 +438,7 @@ async def get_thread_context_usage(
         mcp_servers=_parse_csv_query(mcp_servers),
         skills=_parse_csv_query(skills),
         usage_repo=server.services.usage_repo,
+        message_repo=server.services.thread_message_repo,
     )
     return {
         "max_tokens": breakdown.max_tokens,
@@ -526,6 +528,7 @@ async def get_thread_history(
         "history_loading": history_loading,
         "history_status": projection_status,
         "history_retry_after_ms": 1500 if history_loading else 0,
+        "last_turn": getattr(row, "last_turn", None),
         "turn_active": server.app_runtime.gateway.ws_hub.is_turn_active(thread_id),
         "hitl_pending": hitl_pending,
         **thread_artifacts_payload(
@@ -540,6 +543,31 @@ async def get_thread_history(
             row, default_yolo=_managed_yolo_default(server, agent_id)
         ),
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/execution",
+    summary="Live conversation execution",
+)
+async def thread_execution(
+    agent_id: str,
+    thread_id: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return the conversation's live scheduled-run phase.
+
+    Idle means nothing occupies the conversation. Running and waiting for
+    approval are read from the in-process registry, which is the same state
+    the composer uses to block ordinary input.
+    """
+    _require_thread(server, agent_id, thread_id, user, as_user)
+    gateway = server.app_runtime.gateway
+    snapshot = getattr(getattr(gateway, "session_executions", None), "snapshot", None)
+    if not callable(snapshot):
+        return {"phase": "idle", "blocks_input": False, "partial_text": "", "action_requests": []}
+    return dict(snapshot(thread_id))
 
 
 @router.post(
@@ -588,7 +616,14 @@ async def cancel_thread_turn(
             steer.mark_cancelling(thread_id)
         with contextlib.suppress(Exception):
             steer.discard(thread_id, reason="turn_cancelled")
+    mark = getattr(getattr(gateway, "processor", None), "mark_turn_stopped", None)
+    if callable(mark):
+        mark(thread_id)
     server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+    executions = getattr(gateway, "session_executions", None)
+    cancel = getattr(executions, "cancel", None)
+    if callable(cancel):
+        cancel(thread_id)
     return {"thread_id": thread_id, "cancelled": True}
 
 

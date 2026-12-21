@@ -3,7 +3,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Cloud, type LucideIcon } from "lucide-react";
 import { getStorageLogo } from "../../../assets/storage";
 import { request } from "../../../api/request";
 
@@ -14,39 +13,22 @@ function storageBrandIcon(kind: string): ReactNode {
     <img
       src={src}
       alt=""
-      width={36}
-      height={36}
+      width={44}
+      height={44}
       draggable={false}
       style={{
-        width: 36,
-        height: 36,
-        borderRadius: 8,
+        width: "100%",
+        height: "100%",
+        display: "block",
+        borderRadius: "inherit",
         objectFit:
-          kind === "opensandbox" || kind === "cubesandbox" ? "contain" : "cover",
+          kind === "opensandbox" ||
+          kind === "cubesandbox" ||
+          kind === "e2b_compat"
+            ? "contain"
+            : "cover",
       }}
     />
-  );
-}
-
-/** Lucide glyph on a brand tile (ISC; no hand-drawn asset). */
-function storageLucideIcon(Icon: LucideIcon, background: string): ReactNode {
-  return (
-    <span
-      aria-hidden
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: 36,
-        height: 36,
-        borderRadius: 8,
-        background,
-        color: "#fff",
-        flexShrink: 0,
-      }}
-    >
-      <Icon size={20} strokeWidth={2} />
-    </span>
   );
 }
 
@@ -97,6 +79,7 @@ export const AGENT_RESOLVABLE_STORAGE_KINDS = new Set([
   "docker",
   "opensandbox",
   "cubesandbox",
+  "e2b_compat",
 ]);
 
 export function isAgentResolvableStorageKind(kind: string): boolean {
@@ -492,11 +475,26 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     ],
   },
   {
+    kind: "e2b_compat",
+    nameKey: "storage.kindE2bCompat",
+    descKey: "storage.descE2bCompat",
+    color: "#ff3001",
+    icon: storageBrandIcon("e2b_compat"),
+    fields: [
+      {
+        key: "bucket",
+        labelKey: "storage.e2bCompatTemplateLabel",
+        required: false,
+        placeholder: "base",
+      },
+    ],
+  },
+  {
     kind: "webdav",
     nameKey: "storage.kindWebdav",
     descKey: "storage.descWebdav",
-    color: "#1677ff",
-    icon: storageLucideIcon(Cloud, "#1677ff"),
+    color: "#3681F7",
+    icon: storageBrandIcon("webdav"),
     fields: [
       {
         key: "endpoint",
@@ -525,6 +523,12 @@ export const STORAGE_KINDS = STORAGE_TYPE_DEFS.map((t) => ({
   labelKey: t.nameKey,
 }));
 
+/** Look up metadata across preset storage backend types. */
+export function findStorageTypeDef(kind: string): StorageTypeDef | undefined {
+  const normalized = kind.toLowerCase();
+  return STORAGE_TYPE_DEFS.find((d) => d.kind === normalized);
+}
+
 export interface StorageTypeGroup {
   id: string;
   titleKey: string;
@@ -545,7 +549,7 @@ export const STORAGE_TYPE_GROUPS: StorageTypeGroup[] = [
   {
     id: "sandbox",
     titleKey: "storage.groupSandbox",
-    kinds: ["docker", "opensandbox", "cubesandbox"],
+    kinds: ["docker", "opensandbox", "cubesandbox", "e2b_compat"],
   },
   {
     id: "database",
@@ -569,7 +573,7 @@ export interface UseStorageBackendsResult {
   backends: StorageBackendRow[];
   loading: boolean;
   error: string | null;
-  fetchAll: () => Promise<void>;
+  fetchAll: (opts?: { silent?: boolean }) => Promise<void>;
 }
 
 export function useStorageBackends(): UseStorageBackendsResult {
@@ -577,18 +581,22 @@ export function useStorageBackends(): UseStorageBackendsResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchAll = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const rows = await request<StorageBackendRow[]>(
         "/admin/storage-backends",
       );
       setBackends(Array.isArray(rows) ? rows : []);
+      if (silent) setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载存储后端失败");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 

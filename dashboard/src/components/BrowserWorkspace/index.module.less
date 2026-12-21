@@ -110,6 +110,10 @@
   background: #1a1a1a;
   position: relative;
   outline: none;
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--fn-color-brand, #4b74fa);
+  }
 }
 
 .viewportInteractive {
@@ -146,6 +150,11 @@
   cursor: default;
   outline: none;
   object-fit: contain;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand, #4b74fa);
+    outline-offset: -2px;
+  }
 }
 
 .urlBar {

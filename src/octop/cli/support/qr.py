@@ -10,14 +10,6 @@ import click
 import httpx
 
 
-def mask_secret(value: str) -> str:
-    if not value:
-        return "(empty)"
-    if len(value) <= 4:
-        return "****"
-    return value[:4] + "****"
-
-
 def _qr_matrix_from_image_bytes(img_bytes: bytes) -> list[list[int]] | None:
     try:
         from PIL import Image
@@ -110,7 +102,7 @@ def _render_qr_matrix(matrix: list[list[int]], border: int = 2) -> str:
 
 
 def _print_url_fallback(url: str) -> None:
-    click.secho(f"\n  Open this link to scan:\n  {url}\n", fg="cyan")
+    click.secho(f"\n  Open this link to scan:\n  {url}\n", fg="cyan", err=True)
 
 
 def render_qrcode_terminal(content: str) -> None:
@@ -145,6 +137,10 @@ def render_qrcode_terminal(content: str) -> None:
             matrix = None
 
     if matrix is None:
+        if not content.startswith(("https://", "http://")):
+            from octop.cli.support.channel_form import msg
+
+            raise click.ClickException(msg("invalid", field="QR"))
         _print_url_fallback(content)
         return
 
@@ -154,14 +150,15 @@ def render_qrcode_terminal(content: str) -> None:
         term_cols = shutil.get_terminal_size((80, 24)).columns
     except Exception:
         term_cols = 80
-    if width_cols > term_cols:
+    if width_cols > term_cols and display_url.startswith(("https://", "http://")):
         click.secho(
             f"  (QR is {width_cols} cols, terminal is {term_cols} — showing link only)",
             fg="yellow",
+            err=True,
         )
         _print_url_fallback(display_url)
         return
 
-    click.echo(_render_qr_matrix(matrix, border=border))
-    if not is_data_uri:
-        click.secho(f"\n  Link: {display_url}\n", fg="cyan")
+    click.echo(_render_qr_matrix(matrix, border=border), err=True)
+    if display_url.startswith(("https://", "http://")):
+        click.secho(f"\n  Link: {display_url}\n", fg="cyan", err=True)

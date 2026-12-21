@@ -1,0 +1,24 @@
+@memory-panel-inset: clamp(14px, 2vw, 20px);
+
+.memory-heading(@size) {
+  font-family: inherit;
+  font-size: @size;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: normal;
+  color: var(--fn-text-primary);
+}
+
+.memory-section-title() {
+  .memory-heading(16px);
+}
+
+.memory-subheading() {
+  .memory-heading(14px);
+}
+
+.memory-detail-headings() {
+  h5:global(.octop-typography) {
+    .memory-subheading();
+  }
+}

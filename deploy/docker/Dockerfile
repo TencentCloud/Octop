@@ -38,6 +38,7 @@
 # 桌面不会启动，用户在控制台确认后才启用。桌面安装已经带上 Chromium，不再另下
 # Playwright 浏览器。lite 去掉这些重依赖，镜像更小，发布标签是 :<version>-lite。
 # 运行时带 Node.js 20（node / npm / npx），供依赖 Node 的技能使用。
+# 另装网络探测工具：ping、nc、telnet，以及 dnsutils（dig / nslookup / host）。
 # Laya 不打进镜像：CPU 版 PyTorch 加多语言检查点大约要 4 GB 磁盘、约 2 GB 内存。
 # =============================================================================
 
@@ -63,6 +64,7 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     test -x node_modules/.bin/vite
 
 COPY dashboard/ ./
+COPY src/octop/infra/gateway/channels/catalog.json /build/src/octop/infra/gateway/channels/catalog.json
 
 RUN mkdir -p ../src/octop/dashboard
 
@@ -107,8 +109,15 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libglib2.0-0 \
         curl \
         git \
+        openssh-client \
         postgresql-client \
         ripgrep \
+        sshpass \
+        unzip \
+        dnsutils \
+        iputils-ping \
+        netcat-openbsd \
+        telnet \
     && rm -rf /var/lib/apt/lists/*
 
 # 技能和专家 shell 会调用 node / npm / npx。从前端构建阶段复用 Node 20。
@@ -181,7 +190,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && rm -rf /var/lib/apt/lists/* /tmp/*
 
 # full 只装桌面包，不启动 Xvnc。lite 写明未捆绑桌面和浏览器。
+# full 同时装电脑操控运行时（open-computer-use），专家可在对话里操作远程桌面。
 ARG OCTOP_IMAGE_VARIANT=full
+ARG NPM_REGISTRY=
 RUN if [ "$OCTOP_IMAGE_VARIANT" = "lite" ]; then \
       mkdir -p /etc/octop \
       && printf '%s\n' '{"desktop": false, "browser": false, "laya": false}' \

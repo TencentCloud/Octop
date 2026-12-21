@@ -118,6 +118,16 @@ describe("minimal expert conversation pagination", () => {
     );
   });
 
+  it("reloads expert sessions from the refresh button", async () => {
+    renderNav();
+    await screen.findByText("shared 会话 10");
+    const callsBefore = list.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "刷新会话" }));
+    await waitFor(() => {
+      expect(list.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+  });
+
   it("loads older sessions per expert and keeps them when the live page is shorter", async () => {
     const { onSelect, rerender } = renderNav();
     await screen.findByText("shared 会话 10");

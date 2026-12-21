@@ -46,6 +46,28 @@ _STARTUP_GRACE_SECONDS = 5.0
 _STOP_POLL_ATTEMPTS = 30
 _STOP_POLL_DELAY_SECONDS = 1.0
 
+# Polling budget for waiting on macOS launchd domain label unload after bootout
+# (#1043).  20 * 0.5s = 10s total.
+_UNLOAD_POLL_ATTEMPTS = 20
+_UNLOAD_POLL_DELAY_SECONDS = 0.5
+
+# Short backoff retries when `launchctl bootstrap` hits a transient EIO (code 5)
+# while launchd is finishing asynchronous domain teardown.
+_BOOTSTRAP_EIO_RETRIES = 3
+_BOOTSTRAP_EIO_RETRY_DELAY_SECONDS = 0.5
+
+# Brief delay before self-triggered launchd restart so HTTP 200 flushes first (#3300).
+_SELF_RESTART_DELAY_SECONDS = 0.4
+
+# Substrings launchctl emits when a domain/label is not currently loaded.
+_LAUNCHD_NOT_LOADED_TOKENS = ("no such", "could not find", "service not found")
+_LAUNCHD_ALREADY_LOADED_TOKENS = (
+    "already loaded",
+    "already bootstrapped",
+    "already exists",
+)
+_LAUNCHD_BOOTSTRAP_EIO_TOKENS = ("input/output error", ": 5:")
+
 # Default retry budget for HTTP health probes.  With a 5s grace the total
 # worst-case wait is 5 + 10*1.5 = 20s.
 DEFAULT_HEALTH_ATTEMPTS = 10
@@ -670,6 +692,12 @@ def _launchctl_run(scope: ServiceScope, *args: str) -> subprocess.CompletedProce
     return _run_cmd(["launchctl", *args], use_sudo=use_sudo)
 
 
+def _combined_output(proc: subprocess.CompletedProcess[str]) -> str:
+    """Join non-empty stdout and stderr so neither stream is hidden."""
+    parts = [part.strip() for part in (proc.stdout, proc.stderr) if part and part.strip()]
+    return "\n".join(parts)
+
+
 def _launchctl_run_tolerant(
     scope: ServiceScope,
     *args: str,
@@ -685,33 +713,71 @@ def _launchctl_run_tolerant(
     proc = _launchctl_run(scope, *args)
     if proc.returncode == 0:
         return proc
-    combined = (proc.stderr or proc.stdout or "").lower()
+    combined = _combined_output(proc).lower()
     if any(token in combined for token in ignore_substrings):
         return proc
     _cmd_ok(proc, f"launchctl {' '.join(args)} failed")
     return proc  # unreachable, satisfies type checkers
 
 
-def _launchd_bootstrap(runtime: ServiceRuntime) -> None:
-    _launchctl_run_tolerant(
-        runtime.scope,
-        "bootstrap",
-        launchd_bootstrap_target(runtime.scope),
-        str(unit_path(runtime.mode, scope=runtime.scope, run_as_user=runtime.run_as_user)),
-        ignore_substrings=("already", "loaded"),
-    )
-
-
-def _launchd_reload(runtime: ServiceRuntime) -> None:
-    # macOS launchd reports the not-loaded case as either "Could not find
-    # specified service" or "no such service" depending on the version; cover
-    # both phrasings.
+def _launchd_bootout(runtime: ServiceRuntime) -> None:
+    """Unload the launchd service, tolerating the already-unloaded state."""
     _launchctl_run_tolerant(
         runtime.scope,
         "bootout",
         launchd_domain(runtime.scope),
-        ignore_substrings=("no such", "could not find"),
+        ignore_substrings=_LAUNCHD_NOT_LOADED_TOKENS,
     )
+
+
+def _wait_for_launchd_unload(runtime: ServiceRuntime) -> None:
+    """Poll ``launchctl print`` until the label is released from the domain (#1043).
+
+    ``_wait_for_stop`` only checks whether the process stopped running; macOS
+    ``launchctl bootout`` releases the domain label asynchronously, so calling
+    ``bootstrap`` immediately can fail with ``Bootstrap failed: 5: Input/output error``.
+    """
+    domain = launchd_domain(runtime.scope)
+    for _ in range(_UNLOAD_POLL_ATTEMPTS):
+        proc = _launchctl_run(runtime.scope, "print", domain)
+        if proc.returncode != 0:
+            return
+        time.sleep(_UNLOAD_POLL_DELAY_SECONDS)
+    logger.warning(
+        "launchd domain %s did not unload within %.1fs — proceeding anyway",
+        domain,
+        _UNLOAD_POLL_ATTEMPTS * _UNLOAD_POLL_DELAY_SECONDS,
+    )
+
+
+def _launchd_bootstrap(runtime: ServiceRuntime) -> None:
+    target = launchd_bootstrap_target(runtime.scope)
+    plist = str(unit_path(runtime.mode, scope=runtime.scope, run_as_user=runtime.run_as_user))
+    for attempt in range(_BOOTSTRAP_EIO_RETRIES + 1):
+        proc = _launchctl_run(runtime.scope, "bootstrap", target, plist)
+        if proc.returncode == 0:
+            return
+        combined = _combined_output(proc).lower()
+        if any(token in combined for token in _LAUNCHD_ALREADY_LOADED_TOKENS):
+            return
+        if attempt < _BOOTSTRAP_EIO_RETRIES and any(
+            token in combined for token in _LAUNCHD_BOOTSTRAP_EIO_TOKENS
+        ):
+            logger.warning(
+                "launchctl bootstrap hit transient EIO (attempt %d/%d); retrying after %.1fs",
+                attempt + 1,
+                _BOOTSTRAP_EIO_RETRIES + 1,
+                _BOOTSTRAP_EIO_RETRY_DELAY_SECONDS,
+            )
+            time.sleep(_BOOTSTRAP_EIO_RETRY_DELAY_SECONDS)
+            continue
+        _cmd_ok(proc, f"launchctl bootstrap {target} {plist} failed")
+
+
+def _launchd_reload(runtime: ServiceRuntime) -> None:
+    _launchd_bootout(runtime)
+    _wait_for_stop(runtime)
+    _wait_for_launchd_unload(runtime)
     _launchd_bootstrap(runtime)
 
 
@@ -789,13 +855,29 @@ def start_service(runtime: ServiceRuntime, *, apply_unit: bool = False) -> None:
     When ``apply_unit`` is true (a unit or LimitNOFILE drop-in was just
     written), systemd ``start`` is a no-op if the process is already running,
     so bounce with ``restart`` so the new directives take effect.
+
+    On macOS ``launchd``, ``stop_service`` unloads the label via ``bootout``.
+    If ``kickstart -k`` reports the service is not loaded while the plist is
+    still installed, fall back to ``_launchd_bootstrap`` (#1007 / #838).
     """
     if runtime.mode == "systemd":
         verb = "restart" if apply_unit else "start"
         proc = _systemd_run(runtime, verb, SERVICE_NAME)
-    else:
-        proc = _launchctl_run(runtime.scope, "kickstart", "-k", launchd_domain(runtime.scope))
-    _cmd_ok(proc, "start failed")
+        _cmd_ok(proc, "start failed")
+        _wait_for_startup()
+        return
+
+    proc = _launchctl_run(runtime.scope, "kickstart", "-k", launchd_domain(runtime.scope))
+    if proc.returncode != 0:
+        combined = _combined_output(proc).lower()
+        if any(token in combined for token in _LAUNCHD_NOT_LOADED_TOKENS) and is_service_installed(
+            runtime.mode, scope=runtime.scope, run_as_user=runtime.run_as_user
+        ):
+            # Plist declares RunAtLoad=true, so bootstrap loads and starts it.
+            _launchd_bootstrap(runtime)
+            _wait_for_startup()
+            return
+        _cmd_ok(proc, "start failed")
     _wait_for_startup()
 
 
@@ -807,9 +889,36 @@ def stop_service(runtime: ServiceRuntime) -> None:
         _cmd_ok(proc, "stop failed")
         _wait_for_stop(runtime)
     else:
-        proc = _launchctl_run(runtime.scope, "bootout", launchd_domain(runtime.scope))
-        _cmd_ok(proc, "stop failed")
+        _launchd_bootout(runtime)
         _wait_for_stop(runtime)
+        _wait_for_launchd_unload(runtime)
+
+
+def restart_service_self(runtime: ServiceRuntime) -> None:
+    """Restart the service from *inside* the running service process (#3300).
+
+    On macOS ``launchd``, calling ``launchctl bootout`` from inside the managed
+    service kills the process itself (and any child in the same job) before
+    ``bootstrap`` can ever run. Delegating to ``launchctl kickstart -k`` hands
+    the restart atomically to PID 1 (``launchd``), mirroring ``systemctl restart``.
+    """
+    if not is_service_installed(runtime.mode, scope=runtime.scope, run_as_user=runtime.run_as_user):
+        raise RuntimeError(
+            "octop system service is not installed "
+            f"(expected {unit_path(runtime.mode, scope=runtime.scope, run_as_user=runtime.run_as_user)})"
+        )
+    if runtime.mode == "systemd":
+        restart_service(runtime)
+        return
+
+    time.sleep(_SELF_RESTART_DELAY_SECONDS)
+    proc = _launchctl_run(runtime.scope, "kickstart", "-k", launchd_domain(runtime.scope))
+    if proc.returncode != 0:
+        # Never fall back to `_launchd_bootstrap` from inside the running process:
+        # if the current server was started manually with OCTOP_SERVICE_MODE=launchd
+        # while a RunAtLoad/KeepAlive plist sits on disk, bootstrapping would spawn
+        # a competing instance that crashes with EADDRINUSE in a KeepAlive loop.
+        _cmd_ok(proc, "self restart kickstart failed")
 
 
 def restart_service(runtime: ServiceRuntime) -> None:
@@ -844,11 +953,11 @@ def restart_service(runtime: ServiceRuntime) -> None:
         _cmd_ok(proc, "restart failed")
         _wait_for_startup()
         return
-    # launchd: bootout → wait for stop → bootstrap (kickstart -k is async
-    # and can leave the old process's port bound when the new one starts).
-    proc = _launchctl_run(runtime.scope, "bootout", launchd_domain(runtime.scope))
-    _cmd_ok(proc, "restart bootout failed")
+    # launchd (CLI / out-of-process): tolerant bootout → wait for stop →
+    # wait for domain unload (#1043) → bootstrap → wait for startup.
+    _launchd_bootout(runtime)
     _wait_for_stop(runtime)
+    _wait_for_launchd_unload(runtime)
     _launchd_bootstrap(runtime)
     _wait_for_startup()
 

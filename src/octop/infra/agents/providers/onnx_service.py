@@ -43,10 +43,7 @@ _LOCAL_EMBEDDING_PIP_SPECS: tuple[str, ...] = (
     "fastembed>=0.4",
     "huggingface_hub>=0.20",
 )
-_LOCAL_EMBEDDING_SPEC = PackageInstallSpec(
-    packages=_LOCAL_EMBEDDING_PIP_SPECS,
-    extra_fallback="local-embedding",
-)
+_LOCAL_EMBEDDING_SPEC = PackageInstallSpec(packages=_LOCAL_EMBEDDING_PIP_SPECS)
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$")
 _LOCAL_PROBE_TEXT = "octop onnx probe"
 

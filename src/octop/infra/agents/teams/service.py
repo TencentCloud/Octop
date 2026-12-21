@@ -17,7 +17,7 @@ TEAM_KIND = "team"
 EXPERT_KIND = "expert"
 TEAM_TEMPLATE_NAME = "team-host"
 TEAM_MIN_MEMBERS = 2
-TEAM_AVATAR_URL = "/experts/avatars/team-host.svg"
+TEAM_AVATAR_URL = "/experts/avatars/team-1.svg"
 
 
 def _member_runner(member: AgentRow) -> str | None:
@@ -77,6 +77,14 @@ def is_team_agent(row: AgentRow | None) -> bool:
 _LEGACY_TEAM_AVATARS = frozenset(
     {
         "/experts/avatars/multi-agent-orchestrator.svg",
+        "/experts/avatars/team-host.svg",
+        "/experts/avatars/team-lead.svg",
+        "/experts/avatars/team-standup.svg",
+        "/experts/avatars/team-pair.svg",
+        "/experts/avatars/team-circle.svg",
+        "/experts/avatars/team-brainstorm.svg",
+        "/experts/avatars/team-remote.svg",
+        "/experts/avatars/team-crew.svg",
     }
 )
 

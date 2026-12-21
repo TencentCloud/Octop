@@ -35,3 +35,36 @@ it("shows model probes when the stored credential is masked", () => {
 
   expect(screen.getAllByRole("button")).toHaveLength(2);
 });
+
+it("keeps distinct providers with the same display_name in separate groups", () => {
+  render(
+    <ActiveModelPool
+      resolvedModels={[
+        {
+          provider_id: 10,
+          provider_name: "openai-east",
+          provider_display_name: "Shared Cloud",
+          provider_kind: "openai",
+          model: "gpt-4o",
+          name: "GPT-4o",
+        },
+        {
+          provider_id: 11,
+          provider_name: "openai-west",
+          provider_display_name: "Shared Cloud",
+          provider_kind: "openai",
+          model: "gpt-4o-mini",
+          name: "GPT-4o Mini",
+        },
+      ]}
+      activeModel={{ provider_name: "", model: "" }}
+      modelReasoning={{}}
+      providers={[]}
+      onSaved={() => undefined}
+    />,
+  );
+
+  expect(screen.getAllByText("Shared Cloud")).toHaveLength(2);
+  expect(screen.getByText("Shared Cloud / GPT-4o")).toBeTruthy();
+  expect(screen.getByText("Shared Cloud / GPT-4o Mini")).toBeTruthy();
+});

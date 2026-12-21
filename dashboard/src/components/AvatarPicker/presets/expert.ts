@@ -3,31 +3,48 @@ import type { AvatarPreset } from "../types";
 /** Bundled expert cartoon stems under ``public/experts/avatars/``. */
 const EXPERT_PORTRAIT_IDS = [
   "general-assistant",
-  "scene-tech",
-  "scene-office",
-  "scene-data",
-  "scene-education",
-  "scene-healthcare",
-  "scene-marketing",
+  "ai-coding-coach",
+  "ai-safety-guardian",
+  "superpowers-methodology",
+  "engineering-expert",
+  "design-expert",
+  "business-operations",
+  "office-automation",
+  "efficiency-expert",
+  "plugin-manager",
+  "karpathy-knowledge-base",
+  "wechat-ops",
+  "clinical-learning-subscription",
+  "multi-agent-orchestrator",
+  "news-trend",
+  "cvm-ai-doctor",
+  "cvm-cluster-doctor",
+  "meituan-living-assistant",
+  "stock-assistant",
   "parenting-companion",
+  "tencentcloud-api",
+  "ops-engineer",
 ] as const;
 
 /**
- * Portraits that repeat another preset's drawing (same face and corner
- * prop, palette aside). The file stays so existing experts keep their URL;
- * the picker shows the canonical tile.
+ * Legacy scene / duplicate portrait ids → canonical picker tile.
+ * Files may be gone; keep resolution so old agent ``icon_url`` values still map.
  */
 const PRESET_ALIASES: Record<string, string> = {
-  "news-trend": "scene-marketing",
-  "scene-media": "scene-marketing",
-  "scene-content-creation": "scene-marketing",
-  "scene-ecommerce": "scene-data",
-  "stock-assistant": "scene-finance",
-  "scene-finance": "scene-office",
-  "scene-hr": "scene-education",
-  "scene-legal": "scene-education",
-  "scene-design": "general-assistant",
-  "ai-coding-coach": "scene-tech",
+  "scene-default": "general-assistant",
+  "scene-tech": "engineering-expert",
+  "scene-design": "design-expert",
+  "scene-office": "office-automation",
+  "scene-data": "business-operations",
+  "scene-education": "clinical-learning-subscription",
+  "scene-healthcare": "cvm-ai-doctor",
+  "scene-marketing": "wechat-ops",
+  "scene-media": "news-trend",
+  "scene-content-creation": "wechat-ops",
+  "scene-ecommerce": "meituan-living-assistant",
+  "scene-finance": "stock-assistant",
+  "scene-hr": "parenting-companion",
+  "scene-legal": "ai-safety-guardian",
 };
 
 export function canonicalExpertPresetId(id: string | null): string | null {

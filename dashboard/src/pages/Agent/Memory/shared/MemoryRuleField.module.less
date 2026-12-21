@@ -1,0 +1,17 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  label {
+    color: var(--fn-text-primary);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  textarea::placeholder,
+  textarea[readonly] {
+    color: var(--fn-text-secondary, #4b5563);
+    opacity: 1;
+  }
+}

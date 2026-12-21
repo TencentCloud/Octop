@@ -10,6 +10,8 @@ import opensandbox from "./opensandbox.svg";
 import cubesandbox from "./cubesandbox.svg";
 import postgres from "./postgres.svg";
 import custom from "./custom.svg";
+import e2bCompat from "./e2b_compat.svg";
+import webdav from "./webdav.png";
 
 export const STORAGE_LOGOS: Record<string, string> = {
   cos,
@@ -24,6 +26,8 @@ export const STORAGE_LOGOS: Record<string, string> = {
   cubesandbox,
   postgres,
   custom,
+  e2b_compat: e2bCompat,
+  webdav,
 };
 
 export function getStorageLogo(kind: string): string | undefined {

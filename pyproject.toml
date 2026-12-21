@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "octop"
-version = "1.0.3b8"
+version = "1.0.3b13"
 description = "Smarter self-hosted AI assistant for multiple users and agents, built on octop-harness"
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,10 +21,11 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
-    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.13",
-    "octop-memory>=1.0.7",
+    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.16",
+    "e2b>=2.64,<3",
+    "octop-memory>=1.0.9",
     "lark-oapi>=1.7.3",
-    "octop-gateway>=1.0.5",
+    "octop-gateway>=1.0.8",
     "cryptography>=41",
     "aiohttp>=3.10",
     # The socks extra pulls in socksio. Without it httpx raises ImportError as
@@ -41,7 +42,7 @@ dependencies = [
     "acme>=5.6.0",
     "josepy>=2.2.0",
     "boto3>=1.40.61,<1.40.62",
-    "octop-browser>=1.0.0",
+    "octop-browser>=1.0.1",
     "playwright>=1.40",
     "psycopg[binary]>=3.2",
     "langgraph-checkpoint-postgres>=2.0",
@@ -56,6 +57,8 @@ dependencies = [
     "xlrd>=2.0.1",
     "ldap3>=2.9.1",
     "firecrawl-anydoc>=0.2.4",
+    "beautifulsoup4>=4.12",
+    "markdownify>=1.2.0",
     "tencentcloud-sdk-python>=3.1.166",
     "pyotp>=2.10.0",
     "webauthn>=3.0.1",
@@ -129,6 +132,7 @@ include = [
     "src/octop/infra/agents/subagents/library/**/*",
     "src/octop/infra/agents/subagents/divisions.json",
     "src/octop/infra/control/desktop/scripts/**/*",
+    "src/octop/infra/agents/builtin_skills/**/*",
 ]
 artifacts = [
     "src/octop/dashboard/**/*",

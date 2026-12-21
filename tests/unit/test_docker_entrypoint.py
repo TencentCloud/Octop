@@ -423,22 +423,12 @@ def test_entrypoint_init_failure_leaves_no_marker_and_retries_next_boot(tmp_path
     assert any(call.startswith("init ") for call in calls), calls
 
 
-def _df_stub(size: int) -> str:
-    """Shell function so the warning logic does not depend on an executable ``df`` on PATH."""
-    return f"df() {{ printf '%s\\n' size {size}; }}\n"
-
-
 @bash_only
 def test_entrypoint_warns_when_desktop_shm_is_default(tmp_path: Path) -> None:
     conf = tmp_path / "octop-desktop"
     conf.mkdir()
-    script = (
-        _source_helpers()
-        + "\n"
-        + _df_stub(67108864)
-        + f'octop_warn_small_shm "{_bash_path(conf)}"\n'
-    )
-    result = _bash(script)
+    script = _source_helpers() + f'\noctop_warn_small_shm "{_bash_path(conf)}"\n'
+    result = _bash(script, env={"OCTOP_SHM_BYTES": "67108864"})
     assert result.returncode == 0, result.stderr
     assert "--shm-size=1g" in result.stderr
     assert "64MB" in result.stderr
@@ -451,12 +441,10 @@ def test_entrypoint_stays_quiet_when_shm_is_enough(tmp_path: Path) -> None:
     missing = tmp_path / "missing"
     script = (
         _source_helpers()
-        + "\n"
-        + _df_stub(1073741824)
-        + f'octop_warn_small_shm "{_bash_path(conf)}"\n'
+        + f'\noctop_warn_small_shm "{_bash_path(conf)}"\n'
         + f'octop_warn_small_shm "{_bash_path(missing)}"\n'
     )
-    result = _bash(script)
+    result = _bash(script, env={"OCTOP_SHM_BYTES": "1073741824"})
     assert result.returncode == 0, result.stderr
     assert "shm" not in result.stderr
 

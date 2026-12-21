@@ -18,6 +18,7 @@ from octop.infra.knowledge.files import (
     delete_document_file,
     delete_knowledge_base_files,
     document_path,
+    write_bytes_atomic,
     write_document,
 )
 from octop.infra.knowledge.plane import postgres_database
@@ -71,7 +72,7 @@ class KnowledgeBlobs:
         if payload is None:
             path.unlink(missing_ok=True)
             return path
-        path.write_bytes(payload)
+        write_bytes_atomic(path, payload)
         return path
 
     def exists(self, kb_id: str, doc_id: str, filename: str) -> bool:

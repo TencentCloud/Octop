@@ -43,6 +43,8 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   group_ids?: string[];
   /** Whether the current user owns this expert. */
   is_owner?: boolean;
+  /** Whether this expert's backend and the viewer's policy allow script cron jobs. */
+  script_cron_supported?: boolean;
   name: string;
   description: string | null;
   persona_mbti: string | null;

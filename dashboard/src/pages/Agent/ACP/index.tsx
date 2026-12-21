@@ -13,6 +13,7 @@ import {
 } from "../../../api/types/acp";
 import { useAgent } from "../../../context/AgentContext";
 import { blocksAcpOutboundFromConfig } from "../../Experts/components/agentBackendForm";
+import { OctopCardGrid } from "../../../components/OctopCard";
 import { ACPCard } from "./components/ACPCard";
 import {
   ACPDrawer,
@@ -20,7 +21,6 @@ import {
   runnerToFormValues,
 } from "./components/ACPDrawer";
 import { BUILTIN_RUNNER_ORDER, isBuiltinRunner } from "./constants";
-import channelStyles from "../Channels/index.module.less";
 import styles from "./index.module.less";
 
 const EMPTY_RUNNERS: Record<string, ACPRunnerConfig> = {};
@@ -360,7 +360,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
       {runnersLoading && cards.length === 0 ? (
         <CardSkeleton count={4} />
       ) : (
-        <div className={channelStyles.channelsGrid}>
+        <OctopCardGrid className={styles.cardGrid}>
           {cards.map(({ key, cfg }) => (
             <ACPCard
               key={key}
@@ -375,7 +375,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
               onToggleEnabled={handleToggleEnabled}
             />
           ))}
-        </div>
+        </OctopCardGrid>
       )}
 
       <div className={styles.agentToolSection}>

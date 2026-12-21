@@ -115,12 +115,14 @@ export function DefaultToolRenderer({
   const hasMediaPreview =
     structuredOutput.images.length > 0 || structuredOutput.videos.length > 0;
   const hasResult = toolData.output !== undefined;
+  const stopped = status === "cancelled";
   const completed =
     status === "done" ||
     status === "error" ||
     hasResult ||
     (!isStreaming && hasMediaPreview);
-  const running = !completed && (status === "running" || isStreaming);
+  const running =
+    !stopped && !completed && (status === "running" || isStreaming);
   const mediaOnly =
     completed &&
     hasMediaPreview &&
@@ -133,7 +135,9 @@ export function DefaultToolRenderer({
         : null,
     [toolData.arguments, toolName, toolData.output],
   );
-  const statusLabel = completed
+  const statusLabel = stopped
+    ? t("chat.toolStopped", "Stopped")
+    : completed
     ? t("common.done", "Done")
     : running
     ? t("common.running", "Running")

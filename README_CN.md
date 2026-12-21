@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white" /></a>
   <a href="https://github.com/TencentCloud/Octop/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
-  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.3b8-orange" /></a>
+  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.3b12-orange" /></a>
   <a href="https://pypi.org/project/octop/"><img src="https://img.shields.io/pypi/v/octop" alt="PyPI" /></a>
   <a href="https://github.com/astral-sh/ruff"><img alt="Code Style: Ruff" src="https://img.shields.io/badge/code%20style-ruff-000000?logo=ruff&logoColor=white" /></a>
   <a href="https://github.com/TencentCloud/Octop"><img alt="GitHub stars" src="https://img.shields.io/github/stars/TencentCloud/Octop?style=social" /></a>
@@ -133,8 +133,14 @@ Octop 不依赖外部消息队列或中间件，而是通过进程内的 `Harnes
 - **HTTP/SSE/WebSocket API** — 完整的程序化访问能力
 - **远程桌面** — 在控制台操控本机桌面会话
 
+### 主题
+
+主题替换的是整套控制台，Web 和桌面客户端共用，对所有用户生效。管理员把目录或 ZIP 装到 `~/.octop/themes/`，在 **应用设置 → 主题** 里切换。内置 id 是 `default`。配置的主题缺失或不兼容时不会退回默认主题，而是保留配置并显示错误页。
+
+开发说明：**[docs/THEME_DEVELOPMENT.md](docs/THEME_DEVELOPMENT.md)**（English: [docs/themes.md](docs/themes.md)）。
+
 ### 知识库与插件
-- **知识库** — 基于文档的 RAG 检索；支持同实例内共享语料
+- **知识库** — 支持文档检索和同实例共享。选择「添加网页」可预览公开 HTTPS 单页并导入只读 Markdown 快照。文档菜单支持打开原网页和重新抓取。网页地址会随知识库共享，请勿导入带密钥的链接。暂不执行网页脚本或抓取子页面。
 - **插件** — 安装并管理第三方插件（`octop plugin`）；内置插件随安装注入，按需在控制台一键启用
 
 ### ACP（Agent Client Protocol）
@@ -458,11 +464,12 @@ OpenAI 兼容 API、DashScope（千问）、Ollama 等预设 — 在控制台或
 - **Connector** — OAuth 应用与 MCP 网关
 - **通道** — IM 平台配置
 - **定时任务** — 可视化 Cron 管理
-- **知识库** — 管理文档语料、语义检索与同实例共享
+- **知识库** — 管理文档语料、语义检索与同实例共享。点击文档的子段数，或在预览中选择「语义分段」，可展开父段查看索引原文。检索按子段匹配，知识图谱使用相同的父段。已有文档需重建索引才能使用新的切分规则。
 - **插件** — 安装、启用与配置插件
 - **远程桌面** — 控制台内实时看屏与键鼠操控
 - **ACP** — 配置出站编程 Agent Runner
 - **设置** — 用户、安全、TLS、系统
+- **主题** — 整站一套前端；**应用设置 → 主题**（[docs/THEME_DEVELOPMENT.md](docs/THEME_DEVELOPMENT.md)）
 
 交互式 API 文档：**http://127.0.0.1:8088/api/docs**（默认关闭 — 在 `config.json` 中设置 `"enable_api_docs": true` 开启）
 
@@ -473,6 +480,7 @@ OpenAI 兼容 API、DashScope（千问）、Ollama 等预设 — 在控制台或
 ├── config.json                    # 进程配置（含可选 database 段）
 ├── octop.db                       # 默认 SQLite 控制面（用户、Agent、通道、定时任务 …）
 ├── secrets/                       # JWT 密钥、通道 Token
+├── themes/<id>/                   # 自定义前端（theme.json 与静态入口）
 ├── agents/<agent_id>/             # 各 Agent 工作区（SOUL.md、skills …）
 ├── security/tool_guard/           # Shell 命令允许/拒绝规则
 ├── logs/                          # 运行日志

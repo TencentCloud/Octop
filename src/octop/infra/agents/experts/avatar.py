@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from contextlib import suppress
-from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
@@ -31,6 +31,7 @@ _MEDIA_TO_RELPATH: dict[str, str] = {
     "image/webp": f"{AVATAR_DIR}/avatar.webp",
     "image/gif": f"{AVATAR_DIR}/avatar.gif",
 }
+DEFAULT_EXPERT_AVATAR_URL = "/experts/avatars/default.svg"
 
 
 # Upload-and-cleanup must not interleave per workspace: two concurrent uploads
@@ -61,30 +62,9 @@ def published_expert_avatar_api_path(expert_id: str) -> str:
     return f"/api/experts/published/{expert_id}/avatar"
 
 
-def _icon_cache_version(updated_at: int | str | None) -> int:
-    """Coerce ``updated_at`` to a unix epoch for cache-busting.
-
-    SQLite INTEGER columns can still hold a text datetime (portable restores,
-    ``datetime('now')`` writes). Never raise — a bad stamp must not 500 the
-    agent list.
-    """
-    if updated_at is None:
-        return 0
-    if isinstance(updated_at, bool):
-        return 0
-    if isinstance(updated_at, int):
-        return updated_at
-    text = str(updated_at).strip()
-    if not text:
-        return 0
-    try:
-        return int(text)
-    except ValueError:
-        pass
-    try:
-        return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
-    except ValueError:
-        return 0
+def avatar_etag(data: bytes) -> str:
+    """Return a strong ETag for avatar bytes."""
+    return f'"{hashlib.sha256(data).hexdigest()}"'
 
 
 def display_agent_icon_url(
@@ -93,17 +73,21 @@ def display_agent_icon_url(
     stored: str | None,
     updated_at: int | str | None = None,
 ) -> str | None:
-    """Return the public ``icon_url``, cache-busting local workspace avatars."""
+    """Return the public ``icon_url``.
+
+    Local workspace avatars stay on the stable API path. Empty values use the
+    shared bundled default. A stored ``?v=`` is dropped, and ``updated_at`` is
+    ignored: runtime state updates must not change the portrait URL the client
+    caches.
+    """
+    _ = updated_at
     text = str(stored or "").strip()
     if not text:
-        return None
+        return DEFAULT_EXPERT_AVATAR_URL
     local = agent_avatar_api_path(agent_id)
     if text.split("?", 1)[0] != local:
         return text
-    version = _icon_cache_version(updated_at)
-    if version <= 0:
-        return local
-    return f"{local}?v={version}"
+    return local
 
 
 def sniff_avatar_media_type(data: bytes) -> str:
@@ -203,8 +187,8 @@ def public_portrait_icon_url(stored: str | None) -> str | None:
 
     Publishing stores uploaded rasters in the snapshot. Bundled
     ``/experts/avatars/*.svg`` and http(s) portraits are not workspace files,
-    so they must be remembered separately or the published card falls back to
-    a Lucide icon.
+    so they must be remembered separately or the published card uses the
+    shared default portrait.
     """
     text = str(stored or "").strip()
     if not text:
@@ -229,11 +213,8 @@ def display_published_expert_icon_url(
     )
     if present:
         local = published_expert_avatar_api_path(expert_id)
-        version = str(updated_at or "").strip()
-        if not version:
-            return local
-        return f"{local}?v={version}"
-    return public_portrait_icon_url(fallback_icon_url)
+        return local
+    return public_portrait_icon_url(fallback_icon_url) or DEFAULT_EXPERT_AVATAR_URL
 
 
 async def bind_workspace_avatar_icon_url(

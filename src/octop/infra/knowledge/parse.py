@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
+import re
 from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
@@ -14,6 +16,8 @@ from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES
 
 if TYPE_CHECKING:
     from octop.infra.knowledge.ocr import OcrExtractor
+
+logger = logging.getLogger(__name__)
 
 _PLAIN_TEXT_SUFFIXES = {
     ".md",
@@ -27,9 +31,84 @@ _PLAIN_TEXT_SUFFIXES = {
 _DOCX_FALLBACK_TAG = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _DOCX_HTML_TYPES = {"application/xhtml+xml", "text/html"}
 _DOCX_MAIN_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_PDF_GLYPH_GARBAGE_RE = re.compile(r"(?:/G[0-9A-Fa-f]{2,}){2,}|\(cid:\d+\)")
+_PDF_GARBLED_CHAR_RE = re.compile(r"[\ufffd\ue000-\uf8ff]")
 
 
-def parse_document(path: Path, *, ocr: OcrExtractor | None = None) -> str:
+def _is_garbled_pdf_page(text: str) -> bool:
+    """Return ``True`` when extracted PDF text is mostly glyph-encoding garbage."""
+    compact = "".join(text.split())
+    if not compact:
+        return False
+    glyph_chars = sum(len(match.group(0)) for match in _PDF_GLYPH_GARBAGE_RE.finditer(compact))
+    if glyph_chars > 0 and glyph_chars / len(compact) >= 0.3:
+        return True
+    pua_chars = len(_PDF_GARBLED_CHAR_RE.findall(compact))
+    return pua_chars > 0 and pua_chars / len(compact) >= 0.4
+
+
+def _parse_pdf(
+    path: Path,
+    *,
+    ocr: OcrExtractor | None = None,
+    pdf_parse_mode: str = "auto_per_page",
+) -> str:
+    if pdf_parse_mode not in {"auto_per_page", "text_only", "force_ocr"}:
+        raise ValueError(f"unsupported pdf_parse_mode: {pdf_parse_mode}")
+    if pdf_parse_mode == "force_ocr":
+        if ocr is None:
+            raise RuntimeError("knowledge OCR is not enabled")
+        return ocr(path)
+
+    from pypdf import PdfReader
+
+    page_texts = [page.extract_text() or "" for page in PdfReader(path).pages]
+    if pdf_parse_mode == "text_only":
+        return "\n".join(page_texts)
+
+    # auto_per_page: evaluate usability per page so scanned or garbled pages
+    # fall back to OCR without skipping the rest of the document.
+    clean_pages: dict[int, str] = {}
+    ocr_needed: list[int] = []
+    for index, raw in enumerate(page_texts):
+        if not raw.strip() or _is_garbled_pdf_page(raw):
+            ocr_needed.append(index)
+        else:
+            clean_pages[index] = raw
+
+    if not ocr_needed:
+        return "\n".join(page_texts)
+
+    if ocr is None:
+        return "\n".join(clean_pages[i] for i in range(len(page_texts)) if i in clean_pages)
+
+    if not clean_pages:
+        return ocr(path)
+
+    per_page = getattr(ocr, "extract_pages", None)
+    if callable(per_page):
+        ocr_pages: dict[int, str] = per_page(path, ocr_needed)
+        merged: list[str] = []
+        for index in range(len(page_texts)):
+            if index in clean_pages:
+                merged.append(clean_pages[index])
+            elif ocr_pages.get(index, "").strip():
+                merged.append(ocr_pages[index])
+        return "\n".join(merged)
+
+    # Legacy plain-callable OCR stub without per-page support: OCR the whole PDF.
+    fallback = ocr(path)
+    if fallback.strip():
+        return fallback
+    return "\n".join(clean_pages[i] for i in range(len(page_texts)) if i in clean_pages)
+
+
+def parse_document(
+    path: Path,
+    *,
+    ocr: OcrExtractor | None = None,
+    pdf_parse_mode: str = "auto_per_page",
+) -> str:
     """Extract searchable text from a supported local document."""
     suffix = path.suffix.lower()
     if suffix in OCR_IMAGE_SUFFIXES:
@@ -47,12 +126,7 @@ def parse_document(path: Path, *, ocr: OcrExtractor | None = None) -> str:
     if suffix == ".tsv":
         return _parse_delimited(path, delimiter="\t")
     if suffix == ".pdf":
-        from pypdf import PdfReader
-
-        text = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
-        if text.strip() or ocr is None:
-            return text
-        return ocr(path)
+        return _parse_pdf(path, ocr=ocr, pdf_parse_mode=pdf_parse_mode)
     if suffix == ".docx":
         return _parse_docx(path)
     if suffix in {".wps", ".doc"}:
@@ -264,12 +338,26 @@ def _parse_delimited(path: Path, *, delimiter: str) -> str:
 
 
 def _parse_xlsx(path: Path) -> str:
-    from openpyxl import load_workbook
+    from openpyxl.reader.excel import ExcelReader
 
-    workbook = load_workbook(path, read_only=True, data_only=True)
+    class _Reader(ExcelReader):  # type: ignore[misc]
+        # Some exporters write non-ISO dates into docProps/core.xml; openpyxl then
+        # rejects the whole workbook although the metadata is irrelevant here.
+        def read_properties(self) -> None:
+            try:
+                super().read_properties()
+            except (ValueError, TypeError) as exc:
+                logger.warning("ignoring invalid xlsx document properties in %s: %s", path, exc)
+
+    reader = _Reader(path, read_only=True, data_only=True)
+    reader.read()
+    workbook = reader.wb
     try:
         parts: list[str] = []
         for sheet in workbook.worksheets:
+            # Infer each row's width from stored cells. A formatted cell in XFD
+            # would otherwise pad every missing row to 16,384 columns.
+            sheet.reset_dimensions()
             text = _sheet_text(str(sheet.title), sheet.iter_rows(values_only=True))
             if text:
                 parts.append(text)

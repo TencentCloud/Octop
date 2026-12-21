@@ -2,8 +2,17 @@
 
 export interface ModelPickerOption {
   provider_name: string;
+  provider_display_name?: string | null;
   model: string;
   name?: string;
+}
+
+export function providerDisplayLabel(option: {
+  provider_name: string;
+  provider_display_name?: string | null;
+}): string {
+  const display = option.provider_display_name?.trim();
+  return display || option.provider_name;
 }
 
 /** Form / Select sentinel: empty string means auto (stored as null). */
@@ -18,7 +27,7 @@ export function modelOptionValue(m: ModelPickerOption): string {
 }
 
 export function modelOptionLabel(m: ModelPickerOption): string {
-  return `${m.provider_name} / ${m.name || m.model}`;
+  return `${providerDisplayLabel(m)} / ${m.name || m.model}`;
 }
 
 export function buildModelSelectOptions(

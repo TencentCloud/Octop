@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as store from "./chatStore";
+import { onCompletedLocalTurn } from "./completedLocalTurn";
 import { clearInflightTail } from "../utils/inflightTranscriptCache";
 
 const session = "reconnect-ordering";
@@ -41,6 +42,76 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+
+it.each([
+  ["complete", 1],
+  ["failed", 0],
+  ["paused", 0],
+  ["other", 0],
+  ["empty", 0],
+  ["team", 0],
+  ["cancelled", 0],
+] as const)(
+  "reports an owned, successful response once (%s)",
+  async (kind, count) => {
+    const completed = vi.fn();
+    const off = onCompletedLocalTurn(completed);
+    try {
+      store.setSessionTeamRoom(session, kind === "team");
+      const pending = store.sendTurn(
+        session,
+        "question",
+        "agent",
+        "",
+        undefined,
+        undefined,
+        null,
+        session,
+        null,
+        null,
+        null,
+        undefined,
+        undefined,
+        undefined,
+        null,
+        "mine",
+      );
+      await Promise.resolve();
+      const socket = Socket.instances[0];
+      const tag = { thread_id: session, turn_id: "t1" };
+      socket.frame({ type: "turn.started", ...tag });
+      socket.frame({
+        type: "user",
+        thread_id: session,
+        message_id: kind === "other" ? "other" : "mine",
+        author: { user_id: 12 },
+        content: "question",
+      });
+      if (kind !== "empty")
+        socket.frame({ type: "token", ...tag, content: "useful reply" });
+      socket.frame({ type: "done", ...tag });
+      expect(completed).not.toHaveBeenCalled();
+      if (kind === "cancelled") {
+        vi.stubGlobal("BASE_URL", "");
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+        store.cancelStream(session);
+      }
+      const ended = {
+        type: "turn.ended",
+        ...tag,
+        failed: kind === "failed" || null,
+        hitl_paused: kind === "paused",
+      };
+      socket.frame(ended);
+      socket.frame(ended);
+      await pending;
+      expect(completed).toHaveBeenCalledTimes(count);
+      if (count) expect(completed).toHaveBeenCalledWith(session, 12);
+    } finally {
+      off();
+    }
+  },
+);
 
 it("ignores late frames and close events from a replaced socket", async () => {
   const first = store.sendTurn(
@@ -128,6 +199,33 @@ it("seals a restored streaming bubble when the turn is already idle", async () =
   });
   expect(store.getSnapshot(session).messages[1]?.status).toBe("done");
   expect(store.getSnapshot(session).isStreaming).toBe(false);
+});
+
+it("stays idle when subscribe replays a turn parked at an approval", async () => {
+  store.setMessages(session, [
+    { id: "u", role: "user", content: "问题", timestamp: 1 },
+  ]);
+  await store.attachThread(session, "agent", session);
+  const socket = Socket.instances[0];
+  socket.frame({ type: "turn_status", active: false, thread_id: session });
+  socket.frame({
+    type: "steer.queue_snapshot",
+    seq: 1,
+    turn_id: "parked",
+    queue_length: 0,
+    continuation_count: 0,
+    items: [],
+    thread_id: session,
+  });
+  socket.frame({
+    type: "turn.resumed",
+    turn_id: "parked",
+    seq: 1,
+    phase: "hitl_paused",
+    thread_id: session,
+  });
+  expect(store.getSnapshot(session).isStreaming).toBe(false);
+  expect(store.getSnapshot(session).activeTurnId).toBe("parked");
 });
 
 it("reconnects by subscribing without resending the user message", async () => {

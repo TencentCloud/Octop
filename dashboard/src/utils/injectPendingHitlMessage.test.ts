@@ -76,4 +76,25 @@ describe("injectPendingHitlMessage", () => {
     expect(out[0].id).toBe("hitl-ab12");
     expect(out[0].hitlData?.pending_id).toBe("ab12");
   });
+
+  it("merges server pending onto the latest reconstructed card, not an older orphan", () => {
+    const reconstructed = (id: string) =>
+      msg({
+        id,
+        role: "assistant",
+        hitlData: {
+          action_requests: pending.action_requests,
+          status: "pending",
+        },
+      });
+    const existing = [
+      reconstructed("old-orphan"),
+      msg({ id: "u", role: "user", content: "ask me again" }),
+      reconstructed("latest"),
+    ];
+    const out = injectPendingHitlMessage(existing, pending);
+    expect(out.map((m) => m.id)).toEqual(["old-orphan", "u", "hitl-ab12"]);
+    expect(out[0].hitlData?.pending_id).toBeUndefined();
+    expect(out[2].hitlData?.pending_id).toBe("ab12");
+  });
 });

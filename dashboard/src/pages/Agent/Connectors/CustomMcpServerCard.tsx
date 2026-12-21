@@ -131,8 +131,10 @@ export function CustomMcpServerCard({
       className={cx(
         styles.customMcpServerCard,
         embedded && styles.customMcpServerCardEmbedded,
-        !card.collapsed && styles.customMcpServerCardOpen,
-        !(card.enabled && !authPending) && styles.customMcpServerCardDisabled,
+        !embedded && !card.collapsed && styles.customMcpServerCardOpen,
+        !embedded &&
+          !(card.enabled && !authPending) &&
+          styles.customMcpServerCardDisabled,
       )}
       style={
         {
@@ -151,7 +153,7 @@ export function CustomMcpServerCard({
                 className={styles.customMcpAvatarMark}
               />
             ) : (
-              <Cable size={22} aria-hidden />
+              <Cable size={26} aria-hidden />
             )}
           </span>
           <div className={styles.customMcpServerMeta}>

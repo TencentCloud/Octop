@@ -1,9 +1,9 @@
-import { createStyles } from "antd-style";
 import { Sun, Cloud, CloudRain } from "lucide-react";
 import { Card, Typography } from "antd";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import styles from "./index.module.less";
 
 interface WeatherItem {
   location: string;
@@ -11,110 +11,6 @@ interface WeatherItem {
   temperature: number;
   date: string;
 }
-
-const useStyles = createStyles(({ css }) => ({
-  container: css`
-    width: 100%;
-    max-width: 320px;
-    border-radius: var(--fn-radius-xl);
-    background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
-    color: white;
-    overflow: hidden;
-    box-shadow: var(--fn-shadow-lg);
-    border: none;
-
-    .ant-card-body {
-      padding: 0;
-    }
-  `,
-  header: css`
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-  `,
-  location: css`
-    font-size: 24px;
-    font-weight: 600;
-    margin-bottom: 4px;
-    color: white !important;
-  `,
-  date: css`
-    font-size: 14px;
-    opacity: 0.8;
-    color: white !important;
-  `,
-  mainWeather: css`
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 24px 0 32px;
-  `,
-  tempContainer: css`
-    display: flex;
-    align-items: flex-start;
-    line-height: 1;
-  `,
-  temperature: css`
-    font-size: 64px;
-    font-weight: 700;
-    color: white !important;
-  `,
-  degree: css`
-    font-size: 24px;
-    font-weight: 500;
-    margin-top: 8px;
-    color: white !important;
-  `,
-  mainIcon: css`
-    font-size: 48px;
-    margin-bottom: 16px;
-    filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.2));
-  `,
-  condition: css`
-    font-size: 16px;
-    font-weight: 500;
-    margin-top: 8px;
-    opacity: 0.9;
-    color: white !important;
-  `,
-  forecast: css`
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(10px);
-    padding: 16px 24px;
-  `,
-  forecastItem: css`
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-
-    &:last-child {
-      border-bottom: none;
-      padding-bottom: 4px;
-    }
-
-    &:first-of-type {
-      padding-top: 4px;
-    }
-  `,
-  forecastDay: css`
-    font-size: 14px;
-    width: 60px;
-    color: white !important;
-  `,
-  forecastIcon: css`
-    font-size: 20px;
-    color: white;
-  `,
-  forecastTemp: css`
-    font-size: 14px;
-    font-weight: 500;
-    width: 40px;
-    text-align: right;
-    color: white !important;
-  `,
-}));
 
 const WeatherIcon = ({
   type,
@@ -135,14 +31,14 @@ const WeatherIcon = ({
   }
 };
 
-const getWeatherLabel = (type: string) => {
+const getWeatherLabel = (type: string, t: (key: string) => string) => {
   switch (type) {
     case "sunny":
-      return "晴朗";
+      return t("chat.weather.sunny");
     case "rainy":
-      return "雨天";
+      return t("chat.weather.rainy");
     case "cloudy":
-      return "多云";
+      return t("chat.weather.cloudy");
     default:
       return type;
   }
@@ -173,8 +69,7 @@ function weatherWeekday(date: string, timeZone: string, lang: string): string {
 export default function Weather(props: {
   data: { content: Array<{ data: { output: string } }> };
 }) {
-  const { styles } = useStyles();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const data = useMemo(() => {
     try {
@@ -218,7 +113,7 @@ export default function Weather(props: {
           <Typography.Text className={styles.degree}>°C</Typography.Text>
         </div>
         <Typography.Text className={styles.condition}>
-          {getWeatherLabel(current.weather)}
+          {getWeatherLabel(current.weather, t)}
         </Typography.Text>
       </div>
 

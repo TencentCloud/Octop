@@ -1,8 +1,9 @@
 /**
  * editAtom — shared confirmation flow for replacing one memory's assertion.
  */
-import { Input, Modal, Typography } from "antd";
+import { Input, Typography } from "antd";
 import { message } from "@/utils/antdMessage";
+import { modal } from "@/utils/antdModal";
 import i18n from "@/i18n";
 
 import {
@@ -22,7 +23,7 @@ export function confirmEditAtom({
   isActive?: () => boolean;
 }) {
   let assertion = atom.assertion;
-  return Modal.confirm({
+  return modal.confirm({
     title: i18n.t("memory.edit.title"),
     width: 520,
     content: (

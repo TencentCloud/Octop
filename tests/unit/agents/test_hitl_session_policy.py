@@ -57,6 +57,54 @@ def test_allows_never_skips_ask_user() -> None:
     assert not tools.allows("write_file")
 
 
+def test_smart_allows_readonly_tools_and_shell_only() -> None:
+    policy = HitlSessionPolicy(mode="smart")
+    assert policy.allows("read_file")
+    assert policy.allows("ls")
+    assert not policy.allows("execute")
+    assert not policy.allows("write_file")
+    assert not policy.allows("ask_user_question")
+    # Shell classification ships with octop-harness; on an older wheel the
+    # policy falls back to asking, which these assertions also accept.
+    try:
+        from octop_harness.security.tool_guard.readonly import (  # noqa: F401
+            is_readonly_shell_command,
+        )
+    except ImportError:
+        assert not policy.allows("execute", {"command": "ls -la"})
+        return
+    assert policy.allows("execute", {"command": "ls -la"})
+    assert policy.allows("bash", {"command": "git status"})
+    assert not policy.allows("execute", {"command": "rm -rf /tmp/x"})
+    assert not policy.allows("execute", {"command": "ls; rm x"})
+
+
+def test_smart_parse_round_trip_and_extra_tools() -> None:
+    policy = parse_hitl_session_policy({"mode": "smart", "tools": ["write_file"]})
+    assert policy.mode == "smart"
+    assert policy.allows("write_file")
+    assert parse_hitl_session_policy(policy.to_dict()) == policy
+    assert policy.without_tools(["write_file"]).mode == "smart"
+
+
+def test_smart_wrap_skips_readonly_execute_via_interrupt_args() -> None:
+    pytest.importorskip("octop_harness.security.tool_guard.readonly")
+    store = HitlSessionPolicyStore()
+    store.set("thr_1", HitlSessionPolicy(mode="smart"))
+    wrapped = apply_session_bypass({"execute": {}}, store)
+    assert wrapped is not None
+    readonly_req = SimpleNamespace(
+        tool_call={"args": {"command": "ls -la"}},
+        runtime=SimpleNamespace(config={"configurable": {"thread_id": "thr_1"}}),
+    )
+    write_req = SimpleNamespace(
+        tool_call={"args": {"command": "rm file"}},
+        runtime=SimpleNamespace(config={"configurable": {"thread_id": "thr_1"}}),
+    )
+    assert wrapped["execute"]["when"](readonly_req) is False
+    assert wrapped["execute"]["when"](write_req) is True
+
+
 def test_without_tools_returns_ask_when_empty() -> None:
     policy = HitlSessionPolicy(mode="allow_tools", tools=("execute", "write_file"))
     assert policy.without_tools(["write_file"]).tools == ("execute",)
@@ -136,15 +184,24 @@ def test_wrap_respects_original_when() -> None:
         assert wrapped["write_file"]["when"](None) is False
 
 
-def test_store_set_persists_once() -> None:
+def test_store_set_persists_and_reloads_shared_db() -> None:
+    saved: dict[str, str | None] = {"thr_1": None}
+
+    def _update(tid: str, *, hitl_policy: str) -> None:
+        saved[tid] = hitl_policy
+
     repo = MagicMock()
-    store = HitlSessionPolicyStore(repo)
-    store.set("thr_1", {"mode": "allow_tools", "tools": ["bash"]})
+    repo.update_composer.side_effect = _update
+    repo.get.side_effect = lambda tid: SimpleNamespace(hitl_policy=saved.get(tid))
+    store_a = HitlSessionPolicyStore(repo)
+    store_b = HitlSessionPolicyStore(repo)
+    assert store_b.get("thr_1").allows("bash") is False
+    store_a.set("thr_1", {"mode": "allow_tools", "tools": ["bash"]})
     repo.update_composer.assert_called_once_with(
         "thr_1", hitl_policy='{"mode": "allow_tools", "tools": ["bash"]}'
     )
-    assert store.get("thr_1").allows("bash")
-    repo.get.assert_not_called()
+    assert store_a.get("thr_1").allows("bash")
+    assert store_b.get("thr_1").allows("bash")
 
 
 @pytest.mark.asyncio
@@ -195,6 +252,45 @@ def test_build_harness_config_skips_interrupt_for_allowed_thread(
         assert write_cfg["when"](None) is False
     with hitl_thread_scope("other"):
         assert write_cfg["when"](None) is True
+
+
+def test_team_member_inherits_room_policy_without_copying_it() -> None:
+    saved: dict[str, str | None] = {
+        "thr_room": '{"mode": "allow_all"}',
+        "thr_room~agt": None,
+    }
+
+    def _update(tid: str, *, hitl_policy: str) -> None:
+        saved[tid] = hitl_policy
+
+    repo = MagicMock()
+    repo.update_composer.side_effect = _update
+    repo.get.side_effect = lambda tid: SimpleNamespace(hitl_policy=saved.get(tid))
+    store = HitlSessionPolicyStore(repo)
+    wrapped = apply_session_bypass({"execute": {}, "ask_user_question": {}}, store)
+    assert wrapped is not None
+    member = SimpleNamespace(
+        tool_call={"args": {"command": "ls"}},
+        runtime=SimpleNamespace(config={"configurable": {"thread_id": "thr_room~agt"}}),
+    )
+
+    assert store.allows("thr_room~agt", "execute")
+    assert store.allows("thr_room~agt", "ask_user_question") is False
+    assert wrapped["execute"]["when"](member) is False
+    assert "when" not in wrapped["ask_user_question"]
+    repo.update_composer.assert_not_called()
+
+    store.set("thr_room", {"mode": "ask"})
+    assert saved["thr_room~agt"] is None
+    assert store.allows("thr_room~agt", "execute") is False
+    assert wrapped["execute"]["when"](member) is True
+
+
+def test_explicit_member_policy_beats_the_room() -> None:
+    store = HitlSessionPolicyStore()
+    store.set("thr_room", HitlSessionPolicy(mode="allow_all"))
+    store.set("thr_room~agt", HitlSessionPolicy(mode="ask"))
+    assert store.allows("thr_room~agt", "execute") is False
 
 
 def test_ephemeral_allow_all_does_not_persist() -> None:

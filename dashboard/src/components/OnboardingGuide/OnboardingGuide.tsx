@@ -10,14 +10,14 @@ import { Button, Modal, Tour, theme, type TourStepProps } from "antd";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  Bot,
   Check,
   Cpu,
+  Database,
+  GraduationCap,
   Lightbulb,
-  MessageSquare,
+  MessageSquareText,
   Package,
-  Radio,
+  Waypoints,
   type LucideProps,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -37,11 +37,11 @@ import {
 import styles from "./OnboardingGuide.module.less";
 
 const STEP_ICONS: Record<OnboardingStepKey, ComponentType<LucideProps>> = {
-  chat: MessageSquare,
-  experts: Bot,
+  chat: MessageSquareText,
+  experts: GraduationCap,
   models: Cpu,
-  channels: Radio,
-  knowledgeBases: BookOpen,
+  channels: Waypoints,
+  knowledgeBases: Database,
   skillPackages: Package,
 };
 
@@ -51,6 +51,7 @@ const ACTIVE_ATTR = "data-onboarding-active";
 type Phase = "intro" | "tour" | "done";
 
 interface OnboardingGuideProps {
+  onCompleted?: () => void;
   open: boolean;
   onClose: () => void;
 }
@@ -81,6 +82,7 @@ function sidePlacement(step: OnboardingStep): TourStepProps["placement"] {
  * user on the server, so it does not open by itself again.
  */
 export default function OnboardingGuide({
+  onCompleted,
   open,
   onClose,
 }: OnboardingGuideProps) {
@@ -107,9 +109,10 @@ export default function OnboardingGuide({
       if (path) navigate(path);
       void preferencesApi
         .patch({ onboarding_completed: true })
+        .then(() => onCompleted?.())
         .catch(() => undefined);
     },
-    [navigate, onClose],
+    [navigate, onClose, onCompleted],
   );
 
   const touring = open && phase === "tour";

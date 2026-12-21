@@ -68,10 +68,10 @@ async def test_builtin_roles_invite_reads_role_at_redeem(env):
         },
     )
     assert renamed.status_code == 200, renamed.text
-    kept = await c.get(f"/api/users/{uid}", headers=auth)
-    assert kept.json()["role_name"] == "分析师"
-    assert kept.json()["permissions"] == ["browser"]
-    assert kept.json()["token_quota"] == 1000
+    synced = await c.get(f"/api/users/{uid}", headers=auth)
+    assert synced.json()["role_name"] == "分析"
+    assert synced.json()["permissions"] == ["desktop"]
+    assert synced.json()["token_quota"] == 5
 
     # Still assigned — delete must be refused.
     blocked = await c.delete(f"/api/users/roles/{role['user_role_id']}", headers=auth)
@@ -558,3 +558,160 @@ async def test_allowed_backend_types_limit_expert_create(env):
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["allowed_backend_types"] is None
+
+
+async def test_patch_stripping_backend_cannot_bypass_allowed_backend_types_or_start(env):
+    import json
+
+    c, srv, auth = env
+    user = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "strip_attacker",
+            "password": TEST_PASSWORD,
+            "role": "user",
+            "create_default_expert": False,
+        },
+    )
+    assert user.status_code == 201, user.text
+    uid = user.json()["id"]
+
+    restricted = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"allowed_backend_types": ["filesystem"]},
+    )
+    assert restricted.status_code == 200, restricted.text
+
+    user_auth = bearer(await login(c, username="strip_attacker", password=TEST_PASSWORD))
+    created = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "fs-only",
+            "config": {"backend": {"type": "filesystem", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    # Omitting backend key on PATCH preserves the stored backend instead of resetting to default.
+    preserved = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={"config": {"system_files_path": ".octop"}},
+    )
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["config"]["backend"]["type"] == "filesystem"
+
+    # Explicitly clearing backend on PATCH must be rejected (would fall back to local_shell).
+    for config_payload in (
+        {"system_files_path": ".octop", "backend": None},
+        {"system_files_path": ".octop", "backend": {}},
+        {"system_files_path": ".octop", "backend": ""},
+    ):
+        resp = await c.patch(
+            f"/api/agents/{agent_id}",
+            headers=user_auth,
+            json={"config": config_payload},
+        )
+        assert resp.status_code == 403, f"payload={config_payload} resp={resp.text}"
+        assert resp.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+
+    detail = await c.get(f"/api/agents/{agent_id}", headers=user_auth)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["config"]["backend"]["type"] == "filesystem"
+
+    # Runtime defense: even if a stored row has no backend or policy was later tightened,
+    # starting the agent must be rejected with 403 BACKEND_TYPE_NOT_ALLOWED.
+    tightened = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"allowed_backend_types": ["docker"]},
+    )
+    assert tightened.status_code == 200, tightened.text
+
+    start_tightened = await c.post(f"/api/agents/{agent_id}/start", headers=user_auth)
+    assert start_tightened.status_code == 403, start_tightened.text
+    assert start_tightened.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+    status_tightened = await c.get(f"/api/agents/{agent_id}/status", headers=user_auth)
+    assert status_tightened.status_code == 200, status_tightened.text
+    assert status_tightened.json()["state"] != "running"
+
+    # Also test a DB row with stripped/missing backend under allowed_backend_types=["filesystem"].
+    back_to_fs = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"allowed_backend_types": ["filesystem"]},
+    )
+    assert back_to_fs.status_code == 200, back_to_fs.text
+    row = srv.services.agent_repo.get(agent_id)
+    assert row is not None
+    raw_cfg = json.loads(row.config_json or "{}")
+    raw_cfg.pop("backend", None)
+    srv.services.agent_repo.update_config(agent_id, config_json=json.dumps(raw_cfg))
+
+    start_stripped = await c.post(f"/api/agents/{agent_id}/start", headers=user_auth)
+    assert start_stripped.status_code == 403, start_stripped.text
+    assert start_stripped.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+    status_stripped = await c.get(f"/api/agents/{agent_id}/status", headers=user_auth)
+    assert status_stripped.status_code == 200, status_stripped.text
+    assert status_stripped.json()["state"] != "running"
+
+
+async def test_patch_stripping_backend_cannot_bypass_workspace_root_dir(env, tmp_path, monkeypatch):
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    c, _srv, auth = env
+    jail = tmp_path / "jail"
+    jail.mkdir()
+
+    user = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "jail_stripper",
+            "password": TEST_PASSWORD,
+            "role": "user",
+            "create_default_expert": False,
+        },
+    )
+    assert user.status_code == 201, user.text
+    uid = user.json()["id"]
+
+    jailed = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"workspace_root_dir": jail.as_posix()},
+    )
+    assert jailed.status_code == 200, jailed.text
+
+    user_auth = bearer(await login(c, username="jail_stripper", password=TEST_PASSWORD))
+    created = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={"name": "jailed-agent"},
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    preserved = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={"config": {"system_files_path": ".octop"}},
+    )
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["config"]["backend"]["root_dir"] == jail.resolve().as_posix()
+
+    for config_payload in (
+        {"system_files_path": ".octop", "backend": None},
+        {"system_files_path": ".octop", "backend": {}},
+        {"system_files_path": ".octop", "backend": ""},
+    ):
+        cleared = await c.patch(
+            f"/api/agents/{agent_id}",
+            headers=user_auth,
+            json={"config": config_payload},
+        )
+        assert cleared.status_code == 400, f"payload={config_payload} resp={cleared.text}"
+        assert cleared.json()["error"]["code"] == "WORKSPACE_ROOT_RESTRICTED"

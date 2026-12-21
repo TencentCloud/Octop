@@ -16,7 +16,7 @@ _MAX_DECISION_MESSAGE_CHARS = 8000
 class HitlSessionPolicyBody(BaseModel):
     """Dashboard chat bypass for tool approval (does not change global HITL)."""
 
-    mode: Literal["ask", "allow_all", "allow_tools"] = "ask"
+    mode: Literal["ask", "allow_all", "allow_tools", "smart"] = "ask"
     tools: list[str] = Field(default_factory=list)
 
 

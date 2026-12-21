@@ -44,6 +44,7 @@ export function BuiltinOctopUiFallback({
       "Tool result";
   const entries = obj ? Object.entries(obj).filter(([k]) => k !== "title") : [];
   const running = status === "running";
+  const stopped = status === "cancelled";
 
   return (
     <div
@@ -65,7 +66,11 @@ export function BuiltinOctopUiFallback({
       </div>
       <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 8 }}>
         {toolName || "tool"}
-        {running ? ` · ${t("common.running", "Running")}` : ""}
+        {running
+          ? ` · ${t("common.running", "Running")}`
+          : stopped
+          ? ` · ${t("chat.toolStopped", "Stopped")}`
+          : ""}
       </div>
       {annotateMissingPlugin ? (
         <div

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from contextlib import suppress
 from pathlib import Path
 
+from octop.infra.connectors.gateway.cli_dirs import (
+    ensure_instance_keychain_dir,
+    scrubbed_environ,
+)
 from octop.infra.connectors.gateway.cli_fingerprint import credential_fingerprint
 from octop.infra.connectors.gateway.cli_runner import resolve_binary, run_cli
 
@@ -26,11 +29,15 @@ def prepare_feishu_cli_env(
     if not app_id or not app_secret:
         raise ValueError("Feishu app_id and app_secret are required")
     binary = resolve_binary("lark-cli")
-    env = os.environ.copy()
-    # External env credentials break bot token resolution — only use CONFIG_DIR.
-    env.pop("LARKSUITE_CLI_APP_ID", None)
-    env.pop("LARKSUITE_CLI_APP_SECRET", None)
-    env["LARKSUITE_CLI_CONFIG_DIR"] = str(config_dir)
+    # Drop the whole LARKSUITE_CLI_* namespace, then set this instance's dirs.
+    # App id/secret in the environment put lark-cli into external-credential
+    # mode, where bot tokens fail. Linux also stores those secrets and user
+    # tokens in one OS-user directory unless DATA_DIR is per instance.
+    # macOS builds ignore DATA_DIR; the logged-in user still comes from this
+    # instance's config.json.
+    env = scrubbed_environ("LARKSUITE_CLI_")
+    env["LARKSUITE_CLI_CONFIG_DIR"] = str(config_dir.resolve())
+    env["LARKSUITE_CLI_DATA_DIR"] = str(ensure_instance_keychain_dir(config_dir))
     ensure_feishu_cli_config(
         config_dir,
         binary=binary,

@@ -222,19 +222,21 @@ def backend_spec_supports_execution(spec: Any) -> bool:
     deepagents ``FilesystemMiddleware`` rejects filesystem ``permissions`` when
     the backend implements ``SandboxBackendProtocol`` (e.g. ``local_shell``).
     """
-    if spec is None:
-        return True
-    if isinstance(spec, str):
-        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox"}
-    if not isinstance(spec, dict):
+    from octop_harness.backends import spec_supports_execution
+
+    if spec is not None and not isinstance(spec, (str, dict)):
         return False
-    kind = spec.get("type")
-    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox"}:
-        return True
-    if kind == "composite":
-        if backend_spec_supports_execution(spec.get("default")):
-            return True
-        routes = spec.get("routes")
-        if isinstance(routes, dict):
-            return any(backend_spec_supports_execution(route) for route in routes.values())
-    return False
+    return spec_supports_execution(spec, include_routes=True)
+
+
+def backend_spec_can_execute_script(spec: Any) -> bool:
+    """True when the default execution backend of *spec* runs shell commands.
+
+    Unlike :func:`backend_spec_supports_execution`, ``CompositeBackend.execute``
+    delegates only to ``default`` and never to path ``routes``.
+    """
+    from octop_harness.backends import spec_supports_execution
+
+    if spec is not None and not isinstance(spec, (str, dict)):
+        return False
+    return spec_supports_execution(spec, include_routes=False)

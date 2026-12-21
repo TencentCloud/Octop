@@ -929,6 +929,10 @@ async def test_mail_trigger_validates_owner_delivers_context_and_can_be_disabled
     mgr = _make_manager(services)
     mgr._mail_watch = MagicMock()
     mgr._mail_watch.unsubscribe = AsyncMock()
+    mgr._mail_watch.detach = MagicMock(return_value=[])
+    mgr._mail_watch.detach_instance = MagicMock(return_value=[])
+    mgr._mail_watch.detach_all = MagicMock(return_value=[])
+    mgr._mail_watch.wait_cancelled = AsyncMock()
     mgr._mail_watch.close = AsyncMock()
     mgr._mail_watch.stop_instance = AsyncMock()
     mgr._mail_watch.has_job = MagicMock(return_value=False)
@@ -958,7 +962,8 @@ async def test_mail_trigger_validates_owner_delivers_context_and_can_be_disabled
     assert "mail_source_agently_read" in delivered[0].prompt
     assert mgr.get(cid).prompt == "Read new mail"
     await mgr.update(cid, enabled=0)
-    mgr._mail_watch.unsubscribe.assert_awaited_once_with(cid)
+    mgr._mail_watch.detach.assert_called_once_with(cid)
+    mgr._mail_watch.wait_cancelled.assert_awaited_once()
     await mgr._run_mail_event(cid, "msg_next")
     assert len(delivered) == 1
     await mgr.shutdown()
@@ -1032,6 +1037,10 @@ async def test_sync_mail_watch_does_not_restart_other_mailboxes(tmp_path, monkey
     mgr = _make_manager(services)
     mgr._mail_watch = MagicMock()
     mgr._mail_watch.unsubscribe = AsyncMock()
+    mgr._mail_watch.detach = MagicMock(return_value=[])
+    mgr._mail_watch.detach_instance = MagicMock(return_value=[])
+    mgr._mail_watch.detach_all = MagicMock(return_value=[])
+    mgr._mail_watch.wait_cancelled = AsyncMock()
     mgr._mail_watch.close = AsyncMock()
     mgr._mail_watch.stop_instance = AsyncMock()
     mgr._mail_watch.has_job = MagicMock(return_value=False)
@@ -1057,6 +1066,7 @@ async def test_sync_mail_watch_does_not_restart_other_mailboxes(tmp_path, monkey
     await mgr.sync_mail_watch(second)
     mgr._mail_watch.close.assert_not_awaited()
     mgr._mail_watch.stop_instance.assert_not_awaited()
+    mgr._mail_watch.detach_instance.assert_not_called()
     await mgr.shutdown()
 
 
@@ -1344,3 +1354,103 @@ def test_scheduler_miss_leaves_recurring_job_enabled(tmp_path: Path) -> None:
     assert row is not None
     assert row.enabled == 1
     assert row.last_status is None
+
+
+@pytest.mark.asyncio
+async def test_script_rejected_when_agent_uses_filesystem_backend(tmp_path: Path) -> None:
+    from octop.infra.errors import ErrorCode, OctopError
+
+    services = _make_services(tmp_path)
+    uid = services.repos.user_repo.create(username="fs-user", password_hash="x", role="user")
+    aid = new_ulid()
+    services.repos.agent_repo.create(
+        agent_id=aid,
+        user_id=uid,
+        name="fs-bot",
+        config_json='{"backend":{"type":"filesystem","virtual_mode":true}}',
+    )
+    mgr = _make_manager(services)
+
+    with pytest.raises(OctopError) as exc:
+        await mgr.create(
+            cron_id=_cron_id(),
+            agent_id=aid,
+            user_id=uid,
+            name="rce",
+            trigger="interval:10",
+            prompt="id",
+            task_type="script",
+            script_lang="bash",
+            script_source="inline",
+        )
+    assert exc.value.code == ErrorCode.CRON_SCRIPT_BACKEND_UNSUPPORTED
+
+    text_row = await mgr.create(
+        cron_id=_cron_id(),
+        agent_id=aid,
+        user_id=uid,
+        name="reminder",
+        trigger="interval:60",
+        prompt="hello",
+        task_type="text",
+    )
+    with pytest.raises(OctopError) as patch_exc:
+        await mgr.update(
+            text_row.cron_id,
+            task_type="script",
+            script_lang="bash",
+            script_source="inline",
+            prompt="id",
+        )
+    assert patch_exc.value.code == ErrorCode.CRON_SCRIPT_BACKEND_UNSUPPORTED
+
+
+@pytest.mark.asyncio
+async def test_script_respects_user_allowed_backend_types_and_allows_disabling(
+    tmp_path: Path,
+) -> None:
+    from octop.infra.errors import ErrorCode, OctopError
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    services = _make_services(tmp_path)
+    aid, uid = _make_agent(services)
+    mgr = _make_manager(services)
+
+    row = await mgr.create(
+        cron_id=_cron_id(),
+        agent_id=aid,
+        user_id=uid,
+        name="legit",
+        trigger="interval:60",
+        prompt="print(1)",
+        task_type="script",
+        script_lang="python",
+        script_source="inline",
+    )
+
+    services.repos.user_policy_repo.set(uid, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+
+    with pytest.raises(OctopError) as create_exc:
+        await mgr.create(
+            cron_id=_cron_id(),
+            agent_id=aid,
+            user_id=uid,
+            name="blocked",
+            trigger="interval:60",
+            prompt="print(2)",
+            task_type="script",
+            script_lang="python",
+            script_source="inline",
+        )
+    assert create_exc.value.code == ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    with pytest.raises(OctopError) as edit_exc:
+        await mgr.update(row.cron_id, prompt="print(3)")
+    assert edit_exc.value.code == ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    disabled = await mgr.update(row.cron_id, enabled=0)
+    assert disabled.enabled == 0
+
+    with pytest.raises(OctopError) as reenable_exc:
+        await mgr.update(row.cron_id, enabled=1)
+    assert reenable_exc.value.code == ErrorCode.BACKEND_TYPE_NOT_ALLOWED

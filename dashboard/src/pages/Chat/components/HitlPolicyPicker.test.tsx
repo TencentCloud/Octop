@@ -3,6 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import HitlPolicyPicker from "./HitlPolicyPicker";
 
 describe("HitlPolicyPicker", () => {
+  it("draws smart approval as a shield with AI inside", () => {
+    render(<HitlPolicyPicker policy={{ mode: "smart" }} onChange={vi.fn()} />);
+    const paths = screen
+      .getByTestId("hitl-policy-picker")
+      .querySelectorAll("path");
+    expect(paths.length).toBe(6);
+    expect(paths[0]?.getAttribute("d")).toContain("M20 13");
+  });
+
   it("stays visible while asking every time", () => {
     render(<HitlPolicyPicker policy={{ mode: "ask" }} onChange={vi.fn()} />);
     expect(screen.getByTestId("hitl-policy-picker")).toBeInTheDocument();

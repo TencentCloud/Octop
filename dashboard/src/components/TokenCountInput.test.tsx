@@ -40,13 +40,7 @@ describe("TokenCountInput", () => {
   });
 
   it("disabled 状态下禁用预设按钮且空值不展示预览", () => {
-    render(
-      <TokenCountInput
-        value={null}
-        presets={[16_000]}
-        disabled
-      />,
-    );
+    render(<TokenCountInput value={null} presets={[16_000]} disabled />);
 
     expect(screen.getByRole("button", { name: "16K" })).toBeDisabled();
     expect(screen.queryByText("common.tokenCountPreview")).toBeNull();

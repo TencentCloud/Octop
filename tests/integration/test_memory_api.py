@@ -206,6 +206,26 @@ async def test_list_atoms_returns_kind(env_with_main_agent) -> None:
 
 
 @pytest.mark.asyncio
+async def test_atlas_index_omits_details_and_preserves_search(env_with_main_agent) -> None:
+    client, srv, auth, aid = env_with_main_agent
+    _seed_memory(srv, aid)
+    for source, record_id in (("atoms", "atom-1"), ("candidates", "cand-1")):
+        path = f"/api/agents/{aid}/memory/atlas/{source}/index"
+        response = await client.post(path, headers=auth, json={"query": "美式咖啡", "limit": 1})
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert page["total"] == 1 and not page["has_more"]
+        assert page["items"][0]["id"] == record_id
+        assert (
+            not {"assertion", "title", "verbatim_quote", "payload", "raw_event_ids", "search_terms"}
+            & page["items"][0].keys()
+        )
+        assert "美式咖啡" not in response.text
+        full = await client.get(f"/api/agents/{aid}/memory/{source}/{record_id}", headers=auth)
+        assert full.json()["verbatim_quote"] == "喜欢喝美式咖啡"
+
+
+@pytest.mark.asyncio
 async def test_get_atom_inline_kind(env_with_main_agent) -> None:
     client, srv, auth, aid = env_with_main_agent
     _seed_memory(srv, aid)

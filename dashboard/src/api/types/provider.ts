@@ -111,6 +111,7 @@ export interface AddModelRequest {
 export interface ResolvedModel {
   provider_id: number;
   provider_name: string;
+  provider_display_name?: string | null;
   provider_kind: string;
   model: string;
   name: string;
@@ -170,7 +171,9 @@ export interface OllamaDownloadTaskResponse {
   result: OllamaModelResponse | null;
 }
 
-/* ---- Test search connectivity ---- */
+/* ---- Search provider settings & connectivity ---- */
+
+export type SearchProviderSettings = Record<string, string>;
 
 export interface TestSearchResponse {
   success: boolean;

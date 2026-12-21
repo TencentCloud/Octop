@@ -25,6 +25,11 @@ function isPreference(value: unknown): value is ThemePreference {
   );
 }
 
+/** Retired curated keys remapped onto a still-shipped palette. */
+const RETIRED_PALETTE_MIGRATIONS: Record<string, ThemePalette> = {
+  amber: "slate",
+};
+
 function isPalette(value: unknown): value is ThemePalette {
   return (
     typeof value === "string" &&
@@ -32,10 +37,18 @@ function isPalette(value: unknown): value is ThemePalette {
   );
 }
 
+function resolvePalette(value: unknown): ThemePalette | null {
+  if (typeof value !== "string") return null;
+  if (value in RETIRED_PALETTE_MIGRATIONS) {
+    return RETIRED_PALETTE_MIGRATIONS[value];
+  }
+  if (isPalette(value)) return value;
+  return null;
+}
+
 function readLegacyPalette(): ThemePalette {
   const stored = localStorage.getItem(LEGACY_PALETTE_STORAGE_KEY);
-  if (isPalette(stored)) return stored;
-  return DEFAULT_PALETTE;
+  return resolvePalette(stored) ?? DEFAULT_PALETTE;
 }
 
 /**
@@ -73,9 +86,7 @@ export function readStoredAppearance(userId?: number | null): StoredAppearance {
       const preference = isPreference(obj.preference)
         ? obj.preference
         : "system";
-      const palette = isPalette(obj.palette)
-        ? obj.palette
-        : readLegacyPalette();
+      const palette = resolvePalette(obj.palette) ?? readLegacyPalette();
       const customColor =
         normalizeHexColor(obj.customColor as string) ?? DEFAULT_CUSTOM_COLOR;
       return { preference, palette, customColor };
@@ -98,7 +109,7 @@ function parseUserAppearance(raw: string): StoredAppearance {
       const obj = parsed as Record<string, unknown>;
       return {
         preference: isPreference(obj.preference) ? obj.preference : "system",
-        palette: isPalette(obj.palette) ? obj.palette : DEFAULT_PALETTE,
+        palette: resolvePalette(obj.palette) ?? DEFAULT_PALETTE,
         customColor:
           normalizeHexColor(obj.customColor as string) ?? DEFAULT_CUSTOM_COLOR,
       };

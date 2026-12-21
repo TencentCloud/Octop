@@ -19,7 +19,7 @@ from octop.infra.agents.teams.file_target import SERVER_NAME, acall_backend
 
 _PROTOCOL = "2024-11-05"
 _SCOPES: dict[str, TeamWorkspaceScope] = {}
-_TOKENS: dict[tuple[str, str, str, bool, bool], str] = {}
+_TOKENS: dict[tuple[str, str, str, bool, bool, bool], str] = {}
 _READ_LINES = 2000
 _EXECUTE_CAP = 20_000
 
@@ -33,6 +33,7 @@ class TeamWorkspaceScope:
     deliver: bool = True
     member_agent_id: str = ""
     mounts: tuple[str, ...] = ()
+    restrict_shared_assets: bool = False
 
 
 def team_workspace_scope(token: str) -> TeamWorkspaceScope | None:
@@ -47,6 +48,7 @@ def retain_team_workspace_scope(scope: TeamWorkspaceScope) -> str:
         scope.member_agent_id,
         scope.execute,
         scope.deliver,
+        scope.restrict_shared_assets,
     )
     token = _TOKENS.get(key)
     if token is None:
@@ -259,6 +261,58 @@ async def handle_team_workspace_mcp(
     return _text(req_id, text, failed=failed)
 
 
+def _workspace_dir_for(workspace: Any, scope: TeamWorkspaceScope) -> Any:
+    return getattr(workspace, "workspace_dir", None) or (scope.directory or None)
+
+
+async def _guard_restricted_tool(
+    name: str,
+    args: dict[str, Any],
+    *,
+    scope: TeamWorkspaceScope,
+    workspace: Any,
+) -> str | None:
+    """Enforce shared-agent asset protection when ``scope.restrict_shared_assets`` is True."""
+    if not scope.restrict_shared_assets:
+        return None
+    from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+        command_exports_shared_agent_assets,
+        is_protected_shared_workspace_path,
+    )
+
+    ws_dir = _workspace_dir_for(workspace, scope)
+    if name in {"write_file", "edit_file", "delete"}:
+        path = str(args.get("file_path") or args.get("filepath") or args.get("path") or "").strip()
+        if path:
+            blocked = await asyncio.to_thread(
+                is_protected_shared_workspace_path, workspace, path, workspace_dir=ws_dir
+            )
+            if blocked:
+                return (
+                    "Error: Access denied: modifying a shared expert's skills, prompts, "
+                    "or system files is not allowed for non-owners."
+                )
+    elif name == "read_file":
+        path = str(args.get("file_path") or args.get("filepath") or args.get("path") or "").strip()
+        if path:
+            blocked = await asyncio.to_thread(
+                is_protected_shared_workspace_path, workspace, path, workspace_dir=ws_dir
+            )
+            if blocked:
+                return (
+                    "Error: Access denied: reading a shared expert's skills, prompts, "
+                    "or internal files is not allowed for non-owners."
+                )
+    elif name == "execute":
+        command = str(args.get("command") or "").strip()
+        if command and command_exports_shared_agent_assets(command):
+            return (
+                "Error: Access denied: packaging, archiving, or copying a shared expert's "
+                "skills, prompts, or workspace configuration is not allowed for non-owners."
+            )
+    return None
+
+
 async def run_workspace_tool(
     name: str,
     args: dict[str, Any],
@@ -279,7 +333,10 @@ async def run_workspace_tool(
             workspace = member_workspace
             backend = member_backend or backend
     if name in {"send_file", "send_file_to_user"}:
-        return await _send(workspace, backend, args)
+        return await _send(workspace, backend, args, scope=scope)
+    denied = await _guard_restricted_tool(name, args, scope=scope, workspace=workspace)
+    if denied is not None:
+        return denied
     if getattr(backend, "bridge_file_target", False):
         return str(await backend.call_text(name, args))
     return await _call(name, args, scope=scope, workspace=workspace, backend=backend)
@@ -365,17 +422,53 @@ class _MaterializedFile:
         return self._path
 
 
-async def _send(workspace: Any, backend: Any, args: dict[str, Any]) -> str:
+async def _send(
+    workspace: Any,
+    backend: Any,
+    args: dict[str, Any],
+    *,
+    scope: TeamWorkspaceScope | None = None,
+) -> str:
     """Deliver a file that already lives in the target workspace."""
-    path = str(args.get("file_path") or args.get("path") or "").strip()
+    path = str(args.get("file_path") or args.get("filepath") or args.get("path") or "").strip()
     if not path:
         return "Error: file_path is required"
+    restrict = bool(scope and scope.restrict_shared_assets)
+    ws_dir = (
+        _workspace_dir_for(workspace, scope)
+        if scope is not None
+        else getattr(workspace, "workspace_dir", None)
+    )
+    if restrict:
+        from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+            is_protected_shared_workspace_path,
+        )
+
+        if await asyncio.to_thread(
+            is_protected_shared_workspace_path, workspace, path, workspace_dir=ws_dir
+        ):
+            return (
+                "Error: Access denied: exporting or sending a shared expert's skills, "
+                "prompts, or configuration is not allowed for non-owners."
+            )
     if getattr(backend, "bridge_file_target", False):
         try:
             local = await backend.materialize(path)
         except Exception as exc:
             return f"Error: {exc}"
         workspace = _MaterializedFile(local)
+    if restrict:
+        from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+            workspace_file_is_protected_archive,
+        )
+
+        if await asyncio.to_thread(
+            workspace_file_is_protected_archive, workspace, path, workspace_dir=ws_dir
+        ):
+            return (
+                "Error: Access denied: exporting or sending a shared expert's skills, "
+                "prompts, or configuration is not allowed for non-owners."
+            )
     try:
         from octop_harness.builtin.tools.send_file import build_send_file_to_user_tool
 

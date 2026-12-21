@@ -29,6 +29,19 @@
   margin: 0 0 12px !important;
 }
 
+.catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  row-gap: 16px;
+  column-gap: 12px;
+  margin-bottom: 16px;
+  min-width: 0;
+
+  @media (max-width: 767px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .sectionHeader .sectionTitle {
   margin: 0 !important;
 }

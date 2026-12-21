@@ -8,7 +8,7 @@ import json
 import logging
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -17,6 +17,8 @@ from langchain_core.messages import HumanMessage
 
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model, is_vision_model
 from octop.infra.agents.providers.probe import build_probe_chat_model
+from octop.infra.knowledge.gate import docker_full_image_hint
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 from octop.infra.utils.llm_text import llm_text_content
 from octop.infra.utils.runtime_packages import PackageInstallSpec, install_packages
 
@@ -34,8 +36,8 @@ _LOCAL_PACKAGES = (
     "pymupdf>=1.24",
     "shapely>=2.2.0",
 )
-_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES, extra_fallback="knowledge-ocr")
-_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",), extra_fallback="knowledge-ocr")
+_LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES)
+_PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",))
 _OCR_PROMPT = (
     "Transcribe all visible text in this image exactly. Preserve reading order, headings, "
     "lists, and table rows. Return only the transcription, without commentary."
@@ -180,7 +182,7 @@ def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str
         if config.backend == "onnx"
         else _remote_ready(provider, config.model)
     )
-    return {
+    payload = {
         "enabled": config.enabled,
         "backend": config.backend,
         "model": config.model,
@@ -194,6 +196,11 @@ def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str
             "provider_ready": _remote_ready(provider, config.model),
         },
     }
+    if config.backend == "remote":
+        missing = stale_reason(provider_repo, config.provider_id)
+        if missing:
+            payload["stale_reason"] = missing
+    return payload
 
 
 def warn_if_local_ocr_deps_missing(settings_get: Any, provider_repo: Any = None) -> None:
@@ -206,7 +213,8 @@ def warn_if_local_ocr_deps_missing(settings_get: Any, provider_repo: Any = None)
     logger.warning(
         "Knowledge OCR is enabled with the local backend, but its Python packages "
         "are not importable. Use an image built with the knowledge-ocr extra; "
-        "packages installed into the container writable layer are discarded on recreate."
+        "packages installed into the container writable layer are discarded on recreate.%s",
+        docker_full_image_hint(),
     )
 
 
@@ -249,9 +257,32 @@ def validate_ocr_settings(
         raise RuntimeError("knowledge local OCR prerequisites are not satisfied")
     if enabled and selected_backend == "remote":
         config = OcrConfig(True, selected_backend, selected_model, selected_provider_id)
-        if not _remote_ready(_provider_for_config(provider_repo, config), selected_model):
+        provider = _provider_for_config(provider_repo, config)
+        if provider is None:
+            raise KnowledgeProviderMissing("ocr", selected_provider_id, selected_model)
+        if not _remote_ready(provider, selected_model):
             raise ValueError("knowledge remote OCR provider is not ready")
     return OcrConfig(enabled, selected_backend, selected_model, selected_provider_id)
+
+
+_MAX_PDF_RENDER_EDGE = 2400
+
+
+class _OptionalOcr:
+    def __init__(self, services: Any) -> None:
+        self._services = services
+
+    def __call__(self, path: Path) -> str:
+        return require_ocr_extractor(self._services)(path)
+
+    def extract_pages(self, path: Path, page_indices: Collection[int]) -> dict[int, str]:
+        extractor = require_ocr_extractor(self._services)
+        per_page = getattr(extractor, "extract_pages", None)
+        if callable(per_page):
+            result: dict[int, str] = per_page(path, page_indices)
+            return result
+        text = extractor(path)
+        return {min(page_indices): text} if page_indices and text else {}
 
 
 def require_ocr_extractor(services: Any) -> OcrExtractor:
@@ -261,7 +292,7 @@ def require_ocr_extractor(services: Any) -> OcrExtractor:
     if config.backend == "onnx":
         if not local_ocr_deps_available():
             raise RuntimeError("knowledge local OCR prerequisites are not satisfied")
-        return _extract_local
+        return _LocalOcr()
     provider = _provider_for_config(services.provider_repo, config)
     if not _remote_ready(provider, config.model):
         raise RuntimeError("knowledge remote OCR provider is not ready")
@@ -271,11 +302,35 @@ def require_ocr_extractor(services: Any) -> OcrExtractor:
 def optional_ocr_extractor(services: Any) -> OcrExtractor | None:
     if not load_ocr_config(services.settings_repo.get).enabled:
         return None
+    return _OptionalOcr(services)
 
-    def extract(path: Path) -> str:
-        return require_ocr_extractor(services)(path)
 
-    return extract
+def _render_pdf_page_png(page: Any, pymupdf_api: Any) -> bytes:
+    scale = 2.0
+    rect = getattr(page, "rect", None)
+    longest = max(float(getattr(rect, "width", 0.0)), float(getattr(rect, "height", 0.0)))
+    if longest > 0 and longest * scale > _MAX_PDF_RENDER_EDGE:
+        scale = _MAX_PDF_RENDER_EDGE / longest
+    return bytes(
+        page.get_pixmap(matrix=pymupdf_api.Matrix(scale, scale), alpha=False).tobytes("png")
+    )
+
+
+def _pdf_image_inputs(
+    path: Path, page_indices: Collection[int] | None = None
+) -> Iterator[tuple[int, bytes, str]]:
+    import pymupdf
+
+    pymupdf_api: Any = pymupdf
+    wanted = set(page_indices) if page_indices is not None else None
+    document = pymupdf_api.open(path)
+    try:
+        for index, page in enumerate(document):
+            if wanted is not None and index not in wanted:
+                continue
+            yield index, _render_pdf_page_png(page, pymupdf_api), "image/png"
+    finally:
+        document.close()
 
 
 def _image_inputs(path: Path) -> Iterator[tuple[bytes, str]]:
@@ -288,18 +343,8 @@ def _image_inputs(path: Path) -> Iterator[tuple[bytes, str]]:
         yield path.read_bytes(), media_type
         return
 
-    import pymupdf
-
-    pymupdf_api: Any = pymupdf
-    document = pymupdf_api.open(path)
-    try:
-        for page in document:
-            yield (
-                page.get_pixmap(matrix=pymupdf_api.Matrix(2, 2), alpha=False).tobytes("png"),
-                "image/png",
-            )
-    finally:
-        document.close()
+    for _index, data, media_type in _pdf_image_inputs(path):
+        yield data, media_type
 
 
 def _rapidocr_engine() -> Any:
@@ -312,49 +357,83 @@ def _rapidocr_engine() -> Any:
         return _local_engine
 
 
+def _extract_local_image(engine: Any, data: bytes) -> str:
+    with _local_engine_lock:
+        result = engine(data)
+    text = getattr(result, "txts", None)
+    if isinstance(text, (list, tuple)):
+        return "\n".join(str(line) for line in text if str(line).strip())
+    return str(text or "").strip()
+
+
 def _extract_local(path: Path) -> str:
     engine = _rapidocr_engine()
     parts: list[str] = []
     for data, _media_type in _image_inputs(path):
-        with _local_engine_lock:
-            result = engine(data)
-        text = getattr(result, "txts", None)
-        if isinstance(text, (list, tuple)):
-            page_text = "\n".join(str(line) for line in text if str(line).strip())
-        else:
-            page_text = str(text or "").strip()
+        page_text = _extract_local_image(engine, data)
         if page_text:
             parts.append(page_text)
     return "\n\n".join(parts)
+
+
+class _LocalOcr:
+    def __call__(self, path: Path) -> str:
+        return _extract_local(path)
+
+    def extract_pages(self, path: Path, page_indices: Collection[int]) -> dict[int, str]:
+        if not page_indices:
+            return {}
+        engine = _rapidocr_engine()
+        results: dict[int, str] = {}
+        for index, data, _media_type in _pdf_image_inputs(path, page_indices):
+            page_text = _extract_local_image(engine, data)
+            if page_text:
+                results[index] = page_text
+        return results
 
 
 class _RemoteOcr:
     def __init__(self, provider: Any, model_id: str) -> None:
         self._model = build_probe_chat_model(provider, model_id=model_id)
 
+    def _transcribe_image(self, path: Path, data: bytes, media_type: str) -> str:
+        encoded = base64.b64encode(data).decode("ascii")
+        message = HumanMessage(
+            content=[
+                {"type": "text", "text": _OCR_PROMPT},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{media_type};base64,{encoded}"},
+                },
+            ]
+        )
+        text = llm_text_content(self._model.invoke([message]))
+        if not text:
+            return ""
+        if _is_no_image_refusal(text):
+            # Indexing a refusal would mark the document ready with junk chunks; an empty
+            # result instead fails the document with "no extractable text".
+            logger.warning(
+                "remote OCR returned a no-image refusal for %s; treating the page as empty",
+                path.name,
+            )
+            return ""
+        return text
+
     def __call__(self, path: Path) -> str:
         parts: list[str] = []
         for data, media_type in _image_inputs(path):
-            encoded = base64.b64encode(data).decode("ascii")
-            message = HumanMessage(
-                content=[
-                    {"type": "text", "text": _OCR_PROMPT},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{media_type};base64,{encoded}"},
-                    },
-                ]
-            )
-            text = llm_text_content(self._model.invoke([message]))
-            if not text:
-                continue
-            if _is_no_image_refusal(text):
-                # Indexing a refusal would mark the document ready with junk chunks; an empty
-                # result instead fails the document with "no extractable text".
-                logger.warning(
-                    "remote OCR returned a no-image refusal for %s; treating the page as empty",
-                    path.name,
-                )
-                continue
-            parts.append(text)
+            text = self._transcribe_image(path, data, media_type)
+            if text:
+                parts.append(text)
         return "\n\n".join(parts)
+
+    def extract_pages(self, path: Path, page_indices: Collection[int]) -> dict[int, str]:
+        if not page_indices:
+            return {}
+        results: dict[int, str] = {}
+        for index, data, media_type in _pdf_image_inputs(path, page_indices):
+            text = self._transcribe_image(path, data, media_type)
+            if text:
+                results[index] = text
+        return results

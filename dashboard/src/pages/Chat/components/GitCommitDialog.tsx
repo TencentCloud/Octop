@@ -154,6 +154,7 @@ export default function GitCommitDialog({
       onCancel={onClose}
       footer={null}
       width={560}
+      style={{ maxWidth: "calc(100vw - 24px)" }}
       destroyOnHidden
       closable={false}
       className={styles.gitCommitDialog}

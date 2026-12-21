@@ -378,3 +378,36 @@ export function summarizeTurnFileChanges(
     activePath,
   };
 }
+
+function checkpointPathKey(path: string, agentId?: string | null): string {
+  return canonicalizeDockFilePath(path, agentId) || path.replace(/\\/g, "/");
+}
+
+/**
+ * A live card may adopt the newest checkpoint only when it is exactly this
+ * group's files. Another speaker's writes, or a wrap-up with no file tools,
+ * stay on their own message.
+ */
+export function checkpointMatchesGroup(
+  files: readonly { path: string }[],
+  messages: readonly ChatMessage[],
+  agentId?: string | null,
+): boolean {
+  if (!files.length) return false;
+  const summary = summarizeTurnFileChanges(messages, agentId);
+  const group = new Set(
+    summary.files
+      .map((file) =>
+        checkpointPathKey(file.displayPath || file.openPath, agentId),
+      )
+      .filter(Boolean),
+  );
+  const checkpoint = new Set(
+    files.map((file) => checkpointPathKey(file.path, agentId)).filter(Boolean),
+  );
+  if (group.size === 0 || group.size !== checkpoint.size) return false;
+  for (const key of checkpoint) {
+    if (!group.has(key)) return false;
+  }
+  return true;
+}

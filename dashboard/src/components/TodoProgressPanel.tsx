@@ -1,10 +1,5 @@
-import {
-  CheckCircle2,
-  Circle,
-  CircleDot,
-  Loader2,
-  XCircle,
-} from "lucide-react";
+import { useId, useState, type CSSProperties } from "react";
+import { Check, ChevronDown, ListTodo, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import {
@@ -13,103 +8,151 @@ import {
 } from "../utils/parseWriteTodos";
 import styles from "./TodoProgressPanel.module.less";
 
-function statusIcon(status: TodoListItem["status"], isStreaming: boolean) {
-  if (status === "in_progress" && isStreaming) {
-    return <Loader2 size={16} className={styles.todoStatusInProgressSpin} />;
-  }
-  switch (status) {
-    case "completed":
-      return <CheckCircle2 size={16} className={styles.todoStatusCompleted} />;
-    case "in_progress":
-      return <CircleDot size={16} className={styles.todoStatusInProgress} />;
-    case "cancelled":
-      return <XCircle size={16} className={styles.todoStatusCancelled} />;
-    default:
-      return <Circle size={16} className={styles.todoStatusPending} />;
-  }
+function isSettled(status: TodoListItem["status"]): boolean {
+  return status === "completed" || status === "cancelled";
 }
 
+function StepGlyph({
+  status,
+  running,
+}: {
+  status: TodoListItem["status"];
+  running: boolean;
+}) {
+  if (status === "completed") {
+    return (
+      <span className={styles.check}>
+        <Check size={10} strokeWidth={3} />
+      </span>
+    );
+  }
+  if (status === "cancelled") {
+    return (
+      <span className={styles.cancel}>
+        <X size={10} strokeWidth={3} />
+      </span>
+    );
+  }
+  return (
+    <span
+      className={cx(
+        styles.ring,
+        status === "pending" && styles.ringPending,
+        running && styles.ringRunning,
+      )}
+    />
+  );
+}
+
+/**
+ * Collapsible task card, open by default: the header shows a ring meter, the
+ * step the agent is on and `done/total`; the body lists the steps on a timeline.
+ */
 export function TodoListView({
   items,
   isStreaming = false,
   className,
-  variant = "inline",
 }: {
   items: readonly TodoListItem[];
+  /** The turn is still running: the current step spins. */
   isStreaming?: boolean;
   className?: string;
-  variant?: "inline" | "panel";
 }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(true);
+  const listId = useId();
   if (items.length === 0) return null;
 
+  const total = items.length;
   const completed = countCompletedTodos(items);
+  const allDone = items.every((item) => isSettled(item.status));
+  const stopped = !isStreaming && !allDone;
+  const progress = Math.round((completed / total) * 100);
+  const current =
+    items.find((item) => item.status === "in_progress") ??
+    items.find((item) => item.status === "pending");
+  const tone = allDone ? "done" : stopped ? "alert" : "active";
+  const title = t("chatUsage.todoListTitle", "Task progress");
+  const summary = t("chatUsage.todoListSummary", {
+    completed,
+    total,
+    defaultValue: "{{completed}}/{{total}} done",
+  });
+  const stoppedLabel = stopped ? t("chatUsage.todoStopped", "Stopped") : "";
 
   return (
-    <div
-      className={cx(
-        styles.todoListBlock,
-        variant === "panel" && styles.todoProgressPanel,
-        className,
-      )}
+    <section
+      className={cx(styles.todoCard, className)}
+      aria-label={title}
+      data-tone={tone}
     >
-      <div className={styles.todoListHeader}>
-        <div className={styles.todoListTitle}>
-          {t("chatUsage.todoListTitle", "Task progress")}
-        </div>
-        <div className={styles.todoListSummary}>
-          {t("chatUsage.todoListSummary", {
-            completed,
-            total: items.length,
-            defaultValue: "{{completed}}/{{total}} done",
+      <button
+        type="button"
+        className={styles.header}
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span
+          aria-hidden
+          className={styles.meter}
+          style={{ "--todo-progress": `${progress}%` } as CSSProperties}
+        >
+          {allDone ? (
+            <Check size={11} strokeWidth={2.5} />
+          ) : (
+            <ListTodo size={11} strokeWidth={2.25} />
+          )}
+        </span>
+        <span className={styles.title}>{title}</span>
+        <span className={styles.current} title={current?.content}>
+          {current && !allDone ? current.content : ""}
+        </span>
+        <span
+          className={styles.summary}
+          title={[summary, stoppedLabel].filter(Boolean).join(" · ")}
+        >
+          {stoppedLabel ? (
+            <span className={styles.endLabel}>{stoppedLabel}</span>
+          ) : null}
+          <span className={styles.fraction}>
+            {completed}/{total}
+          </span>
+        </span>
+        <ChevronDown
+          size={14}
+          aria-hidden
+          className={cx(styles.chevron, expanded && styles.chevronOpen)}
+        />
+      </button>
+      {expanded ? (
+        <ul id={listId} className={styles.list} aria-label={title}>
+          {items.map((item) => {
+            const running = item.status === "in_progress" && isStreaming;
+            return (
+              <li
+                key={item.id}
+                className={styles.step}
+                data-status={item.status}
+                data-running={running || undefined}
+              >
+                <span
+                  className={styles.glyph}
+                  role="img"
+                  aria-label={t(`chatUsage.todoStatus.${item.status}`, {
+                    defaultValue: item.status,
+                  })}
+                >
+                  <StepGlyph status={item.status} running={running} />
+                </span>
+                <span className={styles.text} title={item.content}>
+                  {item.content}
+                </span>
+              </li>
+            );
           })}
-        </div>
-      </div>
-      <ul className={styles.todoListItems}>
-        {items.map((item) => (
-          <li key={item.id} className={styles.todoListItem}>
-            <span className={styles.todoListIcon}>
-              {statusIcon(item.status, isStreaming)}
-            </span>
-            <span
-              className={cx(
-                styles.todoListText,
-                item.status === "completed"
-                  ? styles.todoListTextCompleted
-                  : item.status === "cancelled"
-                  ? styles.todoListTextCancelled
-                  : "",
-              )}
-            >
-              {item.content}
-            </span>
-            <span className={styles.todoListStatus}>
-              {t(`chatUsage.todoStatus.${item.status}`, item.status)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function TodoProgressPanel({
-  items,
-  isStreaming = false,
-  followingProcessSummary = false,
-}: {
-  items: readonly TodoListItem[];
-  isStreaming?: boolean;
-  followingProcessSummary?: boolean;
-}) {
-  return (
-    <TodoListView
-      items={items}
-      isStreaming={isStreaming}
-      variant="panel"
-      className={
-        followingProcessSummary ? styles.followingProcessSummary : undefined
-      }
-    />
+        </ul>
+      ) : null}
+    </section>
   );
 }

@@ -1,5 +1,16 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
-import styles from "./catalogTypeCard.module.less";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardFooter,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardTitleBlock,
+} from "../OctopCard";
 
 export interface CatalogTypeCardProps {
   accent: string;
@@ -7,7 +18,7 @@ export interface CatalogTypeCardProps {
   description: string;
   icon: ReactNode;
   hint?: string;
-  /** Optional chip shown under the title (e.g. a category label). */
+  /** Optional chip shown beside the title (e.g. a category label). */
   tag?: ReactNode;
   configuredBadge?: ReactNode;
   disabled?: boolean;
@@ -28,37 +39,46 @@ export const CatalogTypeCard = memo(function CatalogTypeCard({
   plainIcon = false,
   onClick,
 }: CatalogTypeCardProps) {
-  const cardClass = disabled ? styles.cardDisabled : styles.card;
-
   return (
-    <div
-      className={cardClass}
-      style={{ "--catalog-accent": accent } as CSSProperties}
+    <OctopCard
+      clickable={!disabled}
+      style={
+        {
+          opacity: disabled ? 0.62 : 1,
+          cursor: disabled ? "not-allowed" : undefined,
+          position: "relative",
+          "--catalog-accent": accent,
+        } as CSSProperties
+      }
       onClick={() => !disabled && onClick()}
       role="button"
       tabIndex={disabled ? -1 : 0}
       onKeyDown={(e) => e.key === "Enter" && !disabled && onClick()}
     >
       {configuredBadge}
-
-      <div className={styles.header}>
-        <div
-          className={plainIcon ? styles.iconPlain : styles.icon}
+      <OctopCardHeader centered>
+        <OctopCardIcon
           style={
-            plainIcon ? undefined : { color: accent, background: `${accent}18` }
+            plainIcon ? undefined : { color: accent, background: "transparent" }
           }
         >
           {icon}
-        </div>
-        <div className={styles.titleCol}>
-          <div className={styles.title}>{title}</div>
-          {tag}
-        </div>
-      </div>
-
-      <div className={styles.description}>{description}</div>
-
-      {hint ? <div className={styles.hint}>{hint}</div> : null}
-    </div>
+        </OctopCardIcon>
+        <OctopCardTitleBlock>
+          <OctopCardNameRow>
+            <OctopCardName title={title}>{title}</OctopCardName>
+            {tag}
+          </OctopCardNameRow>
+        </OctopCardTitleBlock>
+      </OctopCardHeader>
+      <OctopCardDesc title={description}>
+        {description || "\u00a0"}
+      </OctopCardDesc>
+      <OctopCardFooter>
+        <OctopCardFooterStart>
+          {hint ? <OctopCardHint>{hint}</OctopCardHint> : null}
+        </OctopCardFooterStart>
+      </OctopCardFooter>
+    </OctopCard>
   );
 });

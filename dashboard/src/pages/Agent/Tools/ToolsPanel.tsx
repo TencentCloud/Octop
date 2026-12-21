@@ -4,8 +4,9 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
-import { Empty, Segmented, Spin, Switch, Tooltip } from "antd";
+import { Empty, Spin, Switch, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { message } from "@/utils/antdMessage";
@@ -15,6 +16,18 @@ import {
 } from "../../../api/modules/agentTools";
 import { pluginsApi, type AgentPlugin } from "../../../api/modules/plugins";
 import { builtinToolIcon } from "../../../utils/builtinToolIcons";
+import {
+  OctopCard,
+  OctopCardDesc,
+  OctopCardGrid,
+  OctopCardHeader,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
+import PillScroller from "../../../components/PillScroller";
 import { PluginIconView } from "../../Admin/Plugins/PluginIconView";
 import { PluginGroupTag } from "../../Admin/Plugins/PluginGroupTag";
 import {
@@ -88,6 +101,8 @@ interface ToolsPanelProps {
   source?: "builtin" | "plugin";
   /** Managed experts only list tools Octop can attach. */
   managed?: boolean;
+  /** Optional content rendered inside the built-in tools scroll area under the hint. */
+  header?: ReactNode;
 }
 
 /**
@@ -97,6 +112,7 @@ export default function ToolsPanel({
   agentId,
   source = "builtin",
   managed = false,
+  header,
 }: ToolsPanelProps) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -359,115 +375,108 @@ export default function ToolsPanel({
       <div className={styles.panel}>
         <p className={styles.hint}>{t("toolSettings.hintPlugin")}</p>
         {groupOptions.length > 1 ? (
-          <div className={pluginStyles.groupTabsWrap}>
-            <Segmented
-              block
-              size="large"
-              value={activeGroup}
-              onChange={(v) => setActiveGroup(String(v))}
-              options={groupOptions}
-              className={pluginStyles.groupTabs}
-            />
-          </div>
+          <PillScroller
+            className={pluginStyles.groupTabsWrap}
+            options={groupOptions}
+            active={activeGroup}
+            onSelect={setActiveGroup}
+            prevLabel={t("experts.marketScenePrev")}
+            nextLabel={t("experts.marketSceneNext")}
+          />
         ) : null}
         {filteredGroups.length === 0 ? (
           <Empty description={t("plugins.emptyGroup")} />
         ) : (
-          <div className={pluginStyles.cardGrid}>
+          <OctopCardGrid className={pluginStyles.cardGrid}>
             {filteredGroups.map((group) => {
               const anyUnavailable = group.tools.some(
                 (tool) => tool.available === false,
               );
+              const desc =
+                group.description ||
+                t("toolSettings.pluginToolCount", {
+                  count: group.tools.length,
+                });
               return (
-                <article
+                <OctopCard
                   key={group.id}
-                  className={cx(
-                    pluginStyles.card,
-                    anyUnavailable && pluginStyles.cardDisabled,
-                  )}
+                  className={cx(anyUnavailable && pluginStyles.cardDisabled)}
                 >
-                  <div className={pluginStyles.cardBody}>
-                    <div className={pluginStyles.cardTop}>
-                      <PluginIconView
-                        icon={group.icon}
-                        size={32}
-                        className={pluginStyles.cardIcon}
+                  <OctopCardHeader>
+                    <OctopCardIcon style={{ background: "transparent" }}>
+                      <PluginIconView icon={group.icon} size={44} />
+                    </OctopCardIcon>
+                    <OctopCardTitleBlock>
+                      <OctopCardNameRow>
+                        <OctopCardName>{group.name}</OctopCardName>
+                        <PluginGroupTag group={group.group} />
+                      </OctopCardNameRow>
+                      <OctopCardId
+                        value={group.id}
+                        label={t("skills.idLabel")}
+                        copyTitle={t("skills.copyId")}
                       />
-                      <div className={pluginStyles.cardTitleCol}>
-                        <h3 className={pluginStyles.cardName}>{group.name}</h3>
-                        <div className={pluginStyles.cardChips}>
-                          <PluginGroupTag group={group.group} />
-                          <div className={styles.pluginIdChip} title={group.id}>
-                            {group.id}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <p className={pluginStyles.cardDesc}>
-                      {group.description ||
-                        t("toolSettings.pluginToolCount", {
-                          count: group.tools.length,
-                        })}
-                    </p>
-                    <div className={styles.pluginToolList}>
-                      {group.tools.map((tool) => {
-                        const key = toolKey(tool);
-                        const title = pluginToolTitle(tool);
-                        const showDesc =
-                          !!tool.description &&
-                          tool.description !== title &&
-                          !tool.description.startsWith(`[原名: ${title}]`);
-                        return (
-                          <div
-                            key={key}
-                            className={cx(
-                              pluginStyles.detailToolItem,
-                              tool.available === false &&
-                                pluginStyles.detailToolItemOff,
-                            )}
-                          >
-                            <div className={pluginStyles.detailToolMeta}>
-                              <div className={pluginStyles.detailToolNameRow}>
-                                <span
-                                  className={styles.pluginToolTitle}
-                                  title={title}
+                    </OctopCardTitleBlock>
+                  </OctopCardHeader>
+                  <OctopCardDesc title={desc}>{desc}</OctopCardDesc>
+                  <div className={styles.pluginToolList}>
+                    {group.tools.map((tool) => {
+                      const key = toolKey(tool);
+                      const title = pluginToolTitle(tool);
+                      const showDesc =
+                        !!tool.description &&
+                        tool.description !== title &&
+                        !tool.description.startsWith(`[原名: ${title}]`);
+                      return (
+                        <div
+                          key={key}
+                          className={cx(
+                            pluginStyles.detailToolItem,
+                            tool.available === false &&
+                              pluginStyles.detailToolItemOff,
+                          )}
+                        >
+                          <div className={pluginStyles.detailToolMeta}>
+                            <div className={pluginStyles.detailToolNameRow}>
+                              <span
+                                className={styles.pluginToolTitle}
+                                title={title}
+                              >
+                                {title}
+                              </span>
+                              {tool.available === false ? (
+                                <Tooltip
+                                  title={t("toolSettings.unavailableHint")}
                                 >
-                                  {title}
-                                </span>
-                                {tool.available === false ? (
-                                  <Tooltip
-                                    title={t("toolSettings.unavailableHint")}
-                                  >
-                                    <span className={styles.unavailableBadge}>
-                                      {t("toolSettings.unavailable")}
-                                    </span>
-                                  </Tooltip>
-                                ) : null}
-                              </div>
-                              {showDesc ? (
-                                <div
-                                  className={pluginStyles.detailToolDesc}
-                                  title={tool.description ?? undefined}
-                                >
-                                  {tool.description?.replace(
-                                    /^\[原名:\s*.+?\]\s*/,
-                                    "",
-                                  )}
-                                </div>
+                                  <span className={styles.unavailableBadge}>
+                                    {t("toolSettings.unavailable")}
+                                  </span>
+                                </Tooltip>
                               ) : null}
                             </div>
-                            <div className={pluginStyles.detailToolActions}>
-                              {renderSwitch(tool)}
-                            </div>
+                            {showDesc ? (
+                              <div
+                                className={pluginStyles.detailToolDesc}
+                                title={tool.description ?? undefined}
+                              >
+                                {tool.description?.replace(
+                                  /^\[原名:\s*.+?\]\s*/,
+                                  "",
+                                )}
+                              </div>
+                            ) : null}
                           </div>
-                        );
-                      })}
-                    </div>
+                          <div className={pluginStyles.detailToolActions}>
+                            {renderSwitch(tool)}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                </article>
+                </OctopCard>
               );
             })}
-          </div>
+          </OctopCardGrid>
         )}
       </div>
     );
@@ -478,6 +487,7 @@ export default function ToolsPanel({
       <p className={styles.hint}>
         {t(managed ? "toolSettings.hintManaged" : "toolSettings.hint")}
       </p>
+      {header}
       <div className={styles.groups}>
         {builtinGroups.map((group) => (
           <section key={group.key} className={styles.group}>

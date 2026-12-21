@@ -286,8 +286,12 @@ async def _apply_provider_draft(server: Any, draft: ProviderDraftBody) -> None:
 
 
 @router.get("/setup/presets", summary="List provider presets")
-async def setup_presets() -> list[dict[str, Any]]:
-    """Built-in LLM provider templates for the setup wizard (no auth required)."""
+async def setup_presets(
+    request: Request,
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    """Built-in LLM provider templates for the setup wizard while setup is active."""
+    _enforce_wizard_token_phase(request, server)
     return load_provider_presets()
 
 
@@ -318,15 +322,16 @@ async def status(server: Any = Depends(get_server)) -> dict[str, Any]:
     local_account = (
         desktop_shell_enabled() and um is not None and um.get(LOCAL_DESKTOP_USERNAME) is not None
     )
+    show_wizard_password = setup_required and password_required
     return {
         "setup_required": setup_required,
         "local_account": local_account,
         "wizard_password_required": password_required,
         "wizard_password_exists": (
-            password_required
+            show_wizard_password
             and _wizard.read_password(server.paths.root, legacy_home=Path.home()) is not None
         ),
-        "wizard_password_path": wizard_path if password_required else None,
+        "wizard_password_path": wizard_path if show_wizard_password else None,
         "database_driver": database_driver,
         "database_bound": server.database_bound,
     }

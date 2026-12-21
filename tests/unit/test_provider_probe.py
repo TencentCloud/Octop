@@ -45,9 +45,9 @@ def test_build_codex_probe_uses_stateless_responses() -> None:
     row = SimpleNamespace(
         name="openai-codex",
         kind="openai",
-        base_url="https://chatgpt.com/backend-api/codex",
+        base_url="https://api.openai.com/v1",
         api_key="test-access-token",
-        extra_json='{"headers": {"ChatGPT-Account-Id": "acct-test"}}',
+        extra_json='{"auth_mode": "chatgpt_plan"}',
         get_models=lambda: [{"id": "gpt-5.6-luna", "name": "GPT-5.6-LUNA"}],
     )
 
@@ -57,6 +57,53 @@ def test_build_codex_probe_uses_stateless_responses() -> None:
     assert payload["store"] is False
     assert payload["stream"] is True
     assert chat.use_previous_response_id is False
+
+
+@pytest.mark.asyncio
+async def test_fetch_models_supports_chatgpt_plan_catalog() -> None:
+    from octop.infra.agents.providers.probe import fetch_openai_compatible_models
+
+    fake_resp = SimpleNamespace(
+        status_code=200,
+        text="",
+        json=lambda: {
+            "models": [
+                {"slug": "gpt-6.2-sol", "display_name": "GPT-6.2 Sol", "visibility": "list"},
+                {"slug": "hidden", "display_name": "Hidden", "visibility": "hide"},
+                {"slug": "gpt-5.4", "display_name": "GPT-5.4", "visibility": "list"},
+            ]
+        },
+    )
+
+    class _FakeClient:
+        async def __aenter__(self) -> _FakeClient:
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def get(self, url: str, headers: dict[str, str]) -> Any:
+            assert url == "https://api.openai.com/v1/models"
+            assert headers == {"Authorization": "Bearer oauth-token"}
+            return fake_resp
+
+    with patch(
+        "octop.infra.agents.providers.model_discovery.httpx.AsyncClient",
+        return_value=_FakeClient(),
+    ):
+        result = await fetch_openai_compatible_models(
+            base_url="https://api.openai.com/v1",
+            api_key="oauth-token",
+            provider_name="openai-codex",
+            extra={"auth_mode": "chatgpt_plan"},
+        )
+    assert result == {
+        "ok": True,
+        "models": [
+            {"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol"},
+            {"id": "gpt-5.4", "name": "GPT-5.4"},
+        ],
+    }
 
 
 def test_build_chat_model_allows_probe_api_mode_override() -> None:
@@ -369,3 +416,16 @@ def test_friendly_probe_error_empty_string_passthrough() -> None:
 
     assert _friendly_probe_error("", locale="en") == "unknown error"
     assert _friendly_probe_error(TimeoutError(), locale="zh") == "TimeoutError"
+
+
+def test_probe_model_id_prefers_first_enabled_model() -> None:
+    from octop.infra.agents.providers.probe import _probe_model_id
+
+    row = SimpleNamespace(
+        get_models=lambda: [
+            {"id": "mimo-v2.5", "enabled": False},
+            {"id": "mimo-v2.6-pro", "enabled": True},
+        ]
+    )
+    assert _probe_model_id(row, None) == "mimo-v2.6-pro"
+    assert _probe_model_id(row, "mimo-v2.5") == "mimo-v2.5"

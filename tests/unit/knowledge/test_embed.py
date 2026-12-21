@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from types import SimpleNamespace
 
 import pytest
@@ -212,4 +213,41 @@ def test_remote_embedding_rejects_duplicate_response_indexes() -> None:
     with pytest.raises(RuntimeError, match="duplicate index"):
         embed._embed_remote_batched(
             Client(), "https://example.test/v1", {}, "embed-1", ["first", "second"]
+        )
+
+
+class _VectorClient:
+    """Answer each batch with the next vectors from ``vectors``, in input order."""
+
+    def __init__(self, vectors: list[list[float]]) -> None:
+        self._vectors = list(vectors)
+
+    def post(self, url, *, headers, json):
+        data = [
+            {"index": index, "embedding": self._vectors.pop(0)}
+            for index in range(len(json["input"]))
+        ]
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"data": data})
+
+
+@pytest.mark.parametrize(
+    ("vectors", "message"),
+    [
+        ([[1.0, 0.0], [1.0, 0.0, 0.0]], "inconsistent dimensions"),
+        ([[1.0, 0.0]] * 20 + [[1.0, 0.0, 0.0]], "inconsistent dimensions"),
+        ([[], []], "inconsistent dimensions"),
+        ([[1.0, 0.0], []], "inconsistent dimensions"),
+        ([[1.0, math.nan]], "non-finite values"),
+        ([[1.0, 0.0], [math.inf, 0.0]], "non-finite values"),
+        ([[1.0, 0.0]] * 20 + [[-math.inf, 0.0]], "non-finite values"),
+    ],
+)
+def test_remote_embedding_rejects_malformed_vectors(
+    vectors: list[list[float]], message: str
+) -> None:
+    texts = [f"chunk-{i}" for i in range(len(vectors))]
+
+    with pytest.raises(RuntimeError, match=message):
+        embed._embed_remote_batched(
+            _VectorClient(vectors), "https://example.test/v1", {}, "embed-1", texts
         )

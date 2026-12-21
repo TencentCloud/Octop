@@ -19,6 +19,34 @@ export function channelFromSessionKey(sessionKey: string): string {
   return parts.length >= 2 ? parts[1] : "dashboard";
 }
 
+/**
+ * Channel shown for a task. A pinned ``thread:`` target keeps that
+ * conversation, so the icon comes from the thread's channel when known.
+ */
+export function cronDisplayChannel(
+  sessionKey: string,
+  threadChannels?: ReadonlyMap<string, string>,
+): string {
+  const pinned = pinnedThreadId(sessionKey);
+  if (pinned) return threadChannels?.get(pinned) || "";
+  return channelFromSessionKey(sessionKey);
+}
+
+/** Channel already resolved onto a mapped cron job. */
+export function jobDisplayChannel(job: {
+  dispatch?: { channel?: string | string[] | null };
+  meta?: unknown;
+}): string {
+  const raw = job.dispatch?.channel;
+  const dispatchChannel = Array.isArray(raw) ? raw[0] || "" : raw || "";
+  if (dispatchChannel) return dispatchChannel;
+  const meta = (job.meta as Record<string, unknown> | undefined) ?? {};
+  const sessionKey =
+    typeof meta.octop_session_key === "string" ? meta.octop_session_key : "";
+  if (!sessionKey) return "dashboard";
+  return channelFromSessionKey(sessionKey);
+}
+
 export function formatCronTimestamp(
   ts: number | null | undefined,
   timeZone?: string,

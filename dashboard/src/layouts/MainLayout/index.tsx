@@ -4,6 +4,7 @@ import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
 import PageLoading from "../../components/PageLoading";
+import GlobalErrorBoundary from "../../components/ErrorBoundary";
 import { ServiceRestartProvider } from "../../context/ServiceRestartContext";
 import { BackupOperationProvider } from "../../context/BackupOperationContext";
 import { PwaAutoPrompt } from "../../components/PwaInstallPrompt";
@@ -32,6 +33,7 @@ import { readNavCollapsed, writeNavCollapsed } from "../navCollapsed";
 import RequirePermission from "../../components/RequirePermission";
 import { routeNeedsPermission } from "../../utils/permissions";
 import { useLayoutMode } from "../../context/LayoutModeContext";
+import { useGitHubStarInvite } from "../../hooks/useGitHubStarInvite";
 import { useDashboardPushToast } from "../../hooks/useDashboardPushToast";
 import { useRailShortcuts } from "../../hooks/useRailShortcuts";
 import { DESKTOP_CHROME_HEIGHT } from "../../utils/desktopChrome";
@@ -208,21 +210,38 @@ export default function MainLayout() {
     return () => window.removeEventListener(EXPAND_CHAT_RAIL_EVENT, handler);
   }, [collapsed, isMinimalLayout, persistNavCollapsed, setChatSidebarOpen]);
 
+  const handleRouteErrorHome = useCallback(() => {
+    navigate("/chat");
+  }, [navigate]);
+
   const routes = (
-    <Suspense fallback={<PageLoading />}>
-      <Routes>
-        {routeConfigs.map((rc) => {
-          let el = rc.useWrapper ? <ChatWithKey /> : rc.element;
-          if (!rc.useWrapper && routeNeedsPermission(rc.path)) {
-            el = <RequirePermission>{el}</RequirePermission>;
-          }
-          return <Route key={rc.path} path={rc.path} element={el} />;
-        })}
-      </Routes>
-    </Suspense>
+    <GlobalErrorBoundary
+      resetKey={currentPath}
+      compact
+      onHome={handleRouteErrorHome}
+    >
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          {routeConfigs.map((rc) => {
+            let el = rc.useWrapper ? <ChatWithKey /> : rc.element;
+            if (!rc.useWrapper && routeNeedsPermission(rc.path)) {
+              el = <RequirePermission>{el}</RequirePermission>;
+            }
+            return <Route key={rc.path} path={rc.path} element={el} />;
+          })}
+        </Routes>
+      </Suspense>
+    </GlobalErrorBoundary>
   );
 
   const isChatRoute = isChatPath(currentPath);
+  const [guideReadyFor, setGuideReadyFor] = useState<number | null>(null);
+  useGitHubStarInvite(
+    currentPath,
+    guideReadyFor,
+    isChatRoute &&
+      !(isMobile && (!collapsed || (!isMinimalLayout && chatSidebarOpen))),
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle("octop-chat-open", isChatRoute);
@@ -296,6 +315,7 @@ export default function MainLayout() {
               }}
             >
               <Sidebar
+                onGuideReady={setGuideReadyFor}
                 selectedKey={selectedKey}
                 collapsed={collapsed}
                 onToggle={toggleCollapsed}

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import stat
+from pathlib import Path
 from typing import Any
 
 from langchain_core.tools import StructuredTool
@@ -20,6 +22,49 @@ _FINGERPRINT_KEYS = (
 )
 
 
+def _stdio_local_file_fingerprints(spec: dict[str, Any]) -> list[list[Any]]:
+    """Return ``[path, mtime_ns, size]`` for existing local files referenced by a stdio spec.
+
+    Covers both ``command`` and all ``args`` (including ``--flag=/path/to/dist/index.js``)
+    so replacing a compiled entrypoint invalidates the cached MCP tools automatically.
+    """
+    if str(spec.get("transport") or "").strip().lower() != "stdio":
+        return []
+    tokens: list[str] = []
+    cmd = spec.get("command")
+    if isinstance(cmd, str) and cmd.strip():
+        tokens.append(cmd.strip())
+    args = spec.get("args")
+    if isinstance(args, list):
+        for item in args:
+            if isinstance(item, str) and item.strip():
+                tokens.append(item.strip())
+
+    seen: set[str] = set()
+    files: list[list[Any]] = []
+    for token in tokens:
+        candidate = token
+        if candidate.startswith("-"):
+            if "=" not in candidate:
+                continue
+            candidate = candidate.split("=", 1)[1].strip()
+        if not candidate or candidate in seen:
+            continue
+        # Only stat tokens that plausibly name a local file path.
+        if "/" not in candidate and "\\" not in candidate and "." not in candidate:
+            continue
+        try:
+            st = Path(candidate).stat()
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        seen.add(candidate)
+        files.append([candidate, st.st_mtime_ns, st.st_size])
+    files.sort(key=lambda item: str(item[0]))
+    return files
+
+
 def fingerprint_mcp_spec(spec: dict[str, Any]) -> str:
     """Stable short hash of a harness MCP connection spec."""
     payload: dict[str, Any] = {}
@@ -33,6 +78,9 @@ def fingerprint_mcp_spec(spec: dict[str, Any]) -> str:
             payload[key] = [str(x) for x in value]
         else:
             payload[key] = value
+    local_files = _stdio_local_file_fingerprints(spec)
+    if local_files:
+        payload["_local_files"] = local_files
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 

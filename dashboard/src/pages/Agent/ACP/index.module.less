@@ -28,12 +28,35 @@
   cursor: default;
 }
 
+.cardGrid {
+  display: grid;
+  /* Narrower than OctopCardGrid's 320px track, same as channel cards. */
+  && {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+
+  && > * {
+    min-width: 0;
+  }
+
+  gap: 16px;
+  padding: 4px 0 36px;
+
+  @media (max-width: 640px) {
+    && {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    gap: 12px;
+  }
+}
+
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 10px;
 }
 
 .toolbarText {
@@ -93,8 +116,8 @@
 
 .installCommandRow {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
 }
 
 .installCommand {
@@ -262,8 +285,12 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 10px;
+  padding: 10px 0 12px;
   border-top: 1px solid var(--fn-border-subtle, rgba(0, 0, 0, 0.06));
+
+  &:last-child {
+    padding-bottom: 0;
+  }
 }
 
 .hostSectionTitle {
@@ -293,8 +320,8 @@
   border-radius: 6px;
   background: var(--fn-bg-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 140px;

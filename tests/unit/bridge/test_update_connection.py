@@ -256,7 +256,17 @@ async def test_finalize_inbound_deleted_drops_row() -> None:
     mgr._repo.update_status.assert_not_called()
 
 
-def test_inbound_default_display_name_uses_ip_and_keeps_local_edits() -> None:
+def test_inbound_default_notes_fills_empty_and_keeps_edits() -> None:
+    from octop.infra.bridge.manager import inbound_default_notes
+
+    assert inbound_default_notes(locale="zh") == (
+        "由对端发起。本侧只能改显示名、图标和描述。对话记录在专家所在侧。"
+    )
+    assert inbound_default_notes(locale="en").startswith("Opened by the peer.")
+    assert inbound_default_notes(existing_notes="家里备注", locale="zh") == "家里备注"
+
+
+def test_inbound_default_display_name_prefers_username_octop() -> None:
     from octop.infra.bridge.manager import inbound_default_display_name
 
     assert (
@@ -265,26 +275,42 @@ def test_inbound_default_display_name_uses_ip_and_keeps_local_edits() -> None:
             client_host="203.0.113.8",
             advertise_base_url="http://127.0.0.1:8088",
             peer_username="alice",
+            locale="zh",
         )
-        == "203.0.113.8"
+        == "alice 的 Octop"
     )
     assert (
         inbound_default_display_name(
             connection_id="cid1",
             client_host="127.0.0.1",
             advertise_base_url="https://office.example",
-            peer_username="alice",
+            peer_username="jubaoliang",
+            locale="en",
         )
-        == "office.example"
+        == "jubaoliang's Octop"
+    )
+    # Legacy IP auto-names (IPv4 / IPv6) refresh to the username label on reconnect.
+    assert (
+        inbound_default_display_name(
+            connection_id="cid1",
+            client_host="203.0.113.8",
+            advertise_base_url="http://127.0.0.1:8088",
+            peer_username="alice",
+            existing_name="203.0.113.8",
+            locale="zh",
+        )
+        == "alice 的 Octop"
     )
     assert (
         inbound_default_display_name(
             connection_id="cid1",
-            client_host="",
+            client_host="2001:db8::1",
             advertise_base_url="http://127.0.0.1:8088",
-            peer_username="alice",
+            peer_username="jubaoliang",
+            existing_name="2001:db8::1",
+            locale="zh",
         )
-        == "alice"
+        == "jubaoliang 的 Octop"
     )
     # A later hello from the initiator must not replace a name chosen here.
     assert (
@@ -294,6 +320,7 @@ def test_inbound_default_display_name_uses_ip_and_keeps_local_edits() -> None:
             advertise_base_url="https://other.example",
             peer_username="alice",
             existing_name="我改过的名",
+            locale="zh",
         )
         == "我改过的名"
     )

@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from langchain_core.messages import AIMessage
 from octop_gateway.media import MediaBackend
 from octop_gateway.models import MessageEvent
 
 from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_display_name
-from octop.infra.gateway.hitl.format import format_hitl_card, normalize_hitl_request
+from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.stream_compat import install_harness_hitl_compat
 from octop.infra.gateway.media.tool_media import (
     media_events_from_tool_result,
@@ -96,6 +95,7 @@ async def _project_chunks(
     projection_state: StreamProjectionState | None,
     hitl_coordinator: HitlChannelCoordinator | None,
     hitl_ctx: HitlStreamContext | None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
     tool_state = _ToolProjectionState()
@@ -125,6 +125,8 @@ async def _project_chunks(
             usage_tracker.observe(chunk)
         if history_tracker is not None:
             history_tracker.observe(chunk)
+        if chunk_observer is not None:
+            await chunk_observer(chunk)
         ctype: str = chunk.get("type", "")
         node: str | None = chunk.get("node")
 
@@ -205,15 +207,12 @@ async def _project_chunks(
             if hitl_coordinator is not None and hitl_ctx is not None:
                 record = hitl_coordinator.register_from_request(request, ctx=hitl_ctx)
                 request["pending_id"] = record.pending_id
-                card = format_hitl_card(
-                    record.action_requests,
-                    pending_id=record.pending_id,
-                    locale=loc,
-                )
                 if projection_state is not None:
                     projection_state.hitl_paused = True
                     projection_state.hitl_pending_id = record.pending_id
-                yield MessageEvent.text(card, metadata={"octop_hitl_pending_id": record.pending_id})
+                fallback_event = await hitl_coordinator.present_pending(record, locale=loc)
+                if fallback_event is not None:
+                    yield fallback_event
             return
 
         elif ctype == "state_update":
@@ -243,47 +242,6 @@ def _with_session_auto_approve(
     )
 
 
-async def _persist_turn_file_changes(
-    agent_manager: AgentManager,
-    agent_id: str,
-    thread_id: str,
-    history_tracker: TurnHistoryTracker | None,
-) -> None:
-    """Drain harness write checkpoints into the per-turn store.
-
-    Runs at the end of every projected turn (dashboard, CLI, IM, HITL) so the
-    dashboard can offer per-turn diffs and rewind. Best-effort only.
-    """
-    if history_tracker is None or not thread_id:
-        return
-    try:
-        agent = agent_manager.get_agent(agent_id)
-        pop = getattr(agent, "pop_file_changes", None)
-        if pop is None:
-            return
-        changes = pop()
-        if not changes:
-            return
-        message_id = None
-        for m in reversed(history_tracker.inputs):
-            if isinstance(m, AIMessage):
-                message_id = m.id
-                break
-        if not message_id:
-            return
-        from octop.infra.agents.file_checkpoints import save_checkpoints
-        from octop.infra.utils.paths import PathLayout
-
-        save_checkpoints(PathLayout.from_env().root, agent_id, thread_id, message_id, changes)
-    except Exception:
-        logger.warning(
-            "failed to persist turn file checkpoints agent=%s thread=%s",
-            agent_id,
-            thread_id,
-            exc_info=True,
-        )
-
-
 async def project_stream(
     agent_manager: AgentManager,
     agent_id: str,
@@ -296,6 +254,7 @@ async def project_stream(
     projection_state: StreamProjectionState | None = None,
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     del media_backend  # IM tool media uses agent.backend directly
     thread_id = hitl_ctx.thread_id if hitl_ctx is not None else ""
@@ -317,6 +276,7 @@ async def project_stream(
         projection_state=projection_state,
         hitl_coordinator=hitl_coordinator,
         hitl_ctx=hitl_ctx,
+        chunk_observer=chunk_observer,
     )
     try:
         async for ev in chunk_stream:
@@ -326,7 +286,6 @@ async def project_stream(
         if chunks is not source:
             await close_event_stream(chunks)
         await close_event_stream(source)
-        await _persist_turn_file_changes(agent_manager, agent_id, thread_id, history_tracker)
 
 
 async def project_resume_stream(
@@ -341,6 +300,7 @@ async def project_resume_stream(
     projection_state: StreamProjectionState | None = None,
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     source = agent_manager.resume_hitl(agent_id, thread_id, decisions)
     chunks = _with_session_auto_approve(
@@ -360,6 +320,7 @@ async def project_resume_stream(
         projection_state=projection_state,
         hitl_coordinator=hitl_coordinator,
         hitl_ctx=hitl_ctx,
+        chunk_observer=chunk_observer,
     )
     try:
         async for ev in chunk_stream:
@@ -369,4 +330,3 @@ async def project_resume_stream(
         if chunks is not source:
             await close_event_stream(chunks)
         await close_event_stream(source)
-        await _persist_turn_file_changes(agent_manager, agent_id, thread_id, history_tracker)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import httpx
@@ -53,6 +54,8 @@ def _embed_remote_batched(
     if not texts:
         return []
     out: list[list[float]] = []
+    # Every vector in one operation must share the first vector's dimension.
+    width: int | None = None
     for start in range(0, len(texts), _KNOWLEDGE_EMBEDDING_BATCH_LIMIT):
         batch = texts[start : start + _KNOWLEDGE_EMBEDDING_BATCH_LIMIT]
         response = client.post(
@@ -76,6 +79,13 @@ def _embed_remote_batched(
             embedding = item.get("embedding")
             if not isinstance(embedding, list):
                 raise RuntimeError("knowledge embedding response has invalid embedding")
+            if not embedding or (width is not None and len(embedding) != width):
+                raise RuntimeError("knowledge embedding response has inconsistent dimensions")
+            if not all(
+                isinstance(value, int | float) and math.isfinite(value) for value in embedding
+            ):
+                raise RuntimeError("knowledge embedding response has non-finite values")
+            width = len(embedding)
             ordered[index] = list(embedding)
         if any(embedding is None for embedding in ordered):
             raise RuntimeError("knowledge embedding response has missing index")

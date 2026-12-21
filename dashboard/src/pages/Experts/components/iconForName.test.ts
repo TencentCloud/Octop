@@ -26,9 +26,9 @@ describe("normalizeAgentScopedApiUrl", () => {
   });
 
   it("leaves non-agent paths unchanged", () => {
-    expect(normalizeAgentScopedApiUrl("/experts/avatars/scene-tech.svg")).toBe(
-      "/experts/avatars/scene-tech.svg",
-    );
+    expect(
+      normalizeAgentScopedApiUrl("/experts/avatars/engineering-expert.svg"),
+    ).toBe("/experts/avatars/engineering-expert.svg");
   });
 });
 

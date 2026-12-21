@@ -77,6 +77,7 @@ import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";
 import {
   mergeWelcomeIntoManifest,
   parseManifestObject,
+  resolveWelcomeManifestPaths,
   shouldWriteWelcomeManifest,
   type WelcomeConfigData,
 } from "./welcomeManifest";
@@ -212,42 +213,33 @@ interface EditAgentDrawerBodyProps {
 }
 
 /**
- * Merge page-config fields into the existing workspace .octop/manifest.json.
- * Missing file → start from {}. Invalid JSON is refused so we do not
- * clobber a hand-edited manifest.
+ * Merge page-config fields into the existing workspace manifest.json under the
+ * agent's system directory (e.g. ``.octop/manifest.json`` or ``.claude/manifest.json``
+ * for managed experts). Missing file → start from {}. Invalid JSON is refused so
+ * we do not clobber a hand-edited manifest.
  */
 async function persistWelcomeManifest(
   agentId: string,
   data: WelcomeConfigData,
+  systemFilesPath?: unknown,
 ): Promise<"ok" | "invalid-json"> {
+  const { primary, readPaths } = resolveWelcomeManifestPaths(systemFilesPath);
   let existing: Record<string, unknown> = {};
-  try {
-    const file = await workspaceApi.readWorkspaceFile(
-      agentId,
-      "/.octop/manifest.json",
-    );
-    const parsed = parseManifestObject(file.content ?? "");
-    if (!parsed.ok) return "invalid-json";
-    existing = parsed.value;
-  } catch (err) {
-    if (!isNotFoundApiError(err)) throw err;
-    // Legacy agents may still keep welcome metadata at workspace root.
+  for (const candidate of readPaths) {
     try {
-      const legacy = await workspaceApi.readWorkspaceFile(
-        agentId,
-        "/manifest.json",
-      );
-      const parsed = parseManifestObject(legacy.content ?? "");
+      const file = await workspaceApi.readWorkspaceFile(agentId, candidate);
+      const parsed = parseManifestObject(file.content ?? "");
       if (!parsed.ok) return "invalid-json";
       existing = parsed.value;
-    } catch (legacyErr) {
-      if (!isNotFoundApiError(legacyErr)) throw legacyErr;
+      break;
+    } catch (err) {
+      if (!isNotFoundApiError(err)) throw err;
     }
   }
   const merged = mergeWelcomeIntoManifest(existing, data);
   await workspaceApi.createWorkspaceFile(
     agentId,
-    "/.octop/manifest.json",
+    primary,
     JSON.stringify(merged, null, 2),
   );
   return "ok";
@@ -632,6 +624,7 @@ function EditAgentDrawerBody({
           const result = await persistWelcomeManifest(
             agent.agent_id,
             welcomeSnap.data,
+            agentConfig.system_files_path,
           );
           if (result === "invalid-json") {
             message.warning(t("experts.manifestInvalidJson"));
@@ -1467,6 +1460,7 @@ function EditAgentDrawerBody({
       )}
       <WorkspaceDrawer
         agentId={agent.agent_id}
+        agent={agent}
         open={workspaceDrawerOpen}
         onClose={() => setWorkspaceDrawerOpen(false)}
       />

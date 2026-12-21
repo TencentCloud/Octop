@@ -9,12 +9,35 @@ export interface PluginConfigField {
   help?: string;
 }
 
+export interface PluginAppItem {
+  key: string;
+  permission: string;
+  plugin_id: string;
+  app_id: string;
+  name: string;
+  labels?: Record<string, string>;
+  description?: string;
+  icon?: string;
+  mode: "iframe" | "esm";
+  entry: string;
+  entry_url: string;
+  asset_base_url: string;
+  order?: number;
+}
+
+export interface PluginAppSessionResponse {
+  entry_url: string;
+  expires_in: number;
+}
+
 export interface InstalledPlugin {
   id: string;
   version?: string;
   name?: string;
   kind?: string;
   description?: string;
+  /** Provider / author name from plugin.yaml (empty means Octop official). */
+  author?: string | null;
   /** Emoji, absolute image URL, or plugin-relative path resolved to ``/api/plugins/.../ui/...``. */
   icon?: string | null;
   /** Catalog group slug from plugin.yaml (e.g. lifestyle, games). */
@@ -28,11 +51,18 @@ export interface InstalledPlugin {
   group_ids?: string[];
   error?: string;
   ui?: { entry: string; manifest: string } | null;
+  apps?: PluginAppItem[];
   tools?: {
     name: string;
     description?: string;
     config_fields?: PluginConfigField[];
   }[];
+  /** Skill directory names copied into an expert workspace. */
+  skills?: string[];
+  /** Middleware hooks registered in ``setup``. */
+  hooks?: number;
+  /** Chat UI surfaces (manifest renderers, or one when ``ui`` exists). */
+  ui_windows?: number;
 }
 
 export interface AgentPluginTool {
@@ -64,6 +94,7 @@ export interface AgentPlugin {
   name?: string | null;
   kind?: string | null;
   description?: string | null;
+  author?: string | null;
   icon?: string | null;
   group?: string | null;
   loaded: boolean;
@@ -80,6 +111,7 @@ export interface MarketPlugin {
   name?: string;
   kind?: string;
   description?: string;
+  author?: string | null;
   icon?: string | null;
   group?: string | null;
   requires?: string[];
@@ -92,6 +124,24 @@ export interface MarketPlugin {
 export const pluginsApi = {
   list(): Promise<InstalledPlugin[]> {
     return request<InstalledPlugin[]>("/plugins");
+  },
+
+  listApps(): Promise<PluginAppItem[]> {
+    return request<{ apps: PluginAppItem[] }>("/plugins/apps").then(
+      (res) => res.apps ?? [],
+    );
+  },
+
+  createAppSession(
+    pluginId: string,
+    appId: string,
+  ): Promise<PluginAppSessionResponse> {
+    return request<PluginAppSessionResponse>(
+      `/plugins/${encodeURIComponent(pluginId)}/apps/${encodeURIComponent(
+        appId,
+      )}/session`,
+      { method: "POST" },
+    );
   },
 
   listMarket(): Promise<MarketPlugin[]> {

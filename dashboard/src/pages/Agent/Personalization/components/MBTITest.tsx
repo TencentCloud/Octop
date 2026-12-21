@@ -227,6 +227,7 @@ export default function MBTITest({
       onCancel={onClose}
       footer={null}
       width={560}
+      style={{ maxWidth: "calc(100vw - 24px)" }}
       styles={{ body: { padding: 0, minHeight: 400 } }}
       destroyOnHidden
       closable={stage !== "questions"}

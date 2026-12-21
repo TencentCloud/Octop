@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Switch,
-  Tag,
   Tooltip,
   Typography,
 } from "antd";
@@ -27,7 +26,22 @@ import {
   Zap,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
+import {
+  OctopCard,
+  OctopCardFlag,
+  OctopCardFooter,
+  OctopCardFooterRight,
+  OctopCardFooterStart,
+  OctopCardHeader,
+  OctopCardHeaderActions,
+  OctopCardHint,
+  OctopCardIcon,
+  OctopCardId,
+  OctopCardName,
+  OctopCardNameRow,
+  OctopCardState,
+  OctopCardTitleBlock,
+} from "../../../components/OctopCard";
 
 import {
   mediaGenerationApi,
@@ -282,7 +296,6 @@ export function MediaGenerationSettingsPanel() {
     video_models: string[];
     three_d_models: string[];
   } | null>(null);
-  const [hoveredCard, setHoveredCard] = useState<string | null>(null);
   const [providerModalOpen, setProviderModalOpen] = useState(false);
   const [providerModalMode, setProviderModalMode] =
     useState<ProviderModalMode>("create");
@@ -747,141 +760,128 @@ export function MediaGenerationSettingsPanel() {
           {config.providers.map((provider) => {
             const statusReady = provider.api_key_set;
             const logo = providerLogo(provider.provider);
-            const isHover = hoveredCard === provider.id;
             return (
-              <Card
+              <OctopCard
                 key={provider.id}
-                hoverable
-                onMouseEnter={() => setHoveredCard(provider.id)}
-                onMouseLeave={() => setHoveredCard(null)}
+                clickable
                 onClick={() => openProviderModal("edit", provider)}
-                className={cx(
-                  styles.providerCard,
-                  isHover && styles.providerCardHover,
-                  statusReady && styles.configuredCard,
-                  !provider.enabled && styles.disabledCard,
-                )}
+                style={{ opacity: provider.enabled ? 1 : 0.65 }}
               >
-                <div className={styles.cardMain}>
-                  <div className={styles.cardHeader}>
-                    <div className={styles.providerIdentity}>
-                      <img
-                        src={logo}
-                        alt={provider.display_name}
-                        className={styles.providerLogo}
-                      />
-                      <div className={styles.providerNameBlock}>
-                        <span
-                          className={styles.providerName}
-                          title={provider.display_name}
-                        >
-                          {provider.display_name}
-                        </span>
-                        <span className={styles.providerType}>
-                          {provider.provider}
-                        </span>
-                      </div>
-                    </div>
-                    <div
-                      className={cx(
-                        styles.status,
-                        statusReady && styles.statusReady,
-                      )}
-                    >
-                      <span className={styles.statusDot} />
-                      <span>
+                <OctopCardHeader>
+                  <OctopCardIcon style={{ background: "transparent" }}>
+                    <img
+                      src={logo}
+                      alt={provider.display_name}
+                      className={styles.catalogLogo}
+                    />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{provider.display_name}</OctopCardName>
+                      <OctopCardState
+                        style={
+                          statusReady
+                            ? {
+                                color: "#52c41a",
+                                background: "rgba(82, 196, 26, 0.12)",
+                              }
+                            : {
+                                color: "#8c8c8c",
+                                background: "rgba(140, 140, 140, 0.12)",
+                              }
+                        }
+                      >
                         {t(
                           statusReady
                             ? "mediaGeneration.authorized"
                             : "mediaGeneration.unauthorized",
                         )}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailList}>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>Base URL</span>
-                      <span
-                        className={styles.detailValue}
-                        title={provider.base_url}
-                      >
-                        {provider.base_url}
-                      </span>
-                    </div>
-                    {provider.image_enabled && (
-                      <div className={styles.detailRow}>
-                        <span className={styles.detailLabel}>
-                          <Images size={13} />
-                          {t("mediaGeneration.image")}
-                        </span>
-                        <span
-                          className={styles.detailValue}
-                          title={provider.image_model}
-                        >
-                          {provider.image_model}
-                        </span>
-                      </div>
-                    )}
-                    {provider.video_enabled && (
-                      <div className={styles.detailRow}>
-                        <span className={styles.detailLabel}>
-                          <Video size={13} />
-                          {t("mediaGeneration.video")}
-                        </span>
-                        <span
-                          className={styles.detailValue}
-                          title={provider.video_model}
-                        >
-                          {provider.video_model}
-                        </span>
-                      </div>
-                    )}
-                    {provider.three_d_enabled && (
-                      <div className={styles.detailRow}>
-                        <span className={styles.detailLabel}>
-                          <Box size={13} />
-                          {t("mediaGeneration.threeD")}
-                        </span>
-                        <span
-                          className={styles.detailValue}
-                          title={provider.three_d_model}
-                        >
-                          {provider.three_d_model}
-                        </span>
-                      </div>
-                    )}
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>
-                        {t("mediaGeneration.routeId")}
-                      </span>
-                      <span className={styles.detailValue} title={provider.id}>
-                        {provider.id}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={styles.cardFooter}>
-                  <div className={styles.cardFooterLeft}>
+                      </OctopCardState>
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={provider.id}
+                      label={t("mediaGeneration.routeId")}
+                    />
+                  </OctopCardTitleBlock>
+                  <OctopCardHeaderActions
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <Switch
                       size="small"
                       checked={provider.enabled}
                       loading={saving}
-                      onClick={(_, event) => event.stopPropagation()}
                       onChange={(enabled) =>
                         void handleToggleProvider(provider.id, enabled)
                       }
                     />
-                    <span>
+                  </OctopCardHeaderActions>
+                </OctopCardHeader>
+
+                <div className={styles.detailList}>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>Base URL</span>
+                    <span
+                      className={styles.detailValue}
+                      title={provider.base_url}
+                    >
+                      {provider.base_url}
+                    </span>
+                  </div>
+                  {provider.image_enabled && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Images size={13} />
+                        {t("mediaGeneration.image")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={provider.image_model}
+                      >
+                        {provider.image_model}
+                      </span>
+                    </div>
+                  )}
+                  {provider.video_enabled && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Video size={13} />
+                        {t("mediaGeneration.video")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={provider.video_model}
+                      >
+                        {provider.video_model}
+                      </span>
+                    </div>
+                  )}
+                  {provider.three_d_enabled && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Box size={13} />
+                        {t("mediaGeneration.threeD")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={provider.three_d_model}
+                      >
+                        {provider.three_d_model}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <OctopCardFooter>
+                  <OctopCardFooterStart>
+                    <span className={styles.footerStatus}>
                       {t(
                         provider.enabled
                           ? "mediaGeneration.enabledStatus"
                           : "mediaGeneration.disabledStatus",
                       )}
                     </span>
-                  </div>
-                  <div className={styles.cardFooterActions}>
+                  </OctopCardFooterStart>
+                  <OctopCardFooterRight>
                     <Tooltip title={t("mediaGeneration.testCredentials")}>
                       <Button
                         type="text"
@@ -921,114 +921,106 @@ export function MediaGenerationSettingsPanel() {
                         }}
                       />
                     </Tooltip>
-                  </div>
-                </div>
-              </Card>
+                  </OctopCardFooterRight>
+                </OctopCardFooter>
+              </OctopCard>
             );
           })}
 
           {unconfiguredPresets.map((preset) => {
-            const cardId = `preset-${preset.provider}`;
-            const isHover = hoveredCard === cardId;
             return (
-              <Card
-                key={cardId}
-                hoverable
-                onMouseEnter={() => setHoveredCard(cardId)}
-                onMouseLeave={() => setHoveredCard(null)}
+              <OctopCard
+                key={`preset-${preset.provider}`}
+                clickable
                 onClick={() => openCreateModal(preset.provider)}
-                className={cx(
-                  styles.providerCard,
-                  styles.presetCard,
-                  isHover && styles.providerCardHover,
-                )}
               >
-                <div className={styles.cardMain}>
-                  <div className={styles.cardHeader}>
-                    <div className={styles.providerIdentity}>
-                      <img
-                        src={providerLogo(preset.provider)}
-                        alt={preset.display_name}
-                        className={styles.providerLogo}
-                      />
-                      <div className={styles.providerNameBlock}>
-                        <span
-                          className={styles.providerName}
-                          title={preset.display_name}
-                        >
-                          {preset.display_name}
-                        </span>
-                        <span className={styles.providerType}>
-                          {preset.provider}
-                        </span>
-                      </div>
-                    </div>
-                    <div className={styles.status}>
-                      <span className={styles.statusDot} />
-                      <span>{t("mediaGeneration.notConfigured")}</span>
-                    </div>
-                  </div>
-                  <div className={styles.detailList}>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>Base URL</span>
-                      <span
-                        className={styles.detailValue}
-                        title={preset.base_url}
+                <OctopCardHeader>
+                  <OctopCardIcon style={{ background: "transparent" }}>
+                    <img
+                      src={providerLogo(preset.provider)}
+                      alt={preset.display_name}
+                      className={styles.catalogLogo}
+                    />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>{preset.display_name}</OctopCardName>
+                      <OctopCardState
+                        style={{
+                          color: "#fa8c16",
+                          background: "rgba(250, 140, 22, 0.12)",
+                        }}
                       >
-                        {preset.base_url}
-                      </span>
-                    </div>
+                        {t("mediaGeneration.notConfigured")}
+                      </OctopCardState>
+                    </OctopCardNameRow>
+                    <OctopCardId
+                      value={preset.provider}
+                      label={t("mediaGeneration.providerType")}
+                      copyable={false}
+                    />
+                  </OctopCardTitleBlock>
+                  <OctopCardHeaderActions>
+                    <OctopCardFlag>{t("mediaGeneration.preset")}</OctopCardFlag>
+                  </OctopCardHeaderActions>
+                </OctopCardHeader>
+                <div className={styles.detailList}>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>Base URL</span>
+                    <span
+                      className={styles.detailValue}
+                      title={preset.base_url}
+                    >
+                      {preset.base_url}
+                    </span>
+                  </div>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>
+                      <Images size={13} />
+                      {t("mediaGeneration.image")}
+                    </span>
+                    <span
+                      className={styles.detailValue}
+                      title={preset.image_models[0]}
+                    >
+                      {preset.image_models[0]}
+                    </span>
+                  </div>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailLabel}>
+                      <Video size={13} />
+                      {t("mediaGeneration.video")}
+                    </span>
+                    <span
+                      className={styles.detailValue}
+                      title={preset.video_models[0]}
+                    >
+                      {preset.video_models[0]}
+                    </span>
+                  </div>
+                  {preset.three_d_models.length > 0 && (
                     <div className={styles.detailRow}>
                       <span className={styles.detailLabel}>
-                        <Images size={13} />
-                        {t("mediaGeneration.image")}
+                        <Box size={13} />
+                        {t("mediaGeneration.threeD")}
                       </span>
                       <span
                         className={styles.detailValue}
-                        title={preset.image_models[0]}
+                        title={preset.three_d_models[0]}
                       >
-                        {preset.image_models[0]}
+                        {preset.three_d_models[0]}
                       </span>
                     </div>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>
-                        <Video size={13} />
-                        {t("mediaGeneration.video")}
-                      </span>
-                      <span
-                        className={styles.detailValue}
-                        title={preset.video_models[0]}
-                      >
-                        {preset.video_models[0]}
-                      </span>
-                    </div>
-                    {preset.three_d_models.length > 0 && (
-                      <div className={styles.detailRow}>
-                        <span className={styles.detailLabel}>
-                          <Box size={13} />
-                          {t("mediaGeneration.threeD")}
-                        </span>
-                        <span
-                          className={styles.detailValue}
-                          title={preset.three_d_models[0]}
-                        >
-                          {preset.three_d_models[0]}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
-                <div className={styles.cardFooter}>
-                  <div className={styles.cardFooterLeft}>
-                    <Tag bordered={false}>{t("mediaGeneration.preset")}</Tag>
-                  </div>
-                  <div className={styles.cardFooterActions}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
+                <OctopCardFooter>
+                  <OctopCardFooterStart>
+                    <OctopCardHint>
                       {t("mediaGeneration.setupProvider")}
-                    </Text>
-                  </div>
-                </div>
-              </Card>
+                    </OctopCardHint>
+                  </OctopCardFooterStart>
+                </OctopCardFooter>
+              </OctopCard>
             );
           })}
         </div>

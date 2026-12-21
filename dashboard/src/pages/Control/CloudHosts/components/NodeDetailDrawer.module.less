@@ -60,7 +60,7 @@
   font-family: var(--sc-mono);
   font-size: 10px;
   letter-spacing: 0.1em;
-  color: #a0a8b4;
+  color: var(--fn-text-tertiary);
 }
 
 .title {
@@ -79,7 +79,7 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  color: #7b8393;
+  color: var(--fn-text-secondary);
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
@@ -87,7 +87,7 @@
 }
 
 .closeBtn:hover {
-  color: #354050;
+  color: var(--fn-text-primary);
   background: var(--fn-bg-secondary);
   border-color: var(--fn-border-primary);
 }
@@ -100,8 +100,8 @@
   font-size: 11px;
   font-weight: 500;
   color: #927341;
-  background: #fffaf0;
-  border: 1px solid #ead7ba;
+  background: color-mix(in srgb, #d8b06a 14%, transparent);
+  border: 1px solid color-mix(in srgb, #d8b06a 34%, transparent);
   border-radius: 5px;
 }
 
@@ -131,22 +131,22 @@
 
 .statusBadge[data-status="healthy"] {
   color: #138c6b;
-  background: #eaf8f1;
+  background: color-mix(in srgb, #10b981 12%, transparent);
 }
 
 .statusBadge[data-status="warning"] {
   color: #b97019;
-  background: #fff1df;
+  background: color-mix(in srgb, #e6862a 14%, transparent);
 }
 
 .statusBadge[data-status="critical"] {
   color: #c64756;
-  background: #fdefef;
+  background: color-mix(in srgb, #df5665 13%, transparent);
 }
 
 .statusBadge[data-status="offline"] {
-  color: #727b8b;
-  background: #f0f2f5;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-secondary);
 }
 
 .statusDot {
@@ -158,7 +158,7 @@
 
 .statusRegion {
   font-size: 11px;
-  color: #a0a8b4;
+  color: var(--fn-text-tertiary);
 }
 
 .metaGrid {
@@ -173,14 +173,14 @@
 
 .metaLabel {
   font-size: 11px;
-  color: #9ba4b2;
+  color: var(--fn-text-tertiary);
 }
 
 .metaValue {
   margin: 4px 0 0;
   font-family: var(--sc-mono);
   font-size: 11px;
-  color: #606d80;
+  color: var(--fn-text-secondary);
   overflow-wrap: anywhere;
 }
 
@@ -203,21 +203,21 @@
   align-items: center;
   justify-content: space-between;
   font-size: 11px;
-  color: #788495;
+  color: var(--fn-text-secondary);
 }
 
 .metricLabel strong {
   font-family: var(--sc-mono);
   font-size: 12px;
   font-weight: 600;
-  color: #4e5d71;
+  color: var(--fn-text-primary);
 }
 
 .track {
   height: 7px;
   margin-top: 7px;
   overflow: hidden;
-  background: #f1f3f6;
+  background: var(--fn-bg-secondary);
   border-radius: 5px;
 }
 
@@ -234,13 +234,13 @@
   justify-content: space-between;
   margin-top: 18px;
   font-size: 11px;
-  color: #788495;
+  color: var(--fn-text-secondary);
 }
 
 .networkRow strong {
   font-family: var(--sc-mono);
   font-size: 11px;
-  color: #4e5d71;
+  color: var(--fn-text-primary);
 }
 
 .note {
@@ -249,8 +249,8 @@
   font-size: 11px;
   line-height: 1.7;
   color: #ab8a6d;
-  background: #fff8f3;
-  border: 1px solid #f2e7dd;
+  background: color-mix(in srgb, #e6862a 11%, transparent);
+  border: 1px solid color-mix(in srgb, #e6862a 28%, transparent);
   border-radius: 8px;
 }
 
@@ -263,8 +263,8 @@
 
 .note[data-status="critical"] {
   color: #b4636e;
-  background: #fdf4f5;
-  border-color: #f0dde0;
+  background: color-mix(in srgb, #df5665 12%, transparent);
+  border-color: color-mix(in srgb, #df5665 28%, transparent);
 }
 
 .note[data-status="critical"] strong {
@@ -272,20 +272,20 @@
 }
 
 .note[data-status="offline"] {
-  color: #7c8696;
-  background: #f6f7f9;
-  border-color: #e6eaef;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-secondary);
+  border-color: var(--fn-border-secondary);
 }
 
 .note[data-status="offline"] strong {
-  color: #6b7685;
+  color: var(--fn-text-secondary);
 }
 
 .help {
   margin: 20px 0 0;
   font-size: 11px;
   line-height: 1.8;
-  color: #a1a9b5;
+  color: var(--fn-text-tertiary);
 }
 
 .footer {
@@ -295,7 +295,7 @@
   margin-top: 22px;
   padding-top: 13px;
   font-size: 11px;
-  color: #abb3bf;
+  color: var(--fn-text-tertiary);
   border-top: 1px solid var(--fn-border-primary);
 }
 

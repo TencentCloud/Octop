@@ -100,6 +100,7 @@ def test_normalize_host_path_expands_user_home(
 def test_list_host_subdirs_returns_child_directories(tmp_path: Path) -> None:
     (tmp_path / "alpha").mkdir()
     (tmp_path / "beta").mkdir()
+    (tmp_path / ".hidden").mkdir()
     (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
 
     entries = list_host_subdirs(str(tmp_path))

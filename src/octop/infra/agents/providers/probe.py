@@ -13,7 +13,11 @@ import httpx
 
 from octop.infra.agents.providers import KIND_TO_PROTOCOL
 from octop.infra.agents.providers.headers import assemble_provider_headers
-from octop.infra.agents.providers.magpie import is_magpie_provider, magpie_catalog_model
+from octop.infra.agents.providers.model_discovery import (
+    ModelDiscoveryContext,
+    ModelDiscoveryError,
+    discover_provider_models,
+)
 from octop.infra.agents.providers.presets import load_provider_presets
 
 logger = logging.getLogger(__name__)
@@ -62,7 +66,7 @@ def build_probe_chat_model(
         probe=True,
     )
     models = row.get_models() if hasattr(row, "get_models") else []
-    mid = model_id or (models[0]["id"] if models else "gpt-4o-mini")
+    mid = _probe_model_id(row, model_id)
     entry = next((m for m in models if m.get("id") == mid), None)
     model_data = dict(entry) if isinstance(entry, dict) else {}
     model_data["id"] = mid
@@ -73,23 +77,46 @@ def build_probe_chat_model(
         model_data["api_fallback"] = api_fallback
     elif api_mode is not None and api_mode != "responses":
         model_data["api_fallback"] = "none"
+    from octop.infra.agents.providers.codex_apply import is_chatgpt_plan_row
+    from octop.infra.agents.providers.store import (
+        chatgpt_oauth_config_kwargs,
+        resolve_provider_stream_usage,
+    )
+
+    chatgpt_oauth = is_chatgpt_plan_row(name=row.name, base_url=base_url, extra=extra)
+    if chatgpt_oauth and api_mode is None:
+        model_data["api_mode"] = "responses"
+        model_data["api_fallback"] = "none"
     model = ModelConfig.from_dict(model_data)
 
-    from octop.infra.agents.providers.store import resolve_provider_stream_usage
-
-    provider = ProviderConfig(
-        id=row.name,
-        name=row.name,
-        protocol=protocol,
-        base_url=base_url,
-        api_key=row.api_key or "",
-        headers=headers,
-        stream_usage=resolve_provider_stream_usage(
+    provider_kwargs: dict[str, Any] = {
+        "id": row.name,
+        "name": row.name,
+        "protocol": protocol,
+        "base_url": base_url,
+        "api_key": row.api_key or "",
+        "headers": headers,
+        "stream_usage": resolve_provider_stream_usage(
             provider_name=row.name,
             extra=extra,
         ),
-    )
-    return build_chat_model(provider, model)
+    }
+    oauth_kwargs = chatgpt_oauth_config_kwargs(enabled=chatgpt_oauth)
+    provider_kwargs.update(oauth_kwargs)
+    provider = ProviderConfig(**provider_kwargs)
+    chat = build_chat_model(provider, model)
+    if chatgpt_oauth and not oauth_kwargs:
+        # Graceful fallback when running against an octop-harness version that
+        # predates stateless_responses.
+        for attr, val in (
+            ("store", False),
+            ("streaming", True),
+            ("use_previous_response_id", False),
+            ("output_version", "responses/v1"),
+        ):
+            if hasattr(chat, attr):
+                setattr(chat, attr, val)
+    return chat
 
 
 def make_probe_provider_row(
@@ -125,12 +152,15 @@ def make_probe_provider_row(
 
 
 def _probe_model_id(row: Any, model_id: str | None) -> str:
-    models = row.get_models() if hasattr(row, "get_models") else []
+    """Explicit request wins, then the first enabled model, then the first entry."""
     if model_id:
         return model_id
-    if models:
-        return str(models[0].get("id") or "gpt-4o-mini")
-    return "gpt-4o-mini"
+    models = row.get_models() if hasattr(row, "get_models") else []
+    entries = [m for m in models if isinstance(m, dict) and str(m.get("id") or "").strip()]
+    chosen = next((m for m in entries if m.get("enabled", True)), None) or (
+        entries[0] if entries else None
+    )
+    return str(chosen["id"]) if chosen else "gpt-4o-mini"
 
 
 def _onnx_probe_model_id(row: Any, model_id: str | None) -> str:
@@ -285,7 +315,11 @@ async def probe_provider_row(
             exc,
             type(exc).__name__,
         )
-        return {"ok": False, "error": _friendly_probe_error(exc, locale=locale)}
+        return {
+            "ok": False,
+            "error": _friendly_probe_error(exc, locale=locale),
+            "model_id": mid,
+        }
     latency_ms = int((time.perf_counter() - started) * 1000)
     _ = getattr(result, "content", None)
     metadata = getattr(result, "response_metadata", None)
@@ -302,11 +336,6 @@ async def probe_provider_row(
     }
 
 
-def _models_list_url(base_url: str | None) -> str:
-    root = (base_url or "").strip().rstrip("/") or _DEFAULT_OPENAI_BASE_URL
-    return f"{root}/models"
-
-
 async def fetch_openai_compatible_models(
     *,
     base_url: str | None,
@@ -316,93 +345,26 @@ async def fetch_openai_compatible_models(
     provider_name: str | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Use Tencent plan catalogs; otherwise list models via ``GET {base}/models``."""
-    url = _models_list_url(base_url)
-    # Token Plan and HY Token Plan share a URL, so also match the selected preset.
-    for preset in load_provider_presets():
-        if (
-            preset["id"]
-            in {
-                "tencent-coding-plan",
-                "tencent-token-plan",
-                "tencent-token-plan-enterprise-cn",
-                "tencent-hy-token-plan",
-            }
-            and provider_name in {preset["id"], preset["name"]}
-            and url == _models_list_url(preset.get("base_url"))
-        ):
-            return {"ok": True, "models": preset["models"]}
-    headers: dict[str, str] = {"Authorization": f"Bearer {api_key}"}
-    # Model listing is not a chat turn. OpenCode still needs a throwaway
-    # session; Magpie listing must not invent one.
-    magpie = is_magpie_provider(provider_name=provider_name, base_url=base_url, extra=extra)
-    merged_headers = assemble_provider_headers(
-        provider_name,
-        extra_headers,
-        base_url=base_url,
-        extra=extra,
-        probe=not magpie,
-    )
-    if merged_headers:
-        headers.update(merged_headers)
+    """List provider models; endpoint and mapping are chosen by the discovery adapters."""
     try:
-        async with httpx.AsyncClient(timeout=_FETCH_MODELS_TIMEOUT_S) as client:
-            response = await client.get(url, headers=headers)
+        models = await discover_provider_models(
+            ModelDiscoveryContext(
+                base_url=base_url,
+                api_key=api_key,
+                provider_name=provider_name,
+                extra=extra or {},
+                extra_headers=extra_headers or {},
+                presets=load_provider_presets(),
+            )
+        )
+    except ModelDiscoveryError as exc:
+        return {"ok": False, "error": _friendly_probe_error(str(exc), locale=locale)}
     except Exception as exc:
         logger.info(
             "provider fetch-models failed for %s: %r (%s)",
-            url,
+            provider_name or base_url,
             exc,
             type(exc).__name__,
         )
         return {"ok": False, "error": _friendly_probe_error(exc, locale=locale)}
-
-    if response.status_code >= 400:
-        detail = response.text.strip()
-        if len(detail) > 300:
-            detail = detail[:300] + "…"
-        error = f"HTTP {response.status_code}"
-        if detail:
-            error = f"{error}: {detail}"
-        return {"ok": False, "error": _friendly_probe_error(error, locale=locale)}
-
-    try:
-        payload = response.json()
-    except Exception:
-        return {
-            "ok": False,
-            "error": "response is not valid JSON (expected OpenAI-compatible /models)",
-        }
-
-    data = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(data, list):
-        return {
-            "ok": False,
-            "error": "response is not OpenAI-compatible (expected {data: [{id, …}]})",
-        }
-
-    models: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        if magpie:
-            mapped = magpie_catalog_model(item)
-            if mapped is None:
-                continue
-            mid = str(mapped["id"])
-            if mid in seen:
-                continue
-            seen.add(mid)
-            models.append(mapped)
-            continue
-        raw_id = item.get("id")
-        if not isinstance(raw_id, str) or not raw_id.strip():
-            continue
-        mid = raw_id.strip()
-        if mid in seen:
-            continue
-        seen.add(mid)
-        models.append({"id": mid, "name": mid})
-    models.sort(key=lambda m: str(m["id"]))
     return {"ok": True, "models": models}

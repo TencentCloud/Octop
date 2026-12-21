@@ -45,6 +45,7 @@ BACKEND_POLICY_TYPES: tuple[str, ...] = (
     "docker",
     "opensandbox",
     "cubesandbox",
+    "e2b_compat",
 )
 _BACKEND_POLICY_TYPE_SET = frozenset(BACKEND_POLICY_TYPES)
 _POLICY_TYPE_ALIASES = {"shell": "local_shell"}
@@ -410,6 +411,12 @@ def backend_policy_types_in(
     return found
 
 
+def _is_missing_backend_spec(spec: Any) -> bool:
+    if spec is None or spec == {}:
+        return True
+    return isinstance(spec, str) and not spec.strip()
+
+
 def raise_if_backend_types_disallowed(
     policy_repo: Any,
     user_id: int,
@@ -417,19 +424,19 @@ def raise_if_backend_types_disallowed(
     *,
     named_kind: Callable[[str], str | None],
     previous: Any = None,
-    require_present: bool = False,
 ) -> None:
     """Reject backend types outside the user's allow-list.
 
     A missing policy is unrestricted. On update, types already stored on the
-    agent stay valid so an unrelated edit can still save. A create that omits
-    the backend is treated as the default ``local_shell``.
+    agent stay valid so an unrelated edit can still save. Omitted or empty
+    backend specs resolve to ``local_shell`` at runtime and are always checked
+    as ``local_shell``.
     """
     allowed = allowed_backend_types_of(policy_repo.get(user_id, POLICY_ALLOWED_BACKEND_TYPES))
     if not allowed:
         return
     allowed_set = set(allowed)
-    if backend in (None, {}) and require_present:
+    if _is_missing_backend_spec(backend):
         used = {"local_shell"}
     else:
         used = backend_policy_types_in(backend, named_kind=named_kind)
@@ -462,7 +469,9 @@ def assert_backend_within_user_root(
     directory. An update whose workspace already lives outside that directory
     must reject them instead of rewriting ``root_dir`` away from the files.
     """
-    if backend is None:
+    if _is_missing_backend_spec(backend):
+        if allowed_root and reject_host_root:
+            raise ValueError("path outside allowed workspace root")
         return
     if not allowed_root:
         assert_backend_root_dirs_allowed(backend, restrict_to_home=False)
@@ -643,3 +652,21 @@ def assert_agent_quota_available(policy_repo: Any, agent_repo: Any, user_id: int
             "agent quota exceeded",
             details={"used": owned, "quota": limit},
         )
+
+
+def policy_kwargs_replace_from_pairs(pairs: list[tuple[str, str]]) -> dict[str, Any]:
+    """Full replace kwargs for ``UserManager.set_resource_policy`` from template pairs.
+
+    Every known policy key is explicitly set or cleared so limits from a
+    previous role template cannot linger after a role switch or template edit.
+    """
+    by_name = dict(pairs)
+    return {
+        "workspace_root_dir": by_name.get(POLICY_WORKSPACE_ROOT_DIR),
+        "token_quota": token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
+        "max_agents": max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
+        "allowed_backend_types": allowed_backend_types_of(
+            by_name.get(POLICY_ALLOWED_BACKEND_TYPES)
+        ),
+        "default_backend_type": default_backend_type_of(by_name.get(POLICY_DEFAULT_BACKEND_TYPE)),
+    }

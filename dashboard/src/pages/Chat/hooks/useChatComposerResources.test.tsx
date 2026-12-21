@@ -706,3 +706,229 @@ describe("useChatComposerResources — disabled model recovery (#2316)", () => {
     expect(octopThreadsApi.patch).not.toHaveBeenCalled();
   });
 });
+
+describe("useChatComposerResources — connectorsReady & new-chat promotion (#3209)", () => {
+  it("reports connectorsReady false until the expert's connector catalog resolves", async () => {
+    let releaseConnectors!: (instances: unknown) => void;
+    vi.mocked(connectorsApi.listInstances).mockReturnValue(
+      new Promise((resolve) => {
+        releaseConnectors = resolve;
+      }) as never,
+    );
+    agentState.agents = [
+      { agent_id: "expertA", mcp_servers: ["c1"] },
+      { agent_id: "expertB", mcp_servers: ["c2"] },
+    ];
+
+    const { result, rerender } = renderHook(
+      ({ agentId }: { agentId: string }) =>
+        useChatComposerResources(agentId, null),
+      { initialProps: { agentId: "expertA" } },
+    );
+
+    expect(result.current.connectorsReady).toBe(false);
+    expect(result.current.selectedConnectors).toEqual([]);
+
+    await act(async () => {
+      releaseConnectors([
+        {
+          status: "active",
+          has_credentials: true,
+          mcp_server_name: "c1",
+          display_name: "C1",
+          owner_user_id: 7,
+          kind: "mcp",
+        },
+        {
+          status: "active",
+          has_credentials: true,
+          mcp_server_name: "c2",
+          display_name: "C2",
+          owner_user_id: 7,
+          kind: "mcp",
+        },
+      ]);
+    });
+
+    await waitFor(() => {
+      expect(result.current.connectorsReady).toBe(true);
+      expect(result.current.selectedConnectors).toEqual(["c1"]);
+    });
+
+    vi.mocked(connectorsApi.listInstances).mockReturnValue(
+      new Promise(() => undefined) as never,
+    );
+    rerender({ agentId: "expertB" });
+    expect(result.current.connectorsReady).toBe(false);
+  });
+
+  it("keeps connectorsReady false when connector loading fails", async () => {
+    vi.mocked(connectorsApi.listInstances).mockRejectedValue(
+      new Error("offline"),
+    );
+    agentState.agents = [{ agent_id: "expertA", mcp_servers: ["c1"] }];
+
+    const { result } = renderHook(() =>
+      useChatComposerResources("expertA", null),
+    );
+
+    await waitFor(() => expect(connectorsApi.listInstances).toHaveBeenCalled());
+    expect(result.current.connectorsReady).toBe(false);
+  });
+
+  it("keeps newly applied expert MCP defaults when a new chat promotes to a real thread", async () => {
+    localStorage.setItem("octop:chat-connectors:expertA", JSON.stringify([]));
+    agentState.agents = [{ agent_id: "expertA", mcp_servers: ["c1"] }];
+
+    const { result, rerender } = renderHook(
+      ({ threadId }: { threadId: string | null }) =>
+        useChatComposerResources("expertA", threadId),
+      { initialProps: { threadId: null as string | null } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.connectorsReady).toBe(true);
+      expect(result.current.selectedConnectors).toEqual(["c1"]);
+    });
+
+    // First turn creates __pending__, then resolves to thr_new.
+    rerender({ threadId: "__pending__" });
+    rerender({ threadId: "thr_new" });
+
+    await waitFor(() =>
+      expect(result.current.selectedConnectors).toEqual(["c1"]),
+    );
+
+    // Navigating to an older thread still respects saved preference.
+    rerender({ threadId: "thr_old" });
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(result.current.selectedConnectors).toEqual([]));
+  });
+
+  it("keeps all composer selections (model, MCP, knowledge base, mode, HITL) through new-chat promotion", async () => {
+    agentState.agents = [
+      {
+        agent_id: "expertA",
+        default_model: null,
+        mcp_servers: [],
+        knowledge_base_ids: [],
+      },
+    ];
+    vi.mocked(providerApi.listResolvedModels).mockResolvedValue([
+      model("picked"),
+      model("other"),
+    ]);
+    vi.mocked(connectorsApi.listInstances).mockResolvedValue([
+      {
+        status: "active",
+        has_credentials: true,
+        mcp_server_name: "c1",
+        display_name: "C1",
+        owner_user_id: 7,
+        kind: "mcp",
+      },
+      {
+        status: "active",
+        has_credentials: true,
+        mcp_server_name: "c2",
+        display_name: "C2",
+        owner_user_id: 7,
+        kind: "mcp",
+      },
+    ] as never);
+
+    const { result, rerender } = renderHook(
+      ({
+        threadId,
+        stickyModel,
+        stickyMode,
+        stickyHitl,
+      }: {
+        threadId: string | null;
+        stickyModel?: string | null;
+        stickyMode?: "ask" | "plan" | "craft" | null;
+        stickyHitl?: { mode: "ask" | "allow_all" | "allow_tools" } | null;
+      }) =>
+        useChatComposerResources(
+          "expertA",
+          threadId,
+          stickyModel,
+          null,
+          null,
+          stickyMode,
+          stickyHitl,
+        ),
+      {
+        initialProps: {
+          threadId: null as string | null,
+          stickyModel: null as string | null | undefined,
+          stickyMode: null as "ask" | "plan" | "craft" | null | undefined,
+          stickyHitl: null as
+            | { mode: "ask" | "allow_all" | "allow_tools" }
+            | null
+            | undefined,
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.modelsReady).toBe(true);
+      expect(result.current.connectorsReady).toBe(true);
+      expect(result.current.chatKnowledgeBases).toBeDefined();
+    });
+
+    act(() => {
+      result.current.setSelectedModel("prov/picked");
+      result.current.handleConnectorsChange(["c1", "c2"]);
+      result.current.handleKnowledgeBaseIdsChange(["k1"]);
+      result.current.handleConversationModeChange("plan");
+      result.current.handleHitlPolicyChange({ mode: "allow_all" });
+    });
+
+    expect(result.current.selectedModel).toBe("prov/picked");
+    expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+    expect(result.current.conversationMode).toBe("plan");
+    expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+
+    // Re-rendering while still on the new-chat screen keeps every draft pick.
+    rerender({
+      threadId: null,
+      stickyModel: null,
+      stickyMode: null,
+      stickyHitl: null,
+    });
+    expect(result.current.selectedModel).toBe("prov/picked");
+    expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+    expect(result.current.conversationMode).toBe("plan");
+    expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+
+    // First turn promotes null -> __pending__ -> thr_new with synced session settings.
+    rerender({
+      threadId: "__pending__",
+      stickyModel: "prov/picked",
+      stickyMode: "plan",
+      stickyHitl: { mode: "allow_all" },
+    });
+    expect(result.current.selectedModel).toBe("prov/picked");
+    expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+    expect(result.current.conversationMode).toBe("plan");
+    expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+
+    rerender({
+      threadId: "thr_new",
+      stickyModel: "prov/picked",
+      stickyMode: "plan",
+      stickyHitl: { mode: "allow_all" },
+    });
+    await waitFor(() => {
+      expect(result.current.selectedModel).toBe("prov/picked");
+      expect(result.current.selectedConnectors).toEqual(["c1", "c2"]);
+      expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]);
+      expect(result.current.conversationMode).toBe("plan");
+      expect(result.current.hitlPolicy).toEqual({ mode: "allow_all" });
+    });
+  });
+});

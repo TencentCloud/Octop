@@ -38,6 +38,7 @@ export function needsAuthBlobFetch(url: string): boolean {
   if (/^\/api\/skill-packages\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/knowledge-bases\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/bridge\/connections\/[^/]+\/avatar$/.test(path)) return true;
+  if (/^\/api\/connectors\/custom-mcp\/avatars\/[^/]+$/.test(path)) return true;
   if (/^\/api\/experts\/published\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/agents\/[^/]+\/media\/preview$/.test(path)) return true;
   if (/^\/api\/agents\/[^/]+\/workspace\/download$/.test(path)) return true;
@@ -676,9 +677,16 @@ export function parseStructuredToolOutput(
       }
 
       if (type === "image") {
-        if (source?.type === "base64" && source.data) {
+        // MCP images arrive as LangChain blocks with top-level ``base64``.
+        const inline =
+          source?.type === "base64" && source.data
+            ? source.data
+            : typeof typedBlock.base64 === "string"
+            ? typedBlock.base64
+            : "";
+        if (inline) {
           images.push({
-            url: `data:${mimeType || "image/png"};base64,${source.data}`,
+            url: `data:${mimeType || "image/png"};base64,${inline}`,
             filename,
             kind: "image",
             mimeType,

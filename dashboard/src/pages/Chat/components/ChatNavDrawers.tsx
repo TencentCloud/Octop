@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
 import { request } from "../../../api/request";
@@ -13,16 +13,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 import { isOwnedExpert } from "../../../utils/sharedExpert";
 import type { ChatNavScope } from "../utils/chatNavScope";
 
-/** Right-hand create drawers for the chat nav. No route change. */
-export function useChatNavDrawers() {
-  const [scope, setScope] = useState<ChatNavScope | null>(null);
-  const open = useCallback((next: ChatNavScope) => setScope(next), []);
-  const close = useCallback(() => setScope(null), []);
-  const drawers = <ChatNavDrawers scope={scope} onClose={close} />;
-  return { open, drawers };
-}
-
-function ChatNavDrawers({
+export function ChatNavDrawers({
   scope,
   onClose,
 }: {

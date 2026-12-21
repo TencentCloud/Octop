@@ -1,18 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Input, Tooltip } from "antd";
-import { Check } from "lucide-react";
-import cx from "classnames";
+import { Select } from "antd";
+import { incomingShareProps } from "../../../components/SharedResourceBadge";
 import { isOwnedExpert } from "../../../utils/sharedExpert";
 import { isBridgeAgentId } from "../../../utils/remoteExpert";
-import { ExpertIcon } from "./iconForName";
-import { ManagedAvatarMark, managedRunnerId } from "./ManagedAvatarMark";
-import {
-  incomingShareProps,
-  SharedAvatarMark,
-} from "../../../components/SharedResourceBadge";
-import { useTextOverflow } from "./expertDrawer/useTextOverflow";
-import styles from "../index.module.less";
+import ExpertAgentAvatar from "../../Chat/components/ExpertAgentAvatar";
+import { managedRunnerId } from "./ManagedAvatarMark";
 
 export interface TeamMemberOption {
   agent_id: string;
@@ -31,6 +24,7 @@ export interface TeamMemberOption {
 }
 
 interface TeamMemberPickerProps {
+  id?: string;
   value?: string[];
   onChange?: (ids: string[]) => void;
   experts: TeamMemberOption[];
@@ -60,145 +54,89 @@ export function selectedRosterIds(
   return out;
 }
 
-function TeamMemberCard({
-  expert,
-  active,
-  onToggle,
-}: {
-  expert: TeamMemberOption;
-  active: boolean;
-  onToggle: () => void;
-}) {
-  const description = expert.description?.trim();
-  const accent = expert.color || "#0d9488";
-  const { ref, tooltip } = useTextOverflow<HTMLDivElement>(
-    description,
-    styles.memberPickDesc,
-  );
+function memberOptions(experts: TeamMemberOption[]) {
+  return experts
+    .filter(isPickableExpert)
+    .map((item) => ({ value: item.agent_id, label: item.name }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+}
 
+function MemberOptionLabel({ expert }: { expert: TeamMemberOption }) {
+  const share = incomingShareProps(expert);
   return (
-    <Tooltip title={tooltip} trigger={["hover", "focus"]}>
-      <button
-        type="button"
-        className={cx(
-          styles.memberPickCard,
-          active && styles.memberPickCardSelected,
-        )}
-        onClick={onToggle}
-        aria-pressed={active}
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        minWidth: 0,
+        maxWidth: "100%",
+      }}
+    >
+      <ExpertAgentAvatar
+        iconUrl={expert.icon_url}
+        iconName={expert.icon_name}
+        color={expert.color}
+        size={18}
+        managedRunner={managedRunnerId(expert)}
+        shared={share.shared}
+        owned={share.owned}
+        ownerName={share.ownerName}
+      />
+      <span
+        style={{
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
       >
-        {active && (
-          <span className={styles.memberPickCheck} aria-hidden>
-            <Check size={11} strokeWidth={3} />
-          </span>
-        )}
-        <SharedAvatarMark {...incomingShareProps(expert)}>
-          <ManagedAvatarMark runner={managedRunnerId(expert)}>
-            <div
-              className={styles.memberPickIcon}
-              style={{ color: accent, background: `${accent}1a` }}
-            >
-              <ExpertIcon
-                iconUrl={expert.icon_url}
-                iconName={expert.icon_name}
-                size={expert.icon_url ? 36 : 18}
-              />
-            </div>
-          </ManagedAvatarMark>
-        </SharedAvatarMark>
-        <div className={styles.memberPickBody}>
-          <div className={styles.memberPickName}>{expert.name}</div>
-          <div ref={ref} className={styles.memberPickDesc}>
-            {description || "\u00a0"}
-          </div>
-        </div>
-      </button>
-    </Tooltip>
+        {expert.name}
+      </span>
+    </span>
   );
 }
 
 export default function TeamMemberPicker({
+  id,
   value,
   onChange,
   experts,
 }: TeamMemberPickerProps) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState("");
   const selected = useMemo(
     () => selectedRosterIds(value, experts),
     [value, experts],
   );
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
-  const [frozenFrontIds, setFrozenFrontIds] = useState<Set<string> | null>(
-    null,
-  );
-  const frontIds = frozenFrontIds ?? selectedSet;
-
-  const candidates = useMemo(() => {
-    const byId = new Map<string, TeamMemberOption>();
-    for (const item of experts) {
-      if (!isPickableExpert(item)) continue;
-      byId.set(item.agent_id, item);
-    }
-    return [...byId.values()];
+  const options = useMemo(() => memberOptions(experts), [experts]);
+  const byId = useMemo(() => {
+    const map = new Map<string, TeamMemberOption>();
+    for (const item of experts) map.set(item.agent_id, item);
+    return map;
   }, [experts]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const rows = needle
-      ? candidates.filter((item) => {
-          const name = item.name.toLowerCase();
-          const desc = (item.description ?? "").toLowerCase();
-          return name.includes(needle) || desc.includes(needle);
-        })
-      : candidates;
-    return [...rows].sort((left, right) => {
-      const leftOn = frontIds.has(left.agent_id) ? 0 : 1;
-      const rightOn = frontIds.has(right.agent_id) ? 0 : 1;
-      if (leftOn !== rightOn) return leftOn - rightOn;
-      return left.name.localeCompare(right.name);
-    });
-  }, [candidates, frontIds, query]);
-
-  const toggle = (id: string) => {
-    if (frozenFrontIds == null) {
-      setFrozenFrontIds(new Set(selected));
-    }
-    onChange?.(
-      selectedSet.has(id)
-        ? selected.filter((item) => item !== id)
-        : [...selected, id],
-    );
+  const renderMember = (option: {
+    value?: string | number;
+    label?: ReactNode;
+  }) => {
+    const expert = byId.get(String(option.value));
+    return expert ? <MemberOptionLabel expert={expert} /> : option.label;
   };
 
   return (
-    <div className={styles.memberPicker}>
-      <Input
-        allowClear
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t("experts.teams.membersSearch")}
-      />
-      <div className={styles.memberPickerMeta}>
-        {t("experts.teams.membersSelected", { count: selected.length })}
-      </div>
-      {filtered.length === 0 ? (
-        <div className={styles.memberPickerEmpty}>
-          {t("experts.teams.membersEmpty")}
-        </div>
-      ) : (
-        <div className={styles.memberPickerGrid}>
-          {filtered.map((expert) => (
-            <TeamMemberCard
-              key={expert.agent_id}
-              expert={expert}
-              active={selectedSet.has(expert.agent_id)}
-              onToggle={() => toggle(expert.agent_id)}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    <Select
+      id={id}
+      mode="multiple"
+      allowClear
+      showSearch
+      virtual={false}
+      optionFilterProp="label"
+      value={selected}
+      options={options}
+      optionRender={renderMember}
+      labelRender={renderMember}
+      placeholder={t("experts.teams.membersSearch")}
+      notFoundContent={t("experts.teams.membersEmpty")}
+      onChange={(next) => onChange?.(selectedRosterIds(next, experts))}
+    />
   );
 }
 
