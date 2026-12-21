@@ -142,6 +142,48 @@ def test_sqlite_correctness_suite_matches_naive_oracle(tmp_path: Path) -> None:
     assert report["total"] >= 50
 
 
+def test_files_keyset_scan_skips_empty_artifacts(tmp_path: Path) -> None:
+    store = bench.PrimaryStore(tmp_path / "octop.db")
+    threads = [
+        bench.ThreadRec("t000003", "agent01", 1, 0, 30, "c", ["keep/c.txt"]),
+        bench.ThreadRec("t000002", "agent01", 1, 0, 20, "b", []),
+        bench.ThreadRec("t000001", "agent01", 1, 0, 10, "a", ["keep/a.txt"]),
+    ]
+    store.load_corpus(threads, [])
+    rows = list(store.iter_artifact_rows(batch_size=1))
+    store.close()
+    assert [str(r["thread_id"]) for r in rows] == ["t000003", "t000001"]
+
+
+def test_sqlite_sharded_join_finds_split_tokens(tmp_path: Path) -> None:
+    overflow = "".join(chr(0x4E00 + i) for i in range(34000))
+    text = "STARTWORD " + overflow[:20000] + " 边界短语 " + overflow[20000:] + " ENDWORD"
+    shards = bench.stream_token_shards(text)
+    assert len(shards) > 1
+    thread = bench.ThreadRec("t000001", "agent01", 1, 0, 10, "overflow")
+    docs = bench._docs_from_threads([thread], {"t000001": [text]})
+    index = bench.SqliteSearchIndex(tmp_path / "octop.db.search.db", fts_mode="fallback")
+    try:
+        index.index_docs(docs)
+        assert index.has_sharded_rows() is True
+        tokens = bench.prepare_query("STARTWORD ENDWORD")["tokens"]
+        found = index.token_hits_for_sharded(tokens)
+        assert found
+        assert all(set(tokens) <= hit_toks for hit_toks in found.values())
+        rows = index.sharded_candidate_rows(tokens)
+        assert len(rows) == 1
+        assert int(rows[0]["chunk_no"]) == 0
+    finally:
+        index.close()
+
+
+def test_pg_exact_lexeme_rejects_substring() -> None:
+    tsv = "'x616263' 'x9999'"
+    assert bench.pg_tsvector_has_lexeme(tsv, "x616263") is True
+    assert bench.pg_tsvector_has_lexeme(tsv, "x6162") is False
+    assert "x6162" in tsv
+
+
 def test_cli_correctness_sqlite_smoke(tmp_path: Path) -> None:
     rc = bench.main(
         [

@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 import unicodedata
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -449,6 +449,8 @@ CREATE INDEX IF NOT EXISTS idx_search_meta_user
   ON search_doc_meta(user_id);
 CREATE INDEX IF NOT EXISTS idx_search_meta_sharded
   ON search_doc_meta(thread_id, kind, source_key) WHERE shard_count > 1;
+CREATE INDEX IF NOT EXISTS idx_search_meta_kind_order
+  ON search_doc_meta(kind, last_active DESC, thread_id DESC, msg_seq DESC, doc_id DESC);
 """
 
 
@@ -547,6 +549,7 @@ class SqliteSearchIndex:
             if first_id is not None:
                 logical_doc_ids[(doc.thread_id, doc.kind, doc.source_key)] = first_id
         self.conn.commit()
+        self.checkpoint()
         elapsed = time.perf_counter() - t0
         return {
             "build_s": elapsed,
@@ -555,54 +558,83 @@ class SqliteSearchIndex:
             "index_bytes": _sqlite_db_size(self.path),
         }
 
+    def checkpoint(self) -> None:
+        self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
     def has_sharded_rows(self) -> bool:
         row = self.conn.execute(
             "SELECT 1 FROM search_doc_meta WHERE shard_count > 1 LIMIT 1"
         ).fetchone()
         return row is not None
 
-    def match_doc_ids(self, tokens: Sequence[str]) -> set[int]:
-        if not tokens:
-            return set()
-        match = " ".join(tokens)
-        rows = self.conn.execute(
-            "SELECT rowid FROM search_fts WHERE search_fts MATCH ?", (match,)
-        ).fetchall()
-        return {int(r[0]) for r in rows}
-
-    def load_meta(self, doc_ids: Iterable[int] | None = None) -> list[sqlite3.Row]:
-        if doc_ids is None:
-            return list(self.conn.execute("SELECT * FROM search_doc_meta").fetchall())
-        ids = list(doc_ids)
-        if not ids:
-            return []
-        out: list[sqlite3.Row] = []
-        for i in range(0, len(ids), 400):
-            chunk = ids[i : i + 400]
-            placeholders = ",".join("?" * len(chunk))
-            out.extend(
-                self.conn.execute(
-                    f"SELECT * FROM search_doc_meta WHERE doc_id IN ({placeholders})",
-                    chunk,
-                ).fetchall()
+    def fetch_unsharded_batch(
+        self,
+        *,
+        kind: str,
+        tokens: Sequence[str],
+        title_scan: bool,
+        keyset: dict[str, Any] | None,
+        limit: int = CANDIDATE_BATCH,
+    ) -> list[sqlite3.Row]:
+        params: list[Any] = []
+        if title_scan:
+            sql = "SELECT m.* FROM search_doc_meta m WHERE m.kind = ? AND m.shard_count = 1"
+            params.append(kind)
+        else:
+            sql = (
+                "SELECT m.* FROM search_fts f "
+                "JOIN search_doc_meta m ON m.doc_id = f.rowid "
+                "WHERE search_fts MATCH ? AND m.shard_count = 1 AND m.kind = ?"
             )
-        return out
+            params.extend([" ".join(tokens), kind])
+        if keyset:
+            sql += (
+                " AND (m.last_active < ? OR (m.last_active = ? AND m.thread_id < ?) "
+                "OR (m.last_active = ? AND m.thread_id = ? AND COALESCE(m.msg_seq, 0) < ?) "
+                "OR (m.last_active = ? AND m.thread_id = ? AND COALESCE(m.msg_seq, 0) = ? "
+                "AND m.doc_id < ?))"
+            )
+            last_active = int(keyset["last_active"])
+            thread_id = str(keyset["thread_id"])
+            msg_seq = int(keyset["msg_seq"])
+            doc_id = int(keyset["doc_id"])
+            params.extend(
+                [
+                    last_active,
+                    last_active,
+                    thread_id,
+                    last_active,
+                    thread_id,
+                    msg_seq,
+                    last_active,
+                    thread_id,
+                    msg_seq,
+                    doc_id,
+                ]
+            )
+        sql += (
+            " ORDER BY m.last_active DESC, m.thread_id DESC, "
+            "COALESCE(m.msg_seq, 0) DESC, m.doc_id DESC LIMIT ?"
+        )
+        params.append(limit)
+        return list(self.conn.execute(sql, params).fetchall())
 
     def token_hits_for_sharded(self, tokens: Sequence[str]) -> dict[tuple[str, str, str], set[str]]:
         found: dict[tuple[str, str, str], set[str]] = {}
-        sharded_ids = {
-            int(r[0])
-            for r in self.conn.execute("SELECT doc_id FROM search_doc_meta WHERE shard_count > 1")
-        }
-        if not sharded_ids:
+        if not tokens or not self.has_sharded_rows():
             return found
-        meta_by_id = {int(r["doc_id"]): r for r in self.load_meta(sharded_ids)}
         for tok in tokens:
-            for doc_id in self.match_doc_ids([tok]):
-                if doc_id not in sharded_ids:
-                    continue
-                row = meta_by_id[doc_id]
-                key = (row["thread_id"], row["kind"], row["source_key"])
+            rows = self.conn.execute(
+                """
+                SELECT m.thread_id, m.kind, m.source_key
+                FROM search_fts f
+                JOIN search_doc_meta m ON m.doc_id = f.rowid
+                WHERE m.shard_count > 1 AND search_fts MATCH ?
+                """,
+                (tok,),
+            ).fetchall()
+            for row in rows:
+                key = (str(row["thread_id"]), str(row["kind"]), str(row["source_key"]))
                 found.setdefault(key, set()).add(tok)
         return found
 
@@ -611,6 +643,28 @@ class SqliteSearchIndex:
             "SELECT * FROM search_doc_meta WHERE shard_count > 1 AND chunk_no = 0"
         ).fetchall()
         return {(r["thread_id"], r["kind"], r["source_key"]): r for r in rows}
+
+    def sharded_candidate_rows(self, tokens: Sequence[str]) -> list[sqlite3.Row]:
+        if not tokens or not self.has_sharded_rows():
+            return []
+        needed = set(tokens)
+        canonical = self.canonical_sharded_ids()
+        rows: list[sqlite3.Row] = []
+        for key, found in self.token_hits_for_sharded(tokens).items():
+            if needed <= found and key in canonical:
+                rows.append(canonical[key])
+        rows.sort(key=_meta_sort_key)
+        return rows
+
+
+def pg_tsvector_has_lexeme(tsv_text: str, token: str) -> bool:
+    """Exact lexeme membership; substring checks would treat x6162 as a hit in x616263."""
+    if not ENCODED_TOKEN_RE.fullmatch(token):
+        return False
+    lexemes = re.findall(r"'((?:\\'|[^'])*)'", tsv_text)
+    if not lexemes:
+        lexemes = [part.split(":", 1)[0] for part in tsv_text.split() if part]
+    return token in lexemes
 
 
 def _sqlite_db_size(path: Path) -> int:
@@ -649,6 +703,8 @@ class PrimaryStore:
               body TEXT NOT NULL,
               PRIMARY KEY(thread_id, seq)
             );
+            CREATE INDEX IF NOT EXISTS idx_threads_active
+              ON threads(last_active DESC, thread_id DESC);
             """
         )
         self.conn.commit()
@@ -698,23 +754,98 @@ class PrimaryStore:
             ).fetchone()
             return None if row is None else str(row["title"])
 
+    def hydrate_batch(
+        self, rows: Sequence[sqlite3.Row]
+    ) -> dict[tuple[str, str, str], tuple[str, str]]:
+        titles: dict[str, str] = {}
+        messages: dict[tuple[str, int], str] = {}
+        thread_ids = sorted({str(r["thread_id"]) for r in rows})
+        msg_keys = [
+            (str(r["thread_id"]), int(r["msg_seq"] or 0))
+            for r in rows
+            if str(r["kind"]) == "message"
+        ]
+        with self._lock:
+            for i in range(0, len(thread_ids), 400):
+                chunk = thread_ids[i : i + 400]
+                placeholders = ",".join("?" * len(chunk))
+                for row in self.conn.execute(
+                    f"SELECT thread_id, title FROM threads WHERE thread_id IN ({placeholders})",
+                    chunk,
+                ):
+                    titles[str(row["thread_id"])] = str(row["title"])
+            for thread_id, seq in msg_keys:
+                row = self.conn.execute(
+                    "SELECT body FROM thread_messages WHERE thread_id = ? AND seq = ?",
+                    (thread_id, seq),
+                ).fetchone()
+                if row is not None:
+                    messages[(thread_id, seq)] = str(row["body"])
+        out: dict[tuple[str, str, str], tuple[str, str]] = {}
+        for row in rows:
+            thread_id = str(row["thread_id"])
+            kind = str(row["kind"])
+            source_key = str(row["source_key"])
+            title = titles.get(thread_id, "")
+            if kind == "title":
+                out[(thread_id, kind, source_key)] = (title, title)
+            else:
+                body = messages.get((thread_id, int(row["msg_seq"] or 0)))
+                if body is None:
+                    continue
+                out[(thread_id, kind, source_key)] = (body, title)
+        return out
+
+    def read_message_batch(
+        self, *, limit: int = 100, after: tuple[str, int] | None = None
+    ) -> list[sqlite3.Row]:
+        with self._lock:
+            if after is None:
+                return list(
+                    self.conn.execute(
+                        "SELECT thread_id, seq, body FROM thread_messages "
+                        "ORDER BY thread_id, seq LIMIT ?",
+                        (limit,),
+                    ).fetchall()
+                )
+            return list(
+                self.conn.execute(
+                    "SELECT thread_id, seq, body FROM thread_messages "
+                    "WHERE thread_id > ? OR (thread_id = ? AND seq > ?) "
+                    "ORDER BY thread_id, seq LIMIT ?",
+                    (after[0], after[0], after[1], limit),
+                ).fetchall()
+            )
+
     def iter_artifact_rows(self, *, batch_size: int = 200) -> Iterator[sqlite3.Row]:
-        offset = 0
+        last_active: int | None = None
+        last_tid: str | None = None
         while True:
             t0 = time.perf_counter()
             with self._lock:
-                rows = self.conn.execute(
-                    "SELECT thread_id, agent_id, last_active, artifacts FROM threads "
-                    "ORDER BY last_active DESC, thread_id DESC LIMIT ? OFFSET ?",
-                    (batch_size, offset),
-                ).fetchall()
+                if last_active is None or last_tid is None:
+                    rows = self.conn.execute(
+                        "SELECT thread_id, agent_id, last_active, artifacts FROM threads "
+                        "WHERE artifacts != '[]' "
+                        "ORDER BY last_active DESC, thread_id DESC LIMIT ?",
+                        (batch_size,),
+                    ).fetchall()
+                else:
+                    rows = self.conn.execute(
+                        "SELECT thread_id, agent_id, last_active, artifacts FROM threads "
+                        "WHERE artifacts != '[]' AND (last_active < ? OR "
+                        "(last_active = ? AND thread_id < ?)) "
+                        "ORDER BY last_active DESC, thread_id DESC LIMIT ?",
+                        (last_active, last_active, last_tid, batch_size),
+                    ).fetchall()
             self.lock_hold_s += time.perf_counter() - t0
             if not rows:
                 break
             yield from rows
             if len(rows) < batch_size:
                 break
-            offset += batch_size
+            last_active = int(rows[-1]["last_active"])
+            last_tid = str(rows[-1]["thread_id"])
 
     def write_touch(self, thread_id: str, last_active: int) -> None:
         with self._lock:
@@ -791,50 +922,6 @@ def _file_tier(path: str, plan: dict[str, Any]) -> str | None:
     return None
 
 
-def files_search(
-    store: PrimaryStore, query: str, *, limit: int = PAGE_THREADS
-) -> tuple[list[dict[str, Any]], float]:
-    plan = prepare_query(query)
-    t0 = time.perf_counter()
-    hold_s = 0.0
-    ranked: list[tuple[Any, ...]] = []
-    lock_t0 = time.perf_counter()
-    rows = list(store.iter_artifact_rows())
-    hold_s += time.perf_counter() - lock_t0
-    tier_rank = {"filename": 0, "extension": 1, "filename_substr": 2, "path_substr": 3}
-    for row in rows:
-        artifacts = parse_artifacts(row["artifacts"])
-        for path, agent_id in artifacts:
-            tier = _file_tier(path, plan)
-            if tier is None:
-                continue
-            ranked.append(
-                (
-                    tier_rank[tier],
-                    -int(row["last_active"]),
-                    _desc_text(str(row["thread_id"])),
-                    agent_id or str(row["agent_id"]),
-                    path,
-                    {
-                        "thread_id": row["thread_id"],
-                        "agent_id": agent_id or row["agent_id"],
-                        "path": path,
-                        "name": Path(path).name,
-                        "tier": tier,
-                    },
-                )
-            )
-    ranked.sort(key=lambda item: item[:5])
-    hits = [item[5] for item in ranked]
-    pages: list[dict[str, Any]] = []
-    for i in range(0, max(len(hits), 1), limit):
-        pages.extend(hits[i : i + limit] if hits else [])
-        if not hits:
-            break
-    elapsed = time.perf_counter() - t0
-    return hits, elapsed if elapsed else hold_s
-
-
 def files_search_pages(
     store: PrimaryStore, query: str, *, limit: int = PAGE_THREADS
 ) -> tuple[list[list[dict[str, Any]]], dict[str, float]]:
@@ -867,10 +954,11 @@ def files_search_pages(
             )
     ranked.sort(key=lambda item: item[:5])
     hits = [item[5] for item in ranked]
-    pages = [hits[i : i + limit] for i in range(0, len(hits), limit)] or [[]]
+    first_page = hits[:limit]
     first_page_s = time.perf_counter() - t0
-    # Full pagination walks every page (already materialized).
+    pages = [hits[i : i + limit] for i in range(0, len(hits), limit)] or [[]]
     full_s = time.perf_counter() - t0
+    del first_page
     return pages, {
         "first_page_s": first_page_s,
         "full_s": full_s,
@@ -879,86 +967,109 @@ def files_search_pages(
     }
 
 
+def _meta_sort_key(row: sqlite3.Row) -> tuple[Any, ...]:
+    seq = int(row["msg_seq"]) if row["msg_seq"] is not None else 0
+    return (
+        -int(row["last_active"]),
+        _desc_text(str(row["thread_id"])),
+        -seq,
+        -int(row["doc_id"]),
+    )
+
+
+def _row_keyset(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "last_active": int(row["last_active"]),
+        "thread_id": str(row["thread_id"]),
+        "msg_seq": int(row["msg_seq"]) if row["msg_seq"] is not None else 0,
+        "doc_id": int(row["doc_id"]),
+    }
+
+
+def _keyset_order(keyset: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        -int(keyset["last_active"]),
+        _desc_text(str(keyset["thread_id"])),
+        -int(keyset["msg_seq"]),
+        -int(keyset["doc_id"]),
+    )
+
+
 class SearchEngine:
     def __init__(
         self,
         index: SqliteSearchIndex,
         store: PrimaryStore,
-        docs_by_key: dict[tuple[str, str, str], DocRec],
     ) -> None:
         self.index = index
         self.store = store
-        self.docs_by_key = docs_by_key
+        self._cache_query: str | None = None
+        self._title_hit_threads: set[str] = set()
+        self._phrase_hit_threads: set[str] = set()
+        self._phrase_ready = False
+        self._sharded_rows: list[sqlite3.Row] = []
 
-    def _candidate_rows(self, plan: dict[str, Any]) -> list[sqlite3.Row]:
-        tokens = plan["tokens"]
-        if plan["single_char_title_only"] or not tokens:
-            rows = self.index.conn.execute(
-                "SELECT * FROM search_doc_meta WHERE kind = 'title'"
-            ).fetchall()
-            return sorted(
-                rows,
-                key=lambda r: (
-                    -int(r["last_active"]),
-                    _desc_text(str(r["thread_id"])),
-                    -(int(r["msg_seq"]) if r["msg_seq"] is not None else 0),
-                    -int(r["doc_id"]),
-                ),
+    def _prepare_query_cache(self, query: str, plan: dict[str, Any]) -> None:
+        if self._cache_query == query:
+            return
+        self._cache_query = query
+        self._title_hit_threads = set()
+        self._phrase_hit_threads = set()
+        self._phrase_ready = False
+        title_scan = bool(plan["single_char_title_only"] or not plan["tokens"])
+        self._sharded_rows = [] if title_scan else self.index.sharded_candidate_rows(plan["tokens"])
+        keyset: dict[str, Any] | None = None
+        while True:
+            batch = self.index.fetch_unsharded_batch(
+                kind="title",
+                tokens=plan["tokens"],
+                title_scan=title_scan,
+                keyset=keyset,
             )
+            sharded = [r for r in self._sharded_rows if str(r["kind"]) == "title"]
+            rows = self._merge_batch(batch, sharded, keyset)
+            if not rows:
+                break
+            hydrated = self.store.hydrate_batch(rows)
+            for row in rows:
+                hit = self._verify_row(row, plan, hydrated)
+                if hit is not None:
+                    self._title_hit_threads.add(hit.thread_id)
+            keyset = _row_keyset(rows[-1])
+            if len(batch) < CANDIDATE_BATCH and not any(
+                _meta_sort_key(r) > _keyset_order(keyset) for r in sharded
+            ):
+                break
 
-        matched = self.index.match_doc_ids(tokens)
-        meta_rows = self.index.load_meta(matched)
-        chosen: dict[tuple[str, str, str], sqlite3.Row] = {}
-        for row in meta_rows:
-            if int(row["shard_count"]) == 1:
-                key = (row["thread_id"], row["kind"], row["source_key"])
-                chosen[key] = row
+    def _merge_batch(
+        self,
+        unsharded: Sequence[sqlite3.Row],
+        sharded: Sequence[sqlite3.Row],
+        keyset: dict[str, Any] | None,
+    ) -> list[sqlite3.Row]:
+        extra = [
+            row for row in sharded if keyset is None or _meta_sort_key(row) > _keyset_order(keyset)
+        ]
+        merged = list(unsharded) + extra
+        merged.sort(key=_meta_sort_key)
+        if unsharded:
+            last_unsharded = _meta_sort_key(unsharded[-1])
+            merged = [row for row in merged if _meta_sort_key(row) <= last_unsharded]
+        return merged[:CANDIDATE_BATCH] if merged else []
 
-        if self.index.has_sharded_rows():
-            token_map = self.index.token_hits_for_sharded(tokens)
-            canonical = self.index.canonical_sharded_ids()
-            needed = set(tokens)
-            for key, found in token_map.items():
-                if needed <= found and key in canonical:
-                    chosen[key] = canonical[key]
-
-        rows = list(chosen.values())
-        rows.sort(
-            key=lambda r: (
-                -int(r["last_active"]),
-                _desc_text(str(r["thread_id"])),
-                -(int(r["msg_seq"]) if r["msg_seq"] is not None else 0),
-                -int(r["doc_id"]),
-            )
-        )
-        return rows
-
-    def _split_candidates(
-        self, plan: dict[str, Any]
-    ) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
-        rows = self._candidate_rows(plan)
-        titles = [r for r in rows if str(r["kind"]) == "title"]
-        messages = [r for r in rows if str(r["kind"]) == "message"]
-        return titles, messages
-
-    def _verify_row(self, row: sqlite3.Row, plan: dict[str, Any]) -> Hit | None:
+    def _verify_row(
+        self,
+        row: sqlite3.Row,
+        plan: dict[str, Any],
+        hydrated: dict[tuple[str, str, str], tuple[str, str]],
+    ) -> Hit | None:
         kind = str(row["kind"])
         thread_id = str(row["thread_id"])
         source_key = str(row["source_key"])
-        rec = self.docs_by_key.get((thread_id, kind, source_key))
-        if rec is None:
-            if kind == "title":
-                title = self.store.fetch_title(thread_id) or ""
-                text = title
-            else:
-                body = self.store.fetch_message(thread_id, int(row["msg_seq"] or 0))
-                if body is None:
-                    return None
-                text = body
-                title = self.store.fetch_title(thread_id) or ""
-        else:
-            text = rec.text
-            title = rec.title
+        payload = hydrated.get((thread_id, kind, source_key))
+        if payload is None:
+            return None
+        text, title = payload
         if kind == "title":
             if not verify_text(normalize_text(title or text), plan, title_only=True):
                 return None
@@ -983,6 +1094,33 @@ class SearchEngine:
             snippet=snippet,
         )
 
+    def _ensure_phrase_threads(self, plan: dict[str, Any]) -> None:
+        if self._phrase_ready or plan["single_char_title_only"]:
+            return
+        keyset: dict[str, Any] | None = None
+        found: set[str] = set()
+        while True:
+            batch = self.index.fetch_unsharded_batch(
+                kind="message",
+                tokens=plan["tokens"],
+                title_scan=False,
+                keyset=keyset,
+            )
+            sharded = [r for r in self._sharded_rows if str(r["kind"]) == "message"]
+            rows = self._merge_batch(batch, sharded, keyset)
+            if not rows:
+                break
+            hydrated = self.store.hydrate_batch(rows)
+            for row in rows:
+                hit = self._verify_row(row, plan, hydrated)
+                if hit is not None and hit.tier == "phrase":
+                    found.add(hit.thread_id)
+            keyset = _row_keyset(rows[-1])
+            if len(batch) < CANDIDATE_BATCH:
+                break
+        self._phrase_hit_threads = found
+        self._phrase_ready = True
+
     def search_page(
         self,
         query: str,
@@ -991,79 +1129,88 @@ class SearchEngine:
         cursor: dict[str, Any] | None = None,
     ) -> PageResult:
         plan = prepare_query(query)
-        titles, messages = self._split_candidates(plan)
+        self._prepare_query_cache(query, plan)
         state = dict(cursor or {})
         tier = str(state.get("tier") or "title")
-        offset = int(state.get("offset") or 0)
-        seen: set[str] = set(state.get("seen_threads") or [])
-        title_threads: set[str] = set(state.get("title_threads") or [])
-        phrase_threads: set[str] = set(state.get("phrase_threads") or [])
+        keyset = state.get("keyset")
+        last_emitted = state.get("last_emitted_thread")
         page: list[Hit] = []
         processed = 0
+        title_scan = bool(plan["single_char_title_only"] or not plan["tokens"])
 
-        def scan_rows(
-            rows: Sequence[sqlite3.Row],
-            *,
-            want: str,
-        ) -> bool:
-            nonlocal offset, processed
-            idx = offset
-            n = len(rows)
-            while idx < n and len(page) < limit:
-                batch_end = min(n, idx + CANDIDATE_BATCH)
-                while idx < batch_end and len(page) < limit:
-                    row = rows[idx]
-                    idx += 1
+        def scan_kind(kind: str, want: str) -> bool:
+            nonlocal keyset, last_emitted, processed
+            sharded = [r for r in self._sharded_rows if str(r["kind"]) == kind]
+            while len(page) < limit:
+                batch = self.index.fetch_unsharded_batch(
+                    kind=kind,
+                    tokens=plan["tokens"],
+                    title_scan=title_scan and kind == "title",
+                    keyset=keyset,
+                )
+                rows = self._merge_batch(batch, sharded, keyset)
+                if not rows:
+                    return True
+                hydrated = self.store.hydrate_batch(rows)
+                for row in rows:
                     processed += 1
-                    hit = self._verify_row(row, plan)
+                    keyset = _row_keyset(row)
+                    hit = self._verify_row(row, plan, hydrated)
                     if hit is None:
+                        if len(page) >= limit:
+                            break
                         continue
                     thread_id = hit.thread_id
                     if want == "title":
                         if hit.tier != "title":
                             continue
-                        title_threads.add(thread_id)
                     elif want == "phrase":
-                        if thread_id in title_threads or hit.tier != "phrase":
+                        if thread_id in self._title_hit_threads or hit.tier != "phrase":
                             continue
-                        phrase_threads.add(thread_id)
                     else:
                         if (
-                            thread_id in title_threads
-                            or thread_id in phrase_threads
+                            thread_id in self._title_hit_threads
+                            or thread_id in self._phrase_hit_threads
                             or hit.tier != "multi"
                         ):
                             continue
-                    if thread_id in seen:
+                    if thread_id == last_emitted or any(h.thread_id == thread_id for h in page):
                         continue
-                    seen.add(thread_id)
                     page.append(hit)
-                # Page filled mid-batch: stop at the last processed candidate.
+                    last_emitted = thread_id
+                    if len(page) >= limit:
+                        break
                 if len(page) >= limit:
-                    break
-            offset = idx
-            return idx >= n
+                    return False
+                if len(batch) < CANDIDATE_BATCH and not any(
+                    keyset is not None and _meta_sort_key(r) > _keyset_order(keyset)
+                    for r in sharded
+                ):
+                    return True
+            return False
 
         exhausted = False
         while len(page) < limit and not exhausted:
             if tier == "title":
-                done = scan_rows(titles, want="title")
+                done = scan_kind("title", "title")
                 if not done:
                     break
                 if plan["single_char_title_only"]:
                     exhausted = True
                     break
                 tier = "phrase"
-                offset = 0
+                keyset = None
+                last_emitted = None
             elif tier == "phrase":
-                done = scan_rows(messages, want="phrase")
+                done = scan_kind("message", "phrase")
                 if not done:
                     break
-                # Phrase tier finished: every phrase thread is known.
                 tier = "multi"
-                offset = 0
+                keyset = None
+                last_emitted = None
             elif tier == "multi":
-                done = scan_rows(messages, want="multi")
+                self._ensure_phrase_threads(plan)
+                done = scan_kind("message", "multi")
                 if not done:
                     break
                 exhausted = True
@@ -1074,10 +1221,8 @@ class SearchEngine:
         if not exhausted:
             next_cursor = {
                 "tier": tier,
-                "offset": offset,
-                "seen_threads": sorted(seen),
-                "title_threads": sorted(title_threads),
-                "phrase_threads": sorted(phrase_threads),
+                "keyset": keyset,
+                "last_emitted_thread": last_emitted,
             }
         return PageResult(
             items=page,
@@ -1099,7 +1244,12 @@ class SearchEngine:
             pages.extend(page.items)
             if not page.next_cursor:
                 break
-            if cursor and page.next_cursor.get("offset") == cursor.get("offset") and not page.items:
+            if (
+                cursor
+                and page.next_cursor.get("keyset") == cursor.get("keyset")
+                and page.next_cursor.get("tier") == cursor.get("tier")
+                and not page.items
+            ):
                 break
             cursor = page.next_cursor
         return pages
@@ -1431,6 +1581,33 @@ def build_bench_corpus(
     )
     last = threads[-1]
     messages[last.thread_id].append(overflow)
+
+    # Dedicated 500-candidate spillover: 600 scattered-bigram false positives
+    # ranked ahead of one true contiguous hit.
+    scatter = "跨批 xx 批复 yy 复核 zz 核测 ww 测试"
+    for i in range(600):
+        thread = ThreadRec(
+            thread_id=_tid(90_000 + i),
+            agent_id="agent01",
+            user_id=1,
+            contributed=0,
+            last_active=2_000_000 - i,
+            title=f"spillover fp {i}",
+            artifacts=[],
+        )
+        threads.append(thread)
+        messages[thread.thread_id] = [scatter]
+    hit = ThreadRec(
+        thread_id=_tid(90_600),
+        agent_id="agent01",
+        user_id=1,
+        contributed=0,
+        last_active=1,
+        title="spillover true hit",
+        artifacts=[],
+    )
+    threads.append(hit)
+    messages[hit.thread_id] = ["请执行跨批复核测试"]
     return threads, _docs_from_threads(threads, messages)
 
 
@@ -1461,8 +1638,7 @@ class Harness:
         store.load_corpus(threads, docs)
         index = SqliteSearchIndex(self.search_path, fts_mode=self.fts_mode)
         stats = index.index_docs(docs)
-        docs_by_key = {(d.thread_id, d.kind, d.source_key): d for d in docs}
-        engine = SearchEngine(index, store, docs_by_key)
+        engine = SearchEngine(index, store)
         return store, index, engine, stats
 
 
@@ -1680,7 +1856,7 @@ def run_bench_sqlite(workdir: Path, n_docs: int, fts_mode: str, rounds: int = 8)
         "rare_cjk": "薄",
         "rare_cjk_gun": "滚",
         "highfreq_cjk": "的",
-        "spillover": "灰度回滚",
+        "spillover": "跨批复核测试",
         "long_tail": "LONG_TAIL_HIT_QWERTY",
         "overflow_words": "STARTWORD ENDWORD",
         "overflow_phrase": "边界短语",
@@ -1724,17 +1900,43 @@ def run_bench_sqlite(workdir: Path, n_docs: int, fts_mode: str, rounds: int = 8)
         stop = threading.Event()
 
         def _backfill() -> None:
-            # Touch search DB by repeating MATCH queries and dummy writes.
             conn = sqlite3.connect(str(h.search_path))
+            conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
+            after: tuple[str, int] | None = None
             while not stop.is_set():
-                conn.execute(
-                    "SELECT rowid FROM search_fts WHERE search_fts MATCH ? LIMIT 20",
-                    (encode_search_token("灰度"),),
-                ).fetchall()
-                conn.execute("UPDATE search_doc_meta SET generation = generation WHERE doc_id = 1")
+                batch = store.read_message_batch(limit=100, after=after)
+                if not batch:
+                    after = None
+                    time.sleep(0.02)
+                    continue
+                for row in batch:
+                    source_key = f"seq:1:{int(row['seq'])}"
+                    meta = conn.execute(
+                        "SELECT doc_id FROM search_doc_meta "
+                        "WHERE thread_id = ? AND kind = 'message' AND source_key = ? "
+                        "AND chunk_no = 0",
+                        (str(row["thread_id"]), source_key),
+                    ).fetchone()
+                    if meta is None:
+                        continue
+                    shards = stream_token_shards(str(row["body"]))
+                    tokens = shards[0] if shards else []
+                    doc_id = int(meta["doc_id"])
+                    conn.execute("DELETE FROM search_fts WHERE rowid = ?", (doc_id,))
+                    conn.execute(
+                        "INSERT INTO search_fts(rowid, tokens) VALUES (?, ?)",
+                        (doc_id, " ".join(tokens)),
+                    )
+                    conn.execute(
+                        "UPDATE search_doc_meta SET generation = generation WHERE doc_id = ?",
+                        (doc_id,),
+                    )
                 conn.commit()
+                last = batch[-1]
+                after = (str(last["thread_id"]), int(last["seq"]))
+                time.sleep(0.02)
             conn.close()
 
         worker = threading.Thread(target=_backfill, daemon=True)
@@ -1965,35 +2167,44 @@ class PostgresSearchIndex:
                 )
             )
         # Cross-shard: if MATCH missed split docs, scan sharded groups.
-        sharded = self.conn.execute(
-            "SELECT DISTINCT thread_id, kind, source_key FROM thread_search_docs WHERE shard_count > 1"
-        ).fetchall()
-        if sharded and tokens and not plan["single_char_title_only"]:
+        has_sharded = self.conn.execute(
+            "SELECT 1 FROM thread_search_docs WHERE shard_count > 1 LIMIT 1"
+        ).fetchone()
+        if has_sharded and tokens and not plan["single_char_title_only"]:
             needed = set(tokens)
-            for thread_id, kind, source_key in sharded:
-                shard_rows = self.conn.execute(
-                    "SELECT search_tsv, body, title, msg_seq, last_active, doc_id, chunk_no "
-                    "FROM thread_search_docs WHERE thread_id=%s AND kind=%s AND source_key=%s",
-                    (thread_id, kind, source_key),
+            found_map: dict[tuple[str, str, str], set[str]] = {}
+            for tok in tokens:
+                rows_tok = self.conn.execute(
+                    """
+                    SELECT thread_id, kind, source_key
+                    FROM thread_search_docs
+                    WHERE shard_count > 1 AND search_tsv @@ to_tsquery('simple', %s)
+                    """,
+                    (tok,),
                 ).fetchall()
-                found: set[str] = set()
-                canonical = None
-                body = ""
-                title = ""
-                msg_seq = None
-                last_active = 0
-                for srow in shard_rows:
-                    body = srow[1]
-                    title = srow[2]
-                    msg_seq = srow[3]
-                    last_active = int(srow[4])
-                    if int(srow[6]) == 0:
-                        canonical = int(srow[5])
-                    tsv = str(srow[0])
-                    for tok in needed:
-                        if tok in tsv:
-                            found.add(tok)
-                if needed <= found and canonical is not None:
+                for thread_id, kind, source_key in rows_tok:
+                    found_map.setdefault((thread_id, kind, source_key), set()).add(tok)
+            for (thread_id, kind, source_key), found in found_map.items():
+                if needed <= found:
+                    shard_rows = self.conn.execute(
+                        "SELECT body, title, msg_seq, last_active, doc_id, chunk_no "
+                        "FROM thread_search_docs WHERE thread_id=%s AND kind=%s AND source_key=%s",
+                        (thread_id, kind, source_key),
+                    ).fetchall()
+                    canonical = None
+                    body = ""
+                    title = ""
+                    msg_seq = None
+                    last_active = 0
+                    for srow in shard_rows:
+                        body = srow[0]
+                        title = srow[1]
+                        msg_seq = srow[2]
+                        last_active = int(srow[3])
+                        if int(srow[5]) == 0:
+                            canonical = int(srow[4])
+                    if canonical is None:
+                        continue
                     text = title if kind == "title" else body
                     norm = normalize_text(text)
                     if verify_text(norm, plan, title_only=(kind == "title")):
@@ -2142,9 +2353,11 @@ def print_bench_table(reports: Sequence[dict[str, Any]]) -> None:
                 f"SQLite fts_mode={report['fts_mode']} docs={report['docs']} "
                 f"threads={report['threads']}"
             )
+            raw_mb = report["raw_bytes"] / (1024 * 1024)
+            index_mb = report["index_bytes"] / (1024 * 1024)
             print(
                 f"  build={report['build_s']:.2f}s index={report['index_s']:.2f}s "
-                f"raw={report['raw_bytes']} index_bytes={report['index_bytes']} "
+                f"raw_mb={raw_mb:.2f} index_mb={index_mb:.2f} "
                 f"ratio={report['size_ratio']:.3f}x "
                 f"(target <= {TARGET_SIZE_RATIO}x)"
             )
