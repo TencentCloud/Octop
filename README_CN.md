@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white" /></a>
   <a href="https://github.com/TencentCloud/Octop/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
-  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.3b13-orange" /></a>
+  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.3b14-orange" /></a>
   <a href="https://pypi.org/project/octop/"><img src="https://img.shields.io/pypi/v/octop" alt="PyPI" /></a>
   <a href="https://github.com/astral-sh/ruff"><img alt="Code Style: Ruff" src="https://img.shields.io/badge/code%20style-ruff-000000?logo=ruff&logoColor=white" /></a>
   <a href="https://github.com/TencentCloud/Octop"><img alt="GitHub stars" src="https://img.shields.io/github/stars/TencentCloud/Octop?style=social" /></a>
@@ -464,7 +464,7 @@ OpenAI 兼容 API、DashScope（千问）、Ollama 等预设 — 在控制台或
 - **Connector** — OAuth 应用与 MCP 网关
 - **通道** — IM 平台配置
 - **定时任务** — 可视化 Cron 管理
-- **知识库** — 管理文档语料、语义检索与同实例共享
+- **知识库** — 管理文档语料、语义检索与同实例共享。点击文档的子段数，或在预览中选择「语义分段」，可展开父段查看索引原文。检索按子段匹配，知识图谱使用相同的父段。已有文档需重建索引才能使用新的切分规则。
 - **插件** — 安装、启用与配置插件
 - **远程桌面** — 控制台内实时看屏与键鼠操控
 - **ACP** — 配置出站编程 Agent Runner

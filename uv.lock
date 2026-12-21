@@ -2684,7 +2684,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "1.0.3b13"
+version = "1.0.3b14"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2814,7 +2814,7 @@ requires-dist = [
     { name = "octop-browser", specifier = ">=1.0.1" },
     { name = "octop-gateway", specifier = ">=1.0.8" },
     { name = "octop-harness", extras = ["all", "cubesandbox-native", "remote-backends"], specifier = ">=1.0.16" },
-    { name = "octop-memory", specifier = ">=1.0.8" },
+    { name = "octop-memory", specifier = ">=1.0.9" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "packaging", specifier = ">=24" },

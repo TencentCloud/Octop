@@ -20,6 +20,7 @@ describe("agentRuntimeConfig", () => {
       top_p: undefined,
       max_tokens: undefined,
       tool_call_run_limit: undefined,
+      turn_resume_max_attempts: undefined,
       model_retry_max_retries: undefined,
       model_retry_initial_delay: undefined,
       model_retry_max_delay: undefined,
