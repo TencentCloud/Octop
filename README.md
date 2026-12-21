@@ -138,7 +138,7 @@ A theme replaces the whole dashboard for every user, on the web and in the deskt
 Guide: **[docs/themes.md](docs/themes.md)**.
 
 ### Knowledge & plugins
-- **Knowledge base** — RAG over your documents; optional sharing within the same deployment
+- **Knowledge base** — Search your documents and share them within a deployment. Use **Add web page** to preview a single public HTTPS page and save a read-only Markdown snapshot. Open the source or fetch it again from the document menu. Shared bases expose the URL, so avoid links containing secrets. Import skips JavaScript execution and linked pages.
 - **Plugins** — install and manage third-party plugins (`octop plugin`); bundled plugins are seeded and toggled on demand from the dashboard
 
 ### ACP (Agent Client Protocol)

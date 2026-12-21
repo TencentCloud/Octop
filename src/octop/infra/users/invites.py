@@ -85,6 +85,8 @@ class InviteService:
         max_uses: int = DEFAULT_MAX_USES,
         role_name: str | None = None,
         role: str | None = None,
+        create_default_expert: bool = True,
+        expert_template_id: str | None = None,
     ) -> InviteRow:
         days = int(expires_in_days)
         if days < MIN_EXPIRES_DAYS or days > MAX_EXPIRES_DAYS:
@@ -109,6 +111,8 @@ class InviteService:
                     max_uses=max_uses,
                     role_name=role_name,
                     role=role,
+                    create_default_expert=create_default_expert,
+                    expert_template_id=expert_template_id,
                 )
                 self._services.audit_repo.write(
                     actor=actor_username,

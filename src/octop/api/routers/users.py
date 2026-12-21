@@ -208,7 +208,7 @@ def _resolve_role_template(
 ) -> tuple[str, str, list[str], list[tuple[str, str]]]:
     """Return ``(role_id, role_name, permissions, policies)`` for a template id."""
     from octop.infra.db.repos.user_roles import UserRoleRepo
-    from octop.infra.users.permissions import PERMISSIONS
+    from octop.infra.users.permissions import PERMISSIONS, is_plugin_app_permission
 
     cleaned = (role_id or "").strip()
     if not cleaned:
@@ -218,7 +218,9 @@ def _resolve_role_template(
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
     if role.is_admin:
         return role.user_role_id, role.user_role_name, [], []
-    permissions = [key for key in role.permissions if key in PERMISSIONS]
+    permissions = [
+        key for key in role.permissions if key in PERMISSIONS or is_plugin_app_permission(key)
+    ]
     return role.user_role_id, role.user_role_name, permissions, list(role.policies)
 
 
@@ -288,6 +290,7 @@ def _assert_not_last_user_manager(
 @router.get("/permissions", summary="List assignable permission catalog")
 async def list_permission_catalog(
     request: Request,
+    server: Any = Depends(get_server),
     _: User = Depends(current_user),
 ) -> list[dict[str, str]]:
     """Return all permissions, localized by Accept-Language, for the UI picker."""
@@ -308,6 +311,18 @@ async def list_permission_catalog(
                     "page_label": (p.page_zh if zh else p.page_en) if p.page else "",
                 }
             )
+    plugin_mgr = getattr(server, "plugin_manager", None)
+    if plugin_mgr is not None:
+        for app in plugin_mgr.list_enabled_apps():
+            items.append(
+                {
+                    "key": app.permission_key,
+                    "category": "apps",
+                    "label": app.localized_name(locale),
+                    "page": "",
+                    "page_label": "",
+                }
+            )
     return items
 
 
@@ -324,10 +339,10 @@ async def list_users(
 
 
 def _expert_template_id(body: UserCreateBody) -> str | None:
-    """Market template id to bootstrap, or ``None`` when the caller opted out.
+    """Expert template id (market slug or ``published:<id>``), or ``None`` when opted out.
 
-    The id is not checked against the local catalog. Creation pulls it from
-    the expert market and still succeeds when that pull fails.
+    Market slugs are pulled on demand and published ids are installed from
+    ``published_experts``; bootstrap failures never block user creation.
     """
     if not body.create_default_expert:
         return None

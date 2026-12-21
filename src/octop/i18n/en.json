@@ -176,7 +176,9 @@
       "not_owner": "Only the user who was asked can answer.",
       "answered_prefix": "User answered: ",
       "native_title": "A few questions first",
-      "native_number_hint": "Reply with the number.",
+      "native_number_hint": "Reply with a number or your answer.",
+      "native_multi_hint": "Multi-select: reply with numbers (e.g. 1,3) or your answer.",
+      "native_submit": "Submit",
       "native_settled": "Chose: {answer}"
     },
     "title": {
@@ -483,6 +485,7 @@
   },
   "errors": {
     "AUTH_FAILED": "Authentication failed.",
+    "INVALID_CREDENTIALS": "Incorrect username or password.",
     "MISSING_CREDENTIALS": "Sign-in is required.",
     "TOKEN_EXPIRED": "Session expired. Please sign in again.",
     "SETUP_REQUIRED": "Initial setup is required.",
@@ -607,6 +610,13 @@
     "PLUGIN_INSTALL_FAILED": "Failed to download or install the plugin: {reason}",
     "PLUGIN_MARKET_FAILED": "Plugin market is temporarily unavailable. Please try again later.",
     "PLUGIN_ALREADY_EXISTS": "Plugin {id} is already installed.",
+    "TAILSCALE_UNSUPPORTED": "Tailscale is not supported on this platform (v1: Docker and Linux servers only).",
+    "TAILSCALE_DOWNLOAD_FAILED": "Failed to download Tailscale binaries.",
+    "TAILSCALE_NOT_INSTALLED": "Tailscale binaries are not installed yet.",
+    "TAILSCALE_DAEMON_FAILED": "Tailscale daemon failed.",
+    "TAILSCALE_AUTH_TIMEOUT": "Timed out waiting for Tailscale authentication.",
+    "TAILSCALE_PLUGIN_DISABLED": "Enable the Tailscale plugin before connecting.",
+    "TAILSCALE_NOT_OWNER": "Another Octop replica owns the Tailscale lease.",
     "KNOWLEDGE_FEATURE_DISABLED": "Knowledge bases are disabled by the administrator.",
     "KNOWLEDGE_PREREQUISITES_RESTART_REQUIRED": "The knowledge-base embedding components were installed but cannot be loaded by this process yet. Restart the server for them to take effect.",
     "KNOWLEDGE_PREREQUISITES_FAILED": "Knowledge-base embedding prerequisites are not ready.",
@@ -624,6 +634,9 @@
     "KNOWLEDGE_MOVE_NAME_TAKEN": "The target folder already has an item with this name.",
     "KNOWLEDGE_RERANK_NOT_READY": "The selected rerank model is not available. Choose an enabled provider that offers a rerank model.",
     "KNOWLEDGE_MOVE_BUSY": "Some of these documents are still being indexed. Move them to another knowledge base once indexing finishes.",
+    "KNOWLEDGE_WEB_CONFLICT": "The web page has changed or is being indexed. Refresh and try again.",
+    "KNOWLEDGE_WEB_URL_INVALID": "Enter a public https web address. Private network and local addresses cannot be fetched.",
+    "KNOWLEDGE_WEB_FETCH_FAILED": "The web page could not be fetched: {cause}",
     "AVATAR_INVALID": "Avatar must be a PNG, JPEG, WebP, or GIF image.",
     "AVATAR_TOO_LARGE": "Avatar exceeds the 5 MB size limit.",
     "INVITE_INVALID": "This invite code is invalid.",
@@ -774,9 +787,22 @@
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
     "call_deferred_tool": "Call on demand",
+    "DeferExecuteTool": "Run tool",
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
+    "computer_use_list_apps": "List apps",
+    "computer_use_get_app_state": "Look at app",
+    "computer_use_click": "Click",
+    "computer_use_perform_secondary_action": "Secondary action",
+    "computer_use_scroll": "Scroll",
+    "computer_use_drag": "Drag",
+    "computer_use_type_text": "Type text",
+    "computer_use_press_key": "Press key",
+    "computer_use_set_value": "Set value",
+    "computer_use_select_text": "Select text",
+    "computer_use_query": "Find UI elements",
+    "computer_use_list_windows": "List windows",
     "browser_control": "Browser control",
     "send_file_to_user": "Send file",
     "mobile_screenshot": "Mobile screenshot",
@@ -1334,7 +1360,23 @@
     "query_required": "A search query is required.",
     "datasets_required": "Choose dataset_ids from list_datasets or configure default dataset IDs before searching.",
     "invalid_id": "A valid {field} is required.",
-    "unknown_tool": "Unknown RAGFlow tool: {name}"
+    "unknown_tool": "Unknown RAGFlow tool: {name}",
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "dataset_required": "Pass dataset_id, or configure exactly one default dataset ID.",
+    "dataset_choice_required": "This connector has more than one default dataset ID. Pass dataset_id and choose one of them.",
+    "dataset_not_allowed": "dataset_id is outside the default dataset IDs configured on this connector."
+  },
+  "weknora": {
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "knowledge_base_required": "Pass knowledge_base_id, or configure exactly one default knowledge-base ID.",
+    "knowledge_base_choice_required": "This connector has more than one default knowledge-base ID. Pass knowledge_base_id and choose one of them.",
+    "knowledge_base_not_allowed": "knowledge_base_id is outside the default knowledge-base IDs configured on this connector.",
+    "invalid_id": "A valid {field} is required.",
+    "invalid_response": "WeKnora returned an invalid API response."
   },
   "gitea": {
     "invalid_base_url": "Gitea instance URL must not contain credentials, a query string, or a fragment.",
@@ -1463,5 +1505,8 @@
     "missing_ocr": "Provider {provider_id} no longer exists, so OCR model {model} cannot be used. Choose another provider in knowledge-base settings, or turn OCR off.",
     "missing_rerank": "Provider {provider_id} no longer exists, so rerank model {model} cannot be used. Choose another provider in knowledge-base settings, or turn reranking off.",
     "missing_graph": "Provider {provider_id} no longer exists, so extraction model {model} cannot be used. Choose another provider under Extraction model, or turn the knowledge graph off."
+  },
+  "computer_use": {
+    "activity": "{action}…"
   }
 }

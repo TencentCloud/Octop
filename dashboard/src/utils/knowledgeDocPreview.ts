@@ -4,11 +4,12 @@
  */
 
 export function isEditableKnowledgeDocument(doc: {
+  source_url?: string;
   is_dir?: boolean;
   content_type?: string;
   filename?: string;
 }): boolean {
-  if (doc.is_dir) return false;
+  if (doc.is_dir || doc.source_url) return false;
   const ct = (doc.content_type || "").toLowerCase();
   if (ct === "text/plain" || ct === "text/markdown") return true;
   const name = (doc.filename || "").toLowerCase();

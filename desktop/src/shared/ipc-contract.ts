@@ -64,7 +64,15 @@ export interface WindowChromeTheme {
   scheme?: "system" | "light" | "dark";
 }
 
+export type StarProbe =
+  | { kind: "already_starred" }
+  | { kind: "can_star"; login: string; ticket: string }
+  | { kind: "web" };
+export type StarResult = "starred" | "account_changed" | "unknown";
+
 export const IPC_CHANNELS = {
+  githubStarCheck: "octop:github-star:check",
+  githubStarSubmit: "octop:github-star:submit",
   getPlatformInfo: "octop:get-platform-info",
   openDirectoryPicker: "octop:open-directory-picker",
   openFilePicker: "octop:open-file-picker",

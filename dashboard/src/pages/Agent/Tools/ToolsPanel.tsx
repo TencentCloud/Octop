@@ -4,8 +4,9 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
-import { Empty, Segmented, Spin, Switch, Tooltip } from "antd";
+import { Empty, Spin, Switch, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { message } from "@/utils/antdMessage";
@@ -26,6 +27,7 @@ import {
   OctopCardNameRow,
   OctopCardTitleBlock,
 } from "../../../components/OctopCard";
+import PillScroller from "../../../components/PillScroller";
 import { PluginIconView } from "../../Admin/Plugins/PluginIconView";
 import { PluginGroupTag } from "../../Admin/Plugins/PluginGroupTag";
 import {
@@ -99,6 +101,8 @@ interface ToolsPanelProps {
   source?: "builtin" | "plugin";
   /** Managed experts only list tools Octop can attach. */
   managed?: boolean;
+  /** Optional content rendered inside the built-in tools scroll area under the hint. */
+  header?: ReactNode;
 }
 
 /**
@@ -108,6 +112,7 @@ export default function ToolsPanel({
   agentId,
   source = "builtin",
   managed = false,
+  header,
 }: ToolsPanelProps) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -370,16 +375,14 @@ export default function ToolsPanel({
       <div className={styles.panel}>
         <p className={styles.hint}>{t("toolSettings.hintPlugin")}</p>
         {groupOptions.length > 1 ? (
-          <div className={pluginStyles.groupTabsWrap}>
-            <Segmented
-              block
-              size="large"
-              value={activeGroup}
-              onChange={(v) => setActiveGroup(String(v))}
-              options={groupOptions}
-              className={pluginStyles.groupTabs}
-            />
-          </div>
+          <PillScroller
+            className={pluginStyles.groupTabsWrap}
+            options={groupOptions}
+            active={activeGroup}
+            onSelect={setActiveGroup}
+            prevLabel={t("experts.marketScenePrev")}
+            nextLabel={t("experts.marketSceneNext")}
+          />
         ) : null}
         {filteredGroups.length === 0 ? (
           <Empty description={t("plugins.emptyGroup")} />
@@ -484,6 +487,7 @@ export default function ToolsPanel({
       <p className={styles.hint}>
         {t(managed ? "toolSettings.hintManaged" : "toolSettings.hint")}
       </p>
+      {header}
       <div className={styles.groups}>
         {builtinGroups.map((group) => (
           <section key={group.key} className={styles.group}>

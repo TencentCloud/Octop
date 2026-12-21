@@ -845,11 +845,15 @@
 
 .messageList {
   position: relative;
-  padding: 8px 0 14px;
+  padding: 20px 0 16px;
   /* Restore flex + scroll so messages fill available space */
   flex: 1;
   overflow-y: auto;
   overflow-anchor: none;
+
+  @media (max-width: 767px) {
+    padding: 14px 0 14px;
+  }
 }
 
 .messageListInner {
@@ -869,7 +873,7 @@
 .chatInput {
   position: relative;
   z-index: 1;
-  padding-top: 10px;
+  padding-top: 6px;
   padding-inline: var(--chat-column-pad-x, 32px);
   padding-bottom: 18px;
   background: var(--fn-bg-elevated, #fff);
@@ -884,12 +888,26 @@
   }
 }
 
-.runUsageBar {
+.runUsageDock {
   position: relative;
   z-index: 1;
-  max-width: 960px;
-  width: calc(100% - 2 * var(--chat-column-pad-x, 32px));
-  margin: 8px auto;
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px var(--chat-column-pad-x, 32px) 0;
+  background: var(--fn-bg-elevated, #fff);
+
+  @media (max-width: 767px) {
+    padding: 4px 12px 0;
+  }
+}
+
+.runUsageBar {
+  width: 100%;
+  max-width: 1000px;
+  min-width: 280px;
+  margin: 0 auto;
+  padding: 0 4px;
   font-size: 12px;
   box-sizing: border-box;
 }
@@ -897,12 +915,12 @@
 .inputWrapper {
   max-width: 1000px;
   min-width: 280px;
-  min-height: 96px;
+  min-height: 84px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
   border-radius: 16px;
-  padding: 16px 20px;
+  padding: 10px 14px;
   background: var(--fn-bg-elevated);
   border: 0.5px solid var(--fn-card-border-subtle);
   box-shadow: var(--fn-shadow-sm);
@@ -933,8 +951,8 @@
 }
 
 .actionsRow {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 4px;
+  padding-top: 4px;
   /* Figma: no divider line above the action bar. */
   border-top: none;
 
@@ -945,22 +963,30 @@
 }
 
 .secondaryBtn,
-.newChatBtn {
+.newChatBtn,
+.contextRingBtn {
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
-  /* Figma: 1px #000 8% stroke, transparent fill. */
-  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 8%, transparent);
+  padding: 0;
+  line-height: 0;
+  /* Unify 1px 10% circular stroke across all outline toolbar buttons. */
+  border: 1px solid color-mix(in srgb, var(--fn-text-primary) 10%, transparent);
   background: transparent;
 }
 
-.secondaryBtn:hover,
-.newChatBtn:hover {
+.secondaryBtn:hover:not(:disabled),
+.newChatBtn:hover,
+.contextRingBtn:hover {
   background: var(--fn-bg-hover);
 }
 
 .sendBtn {
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
+  padding: 0;
+  line-height: 0;
   border-radius: var(--fn-radius-full);
   box-shadow: none;
 }
@@ -995,7 +1021,8 @@
   }
 
   .runUsageBar {
-    width: calc(100% - 24px);
+    width: 100%;
+    min-width: 0;
   }
 
   .aiDisclaimer {
@@ -1185,6 +1212,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 22px;
   height: 22px;
   border: 1px solid var(--fn-border-secondary);
@@ -1198,8 +1226,13 @@
     color var(--fn-transition-fast),
     background var(--fn-transition-fast);
   padding: 0;
+  line-height: 0;
   flex-shrink: 0;
-  margin-left: 4px;
+
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
 
   &:hover {
     color: var(--fn-text-primary);

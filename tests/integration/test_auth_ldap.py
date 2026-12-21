@@ -139,7 +139,7 @@ async def test_roles_are_assigned_at_provisioning_and_not_silently_raised(
     assert row.role == "user"
 
 
-async def test_wrong_directory_password_is_rejected_with_auth_failed(
+async def test_wrong_directory_password_is_rejected_with_invalid_credentials(
     env, directory: FakeLdapDirectory
 ) -> None:
     client, _srv, auth = env
@@ -147,8 +147,10 @@ async def test_wrong_directory_password_is_rejected_with_auth_failed(
 
     response = await _login(client, "alice", "wrongpw")
     assert response.status_code == 401
-    assert response.json()["error"]["code"] == "AUTH_FAILED"
-    assert (await _login(client, "ghost", "whatever")).status_code == 401
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    ghost = await _login(client, "ghost", "whatever")
+    assert ghost.status_code == 401
+    assert ghost.json()["error"]["code"] == "INVALID_CREDENTIALS"
 
 
 async def test_directory_credentials_cannot_authenticate_as_the_service_account(
@@ -160,7 +162,7 @@ async def test_directory_credentials_cannot_authenticate_as_the_service_account(
 
     response = await _login(client, SERVICE_DN, "bindpw")
     assert response.status_code == 401
-    assert response.json()["error"]["code"] == "AUTH_FAILED"
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
 
 
 async def test_directory_display_name_changes_are_reflected_on_the_next_login(
@@ -302,7 +304,7 @@ async def test_local_password_is_never_sent_to_the_directory(
 
     response = await _login(client, "admin", "wrong-local-password")
     assert response.status_code == 401
-    assert response.json()["error"]["code"] == "AUTH_FAILED"
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
     # Not one bind — not even the service bind — should have happened.
     assert directory.binds == []
 
@@ -336,7 +338,7 @@ async def test_local_password_always_stops_at_the_local_check(
     # rejected value never reaches the directory either.
     response = await _login(client, "carol", "carolpw")
     assert response.status_code == 401
-    assert response.json()["error"]["code"] == "AUTH_FAILED"
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
     assert directory.binds == [], "a local-password account must not be bound against"
 
 
@@ -490,7 +492,7 @@ async def test_directory_login_is_skipped_entirely_when_not_configured(
 
     response = await _login(client, "alice", "alicepw")
     assert response.status_code == 401
-    assert response.json()["error"]["code"] == "AUTH_FAILED"
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
 
 
 async def test_new_directory_user_gets_the_preset_role_template(

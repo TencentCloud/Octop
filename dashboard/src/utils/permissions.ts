@@ -64,7 +64,7 @@ export const PERM = {
   ],
   storage: ["storage_backends"],
   memoryDefaults: ["memory_defaults"],
-  plugins: ["plugins", "plugin_market"],
+  plugins: ["plugins", "themes", "plugin_market"],
   securityPage: [
     "security_hitl",
     "security_filesystem",
@@ -105,6 +105,7 @@ export const CONNECTOR_TAB_PERMISSIONS = {
 
 export const PLUGIN_TAB_PERMISSIONS = {
   installed: "plugins",
+  themes: "themes",
   market: "plugin_market",
 } as const;
 
@@ -151,7 +152,6 @@ export const ADVANCED_TAB_PERMISSIONS = {
   https: "tls",
   updates: "update",
   config: "app_config",
-  themes: "app_config",
   captcha: "captcha",
   // Same gate as /api/settings/webauthn (require_permission("captcha")).
   webauthn: "captcha",

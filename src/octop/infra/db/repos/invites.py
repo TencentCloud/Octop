@@ -30,6 +30,8 @@ class InviteRow:
     max_uses: int | None = None
     role_name: str | None = None
     role: str | None = None
+    create_default_expert: bool = True
+    expert_template_id: str | None = None
 
     @classmethod
     def from_row(cls, row: DbRow) -> InviteRow:
@@ -46,6 +48,14 @@ class InviteRow:
             max_uses=int(row["max_uses"]) if row["max_uses"] is not None else None,
             role_name=_optional_text(row["role_name"]) if "role_name" in keys else None,
             role=_optional_text(row["role"]) if "role" in keys else None,
+            create_default_expert=(
+                bool(row["create_default_expert"])
+                if "create_default_expert" in keys and row["create_default_expert"] is not None
+                else True
+            ),
+            expert_template_id=(
+                _optional_text(row["expert_template_id"]) if "expert_template_id" in keys else None
+            ),
         )
 
     @property
@@ -75,15 +85,29 @@ class InviteRepo:
         role_name: str | None = None,
         role: str | None = None,
         max_uses: int | None = None,
+        create_default_expert: bool = True,
+        expert_template_id: str | None = None,
     ) -> InviteRow:
         ts = now_ts()
         with self._db.transaction() as conn:
             invite_id = insert_returning_id(
                 conn,
                 "INSERT INTO user_invites("
-                "code, created_by, note, created_at, expires_at, role_name, role, max_uses"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (code, created_by, note, ts, expires_at, role_name, role, max_uses),
+                "code, created_by, note, created_at, expires_at, role_name, role, max_uses, "
+                "create_default_expert, expert_template_id"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    code,
+                    created_by,
+                    note,
+                    ts,
+                    expires_at,
+                    role_name,
+                    role,
+                    max_uses,
+                    int(create_default_expert),
+                    expert_template_id,
+                ),
             )
         row = self.get(invite_id)
         assert row is not None
@@ -260,4 +284,6 @@ def invite_status_payload(invite: InviteRow, *, now: int | None = None) -> dict[
         "status": invite.status(now=ts),
         "role_name": invite.role_name,
         "role": invite.role,
+        "create_default_expert": invite.create_default_expert,
+        "expert_template_id": invite.expert_template_id,
     }
