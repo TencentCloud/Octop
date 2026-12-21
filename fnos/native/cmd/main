@@ -1,4 +1,4 @@
-MARKER#!/bin/bash
+#!/bin/bash
 #
 # Octop 本地版（原生 app）— 生命周期管理
 # 直接以进程方式运行在飞牛主机上（非 Docker），默认双栈监听，端口 8089。
