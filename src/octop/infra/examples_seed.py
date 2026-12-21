@@ -1,4 +1,4 @@
-"""One-time first-boot seeding of bundled example themes and plugins."""
+"""One-time first-boot seeding of bundled example plugins."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ import os
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-from octop.infra.theme_sync import ensure_theme_published, is_cluster_theme_sync_enabled
 
 if TYPE_CHECKING:
     from octop.infra.server import OctopServer
@@ -57,39 +55,23 @@ def _copy_subdirs(src_parent: Path, dst_parent: Path, marker_file: str) -> list[
     return copied
 
 
-def seed_examples_once(server: OctopServer) -> tuple[list[str], list[str]]:
-    """Copy example themes and plugins on first boot; never re-copy afterward.
+def seed_examples_once(server: OctopServer) -> list[str]:
+    """Copy example plugins on first boot; never re-copy afterward.
 
     Plugins are copied without enabling them (disabled by default).
-    In cluster mode, copied themes and plugins are published through the
-    existing DB sync mechanisms and the ``examples.seeded`` setting prevents
-    repeated seeding across restarts and peer replicas.
+    In cluster mode, copied plugins are published through the existing DB
+    sync mechanisms and the ``examples.seeded`` setting prevents repeated
+    seeding across restarts and peer replicas.
     """
     services = server.services
     if services is None:
-        return [], []
+        return []
     if services.settings_repo.get(EXAMPLES_SEEDED_KEY) == "1":
-        return [], []
+        return []
 
     examples_dir = resolve_examples_dir()
     if examples_dir is None:
-        return [], []
-
-    copied_themes = _copy_subdirs(
-        examples_dir / "themes",
-        server.paths.themes_dir,
-        "theme.json",
-    )
-    if copied_themes and is_cluster_theme_sync_enabled(server):
-        for theme_id in copied_themes:
-            try:
-                ensure_theme_published(
-                    services.repos.control_file_repo,
-                    server.paths.themes_dir,
-                    theme_id,
-                )
-            except Exception as exc:
-                logger.warning("Failed to publish seeded theme %s: %s", theme_id, exc)
+        return []
 
     copied_plugins = _copy_subdirs(
         examples_dir / "plugins",
@@ -104,10 +86,6 @@ def seed_examples_once(server: OctopServer) -> tuple[list[str], list[str]]:
                 logger.warning("Failed to publish seeded plugin %s: %s", plugin_id, exc)
 
     services.settings_repo.set(EXAMPLES_SEEDED_KEY, "1")
-    if copied_themes or copied_plugins:
-        logger.info(
-            "Seeded bundled examples (themes=%s, plugins=%s)",
-            copied_themes,
-            copied_plugins,
-        )
-    return copied_themes, copied_plugins
+    if copied_plugins:
+        logger.info("Seeded bundled examples (plugins=%s)", copied_plugins)
+    return copied_plugins
