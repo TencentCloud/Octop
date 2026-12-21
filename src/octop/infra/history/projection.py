@@ -254,6 +254,10 @@ class TurnHistoryTracker:
 
     def observe(self, chunk: dict[str, Any]) -> None:
         kind = chunk.get("type")
+        if kind == "model.retry" or (kind == "turn.retrying" and chunk.get("phase") == "waiting"):
+            self._stream_text = ""
+            self._reasoning_text = ""
+            return
         if kind in ("state_snapshot", "state_update"):
             messages = _chunk_messages(chunk)
             if not messages:
