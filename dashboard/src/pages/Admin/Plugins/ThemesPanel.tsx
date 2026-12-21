@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Modal, Spin, Tag, Upload } from "antd";
-import {
-  Check,
-  Download,
-  Palette,
-  Trash2,
-  Upload as UploadIcon,
-} from "lucide-react";
+import { Check, Palette, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
 import {
@@ -109,7 +103,6 @@ export default function ThemesPanel() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const [view, setView] = useState<ThemesListView | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [previewing, setPreviewing] = useState<{
@@ -243,24 +236,6 @@ export default function ThemesPanel() {
               </span>
             </div>
             <div className={styles.gridToolbarRight}>
-              <Button
-                icon={<Download size={14} />}
-                loading={downloading}
-                onClick={async () => {
-                  setDownloading(true);
-                  try {
-                    await themesApi.downloadTemplate();
-                  } catch (err) {
-                    message.error(
-                      apiErrorMessage(err, t("adminThemes.downloadFailed"), t),
-                    );
-                  } finally {
-                    setDownloading(false);
-                  }
-                }}
-              >
-                {t("adminThemes.downloadTemplate")}
-              </Button>
               <Upload
                 accept=".zip,application/zip"
                 showUploadList={false}
