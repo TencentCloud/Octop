@@ -122,6 +122,16 @@ def test_native_main_stop_releases_listen_port() -> None:
     assert 'chattr +C "$OCTOP_HOME"' in launcher
 
 
+def test_native_binds_dual_stack() -> None:
+    """飞牛本地版须绑定 ::，Linux 双栈下同时接受 IPv4 与 IPv6 连接。"""
+    main = (FNOS_NATIVE / "cmd" / "main").read_text(encoding="utf-8")
+    assert 'OCTOP_BIND_HOST=:: run_as_service_bg "$BIN" --host :: --port "$PORT"' in main
+    assert 'OCTOP_BIND_HOST=:: run_as_service "$BIN" --prepare' in main
+    assert "0.0.0.0" not in main
+    launcher = (FNOS_NATIVE / "app" / "bin" / "octop").read_text(encoding="utf-8")
+    assert 'OCTOP_BIND_HOST="${OCTOP_BIND_HOST:-::}"' in launcher
+
+
 def test_native_manifest_does_not_block_start_on_stale_port() -> None:
     text = (FNOS_NATIVE / "manifest").read_text(encoding="utf-8")
     assert "checkport=false" in text
