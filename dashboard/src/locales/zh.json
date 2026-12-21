@@ -2,6 +2,25 @@
   "app": {
     "pageTitle": "Octop"
   },
+  "starInvite": {
+    "title": "Octop 帮到你了吗？",
+    "body": "如果喜欢 Octop，欢迎在 GitHub 上点个 Star，让更多开发者发现它。",
+    "open": "去 GitHub 点 Star",
+    "later": "稍后提醒",
+    "already": "我已 Star",
+    "stop": "不再提醒",
+    "return": "已在 GitHub 点过 Star？",
+    "reopen": "再次打开",
+    "close": "关闭邀请",
+    "account": "将使用本机 GitHub 账号 @{{login}}",
+    "web": "改用网页",
+    "direct": "给 Octop 点 Star",
+    "busy": "正在提交…",
+    "verify": "去 GitHub 核对",
+    "changed": "本机 GitHub 账号已切换，未提交 Star。",
+    "unknown": "未能确认是否成功，可以前往 GitHub 核对。",
+    "success": "已给 Octop 点 Star，谢谢支持！"
+  },
   "layout": {
     "collapsePanel": "收起面板",
     "expandPanel": "展开面板",
@@ -231,6 +250,13 @@
     "PLUGIN_INSTALL_FAILED": "下载或安装插件失败：{{reason}}",
     "PLUGIN_MARKET_FAILED": "插件市场暂时不可用，请稍后重试。",
     "PLUGIN_ALREADY_EXISTS": "插件 {{id}} 已安装。",
+    "TAILSCALE_UNSUPPORTED": "当前平台不支持 Tailscale（v1 仅支持 Docker 与 Linux 服务器）。",
+    "TAILSCALE_DOWNLOAD_FAILED": "下载 Tailscale 二进制失败。",
+    "TAILSCALE_NOT_INSTALLED": "尚未安装 Tailscale 二进制。",
+    "TAILSCALE_DAEMON_FAILED": "Tailscale 守护进程失败。",
+    "TAILSCALE_AUTH_TIMEOUT": "等待 Tailscale 认证超时。",
+    "TAILSCALE_PLUGIN_DISABLED": "请先启用 Tailscale 插件再连接。",
+    "TAILSCALE_NOT_OWNER": "另一台 Octop 副本持有 Tailscale 租约。",
     "KNOWLEDGE_FEATURE_DISABLED": "管理员尚未启用知识库功能。",
     "KNOWLEDGE_PREREQUISITES_RESTART_REQUIRED": "知识库的向量模型或依赖已安装，但当前进程还加载不到，需要重启服务后生效。",
     "KNOWLEDGE_PREREQUISITES_FAILED": "知识库的向量模型或依赖尚未就绪。",
@@ -489,6 +515,35 @@
     "generalSettingsTab": "常规",
     "advancedSettingsSaved": "已保存分块与检索设置。",
     "advancedSettingsSaveFailed": "保存分块与检索设置失败。",
+    "configPreset": "解析与检索预设",
+    "configPresetGeneral": "通用文档（推荐）",
+    "configPresetStrictQa": "高精问答（相关性阈值 + 重排）",
+    "configPresetScannedDocs": "扫描档案（强制 OCR）",
+    "configPresetCustom": "自定义",
+    "configPresetHint_general": "均衡默认配置：PDF 逐页按需回退 OCR，标准向量召回。",
+    "configPresetHint_strict_qa": "过滤低相关噪音（向量 ≥ 0.35、重排 ≥ 0.50），并在已配置重排模型时优先启用。",
+    "configPresetHint_scanned_docs": "对 PDF 全页强制走 OCR，适合扫描合同与纯图档案。",
+    "configPresetHint_custom": "当前知识库独立覆写参数；留空项自动继承全局默认配置。",
+    "configAdvancedToggle": "高级解析与检索覆写",
+    "configIndexGroup": "解析与分块（入库期）",
+    "configIndexHint": "在上传并索引文档时生效，留空则继承全局默认设置。",
+    "configIndexHintEdit": "仅对后续新上传或重建索引的文档生效，已有分块不会自动重跑。",
+    "configQueryGroup": "召回与精排护栏（查询期）",
+    "configQueryHint": "保存后立即在下次检索生效，无需重建索引。",
+    "pdfParseMode": "PDF 解析模式",
+    "pdfParseModeAuto": "逐页自动回退 OCR（推荐）",
+    "pdfParseModeTextOnly": "仅提取文本层（不调用 OCR）",
+    "pdfParseModeForceOcr": "全页强制 OCR",
+    "scoreThreshold": "向量最低相似度阈值（0–1）",
+    "rerankOverride": "重排（Rerank）",
+    "rerankScoreThreshold": "重排最低分阈值（0–1）",
+    "rerankCandidateK": "重排初筛候选数",
+    "rerankCandidateKLimit": "重排初筛候选数不能小于每次检索返回条数。",
+    "graphOverride": "知识图谱扩展",
+    "graphMaxFacts": "图谱事实上限",
+    "configInheritGlobal": "跟随全局",
+    "configForceEnabled": "开启",
+    "configForceDisabled": "关闭",
     "settingsTitle": "知识库设置",
     "settingsLead": "实例级开关。启用后需配置向量模型；关闭后全实例不可使用知识库。",
     "settingsOpen": "启用知识库",
@@ -1581,6 +1636,17 @@
     "path_outside_root": "文件路径超出当前专家的存储根目录，无法读写。请改用存储根目录内的路径，或在专家设置中扩大存储根目录（Windows 上请显式指定盘符路径，例如 D:/octop-data）。"
   },
   "chat": {
+    "turn": {
+      "waiting": "连接中断，约 {{seconds}} 秒后进行第 {{current}}/{{max}} 次续跑",
+      "resuming": "正在从断点续跑（{{current}}/{{max}}）",
+      "failed": "执行失败",
+      "aborted": "已停止",
+      "limit_reached": "达到迭代上限",
+      "resume": "从断点继续",
+      "unconfirmed": "执行状态待确认。当前没有活动连接，请检查已完成的步骤。",
+      "limitHint": "没有可安全续跑的模型断点。请检查已完成的步骤，调整专家的迭代上限或发送新的指令。",
+      "newBudget": "使用新一轮额度继续"
+    },
     "sharedExpert": {
       "banner": "共享专家 · 由 {{name}} 提供"
     },
@@ -2250,6 +2316,7 @@
     "ask_agent": "咨询专家",
     "call_agent": "调用专家",
     "call_deferred_tool": "按需调用",
+    "DeferExecuteTool": "调用工具",
     "acp_runner": "外部智能体协作",
     "external-agent": "托管智能体",
     "browser_use": "使用浏览器",
@@ -2291,7 +2358,11 @@
     "runtimeReady": "已就绪 v{{version}}",
     "runtimeMissing": "未检测到",
     "runtimeUnknown": "检测中…",
-    "installHint": "Octop 桌面客户端已内置运行时。其他部署方式请在运行 Octop 的机器上执行 npm install -g open-computer-use 后重新检测。",
+    "install": "自动安装",
+    "installing": "正在安装…",
+    "installSuccess": "运行时安装成功",
+    "installFailed": "自动安装失败：{{error}}",
+    "installFailedManual": "请在运行 Octop 的机器上手动执行 {{command}} 后重新检测。",
     "permissions": {
       "accessibility": "辅助功能",
       "screenRecording": "屏幕录制"
@@ -2302,7 +2373,30 @@
     "permissionHint": "权限授予运行 Octop 的应用：桌面客户端是「Octop」，命令行启动时是对应的终端。点「请求授权」后在系统设置里打开「Octop」，再回来重新检测。",
     "requestPermissions": "请求授权",
     "recheck": "重新检测",
-    "recheckHint": "授权或安装后点这里刷新状态"
+    "recheckHint": "授权或安装后点这里刷新状态",
+    "desktop": "操控桌面",
+    "desktopRemote": "Octop 远程桌面（{{display}}）",
+    "desktopSession": "当前桌面会话（{{display}}）",
+    "desktopMissing": "未检测到桌面",
+    "openRemoteDesktop": "打开远程桌面",
+    "desktopHint": "这台 Linux 服务器没有桌面。先到「远程桌面」安装并启动 Octop 远程桌面，专家就会在里面操作，你可以在远程桌面页面实时观看。",
+    "atspiHint": "缺少辅助功能组件 at-spi2-core，专家读不到应用界面。请执行 apt install at-spi2-core（或 dnf install at-spi2-core），然后重启远程桌面。",
+    "desktopLocal": "本机桌面（{{display}}）",
+    "changeTarget": "切换",
+    "connected": "已连接",
+    "targetTitle": "电脑操控要操作哪台电脑？",
+    "targetLead": "检测到这台机器上同时有本机桌面和 Octop 远程桌面。选择专家在对话里要操控的那一台，之后可以在卡片上随时切换。",
+    "targetConfirm": "开启电脑操控",
+    "target": {
+      "local": {
+        "title": "本机",
+        "desc": "操作运行 Octop 的这台电脑当前的屏幕，会动到你正在用的鼠标和键盘。"
+      },
+      "remote": {
+        "title": "Octop 远程桌面",
+        "desc": "在独立的远程桌面里操作，不打扰本机。可以在「远程桌面」页面实时观看，随时接手。"
+      }
+    }
   },
   "toolSettings": {
     "title": "工具设置",
@@ -4939,6 +5033,8 @@
     }
   },
   "agentConfig": {
+    "turnResumeAttempts": "每轮自动续跑次数",
+    "turnResumeHelp": "模型请求重试耗尽后，从已保存的断点继续。0 表示关闭，建议先设为 1。需要支持断点续跑的 Harness 版本。",
     "runtimeGroups": {
       "modelLimits": "模型与用量限制",
       "toolCallLimit": "工具调用上限",
@@ -8575,6 +8671,7 @@
     "runner_pi": "Pi",
     "runner_qwen_code": "Qwen Code",
     "runner_antigravity": "Antigravity",
+    "runner_deepseek_harness": "DeepSeek Harness",
     "intro_opencode": "开源 AI 编程专家，通过 stdio ACP 与 Octop 协作。",
     "intro_codebuddy": "腾讯云代码助手 CodeBuddy Code，使用 codebuddy --acp 启动。",
     "intro_claude_code": "Anthropic Claude Code 终端编程助手。",
@@ -8584,6 +8681,7 @@
     "intro_pi": "Pi 编程专家，通过 pi-acp 桥接（npx -y pi-acp）接入 ACP。",
     "intro_qwen_code": "阿里 Qwen Code CLI，使用 qwen --acp 启动。",
     "intro_antigravity": "Google Antigravity CLI，使用 agy acp 启动。",
+    "intro_deepseek_harness": "DeepSeek Harness CLI，安装后使用 dsh acp 启动。",
     "intro_custom": "自定义智能体：{{command}}",
     "runnerNeedsConfig": "已启用，待配置命令",
     "clickCardToConfigure": "请先点击卡片配置启动命令",

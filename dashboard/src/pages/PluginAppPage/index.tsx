@@ -19,6 +19,7 @@ import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import PageLoading from "../../components/PageLoading";
 import NotFoundPage from "../../components/NotFoundPage";
+import { PLUGIN_IFRAME_SANDBOX } from "./sandbox";
 
 export interface PluginAppContext {
   theme: "light" | "dark";
@@ -341,7 +342,7 @@ function IframePluginApp({
       key={iframeSrc}
       src={iframeSrc}
       title={app.name}
-      sandbox="allow-scripts allow-forms allow-downloads allow-popups"
+      sandbox={PLUGIN_IFRAME_SANDBOX}
       referrerPolicy="no-referrer"
       onLoad={postHostContext}
       style={{

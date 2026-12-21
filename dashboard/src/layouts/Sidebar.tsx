@@ -133,6 +133,7 @@ function useNavGroupCollapse(navSections: NavSection[], selectedKey: string) {
 }
 
 interface SidebarProps {
+  onGuideReady?: (userId: number | null) => void;
   selectedKey: string;
   collapsed: boolean;
   onToggle: () => void;
@@ -423,6 +424,7 @@ function NavList({
 }
 
 export default function Sidebar({
+  onGuideReady,
   selectedKey,
   collapsed,
   onToggle,
@@ -454,6 +456,10 @@ export default function Sidebar({
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingChecked = useRef(false);
+  const [guideDoneFor, setGuideDoneFor] = useState<number | null>(null);
+  useEffect(() => {
+    onGuideReady?.(onboardingOpen ? null : guideDoneFor);
+  }, [guideDoneFor, onboardingOpen, onGuideReady]);
   const navSections = useMemo(
     () => sectionsFromLayout(catalog, savedLayout),
     [catalog, savedLayout],
@@ -495,6 +501,7 @@ export default function Sidebar({
       .then((prefs) => {
         if (cancelled) return;
         setSavedLayout(prefs.sidebar_nav ?? null);
+        setGuideDoneFor(prefs.onboarding_completed ? user.id : null);
         // Open the welcome guide once per session for users who have not
         // finished or skipped it yet.
         if (!onboardingChecked.current) {
@@ -618,6 +625,7 @@ export default function Sidebar({
   const onboarding = (
     <OnboardingGuide
       open={onboardingOpen}
+      onCompleted={() => setGuideDoneFor(user?.id ?? null)}
       onClose={() => setOnboardingOpen(false)}
     />
   );

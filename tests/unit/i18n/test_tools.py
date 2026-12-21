@@ -81,6 +81,7 @@ def test_hitl_tool_catalog_excludes_must_use_tools():
     assert "task" not in names
     assert "ask_agent" not in names
     assert "call_deferred_tool" not in names
+    assert "DeferExecuteTool" not in names
 
 
 def test_hitl_tool_catalog_includes_common_tools():

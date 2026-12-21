@@ -2,6 +2,25 @@
   "app": {
     "pageTitle": "Octop"
   },
+  "starInvite": {
+    "title": "Finding Octop useful?",
+    "body": "A star on GitHub helps more developers discover Octop.",
+    "open": "Open GitHub",
+    "later": "Later",
+    "already": "Already starred",
+    "stop": "Don’t ask again",
+    "return": "Already starred Octop?",
+    "reopen": "Open again",
+    "close": "Close invitation",
+    "account": "Using GitHub account @{{login}} on this device",
+    "web": "Use browser",
+    "direct": "Star Octop",
+    "busy": "Starring…",
+    "verify": "Check on GitHub",
+    "changed": "Your GitHub account changed. No star was submitted.",
+    "unknown": "We couldn’t confirm the result. You can check on GitHub.",
+    "success": "Octop starred. Thank you!"
+  },
   "layout": {
     "collapsePanel": "Collapse panel",
     "expandPanel": "Expand panel",
@@ -231,6 +250,13 @@
     "PLUGIN_INSTALL_FAILED": "Failed to download or install the plugin: {{reason}}",
     "PLUGIN_MARKET_FAILED": "Plugin market is temporarily unavailable. Please try again later.",
     "PLUGIN_ALREADY_EXISTS": "Plugin {{id}} is already installed.",
+    "TAILSCALE_UNSUPPORTED": "Tailscale is not supported on this platform (v1: Docker and Linux servers only).",
+    "TAILSCALE_DOWNLOAD_FAILED": "Failed to download Tailscale binaries.",
+    "TAILSCALE_NOT_INSTALLED": "Tailscale binaries are not installed yet.",
+    "TAILSCALE_DAEMON_FAILED": "Tailscale daemon failed.",
+    "TAILSCALE_AUTH_TIMEOUT": "Timed out waiting for Tailscale authentication.",
+    "TAILSCALE_PLUGIN_DISABLED": "Enable the Tailscale plugin before connecting.",
+    "TAILSCALE_NOT_OWNER": "Another Octop replica owns the Tailscale lease.",
     "KNOWLEDGE_FEATURE_DISABLED": "Knowledge bases are disabled by the administrator.",
     "KNOWLEDGE_PREREQUISITES_RESTART_REQUIRED": "The knowledge-base embedding components were installed but cannot be loaded by this process yet. Restart the server for them to take effect.",
     "KNOWLEDGE_PREREQUISITES_FAILED": "Knowledge-base embedding prerequisites are not ready.",
@@ -489,6 +515,35 @@
     "generalSettingsTab": "General",
     "advancedSettingsSaved": "Chunking and retrieval settings saved.",
     "advancedSettingsSaveFailed": "Could not save chunking and retrieval settings.",
+    "configPreset": "Indexing & retrieval preset",
+    "configPresetGeneral": "General documents (recommended)",
+    "configPresetStrictQa": "Strict Q&A (threshold + rerank)",
+    "configPresetScannedDocs": "Scanned archives (force OCR)",
+    "configPresetCustom": "Custom",
+    "configPresetHint_general": "Balanced defaults: per-page PDF OCR fallback and standard vector retrieval.",
+    "configPresetHint_strict_qa": "Filters low-relevance hits (vector ≥ 0.35, rerank ≥ 0.50) and enables reranking when configured.",
+    "configPresetHint_scanned_docs": "Forces OCR for all PDF pages; ideal for scanned contracts and image-heavy archives.",
+    "configPresetHint_custom": "Custom per-knowledge-base overrides; blank fields inherit global defaults.",
+    "configAdvancedToggle": "Advanced parsing & retrieval overrides",
+    "configIndexGroup": "Parsing & chunking (index-time)",
+    "configIndexHint": "Applied when documents are uploaded and indexed. Leave blank to inherit global settings.",
+    "configIndexHintEdit": "Applies to newly uploaded or reindexed documents. Existing chunks stay unchanged until reindexed.",
+    "configQueryGroup": "Retrieval & guardrails (query-time)",
+    "configQueryHint": "Takes effect immediately on the next search without reindexing.",
+    "pdfParseMode": "PDF parsing mode",
+    "pdfParseModeAuto": "Auto per-page OCR fallback (recommended)",
+    "pdfParseModeTextOnly": "Text layer only (no OCR)",
+    "pdfParseModeForceOcr": "Force OCR on all pages",
+    "scoreThreshold": "Vector score threshold (0–1)",
+    "rerankOverride": "Reranking",
+    "rerankScoreThreshold": "Rerank score threshold (0–1)",
+    "rerankCandidateK": "Rerank candidate count",
+    "rerankCandidateKLimit": "Rerank candidate count must be at least the retrieval top-k.",
+    "graphOverride": "Knowledge graph expansion",
+    "graphMaxFacts": "Max graph facts",
+    "configInheritGlobal": "Follow global",
+    "configForceEnabled": "Enabled",
+    "configForceDisabled": "Disabled",
     "settingsTitle": "Knowledge base settings",
     "settingsLead": "Instance-wide switch. When on, configure an embedding model. When off, knowledge bases are unavailable for everyone.",
     "settingsOpen": "Enable knowledge bases",
@@ -1581,6 +1636,17 @@
     "path_outside_root": "The file path is outside this expert's storage root, so it cannot be read or written. Use a path under the storage root, or widen the storage root in expert settings (on Windows, set an explicit drive path such as D:/octop-data)."
   },
   "chat": {
+    "turn": {
+      "waiting": "Connection interrupted. Resuming in about {{seconds}}s ({{current}}/{{max}})",
+      "resuming": "Resuming from checkpoint ({{current}}/{{max}})",
+      "failed": "Failed",
+      "aborted": "Stopped",
+      "limit_reached": "Iteration limit reached",
+      "resume": "Resume from checkpoint",
+      "unconfirmed": "The turn status is unconfirmed. There is no active stream. Check the completed steps.",
+      "limitHint": "No safe model checkpoint is available. Check the completed steps, then adjust the iteration limit or send new instructions.",
+      "newBudget": "Continue with a new budget"
+    },
     "sharedExpert": {
       "banner": "Shared expert · provided by {{name}}"
     },
@@ -2250,6 +2316,7 @@
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
     "call_deferred_tool": "Call on demand",
+    "DeferExecuteTool": "Run tool",
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
@@ -2291,7 +2358,11 @@
     "runtimeReady": "Ready v{{version}}",
     "runtimeMissing": "Not found",
     "runtimeUnknown": "Checking…",
-    "installHint": "The Octop desktop app bundles the runtime. For other installs, run npm install -g open-computer-use on the machine running Octop, then check again.",
+    "install": "Auto install",
+    "installing": "Installing…",
+    "installSuccess": "Runtime installed",
+    "installFailed": "Auto-install failed: {{error}}",
+    "installFailedManual": "Run {{command}} manually on the machine running Octop, then check again.",
     "permissions": {
       "accessibility": "Accessibility",
       "screenRecording": "Screen Recording"
@@ -2302,7 +2373,30 @@
     "permissionHint": "Permissions go to the app running Octop: \"Octop\" for the desktop app, or your terminal when started from the command line. Click Request access, turn on \"Octop\" in System Settings, then check again.",
     "requestPermissions": "Request access",
     "recheck": "Check again",
-    "recheckHint": "Refresh after granting access or installing"
+    "recheckHint": "Refresh after granting access or installing",
+    "desktop": "Desktop",
+    "desktopRemote": "Octop remote desktop ({{display}})",
+    "desktopSession": "Current desktop session ({{display}})",
+    "desktopMissing": "No desktop found",
+    "openRemoteDesktop": "Open remote desktop",
+    "desktopHint": "This Linux server has no desktop. Install and start the Octop remote desktop under Remote desktop first; the expert works inside it and you can watch live on the remote desktop page.",
+    "atspiHint": "The accessibility component at-spi2-core is missing, so the expert cannot read app UIs. Run apt install at-spi2-core (or dnf install at-spi2-core), then restart the remote desktop.",
+    "desktopLocal": "This computer ({{display}})",
+    "changeTarget": "Change",
+    "connected": "Connected",
+    "targetTitle": "Which computer should computer use operate?",
+    "targetLead": "This machine has both its own desktop and an Octop remote desktop. Pick the one the expert operates from chat; you can switch any time on the card.",
+    "targetConfirm": "Turn on computer use",
+    "target": {
+      "local": {
+        "title": "This computer",
+        "desc": "Operates the screen of the computer running Octop, using the mouse and keyboard you are using."
+      },
+      "remote": {
+        "title": "Octop remote desktop",
+        "desc": "Works inside the separate remote desktop without disturbing this computer. Watch live on the Remote desktop page and take over any time."
+      }
+    }
   },
   "toolSettings": {
     "title": "Tool settings",
@@ -4939,6 +5033,8 @@
     }
   },
   "agentConfig": {
+    "turnResumeAttempts": "Automatic resumes per turn",
+    "turnResumeHelp": "Resume from a checkpoint after model retries fail. Set to 0 to disable or start with 1. Requires a compatible Harness release.",
     "runtimeGroups": {
       "modelLimits": "Model and usage limits",
       "toolCallLimit": "Tool call limit",
@@ -8575,6 +8671,7 @@
     "runner_pi": "Pi",
     "runner_qwen_code": "Qwen Code",
     "runner_antigravity": "Antigravity",
+    "runner_deepseek_harness": "DeepSeek Harness",
     "intro_opencode": "Open-source AI coding agent; connect via stdio ACP.",
     "intro_codebuddy": "Tencent Cloud CodeBuddy Code — start with codebuddy --acp.",
     "intro_claude_code": "Anthropic Claude Code terminal coding assistant.",
@@ -8584,6 +8681,7 @@
     "intro_pi": "Pi coding agent via pi-acp bridge (npx -y pi-acp).",
     "intro_qwen_code": "Alibaba Qwen Code CLI — start with qwen --acp.",
     "intro_antigravity": "Google Antigravity CLI — start with agy acp.",
+    "intro_deepseek_harness": "DeepSeek Harness CLI — install it, then start with dsh acp.",
     "intro_custom": "Custom agent: {{command}}",
     "runnerNeedsConfig": "Enabled — configure command",
     "clickCardToConfigure": "Click the card to set the launch command first",

@@ -674,11 +674,11 @@
       "icon": "open-computer-use",
       "color": "#2563eb",
       "phase": "available",
-      "mcp_mode": "stdio",
+      "mcp_mode": "internal",
       "category": "productivity",
       "auth_hint": {
-        "en": "No credentials needed. It controls the logged-in desktop of the computer running Octop. The Octop desktop app bundles the runtime; elsewhere install it with npm install -g open-computer-use. On macOS, grant Accessibility and Screen Recording to the app running Octop (\"Octop\" for the desktop app); the expert's Computer use card in Tools shows the status and opens the right settings.",
-        "zh": "无需凭证。它会操控运行 Octop 的这台电脑当前登录的桌面。Octop 桌面客户端已内置运行时；其他环境请先执行 npm install -g open-computer-use。macOS 需把辅助功能与屏幕录制授权给运行 Octop 的应用（桌面客户端即「Octop」）；专家「工具」页的电脑操控卡片会显示状态并打开对应设置。"
+        "en": "No credentials needed. It controls the logged-in desktop of the computer running Octop. The Octop desktop app bundles the runtime; elsewhere install it with npm install -g open-computer-use. On macOS, grant Accessibility and Screen Recording to the app running Octop (\"Octop\" for the desktop app); the expert's Computer use card in Tools shows the status and opens the right settings. On a Linux server without its own desktop, it operates the Octop remote desktop (needs at-spi2-core); when both exist, the card asks which one to operate.",
+        "zh": "无需凭证。它会操控运行 Octop 的这台电脑当前登录的桌面。Octop 桌面客户端已内置运行时；其他环境请先执行 npm install -g open-computer-use。macOS 需把辅助功能与屏幕录制授权给运行 Octop 的应用（桌面客户端即「Octop」）；专家「工具」页的电脑操控卡片会显示状态并打开对应设置。没有自己桌面的 Linux 服务器会操控 Octop 远程桌面（需安装 at-spi2-core）；两者都有时，卡片会让你选择操控哪一个。"
       }
     },
     {

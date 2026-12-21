@@ -82,6 +82,12 @@ class AgentRuntimeFields(BaseModel):
         default=None,
         description="Retry a model call that raises. Omit to leave retries on.",
     )
+    turn_resume_max_attempts: int | None = Field(
+        default=None,
+        ge=0,
+        le=10,
+        description="Checkpoint recoveries per turn after request retries. Zero disables recovery.",
+    )
     model_retry_max_retries: int | None = Field(
         default=None,
         ge=0,
