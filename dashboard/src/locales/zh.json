@@ -8351,6 +8351,7 @@
       "knowledge": "笔记与知识",
       "travel": "出行与地图",
       "productivity": "通讯与效率",
+      "calendar": "日历",
       "media": "资讯与娱乐",
       "professional": "专业工具",
       "self_hosted": "自托管 / 扩展"
@@ -8441,6 +8442,7 @@
     },
     "configuredBadge": "已连接",
     "clickToConnect": "点击连接此连接器",
+    "addInstanceHint": "添加实例",
     "noInstancesHint": "在「服务目录」中选择服务并完成授权",
     "browseCatalog": "浏览服务目录",
     "noInstances": "暂无连接",

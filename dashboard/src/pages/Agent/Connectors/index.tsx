@@ -2077,7 +2077,11 @@ function ConnectorConfigDrawer({
                 />
               ) : (
                 <Input
-                  type={field.field_type === "url" ? "url" : "text"}
+                  type={
+                    field.field_type === "url" && entry.kind !== "caldav"
+                      ? "url"
+                      : "text"
+                  }
                   autoComplete="off"
                   data-1p-ignore="true"
                   data-lpignore="true"

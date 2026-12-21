@@ -1,5 +1,6 @@
 import tencentArdot from "./tencent-ardot.png";
 import baiduMap from "./baidu-map.png";
+import caldav from "./caldav.png";
 import cnb from "./cnb.svg";
 import ctripWendao from "./ctrip-wendao.png";
 import didi from "./didi.svg";
@@ -41,6 +42,7 @@ export const CONNECTOR_LOGOS: Record<string, string> = {
   "tencent-docs": tencentDocs,
   "baidu-map": baiduMap,
   "qq-mail": qqMail,
+  caldav,
   "qq-music": qqMusic,
   fliggy,
   "ctrip-wendao": ctripWendao,

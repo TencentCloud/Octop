@@ -8351,6 +8351,7 @@
       "knowledge": "Notes & knowledge",
       "travel": "Travel & maps",
       "productivity": "Mail & tasks",
+      "calendar": "Calendar",
       "media": "News & media",
       "professional": "Professional",
       "self_hosted": "Self-hosted"
@@ -8441,6 +8442,7 @@
     },
     "configuredBadge": "Connected",
     "clickToConnect": "Click to connect this connector",
+    "addInstanceHint": "Add an instance",
     "noInstancesHint": "Pick a service in Catalog and complete authorization",
     "browseCatalog": "Browse catalog",
     "oneClickOAuth": "Authorize",
