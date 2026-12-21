@@ -1,0 +1,224 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 12px;
+  background: var(--fn-bg-elevated);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgb(88 80 236 / 22%);
+
+  img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+}
+
+.titleBlock {
+  flex: 1;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fn-text-primary);
+}
+
+.pill {
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 999px;
+}
+
+.pillOn {
+  .pill();
+  color: var(--fn-color-success);
+  background: color-mix(in srgb, var(--fn-color-success) 12%, transparent);
+}
+
+.pillWarn {
+  .pill();
+  color: var(--fn-color-warning-text, var(--fn-color-warning));
+  background: var(--fn-bg-warning-light);
+}
+
+.desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 48px;
+
+  @media (max-width: 767px) {
+    padding-left: 0;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 13px;
+}
+
+.rowLabel {
+  color: var(--fn-text-primary);
+  font-weight: 500;
+}
+
+.rowValue {
+  color: var(--fn-text-secondary);
+}
+
+.ok {
+  flex-shrink: 0;
+  color: var(--fn-color-success);
+}
+
+.warn {
+  flex-shrink: 0;
+  color: var(--fn-color-warning);
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+}
+
+.errorHint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-color-error, #ff4d4f);
+  word-break: break-word;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modalLead {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fn-text-secondary);
+}
+
+.targets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.target {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 10px;
+  background: var(--fn-bg-elevated);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+
+  &:hover {
+    border-color: var(--fn-color-primary, #1677ff);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-primary, #1677ff);
+    outline-offset: 2px;
+  }
+}
+
+.targetSelected {
+  .target();
+  border-color: var(--fn-color-primary, #1677ff);
+  background: color-mix(
+    in srgb,
+    var(--fn-color-primary, #1677ff) 6%,
+    var(--fn-bg-elevated)
+  );
+}
+
+.targetIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--fn-color-primary, #1677ff);
+}
+
+.targetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.targetTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fn-text-primary);
+}
+
+.targetDisplay {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+}
+
+.targetDesc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+}

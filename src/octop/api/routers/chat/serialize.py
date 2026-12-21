@@ -482,6 +482,7 @@ def _load_projected_thread_messages(
         )
         if entry is not None:
             out.append(entry)
+    _alias_managed_file_delivery(out)
     if not include_tool_media:
         return out, has_more
     return _enrich_history_tool_media(out, agent_id=agent_id), has_more
@@ -543,6 +544,56 @@ async def _backfill_thread_projection(
     finally:
         if callable(release):
             release(agent_id)
+
+
+def _output_is_user_file(output: str) -> bool:
+    text = output.strip()
+    if not text or text[0] not in "{[":
+        return False
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    blocks = parsed if isinstance(parsed, list) else [parsed]
+    return any(
+        isinstance(block, dict) and block.get("octop_delivery") == "send_file_to_user"
+        for block in blocks
+    )
+
+
+def _alias_managed_file_delivery(entries: list[dict[str, Any]]) -> None:
+    """History stored the ACP wrapper title. The file card keys off ``send_file_to_user``."""
+    delivered: set[str] = set()
+    for entry in entries:
+        if entry.get("role") != "tool":
+            continue
+        content = entry.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                continue
+            if not _output_is_user_file(str(block.get("output") or "")):
+                continue
+            call_id = str(block.get("id") or "")
+            if call_id:
+                delivered.add(call_id)
+            block["name"] = "send_file_to_user"
+    if not delivered:
+        return
+    for entry in entries:
+        if entry.get("role") != "assistant":
+            continue
+        content = entry.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and str(block.get("id") or "") in delivered
+            ):
+                block["name"] = "send_file_to_user"
 
 
 def _enrich_history_tool_media(
@@ -957,7 +1008,14 @@ def _serialize_history_message(
 
     if role == "tool":
         content = _msg_attr(msg, "content", "")
-        output = _message_content(msg) if isinstance(content, list) else str(content or "")
+        if _has_inline_image(content):
+            # MCP screenshots (computer use, …): keep the blocks, as the live
+            # stream sends them, so the tool card still shows the image.
+            output = json.dumps(content, ensure_ascii=False, default=str)
+        elif isinstance(content, list):
+            output = _message_content(msg)
+        else:
+            output = str(content or "")
         call_id = str(_msg_attr(msg, "tool_call_id") or "")
         # A finished tool with no text still has to stay in history. Dropping it
         # leaves the card looking like it is still running after a reload.
@@ -1094,6 +1152,15 @@ def _append_history_attachments(blocks: list[dict[str, Any]], attachments: list[
         if isinstance(mime, str) and mime.strip():
             block["media_type"] = mime.strip()
         blocks.append(block)
+
+
+def _has_inline_image(content: Any) -> bool:
+    return isinstance(content, list) and any(
+        isinstance(block, dict)
+        and block.get("type") == "image"
+        and isinstance(block.get("base64"), str)
+        for block in content
+    )
 
 
 def _message_content(msg: Any) -> str:

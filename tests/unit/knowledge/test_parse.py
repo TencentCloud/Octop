@@ -313,3 +313,98 @@ def test_parse_wps_raises_when_anydoc_returns_empty(
     )
     with pytest.raises(ValueError, match="failed to extract"):
         parse_document(path)
+
+
+def test_parse_pdf_auto_per_page_falls_back_on_garbled_and_blank_pages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    pdf = tmp_path / "mixed.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    pages = [
+        SimpleNamespace(extract_text=lambda: "Chapter 1: Normal readable text."),
+        SimpleNamespace(extract_text=lambda: "/G21/G22/G23/G24/G25"),
+        SimpleNamespace(extract_text=lambda: ""),
+    ]
+    monkeypatch.setattr("pypdf.PdfReader", lambda _p: SimpleNamespace(pages=pages))
+
+    ocr_pages_called: list[list[int]] = []
+
+    class _PerPageOcr:
+        def __call__(self, _path: Path) -> str:
+            return "full-doc-ocr"
+
+        def extract_pages(self, _path: Path, page_indices: list[int]) -> dict[int, str]:
+            ocr_pages_called.append(list(page_indices))
+            return {1: "Recovered glyph page", 2: "Scanned page 3"}
+
+    result = parse_document(pdf, ocr=_PerPageOcr(), pdf_parse_mode="auto_per_page")
+    assert ocr_pages_called == [[1, 2]]
+    assert result == "Chapter 1: Normal readable text.\nRecovered glyph page\nScanned page 3"
+
+    # text_only never invokes OCR
+    ocr_pages_called.clear()
+    text_only = parse_document(pdf, ocr=_PerPageOcr(), pdf_parse_mode="text_only")
+    assert ocr_pages_called == []
+    assert "/G21/G22" in text_only
+
+    # force_ocr invokes full-doc OCR directly
+    assert parse_document(pdf, ocr=_PerPageOcr(), pdf_parse_mode="force_ocr") == "full-doc-ocr"
+
+    # force_ocr without OCR enabled fails explicitly
+    with pytest.raises(RuntimeError, match="OCR is not enabled"):
+        parse_document(pdf, ocr=None, pdf_parse_mode="force_ocr")
+
+
+def test_parse_pdf_all_garbled_triggers_plain_ocr_and_drops_garbage_without_ocr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    pdf = tmp_path / "garbled.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    pages = [
+        SimpleNamespace(extract_text=lambda: "/G21/G22/G23/G24"),
+        SimpleNamespace(extract_text=lambda: "(cid:12)(cid:13)(cid:14)(cid:15)"),
+    ]
+    monkeypatch.setattr("pypdf.PdfReader", lambda _p: SimpleNamespace(pages=pages))
+
+    # Without OCR, garbled glyph layers are dropped instead of indexed as garbage.
+    assert parse_document(pdf, ocr=None, pdf_parse_mode="auto_per_page") == ""
+
+    # With a plain callable OCR stub, OCR is invoked instead of skipped.
+    calls: list[Path] = []
+    text = parse_document(
+        pdf,
+        ocr=lambda p: calls.append(p) or "Recovered OCR text",
+        pdf_parse_mode="auto_per_page",
+    )
+    assert calls == [pdf]
+    assert text == "Recovered OCR text"
+
+
+def test_parse_pdf_does_not_misclassify_prose_mentioning_cid(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    pdf = tmp_path / "article.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    prose = (
+        "This troubleshooting guide explains why some broken PDF fonts emit (cid:12) "
+        "tokens when ToUnicode tables are missing from the document."
+    )
+    monkeypatch.setattr(
+        "pypdf.PdfReader",
+        lambda _p: SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda: prose)]),
+    )
+    called = False
+
+    def _fail_ocr(_p: Path) -> str:
+        nonlocal called
+        called = True
+        return "should not run"
+
+    assert parse_document(pdf, ocr=_fail_ocr, pdf_parse_mode="auto_per_page") == prose
+    assert not called

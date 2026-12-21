@@ -157,6 +157,7 @@ interface ChatInputActionsRowProps {
   contextUsedTokens?: number | null;
   contextMaxTokens?: number;
   decisionSaved?: number;
+  onCompact?: () => void;
   availableModels?: ResolvedModel[];
   selectedModel?: string | null;
   defaultModel?: string | null;
@@ -232,6 +233,7 @@ export default function ChatInputActionsRow({
   contextUsedTokens = null,
   decisionSaved = 0,
   contextMaxTokens = 128_000,
+  onCompact,
   availableModels,
   selectedModel,
   onModelChange,
@@ -1480,6 +1482,8 @@ export default function ChatInputActionsRow({
             selectedConnectors={selectedConnectors}
             isMobile={isMobile}
             decisionSaved={decisionSaved}
+            onCompact={onCompact}
+            compactDisabled={isStreaming || disabled}
           />
         )}
         {/* Desktop: dedicated newChatBtn; mobile: replace polish with new-chat */}
