@@ -1538,7 +1538,63 @@
   background: var(--fn-bg-secondary);
 }
 
+.segmentStats {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  span {
+    color: var(--fn-text-secondary);
+  }
+}
+
+.segmentBody {
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  :is(h1, h2, h3, h4, h5, h6, p, ul, ol, pre) {
+    font-size: inherit;
+    margin: 4px 0;
+  }
+  :is(ul, ol) {
+    padding-inline-start: 1.6em;
+  }
+  pre {
+    white-space: pre-wrap;
+  }
+}
+
+.segmentChildren {
+  margin-top: 8px;
+  font-size: 12px;
+  summary {
+    cursor: pointer;
+    color: var(--fn-color-primary, #1677ff);
+    width: fit-content;
+  }
+  > div {
+    margin-top: 8px;
+    padding: 4px 10px;
+    border-left: 2px solid var(--fn-border-secondary);
+  }
+  span {
+    color: var(--fn-text-secondary);
+  }
+}
+
 .chunkCardLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+  strong {
+    color: var(--fn-color-primary, #1677ff);
+  }
+  span:last-child {
+    margin-inline-start: auto;
+  }
   margin-bottom: 6px;
   font-size: 12px;
   color: var(--fn-text-secondary);
@@ -1565,6 +1621,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .previewModalTitleRow {
+    flex-wrap: wrap;
+  }
+
+  .previewModalTitleText {
+    flex-basis: 100%;
+  }
 }
 
 .previewModalExpandBtn {
