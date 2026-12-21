@@ -353,6 +353,72 @@ def test_configure_browser_profiles_dir_sets_env(
     assert os.environ["BROWSER_USE_PROFILES_DIR"] == str(root.resolve())
 
 
+def test_configure_browser_screenshots_dir_updates_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop_browser.settings import settings as hb_settings
+
+    from octop.infra.utils.browser_media import configure_browser_screenshots_dir
+
+    monkeypatch.delenv("BROWSER_USE_SCREENSHOTS_DIR", raising=False)
+    previous = hb_settings.screenshots_dir
+    target = tmp_path / "outbound" / "screenshots"
+    try:
+        configure_browser_screenshots_dir(target)
+        assert target.is_dir()
+        assert os.environ["BROWSER_USE_SCREENSHOTS_DIR"] == str(target.resolve())
+        assert hb_settings.screenshots_dir == target.resolve()
+    finally:
+        hb_settings.screenshots_dir = previous
+
+
+def test_resolve_agent_screenshot_path(tmp_path: Path) -> None:
+    from octop.infra.utils.browser_media import resolve_agent_screenshot_path
+
+    ws = tmp_path / "agent-ws"
+    ws.mkdir()
+    ws_real = ws.resolve()
+    shots = (ws_real / "outbound" / "screenshots").resolve()
+
+    for empty in (None, "", "   "):
+        out = resolve_agent_screenshot_path(ws, empty)
+        assert out.parent == shots
+        assert out.name.startswith("octop-")
+        assert out.suffix == ".png"
+
+    assert resolve_agent_screenshot_path(ws, "aliyun.png") == shots / "aliyun.png"
+    assert resolve_agent_screenshot_path(ws, "sub/aliyun.png") == shots / "sub" / "aliyun.png"
+    assert (shots / "sub").is_dir()
+    assert resolve_agent_screenshot_path(ws, "outbound/screenshots/aliyun.png") == (
+        shots / "aliyun.png"
+    )
+    assert resolve_agent_screenshot_path(ws, "outbound/custom.png") == (
+        ws_real / "outbound" / "custom.png"
+    )
+
+    in_ws_abs = ws_real / "notes" / "shot.png"
+    assert resolve_agent_screenshot_path(ws, str(in_ws_abs)) == in_ws_abs
+    assert in_ws_abs.parent.is_dir()
+
+    for outside in (
+        "/tmp/aliyun.png",
+        "/root/.harness-browser/screenshots/a.png",
+        "~/a.png",
+    ):
+        resolved = resolve_agent_screenshot_path(ws, outside)
+        assert resolved == shots / Path(outside).name
+
+    with pytest.raises(ValueError, match=r"\.\."):
+        resolve_agent_screenshot_path(ws, "../escape.png")
+
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    symlink_dir = shots / "escape"
+    symlink_dir.symlink_to(outside_dir)
+    with pytest.raises(ValueError, match="workspace"):
+        resolve_agent_screenshot_path(ws, "escape/leak.png")
+
+
 def test_legacy_profiles_migrated_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.infra.utils import browser_media as media
     from octop.infra.utils.paths import PathLayout
