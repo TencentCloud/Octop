@@ -28,7 +28,6 @@ from octop.infra.theme_sync import (
 from octop.infra.themes import (
     MAX_THEME_ZIP_BYTES,
     active_theme_env_override,
-    build_theme_template_zip,
     bundled_default_theme_preview,
     delete_theme,
     find_theme_preview,
@@ -199,20 +198,6 @@ async def upload_theme(
             details={"detail": str(exc)},
         ) from exc
     return ThemeItemView(**asdict(installed))
-
-
-@router.get("/template", summary="Download starter theme template ZIP")
-async def download_theme_template(
-    _: Any = Depends(require_permission("themes")),
-) -> Response:
-    return Response(
-        build_theme_template_zip(),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": 'attachment; filename="octop-theme-starter.zip"',
-            "Cache-Control": "no-store",
-        },
-    )
 
 
 @router.get("/{theme_id}/preview", summary="Theme screenshot")
