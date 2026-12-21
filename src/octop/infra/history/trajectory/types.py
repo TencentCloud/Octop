@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 TrajectoryKind = Literal[
+    "turn",
     "user",
     "assistant",
     "tool",

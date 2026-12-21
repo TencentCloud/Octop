@@ -78,7 +78,11 @@ export function deferredCallTargetName(args: unknown): string | null {
     return raw || null;
   }
   if (!args || typeof args !== "object" || Array.isArray(args)) return null;
-  const record = args as { name?: unknown; toolName?: unknown; tool_name?: unknown };
+  const record = args as {
+    name?: unknown;
+    toolName?: unknown;
+    tool_name?: unknown;
+  };
   const name = record.toolName ?? record.tool_name ?? record.name;
   if (typeof name !== "string") return null;
   const trimmed = name.trim();
