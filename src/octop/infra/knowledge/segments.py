@@ -32,21 +32,29 @@ def group_metadata(
     first = count = 0
     for i, part in enumerate(parts):
         end = part.start + len(part.text)
-        if (
-            i == 0
-            or part.boundary == "start"
-            or end - parts[first].start > MAX_GROUP_CHARS
-            or (part.boundary == "compare" and _similarity(vectors[i - 1], vectors[i]) < threshold)
-        ):
+        reason = ""
+        if i == 0:
+            reason = "document"
+        elif part.boundary in {"start", "item"}:
+            reason = "section" if part.boundary == "start" else "item"
+        elif end - parts[first].start > MAX_GROUP_CHARS:
+            reason = "limit"
+        elif part.boundary == "compare" and _similarity(vectors[i - 1], vectors[i]) < threshold:
+            reason = "topic"
+        meta: dict[str, object] = {"offset": part.start}
+        if reason:
             first = i
             count += 1
-        meta: dict[str, object] = {"semantic_group": first, "offset": part.start}
-        if first != i:
+            meta["reason"] = reason
+            if part.section:
+                meta["section"] = part.section
+        else:
             prev_end = parts[i - 1].start + len(parts[i - 1].text)
             if prev_end > part.start:
                 meta["overlap"] = prev_end - part.start
             elif prev_end < part.start:
                 meta["gap"] = text[prev_end : part.start]
+        meta["semantic_group"] = first
         rows.append(meta)
     if rows:
         rows[0]["group_count"] = count
@@ -99,6 +107,7 @@ class GraphPassages:
     units: dict[int, str]
     members: dict[int, list[int]]
     starts: dict[int, int]
+    headers: dict[int, dict[str, object]]
 
     def source_ordinal(self, ordinal: int, name: str) -> int:
         """Anchor facts to the base unit mentioning the entity, even after edits."""
@@ -128,4 +137,5 @@ def graph_passages(rows: Sequence[tuple[int, str, object]]) -> GraphPassages:
         grouped.setdefault(first, []).append((ordinal, text, meta))
     chunks = [(first, join_group(group)) for first, group in grouped.items()]
     members = {first: [i for i, _, _ in group] for first, group in grouped.items()}
-    return GraphPassages(chunks, {i: t for i, t, _ in rows}, members, starts)
+    headers = {first: group[0][2] for first, group in grouped.items()}
+    return GraphPassages(chunks, {i: t for i, t, _ in rows}, members, starts, headers)

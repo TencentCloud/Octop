@@ -5,6 +5,19 @@ import {
   requestUpload,
 } from "../request";
 
+export interface KnowledgeDocumentChunks {
+  id: string;
+  filename: string;
+  chunks: { ordinal: number; text: string }[];
+  groups?: {
+    ordinal: number;
+    text: string;
+    members: number[];
+    reason: "document" | "section" | "item" | "topic" | "limit" | null;
+    section: string | null;
+  }[];
+}
+
 export interface KnowledgeLimits {
   max_bases_per_owner: number;
   max_docs_per_kb: number;
@@ -558,11 +571,9 @@ export const knowledgeBasesApi = {
     ),
 
   listDocumentChunks: (id: string, documentId: string) =>
-    request<{
-      id: string;
-      filename: string;
-      chunks: { ordinal: number; text: string }[];
-    }>(`/knowledge-bases/${id}/documents/${documentId}/chunks`),
+    request<KnowledgeDocumentChunks>(
+      `/knowledge-bases/${id}/documents/${documentId}/chunks`,
+    ),
 
   /** Authenticated original-file bytes (download or preview). */
   fetchDocumentFile: (

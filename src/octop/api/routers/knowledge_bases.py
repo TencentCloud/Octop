@@ -1567,7 +1567,8 @@ async def refetch_web_page(
 
 @router.get(
     "/{kb_id}/documents/{doc_id}/chunks",
-    summary="List indexed slices for one document",
+    summary="List indexed slices and semantic groups for one document",
+    description="Each group contains the original passage and its ordered child chunk ordinals.",
 )
 async def list_document_chunks(
     kb_id: str,
