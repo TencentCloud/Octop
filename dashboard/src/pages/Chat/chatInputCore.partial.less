@@ -117,7 +117,18 @@
   padding-left: 8px;
 }
 
-/* Task card above the input box, inset from its edges. */
+/* Task card above the session usage bar and input box. */
+.taskDock {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--chat-column-pad-x, 32px);
+  flex-shrink: 0;
+
+  @media (max-width: 767px) {
+    padding: 0 12px;
+  }
+}
+
 .composerTaskDock {
   max-width: var(--chat-column-max, 1000px);
   min-width: 280px;

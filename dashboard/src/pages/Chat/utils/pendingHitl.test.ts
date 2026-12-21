@@ -207,6 +207,7 @@ describe("pendingHitl", () => {
         { name: "ask_user_question", args: { questions: "unparseable" } },
       ],
       questions: [],
+      pendingId: "pend-ask-2",
     });
   });
 

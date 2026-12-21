@@ -38,6 +38,7 @@ HITL_TOOL_EXCLUDE: frozenset[str] = frozenset(
         "ask_agent",
         "call_agent",
         "call_deferred_tool",
+        "DeferExecuteTool",
         "acp_runner",
         # Managed ACP permission fallback. It is not a built-in tool users toggle.
         "external-agent",

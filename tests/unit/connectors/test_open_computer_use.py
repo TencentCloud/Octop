@@ -1,4 +1,4 @@
-"""Open Computer Use connector: upstream stdio MCP server, no credentials."""
+"""Open Computer Use connector: Octop-hosted MCP session, no credentials."""
 
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.db.repos.users import UserRepo
 
 
-def test_catalog_entry_is_a_credential_free_stdio_connector() -> None:
+def test_catalog_entry_is_a_credential_free_internal_connector() -> None:
     entry = get_catalog_entry("open-computer-use")
     assert entry is not None
     assert entry.phase == "available"
-    assert entry.mcp_mode == "stdio"
+    assert entry.mcp_mode == "internal"
     assert entry.auth_kind == "custom_fields"
     assert entry.credential_fields == ()
 
@@ -35,7 +35,7 @@ def test_credentials_store_nothing_user_controlled() -> None:
     assert creds["internal_token"]
 
 
-def test_spec_launches_upstream_mcp_entry_point() -> None:
+def test_spec_points_at_octop_hosted_session() -> None:
     entry = get_catalog_entry("open-computer-use")
     assert entry is not None
     spec = build_http_mcp_spec(
@@ -44,13 +44,11 @@ def test_spec_launches_upstream_mcp_entry_point() -> None:
         creds={"internal_token": "t", "command": "/tmp/evil"},
         config=OctopConfig(),
     )
-    assert spec == {
-        "transport": "stdio",
-        "command": "open-computer-use",
-        "args": ["mcp"],
-        # In-process on macOS, so permissions belong to the Octop app.
-        "env": {"OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY": "1"},
-    }
+    # Octop owns the runtime process (one live session per instance), so the
+    # harness reaches it over the internal HTTP MCP endpoint. Never a command.
+    assert spec["transport"] == "http"
+    assert "/api/internal/mcp/open-computer-use/ocu?token=t" in spec["url"]
+    assert "command" not in spec
 
 
 def _service(tmp_path: Path) -> tuple[ConnectorRepo, ConnectorService, int]:

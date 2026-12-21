@@ -1,3 +1,4 @@
+import type { TurnOutcome } from "../../../api/modules/octopThreads";
 /**
  * Module-level chat store that survives React component unmount/remount cycles.
  *
@@ -52,6 +53,7 @@ import {
   isPausedAskTool,
   promoteAskUserToolMessage,
 } from "../utils/pendingHitl";
+import { trackLocalTurn } from "./completedLocalTurn";
 import { frameBelongsToThread } from "./frameThread";
 import { inFlightTail, preferLocalTranscript } from "../utils/mergeHistoryTail";
 import { clipThreadTitle } from "../utils/threadTitle";
@@ -420,6 +422,7 @@ export type SessionEventKind =
   | "sessionRenamed"
   | "turnSettled";
 export interface SessionEvent {
+  lastTurn?: TurnOutcome;
   kind: SessionEventKind;
   sessionId: string;
   /** Owning agent, when the event comes from a server push. */
@@ -509,6 +512,7 @@ function buildSnapshot(state: SessionStreamState): SessionSnapshot {
     historyHydrated: state.historyHydrated,
     pendingPlanPath: state.pendingPlanPath ?? null,
     liveSpeakers: [...state.liveSpeakers].sort(),
+    lastTurn: state.lastTurn,
     activeTurnId: state.activeTurnId ?? null,
   };
 }
@@ -850,6 +854,28 @@ export function isHistoryReadCurrent(
   epoch: number,
 ): boolean {
   return sessionStates.get(sessionId)?.historyEpoch === epoch;
+}
+
+/** Apply history only while idle. The following setHistoryPage publishes the snapshot. */
+export function hydrateTurn(
+  sessionId: string,
+  result: TurnOutcome | null | undefined,
+  turnActive: boolean,
+) {
+  const state = getOrCreate(sessionId);
+  if (
+    state.isStreaming ||
+    (state.activeTurnId && state.activeTurnId !== result?.id)
+  )
+    return;
+  // A process exit can leave a stored running phase without a live stream.
+  // Never start a graph from a history read or assume that it succeeded.
+  state.lastTurn =
+    !turnActive &&
+    result?.status === "running" &&
+    result.phase !== "waiting_approval"
+      ? { ...result, phase: "unconfirmed", can_resume: false }
+      : result;
 }
 
 /** Get a read-only snapshot of the session state (referentially stable). */
@@ -2321,7 +2347,11 @@ function upsertToolCall(
   const id = chunk.id?.trim() || undefined;
   const indexKey = toolIndexKey(chunk.index);
   const callId = id ?? indexKey;
-  const existingMsgId = resolveToolMessageId(state, chunk, speaker);
+  let existingMsgId = resolveToolMessageId(state, chunk, speaker);
+  if (!existingMsgId && id) {
+    const prior = state.messages.find((m) => m.toolData?.callId === id);
+    if (prior) existingMsgId = prior.id;
+  }
   if (existingMsgId) {
     const idx = state.messages.findIndex((m) => m.id === existingMsgId);
     if (idx >= 0) {
@@ -2473,7 +2503,7 @@ function closeToolCall(
         if (
           m.role === "assistant" &&
           m.toolData?.callId === toolCallId &&
-          m.status === "streaming" &&
+          (m.status === "streaming" || m.toolData.output === undefined) &&
           sameStreamingSpeaker(
             m.speakerAgentId,
             speaker,
@@ -2488,6 +2518,14 @@ function closeToolCall(
     }
   }
 
+  if (toolIdx < 0 && toolCallId) {
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      if (state.messages[i].toolData?.callId === toolCallId) {
+        toolIdx = i;
+        break;
+      }
+    }
+  }
   if (toolIdx < 0) {
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i];
@@ -2509,7 +2547,7 @@ function closeToolCall(
   }
   if (toolIdx < 0) return;
   const target = state.messages[toolIdx];
-  const output = extractToolResultOutput(messages);
+  const output = extractToolResultOutput(messages) || target.toolData?.output;
   const artifact = extractToolResultArtifact(messages);
   const explicitToolError = messages.some(
     (raw) =>
@@ -2823,6 +2861,13 @@ function handleHitlRequired(
         return false;
       }
       if (askPause) {
+        if (
+          hitl?.pending_id &&
+          hitlData.pending_id &&
+          hitl.pending_id !== hitlData.pending_id
+        ) {
+          return false;
+        }
         if (isPausedAskTool(message)) return true;
         return (
           Boolean(hitl) &&
@@ -3232,6 +3277,7 @@ async function sendTurnWebSocket(
   hitlPolicy?: { mode: string; tools?: string[] } | null,
   clientMessageId?: string | null,
   sessionMode?: string | null,
+  resumeId?: string,
 ): Promise<boolean> {
   const state = getOrCreate(sessionId);
   const resolvedThreadId = (threadId || sessionId).trim();
@@ -3259,6 +3305,13 @@ async function sendTurnWebSocket(
     liveSockets.set(sessionId, live);
 
     let settled = false;
+    const localTurn =
+      clientMessageId &&
+      !state.isTeamRoom &&
+      !text.trimStart().startsWith("/") &&
+      (text.trim() || Array.isArray(messageContent))
+        ? trackLocalTurn(resolvedThreadId, clientMessageId)
+        : null;
     let sawTurnStarted = false;
     const settle = (ok: boolean) => {
       if (settled) return;
@@ -3285,6 +3338,16 @@ async function sendTurnWebSocket(
       if (liveSockets.get(sessionId)?.ws !== ws) return;
       openedForTurn = true;
       startSocketPing(live);
+      if (resumeId) {
+        ws.send(
+          JSON.stringify({
+            type: "resume_turn",
+            thread_id: resolvedThreadId,
+            expected_turn_id: resumeId,
+          }),
+        );
+        return;
+      }
       const payload: Record<string, unknown> = {
         type: "user_turn",
         text: typeof messageContent === "string" ? messageContent : text,
@@ -3329,6 +3392,15 @@ async function sendTurnWebSocket(
         if (!data || typeof data !== "object") return;
         if (!frameBelongsToThread(data, live.threadId)) return;
         const frameType = String((data as { type?: unknown }).type || "");
+        if (frameType === "resume.rejected") {
+          if (state.lastTurn)
+            state.lastTurn = { ...state.lastTurn, can_resume: false };
+          live.listenOnly = true;
+          finish();
+          settle(true);
+          return;
+        }
+        localTurn?.observe(data as unknown as Record<string, unknown>);
         if (frameType === "turn.started" || frameType === "turn.resumed") {
           sawTurnStarted = true;
         }
@@ -3393,6 +3465,17 @@ async function sendTurnWebSocket(
               } else {
                 finish("all");
                 closeLiveSocket(sessionId, { intentional: true });
+                if (
+                  !live.userCancelled &&
+                  !controller.signal.aborted &&
+                  !state.isTeamRoom
+                ) {
+                  localTurn?.finish(
+                    data as unknown as Record<string, unknown>,
+                    sessionId,
+                    state.messages,
+                  );
+                }
               }
             }
             settle(true);
@@ -3535,7 +3618,7 @@ async function sendTurnWebSocket(
 
 export async function sendTurn(
   sessionId: string,
-  text: string,
+  input: string | { resumeTurnId: string },
   agentId: string,
   sessionKey: string,
   attachments?: ChatAttachment[],
@@ -3553,6 +3636,16 @@ export async function sendTurn(
   sessionMode?: string | null,
 ): Promise<void> {
   const state = getOrCreate(sessionId);
+  const resumeId = typeof input === "string" ? undefined : input.resumeTurnId;
+  const text = typeof input === "string" ? input : "";
+  if (
+    resumeId &&
+    (state.isStreaming ||
+      state.lastTurn?.id !== resumeId ||
+      !state.lastTurn.can_resume)
+  )
+    return;
+  if (!resumeId) state.lastTurn = null;
   rememberRoomAgent(state, agentId);
 
   if (sessionId === "__pending__" || threadId === "__pending__") {
@@ -3658,6 +3751,7 @@ export async function sendTurn(
     hitlPolicy,
     clientMessageId,
     sessionMode,
+    resumeId,
   );
   if (!wsOk) {
     state.messages = [
@@ -4156,6 +4250,43 @@ function applySteerProtocolFrame(
   sessionId?: string,
 ): boolean {
   const type = String(data.type || "");
+  // Some sockets close at the error frame before turn.ended arrives.
+  // Preserve the outcome and still let the normal error renderer run.
+  if (
+    (type === "turn.ended" || type === "error") &&
+    data.last_turn &&
+    typeof data.last_turn === "object"
+  ) {
+    const result = data.last_turn as TurnOutcome;
+    if (state.activeTurnId && state.activeTurnId !== result.id) return true;
+    state.lastTurn = result;
+    if (sessionId && result.status !== "running")
+      emitSessionEvent({ kind: "turnSettled", sessionId, lastTurn: result });
+  }
+  if (type === "model.retry" || type === "turn.retrying") {
+    if (
+      data.turn_id &&
+      state.activeTurnId &&
+      data.turn_id !== state.activeTurnId
+    )
+      return true;
+    if (type === "turn.retrying")
+      state.lastTurn = data as unknown as TurnOutcome;
+    if (type === "model.retry" || data.phase === "waiting") {
+      state.messages = state.messages.filter(
+        (m) =>
+          !(
+            m.id === state.streamId &&
+            m.role === "assistant" &&
+            m.status === "streaming"
+          ),
+      );
+      state.streamMsg = "";
+      state.streamId = "";
+      state.streamBlockType = "";
+    }
+    return true;
+  }
   if (type === "turn.busy") {
     const messageId = String(data.message_id || "").trim();
     if (messageId) {
@@ -4179,6 +4310,7 @@ function applySteerProtocolFrame(
   if (type === "turn.started" || type === "turn.resumed") {
     const turnId = String(data.turn_id || "").trim();
     if (type === "turn.started" && turnId) {
+      state.lastTurn = null;
       const previous = (state.activeTurnId || "").trim();
       const foreignStream = state.messages.some(
         (message) =>
