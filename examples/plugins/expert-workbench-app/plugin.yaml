@@ -1,0 +1,20 @@
+id: expert-workbench-app
+version: 0.1.0
+name: 专家工作台
+description: 实时展示所有专家的工作状态、空闲情况与任务统计的可视化工作台应用
+kind: tool
+entry: main.py
+icon: icon.svg
+group: tools
+
+apps:
+  - id: workbench
+    name: 专家工作台
+    labels:
+      zh: 专家工作台
+      en: Expert Workbench
+    description: 实时监控专家工作/空闲状态、任务数、定时作业与 Token 负载
+    icon: monitor
+    mode: iframe
+    entry: ui/workbench/index.html
+    order: 10

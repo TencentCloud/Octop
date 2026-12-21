@@ -15,9 +15,11 @@ from octop.infra.agents.security.hitl_session import (
     HitlSessionPolicy,
     HitlSessionPolicyStore,
 )
+from octop.infra.gateway.hitl.approval_prompt import parse_prompt_request_id
 from octop.infra.gateway.hitl.format import (
     extract_questions,
     format_ask_card,
+    format_hitl_card,
     is_ask_action_requests,
     parse_action_requests,
     parse_ask_reply,
@@ -316,6 +318,37 @@ class HitlChannelCoordinator:
             _log.exception("native approval card failed pending=%s", record.pending_id)
             return False
 
+    async def present_pending(
+        self,
+        record: HitlPendingRecord,
+        *,
+        locale: str | Locale,
+        next_card_text: str | None = None,
+    ) -> MessageEvent | None:
+        """Single presentation entry for approvals, question 1, and follow-up questions.
+
+        Returns ``None`` when the channel already delivered the prompt natively
+        (or via its own text fallback), or a ``MessageEvent`` for text-only
+        surfaces (dashboard / CLI / channels without ``request_approval``).
+        """
+        lang = normalize_locale(str(locale))
+        if await self.send_native_approval(record):
+            return None
+        if next_card_text is not None:
+            return MessageEvent.text(
+                f"{tr('ask.answer_recorded', lang)}\n\n{next_card_text}",
+                metadata={"octop_hitl_pending_id": record.pending_id},
+            )
+        card = format_hitl_card(
+            record.action_requests,
+            pending_id=record.pending_id,
+            locale=lang,
+        )
+        return MessageEvent.text(
+            card,
+            metadata={"octop_hitl_pending_id": record.pending_id},
+        )
+
     def try_handoff(self, pending_id: str, decisions: list[dict[str, Any]]) -> bool:
         handoff = self._resume_handoff
         if handoff is None:
@@ -438,6 +471,20 @@ class HitlChannelCoordinator:
             user_id=user_id,
         )
 
+    def expire_pending_for_session(
+        self,
+        session_key: str,
+        *,
+        agent_id: str,
+        user_id: int | None = None,
+    ) -> None:
+        """Expire open pauses for an IM session (e.g. ``/new``, ``/stop``, ``/cancel``)."""
+        self._store.expire_pending_for_session(
+            session_key,
+            agent_id=agent_id,
+            user_id=user_id,
+        )
+
     def resolve_ask_pending(
         self,
         session_key: str,
@@ -470,6 +517,36 @@ class HitlChannelCoordinator:
             if not room_match and not member_match:
                 return None
         return record
+
+    def resolve_ask_card_callback(
+        self,
+        session_key: str,
+        *,
+        request_id: str,
+        agent_id: str,
+        user_id: int,
+        thread_id: str | None = None,
+    ) -> tuple[HitlPendingRecord | None, bool]:
+        """Match a native question-card click against the active pending step.
+
+        Returns ``(record, stale)``. When ``stale`` is True, the clicked card
+        belongs to an expired, superseded, or out-of-order question and must
+        not be forwarded to the model as a regular chat turn.
+        """
+        target_pending_id, target_index = parse_prompt_request_id(request_id)
+        if not target_pending_id:
+            return None, True
+        record = self.resolve_ask_pending(
+            session_key,
+            agent_id=agent_id,
+            user_id=user_id,
+            thread_id=thread_id,
+        )
+        if record is None:
+            return None, True
+        if record.pending_id != target_pending_id or record.ask_question_index != target_index:
+            return None, True
+        return record, False
 
     @staticmethod
     def build_answer_decisions(
@@ -576,10 +653,14 @@ class HitlChannelCoordinator:
         if next_card is not None:
             if outcome is not None:
                 outcome.awaiting_more = True
-            yield MessageEvent.text(
-                f"{tr('ask.answer_recorded', lang)}\n\n{next_card}",
-                metadata={"octop_hitl_pending_id": record.pending_id},
+            latest = self._store.get(record.pending_id) or record
+            fallback_event = await self.present_pending(
+                latest,
+                locale=lang,
+                next_card_text=next_card,
             )
+            if fallback_event is not None:
+                yield fallback_event
             return
         if resume_message is None:
             yield MessageEvent.error_event(tr("hitl.expired", lang))

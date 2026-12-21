@@ -203,9 +203,8 @@
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  row-gap: 16px;
-  column-gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
   padding: 4px 12px 40px 0;
 
   @media (max-width: 767px) {
@@ -218,68 +217,72 @@
   }
 }
 
-/* Dense body rows above the description (message type / schedule). */
+/* Structured meta pills above the prompt description. */
 .cardMetaTop {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 8px 16px 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 16px 0;
   min-width: 0;
 }
 
-.infoRow {
-  display: flex;
+.scheduleBadge {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
+  flex-shrink: 0;
   min-width: 0;
   max-width: 100%;
-  min-height: 20px;
+  height: 24px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  background: var(--fn-bg-secondary);
+  border: 1px solid var(--fn-border-secondary);
+  color: var(--fn-text-secondary);
 }
 
-.infoLabel {
+.scheduleBadgeIcon {
+  flex-shrink: 0;
   color: var(--fn-text-tertiary);
-  flex: 0 0 4.5em;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 18px;
 }
 
-.infoValue {
-  flex: 1;
+.scheduleValue,
+.scheduleValueLabel {
   min-width: 0;
+  padding-inline: 2px;
   font-size: 12px;
   line-height: 18px;
   color: var(--fn-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.scheduleLine {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 20px;
-}
-
-.scheduleLabel {
-  flex-shrink: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--fn-text-tertiary);
 }
 
 .scheduleValue {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.typeBadge {
+  display: inline-flex;
+  align-items: center;
   min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fn-bg-tertiary);
+  color: var(--fn-text-secondary);
   font-size: 12px;
   line-height: 18px;
-  color: var(--fn-text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.cardPromptDesc {
+  margin: 10px 16px 14px;
+  min-height: 22px;
 }
 
 .scheduleHelpBtn {
@@ -305,10 +308,21 @@
   white-space: pre-line;
 }
 
+.lastRunErrorBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #ff4d4f;
+  cursor: help;
+}
+
 .lastRunHint {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -395,16 +409,16 @@
 
 .cronCardIdLabel {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--fn-text-tertiary);
-  opacity: 0.75;
+  opacity: 0.8;
 }
 
 .cronCardIdValue {
-  font-size: 11px;
+  font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: nowrap;
   overflow: hidden;
@@ -601,7 +615,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 64px 24px 48px;
+  padding: 28px 24px 40px;
   text-align: center;
 
   @media (max-width: 767px) {
@@ -610,7 +624,7 @@
 }
 
 .emptyStateIcon {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
   line-height: 1;
 }
 
@@ -714,20 +728,8 @@
 
 /* ── Execute-now confirmation modal ──────────────────────────── */
 
-.executeModal {
-  :global(.ant-modal-content) {
-    padding: 28px 24px 20px;
-    border-radius: var(--fn-radius-lg);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
-  }
-}
-
 .executeModalBody {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 4px 4px 0;
+  padding-top: 4px;
 }
 
 .executeModalDesc {
@@ -739,39 +741,13 @@
 
 .executeModalHighlight {
   width: 100%;
-  margin-top: 16px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
   background: var(--fn-bg-secondary);
-  border: 1px solid var(--fn-border-primary);
+  border: 1px solid var(--fn-border-secondary);
   font-size: 14px;
+  font-weight: 500;
   color: var(--fn-text-primary);
   word-break: break-word;
-}
-
-.executeModalActions {
-  display: flex;
-  gap: 12px;
-  margin-top: 24px;
-}
-
-.executeModalCancel,
-.executeModalOk {
-  flex: 1;
-  height: 40px;
-  border-radius: var(--fn-radius-sm);
-}
-
-@media (max-width: 480px) {
-  .executeModalActions {
-    flex-direction: column-reverse;
-  }
-
-  /* `flex: 1` sets flex-basis to 0%, which collapses button height in a
-     column layout — reset it and let the fixed height + full width apply. */
-  .executeModalCancel,
-  .executeModalOk {
-    flex: none;
-    width: 100%;
-  }
 }

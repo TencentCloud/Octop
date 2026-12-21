@@ -705,6 +705,13 @@ export default function KnowledgeGraphModal({
                   {extracting ? ` · ${progressPercent}%` : null}
                 </Tag>
               ) : null}
+              {(stats.passages_failed ?? 0) > 0 ? (
+                <Tag color="warning">
+                  {t("knowledgeBases.graphPassagesFailed", {
+                    count: stats.passages_failed,
+                  })}
+                </Tag>
+              ) : null}
               {stats.documents_failed > 0 ? (
                 <Tag color="error">
                   {t("knowledgeBases.graphDocumentsFailed", {

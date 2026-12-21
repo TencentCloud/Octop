@@ -23,7 +23,7 @@
 1. **不新增登录表单**。目录用户走原有的用户名/密码输入框，登录页只多一行提示（`login.ldapHint`），与现有交互一致。后端在本地密码校验失败后回退目录，因此同一入口同时服务本地账号与目录账号。
 2. **角色只在开通时判定，之后不回写**。把已存在的用户挪进管理员组**不会**静默提权；角色变更由管理员在 Octop 内显式操作。
 3. **零 schema 变更**。复用既有 SSO 表结构：配置行是 `sso_providers.kind = 'ldap'`（明细放在该行的 `extra` JSON），身份关联复用 `user_sso_identities`。
-4. **目录故障 ≠ 密码错误**。目录不可达返回 `502 LDAP_UNAVAILABLE`，密码错误返回 `401 AUTH_FAILED`。若该用户名对应的是**有本地密码**的账号，即使目录宕机也只报 401（避免掩盖用户打错密码）。
+4. **目录故障 ≠ 密码错误**。目录不可达返回 `502 LDAP_UNAVAILABLE`，密码错误返回 `401 INVALID_CREDENTIALS`（未知用户名与密码错误同一句提示，不暴露账号是否存在）。若该用户名对应的是**有本地密码**的账号，即使目录宕机也只报 401（避免掩盖用户打错密码）。
 
 ---
 
@@ -37,7 +37,7 @@
         ├─ 1. 本地密码校验（UserManager.authenticate）
         │      成功 → 签发 JWT，结束
         │
-        └─ 2. LDAP 已启用？否 → 401 AUTH_FAILED
+        └─ 2. LDAP 已启用？否 → 401 INVALID_CREDENTIALS
                │
                ├─ 2.1 用服务账号 bind（bind_dn + 绑定密码；bind_dn 为空则匿名）
                ├─ 2.2 以 user_filter 检索（{username} 替换为转义后的输入）→ 用户 DN
@@ -356,7 +356,7 @@ done
 | `carol` | `carolpw` | `users` | `user` |
 | `alice@example.org` | `alicepw` | — | 邮箱也能登录（默认过滤器含 `mail`） |
 
-密码错误返回 `401 AUTH_FAILED`；目录宕机返回 `502 LDAP_UNAVAILABLE`。
+密码错误返回 `401 INVALID_CREDENTIALS`；目录宕机返回 `502 LDAP_UNAVAILABLE`。
 
 ---
 
@@ -404,7 +404,7 @@ done
 | 账号被停用 | `403 USER_DISABLED` |
 | 未开通且 `auto_provision=false`，也没有预建目录账号 | `403 LDAP_USER_NOT_PROVISIONED` |
 | 不在 `allowed_groups` 内 | `403 LDAP_GROUP_NOT_ALLOWED`（不建号） |
-| **任何有本地密码的账号**打错密码 | 在本地就结束：`401 AUTH_FAILED`，**绝不**把该口令发给目录（不泄漏本地口令、不占用目录的失败计数）。即便该账号同时也绑定了目录也一样 |
+| **任何有本地密码的账号**打错密码 | 在本地就结束：`401 INVALID_CREDENTIALS`，**绝不**把该口令发给目录（不泄漏本地口令、不占用目录的失败计数）。即便该账号同时也绑定了目录也一样 |
 | 无本地密码的账号（目录开通的，或 Octop 里没有这个用户）打错密码 | 去目录 bind，失败返回 `401`，并按「用户名 + 客户端地址」计入目录登录限流 |
 | 本地密码与目录密码都想用 | 请选择：设置本地密码后，以本地密码为准；不设本地密码则走目录 |
 | 目录账号被改名 | 下次登录即刷新显示名（无需重启 Octop）。**但**若 `subject_attribute` 留空（按 DN 关联），改名会被当作新用户另开账号 |
@@ -444,7 +444,7 @@ done
 | `LDAP_UNAVAILABLE` | 502 | 目录不可达 / 服务账号被拒 / 检索失败 |
 | `LDAP_USER_NOT_PROVISIONED` | 403 | 目录账号未开通且未启用自动创建 |
 | `PASSWORD_NOT_SET` | 400 | 试图为目录账号修改本地密码 |
-| `AUTH_FAILED` | 401 | 凭据无效 |
+| `INVALID_CREDENTIALS` | 401 | 用户名或密码错误（未知账号与密码错误同一响应） |
 
 ---
 
@@ -514,7 +514,7 @@ cd dashboard && npx tsc -b
 | 「测试连接」提示检索被拒 | `search_failed` | `user_base_dn` 越界，或服务账号没有该子树的检索权限（glauth 需 `[[users.capabilities]] action="search"`） |
 | 登录报 502 | `LDAP_UNAVAILABLE` | 服务地址/端口不可达、服务账号密码已轮换、防火墙或证书校验失败（自签证书测试时关 `verify_tls`） |
 | 登录报 403 未开通 | `LDAP_USER_NOT_PROVISIONED` | 开 `auto_provision`，或在用户管理里创建目录账号（用户名与目录登录名一致，不设本地密码） |
-| 登录报 401 | `AUTH_FAILED` | 密码错、用户名在 `user_filter` 下检索不到（检查 `username_attribute` 与过滤器）、或解析出多条且无精确匹配 |
+| 登录报 401 | `INVALID_CREDENTIALS` | 密码错、用户名在 `user_filter` 下检索不到（检查 `username_attribute` 与过滤器）、或解析出多条且无精确匹配。提示不区分这几种情况 |
 | 登录成功但不是管理员 | — | 用户不在 `admin_groups` 内；确认目录真的返回 `memberOf`（OpenLDAP 需 `memberof` overlay）；改组**不会**自动提权，需在 Octop 内改角色 |
 | 显示名为空 | — | 目录未暴露该属性（glauth 的 `cn` 即如此，改用 `givenName`） |
 | 改密码报 400 | `PASSWORD_NOT_SET` | 目录账号本就没有本地密码，属预期 |

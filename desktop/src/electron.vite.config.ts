@@ -26,6 +26,8 @@ function gitStamp(args: string[], envName: string): string {
 export default defineConfig({
   main: {
     define: {
+      // Web links work on every build. Local CLI writes are opt-in at packaging time.
+      "process.env.OCTOP_DESKTOP_GITHUB_STAR": JSON.stringify(process.env.OCTOP_DESKTOP_GITHUB_STAR ?? "0"),
       "process.env.OCTOP_GIT_COMMIT": JSON.stringify(gitStamp(["rev-parse", "HEAD"], "GITHUB_SHA")),
       "process.env.OCTOP_GIT_DATE": JSON.stringify(
         gitStamp(["log", "-1", "--format=%cI"], "OCTOP_GIT_DATE"),

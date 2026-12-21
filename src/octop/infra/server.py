@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from octop.infra.auth.sso.service import SsoService
     from octop.infra.db.services import SharedServices
     from octop.infra.history.trajectory.service import TrajectoryService
+    from octop.infra.tailscale import TailscaleManager
 
 logger = logging.getLogger(__name__)
 
@@ -325,6 +326,7 @@ class OctopServer:
         self.expert_catalog: ExpertCatalog | None = None
         self.subagent_catalog: SubagentCatalog | None = None
         self.plugin_manager: PluginManager | None = None
+        self.tailscale_manager: TailscaleManager | None = None
         self.wizard_tokens = WizardTokenStore(ttl_seconds=300)
         self._started = False
         self._started_at: int | None = None
@@ -437,6 +439,7 @@ class OctopServer:
         self.plugin_manager.seed_bundled()
         self.plugin_manager.load_installed(install_deps=True)
         self._apply_plugin_channels()
+        self._init_tailscale_manager()
 
         import time  # noqa: PLC0415
 
@@ -531,6 +534,9 @@ class OctopServer:
         )
         self.plugin_manager.seed_bundled()
         self.plugin_manager.load_installed(install_deps=True)
+        if self.tailscale_manager is not None:
+            self.tailscale_manager.set_settings_repo(self.services.settings_repo)
+            self.tailscale_manager.attach_plugin_manager(self.plugin_manager)
 
         from octop.infra.utils.browser_media import (  # noqa: PLC0415
             configure_browser_idle_timeout,
@@ -725,7 +731,12 @@ class OctopServer:
         from octop.infra.extensions import run_startup_hooks  # noqa: PLC0415
 
         self._started_extensions = await run_startup_hooks(self)
+        from octop.infra.examples_seed import seed_examples_once  # noqa: PLC0415
+
+        with suppress(Exception):
+            seed_examples_once(self)
         self._start_theme_sync_loop()
+        await self._resume_tailscale()
 
     def _start_theme_sync_loop(self) -> None:
         from octop.infra.theme_sync import (  # noqa: PLC0415
@@ -792,6 +803,22 @@ class OctopServer:
                 "plugin channel registration failed",
                 details={"registration_errors": errors},
             )
+
+    def _init_tailscale_manager(self) -> None:
+        """Create the instance Tailscale manager (daemon starts only when opted in)."""
+        from octop.infra.tailscale import TailscaleManager  # noqa: PLC0415
+
+        self.tailscale_manager = TailscaleManager(
+            paths=self.paths,
+            settings_repo=self.services.settings_repo if self.services is not None else None,
+            plugin_manager=self.plugin_manager,
+        )
+
+    async def _resume_tailscale(self) -> None:
+        if self.tailscale_manager is None:
+            return
+        # NeedsLogin can wait up to AuthURL timeout; do not block control-plane boot.
+        self.tailscale_manager.schedule_resume()
 
     def _apply_plugin_channels(self) -> None:
         """Register plugin-contributed channel kinds with the gateway.
@@ -887,9 +914,15 @@ class OctopServer:
                 await rt.gateway.shutdown()
                 await rt.agent_registry.shutdown()
                 await rt.user_manager.shutdown_all()
+            if self.tailscale_manager is not None:
+                with suppress(Exception):
+                    await self.tailscale_manager.shutdown()
             from octop.infra.backend.browse import dispose_all_browse_sessions
 
             dispose_all_browse_sessions()
+            from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+            await computer_use_session.close_all()
         finally:
             if self.services is not None:
                 self.services.db.close()

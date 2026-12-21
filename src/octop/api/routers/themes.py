@@ -103,7 +103,7 @@ def _list_view(request: Request, server: OctopServer) -> ThemesListView:
 @router.get("", summary="List installed frontend themes", response_model=ThemesListView)
 async def get_themes(
     request: Request,
-    _: Any = Depends(require_permission("app_config")),
+    _: Any = Depends(require_permission("themes")),
     server: OctopServer = Depends(get_server),
 ) -> ThemesListView:
     if is_cluster_theme_sync_enabled(server) and server.services is not None:
@@ -125,7 +125,7 @@ async def get_themes(
 async def put_active_theme(
     body: SetActiveThemeBody,
     request: Request,
-    _: Any = Depends(require_permission("app_config")),
+    _: Any = Depends(require_permission("themes")),
     server: OctopServer = Depends(get_server),
 ) -> ThemesListView:
     resolution = resolve_active_theme(
@@ -168,7 +168,7 @@ async def put_active_theme(
 )
 async def upload_theme(
     file: UploadFile = File(...),
-    _: Any = Depends(require_permission("app_config")),
+    _: Any = Depends(require_permission("themes")),
     server: OctopServer = Depends(get_server),
 ) -> ThemeItemView:
     payload = await file.read(MAX_THEME_ZIP_BYTES + 1)
@@ -203,7 +203,7 @@ async def upload_theme(
 
 @router.get("/template", summary="Download starter theme template ZIP")
 async def download_theme_template(
-    _: Any = Depends(require_permission("app_config")),
+    _: Any = Depends(require_permission("themes")),
 ) -> Response:
     return Response(
         build_theme_template_zip(),
@@ -218,7 +218,7 @@ async def download_theme_template(
 @router.get("/{theme_id}/preview", summary="Theme screenshot")
 async def get_theme_preview(
     theme_id: str,
-    _: Any = Depends(require_permission("app_config")),
+    _: Any = Depends(require_permission("themes")),
     server: OctopServer = Depends(get_server),
 ) -> Response:
     """Return the theme screenshot, or a generated card when none was shipped."""
@@ -266,7 +266,7 @@ async def get_theme_preview(
 async def remove_theme(
     theme_id: str,
     request: Request,
-    _: Any = Depends(require_permission("app_config")),
+    _: Any = Depends(require_permission("themes")),
     server: OctopServer = Depends(get_server),
 ) -> ThemesListView:
     active_theme = active_theme_env_override() or _current_active_theme(request, server)

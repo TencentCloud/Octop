@@ -28,7 +28,6 @@ import {
   OctopCardMoreBtn,
   OctopCardName,
   OctopCardNameRow,
-  OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
 } from "../../../../components/OctopCard";
@@ -44,12 +43,10 @@ import {
 } from "../cronDisplay";
 import styles from "../index.module.less";
 import {
-  formatTriggerText,
-  isOnceTrigger,
   lastRunStatusTag,
   oneShotPhase,
   oneShotPhaseLabelKey,
-  scheduleFieldFromTrigger,
+  resolveScheduleDisplay,
 } from "../onceSchedule";
 
 type CronJob = CronJobSpecOutput;
@@ -122,17 +119,11 @@ export function CronJobCard({
     ? t("common.enabled")
     : t("common.disabled");
   const statusTag = lastStatus ? lastRunStatusTag(lastStatus) : null;
-  const rawTrigger = job.schedule?.cron ?? "";
-  const triggerLabel = formatTriggerText(rawTrigger, {
-    mail: t("cronJobs.form.agentlyNewMail"),
-    once: t("cronJobs.form.scheduleModeOnce"),
-  });
-  const scheduleDisplay =
-    rawTrigger &&
-    !rawTrigger.startsWith("agently:") &&
-    !isOnceTrigger(rawTrigger)
-      ? scheduleFieldFromTrigger(rawTrigger)
-      : triggerLabel;
+  const {
+    display: scheduleDisplay,
+    title: scheduleTitle,
+    isRawCron: scheduleIsRawExpr,
+  } = resolveScheduleDisplay(job.schedule?.cron, t);
   const scheduleHelp = `${t("cronJobs.form.cronTooltip")}\n${t(
     "cronJobs.form.cronExamples",
   )}`;
@@ -248,19 +239,17 @@ export function CronJobCard({
       </OctopCardHeader>
 
       <div className={styles.cardMetaTop}>
-        <div className={styles.infoRow}>
-          <span className={styles.infoLabel}>
-            {t("cronJobs.cardMessageType")}
+        <span className={styles.scheduleBadge} title={scheduleTitle}>
+          <Clock size={12} className={styles.scheduleBadgeIcon} aria-hidden />
+          <span
+            className={
+              scheduleIsRawExpr
+                ? styles.scheduleValue
+                : styles.scheduleValueLabel
+            }
+          >
+            {scheduleDisplay}
           </span>
-          <span className={styles.infoValue} title={taskTypeLabel}>
-            {taskTypeLabel}
-          </span>
-        </div>
-        <div className={styles.scheduleLine} title={scheduleDisplay}>
-          <span className={styles.scheduleLabel}>
-            {t("cronJobs.cardSchedule")}:
-          </span>
-          <span className={styles.scheduleValue}>{scheduleDisplay}</span>
           <Tooltip
             title={
               <span className={styles.scheduleHelpTip}>{scheduleHelp}</span>
@@ -271,32 +260,41 @@ export function CronJobCard({
               className={styles.scheduleHelpBtn}
               aria-label={t("cronJobs.form.cronTooltip")}
             >
-              <CircleHelp size={13} />
+              <CircleHelp size={12} />
             </button>
           </Tooltip>
-        </div>
+        </span>
+        <span
+          className={styles.typeBadge}
+          title={`${t("cronJobs.cardMessageType")}: ${taskTypeLabel}`}
+        >
+          {taskTypeLabel}
+        </span>
       </div>
 
-      <OctopCardDesc compact title={prompt || undefined}>
+      <OctopCardDesc
+        compact
+        className={styles.cardPromptDesc}
+        title={prompt || undefined}
+      >
         {prompt || "\u00a0"}
-        {lastStatus === "error" && lastError
-          ? ` · ${lastError}`
-          : lastStatus
-          ? ` · ${statusTag ? t(statusTag.labelKey) : lastStatus}`
-          : ""}
       </OctopCardDesc>
 
       <OctopCardFooter>
         <OctopCardFooterStart>
           {lastRunHint ? (
             <OctopCardHint title={lastRunHint} className={styles.lastRunHint}>
-              <Clock size={11} className={styles.lastRunIcon} />
+              <Clock size={12} className={styles.lastRunIcon} />
               <span className={styles.lastRunText}>{lastRunHint}</span>
             </OctopCardHint>
+          ) : statusTag ? (
+            <OctopCardHint>{t(statusTag.labelKey)}</OctopCardHint>
           ) : null}
           {lastStatus === "error" && lastError ? (
             <Tooltip title={lastError}>
-              <AlertCircle size={13} color="#ff4d4f" />
+              <span className={styles.lastRunErrorBadge}>
+                <AlertCircle size={13} />
+              </span>
             </Tooltip>
           ) : null}
         </OctopCardFooterStart>
@@ -309,10 +307,14 @@ export function CronJobCard({
               <History size={13} />
             </OctopCardIconBtn>
           </Tooltip>
-          <OctopCardOutlineBtn onClick={() => onExecuteNow(job)}>
-            <Play size={13} />
-            {t("cronJobs.executeNow")}
-          </OctopCardOutlineBtn>
+          <Tooltip title={t("cronJobs.executeNow")} mouseEnterDelay={0.5}>
+            <OctopCardIconBtn
+              onClick={() => onExecuteNow(job)}
+              aria-label={t("cronJobs.executeNow")}
+            >
+              <Play size={13} />
+            </OctopCardIconBtn>
+          </Tooltip>
         </OctopCardFooterRight>
       </OctopCardFooter>
     </OctopCard>

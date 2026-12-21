@@ -73,8 +73,8 @@ def test_cubesandbox_probe_checks_command_and_files_and_destroys(
     result = probe_storage_backend(_row(kind="cubesandbox", bucket="tpl-test"))
     assert result == {"ok": True, "message_key": "cubesandbox_probe_ok"}
     create.assert_called_once_with(template="tpl-test", timeout=120, command_timeout=15)
-    probe_path = "/workspace/octop-backend-probe.txt"
-    assert sandbox.upload_files.call_args.args[0][0][0] == probe_path
+    probe_path = sandbox.upload_files.call_args.args[0][0][0]
+    assert probe_path.startswith("/workspace/.harness-probe-")
     assert sandbox.download_files.call_args.args[0] == [probe_path]
     assert probe_path in sandbox.execute.call_args.args[0]
     sandbox.execute.assert_called_once()
@@ -264,11 +264,8 @@ def test_opensandbox_probe_reports_install_failure(monkeypatch: pytest.MonkeyPat
 def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+    from octop_harness.backends import e2b_compat_sandbox
 
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
     sandbox = MagicMock()
     sandbox.sandbox_workspace_dir = "/workspace"
     sandbox.upload_files.return_value = [MagicMock(error=None)]
@@ -295,17 +292,13 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     assert result == {"ok": True, "message_key": "e2b_compat_probe_ok"}
     create.assert_called_once_with(
         template="tpl-custom",
-        api_url="https://api.example.com",
-        api_key="e2b_secret",
-        domain="sbx.example.com",
-        headers=None,
         workspace_dir="/workspace",
         lifecycle="ephemeral",
         timeout=120,
         command_timeout=15,
     )
-    probe_path = "/workspace/octop-backend-probe.txt"
-    assert sandbox.upload_files.call_args.args[0][0][0] == probe_path
+    probe_path = sandbox.upload_files.call_args.args[0][0][0]
+    assert probe_path.startswith("/workspace/.harness-probe-")
     assert sandbox.download_files.call_args.args[0] == [probe_path]
     assert probe_path in sandbox.execute.call_args.args[0]
     sandbox.execute.assert_called_once()
@@ -313,22 +306,10 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
     sandbox.close.assert_called_once()
 
 
-def test_e2b_compat_probe_reports_install_failure_and_incomplete(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from octop.infra.backend import e2b_compat_deps
-
-    def _boom(*, allow_install: bool = True) -> str:
-        raise RuntimeError("Could not install e2b SDK automatically.")
-
-    monkeypatch.setattr(e2b_compat_deps, "ensure_e2b_compat_deps", _boom)
-    result = probe_storage_backend(_row(kind="e2b_compat", endpoint="https://api.example.com"))
-    assert result["ok"] is False
-    assert "e2b" in result["message"].lower()
-
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
-    incomplete = probe_storage_backend(_row(kind="e2b_compat"))
-    assert incomplete["ok"] is False
-    assert "incomplete" in incomplete["message"].lower()
+def test_e2b_compat_probe_reports_missing_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("E2B_API_URL", raising=False)
+    monkeypatch.delenv("E2B_API_KEY", raising=False)
+    monkeypatch.delenv("E2B_DOMAIN", raising=False)
+    missing_env = probe_storage_backend(_row(kind="e2b_compat"))
+    assert missing_env["ok"] is False
+    assert "e2b_api_url" in missing_env["message"].lower()

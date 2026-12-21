@@ -894,7 +894,13 @@ def test_memory_extract_budget_reaches_actual_extractor(tmp_path: Path) -> None:
         extractor = CandidateExtractor(
             llm=runtime._llm_client, max_tokens=service._runtime._extraction_cfg()["max_tokens"]
         )
-        result = extractor._call_with_retry(prompt="test", session_id="test", raw_event_ids=set())
+        result = extractor._call_with_retry(
+            prompt="test",
+            chars=len("test"),
+            depth=0,
+            session_id="test",
+            raw_event_ids=set(),
+        )
         assert result.failure_reason is None
         assert model.bind.call_args.kwargs["max_tokens"] == 1024
         assert model.bind.call_args.kwargs["timeout"] == 45
@@ -3535,11 +3541,8 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
     destroyed: bool,
 ) -> None:
     """Only persistent agent-scoped e2b_compat sandboxes are destroyed on expert delete."""
-    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
+    from octop_harness.backends import e2b_compat_sandbox
 
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
     user_id = manager._repos.user_repo.create(username="bob", password_hash="x", role="admin")
     manager._repos.storage_backend_repo.create(
         name="e2b-custom",
@@ -3577,10 +3580,108 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
 
     assert bool(created and created[0].get("destroyed")) is destroyed
     if destroyed:
+        assert "api_url" not in created[0]
+        assert "api_key" not in created[0]
         assert created[0]["octop_agent"] == agent_id
         assert created[0]["octop_scope"] == "agent"
         assert created[0]["octop_backend"] == "e2b-custom"
         assert created[0]["reuse_only"] is True
+
+
+@pytest.mark.asyncio
+async def test_delete_destroys_only_agent_scoped_routes_in_composite_e2b_compat(
+    manager: AgentManager,
+    monkeypatch: Any,
+) -> None:
+    """Composite backends destroy every agent-scoped persistent sandbox and keep user-scoped ones."""
+    from octop_harness.backends import e2b_compat_sandbox
+
+    user_id = manager._repos.user_repo.create(username="dana", password_hash="x", role="admin")
+    manager._repos.storage_backend_repo.create(
+        name="e2b-agent-route",
+        kind="e2b_compat",
+        bucket="tpl-agent",
+        config_json=json.dumps({"lifecycle": "persistent", "sandbox_scope": "agent"}),
+    )
+    manager._repos.storage_backend_repo.create(
+        name="e2b-user-route",
+        kind="e2b_compat",
+        bucket="tpl-user",
+        config_json=json.dumps({"lifecycle": "persistent", "sandbox_scope": "user"}),
+    )
+    agent_id = "AGT_E2B_COMP"
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=user_id,
+        name="e2b-comp",
+        config_json=json.dumps(
+            {
+                "backend": {
+                    "type": "composite",
+                    "default": {"type": "filesystem", "virtual_mode": True},
+                    "routes": {
+                        "/agent-box": {"type": "named", "name": "e2b-agent-route"},
+                        "/user-box": {"type": "named", "name": "e2b-user-route"},
+                    },
+                }
+            }
+        ),
+    )
+    created: list[dict[str, Any]] = []
+
+    class _FakeSandbox:
+        def __init__(self, **kwargs: Any) -> None:
+            created.append(kwargs)
+
+        def destroy(self) -> None:
+            created[-1]["destroyed"] = True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _FakeSandbox)
+    harness_manager = MagicMock()
+    harness_manager.aremove_agent = AsyncMock()
+    manager._harness_manager = harness_manager
+
+    await manager.delete(agent_id)
+
+    assert len(created) == 1
+    assert created[0]["octop_backend"] == "e2b-agent-route"
+    assert created[0]["octop_scope"] == "agent"
+    assert created[0]["octop_agent"] == agent_id
+    assert created[0]["reuse_only"] is True
+    assert created[0]["destroyed"] is True
+
+
+def test_e2b_compat_spec_strips_connection_fields_and_binds_owner(manager: AgentManager) -> None:
+    row = _row(agent_id="e2b-agent")
+    spec = {
+        "type": "e2b_compat",
+        "template": "base",
+        "lifecycle": "persistent",
+        "octop_user": "another-user",
+        "octop_agent": "another-agent",
+        "api_url": "https://untrusted.example",
+        "api_key": "untrusted",
+        "domain": "untrusted.example",
+        "headers": {"X-Untrusted": "1"},
+        "lock_dsn": "postgresql://untrusted",
+    }
+    assert manager._prepare_e2b_compat_backend(spec, row) == {
+        "type": "e2b_compat",
+        "lifecycle": "persistent",
+        "template": "base",
+        "octop_scope": "agent",
+        "octop_user": "1",
+        "octop_agent": "e2b-agent",
+    }
+    ephemeral = {**spec, "lifecycle": "ephemeral"}
+    assert manager._prepare_e2b_compat_backend(ephemeral, row) == {
+        "type": "e2b_compat",
+        "lifecycle": "ephemeral",
+        "template": "base",
+    }
 
 
 def test_build_harness_config_reuses_e2b_compat_backend_instance(
@@ -3589,12 +3690,8 @@ def test_build_harness_config_reuses_e2b_compat_backend_instance(
 ) -> None:
     """Starting an expert reuses ws.backend so e2b_compat does not spawn two sandboxes."""
     from deepagents.backends.protocol import LsResult, ReadResult, WriteResult
+    from octop_harness.backends import e2b_compat_sandbox
 
-    from octop.infra.backend import e2b_compat_deps, e2b_compat_sandbox
-
-    monkeypatch.setattr(
-        e2b_compat_deps, "ensure_e2b_compat_deps", lambda allow_install=True: "ready"
-    )
     instantiated: list[dict[str, Any]] = []
 
     class _FakeLiveSandbox:
@@ -3645,3 +3742,55 @@ def test_build_harness_config_reuses_e2b_compat_backend_instance(
     cfg = manager._build_harness_config(row)
     assert len(instantiated) == 1
     assert isinstance(cfg.backend, _FakeLiveSandbox)
+
+
+@pytest.mark.asyncio
+async def test_authorized_backend_spec_and_start_enforce_allowed_backend_types(
+    manager: AgentManager,
+) -> None:
+    from octop.infra.users.resource_policy import POLICY_ALLOWED_BACKEND_TYPES
+
+    user_id = manager._repos.user_repo.create(username="restricted", password_hash="x", role="user")
+    manager._repos.user_policy_repo.set(user_id, POLICY_ALLOWED_BACKEND_TYPES, "filesystem")
+
+    manager._repos.agent_repo.create(
+        agent_id="AGT_OMITTED",
+        user_id=user_id,
+        name="omitted",
+        config_json="{}",
+    )
+    omitted_row = manager._repos.agent_repo.get("AGT_OMITTED")
+    assert omitted_row is not None
+
+    with pytest.raises(OctopError) as exc:
+        manager._authorized_backend_spec_for_row(omitted_row)
+    assert exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+    assert exc.value.details["types"] == "local_shell"
+
+    with pytest.raises(OctopError) as resolved_exc:
+        manager.resolved_backend_spec("AGT_OMITTED")
+    assert resolved_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    # Pure resolution (used by delete/cleanup paths) still resolves the stored/fallback backend.
+    cleanup_spec = manager._backend_spec_for_row(omitted_row)
+    assert isinstance(cleanup_spec, dict)
+    assert cleanup_spec["type"] == "local_shell"
+
+    manager._repos.agent_repo.create(
+        agent_id="AGT_SHELL",
+        user_id=user_id,
+        name="shell",
+        config_json=json.dumps({"backend": {"type": "local_shell", "root_dir": "/"}}),
+    )
+    shell_row = manager._repos.agent_repo.get("AGT_SHELL")
+    assert shell_row is not None
+    with pytest.raises(OctopError) as shell_exc:
+        manager._authorized_backend_spec_for_row(shell_row)
+    assert shell_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+
+    with pytest.raises(OctopError) as start_exc:
+        await manager.start("AGT_OMITTED")
+    assert start_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+    updated = manager._repos.agent_repo.get("AGT_OMITTED")
+    assert updated is not None
+    assert updated.last_state == "failed"

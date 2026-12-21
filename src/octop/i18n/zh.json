@@ -176,7 +176,9 @@
       "not_owner": "仅被提问的用户可以回答。",
       "answered_prefix": "用户回答：",
       "native_title": "先问几个问题",
-      "native_number_hint": "直接回复编号即可",
+      "native_number_hint": "直接回复编号或内容即可",
+      "native_multi_hint": "支持多选，可回复多个编号（如 1,3）或直接回复内容",
+      "native_submit": "提交",
       "native_settled": "已选：{answer}"
     },
     "title": {
@@ -483,6 +485,7 @@
   },
   "errors": {
     "AUTH_FAILED": "认证失败。",
+    "INVALID_CREDENTIALS": "用户名或密码错误。",
     "MISSING_CREDENTIALS": "需要登录。",
     "TOKEN_EXPIRED": "登录已过期，请重新登录。",
     "SETUP_REQUIRED": "需要完成初始设置。",
@@ -607,6 +610,13 @@
     "PLUGIN_INSTALL_FAILED": "下载或安装插件失败：{reason}",
     "PLUGIN_MARKET_FAILED": "插件市场暂时不可用，请稍后重试。",
     "PLUGIN_ALREADY_EXISTS": "插件 {id} 已安装。",
+    "TAILSCALE_UNSUPPORTED": "当前平台不支持 Tailscale（v1 仅支持 Docker 与 Linux 服务器）。",
+    "TAILSCALE_DOWNLOAD_FAILED": "下载 Tailscale 二进制失败。",
+    "TAILSCALE_NOT_INSTALLED": "尚未安装 Tailscale 二进制。",
+    "TAILSCALE_DAEMON_FAILED": "Tailscale 守护进程失败。",
+    "TAILSCALE_AUTH_TIMEOUT": "等待 Tailscale 认证超时。",
+    "TAILSCALE_PLUGIN_DISABLED": "请先启用 Tailscale 插件再连接。",
+    "TAILSCALE_NOT_OWNER": "另一台 Octop 副本持有 Tailscale 租约。",
     "KNOWLEDGE_FEATURE_DISABLED": "管理员尚未启用知识库功能。",
     "KNOWLEDGE_PREREQUISITES_RESTART_REQUIRED": "知识库的向量模型或依赖已安装，但当前进程还加载不到，需要重启服务后生效。",
     "KNOWLEDGE_PREREQUISITES_FAILED": "知识库的向量模型或依赖尚未就绪。",
@@ -624,6 +634,9 @@
     "KNOWLEDGE_MOVE_NAME_TAKEN": "目标文件夹中已有同名项目。",
     "KNOWLEDGE_RERANK_NOT_READY": "所选的重排序模型不可用，请选择已启用且提供重排序模型的供应商。",
     "KNOWLEDGE_MOVE_BUSY": "其中有文档正在建立索引，完成后再移动到其他知识库。",
+    "KNOWLEDGE_WEB_CONFLICT": "网页已变化或正在处理，请刷新后重试。",
+    "KNOWLEDGE_WEB_URL_INVALID": "请输入公网可访问的 https 网址，内网和本机地址无法抓取。",
+    "KNOWLEDGE_WEB_FETCH_FAILED": "网页抓取失败：{cause}",
     "AVATAR_INVALID": "头像须为 PNG、JPEG、WebP 或 GIF 图片。",
     "AVATAR_TOO_LARGE": "头像超过 5 MB 大小限制。",
     "INVITE_INVALID": "邀请码无效。",
@@ -774,9 +787,22 @@
     "ask_agent": "咨询专家",
     "call_agent": "调用专家",
     "call_deferred_tool": "按需调用",
+    "DeferExecuteTool": "调用工具",
     "acp_runner": "外部智能体协作",
     "external-agent": "托管智能体",
     "browser_use": "使用浏览器",
+    "computer_use_list_apps": "列出应用",
+    "computer_use_get_app_state": "查看应用界面",
+    "computer_use_click": "点击",
+    "computer_use_perform_secondary_action": "执行次要操作",
+    "computer_use_scroll": "滚动",
+    "computer_use_drag": "拖拽",
+    "computer_use_type_text": "输入文字",
+    "computer_use_press_key": "按键",
+    "computer_use_set_value": "填写内容",
+    "computer_use_select_text": "选中文字",
+    "computer_use_query": "查找界面元素",
+    "computer_use_list_windows": "列出窗口",
     "browser_control": "浏览器控制",
     "send_file_to_user": "发送文件",
     "mobile_screenshot": "手机截图",
@@ -1334,7 +1360,23 @@
     "query_required": "请提供检索问题。",
     "datasets_required": "请先通过 list_datasets 选择 dataset_ids，或配置默认知识库 ID，再进行检索。",
     "invalid_id": "请提供有效的 {field}。",
-    "unknown_tool": "未知的 RAGFlow 工具：{name}"
+    "unknown_tool": "未知的 RAGFlow 工具：{name}",
+    "title_required": "请提供文档标题。",
+    "content_required": "请提供要归档的正文。",
+    "content_too_large": "正文不能超过 {max} 个字符。",
+    "dataset_required": "请传入 dataset_id，或在连接器中只配置一个默认知识库 ID。",
+    "dataset_choice_required": "此连接器配置了多个默认知识库 ID，请传入 dataset_id 并选择其中一个。",
+    "dataset_not_allowed": "dataset_id 不在此连接器配置的默认知识库 ID 范围内。"
+  },
+  "weknora": {
+    "title_required": "请提供文档标题。",
+    "content_required": "请提供要归档的正文。",
+    "content_too_large": "正文不能超过 {max} 个字符。",
+    "knowledge_base_required": "请传入 knowledge_base_id，或在连接器中只配置一个默认知识库 ID。",
+    "knowledge_base_choice_required": "此连接器配置了多个默认知识库 ID，请传入 knowledge_base_id 并选择其中一个。",
+    "knowledge_base_not_allowed": "knowledge_base_id 不在此连接器配置的默认知识库 ID 范围内。",
+    "invalid_id": "请提供有效的 {field}。",
+    "invalid_response": "WeKnora 返回了无效的接口响应。"
   },
   "gitea": {
     "invalid_base_url": "Gitea 实例地址不能包含用户名、密码、查询参数或片段。",
@@ -1463,5 +1505,8 @@
     "missing_ocr": "供应商 {provider_id} 已不存在，OCR 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 OCR。",
     "missing_rerank": "供应商 {provider_id} 已不存在，Rerank 模型 {model} 无法使用。请在知识库设置里另选供应商，或关掉 Rerank。",
     "missing_graph": "供应商 {provider_id} 已不存在，抽取模型 {model} 无法使用。请在知识库设置的「抽取模型」里另选，或关掉知识图谱。"
+  },
+  "computer_use": {
+    "activity": "正在{action}"
   }
 }

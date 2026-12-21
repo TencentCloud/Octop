@@ -46,15 +46,6 @@ export const onnxModelApi = {
       `/onnx-models/models/${encodeURIComponent(model)}/meta`,
     ),
   getStatus: () => request<OnnxServiceStatus>("/onnx-models/status"),
-  updateConfig: (body: {
-    enabled: boolean;
-    model: string;
-    download_if_missing?: boolean;
-  }) =>
-    request<OnnxServiceStatus>("/onnx-models/config", {
-      method: "PUT",
-      body: JSON.stringify(body),
-    }),
   download: (model: string) =>
     request<OnnxDownloadState>("/onnx-models/download", {
       method: "POST",
@@ -77,14 +68,4 @@ export const onnxModelApi = {
       `/onnx-models/local/${encodeURIComponent(model)}`,
       { method: "DELETE" },
     ),
-
-  /** Toggle local ONNX service without forcing a download. */
-  setService: async (enabled: boolean) => {
-    const st = await onnxModelApi.getStatus();
-    return onnxModelApi.updateConfig({
-      enabled,
-      model: st.model || st.presets[0] || "BAAI/bge-small-zh-v1.5",
-      download_if_missing: false,
-    });
-  },
 };

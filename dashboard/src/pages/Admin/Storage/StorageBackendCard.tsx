@@ -253,7 +253,7 @@ export function StorageBackendCard({
           </OctopCardHeaderActions>
         </OctopCardHeader>
 
-        <OctopCardDesc title={desc}>{desc || "\u00a0"}</OctopCardDesc>
+        {desc ? <OctopCardDesc title={desc}>{desc}</OctopCardDesc> : null}
 
         <OctopCardFooter>
           <OctopCardFooterStart />
