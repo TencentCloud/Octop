@@ -203,6 +203,21 @@ class SafeModelFailoverMiddleware(AgentMiddleware[Any, Any]):
         handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]],
     ) -> ModelResponse[Any]:
         current_ref, automatic = self._route(request)
+        metadata = runtime_config(request).get("metadata") or {}
+        recovering = metadata.get("resume_model_step") is not None and metadata[
+            "resume_model_step"
+        ] == metadata.get("langgraph_step")
+        calls = 0
+
+        async def attempt(req: ModelRequest[Any]) -> ModelResponse[Any]:
+            nonlocal calls
+            if calls and metadata.get("octop_turn_id"):
+                from langgraph.config import get_stream_writer
+
+                get_stream_writer()({"type": "model.retry"})
+            calls += 1
+            return await handler(req)
+
         last_error: Exception | None = None
         attempts: list[tuple[str, Any]] = []
         if not automatic or not current_ref or self._health.begin_attempt(current_ref):
@@ -220,13 +235,17 @@ class SafeModelFailoverMiddleware(AgentMiddleware[Any, Any]):
             if automatic and ref and ref != current_ref:
                 _configurable(request)["model"] = ref
             try:
-                response = await self._retry.awrap_model_call(routed, handler)
+                response = (
+                    await attempt(routed)
+                    if recovering
+                    else await self._retry.awrap_model_call(routed, attempt)
+                )
             except GraphBubbleUp:
                 raise
             except Exception as exc:
                 last_error = exc
                 may_failover = self._record_failure(ref, exc)
-                if not automatic or not may_failover:
+                if recovering or not automatic or not may_failover:
                     return self._failure_response(exc)
                 logger.warning("AUTO model route failed; trying next candidate: model=%s", ref)
                 continue
