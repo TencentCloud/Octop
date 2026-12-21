@@ -2073,7 +2073,6 @@ function ChatPageInner() {
                 </div>
               </div>
             ) : null}
-            <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             {!showWelcome &&
             !isManagedChat &&
             modelsReady &&

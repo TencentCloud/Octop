@@ -7654,8 +7654,6 @@
     "title": "Themes",
     "description": "A theme is a complete frontend. Upload a ZIP to install one, click a screenshot to enlarge it, and reload after choosing it.",
     "builtinDescription": "Official built-in Octop dashboard with chat, expert management, automation, and system settings.",
-    "downloadTemplate": "Download template",
-    "downloadFailed": "Could not download the template",
     "upload": "Upload theme",
     "uploaded": "Installed {{name}}",
     "uploadFailed": "Could not upload the theme",
