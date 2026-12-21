@@ -17,6 +17,7 @@ from octop.infra.db.repos.users import UserRepo
 from octop.infra.knowledge import jobs
 from octop.infra.knowledge.files import write_document
 from octop.infra.knowledge.index import KnowledgeIndex
+from octop.infra.knowledge.service import KnowledgeService
 
 
 def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -427,3 +428,39 @@ def test_indexing_succeeds_when_the_graph_cannot_be_checked(
         await jobs.enqueue_index_document(object(), "kb", "doc")
 
     asyncio.run(run())
+
+
+def test_index_search_and_preview_share_parents_without_embedding_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner, name="Docs", embedding_model="m")
+    body = "1. 打开[通道](https://a.org)。添加[定时任务](https://b.org)。\n2. 完成。"
+    doc = repo.create_document(
+        kb_id=kb.id, filename="tasks.md", content_type="text/markdown", byte_size=len(body.encode())
+    )
+    write_document(kb.id, doc.id, doc.filename, body.encode())
+    services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    calls = []
+
+    def embed(_services: object, texts: list[str]) -> list[list[float]]:
+        calls.append(texts)
+        return [[1.0, 0.0] if "任务" in t else [0.0, 1.0] for t in texts]
+
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", embed)
+    jobs.process_document(services, kb.id, doc.id)
+    index = KnowledgeIndex(kb.id)
+    best = index.search([1, 0], 1)[0]
+    assert best.ordinal == 1 and best.text == body.splitlines()[0]
+    assert index.graph_passages(doc.id).chunks == [(0, best.text), (2, "2. 完成。")]
+    preview = KnowledgeService(services).list_document_chunks(kb.id, doc.id, actor_user_id=owner)
+    assert preview["groups"] == [
+        {"ordinal": 0, "text": best.text, "members": [0, 1], "reason": "document", "section": None},
+        {"ordinal": 2, "text": "2. 完成。", "members": [2], "reason": "item", "section": None},
+    ]
+    assert calls == [["1. 打开通道。", "添加定时任务。", "2. 完成。"]]
