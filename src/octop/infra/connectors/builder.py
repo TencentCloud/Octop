@@ -384,13 +384,6 @@ def _build_stdio_spec(entry: ConnectorCatalogEntry, creds: dict[str, Any]) -> di
                 "YUQUE_BASE_URL": base_url,
             },
         }
-    if entry.kind == "open-computer-use":
-        # Upstream's own MCP entry point. The command is fixed (never taken from
-        # credentials): the desktop app puts the bundled runtime on PATH, other
-        # hosts install it with ``npm install -g open-computer-use``.
-        from octop.infra.control.computer_use import ocu_mcp_spec  # noqa: PLC0415
-
-        return ocu_mcp_spec()
     raise ValueError(f"unsupported stdio connector kind: {entry.kind}")
 
 

@@ -90,3 +90,135 @@ def test_index_search_skips_stored_non_finite_rows(tmp_path, monkeypatch) -> Non
         )
 
     assert [hit.text for hit in index.search([1.0, 0.0], k=5)] == ["healthy"]
+
+
+def test_keyword_search_ranks_terms_codes_and_cjk_substrings(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb")
+    texts = ["pgvector guide", "pgvector init", "failed ERR-9527", "更新知识库配置指南"]
+    index.replace_doc_chunks("doc", texts, [[1.0]] * len(texts))
+
+    hits = index.search_keyword("pgvector init", 2)
+    assert [hit.text for hit in hits] == ["pgvector init", "pgvector guide"]
+    assert hits[0].score > hits[1].score > 0
+    for query in ("err-9527", "知识库配置", "配置"):
+        result = index.search_keyword(query, 1)
+        assert result[0].text == (texts[2] if query == "err-9527" else texts[3])
+        assert result[0].score > 0
+    assert {hit.text for hit in index.search_keyword("PG", 5)} == set(texts[:2])
+    assert index.search_keyword("pgvector", 0) == []
+    assert index.search_keyword("pg", 1, doc_ids=set()) == []
+
+
+def test_keyword_search_keeps_short_terms_alongside_long_matches(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb")
+    index.replace_doc_chunks("short", ["pg 调优指南"], [[1]])
+    index.replace_doc_chunks("long", ["如何进行知识库配置说明"], [[1]])
+    query = "pg 知识库配置"
+
+    assert {hit.doc_id for hit in index.search_keyword(query, 2)} == {"short", "long"}
+    assert [hit.doc_id for hit in index.search_keyword(query, 2, doc_ids={"short"})] == ["short"]
+
+    # One unit matching both paths must contribute its text only once.
+    index.replace_doc_chunks(
+        "both",
+        ["intro", "pg 知识库配置"],
+        [[1], [1]],
+        metadata=[{"semantic_group": 0}, {"semantic_group": 0, "gap": "\n"}],
+    )
+    (combined,) = index.search_keyword(query, 3, doc_ids={"both"})
+    assert combined.text == "intro\npg 知识库配置"
+    assert combined.matched_text == "pg 知识库配置"
+    assert combined.score == pytest.approx(
+        sum(index.search_keyword(term, 1, doc_ids={"both"})[0].score for term in query.split())
+    )
+
+
+def test_keyword_search_quotes_fts_operators_and_escapes_like(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb")
+    texts = ['foo:bar baz qux test a"b', "AND OR NOT NEAR", "x% y_ z\\", "xy yz za"]
+    index.replace_doc_chunks("doc", texts, [[1.0]] * len(texts))
+
+    for query in ("", " \n\t", """ " ' : ( ) * - + ^ """, "% _ \\"):
+        assert index.search_keyword(query, 3) == []
+    for query in ('foo:bar (baz)* -qux "test"', 'a"b', "foo\x00baz", """'+test^'"""):
+        assert index.search_keyword(query, 1)[0].text == texts[0]
+    for query in ("AND", "OR", "NOT", "NEAR", "AND OR NOT NEAR"):
+        assert index.search_keyword(query, 1)[0].text == texts[1]
+    for query in ("x%", "y_", "z\\"):
+        assert [h.text for h in index.search_keyword(query, 3)] == [texts[2]]
+    # One overlong escaped pattern must not break other terms in the LIKE fallback.
+    assert index.search_keyword("a" + "%" * 50_000 + " x%", 1)[0].text == texts[2]
+
+
+def test_keyword_search_backfills_once_and_tracks_replace_delete(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("legacy")
+    index.replace_doc_chunks("doc", ["original", "obsolete"], [[1.0], [1.0]])
+    index.replace_doc_chunks("other", ["retained"], [[1.0]])
+    with sqlite3.connect(index.path) as conn:
+        conn.execute("DROP TABLE chunks_fts")
+
+    for _ in range(2):
+        index = KnowledgeIndex("legacy")
+        assert index.search_keyword("original", 1)[0].doc_id == "doc"
+        with sqlite3.connect(index.path) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone() == (3,)
+
+    index.replace_doc_chunks("doc", ["replacement"], [[1.0]])
+    assert index.search_keyword("original obsolete", 2) == []
+    assert index.search_keyword("replacement", 1)[0].chunk_id == "doc:0"
+    index.delete_doc("doc")
+    assert index.search_keyword("replacement", 1) == []
+    with sqlite3.connect(index.path) as conn:
+        assert conn.execute("SELECT text FROM chunks_fts").fetchall() == [("retained",)]
+
+
+def test_keyword_search_filters_before_limiting_complete_groups(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb")
+    index.replace_doc_chunks("stale", ["target"], [[1.0]])
+    index.replace_doc_chunks(
+        "ready",
+        ["intro", "target target", "target", "another target with more detail", "unrelated"],
+        [[1.0]] * 5,
+        metadata=[
+            {"semantic_group": 0},
+            {"semantic_group": 0, "gap": "\n\n"},
+            {"semantic_group": 0, "gap": " "},
+            {},
+            {},
+        ],
+    )
+    hits = index.search_keyword("target", 2, doc_ids={"ready"})
+    assert len(hits) == 2
+    assert hits[0].doc_id == "ready"
+    assert hits[0].text == "intro\n\ntarget target target"
+    assert hits[0].matched_text == "target target"
+    assert hits[0].ordinal == 1
+    assert hits[1].text == "another target with more detail"
+    assert hits[1].matched_text == ""
+    assert index.search_keyword("ta", 1, doc_ids={"ready"})[0].text == hits[0].text
+
+
+def test_keyword_search_uses_unicode61_when_trigram_unavailable(tmp_path, monkeypatch) -> None:
+    class OlderSQLite(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if "tokenize='trigram'" in sql:
+                raise sqlite3.OperationalError("no such tokenizer: trigram")
+            return super().execute(sql, *args)
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setattr(KnowledgeIndex, "_connect", lambda self: OlderSQLite(self.path))
+    index = KnowledgeIndex("kb")
+    index.replace_doc_chunks("doc", ["pgvector init", "更新知识库配置指南"], [[1.0], [1.0]])
+    with sqlite3.connect(index.path) as conn:
+        assert (
+            "unicode61"
+            in conn.execute("SELECT sql FROM sqlite_master WHERE name = 'chunks_fts'").fetchone()[0]
+        )
+    assert index.search_keyword("pgvector", 1)[0].ordinal == 0
+    assert index.search_keyword("知识库配置", 1)[0].ordinal == 1
+    assert {hit.ordinal for hit in index.search_keyword("pg 知识库配置", 2)} == {0, 1}
