@@ -29,6 +29,9 @@ export function preferToolName(
   return prev || next;
 }
 
+/** ``open-computer-use__<instance>_<tool>`` → ``<tool>``. */
+const COMPUTER_USE_TOOL = /^open-computer-use__[^_]+_(.+)$/;
+
 export function useToolDisplayNames(): (name?: string) => string {
   const { t, i18n } = useTranslation();
 
@@ -36,29 +39,51 @@ export function useToolDisplayNames(): (name?: string) => string {
     const raw = name?.trim();
     if (!raw) return t("tools.unknown", "unknown");
     const key = `tools.${raw}`;
-    // No catalog entry: show the name the tool already used.
-    if (!i18n.exists(key)) return raw;
+    if (!i18n.exists(key)) {
+      // Computer use connector tools carry an instance id in their name.
+      const computerUse = COMPUTER_USE_TOOL.exec(raw);
+      const actionKey = computerUse
+        ? `tools.computer_use_${computerUse[1]}`
+        : "";
+      if (actionKey && i18n.exists(actionKey)) return t(actionKey);
+      // No catalog entry: show the name the tool already used.
+      return raw;
+    }
     const translated = t(key);
     return translated === key ? raw : translated;
   };
 }
 
-const DEFERRED_TOOL = "call_deferred_tool";
+const DEFERRED_TOOLS = new Set(["call_deferred_tool", "DeferExecuteTool"]);
 
 function toolBaseName(name: string): string {
   const slash = name.lastIndexOf("/");
   return (slash >= 0 ? name.slice(slash + 1) : name).trim();
 }
 
-/** Tool id inside ``call_deferred_tool`` arguments, including a partial JSON stream. */
+/** ``mcp__server__send_file_to_user`` → ``send_file_to_user``. */
+function deferredToolId(name: string): string {
+  const base = toolBaseName(name);
+  if (!base.startsWith("mcp__")) return base;
+  const parts = base.split("__").filter(Boolean);
+  return parts.length >= 3 ? parts[parts.length - 1] : base;
+}
+
+/** Tool id inside a deferred-call wrapper, including a partial JSON stream. */
 export function deferredCallTargetName(args: unknown): string | null {
   if (typeof args === "string") {
-    const match = /"name"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(args);
+    const match =
+      /"(?:name|toolName|tool_name)"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(args);
     const raw = match?.[1]?.replace(/\\"/g, '"').replace(/\\\\/g, "\\").trim();
     return raw || null;
   }
   if (!args || typeof args !== "object" || Array.isArray(args)) return null;
-  const name = (args as { name?: unknown }).name;
+  const record = args as {
+    name?: unknown;
+    toolName?: unknown;
+    tool_name?: unknown;
+  };
+  const name = record.toolName ?? record.tool_name ?? record.name;
   if (typeof name !== "string") return null;
   const trimmed = name.trim();
   return trimmed || null;
@@ -73,10 +98,12 @@ export function resolveDeferredToolLabel(
   args: unknown,
   translate: (name?: string) => string,
 ): string | null {
-  if (!toolName || toolBaseName(toolName) !== DEFERRED_TOOL) return null;
+  if (!toolName || !DEFERRED_TOOLS.has(toolBaseName(toolName))) return null;
   const target = deferredCallTargetName(args);
-  if (!target || toolBaseName(target) === DEFERRED_TOOL) return null;
-  return translate(target);
+  if (!target) return null;
+  const id = deferredToolId(target);
+  if (!id || DEFERRED_TOOLS.has(id)) return null;
+  return translate(id);
 }
 
 /** Resolve a display label when the stream chunk already carries ``display_name``. */

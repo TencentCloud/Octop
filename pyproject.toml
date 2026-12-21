@@ -21,11 +21,11 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
-    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.15",
+    "octop-harness[all,cubesandbox-native,remote-backends]>=1.0.16",
     "e2b>=2.64,<3",
-    "octop-memory>=1.0.8",
+    "octop-memory>=1.0.9",
     "lark-oapi>=1.7.3",
-    "octop-gateway>=1.0.7",
+    "octop-gateway>=1.0.8",
     "cryptography>=41",
     "aiohttp>=3.10",
     # The socks extra pulls in socksio. Without it httpx raises ImportError as
@@ -132,6 +132,7 @@ include = [
     "src/octop/infra/agents/subagents/library/**/*",
     "src/octop/infra/agents/subagents/divisions.json",
     "src/octop/infra/control/desktop/scripts/**/*",
+    "src/octop/infra/agents/builtin_skills/**/*",
 ]
 artifacts = [
     "src/octop/dashboard/**/*",

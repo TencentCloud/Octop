@@ -113,6 +113,12 @@ def test_assert_backend_within_user_root(tmp_path: Path) -> None:
             allowed,
             reject_host_root=True,
         )
+    assert_backend_within_user_root(None, allowed)
+    assert_backend_within_user_root({}, allowed)
+    assert_backend_within_user_root("   ", allowed)
+    for missing in (None, {}, "", "   "):
+        with pytest.raises(ValueError, match="path outside allowed workspace root"):
+            assert_backend_within_user_root(missing, allowed, reject_host_root=True)
 
 
 class _PolicyRepo:
@@ -522,7 +528,6 @@ def test_raise_if_backend_types_disallowed_walks_named_and_composite(db: SqliteP
         uid,
         {"type": "named", "name": "box"},
         named_kind=named_kind,
-        require_present=True,
     )
     with pytest.raises(OctopError) as missing:
         raise_if_backend_types_disallowed(
@@ -530,7 +535,6 @@ def test_raise_if_backend_types_disallowed_walks_named_and_composite(db: SqliteP
             uid,
             None,
             named_kind=named_kind,
-            require_present=True,
         )
     assert missing.value.details["types"] == "local_shell"
     # A stored filesystem route can stay; a new shell route cannot.
@@ -550,6 +554,18 @@ def test_raise_if_backend_types_disallowed_walks_named_and_composite(db: SqliteP
             previous=spec,
         )
     assert shell_blocked.value.details["types"] == "local_shell"
+    # Stripping backend to None / {} / "" on update must still be treated as local_shell.
+    for stripped in (None, {}, "", "   "):
+        with pytest.raises(OctopError) as stripped_exc:
+            raise_if_backend_types_disallowed(
+                policies,
+                uid,
+                stripped,
+                named_kind=named_kind,
+                previous={"type": "filesystem"},
+            )
+        assert stripped_exc.value.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED
+        assert stripped_exc.value.details["types"] == "local_shell"
     policies.set(uid, POLICY_ALLOWED_BACKEND_TYPES, "local_shell")
     raise_if_backend_types_disallowed(
         policies,

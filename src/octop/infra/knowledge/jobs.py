@@ -6,7 +6,11 @@ import asyncio
 import hashlib
 import json
 import logging
+from collections.abc import Callable
+from contextlib import ExitStack
+from contextvars import copy_context
 from typing import Any, NamedTuple
+from weakref import WeakValueDictionary
 
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.chunk import units
@@ -14,7 +18,7 @@ from octop.infra.knowledge.embed import embed_knowledge_texts
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
 from octop.infra.knowledge.ocr import optional_ocr_extractor
-from octop.infra.knowledge.params import get_advanced_settings
+from octop.infra.knowledge.params import resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index
 from octop.infra.knowledge.segments import group_metadata
@@ -23,32 +27,58 @@ logger = logging.getLogger(__name__)
 
 # Parsing/OCR also consumes memory; only one document should be in flight.
 INDEX_CONCURRENCY = 1
-_index_semaphore: asyncio.Semaphore | None = None
+_index_slots: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    WeakValueDictionary()
+)
+_document_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, str, str], asyncio.Lock] = (
+    WeakValueDictionary()
+)
 
 
 def reset_index_semaphore_for_tests() -> None:
     """Drop the cached semaphore so tests can change INDEX_CONCURRENCY."""
-    global _index_semaphore
-    _index_semaphore = None
+    _index_slots.clear()
+    _document_locks.clear()
 
 
 def index_slot() -> asyncio.Semaphore:
-    global _index_semaphore
-    if _index_semaphore is None:
-        _index_semaphore = asyncio.Semaphore(INDEX_CONCURRENCY)
-    return _index_semaphore
+    return _index_slots.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(INDEX_CONCURRENCY))
 
 
-def web_index_hash(services: Any, text: str) -> str:
+async def run_index_job[T](kb_id: str, doc_id: str, work: Callable[[], T]) -> T:
+    """Serialize writes to one document without reserving a slot for waiting duplicates."""
+    loop = asyncio.get_running_loop()
+    lock = _document_locks.setdefault((loop, kb_id, doc_id), asyncio.Lock())
+    with ExitStack() as stack:
+        await lock.acquire()
+        stack.callback(lock.release)
+        slot = index_slot()
+        await slot.acquire()
+        stack.callback(slot.release)
+        future = loop.run_in_executor(None, copy_context().run, work)
+        # Before submission, cancellation or a failed submit unwinds the stack.
+        # Once submitted, only the actual worker's completion may release it.
+        held = stack.pop_all()
+
+    def finished(done: asyncio.Future[T]) -> None:
+        held.close()
+        if not done.cancelled():
+            done.exception()  # Observe errors even if the caller stopped waiting.
+
+    future.add_done_callback(finished)
+    return await asyncio.shield(future)
+
+
+def web_index_hash(services: Any, text: str, kb_config: Any = None) -> str:
     """A web snapshot can skip indexing only under the same embedding and chunk settings."""
     get = services.settings_repo.get
-    knobs = get_advanced_settings(get)
+    resolved = resolve_kb_config(get, kb_config)
     recipe = (
         get("knowledge_embedding_backend"),
         get("knowledge_embedding_provider_id"),
         get("knowledge_embedding_model"),
-        knobs["chunk_size"],
-        knobs["chunk_overlap"],
+        resolved.chunk_size,
+        resolved.chunk_overlap,
     )
     digest = hashlib.sha256(json.dumps(recipe).encode())
     digest.update(text.encode())
@@ -68,10 +98,16 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
         return
     repo.update_document(doc_id, status="processing", error_message="")
     try:
+        kb_config = getattr(base, "config_json", None)
+        resolved = resolve_kb_config(services.settings_repo.get, kb_config)
         path = KnowledgeBlobs.from_services(services).ensure_local(kb_id, doc_id, document.filename)
-        text = parse_document(path, ocr=optional_ocr_extractor(services))
-        fingerprint = web_index_hash(services, text) if document.source_url else None
-        chunks, embeddings, metadata = PreparedIndex.from_text(services, text)
+        text = parse_document(
+            path,
+            ocr=optional_ocr_extractor(services),
+            pdf_parse_mode=resolved.pdf_parse_mode,
+        )
+        fingerprint = web_index_hash(services, text, kb_config) if document.source_url else None
+        chunks, embeddings, metadata = PreparedIndex.from_text(services, text, kb_config)
         open_knowledge_index(services, kb_id).replace_doc_chunks(
             doc_id, chunks, embeddings, metadata=metadata
         )
@@ -98,9 +134,9 @@ class PreparedIndex(NamedTuple):
     metadata: list[dict[str, object]]
 
     @classmethod
-    def from_text(cls, services: Any, text: str) -> PreparedIndex:
-        knobs = get_advanced_settings(services.settings_repo.get)
-        parts = units(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
+    def from_text(cls, services: Any, text: str, kb_config: Any = None) -> PreparedIndex:
+        resolved = resolve_kb_config(services.settings_repo.get, kb_config)
+        parts = units(text, size=resolved.chunk_size, overlap=resolved.chunk_overlap)
         if not parts:
             raise ValueError("knowledge document has no extractable text")
         model = (services.settings_repo.get("knowledge_embedding_model") or "").strip()
@@ -114,12 +150,9 @@ class PreparedIndex(NamedTuple):
 
 def enqueue_index_document(services: Any, kb_id: str, doc_id: str) -> asyncio.Task[None]:
     """Schedule CPU- and I/O-bound indexing outside the event loop."""
-    loop = asyncio.get_running_loop()
-    sem = index_slot()
 
     async def _run() -> None:
-        async with sem:
-            await loop.run_in_executor(None, process_document, services, kb_id, doc_id)
+        await run_index_job(kb_id, doc_id, lambda: process_document(services, kb_id, doc_id))
         await refresh_document_graph(services, kb_id, doc_id)
 
     return asyncio.create_task(_run())

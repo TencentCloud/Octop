@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convertHistoryMessages } from "./useChat";
+import { collectTurnToolMedia } from "../../../utils/collectTurnToolMedia";
 import { splitAssistantTurn } from "../utils/messageContent";
 
 describe("history token usage", () => {
@@ -328,5 +329,58 @@ describe("history token usage", () => {
     ]);
     expect(messages[1]?.usage).toBeUndefined();
     expect(messages[2]?.usage?.decision_saved).toBe(8000);
+  });
+
+  it("keeps a sent-file card on a managed delivery tool", () => {
+    const messages = convertHistoryMessages(
+      [
+        { role: "user", content: "把文件发我", id: "u1" },
+        {
+          role: "assistant",
+          id: "a1",
+          content: [
+            {
+              type: "tool_use",
+              name: "send_file_to_user",
+              id: "call-send",
+              input: { file_path: "hello.txt" },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          id: "t1",
+          content: [
+            {
+              type: "tool_result",
+              id: "call-send",
+              name: "send_file_to_user",
+              output: JSON.stringify({
+                type: "file",
+                path: "/home/wally/.octop/agents/CF6VW5/hello.txt",
+                filename: "hello.txt",
+                media_type: "text/plain",
+                octop_delivery: "send_file_to_user",
+              }),
+            },
+            {
+              type: "file",
+              workspace_path: "/home/wally/.octop/agents/CF6VW5/hello.txt",
+              filename: "hello.txt",
+              media_type: "text/plain",
+            },
+          ],
+        },
+      ],
+      "CF6VW5",
+    );
+    const tool = messages.find((message) => message.toolData);
+    expect(tool?.toolData?.name).toBe("send_file_to_user");
+    expect(tool?.attachments?.[0]?.filename).toBe("hello.txt");
+    const media = collectTurnToolMedia(
+      splitAssistantTurn(messages.filter((message) => message.role !== "user")),
+      "CF6VW5",
+    );
+    expect(media.files.map((file) => file.filename)).toContain("hello.txt");
   });
 });

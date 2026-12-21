@@ -5,6 +5,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from octop_harness.backends.e2b_compat_sandbox import (
+    e2b_compat_spec_lifecycle,
+    e2b_compat_spec_scope,
+)
+
 from octop.infra.db.repos.backends import BackendRow
 
 _OBJECT_KINDS = frozenset({"cos", "s3", "oss", "obs", "tos", "custom"})
@@ -45,17 +50,6 @@ def _cube_scope(cfg: dict[str, Any]) -> str | None:
 
 def cube_spec_scope(spec: dict[str, Any]) -> str:
     """Effective CubeSandbox scope of a spec: ``agent`` unless ``user`` is set."""
-    return _cube_scope(spec) or "agent"
-
-
-def e2b_compat_spec_lifecycle(spec: dict[str, Any]) -> str:
-    """Effective e2b_compat lifecycle: ``persistent`` when configured, else ``ephemeral``."""
-    raw = str(spec.get("lifecycle") or "").strip().lower()
-    return "persistent" if raw == "persistent" else "ephemeral"
-
-
-def e2b_compat_spec_scope(spec: dict[str, Any]) -> str:
-    """Effective e2b_compat persistent scope: ``agent`` unless ``user`` is set."""
     return _cube_scope(spec) or "agent"
 
 

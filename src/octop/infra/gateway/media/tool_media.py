@@ -326,6 +326,8 @@ def _slim_file_block(block: dict[str, Any], *, rel: str | None, mime: str) -> di
         out["filename"] = display_name_from_stored(Path(rel).name)
     if mime:
         out["media_type"] = mime
+    if block.get("octop_delivery") == "send_file_to_user":
+        out["octop_delivery"] = "send_file_to_user"
     return out
 
 

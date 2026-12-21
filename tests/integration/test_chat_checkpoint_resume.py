@@ -7,7 +7,6 @@ import sqlite3
 
 import httpx
 import pytest
-from octop_harness.protocols.langgraph import LangGraphProtocol
 
 from tests.support.app import octop_client
 from tests.support.auth import auth_header, bootstrap_admin, create_agent, seed_openai_provider
@@ -82,8 +81,6 @@ class ModelStream(httpx.AsyncByteStream):
     ],
 )
 async def test_resume_model_after_write(tmp_octop_home, monkeypatch, mode):
-    if not getattr(LangGraphProtocol, "supports_model_resume", False) and mode != "limit":
-        pytest.skip("requires Harness native checkpoint continuation")
     limit = {"limit": 3, "limit10": 10, "limit80": 80}.get(mode)
     if mode == "limit_after_resume":
         limit = 80

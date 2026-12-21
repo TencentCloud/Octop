@@ -1260,12 +1260,40 @@ class GlobalProcessor:
         # An open ``ask_user_question`` pause turns the user's next message into
         # the answer for that paused turn instead of starting a new one.
         if cmd is None and msg.text.strip():
-            ask_record = self._hitl.resolve_ask_pending(
-                session_key,
-                agent_id=agent_id,
-                user_id=user_id,
-                thread_id=_inbound_thread_id(msg),
+            active_thread_id = _inbound_thread_id(msg) or self._thread_registry.get_bound_thread_id(
+                session_key
             )
+            msg_meta = msg.metadata if isinstance(msg.metadata, dict) else {}
+            interaction = msg_meta.get("interaction")
+            is_card_callback = isinstance(interaction, dict) or bool(
+                msg_meta.get("octop_hitl_card_callback")
+            )
+            if is_card_callback:
+                card_req_id = str(
+                    (interaction.get("request_id") if isinstance(interaction, dict) else None)
+                    or msg_meta.get("octop_hitl_request_id")
+                    or ""
+                ).strip()
+                ask_record, stale_card = self._hitl.resolve_ask_card_callback(
+                    session_key,
+                    request_id=card_req_id,
+                    agent_id=agent_id,
+                    user_id=user_id,
+                    thread_id=active_thread_id,
+                )
+                if stale_card:
+                    from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415
+
+                    yield MessageEvent.text(slash_tr("hitl.expired", locale))
+                    yield MessageEvent.completed()
+                    return
+            else:
+                ask_record = self._hitl.resolve_ask_pending(
+                    session_key,
+                    agent_id=agent_id,
+                    user_id=user_id,
+                    thread_id=active_thread_id,
+                )
             if ask_record is not None:
                 parked = self._chat_turns.get(ask_record.thread_id)
                 usage_tracker = parked.usage if parked and parked.paused else UsageTracker()
@@ -1335,6 +1363,7 @@ class GlobalProcessor:
                 self._cancel_scheduled_run(bound, agent_id)
 
         if cmd is not None:
+            previous_thread_id = self._thread_registry.get_bound_thread_id(session_key)
             sink = _MessageEventSink()
             handled = await self._dispatcher.handle(
                 cmd,
@@ -1347,6 +1376,14 @@ class GlobalProcessor:
                 ),
                 sink,
             )
+            if handled and cmd.name in ("new", "stop", "cancel"):
+                self._hitl.expire_pending_for_session(
+                    session_key,
+                    agent_id=agent_id,
+                    user_id=user_id,
+                )
+                if isinstance(previous_thread_id, str) and previous_thread_id:
+                    self.teams.cancel_member_hitl(previous_thread_id)
             for ev in sink.events:
                 yield ev
             if handled:
@@ -1967,6 +2004,7 @@ class GlobalProcessor:
         # Align with IM stream_project: only push tool_call ids opened this
         # turn, then dedupe intra-turn replays and identical path/URL frames.
         saw_tool_call = False
+        saw_hitl_required = False
         live_tool_call_ids: set[str] = set()
         emitted_media_ids: set[str] = set()
         emitted_attachment_keys: set[str] = set()
@@ -2031,6 +2069,11 @@ class GlobalProcessor:
                     history_tracker.observe(chunk)
                     await traj.observe(chunk)
                     if chunk.get("type") == "hitl_required":
+                        if saw_hitl_required:
+                            # LangGraph astream v2 emits the same interrupt on
+                            # both updates and values frames; register once.
+                            continue
+                        saw_hitl_required = True
                         turn.paused = True
                         request_payload = chunk.get("request")
                         if isinstance(request_payload, dict):
