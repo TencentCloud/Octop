@@ -355,6 +355,9 @@ def _parse_xlsx(path: Path) -> str:
     try:
         parts: list[str] = []
         for sheet in workbook.worksheets:
+            # Infer each row's width from stored cells. A formatted cell in XFD
+            # would otherwise pad every missing row to 16,384 columns.
+            sheet.reset_dimensions()
             text = _sheet_text(str(sheet.title), sheet.iter_rows(values_only=True))
             if text:
                 parts.append(text)

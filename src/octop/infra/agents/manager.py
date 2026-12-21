@@ -5760,7 +5760,7 @@ class AgentManager:
             TeamDispatchBriefingMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
-            BrowserProfileMiddleware(),
+            BrowserProfileMiddleware(workspace_dir=workspace_dir),
             ComputerUseActivityMiddleware(agent_name=row.name or row.agent_id, locale=agent_locale),
             BinaryReadGuardMiddleware(),
             SharedAgentAssetGuardMiddleware(
