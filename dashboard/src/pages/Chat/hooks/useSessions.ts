@@ -1,3 +1,4 @@
+import type { TurnOutcome } from "../../../api/modules/octopThreads";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { deleteConversation } from "../utils/deleteConversation";
@@ -29,6 +30,7 @@ export interface Session {
   pendingPlanPath?: string | null;
   hitlPolicy?: HitlSessionPolicy | null;
   artifacts?: ThreadArtifact[];
+  lastTurn?: TurnOutcome | null;
   turnActive?: boolean;
   awaitingUser?: boolean;
   unreadCount?: number;
@@ -59,6 +61,7 @@ export function toSession(row: {
   artifacts?: Array<string | ThreadArtifact> | null;
   artifact_refs?: ThreadArtifact[] | null;
   agent_id?: string | null;
+  last_turn?: TurnOutcome | null;
   turn_active?: boolean;
   awaiting_user?: boolean;
   unread_count?: number;
@@ -97,6 +100,7 @@ export function toSession(row: {
       row.agent_id,
       row.artifact_refs,
     ),
+    lastTurn: row.last_turn,
     turnActive: Boolean(row.turn_active),
     awaitingUser: Boolean(row.awaiting_user),
     unreadCount: row.unread_count ?? 0,
@@ -676,11 +680,18 @@ export function useSessions(agentId: string | null) {
         setModuleSessions((prev) => {
           let changed = false;
           const next = prev.map((session) => {
-            if (session.id !== event.sessionId || !session.turnActive) {
+            if (
+              session.id !== event.sessionId ||
+              (!session.turnActive && !event.lastTurn)
+            ) {
               return session;
             }
             changed = true;
-            return { ...session, turnActive: false };
+            return {
+              ...session,
+              turnActive: false,
+              lastTurn: event.lastTurn ?? session.lastTurn,
+            };
           });
           return changed ? next : prev;
         });
