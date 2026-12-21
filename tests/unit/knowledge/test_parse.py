@@ -211,6 +211,61 @@ def _rewrite_xlsx_member(path: Path, member: str, rewrite: Callable[[bytes], byt
             target.writestr(info, rewrite(data) if info.filename == member else data)
 
 
+def test_parse_xlsx_does_not_pad_sparse_rows_to_declared_width(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from openpyxl import Workbook
+
+    from octop.infra.knowledge import parse
+
+    xlsx = tmp_path / "sparse.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet["A1"] = "first"
+    sheet["C4"] = "last"
+    workbook.save(xlsx)
+    _rewrite_xlsx_member(
+        xlsx,
+        "xl/worksheets/sheet1.xml",
+        lambda data: data.replace(b"A1:C4", b"A1:XFD1048576"),
+    )
+
+    # Count cells reaching the formatter instead of asserting a wall-clock limit.
+    widths: list[int] = []
+    trim = parse._trim_row
+
+    def record_width(cells: list[str]) -> list[str]:
+        widths.append(len(cells))
+        return trim(cells)
+
+    monkeypatch.setattr(parse, "_trim_row", record_width)
+    assert parse_document(xlsx) == "# Sheet\nfirst\n\t\tlast"
+    assert max(widths) == 3
+
+
+def test_parse_xlsx_preserves_last_column_and_underreported_cells(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+
+    xlsx = tmp_path / "columns.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet["XFD1"] = "edge"
+    workbook.create_sheet("Empty")
+    extra = workbook.create_sheet("Extra")
+    extra["A1"] = "first"
+    extra["C2"] = "last"
+    workbook.save(xlsx)
+    _rewrite_xlsx_member(
+        xlsx,
+        "xl/worksheets/sheet3.xml",
+        lambda data: data.replace(b"A1:C2", b"A1:A1"),
+    )
+
+    assert parse_document(xlsx) == "# Sheet\n" + "\t" * 16383 + "edge\n\n# Extra\nfirst\n\t\tlast"
+
+
 def _single_cell_xlsx(path: Path) -> None:
     from openpyxl import Workbook
 
