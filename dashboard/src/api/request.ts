@@ -255,9 +255,15 @@ function isAgentScopedPath(path: string): boolean {
   return false;
 }
 
-function buildHeaders(path: string, extra?: HeadersInit): HeadersInit {
+function buildHeaders(
+  path: string,
+  extra?: HeadersInit,
+  body?: BodyInit | null,
+): HeadersInit {
+  const isFormData =
+    typeof FormData !== "undefined" && body instanceof FormData;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     "Accept-Language": i18n.language?.startsWith("zh") ? "zh" : "en",
   };
 
@@ -425,7 +431,7 @@ async function retryWithDesktopSession(
   setAuthToken(issued.access_token, !isSessionOnlyAuth());
   return fetch(url, {
     ...options,
-    headers: buildHeaders(path, options.headers),
+    headers: buildHeaders(path, options.headers, options.body),
   });
 }
 
@@ -437,7 +443,7 @@ export async function request<T = unknown>(
 
   const url = getApiUrl(path);
 
-  const headers = buildHeaders(path, options.headers);
+  const headers = buildHeaders(path, options.headers, options.body);
 
   let response = await fetch(url, {
     ...options,

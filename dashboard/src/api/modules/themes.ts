@@ -1,5 +1,5 @@
 import { getApiUrl } from "../config";
-import { getAuthToken, request } from "../request";
+import { getAuthToken, request, requestUpload } from "../request";
 
 export interface ThemeItemView {
   id: string;
@@ -35,10 +35,10 @@ export const themesApi = {
   upload: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
-    return request<ThemeItemView>("/admin/themes/upload", {
-      method: "POST",
-      body: formData,
-    });
+    // Use the multipart upload path so the browser sets Content-Type with
+    // its boundary; request() otherwise sends application/json and the
+    // backend rejects the missing `file` field with 422.
+    return requestUpload<ThemeItemView>("/admin/themes/upload", formData);
   },
   remove: (themeId: string) =>
     request<ThemesListView>(`/admin/themes/${encodeURIComponent(themeId)}`, {
