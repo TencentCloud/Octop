@@ -5,13 +5,17 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing, contextmanager
+from dataclasses import fields
+from inspect import signature
 from pathlib import Path
 from types import SimpleNamespace
+from typing import get_args
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, message_to_dict
 
 from octop.config import OctopConfig, load_config, parse_database_config
+from octop.infra import search
 from octop.infra.db.lease import LEASE_SECONDS
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
@@ -24,6 +28,7 @@ from octop.infra.db.services import RepoBundle
 from octop.infra.db.sqlite_doctor import discover_sqlite_files
 from octop.infra.history.projection import message_inputs
 from octop.infra.history.retire_v2 import ARCHIVE_NAME, MARKER_NAME, migrate_history_v2
+from octop.infra.search import contracts
 from octop.infra.search.contracts import sidecar_db_path
 from octop.infra.utils.paths import PathLayout
 
@@ -52,6 +57,88 @@ def _insert_thread(
 
 def _ops(repo: SearchOutboxRepo) -> list[str]:
     return [row.op for row in repo.fetch_outbox_batch(limit=100)]
+
+
+def test_search_scopes_default_to_conversations() -> None:
+    assert get_args(search.SearchScope) == ("conversations", "files", "experts")
+    params = signature(search.GlobalSearchServiceProtocol.search).parameters
+    assert params["scope"].default == "conversations"
+
+
+def test_search_exports_experts_page_without_all_limits() -> None:
+    assert search.ExpertsPage is contracts.ExpertsPage
+    for module in (contracts, search):
+        assert "ExpertsPage" in module.__all__
+        assert not any(name.startswith("SEARCH_ALL_") for name in vars(module))
+        assert not any(name.startswith("SEARCH_ALL_") for name in module.__all__)
+
+
+def test_expert_hit_highlights_name_and_description_separately() -> None:
+    hit = search.ExpertHitItem(
+        agent_id="agt",
+        name="Data expert",
+        description="Explore data and compare data",
+        name_highlights=(search.SearchHighlightSpan(0, 4),),
+        description_highlights=(
+            search.SearchHighlightSpan(8, 12),
+            search.SearchHighlightSpan(25, 29),
+        ),
+    )
+    assert hit.to_dict() == {
+        "agent_id": "agt",
+        "name": "Data expert",
+        "description": "Explore data and compare data",
+        "name_highlights": [{"start": 0, "end": 4}],
+        "description_highlights": [{"start": 8, "end": 12}, {"start": 25, "end": 29}],
+        "kind": "expert",
+    }
+
+
+def test_experts_page_serializes_cursor_and_default_flags() -> None:
+    hit = search.ExpertHitItem(agent_id="agt", name="Team", description=None, kind="team")
+    page = search.ExpertsPage(items=(hit,), next_cursor="next")
+    assert page.to_dict() == {
+        "items": [
+            {
+                "agent_id": "agt",
+                "name": "Team",
+                "description": None,
+                "name_highlights": [],
+                "description_highlights": [],
+                "kind": "team",
+            }
+        ],
+        "next_cursor": "next",
+        "scan_pending": False,
+        "truncated": False,
+        "cursor_stale": False,
+    }
+
+
+def test_search_response_has_only_single_scope_fields() -> None:
+    hit = search.ExpertHitItem(agent_id="agt", name="Data expert", description=None)
+    response = search.SearchResponse(
+        items=(hit,),
+        next_cursor="next",
+        scan_pending=True,
+        index_state="backfilling",
+        build_epoch=7,
+        truncated=False,
+        single_char_title_only=False,
+        cursor_stale=False,
+    )
+    expected = {
+        "items": [hit.to_dict()],
+        "next_cursor": "next",
+        "scan_pending": True,
+        "index_state": "backfilling",
+        "build_epoch": 7,
+        "truncated": False,
+        "single_char_title_only": False,
+        "cursor_stale": False,
+    }
+    assert {field.name for field in fields(response)} == expected.keys()
+    assert response.to_dict() == expected
 
 
 def test_sidecar_db_path_keeps_full_primary_filename() -> None:
