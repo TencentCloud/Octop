@@ -118,8 +118,8 @@ export const ConnectorCard = memo(function ConnectorCard({
               {isTemplate
                 ? t("connectors.addInstanceHint", "添加实例")
                 : isConnected && connectedInstance
-                  ? t("common.edit", "编辑")
-                  : t("connectors.clickToConnect", "点击连接")}
+                ? t("common.edit", "编辑")
+                : t("connectors.clickToConnect", "点击连接")}
             </OctopCardHint>
           ) : null}
         </OctopCardFooterStart>

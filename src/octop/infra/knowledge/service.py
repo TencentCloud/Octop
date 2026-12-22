@@ -264,11 +264,23 @@ class KnowledgeService:
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id or document.is_dir:
             raise LookupError("knowledge document not found")
-        rows = open_knowledge_index(self._services, kb_id).list_doc_chunks(document.id)
+        passages = open_knowledge_index(self._services, kb_id).graph_passages(document.id)
         return {
             "id": document.id,
             "filename": document.filename,
-            "chunks": [{"ordinal": ordinal, "text": text} for ordinal, text in rows],
+            "chunks": [
+                {"ordinal": ordinal, "text": text} for ordinal, text in passages.units.items()
+            ],
+            "groups": [
+                {
+                    "ordinal": first,
+                    "text": text,
+                    "members": passages.members[first],
+                    "reason": passages.headers[first].get("reason"),
+                    "section": passages.headers[first].get("section"),
+                }
+                for first, text in passages.chunks
+            ],
         }
 
     def resolve_document_file(

@@ -20,10 +20,11 @@ async def embedded_runtime() -> AsyncIterator[OctopServer]:
 
     async with _lock:
         if _server is None:
-            _server = OctopServer()
+            starting = OctopServer()
             # CLI commands must not take over channels or cron schedules owned
             # by a long-running ``octop run``. ``run_now`` still claims its one job.
-            await _server.start(serve_background=False)
+            await starting.start(serve_background=False)
+            _server = starting
         _refs += 1
         server = _server
 
@@ -33,8 +34,8 @@ async def embedded_runtime() -> AsyncIterator[OctopServer]:
         async with _lock:
             _refs -= 1
             if _refs == 0 and _server is not None:
-                await _server.stop()
                 _server = None
+                await server.stop()
 
 
 @asynccontextmanager
