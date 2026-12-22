@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage, HumanMessage
 from tests.unit.search.fakes import FakeSearchStore, FakeSearchWorker
 from tests.unit.search.harness import (
     add_message,
@@ -19,10 +20,14 @@ from tests.unit.search.harness import (
 )
 
 from octop.api.deps import current_user, get_server
+from octop.api.routers.chat.history import router as history_router
 from octop.api.routers.chat.search import router as search_router
 from octop.infra.db.pool import SqlitePool
-from octop.infra.errors import OctopError
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.history.projection import message_inputs
+from octop.infra.search.cursors import encode_cursor
 from octop.infra.search.scope import resolve_search_scope
+from octop.infra.search.snapshot import read_snapshot
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.identity import User
 
@@ -68,6 +73,7 @@ def test_scope_regular_shared_and_admin_rules(env: dict) -> None:
         user_id=env["owner"],
         title="mine",
         last_active=10,
+        store=env["store"],
     )
     insert_thread(
         repos,
@@ -76,6 +82,7 @@ def test_scope_regular_shared_and_admin_rules(env: dict) -> None:
         user_id=other,
         title="secret-title",
         last_active=20,
+        store=env["store"],
     )
     insert_thread(
         repos,
@@ -84,8 +91,10 @@ def test_scope_regular_shared_and_admin_rules(env: dict) -> None:
         user_id=other,
         title="shared-title",
         last_active=30,
+        store=env["store"],
     )
     repos.thread_repo.set_contributed("contrib", True)
+    env["store"].set_contributed("contrib", True)
 
     scope = resolve_search_scope(env["services"], actor_user_id=env["owner"])
     assert "agt" in (scope.visible_agent_ids or [])
@@ -103,6 +112,7 @@ def test_scope_regular_shared_and_admin_rules(env: dict) -> None:
     assert [item.thread_id for item in page.items] == ["contrib"]
 
     repos.thread_repo.set_contributed("contrib", False)
+    env["store"].set_contributed("contrib", False)
     page = env["search"].search(
         actor_user_id=env["owner"], query="shared-title", scope="conversations"
     )
@@ -136,8 +146,10 @@ def test_group_revoke_hides_shared_expert(env: dict) -> None:
         user_id=other,
         title="grouped-title",
         last_active=5,
+        store=env["store"],
     )
     repos.thread_repo.set_contributed("gt", True)
+    env["store"].set_contributed("gt", True)
     _activate(env)
     page = env["search"].search(
         actor_user_id=env["owner"], query="grouped-title", scope="conversations"
@@ -159,6 +171,7 @@ def test_cjk_body_and_ascii_single_char_title_only(env: dict) -> None:
         user_id=env["owner"],
         title="alpha title",
         last_active=9,
+        store=env["store"],
     )
     add_message(
         repos,
@@ -188,6 +201,7 @@ def test_scattered_grams_501st_hit_and_empty_batches(env: dict) -> None:
         user_id=env["owner"],
         title="noise",
         last_active=1000,
+        store=env["store"],
     )
     for i in range(500):
         add_message(
@@ -207,6 +221,7 @@ def test_scattered_grams_501st_hit_and_empty_batches(env: dict) -> None:
         user_id=env["owner"],
         title="real",
         last_active=1,
+        store=env["store"],
     )
     add_message(
         repos,
@@ -235,6 +250,7 @@ def test_one_thread_1001_hits_keeps_older_thread(env: dict) -> None:
         user_id=env["owner"],
         title="big",
         last_active=50,
+        store=env["store"],
     )
     for i in range(1001):
         add_message(
@@ -254,6 +270,7 @@ def test_one_thread_1001_hits_keeps_older_thread(env: dict) -> None:
         user_id=env["owner"],
         title="old",
         last_active=1,
+        store=env["store"],
     )
     add_message(
         repos,
@@ -293,6 +310,7 @@ def test_forty_one_threads_page_20_20_1(env: dict) -> None:
             user_id=env["owner"],
             title=f"hello {i}",
             last_active=100 - i,
+            store=env["store"],
         )
         add_message(
             repos,
@@ -339,6 +357,7 @@ def test_title_ranks_above_newer_body_and_dedupes_thread(env: dict) -> None:
         user_id=env["owner"],
         title="recent",
         last_active=90,
+        store=env["store"],
     )
     add_message(
         repos,
@@ -357,6 +376,7 @@ def test_title_ranks_above_newer_body_and_dedupes_thread(env: dict) -> None:
         user_id=env["owner"],
         title="unique-phrase title",
         last_active=2,
+        store=env["store"],
     )
     add_message(
         repos,
@@ -386,6 +406,7 @@ def test_cursor_stale_on_epoch_change(env: dict) -> None:
             user_id=env["owner"],
             title="cursor-title",
             last_active=50 - i,
+            store=env["store"],
         )
     _activate(env)
     first = env["search"].search(
@@ -411,6 +432,7 @@ def test_files_match_name_ext_path_and_hide_escape(env: dict) -> None:
         user_id=env["owner"],
         title="files",
         last_active=8,
+        store=env["store"],
     )
     set_artifacts(
         repos.thread_repo,
@@ -441,6 +463,7 @@ def test_team_producer_and_protected_shared_path(env: dict) -> None:
         user_id=env["owner"],
         title="room",
         last_active=4,
+        store=env["store"],
     )
     set_artifacts(
         repos.thread_repo,
@@ -460,8 +483,10 @@ def test_team_producer_and_protected_shared_path(env: dict) -> None:
         user_id=env["owner"],
         title="shared-files",
         last_active=3,
+        store=env["store"],
     )
     repos.thread_repo.set_contributed("sh", True)
+    env["store"].set_contributed("sh", True)
     set_artifacts(repos.thread_repo, "sh", ["skills/hidden.md", "notes/ok.md"])
     visible = env["search"].search(actor_user_id=stranger, query="ok.md", scope="files")
     assert [item.filename for item in visible.items] == ["ok.md"]
@@ -478,6 +503,7 @@ def test_history_around_missing_id_duplicate_rebuild_and_revoke(env: dict) -> No
         user_id=env["owner"],
         title="hist",
         last_active=7,
+        store=env["store"],
     )
     add_message(
         repos,
@@ -549,6 +575,7 @@ def test_all_scope_returns_three_blocks(env: dict) -> None:
         user_id=env["owner"],
         title="block-title",
         last_active=6,
+        store=env["store"],
     )
     set_artifacts(repos.thread_repo, "a1", ["docs/block-title.txt"])
     result = env["search"].search(actor_user_id=env["owner"], query="block-title", scope="all")
@@ -568,6 +595,7 @@ def test_http_endpoints_use_runtime_service(env: dict) -> None:
         user_id=env["owner"],
         title="http-title",
         last_active=11,
+        store=env["store"],
     )
     app = FastAPI()
     app.include_router(search_router, prefix="/api")
@@ -575,7 +603,19 @@ def test_http_endpoints_use_runtime_service(env: dict) -> None:
     server = type(
         "S",
         (),
-        {"app_runtime": type("R", (), {"search_service": env["search"]})()},
+        {
+            "services": env["services"],
+            "app_runtime": type(
+                "R",
+                (),
+                {
+                    "search_service": env["search"],
+                    "agent_registry": type(
+                        "A", (), {"get_row": staticmethod(env["repos"].agent_repo.get)}
+                    )(),
+                },
+            )(),
+        },
     )()
     app.dependency_overrides[current_user] = lambda: user
     app.dependency_overrides[get_server] = lambda: server
@@ -590,3 +630,417 @@ def test_http_endpoints_use_runtime_service(env: dict) -> None:
     body = found.json()
     assert body["items"][0]["thread_id"] == "http1"
     assert "next_cursor" in body
+
+
+def _http_server(env: dict) -> tuple[TestClient, User]:
+    app = FastAPI()
+    app.include_router(search_router, prefix="/api")
+    app.include_router(history_router, prefix="/api")
+
+    @app.exception_handler(OctopError)
+    async def _octop_error(_request: object, exc: OctopError):
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"code": exc.code, "message": str(exc)}, status_code=exc.status or 400)
+
+    user = User(id=env["owner"], username="owner", role="user", display_name=None)
+    server = type(
+        "S",
+        (),
+        {
+            "services": env["services"],
+            "app_runtime": type(
+                "R",
+                (),
+                {
+                    "search_service": env["search"],
+                    "agent_registry": type(
+                        "A", (), {"get_row": staticmethod(env["repos"].agent_repo.get)}
+                    )(),
+                },
+            )(),
+        },
+    )()
+    app.dependency_overrides[current_user] = lambda: user
+    app.dependency_overrides[get_server] = lambda: server
+    return TestClient(app), user
+
+
+def test_http_around_serializes_dashboard_history(env: dict) -> None:
+    repos = env["repos"]
+    insert_thread(
+        repos,
+        thread_id="aa",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="sky ocean",
+        last_active=10,
+        store=env["store"],
+    )
+    rows = message_inputs(
+        [
+            HumanMessage(
+                content="sky ocean 灰度回滚",
+                id="aa1",
+                additional_kwargs={"internal_debug": "REVIEW_ONLY_KW"},
+            ),
+            AIMessage(
+                content="sky and ocean",
+                id="aa2",
+                response_metadata={"internal_debug": "REVIEW_ONLY_META"},
+            ),
+        ]
+    )
+    repos.thread_message_repo.append_if_ready("aa", rows)
+    client, _user = _http_server(env)
+    response = client.get("/api/agents/agt/threads/aa/history/around", params={"anchor": "msg:aa1"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert [row["role"] for row in payload["messages"]] == ["user", "assistant"]
+    assert "REVIEW_ONLY" not in response.text
+    assert payload["target_anchor_key"] == "msg:aa1"
+    assert payload["messages"][0]["seq"] == 1
+    assert payload["messages"][0]["message"]["role"] == "user"
+
+
+def test_around_rejects_bad_cursor_and_missing_target(env: dict) -> None:
+    repos = env["repos"]
+    insert_thread(
+        repos,
+        thread_id="h2",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="hist",
+        last_active=7,
+        store=env["store"],
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="h2",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="one",
+        last_active=7,
+        message_id="m1",
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="h2",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="two",
+        last_active=7,
+        message_id="m2",
+    )
+    around = env["search"].history_around(
+        actor_user_id=env["owner"],
+        agent_id="agt",
+        thread_id="h2",
+        anchor="msg:m1",
+        after=0,
+    )
+    assert around.newer_cursor
+    with pytest.raises(OctopError) as mismatch:
+        env["search"].history_around(
+            actor_user_id=env["owner"],
+            agent_id="agt",
+            thread_id="h2",
+            direction="older",
+            cursor=around.newer_cursor,
+        )
+    assert mismatch.value.status == 400
+    with pytest.raises(OctopError) as bad:
+        env["search"].history_around(
+            actor_user_id=env["owner"],
+            agent_id="agt",
+            thread_id="h2",
+            direction="newer",
+            cursor="%%%",
+        )
+    assert bad.value.status == 400
+    missing = env["search"].history_around(
+        actor_user_id=env["owner"],
+        agent_id="agt",
+        thread_id="h2",
+        anchor="msg:nope",
+    )
+    assert missing.anchor_stale is True
+
+
+def test_invalid_search_cursor_is_stale_not_500(env: dict) -> None:
+    insert_thread(
+        env["repos"],
+        thread_id="c1",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="cursor-title",
+        last_active=4,
+        store=env["store"],
+    )
+    _activate(env)
+    stale = env["search"].search(
+        actor_user_id=env["owner"],
+        query="cursor-title",
+        scope="conversations",
+        cursor="not-a-cursor",
+    )
+    assert stale.cursor_stale is True
+    weird = env["search"].search(
+        actor_user_id=env["owner"],
+        query="cursor-title",
+        scope="conversations",
+        cursor=encode_cursor({"k": "conversations", "tier": 12, "store_cursor": ["x"]}),
+    )
+    assert weird.cursor_stale is True
+
+
+def test_expand_lists_title_and_all_body_hits(env: dict) -> None:
+    repos = env["repos"]
+    insert_thread(
+        repos,
+        thread_id="aa",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="sky ocean",
+        last_active=10,
+        store=env["store"],
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="aa",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="sky ocean 灰度回滚",
+        last_active=10,
+        message_id="aa1",
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="aa",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="sky and ocean",
+        last_active=10,
+        message_id="aa2",
+    )
+    insert_thread(
+        repos,
+        thread_id="b",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="untitled",
+        last_active=10,
+        store=env["store"],
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="b",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="sky ocean 灰度回滚",
+        last_active=10,
+        message_id="b1",
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="b",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="sky and ocean",
+        last_active=10,
+        message_id="b2",
+    )
+    _activate(env)
+    grouped = env["search"].search(
+        actor_user_id=env["owner"], query="sky ocean", scope="conversations"
+    )
+    counts = {item.thread_id: item.hit_count for item in grouped.items}
+    assert counts["aa"] == 3
+    assert counts["b"] == 2
+    expanded_aa = env["search"].search(
+        actor_user_id=env["owner"],
+        query="sky ocean",
+        scope="conversations",
+        thread_id="aa",
+    )
+    assert len(expanded_aa.items) == 3
+    expanded_b = env["search"].search(
+        actor_user_id=env["owner"],
+        query="sky ocean",
+        scope="conversations",
+        thread_id="b",
+    )
+    assert len(expanded_b.items) == 2
+
+
+def test_budget_interrupt_resumes_open_group(env: dict) -> None:
+    repos = env["repos"]
+    insert_thread(
+        repos,
+        thread_id="bulk",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="long thread",
+        last_active=5,
+        store=env["store"],
+    )
+    for i in range(500):
+        add_message(
+            repos,
+            env["store"],
+            thread_id="bulk",
+            agent_id="agt",
+            user_id=env["owner"],
+            seq_text="budgetterm",
+            last_active=5,
+            message_id=f"bb{i}",
+        )
+    _activate(env)
+    env["search"]._time_budget_s = 0.00001
+    cursor = None
+    hits: list[str] = []
+    for _ in range(8):
+        page = env["search"].search(
+            actor_user_id=env["owner"],
+            query="budgetterm",
+            scope="conversations",
+            cursor=cursor,
+        )
+        hits.extend(item.thread_id for item in page.items)
+        cursor = page.next_cursor
+        if not cursor:
+            break
+    assert "bulk" in hits
+
+
+def test_cross_tier_pagination(env: dict) -> None:
+    repos = env["repos"]
+    insert_thread(
+        repos,
+        thread_id="title1",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="cross-tier token",
+        last_active=20,
+        store=env["store"],
+    )
+    insert_thread(
+        repos,
+        thread_id="body1",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="other",
+        last_active=10,
+        store=env["store"],
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="body1",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="cross-tier token in body",
+        last_active=10,
+        message_id="bm1",
+    )
+    _activate(env)
+    first = env["search"].search(
+        actor_user_id=env["owner"],
+        query="cross-tier token",
+        scope="conversations",
+        limit=1,
+    )
+    assert [item.thread_id for item in first.items] == ["title1"]
+    second = env["search"].search(
+        actor_user_id=env["owner"],
+        query="cross-tier token",
+        scope="conversations",
+        limit=1,
+        cursor=first.next_cursor,
+    )
+    assert [item.thread_id for item in second.items] == ["body1"]
+
+
+def test_file_order_prefix_ids_and_thread_recheck(env: dict) -> None:
+    repos = env["repos"]
+    for tid in ("b", "aa", "a"):
+        insert_thread(
+            repos,
+            thread_id=tid,
+            agent_id="agt",
+            user_id=env["owner"],
+            title="untitled",
+            last_active=100,
+            store=env["store"],
+        )
+        set_artifacts(repos.thread_repo, tid, ["folder/abc.txt"])
+    page = env["search"].search(actor_user_id=env["owner"], query="abc.txt", scope="files")
+    assert [item.thread_id for item in page.items] == ["b", "aa", "a"]
+    scoped = env["search"].search(
+        actor_user_id=env["owner"],
+        query="abc.txt",
+        scope="files",
+        thread_id="aa",
+    )
+    assert len(scoped.items) == 1
+    assert scoped.items[0].producer_agent_id == "agt"
+    assert scoped.items[0].relative_path == "folder/abc.txt"
+
+
+def test_file_symlink_escape_and_missing_file_stay_distinct(env: dict, tmp_path: Path) -> None:
+    repos = env["repos"]
+    workspace = tmp_path / "agents" / "agt"
+    workspace.mkdir(parents=True)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    (workspace / "link.txt").symlink_to(outside)
+    insert_thread(
+        repos,
+        thread_id="fs",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="files",
+        last_active=3,
+        store=env["store"],
+    )
+    set_artifacts(repos.thread_repo, "fs", ["link.txt", "gone.txt"])
+    leaked = env["search"].search(actor_user_id=env["owner"], query="link.txt", scope="files")
+    assert leaked.items == ()
+    missing = env["search"].search(actor_user_id=env["owner"], query="gone.txt", scope="files")
+    assert [item.filename for item in missing.items] == ["gone.txt"]
+
+
+def test_sqlite_snapshot_releases_and_stays_consistent(env: dict) -> None:
+    insert_thread(
+        env["repos"],
+        thread_id="snap",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="untitled",
+        last_active=1,
+        store=env["store"],
+    )
+    with read_snapshot(env["pool"]) as conn:
+        first = conn.execute("SELECT title FROM threads WHERE thread_id = ?", ("snap",)).fetchone()
+        assert first[0] == "untitled"
+    with env["pool"].transaction() as conn:
+        conn.execute("UPDATE threads SET title = ? WHERE thread_id = ?", ("changed", "snap"))
+    with read_snapshot(env["pool"]) as conn:
+        second = conn.execute("SELECT title FROM threads WHERE thread_id = ?", ("snap",)).fetchone()
+        assert second[0] == "changed"
+
+
+def test_http_require_agent_row_on_search(env: dict) -> None:
+    client, _user = _http_server(env)
+    missing = client.get(
+        "/api/threads/search",
+        params={"q": "x", "scope": "conversations", "agent_id": "no-such"},
+    )
+    assert missing.status_code == 404
+    assert missing.json()["code"] == ErrorCode.AGENT_NOT_FOUND

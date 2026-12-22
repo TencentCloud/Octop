@@ -108,6 +108,11 @@ class FakeSearchStore:
                 pass
         return [doc.as_candidate() for doc in rows[:limit]]
 
+    def set_contributed(self, thread_id: str, contributed: bool) -> None:
+        for doc in self.docs:
+            if doc.thread_id == thread_id:
+                doc.contributed = contributed
+
 
 class FakeSearchWorker:
     def __init__(self, store: FakeSearchStore | None = None) -> None:

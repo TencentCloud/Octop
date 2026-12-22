@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
@@ -28,7 +30,7 @@ from octop.infra.search.contracts import (
     SearchStatusSnapshot,
 )
 from octop.infra.search.cursors import cursor_matches, decode_cursor, encode_cursor
-from octop.infra.search.files import collect_file_hits, file_tier, page_file_hits
+from octop.infra.search.files import file_tier, page_visible_files
 from octop.infra.search.query_plan import (
     QueryPlan,
     is_contiguous_phrase,
@@ -38,18 +40,24 @@ from octop.infra.search.query_plan import (
 )
 from octop.infra.search.scope import agent_ids_for_store, resolve_search_scope, thread_in_scope
 from octop.infra.search.snapshot import (
-    decode_message_json,
     list_visible_threads_for_titles,
-    messages_from_snapshot,
-    projection_from_snapshot,
+    message_map_from_snapshot,
+    projections_from_snapshot,
     read_snapshot,
+    searchable_message_payload,
     thread_from_snapshot,
+    threads_from_snapshot,
 )
 from octop.infra.search.text_api import SearchTextApi, load_search_text_api
 
 _DEFAULT_TIME_BUDGET_S = 0.75
 _TIERS = ("title", "phrase", "multi")
 _SNIPPET_RADIUS = 40
+_FILE_TIER_RANK = {"filename": 0, "extension": 1, "filename_substr": 2, "path_substr": 3}
+
+
+class _CursorInvalid(Exception):
+    """Raised when a continuation cursor cannot be trusted."""
 
 
 class SearchIndexWorkerLike(Protocol):
@@ -200,26 +208,59 @@ class GlobalSearchService:
                 conversations=page,
             )
 
+        files_cursor = None
+        conv_cursor = None
+        if cursor:
+            payload = decode_cursor(cursor)
+            kind = payload.get("k") if isinstance(payload, dict) else None
+            if kind == "files":
+                files_cursor = cursor
+            elif kind == "conversations":
+                conv_cursor = cursor
+            else:
+                return SearchResponse(
+                    items=(),
+                    next_cursor=None,
+                    scan_pending=False,
+                    index_state=snapshot.state,
+                    build_epoch=snapshot.build_epoch,
+                    truncated=False,
+                    single_char_title_only=plan.single_char_title_only,
+                    cursor_stale=True,
+                    conversations=ConversationsPage(
+                        items=(),
+                        next_cursor=None,
+                        scan_pending=False,
+                        single_char_title_only=plan.single_char_title_only,
+                        cursor_stale=True,
+                    ),
+                    files=FilesPage(items=(), next_cursor=None, cursor_stale=True),
+                    experts=(),
+                )
         experts = self._search_experts(resolved, plan, limit=SEARCH_ALL_EXPERTS_LIMIT)
         files_page = self._search_files(
-            resolved, plan, snapshot, cursor=None, limit=SEARCH_ALL_FILES_LIMIT
+            resolved,
+            plan,
+            snapshot,
+            cursor=files_cursor,
+            limit=SEARCH_ALL_FILES_LIMIT,
         )
         conv_page = self._search_conversations(
             resolved,
             plan,
             snapshot,
-            cursor=None,
+            cursor=conv_cursor,
             limit=SEARCH_ALL_CONVERSATIONS_LIMIT,
         )[1]
         return SearchResponse(
             items=(),
             next_cursor=conv_page.next_cursor,
-            scan_pending=conv_page.scan_pending,
+            scan_pending=conv_page.scan_pending or files_page.scan_pending,
             index_state=snapshot.state,
             build_epoch=snapshot.build_epoch,
             truncated=False,
             single_char_title_only=plan.single_char_title_only,
-            cursor_stale=False,
+            cursor_stale=conv_page.cursor_stale or files_page.cursor_stale,
             conversations=conv_page,
             files=files_page,
             experts=tuple(experts),
@@ -331,15 +372,27 @@ class GlobalSearchService:
             if payload is None or not cursor_matches(payload, expected):
                 stale = True
             else:
-                after = payload.get("pos") if isinstance(payload.get("pos"), dict) else None
+                raw_pos = payload.get("pos")
+                if raw_pos is None:
+                    after = None
+                elif isinstance(raw_pos, dict):
+                    after = raw_pos
+                else:
+                    stale = True
         if stale:
             return FilesPage(items=(), next_cursor=None, cursor_stale=True)
-        hits = collect_file_hits(self._services, scope=scope, plan=plan)
-        page, nxt = page_file_hits(hits, limit=limit, after=after, plan=plan)
+        page, nxt, more = page_visible_files(
+            self._services,
+            scope=scope,
+            plan=plan,
+            limit=limit,
+            after=after,
+            text_api=self._text(),
+        )
         next_cursor = None
-        if nxt is not None:
+        if more and nxt is not None:
             tier = file_tier(nxt.relative_path, plan) or "path_substr"
-            rank = {"filename": 0, "extension": 1, "filename_substr": 2, "path_substr": 3}[tier]
+            rank = _FILE_TIER_RANK[tier]
             next_cursor = encode_cursor(
                 {
                     **_cursor_bind(scope, plan, snapshot, kind="files"),
@@ -354,6 +407,19 @@ class GlobalSearchService:
             )
         return FilesPage(items=tuple(page), next_cursor=next_cursor)
 
+    def _title_index_ready(self, snapshot: SearchStatusSnapshot, plan: QueryPlan) -> bool:
+        store = getattr(self._worker, "store", None)
+        return (
+            store is not None
+            and snapshot.activated
+            and snapshot.state == "complete"
+            and not plan.single_char_title_only
+        )
+
+    def _body_index_ready(self, snapshot: SearchStatusSnapshot) -> bool:
+        store = getattr(self._worker, "store", None)
+        return store is not None and snapshot.activated and snapshot.state != "degraded"
+
     def _search_conversations(
         self,
         scope: SearchScopeFilter,
@@ -365,17 +431,19 @@ class GlobalSearchService:
     ) -> tuple[list[ConversationHitItem], ConversationsPage]:
         expand = scope.thread_id is not None
         bind = _cursor_bind(scope, plan, snapshot, kind="conversations")
+        title_src = "index" if self._title_index_ready(snapshot, plan) else "fallback"
+        bind = {**bind, "title_src": title_src}
         tier = "title"
         store_cursor: str | None = None
-        emitted: set[str] = set()
-        title_threads: set[str] = set()
-        phrase_threads: set[str] = set()
-        open_thread: str | None = None
-        open_best: ConversationHitItem | None = None
-        open_last_cursor: str | None = None
+        skip_thread: str | None = None
+        open_locator: dict[str, Any] | None = None
         if cursor:
             payload = decode_cursor(cursor)
-            if payload is None or not cursor_matches(payload, bind):
+            if (
+                payload is None
+                or not cursor_matches(payload, bind)
+                or not _valid_conv_cursor(payload)
+            ):
                 empty = ConversationsPage(
                     items=(),
                     next_cursor=None,
@@ -387,163 +455,185 @@ class GlobalSearchService:
             tier = str(payload.get("tier") or "title")
             raw_store = payload.get("store_cursor")
             store_cursor = raw_store if isinstance(raw_store, str) else None
-            emitted = set(payload.get("emitted") or [])
-            title_threads = set(payload.get("title_threads") or [])
-            phrase_threads = set(payload.get("phrase_threads") or [])
-            raw_open = payload.get("open_thread")
-            open_thread = raw_open if isinstance(raw_open, str) else None
+            raw_skip = payload.get("skip_thread")
+            skip_thread = raw_skip if isinstance(raw_skip, str) else None
+            raw_open = payload.get("open")
+            open_locator = raw_open if isinstance(raw_open, dict) else None
 
         deadline = time.monotonic() + self._time_budget_s
         groups: list[ConversationGroupItem] = []
         expand_hits: list[ConversationHitItem] = []
         scan_pending = False
-        store = getattr(self._worker, "store", None)
-        use_index = store is not None and snapshot.activated and snapshot.state != "degraded"
         start_index = _TIERS.index(tier) if tier in _TIERS else 0
-        consumed_cursor = store_cursor
         current_tier = _TIERS[start_index]
         page_full = False
+        open_best: ConversationHitItem | None = None
+        open_thread: str | None = None
+        phrase_cache: dict[str, bool] = {}
+        title_cache: dict[str, bool] = {}
+
+        if open_locator is not None:
+            restored = self._recheck_locator(
+                open_locator, scope=scope, plan=plan, expand=expand, title_cache=title_cache
+            )
+            if restored is not None:
+                open_best = restored
+                open_thread = restored.thread_id
+
+        scan_cursor = store_cursor
+        page_cursor = store_cursor
+        made_progress = False
 
         def emit_open() -> None:
-            nonlocal open_thread, open_best, open_last_cursor, page_full
+            nonlocal open_thread, open_best, page_full, skip_thread, page_cursor
             if expand or open_best is None or open_thread is None:
                 open_thread = None
                 open_best = None
                 return
-            if open_thread not in emitted:
-                groups.append(
-                    ConversationGroupItem(
-                        thread_id=open_best.thread_id,
-                        agent_id=open_best.agent_id,
-                        title=open_best.title,
-                        last_active=open_best.last_active,
-                        hit_count=1,
-                        best_hit=open_best,
-                    )
+            groups.append(
+                ConversationGroupItem(
+                    thread_id=open_best.thread_id,
+                    agent_id=open_best.agent_id,
+                    title=open_best.title,
+                    last_active=open_best.last_active,
+                    hit_count=1,
+                    best_hit=open_best,
                 )
-                emitted.add(open_thread)
-            page_cursor_holder[0] = open_last_cursor
+            )
+            skip_thread = open_thread
+            page_cursor = scan_cursor
             open_thread = None
             open_best = None
             if len(groups) >= limit:
                 page_full = True
 
-        scan_cursor_holder = [consumed_cursor]
-        page_cursor_holder = [consumed_cursor]
-
-        for current_tier in _TIERS[start_index:]:
-            if plan.single_char_title_only and current_tier != "title":
-                break
-            if current_tier != tier:
-                scan_cursor_holder[0] = None
-                page_cursor_holder[0] = None
-                open_thread = None
-                open_best = None
-            exhausted_tier = False
-            while not exhausted_tier and not page_full and not scan_pending:
-                if time.monotonic() >= deadline and (
-                    groups or expand_hits or scan_cursor_holder[0]
-                ):
-                    scan_pending = True
+        try:
+            for current_tier in _TIERS[start_index:]:
+                if plan.single_char_title_only and current_tier != "title":
                     break
-                if expand and len(expand_hits) >= limit:
-                    page_full = True
-                    break
-                batch, _next_store_cursor, exhausted = self._next_candidate_batch(
-                    scope=scope,
-                    plan=plan,
-                    tier=current_tier,
-                    store=store if use_index else None,
-                    store_cursor=scan_cursor_holder[0],
-                    title_threads=title_threads,
-                    phrase_threads=phrase_threads,
-                )
-                if not batch:
-                    exhausted_tier = True
-                    break
-                for cand in batch:
-                    cand_cursor = str(cand.get("cursor") or "")
-                    scan_cursor_holder[0] = cand_cursor or scan_cursor_holder[0]
-                    hit = self._recheck_candidate(
-                        cand,
-                        scope=scope,
-                        plan=plan,
-                        tier=current_tier,
-                        title_threads=title_threads,
-                        phrase_threads=phrase_threads,
-                    )
-                    if hit is None:
-                        if open_thread is None:
-                            page_cursor_holder[0] = cand_cursor or page_cursor_holder[0]
-                        elif str(cand.get("thread_id") or "") != open_thread:
-                            emit_open()
-                            if page_full:
-                                break
-                            page_cursor_holder[0] = cand_cursor or page_cursor_holder[0]
-                        else:
-                            open_last_cursor = cand_cursor or open_last_cursor
-                        continue
-                    if current_tier == "title":
-                        title_threads.add(hit.thread_id)
-                    if current_tier == "phrase":
-                        phrase_threads.add(hit.thread_id)
-                    if expand:
-                        page_cursor_holder[0] = cand_cursor
-                        expand_hits.append(hit)
-                        if len(expand_hits) >= limit:
-                            page_full = True
-                            break
-                        continue
-                    if hit.thread_id in emitted:
-                        page_cursor_holder[0] = cand_cursor
-                        continue
-                    if open_thread is None:
-                        open_thread = hit.thread_id
-                        open_best = hit
-                        open_last_cursor = cand_cursor
-                    elif hit.thread_id == open_thread:
-                        if open_best is None or _hit_better(hit, open_best):
-                            open_best = hit
-                        open_last_cursor = cand_cursor
-                    else:
+                if current_tier != tier:
+                    scan_cursor = None
+                    page_cursor = None
+                    skip_thread = None
+                    if open_best is not None and not expand:
                         emit_open()
                         if page_full:
                             break
-                        open_thread = hit.thread_id
-                        open_best = hit
-                        open_last_cursor = cand_cursor
-                if page_full or scan_pending:
+                    open_thread = None
+                    open_best = None
+                exhausted_tier = False
+                while not exhausted_tier and not page_full and not scan_pending:
+                    if time.monotonic() >= deadline and made_progress:
+                        scan_pending = True
+                        break
+                    if expand and len(expand_hits) >= limit:
+                        page_full = True
+                        break
+                    batch, exhausted = self._next_candidate_batch(
+                        scope=scope,
+                        plan=plan,
+                        snapshot=snapshot,
+                        tier=current_tier,
+                        store_cursor=scan_cursor,
+                    )
+                    if not batch:
+                        exhausted_tier = True
+                        break
+                    hits = self._recheck_batch(
+                        batch,
+                        scope=scope,
+                        plan=plan,
+                        tier=current_tier,
+                        expand=expand,
+                        title_cache=title_cache,
+                        phrase_cache=phrase_cache,
+                    )
+                    for cand, hit in zip(batch, hits, strict=True):
+                        cand_cursor = str(cand.get("cursor") or "")
+                        if cand_cursor:
+                            scan_cursor = cand_cursor
+                            made_progress = True
+                        thread_id = str(cand.get("thread_id") or "")
+                        if skip_thread and thread_id == skip_thread:
+                            page_cursor = scan_cursor
+                            continue
+                        if skip_thread and thread_id != skip_thread:
+                            skip_thread = None
+                        if hit is None:
+                            if open_thread is None:
+                                page_cursor = scan_cursor
+                            elif thread_id != open_thread:
+                                emit_open()
+                                if page_full:
+                                    break
+                                page_cursor = scan_cursor
+                            continue
+                        if expand:
+                            page_cursor = scan_cursor
+                            expand_hits.append(hit)
+                            if len(expand_hits) >= limit:
+                                page_full = True
+                                break
+                            continue
+                        if open_thread is None:
+                            open_thread = hit.thread_id
+                            open_best = hit
+                        elif hit.thread_id == open_thread:
+                            if open_best is None or _hit_better(hit, open_best):
+                                open_best = hit
+                        else:
+                            emit_open()
+                            if page_full:
+                                open_thread = hit.thread_id
+                                open_best = hit
+                                break
+                            open_thread = hit.thread_id
+                            open_best = hit
+                    if page_full or scan_pending:
+                        break
+                    if exhausted:
+                        exhausted_tier = True
+                        break
+                    if not scan_cursor:
+                        exhausted_tier = True
+                        break
+                if scan_pending:
                     break
-                if exhausted:
-                    exhausted_tier = True
+                if not expand and not page_full:
+                    emit_open()
+                if page_full:
                     break
-            if scan_pending:
-                break
-            if not expand and not page_full:
-                emit_open()
-            if page_full:
-                break
-            scan_cursor_holder[0] = None
-            page_cursor_holder[0] = None
+                scan_cursor = None
+                page_cursor = None
+                skip_thread = None
+        except _CursorInvalid:
+            empty = ConversationsPage(
+                items=(),
+                next_cursor=None,
+                scan_pending=False,
+                single_char_title_only=plan.single_char_title_only,
+                cursor_stale=True,
+            )
+            return [], empty
 
-        consumed_cursor = page_cursor_holder[0]
         if scan_pending:
-            consumed_cursor = scan_cursor_holder[0]
+            page_cursor = scan_cursor
         if not expand and open_best is not None and not page_full and not scan_pending:
             emit_open()
 
         next_cursor = None
         unfinished = scan_pending or page_full or open_best is not None
         if unfinished:
+            open_payload = None
+            if open_best is not None:
+                open_payload = _locator_from_hit(open_best, current_tier)
             next_cursor = encode_cursor(
                 {
                     **bind,
                     "tier": current_tier,
-                    "store_cursor": consumed_cursor,
-                    "emitted": sorted(emitted),
-                    "title_threads": sorted(title_threads),
-                    "phrase_threads": sorted(phrase_threads),
-                    "open_thread": open_thread,
+                    "store_cursor": page_cursor if not scan_pending else scan_cursor,
+                    "skip_thread": skip_thread,
+                    "open": open_payload,
                 }
             )
 
@@ -555,7 +645,9 @@ class GlobalSearchService:
                     agent_id=group.agent_id,
                     title=group.title,
                     last_active=group.last_active,
-                    hit_count=self._thread_hit_count(scope, plan, group.thread_id, snapshot),
+                    hit_count=self._thread_hit_count(
+                        scope, plan, group.thread_id, snapshot, deadline=deadline
+                    ),
                     best_hit=group.best_hit,
                 )
             )
@@ -572,45 +664,49 @@ class GlobalSearchService:
         *,
         scope: SearchScopeFilter,
         plan: QueryPlan,
+        snapshot: SearchStatusSnapshot,
         tier: str,
-        store: Any,
         store_cursor: str | None,
-        title_threads: set[str],
-        phrase_threads: set[str],
-    ) -> tuple[list[Mapping[str, Any]], str | None, bool]:
-        del title_threads, phrase_threads
-        if tier == "title":
-            return self._title_fallback_batch(scope, plan, store_cursor)
+    ) -> tuple[list[Mapping[str, Any]], bool]:
+        if tier == "title" and not self._title_index_ready(snapshot, plan):
+            return self._title_fallback_batch(scope, store_cursor)
+        store = getattr(self._worker, "store", None)
         if store is None:
-            return [], None, True
+            return [], True
+        if tier != "title" and not self._body_index_ready(snapshot):
+            return [], True
         kind = "title" if tier == "title" else "message"
-        agent_ids = agent_ids_for_store(scope)
-        rows = list(
-            store.search_candidates(
-                tokens=list(plan.tokens),
-                agent_ids=agent_ids,
-                thread_id=scope.thread_id,
-                limit=SEARCH_CANDIDATE_BATCH_SIZE,
-                cursor=store_cursor,
-                effective_user_id=scope.effective_user_id,
-                kind=kind,
+        try:
+            rows = list(
+                store.search_candidates(
+                    tokens=list(plan.tokens),
+                    agent_ids=agent_ids_for_store(scope),
+                    thread_id=scope.thread_id,
+                    limit=SEARCH_CANDIDATE_BATCH_SIZE,
+                    cursor=store_cursor,
+                    effective_user_id=scope.effective_user_id,
+                    kind=kind,
+                )
             )
-        )
+        except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            raise _CursorInvalid from exc
         exhausted = len(rows) < SEARCH_CANDIDATE_BATCH_SIZE
-        next_cursor = str(rows[-1]["cursor"]) if rows else None
-        return rows, next_cursor, exhausted
+        return rows, exhausted
 
     def _title_fallback_batch(
         self,
         scope: SearchScopeFilter,
-        plan: QueryPlan,
         store_cursor: str | None,
-    ) -> tuple[list[Mapping[str, Any]], str | None, bool]:
+    ) -> tuple[list[Mapping[str, Any]], bool]:
         after = None
         if store_cursor:
             payload = decode_cursor(store_cursor)
-            if payload is not None:
+            if payload is None or "last_active" not in payload or "thread_id" not in payload:
+                raise _CursorInvalid
+            try:
                 after = (int(payload["last_active"]), str(payload["thread_id"]))
+            except (TypeError, ValueError) as exc:
+                raise _CursorInvalid from exc
         agent_ids = None if scope.visible_agent_ids is None else sorted(scope.visible_agent_ids)
         with read_snapshot(self._services.repos.db) as conn:
             threads = list_visible_threads_for_titles(
@@ -623,27 +719,6 @@ class GlobalSearchService:
             )
         rows: list[Mapping[str, Any]] = []
         for index, thread in enumerate(threads, start=1):
-            title = thread.title or ""
-            norm, _ = self._text().normalize_with_map(title)
-            if not verify_segments(norm, plan, title_only=True):
-                cursor = encode_cursor(
-                    {"last_active": thread.last_active, "thread_id": thread.thread_id}
-                )
-                rows.append(
-                    {
-                        "thread_id": thread.thread_id,
-                        "agent_id": thread.agent_id,
-                        "kind": "title",
-                        "source_key": "title",
-                        "msg_seq": None,
-                        "generation": 1,
-                        "last_active": thread.last_active,
-                        "doc_id": index,
-                        "cursor": cursor,
-                        "skip": True,
-                    }
-                )
-                continue
             cursor = encode_cursor(
                 {"last_active": thread.last_active, "thread_id": thread.thread_id}
             )
@@ -661,95 +736,73 @@ class GlobalSearchService:
                 }
             )
         exhausted = len(threads) < SEARCH_CANDIDATE_BATCH_SIZE
-        next_cursor = str(rows[-1]["cursor"]) if rows else None
-        return rows, next_cursor, exhausted
+        return rows, exhausted
 
-    def _recheck_candidate(
+    def _recheck_batch(
         self,
-        cand: Mapping[str, Any],
+        batch: Sequence[Mapping[str, Any]],
         *,
         scope: SearchScopeFilter,
         plan: QueryPlan,
         tier: str,
-        title_threads: set[str],
-        phrase_threads: set[str],
-    ) -> ConversationHitItem | None:
-        if cand.get("skip"):
-            return None
-        thread_id = str(cand.get("thread_id") or "")
-        kind = str(cand.get("kind") or "")
-        with read_snapshot(self._services.repos.db) as conn:
-            thread = thread_from_snapshot(conn, thread_id)
-            if thread is None or not thread_in_scope(thread, scope):
-                return None
-            if kind == "title" or tier == "title":
-                title = thread.title or ""
-                norm, mapping = self._text().normalize_with_map(title)
-                if not verify_segments(norm, plan, title_only=True):
-                    return None
-                snippet, highlights = _snippet_and_highlights(title, plan, self._text())
-                return ConversationHitItem(
-                    thread_id=thread.thread_id,
-                    agent_id=thread.agent_id,
-                    title=thread.title,
-                    snippet=snippet,
-                    highlights=highlights,
-                    msg_seq=None,
-                    anchor_key=None,
-                    last_active=thread.last_active,
-                    generation=int(cand.get("generation") or 1),
-                )
-            if thread_id in title_threads:
-                return None
-            generation = int(cand.get("generation") or 1)
-            status, current_gen = projection_from_snapshot(conn, thread_id)
-            if status != "ready" or current_gen != generation:
-                return None
+        expand: bool,
+        title_cache: dict[str, bool],
+        phrase_cache: dict[str, bool],
+    ) -> list[ConversationHitItem | None]:
+        thread_ids = [str(cand.get("thread_id") or "") for cand in batch]
+        wanted_msgs: list[tuple[str, int, int]] = []
+        for cand in batch:
+            kind = str(cand.get("kind") or "")
             seq = cand.get("msg_seq")
-            if seq is None:
-                return None
-            rows = messages_from_snapshot(
-                conn, thread_id, [int(seq)], expected_generation=generation
+            if kind == "title" or tier == "title" or seq is None:
+                continue
+            wanted_msgs.append(
+                (str(cand.get("thread_id") or ""), int(seq), int(cand.get("generation") or 1))
             )
-            if not rows:
-                return None
-            decoded = decode_message_json(rows[0].message_json)
-            if decoded is None:
-                return None
-            display = self._text().extract_searchable_message_text(decoded)
-            norm, _mapping = self._text().normalize_with_map(display)
-            if not verify_segments(norm, plan):
-                return None
-            phrase = is_contiguous_phrase(norm, plan)
-            if tier == "phrase" and not phrase:
-                return None
-            if tier == "multi" and (phrase or thread_id in phrase_threads):
-                return None
-            snippet, highlights = _snippet_and_highlights(display, plan, self._text())
-            message_id = rows[0].message_id
-            anchor = f"msg:{message_id}" if message_id else f"seq:{generation}:{int(seq)}"
-            return ConversationHitItem(
-                thread_id=thread.thread_id,
-                agent_id=thread.agent_id,
-                title=thread.title,
-                snippet=snippet,
-                highlights=highlights,
-                msg_seq=int(seq),
-                anchor_key=anchor,
-                last_active=thread.last_active,
-                generation=generation,
+        with read_snapshot(self._services.repos.db) as conn:
+            threads = threads_from_snapshot(conn, thread_ids)
+            projections = projections_from_snapshot(conn, thread_ids)
+            messages = message_map_from_snapshot(conn, wanted_msgs)
+        hits: list[ConversationHitItem | None] = []
+        for cand in batch:
+            hits.append(
+                self._recheck_loaded(
+                    cand,
+                    scope=scope,
+                    plan=plan,
+                    tier=tier,
+                    expand=expand,
+                    threads=threads,
+                    projections=projections,
+                    messages=messages,
+                    title_cache=title_cache,
+                    phrase_cache=phrase_cache,
+                )
             )
+        return hits
 
-    def _thread_hit_count(
+    def _title_matches(
+        self, thread_id: str, title: str, plan: QueryPlan, cache: dict[str, bool]
+    ) -> bool:
+        cached = cache.get(thread_id)
+        if cached is not None:
+            return cached
+        norm, _mapping = self._text().normalize_with_map(title or "")
+        matched = verify_segments(norm, plan, title_only=True)
+        cache[thread_id] = matched
+        return matched
+
+    def _thread_has_phrase(
         self,
+        thread_id: str,
+        *,
         scope: SearchScopeFilter,
         plan: QueryPlan,
-        thread_id: str,
-        snapshot: SearchStatusSnapshot,
-    ) -> int:
-        store = getattr(self._worker, "store", None)
-        use_index = store is not None and snapshot.activated and snapshot.state != "degraded"
-        count = 0
+        cache: dict[str, bool],
+    ) -> bool:
+        cached = cache.get(thread_id)
+        if cached is not None:
+            return cached
         scoped = SearchScopeFilter(
             actor_user_id=scope.actor_user_id,
             effective_user_id=scope.effective_user_id,
@@ -759,42 +812,258 @@ class GlobalSearchService:
             agent_id=scope.agent_id,
             thread_id=thread_id,
         )
-        title_threads: set[str] = set()
-        phrase_threads: set[str] = set()
-        for tier in _TIERS:
-            if plan.single_char_title_only and tier != "title":
+        snapshot = self._safe_status(scope)
+        cursor = None
+        found = False
+        title_cache: dict[str, bool] = {}
+        phrase_cache: dict[str, bool] = {thread_id: False}
+        while True:
+            batch, exhausted = self._next_candidate_batch(
+                scope=scoped,
+                plan=plan,
+                snapshot=snapshot,
+                tier="phrase",
+                store_cursor=cursor,
+            )
+            hits = self._recheck_batch(
+                batch,
+                scope=scoped,
+                plan=plan,
+                tier="phrase",
+                expand=True,
+                title_cache=title_cache,
+                phrase_cache=phrase_cache,
+            )
+            if any(hit is not None for hit in hits):
+                found = True
                 break
-            cursor = None
-            while True:
-                batch, next_cursor, exhausted = self._next_candidate_batch(
-                    scope=scoped,
-                    plan=plan,
-                    tier=tier,
-                    store=store if use_index else None,
-                    store_cursor=cursor,
-                    title_threads=title_threads,
-                    phrase_threads=phrase_threads,
-                )
-                for cand in batch:
-                    hit = self._recheck_candidate(
-                        cand,
-                        scope=scoped,
-                        plan=plan,
-                        tier=tier,
-                        title_threads=title_threads,
-                        phrase_threads=phrase_threads,
-                    )
-                    if hit is None:
-                        continue
-                    count += 1
-                    if hit.msg_seq is None:
-                        title_threads.add(thread_id)
-                if exhausted:
-                    break
-                cursor = next_cursor
-                if not cursor:
-                    break
+            if exhausted or not batch:
+                break
+            cursor = str(batch[-1].get("cursor") or "") or None
+            if not cursor:
+                break
+        cache[thread_id] = found
+        return found
+
+    def _recheck_loaded(
+        self,
+        cand: Mapping[str, Any],
+        *,
+        scope: SearchScopeFilter,
+        plan: QueryPlan,
+        tier: str,
+        expand: bool,
+        threads: Mapping[str, Any],
+        projections: Mapping[str, tuple[str, int]],
+        messages: Mapping[tuple[str, int], Any],
+        title_cache: dict[str, bool],
+        phrase_cache: dict[str, bool],
+    ) -> ConversationHitItem | None:
+        thread_id = str(cand.get("thread_id") or "")
+        thread = threads.get(thread_id)
+        if thread is None or not thread_in_scope(thread, scope):
+            return None
+        kind = str(cand.get("kind") or "")
+        if kind == "title" or tier == "title":
+            title = thread.title or ""
+            if not self._title_matches(thread_id, title, plan, title_cache):
+                return None
+            snippet, highlights = _snippet_and_highlights(title, plan, self._text())
+            status, generation = projections.get(thread_id, ("pending", 1))
+            del status
+            return ConversationHitItem(
+                thread_id=thread.thread_id,
+                agent_id=thread.agent_id,
+                title=thread.title,
+                snippet=snippet,
+                highlights=highlights,
+                msg_seq=None,
+                anchor_key=None,
+                last_active=thread.last_active,
+                generation=int(cand.get("generation") or generation),
+            )
+        if not expand and self._title_matches(thread_id, thread.title or "", plan, title_cache):
+            return None
+        generation = int(cand.get("generation") or 1)
+        status, current_gen = projections.get(thread_id, ("pending", 1))
+        if status != "ready" or current_gen != generation:
+            return None
+        seq = cand.get("msg_seq")
+        if seq is None:
+            return None
+        row = messages.get((thread_id, int(seq)))
+        if row is None:
+            return None
+        decoded = searchable_message_payload(row.message_json)
+        if decoded is None:
+            return None
+        display = self._text().extract_searchable_message_text(decoded)
+        norm, _mapping = self._text().normalize_with_map(display)
+        if not verify_segments(norm, plan):
+            return None
+        phrase = is_contiguous_phrase(norm, plan)
+        if tier == "phrase" and not phrase:
+            return None
+        if tier == "multi" and phrase:
+            return None
+        if tier not in {"phrase", "multi", "body"}:
+            return None
+        if (
+            not expand
+            and tier == "multi"
+            and self._thread_has_phrase(thread_id, scope=scope, plan=plan, cache=phrase_cache)
+        ):
+            return None
+        snippet, highlights = _snippet_and_highlights(display, plan, self._text())
+        message_id = row.message_id
+        anchor = f"msg:{message_id}" if message_id else f"seq:{generation}:{int(seq)}"
+        return ConversationHitItem(
+            thread_id=thread.thread_id,
+            agent_id=thread.agent_id,
+            title=thread.title,
+            snippet=snippet,
+            highlights=highlights,
+            msg_seq=int(seq),
+            anchor_key=anchor,
+            last_active=thread.last_active,
+            generation=generation,
+        )
+
+    def _recheck_locator(
+        self,
+        locator: Mapping[str, Any],
+        *,
+        scope: SearchScopeFilter,
+        plan: QueryPlan,
+        expand: bool,
+        title_cache: dict[str, bool],
+    ) -> ConversationHitItem | None:
+        thread_id = str(locator.get("thread_id") or "")
+        if not thread_id:
+            return None
+        kind = str(locator.get("kind") or "message")
+        cand = {
+            "thread_id": thread_id,
+            "kind": kind,
+            "msg_seq": locator.get("msg_seq"),
+            "generation": locator.get("generation") or 1,
+            "source_key": locator.get("source_key"),
+        }
+        phrase_cache: dict[str, bool] = {}
+        hits = self._recheck_batch(
+            [cand],
+            scope=scope,
+            plan=plan,
+            tier="title" if kind == "title" else "phrase",
+            expand=True if kind != "title" else expand,
+            title_cache=title_cache,
+            phrase_cache=phrase_cache,
+        )
+        hit = hits[0] if hits else None
+        if hit is None and kind != "title":
+            hits = self._recheck_batch(
+                [cand],
+                scope=scope,
+                plan=plan,
+                tier="multi",
+                expand=True,
+                title_cache=title_cache,
+                phrase_cache=phrase_cache,
+            )
+            hit = hits[0] if hits else None
+        return hit
+
+    def _thread_hit_count(
+        self,
+        scope: SearchScopeFilter,
+        plan: QueryPlan,
+        thread_id: str,
+        snapshot: SearchStatusSnapshot,
+        *,
+        deadline: float,
+    ) -> int:
+        scoped = SearchScopeFilter(
+            actor_user_id=scope.actor_user_id,
+            effective_user_id=scope.effective_user_id,
+            as_user=scope.as_user,
+            is_admin_view=scope.is_admin_view,
+            visible_agent_ids=scope.visible_agent_ids,
+            agent_id=scope.agent_id,
+            thread_id=thread_id,
+        )
+        count = 0
+        title_cache: dict[str, bool] = {}
+        phrase_cache: dict[str, bool] = {}
+        with read_snapshot(self._services.repos.db) as conn:
+            thread = thread_from_snapshot(conn, thread_id)
+        if (
+            thread is not None
+            and thread_in_scope(thread, scoped)
+            and self._title_matches(thread_id, thread.title or "", plan, title_cache)
+        ):
+            count += 1
+        if plan.single_char_title_only or not self._body_index_ready(snapshot):
+            return max(count, 1)
+        cursor = None
+        while True:
+            if time.monotonic() >= deadline and count:
+                break
+            batch, exhausted = self._next_candidate_batch(
+                scope=scoped,
+                plan=plan,
+                snapshot=snapshot,
+                tier="phrase",
+                store_cursor=cursor,
+            )
+            hits = self._recheck_batch(
+                batch,
+                scope=scoped,
+                plan=plan,
+                tier="body",
+                expand=True,
+                title_cache=title_cache,
+                phrase_cache=phrase_cache,
+            )
+            for hit in hits:
+                if hit is None or hit.msg_seq is None:
+                    continue
+                count += 1
+            if exhausted or not batch:
+                break
+            cursor = str(batch[-1].get("cursor") or "") or None
+            if not cursor:
+                break
         return max(count, 1)
+
+
+def _locator_from_hit(hit: ConversationHitItem, tier: str) -> dict[str, Any]:
+    kind = "title" if hit.msg_seq is None or tier == "title" else "message"
+    return {
+        "thread_id": hit.thread_id,
+        "kind": kind,
+        "msg_seq": hit.msg_seq,
+        "generation": hit.generation,
+        "source_key": "title" if kind == "title" else (hit.anchor_key or ""),
+    }
+
+
+def _valid_conv_cursor(payload: Mapping[str, Any]) -> bool:
+    tier = payload.get("tier")
+    if tier not in _TIERS:
+        return False
+    store_cursor = payload.get("store_cursor")
+    if store_cursor is not None and not isinstance(store_cursor, str):
+        return False
+    skip_thread = payload.get("skip_thread")
+    if skip_thread is not None and not isinstance(skip_thread, str):
+        return False
+    open_payload = payload.get("open")
+    if open_payload is None:
+        return True
+    if not isinstance(open_payload, dict):
+        return False
+    thread_id = open_payload.get("thread_id")
+    return isinstance(thread_id, str) and bool(thread_id)
 
 
 def _cursor_bind(
@@ -804,6 +1073,10 @@ def _cursor_bind(
     *,
     kind: str,
 ) -> dict[str, Any]:
+    visible = ",".join(sorted(scope.visible_agent_ids or []))
+    perm = hashlib.sha256(
+        f"{scope.effective_user_id}|{int(scope.is_admin_view)}|{scope.as_user}|{visible}".encode()
+    ).hexdigest()[:16]
     return {
         "k": kind,
         "actor": scope.actor_user_id,
@@ -813,6 +1086,7 @@ def _cursor_bind(
         "agent_id": scope.agent_id,
         "thread_id": scope.thread_id,
         "epoch": snapshot.build_epoch,
+        "perm": perm,
     }
 
 

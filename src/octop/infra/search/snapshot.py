@@ -13,20 +13,30 @@ from octop.infra.db.repos.threads import ThreadRow
 
 @contextmanager
 def read_snapshot(db: Any) -> Iterator[Any]:
-    """Hold one connection and a read transaction for a consistent recheck."""
+    """Hold one connection and a consistent read snapshot.
+
+    SQLite uses a short deferred read transaction. PostgreSQL uses
+    REPEATABLE READ READ ONLY so later statements cannot observe commits
+    that landed after the first read. The connection is committed or rolled
+    back before it returns to the pool.
+    """
     with db.connect() as conn:
         started = False
         try:
-            if getattr(db, "dialect", "") == "sqlite":
+            dialect = getattr(db, "dialect", "")
+            if dialect == "sqlite":
                 conn.execute("BEGIN")
                 started = True
-            elif getattr(db, "dialect", "") == "postgresql":
-                conn.execute("BEGIN")
-                conn.execute("SET LOCAL TRANSACTION READ ONLY")
+            elif dialect == "postgresql":
+                # Isolation must be chosen before the first statement. A pooled
+                # connection can already be inside an implicit transaction.
+                conn.execute("ROLLBACK")
+                conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 started = True
             yield conn
             if started:
                 conn.execute("COMMIT")
+                started = False
         except Exception:
             if started:
                 conn.execute("ROLLBACK")
@@ -38,6 +48,18 @@ def thread_from_snapshot(conn: Any, thread_id: str) -> ThreadRow | None:
     return ThreadRow.from_row(row) if row is not None else None
 
 
+def threads_from_snapshot(conn: Any, thread_ids: Sequence[str]) -> dict[str, ThreadRow]:
+    wanted = [str(thread_id) for thread_id in thread_ids if thread_id]
+    if not wanted:
+        return {}
+    placeholders = ",".join("?" for _ in wanted)
+    rows = conn.execute(
+        f"SELECT * FROM threads WHERE thread_id IN ({placeholders})",
+        tuple(wanted),
+    ).fetchall()
+    return {str(row["thread_id"]): ThreadRow.from_row(row) for row in rows}
+
+
 def projection_from_snapshot(conn: Any, thread_id: str) -> tuple[str, int]:
     row = conn.execute(
         "SELECT status, generation FROM thread_history_projection WHERE thread_id = ?",
@@ -46,6 +68,22 @@ def projection_from_snapshot(conn: Any, thread_id: str) -> tuple[str, int]:
     if row is None:
         return ("pending", 1)
     return (str(row["status"]), int(row["generation"]))
+
+
+def projections_from_snapshot(conn: Any, thread_ids: Sequence[str]) -> dict[str, tuple[str, int]]:
+    wanted = [str(thread_id) for thread_id in thread_ids if thread_id]
+    if not wanted:
+        return {}
+    placeholders = ",".join("?" for _ in wanted)
+    rows = conn.execute(
+        "SELECT thread_id, status, generation FROM thread_history_projection "
+        f"WHERE thread_id IN ({placeholders})",
+        tuple(wanted),
+    ).fetchall()
+    out = dict.fromkeys(wanted, ("pending", 1))
+    for row in rows:
+        out[str(row["thread_id"])] = (str(row["status"]), int(row["generation"]))
+    return out
 
 
 def messages_from_snapshot(
@@ -70,20 +108,55 @@ def messages_from_snapshot(
     return [ThreadMessageRow.from_row(row) for row in rows]
 
 
+def message_map_from_snapshot(
+    conn: Any,
+    wanted: Sequence[tuple[str, int, int]],
+) -> dict[tuple[str, int], ThreadMessageRow]:
+    """Load ready messages for ``(thread_id, seq, generation)`` triples."""
+    by_thread: dict[str, list[tuple[int, int]]] = {}
+    for thread_id, seq, generation in wanted:
+        by_thread.setdefault(thread_id, []).append((int(seq), int(generation)))
+    projections = projections_from_snapshot(conn, list(by_thread))
+    out: dict[tuple[str, int], ThreadMessageRow] = {}
+    for thread_id, items in by_thread.items():
+        status, generation = projections.get(thread_id, ("pending", 1))
+        if status != "ready":
+            continue
+        seqs = [seq for seq, expected in items if expected == generation]
+        if not seqs:
+            continue
+        placeholders = ",".join("?" for _ in seqs)
+        rows = conn.execute(
+            "SELECT seq, message_id, role, message_json, created_at FROM thread_messages "
+            f"WHERE thread_id = ? AND seq IN ({placeholders}) ORDER BY seq",
+            (thread_id, *seqs),
+        ).fetchall()
+        for row in rows:
+            parsed = ThreadMessageRow.from_row(row)
+            out[(thread_id, parsed.seq)] = parsed
+    return out
+
+
 def decode_message_json(raw: str) -> dict[str, Any] | None:
     try:
         data = json.loads(raw)
     except (TypeError, ValueError):
         return None
-    if isinstance(data, dict):
-        inner = data.get("data")
-        if isinstance(inner, dict) and "content" in inner:
-            merged = dict(inner)
-            if "type" in data and "type" not in merged:
-                merged["type"] = data["type"]
-            return merged
-        return data
-    return None
+    return data if isinstance(data, dict) else None
+
+
+def searchable_message_payload(raw: str) -> dict[str, Any] | None:
+    """Return a mapping suitable for extract_searchable_message_text."""
+    data = decode_message_json(raw)
+    if data is None:
+        return None
+    inner = data.get("data")
+    if isinstance(inner, dict) and "content" in inner:
+        merged = dict(inner)
+        if "type" in data and "type" not in merged:
+            merged["type"] = data["type"]
+        return merged
+    return data
 
 
 def list_visible_threads_for_titles(
@@ -125,9 +198,9 @@ def list_artifact_thread_batch(
     thread_id: str | None,
     after: tuple[int, str] | None,
     limit: int,
-) -> list[tuple[str, str, int, str | None, int, bool]]:
+) -> list[tuple[str, str, int, str | None, int, bool, str | None]]:
     sql = [
-        "SELECT thread_id, agent_id, last_active, artifacts, user_id, contributed "
+        "SELECT thread_id, agent_id, last_active, artifacts, user_id, contributed, title "
         "FROM threads WHERE artifacts IS NOT NULL AND artifacts != '[]' "
         "AND (user_id = ? OR contributed = 1)",
     ]
@@ -147,9 +220,10 @@ def list_artifact_thread_batch(
     sql.append("ORDER BY last_active DESC, thread_id DESC LIMIT ?")
     params.append(limit)
     rows = conn.execute(" ".join(sql), params).fetchall()
-    out: list[tuple[str, str, int, str | None, int, bool]] = []
+    out: list[tuple[str, str, int, str | None, int, bool, str | None]] = []
     for row in rows:
         artifacts = row["artifacts"]
+        title = row["title"]
         out.append(
             (
                 str(row["thread_id"]),
@@ -158,6 +232,7 @@ def list_artifact_thread_batch(
                 str(artifacts) if artifacts is not None else None,
                 int(row["user_id"]),
                 bool(row["contributed"]),
+                str(title) if title is not None else None,
             )
         )
     return out

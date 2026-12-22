@@ -20,6 +20,7 @@ from tests.unit.search.harness import (
 
 from octop.infra.db.pool import PostgresPool
 from octop.infra.search.scope import resolve_search_scope
+from octop.infra.search.snapshot import read_snapshot
 
 pytestmark = [requires_postgresql, pytest.mark.postgresql]
 
@@ -64,6 +65,7 @@ def test_pg_title_body_files_and_around(pg_env: dict) -> None:
         user_id=pg_env["owner"],
         title="pg-title",
         last_active=12,
+        store=pg_env["store"],
     )
     add_message(
         repos,
@@ -97,3 +99,30 @@ def test_pg_title_body_files_and_around(pg_env: dict) -> None:
     )
     assert around.target_anchor_key == "msg:pm1"
     assert around.anchor_stale is False
+
+
+def test_pg_repeatable_read_snapshot(pg_env: dict) -> None:
+    repos = pg_env["repos"]
+    insert_thread(
+        repos,
+        thread_id="iso",
+        agent_id="agt",
+        user_id=pg_env["owner"],
+        title="untitled",
+        last_active=3,
+        store=pg_env["store"],
+    )
+    db = repos.db
+    with read_snapshot(db) as snap:
+        isolation = snap.execute("SHOW transaction_isolation").fetchone()[0]
+        assert str(isolation).lower() == "repeatable read"
+        first = snap.execute("SELECT title FROM threads WHERE thread_id = ?", ("iso",)).fetchone()[
+            0
+        ]
+        with db.transaction() as tx:
+            tx.execute("UPDATE threads SET title = ? WHERE thread_id = ?", ("changed", "iso"))
+        second = snap.execute("SELECT title FROM threads WHERE thread_id = ?", ("iso",)).fetchone()[
+            0
+        ]
+        assert first == "untitled"
+        assert second == "untitled"

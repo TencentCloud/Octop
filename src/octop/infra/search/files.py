@@ -15,8 +15,8 @@ from octop.infra.agents.settings.profile import parse_config_json
 from octop.infra.agents.workspace.dir import resolve_workspace_host_path
 from octop.infra.search.contracts import FileHitItem, SearchHighlightSpan, SearchScopeFilter
 from octop.infra.search.query_plan import QueryPlan, nfkc_fold
-from octop.infra.search.scope import thread_in_scope
 from octop.infra.search.snapshot import list_artifact_thread_batch, read_snapshot
+from octop.infra.search.text_api import SearchTextApi
 from octop.infra.utils.thread_artifact import parse_thread_artifacts
 
 _FILE_TIER_RANK = {
@@ -27,6 +27,28 @@ _FILE_TIER_RANK = {
 }
 _UNICODE_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}")
 _ARTIFACT_BATCH = 100
+
+
+class _DescText:
+    """Sort text in SQL ``DESC`` order, including prefix ids such as ``a``/``aa``."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, _DescText):
+            return NotImplemented
+        return self.value > other.value
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _DescText) and self.value == other.value
+
+    def __le__(self, other: object) -> bool:
+        if not isinstance(other, _DescText):
+            return NotImplemented
+        return self.value >= other.value
 
 
 def safe_relative_path(path: str) -> str | None:
@@ -49,11 +71,8 @@ def safe_relative_path(path: str) -> str | None:
     return "/".join(parts)
 
 
-def _workspace_dir_for_agent(services: Any, agent_id: str) -> Path | None:
-    row = services.repos.agent_repo.get(agent_id)
-    if row is None:
-        return None
-    cfg = parse_config_json(getattr(row, "config_json", None))
+def _workspace_dir_for_agent(services: Any, agent_id: str, producer: Any) -> Path | None:
+    cfg = parse_config_json(getattr(producer, "config_json", None))
     raw = cfg.get("workspace_dir")
     if isinstance(raw, str) and raw.strip():
         try:
@@ -61,10 +80,56 @@ def _workspace_dir_for_agent(services: Any, agent_id: str) -> Path | None:
         except (OSError, ValueError):
             return None
     paths = getattr(services, "paths", None)
+    workspace = getattr(paths, "agent_workspace", None)
+    if callable(workspace):
+        return Path(workspace(agent_id))
     root = getattr(paths, "root", None)
     if isinstance(root, Path):
         return root / "agents" / agent_id
     return None
+
+
+class FileAccessCache:
+    """Per-request producer and workspace lookups."""
+
+    def __init__(self, services: Any, scope: SearchScopeFilter) -> None:
+        self._services = services
+        self._scope = scope
+        self._agents: dict[str, Any | None] = {}
+        self._workspaces: dict[str, Path | None] = {}
+        self._live_visible: frozenset[str] | None = None
+
+    def agent(self, agent_id: str) -> Any | None:
+        if agent_id not in self._agents:
+            self._agents[agent_id] = self._services.repos.agent_repo.get(agent_id)
+        return self._agents[agent_id]
+
+    def workspace(self, agent_id: str) -> Path | None:
+        if agent_id not in self._workspaces:
+            producer = self.agent(agent_id)
+            if producer is None:
+                self._workspaces[agent_id] = None
+            else:
+                self._workspaces[agent_id] = _workspace_dir_for_agent(
+                    self._services, agent_id, producer
+                )
+        return self._workspaces[agent_id]
+
+    def producer_visible(self, producer_agent_id: str) -> bool:
+        visible = self._scope.visible_agent_ids
+        if visible is None or producer_agent_id in visible:
+            producer = self.agent(producer_agent_id)
+            return producer is not None
+        if self._live_visible is None:
+            from octop.infra.search.scope import list_visible_agent_ids, load_actor_user
+
+            viewer = load_actor_user(self._services, self._scope.actor_user_id)
+            self._live_visible = list_visible_agent_ids(
+                self._services, viewer=viewer, as_user=self._scope.as_user
+            )
+        if producer_agent_id not in self._live_visible:
+            return False
+        return self.agent(producer_agent_id) is not None
 
 
 def file_path_allowed(
@@ -73,23 +138,17 @@ def file_path_allowed(
     producer_agent_id: str,
     relative_path: str,
     scope: SearchScopeFilter,
+    cache: FileAccessCache | None = None,
 ) -> bool:
-    visible = scope.visible_agent_ids
-    if visible is not None and producer_agent_id not in visible:
-        producer = services.repos.agent_repo.get(producer_agent_id)
-        if producer is None:
-            return False
-        # Recheck live visibility; the precomputed set can lag a revoke.
-        from octop.infra.search.scope import list_visible_agent_ids, load_actor_user
-
-        viewer = load_actor_user(services, scope.actor_user_id)
-        live = list_visible_agent_ids(services, viewer=viewer, as_user=scope.as_user)
-        if producer_agent_id not in live:
-            return False
-    producer = services.repos.agent_repo.get(producer_agent_id)
+    access = cache or FileAccessCache(services, scope)
+    if not access.producer_visible(producer_agent_id):
+        return False
+    producer = access.agent(producer_agent_id)
     if producer is None:
         return False
-    ws_dir = _workspace_dir_for_agent(services, producer_agent_id)
+    ws_dir = access.workspace(producer_agent_id)
+    if ws_dir is None:
+        return False
     owner_id = getattr(producer, "user_id", None)
     is_owner = owner_id is not None and int(owner_id) == int(scope.effective_user_id)
     admin_unimpersonated = scope.is_admin_view and (
@@ -98,12 +157,8 @@ def file_path_allowed(
     if not is_owner and not admin_unimpersonated:
         if is_protected_shared_agent_asset(relative_path, workspace_dir=ws_dir):
             return False
-        if ws_dir is not None and is_protected_shared_workspace_path(
-            None, relative_path, workspace_dir=ws_dir
-        ):
+        if is_protected_shared_workspace_path(None, relative_path, workspace_dir=ws_dir):
             return False
-    if ws_dir is None:
-        return True
     candidate = ws_dir / relative_path
     try:
         if candidate.exists() or candidate.is_symlink():
@@ -133,7 +188,6 @@ def _cheap_raw_may_match(raw: str, plan: QueryPlan) -> bool:
         if not needle:
             continue
         if not any(needle in item or needle in item.replace("\\\\", "\\") for item in folded):
-            # JSON may still hide the token behind escapes we did not decode.
             return "\\" in raw
     return True
 
@@ -166,25 +220,223 @@ def file_tier(path: str, plan: QueryPlan) -> str | None:
     return None
 
 
-def _highlights_for_name(filename: str, plan: QueryPlan) -> tuple[SearchHighlightSpan, ...]:
-    folded = nfkc_fold(filename)
+def _map_index(mapping: list[int], norm_index: int, display_len: int) -> int:
+    if not mapping:
+        return min(max(norm_index, 0), display_len)
+    if norm_index <= 0:
+        return mapping[0]
+    if norm_index >= len(mapping):
+        return display_len
+    return mapping[norm_index]
+
+
+def _map_end(mapping: list[int], norm_end: int, display_len: int) -> int:
+    if not mapping:
+        return min(max(norm_end, 0), display_len)
+    if norm_end <= 0:
+        return 0
+    if norm_end >= len(mapping):
+        return display_len
+    return mapping[norm_end]
+
+
+def _highlights_for_name(
+    filename: str, plan: QueryPlan, text_api: SearchTextApi | None
+) -> tuple[SearchHighlightSpan, ...]:
+    if text_api is not None:
+        norm, mapping = text_api.normalize_with_map(filename)
+    else:
+        norm = nfkc_fold(filename)
+        mapping = list(range(len(filename)))
     spans: list[SearchHighlightSpan] = []
     for seg in plan.segments:
         needle = nfkc_fold(seg)
-        idx = folded.find(needle)
+        idx = norm.find(needle)
         if idx < 0:
             continue
-        # Highlights are counted on the display filename, not the folded copy.
-        display_idx = filename.casefold().find(seg.casefold())
-        if display_idx < 0:
-            display_idx = idx
-        spans.append(SearchHighlightSpan(start=display_idx, end=display_idx + len(seg)))
+        start = _map_index(mapping, idx, len(filename))
+        end = _map_end(mapping, idx + len(needle), len(filename))
+        if end < start:
+            end = start
+        spans.append(SearchHighlightSpan(start=start, end=end))
     return tuple(spans)
 
 
-def _sort_key(item: tuple[int, int, str, str, str, FileHitItem]) -> tuple[Any, ...]:
-    tier, last_active, thread_id, producer, path, _hit = item
-    return (tier, -last_active, tuple(-ord(ch) for ch in thread_id), producer, path)
+def file_sort_key(
+    *,
+    tier: int,
+    last_active: int,
+    thread_id: str,
+    producer: str,
+    path: str,
+) -> tuple[Any, ...]:
+    return (tier, -last_active, _DescText(thread_id), producer, path)
+
+
+def _thread_visible_row(
+    *,
+    thread_id: str,
+    agent_id: str,
+    user_id: int,
+    contributed: bool,
+    scope: SearchScopeFilter,
+) -> bool:
+    visible = scope.visible_agent_ids
+    if visible is not None and agent_id not in visible:
+        return False
+    if scope.agent_id is not None and agent_id != scope.agent_id:
+        return False
+    if scope.thread_id is not None and thread_id != scope.thread_id:
+        return False
+    return user_id == scope.effective_user_id or contributed
+
+
+def _hits_for_thread(
+    *,
+    services: Any,
+    scope: SearchScopeFilter,
+    plan: QueryPlan,
+    cache: FileAccessCache,
+    text_api: SearchTextApi | None,
+    thread_id: str,
+    agent_id: str,
+    last_active: int,
+    raw: str | None,
+    user_id: int,
+    contributed: bool,
+    title: str | None,
+    tier_name: str,
+) -> list[FileHitItem]:
+    if raw is None:
+        return []
+    if not _thread_visible_row(
+        thread_id=thread_id,
+        agent_id=agent_id,
+        user_id=user_id,
+        contributed=contributed,
+        scope=scope,
+    ):
+        return []
+    if not _cheap_raw_may_match(raw, plan):
+        return []
+    hits: list[FileHitItem] = []
+    seen: set[tuple[str, str]] = set()
+    for artifact in parse_thread_artifacts(raw):
+        rel = safe_relative_path(artifact.path)
+        if rel is None:
+            continue
+        producer = artifact.agent_id or agent_id
+        if file_tier(rel, plan) != tier_name:
+            continue
+        if not file_path_allowed(
+            services,
+            producer_agent_id=producer,
+            relative_path=rel,
+            scope=scope,
+            cache=cache,
+        ):
+            continue
+        key = (producer, rel)
+        if key in seen:
+            continue
+        seen.add(key)
+        filename = Path(rel).name
+        hits.append(
+            FileHitItem(
+                thread_id=thread_id,
+                agent_id=agent_id,
+                producer_agent_id=producer,
+                title=title,
+                filename=filename,
+                relative_path=rel,
+                last_active=last_active,
+                highlights=_highlights_for_name(filename, plan, text_api),
+            )
+        )
+    hits.sort(key=lambda item: (item.producer_agent_id, item.relative_path))
+    return hits
+
+
+def page_visible_files(
+    services: Any,
+    *,
+    scope: SearchScopeFilter,
+    plan: QueryPlan,
+    limit: int,
+    after: dict[str, Any] | None,
+    text_api: SearchTextApi | None = None,
+) -> tuple[list[FileHitItem], FileHitItem | None, bool]:
+    """Page file hits in global tier order without collecting the full match set."""
+    db = services.repos.db
+    agent_ids = None if scope.visible_agent_ids is None else sorted(scope.visible_agent_ids)
+    cache = FileAccessCache(services, scope)
+    start_tier = 0
+    resume_key: tuple[Any, ...] | None = None
+    if after is not None:
+        start_tier = int(after.get("tier", 0))
+        resume_key = file_sort_key(
+            tier=start_tier,
+            last_active=int(after.get("last_active", 0)),
+            thread_id=str(after.get("thread_id", "")),
+            producer=str(after.get("producer", "")),
+            path=str(after.get("path", "")),
+        )
+    page: list[FileHitItem] = []
+    last_emitted: FileHitItem | None = None
+    more = False
+    tier_names = ("filename", "extension", "filename_substr", "path_substr")
+    for rank, tier_name in enumerate(tier_names):
+        if rank < start_tier:
+            continue
+        thread_after: tuple[int, str] | None = None
+        while True:
+            with read_snapshot(db) as conn:
+                batch = list_artifact_thread_batch(
+                    conn,
+                    effective_user_id=scope.effective_user_id,
+                    agent_ids=agent_ids,
+                    thread_id=scope.thread_id,
+                    after=thread_after,
+                    limit=_ARTIFACT_BATCH,
+                )
+            if not batch:
+                break
+            for thread_id, agent_id, last_active, raw, user_id, contributed, title in batch:
+                hits = _hits_for_thread(
+                    services=services,
+                    scope=scope,
+                    plan=plan,
+                    cache=cache,
+                    text_api=text_api,
+                    thread_id=thread_id,
+                    agent_id=agent_id,
+                    last_active=last_active,
+                    raw=raw,
+                    user_id=user_id,
+                    contributed=contributed,
+                    title=title,
+                    tier_name=tier_name,
+                )
+                for hit in hits:
+                    key = file_sort_key(
+                        tier=rank,
+                        last_active=hit.last_active,
+                        thread_id=hit.thread_id,
+                        producer=hit.producer_agent_id,
+                        path=hit.relative_path,
+                    )
+                    if resume_key is not None and key <= resume_key:
+                        continue
+                    if len(page) >= limit:
+                        more = True
+                        return page, last_emitted, more
+                    page.append(hit)
+                    last_emitted = hit
+            if len(batch) < _ARTIFACT_BATCH:
+                break
+            thread_after = (batch[-1][2], batch[-1][0])
+        resume_key = None
+    return page, last_emitted if more else None, more
 
 
 def collect_file_hits(
@@ -192,82 +444,17 @@ def collect_file_hits(
     *,
     scope: SearchScopeFilter,
     plan: QueryPlan,
+    text_api: SearchTextApi | None = None,
 ) -> list[FileHitItem]:
-    db = services.repos.db
-    agent_ids = None if scope.visible_agent_ids is None else sorted(scope.visible_agent_ids)
-    ranked: list[tuple[int, int, str, str, str, FileHitItem]] = []
-    after: tuple[int, str] | None = None
-    while True:
-        with read_snapshot(db) as conn:
-            batch = list_artifact_thread_batch(
-                conn,
-                effective_user_id=scope.effective_user_id,
-                agent_ids=agent_ids,
-                thread_id=scope.thread_id,
-                after=after,
-                limit=_ARTIFACT_BATCH,
-            )
-        if not batch:
-            break
-        for thread_id, agent_id, last_active, raw, user_id, contributed in batch:
-            thread = services.repos.thread_repo.get(thread_id)
-            if thread is None or not thread_in_scope(thread, scope):
-                continue
-            if raw is None:
-                continue
-            if not _cheap_raw_may_match(raw, plan):
-                continue
-            for artifact in parse_thread_artifacts(raw):
-                rel = safe_relative_path(artifact.path)
-                if rel is None:
-                    continue
-                producer = artifact.agent_id or agent_id
-                if not file_path_allowed(
-                    services,
-                    producer_agent_id=producer,
-                    relative_path=rel,
-                    scope=scope,
-                ):
-                    continue
-                tier = file_tier(rel, plan)
-                if tier is None:
-                    continue
-                filename = Path(rel).name
-                hit = FileHitItem(
-                    thread_id=thread_id,
-                    agent_id=agent_id,
-                    producer_agent_id=producer,
-                    title=thread.title,
-                    filename=filename,
-                    relative_path=rel,
-                    last_active=last_active,
-                    highlights=_highlights_for_name(filename, plan),
-                )
-                ranked.append(
-                    (
-                        _FILE_TIER_RANK[tier],
-                        last_active,
-                        thread_id,
-                        producer,
-                        rel,
-                        hit,
-                    )
-                )
-            del user_id, contributed
-        if len(batch) < _ARTIFACT_BATCH:
-            break
-        after = (batch[-1][2], batch[-1][0])
-    ranked.sort(key=_sort_key)
-    # Deduplicate identical producer+path within a thread after ranking.
-    seen: set[tuple[str, str, str]] = set()
-    out: list[FileHitItem] = []
-    for _tier, _la, thread_id, producer, path, hit in ranked:
-        key = (thread_id, producer, path)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(hit)
-    return out
+    hits, _nxt, _more = page_visible_files(
+        services,
+        scope=scope,
+        plan=plan,
+        limit=10_000,
+        after=None,
+        text_api=text_api,
+    )
+    return hits
 
 
 def page_file_hits(
@@ -282,19 +469,19 @@ def page_file_hits(
         for index, hit in enumerate(hits):
             tier = file_tier(hit.relative_path, plan)
             rank = _FILE_TIER_RANK.get(tier or "", 99)
-            key = (
-                rank,
-                -hit.last_active,
-                tuple(-ord(ch) for ch in hit.thread_id),
-                hit.producer_agent_id,
-                hit.relative_path,
+            key = file_sort_key(
+                tier=rank,
+                last_active=hit.last_active,
+                thread_id=hit.thread_id,
+                producer=hit.producer_agent_id,
+                path=hit.relative_path,
             )
-            cursor_key = (
-                int(after.get("tier", 99)),
-                -int(after.get("last_active", 0)),
-                tuple(-ord(ch) for ch in str(after.get("thread_id", ""))),
-                str(after.get("producer", "")),
-                str(after.get("path", "")),
+            cursor_key = file_sort_key(
+                tier=int(after.get("tier", 99)),
+                last_active=int(after.get("last_active", 0)),
+                thread_id=str(after.get("thread_id", "")),
+                producer=str(after.get("producer", "")),
+                path=str(after.get("path", "")),
             )
             if key > cursor_key:
                 start = index

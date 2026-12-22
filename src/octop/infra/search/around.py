@@ -107,12 +107,25 @@ def history_around(
         else:
             payload = decode_cursor(cursor or "")
             expected = _bind_payload(scope, agent_id=agent_id, thread_id=thread_id)
-            if payload is None or not cursor_matches(payload, expected):
+            if payload is None:
+                raise OctopError(ErrorCode.NOT_FOUND, "invalid history cursor", status=400)
+            if payload.get("dir") != direction:
+                raise OctopError(
+                    ErrorCode.NOT_FOUND, "history cursor direction mismatch", status=400
+                )
+            try:
+                cursor_seq = int(payload["seq"])
+                cursor_generation = int(payload["generation"])
+            except (KeyError, TypeError, ValueError):
+                raise OctopError(
+                    ErrorCode.NOT_FOUND, "invalid history cursor", status=400
+                ) from None
+            if not cursor_matches(payload, expected):
                 raise OctopError(ErrorCode.FORBIDDEN, "history cursor is stale", status=409)
-            if int(payload.get("generation", -1)) != generation:
+            if cursor_generation != generation:
                 stale = True
             else:
-                target_seq = int(payload.get("seq", 0))
+                target_seq = cursor_seq
 
         if stale or target_seq is None:
             return HistoryAroundResponse(

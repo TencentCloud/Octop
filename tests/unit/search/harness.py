@@ -36,6 +36,8 @@ def insert_thread(
     user_id: int,
     title: str | None,
     last_active: int,
+    store: FakeSearchStore | None = None,
+    contributed: bool = False,
 ) -> None:
     repos.thread_repo.insert(
         thread_id=thread_id,
@@ -46,6 +48,19 @@ def insert_thread(
         title=title,
         last_active=last_active,
     )
+    if store is not None and title:
+        store.add(
+            thread_id=thread_id,
+            agent_id=agent_id,
+            user_id=user_id,
+            contributed=contributed,
+            kind="title",
+            source_key="title",
+            msg_seq=None,
+            generation=1,
+            last_active=last_active,
+            text=title,
+        )
 
 
 def add_message(

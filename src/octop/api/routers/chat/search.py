@@ -8,6 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from octop.api.common.agent import require_agent_row
 from octop.api.deps import current_user, get_server
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.search.contracts import (
@@ -53,6 +54,8 @@ async def warmup_search(
     Titles, experts, and files stay searchable before message indexing finishes.
     """
     payload = body or WarmupBody()
+    if payload.agent_id:
+        require_agent_row(payload.agent_id, user=user, as_user=payload.as_user, server=server)
     service = _search_service(server)
     snapshot = await _run(
         service.warmup,
@@ -73,6 +76,8 @@ async def search_status(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return indexing progress for the caller's visible threads. Files are excluded."""
+    if agent_id:
+        require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     service = _search_service(server)
     snapshot = await _run(
         service.status,
@@ -102,6 +107,8 @@ async def search_threads(
     Conversation pages default to 20 thread groups. ``cursor_stale`` means the
     client should drop the old cursor and reload the first page.
     """
+    if agent_id:
+        require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     service = _search_service(server)
     search_scope: SearchScope = scope
     result = await _run(
