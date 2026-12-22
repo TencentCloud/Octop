@@ -220,6 +220,7 @@ export function useGlobalThreadSearch(options: {
   const fillingRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const skipDebounceRef = useRef(false);
+  const restoredQueryRef = useRef<string | null>(null);
   const lastMoreKindRef = useRef<"conversations" | "files" | "expanded" | null>(
     null,
   );
@@ -944,9 +945,16 @@ export function useGlobalThreadSearch(options: {
     setExpanded(null);
   }, []);
 
-  const setQuery = useCallback((value: string) => {
-    setQueryState(value);
-  }, []);
+  const setQuery = useCallback(
+    (value: string) => {
+      setQueryState(value);
+      if (value.trim() !== submittedRef.current) {
+        invalidateRequests();
+        clearResults();
+      }
+    },
+    [clearResults, invalidateRequests],
+  );
 
   const submitNow = useCallback(() => {
     if (debounceRef.current != null) {
@@ -998,6 +1006,7 @@ export function useGlobalThreadSearch(options: {
         return;
       }
       skipDebounceRef.current = true;
+      restoredQueryRef.current = snapshot.query;
       setQueryState(snapshot.query);
       setSubmittedQuery(snapshot.query);
       setScopeState(snapshot.scope);
@@ -1097,6 +1106,8 @@ export function useGlobalThreadSearch(options: {
   useEffect(() => {
     if (!open) {
       invalidateSession();
+      skipDebounceRef.current = false;
+      restoredQueryRef.current = null;
       if (debounceRef.current != null) {
         window.clearTimeout(debounceRef.current);
         debounceRef.current = null;
@@ -1164,7 +1175,11 @@ export function useGlobalThreadSearch(options: {
     if (!open) return;
     if (skipDebounceRef.current) {
       skipDebounceRef.current = false;
-      return;
+      if (query === restoredQueryRef.current) {
+        restoredQueryRef.current = null;
+        return;
+      }
+      restoredQueryRef.current = null;
     }
     if (debounceRef.current != null) window.clearTimeout(debounceRef.current);
     const trimmed = query.trim();

@@ -304,6 +304,43 @@ describe("useChatNavigation proactive session events", () => {
     expect(loadHistory).not.toHaveBeenCalled();
   });
 
+  it("does not reload tail history while a search anchor jump is holding", async () => {
+    const loadHistory = vi.fn().mockResolvedValue(undefined);
+    const fetchSessions = vi.fn().mockResolvedValue([session("thr_open")]);
+    const prefillInputRef = { current: "" };
+    renderHook(
+      () =>
+        useChatNavigation({
+          routeAgentId: "agent-a",
+          threadId: "thr_open",
+          resolvedAgentId: "agent-a",
+          activeThreadId: "thr_open",
+          sessions: [session("thr_open")],
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory,
+          skipHistoryLoad: true,
+          clearMessages: vi.fn(),
+          ensureThreadInList: vi.fn().mockResolvedValue("found"),
+          fetchSessions,
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(sessionListenerRef.current).toBeTruthy());
+    loadHistory.mockClear();
+    sessionListenerRef.current?.({
+      kind: "sessionsChanged",
+      sessionId: "thr_open",
+      agentId: "agent-a",
+    });
+    await waitFor(() => {
+      expect(fetchSessions).toHaveBeenCalledWith("thr_open");
+    });
+    expect(loadHistory).not.toHaveBeenCalled();
+  });
+
   it("re-marks the open agent read when a push lands", async () => {
     const loadHistory = vi.fn().mockResolvedValue(undefined);
     const fetchSessions = vi.fn().mockResolvedValue([session("thr_open")]);

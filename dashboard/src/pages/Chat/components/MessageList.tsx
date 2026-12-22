@@ -1008,7 +1008,7 @@ export default function MessageList(props: MessageListProps) {
         armProgrammaticGuard={armProgrammaticGuard}
         onVisibilityChange={onTurnRailVisibilityChange}
       />
-      {anchorStale || anchorNotice === "stale" ? (
+      {(anchorStale || anchorNotice === "stale") && messages.length > 0 ? (
         <div className={styles.historyLoadMore} role="status">
           {t(
             "chat.globalSearch.anchorStale",

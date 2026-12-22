@@ -128,6 +128,7 @@ export function useChatNavigation({
       // stuck until a switch away and back (#3342).
       if (document.visibilityState === "visible") markAgentRead();
       if (!activeThreadId || event.sessionId !== activeThreadId) return;
+      if (skipHistoryLoad) return;
       chatStore.invalidateHistory(activeThreadId);
       void loadHistory(activeThreadId);
     });
@@ -137,6 +138,7 @@ export function useChatNavigation({
     fetchSessions,
     loadHistory,
     markAgentRead,
+    skipHistoryLoad,
   ]);
 
   const initialNavDone = useRef<string | null>(null);

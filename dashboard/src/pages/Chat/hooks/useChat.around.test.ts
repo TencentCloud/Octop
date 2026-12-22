@@ -144,4 +144,207 @@ describe("useChat around window", () => {
       "fresh tail",
     ]);
   });
+
+  it("keeps the around window when ordinary history finishes later", async () => {
+    let resolveHistory!: (value: {
+      thread_id: string;
+      messages: Array<{ role: string; content: string; id: string }>;
+      has_more: boolean;
+    }) => void;
+    vi.spyOn(octopThreadsApi, "history").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveHistory = resolve;
+        }),
+    );
+    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
+      messages: [
+        {
+          anchor_key: "msg:m42",
+          seq: 42,
+          message_id: null,
+          role: "user",
+          message: { role: "user", content: "anchor m42" },
+          created_at: 3,
+        },
+      ],
+      target_anchor_key: "msg:m42",
+      anchor_stale: false,
+      has_older: true,
+      has_newer: true,
+      older_cursor: "old",
+      newer_cursor: "new",
+      generation: 2,
+    });
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    let historyLoad!: Promise<void>;
+    await act(async () => {
+      historyLoad = result.current.loadHistory(thread);
+      await result.current.openAnchorWindow(thread, "msg:m42");
+    });
+    await act(async () => {
+      resolveHistory({
+        thread_id: thread,
+        messages: [{ role: "assistant", content: "tail m94", id: "m94" }],
+        has_more: false,
+      });
+      await historyLoad;
+    });
+    expect(result.current.anchorWindowActive).toBe(true);
+    expect(result.current.targetAnchorKey).toBe("msg:m42");
+    expect(result.current.messages.map((message) => message.content)).toEqual([
+      "anchor m42",
+    ]);
+  });
+
+  it("drops a late around response after the session changes", async () => {
+    let resolveAround!: (value: {
+      messages: Array<{
+        anchor_key: string;
+        seq: number;
+        message_id: null;
+        role: string;
+        message: { role: string; content: string };
+        created_at: number;
+      }>;
+      target_anchor_key: string;
+      anchor_stale: boolean;
+      has_older: boolean;
+      has_newer: boolean;
+      older_cursor: string;
+      newer_cursor: string;
+      generation: number;
+    }) => void;
+    vi.spyOn(threadSearchApi, "historyAround").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveAround = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ sessionId }: { sessionId: string }) => useChat(sessionId, "agent"),
+      { initialProps: { sessionId: thread } },
+    );
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.openAnchorWindow(thread, "msg:m42");
+    });
+    rerender({ sessionId: "other-history-thread" });
+    await act(async () => {
+      resolveAround({
+        messages: [
+          {
+            anchor_key: "msg:m42",
+            seq: 42,
+            message_id: null,
+            role: "user",
+            message: { role: "user", content: "stale around" },
+            created_at: 3,
+          },
+        ],
+        target_anchor_key: "msg:m42",
+        anchor_stale: false,
+        has_older: false,
+        has_newer: false,
+        older_cursor: "old",
+        newer_cursor: "new",
+        generation: 2,
+      });
+      await pending;
+    });
+    expect(result.current.anchorWindowActive).toBe(false);
+    expect(
+      result.current.messages.map((message) => message.content),
+    ).not.toEqual(["stale around"]);
+    chatStore.removeSession("other-history-thread");
+  });
+
+  it("does not start a second older page while the first is in flight", async () => {
+    let resolveOlder!: (value: {
+      messages: [];
+      target_anchor_key: null;
+      anchor_stale: boolean;
+      has_older: boolean;
+      has_newer: boolean;
+      older_cursor: null;
+      newer_cursor: null;
+      generation: number;
+    }) => void;
+    vi.spyOn(threadSearchApi, "historyAround")
+      .mockResolvedValueOnce({
+        messages: [
+          {
+            anchor_key: "msg:m42",
+            seq: 42,
+            message_id: null,
+            role: "user",
+            message: { role: "user", content: "anchor m42" },
+            created_at: 3,
+          },
+        ],
+        target_anchor_key: "msg:m42",
+        anchor_stale: false,
+        has_older: true,
+        has_newer: false,
+        older_cursor: "old",
+        newer_cursor: null,
+        generation: 2,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOlder = resolve;
+          }),
+      );
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    await act(async () => {
+      await result.current.openAnchorWindow(thread, "msg:m42");
+    });
+    let first!: Promise<boolean>;
+    act(() => {
+      first = result.current.loadMoreHistory() as Promise<boolean>;
+    });
+    await act(async () => {
+      await result.current.loadMoreHistory();
+    });
+    expect(threadSearchApi.historyAround).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      resolveOlder({
+        messages: [],
+        target_anchor_key: null,
+        anchor_stale: false,
+        has_older: false,
+        has_newer: false,
+        older_cursor: null,
+        newer_cursor: null,
+        generation: 2,
+      });
+      await first;
+    });
+  });
+
+  it("treats same-generation stale empty pages as empty, not nearby", async () => {
+    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
+      messages: [],
+      target_anchor_key: null,
+      anchor_stale: true,
+      has_older: false,
+      has_newer: false,
+      older_cursor: null,
+      newer_cursor: null,
+      generation: 2,
+    });
+    vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+      thread_id: thread,
+      messages: [{ role: "user", content: "latest", id: "latest" }],
+      has_more: false,
+    });
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    await act(async () => {
+      await result.current.openAnchorWindow(thread, "msg:missing");
+    });
+    expect(result.current.anchorWindowActive).toBe(false);
+    expect(result.current.anchorNotice).toBe("empty");
+    expect(result.current.anchorStale).toBe(false);
+  });
 });

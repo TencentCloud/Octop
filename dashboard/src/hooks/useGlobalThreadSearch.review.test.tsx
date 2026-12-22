@@ -387,4 +387,46 @@ describe("useGlobalThreadSearch review regressions", () => {
     });
     expect(search.mock.calls[2]?.[0].cursor).toBe("first");
   });
+
+  it("searches the new query after restoring the same snapshot query", async () => {
+    search.mockImplementation(async (params) =>
+      allPage(params.q === "分批查找" ? [group("batch")] : [group("star")]),
+    );
+    const { result, rerender } = renderHook(
+      ({ open }: { open: boolean }) =>
+        useGlobalThreadSearch({ open, identity: { userId: 1 } }),
+      { initialProps: { open: true } },
+    );
+    act(() => {
+      result.current.setQuery("星图");
+    });
+    await waitFor(() => {
+      expect(result.current.conversations.items[0]?.thread_id).toBe("star");
+    });
+    const snapshot = result.current.takeSnapshot();
+    rerender({ open: false });
+    rerender({ open: true });
+    act(() => {
+      result.current.restoreSnapshot(snapshot);
+    });
+    await waitFor(() => {
+      expect(result.current.query).toBe("星图");
+    });
+    search.mockClear();
+    act(() => {
+      result.current.setQuery("分批查找");
+    });
+    expect(result.current.conversations.items).toEqual([]);
+    await waitFor(() => {
+      expect(search.mock.calls.some((call) => call[0].q === "分批查找")).toBe(
+        true,
+      );
+    });
+    expect(search.mock.calls.every((call) => call[0].q === "分批查找")).toBe(
+      true,
+    );
+    await waitFor(() => {
+      expect(result.current.conversations.items[0]?.thread_id).toBe("batch");
+    });
+  });
 });
