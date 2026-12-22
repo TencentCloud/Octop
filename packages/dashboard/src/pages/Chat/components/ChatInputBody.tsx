@@ -21,7 +21,7 @@ export function ChatInputBody(outer: Record<string, any>) {
       data-octop-chat-drop="1"
       data-slot="ai-prompt-input"
       className={cn(
-        "chat-input shrink-0 bg-background px-(--chat-column-pad-x,24px) pt-3 pb-4 max-md:px-3 max-md:pt-1.5 max-md:pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--keyboard-offset,0px)))] max-md:transition-[padding-bottom] max-md:duration-150 max-md:ease-[ease]",
+        "chat-input shrink-0 bg-background px-(--chat-column-pad-x,24px) pt-2 pb-3 max-md:px-3 max-md:pt-1.5 max-md:pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--keyboard-offset,0px)))] max-md:transition-[padding-bottom] max-md:duration-150 max-md:ease-[ease]",
         outer.showDrop && "group/drop-active",
       )}
       onDragEnter={outer.handleDragEnter}
@@ -41,7 +41,7 @@ export function ChatInputBody(outer: Record<string, any>) {
       ) : null}
       <PromptInput
         className={cn(
-          "chat-input-wrapper relative mx-auto my-0 min-h-0 w-full max-w-(--chat-column-max,960px) min-w-70 rounded-2xl border border-border bg-white px-3.5 pt-3 pb-2.5 shadow-(--shadow-surface) transition-[border-color,box-shadow,transform] duration-200 ease-(--octop-ease) hover:border-(--border-strong) focus-within:border-(--border-strong) focus-within:bg-white focus-within:ring-0 dark:bg-card dark:focus-within:bg-card max-md:min-h-0 max-md:px-3 max-md:py-2.5",
+          "chat-input-wrapper relative mx-auto my-0 min-h-0 w-full max-w-(--chat-column-max,960px) min-w-70 rounded-2xl border border-border bg-white px-3 pt-2 pb-2 shadow-(--shadow-surface) transition-[border-color,box-shadow,transform] duration-200 ease-(--octop-ease) hover:border-(--border-strong) focus-within:border-(--border-strong) focus-within:bg-white focus-within:ring-0 dark:bg-card dark:focus-within:bg-card max-md:min-h-0 max-md:px-3 max-md:py-2.5",
           outer.showDrop &&
             "scale-[1.005] border-(--focus-accent) bg-accent ring-[3px] ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]",
         )}
