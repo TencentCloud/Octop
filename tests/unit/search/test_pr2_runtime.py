@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -74,8 +75,26 @@ def test_missing_service_module_does_not_block_runtime(tmp_path: Path) -> None:
     services, cfg, paths, db = _services(tmp_path, "a")
     runtime = _runtime(services, cfg, paths)
     assert runtime.search_worker is not None
-    # PR 3 is absent on this branch; only a missing service module is ignored.
-    assert runtime.search_service is None or runtime.search_service is not None
+    assert runtime.search_service is None
+    db.close()
+
+
+def test_present_service_module_is_mounted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    services, cfg, paths, db = _services(tmp_path, "mount")
+
+    class _FakeService:
+        def __init__(self, *, services: Any, worker: Any) -> None:
+            self.services = services
+            self.worker = worker
+
+    fake_mod = type("mod", (), {"GlobalSearchService": _FakeService})
+    monkeypatch.setitem(__import__("sys").modules, "octop.infra.search.service", fake_mod)
+    mounted = _maybe_build_search_service(services, SearchIndexWorker(services))
+    assert isinstance(mounted, _FakeService)
+    assert mounted.services is services
+    runtime = _runtime(services, cfg, paths)
+    runtime.search_service = mounted
+    assert runtime.search_service is mounted
     db.close()
 
 
@@ -97,6 +116,34 @@ def test_replace_services_rebinds_search_worker(tmp_path: Path) -> None:
     runtime.replace_services(svc_b, cfg_b)
     assert runtime.search_worker.services is svc_b
     assert runtime.search_worker.store is None
+    db_a.close()
+    db_b.close()
+
+
+def test_replace_services_rebuilds_service_without_rebind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    svc_a, cfg_a, paths_a, db_a = _services(tmp_path, "a")
+    svc_b, cfg_b, _paths_b, db_b = _services(tmp_path, "b")
+    runtime = _runtime(svc_a, cfg_a, paths_a)
+
+    class _StaleService:
+        def __init__(self, services: Any) -> None:
+            self.services = services
+
+    class _FreshService:
+        def __init__(self, *, services: Any, worker: Any) -> None:
+            self.services = services
+            self.worker = worker
+
+    stale = _StaleService(svc_a)
+    runtime.search_service = stale
+    fake_mod = type("mod", (), {"GlobalSearchService": _FreshService})
+    monkeypatch.setitem(__import__("sys").modules, "octop.infra.search.service", fake_mod)
+    runtime.replace_services(svc_b, cfg_b)
+    assert runtime.search_service is not stale
+    assert isinstance(runtime.search_service, _FreshService)
+    assert runtime.search_service.services is svc_b
     db_a.close()
     db_b.close()
 

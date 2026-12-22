@@ -335,6 +335,8 @@ class AppRuntime:
             rebind = getattr(self.search_service, "rebind", None)
             if callable(rebind):
                 rebind(services, worker=self.search_worker)
+            else:
+                self.search_service = _maybe_build_search_service(services, self.search_worker)
 
 
 class OctopServer:

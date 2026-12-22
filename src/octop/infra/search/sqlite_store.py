@@ -28,6 +28,24 @@ from octop.infra.search.text import (
 )
 
 SIDECAR_SCHEMA_VERSION = "1"
+MESSAGE_INDEX_BATCH = 200
+EMPTY_SCOPE_SQL = " AND 1=0"
+
+
+def sort_candidate_rows(rows: Sequence[Any]) -> list[Any]:
+    """Match SQL ORDER BY last_active, thread_id, msg_seq, doc_id DESC."""
+    return sorted(
+        rows,
+        key=lambda row: (
+            int(row["last_active"]),
+            str(row["thread_id"]),
+            int(row["msg_seq"]) if row["msg_seq"] is not None else 0,
+            int(row["doc_id"]),
+        ),
+        reverse=True,
+    )
+
+
 _META_SQL = """
 CREATE TABLE IF NOT EXISTS search_state (
   key   TEXT PRIMARY KEY,
@@ -150,14 +168,6 @@ def detect_fts5_mode(conn: sqlite3.Connection) -> str:
     return "disabled"
 
 
-def _read_state(conn: sqlite3.Connection) -> dict[str, str]:
-    try:
-        rows = conn.execute("SELECT key, value FROM search_state").fetchall()
-    except sqlite3.Error:
-        return {}
-    return {str(row["key"]): str(row["value"]) for row in rows}
-
-
 def inspect_sidecar(path: Path) -> dict[str, str] | None:
     """Return search_state if *path* is our sidecar; None if missing.
 
@@ -165,7 +175,8 @@ def inspect_sidecar(path: Path) -> dict[str, str] | None:
     """
     if not path.exists():
         return None
-    header = path.read_bytes()[:16]
+    with path.open("rb") as handle:
+        header = handle.read(16)
     if header and not header.startswith(b"SQLite format 3"):
         raise SidecarIdentityError(f"refusing to replace non-sqlite file at {path}")
     try:
@@ -174,24 +185,21 @@ def inspect_sidecar(path: Path) -> dict[str, str] | None:
         raise SidecarIdentityError(f"sidecar is not a readable sqlite database: {path}") from exc
     try:
         conn.row_factory = sqlite3.Row
-        state = _read_state(conn)
-        tables = {
-            str(row[0])
-            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        }
-    except sqlite3.Error:
-        state = {}
-        tables = set()
+        rows = conn.execute("SELECT key, value FROM search_state").fetchall()
+        state = {str(row["key"]): str(row["value"]) for row in rows}
+    except sqlite3.Error as exc:
+        raise SidecarIdentityError(
+            f"sidecar owner could not be read; leaving file untouched: {path}"
+        ) from exc
     finally:
         conn.close()
     owner = state.get("app_owner")
     if owner == SEARCH_APP_OWNER:
+        if not _integrity_ok(path):
+            owned = dict(state)
+            owned["corrupt"] = "1"
+            return owned
         return state
-    if "search_state" in tables or "search_doc_meta" in tables:
-        raise SidecarIdentityError(f"refusing to replace non-app file at {path}")
-    if not _integrity_ok(path):
-        # Corrupt file at the reserved sidecar path with no foreign owner mark.
-        return {"app_owner": SEARCH_APP_OWNER, "corrupt": "1"}
     raise SidecarIdentityError(f"refusing to replace non-app file at {path}")
 
 
@@ -232,6 +240,15 @@ def ensure_sqlite_sidecar(
             owned = state is not None
         except SidecarIdentityError:
             raise
+        detected_mode = None
+        try:
+            probe = sqlite3.connect(":memory:")
+            try:
+                detected_mode = detect_fts5_mode(probe)
+            finally:
+                probe.close()
+        except sqlite3.Error:
+            detected_mode = None
         needs_rebuild = (
             not owned
             or (state or {}).get("corrupt") == "1"
@@ -239,6 +256,10 @@ def ensure_sqlite_sidecar(
             or (state or {}).get("primary_db_id") != primary_db_id
             or (state or {}).get("tokenizer_version") != SEARCH_TOKENIZER_VERSION
             or int((state or {}).get("build_epoch") or "0") != epoch
+            or (
+                detected_mode is not None
+                and (state or {}).get("fts5_mode") not in {None, detected_mode}
+            )
         )
         if needs_rebuild:
             if not owned:
@@ -347,6 +368,16 @@ class SqliteSearchStore:
         )
         _configure_read(conn)
         return conn
+
+    def file_identity(self) -> tuple[int, int] | None:
+        try:
+            stat = self.path.stat()
+        except OSError:
+            return None
+        return (int(stat.st_dev), int(stat.st_ino))
+
+    def is_live(self) -> bool:
+        return self._write is not None and self.path.exists()
 
     def close(self) -> None:
         with self._write_lock:
@@ -509,24 +540,41 @@ class SqliteSearchStore:
         generation: int,
         seq_start: int,
         seq_end: int,
-    ) -> None:
+        should_continue: Any | None = None,
+    ) -> int:
         status, current_gen, _wv = self._messages.get_projection_state(thread_id)
         if status != "ready" or current_gen != generation:
-            return
-        seqs = list(range(int(seq_start), int(seq_end) + 1))
-        rows = self._messages.read_rows_if_ready(thread_id, seqs, expected_generation=generation)
-        if not rows:
-            return
-        self._index_message_rows(thread_id, generation, rows)
+            return 0
+        indexed_max = 0
+        start = max(1, int(seq_start))
+        end = int(seq_end)
+        while start <= end:
+            if should_continue is not None and not should_continue():
+                return indexed_max
+            status, current_gen, _wv = self._messages.get_projection_state(thread_id)
+            if status != "ready" or current_gen != generation:
+                return indexed_max
+            batch_end = min(end, start + MESSAGE_INDEX_BATCH - 1)
+            seqs = list(range(start, batch_end + 1))
+            rows = self._messages.read_rows_if_ready(
+                thread_id, seqs, expected_generation=generation
+            )
+            if rows:
+                self._index_message_rows(thread_id, generation, rows)
+                indexed_max = max(indexed_max, max(int(row.seq) for row in rows))
+            start = batch_end + 1
+        return indexed_max
 
-    def rebuild_thread(self, *, thread_id: str, generation: int) -> None:
+    def rebuild_thread(
+        self, *, thread_id: str, generation: int, should_continue: Any | None = None
+    ) -> int:
         status, current_gen, _wv = self._messages.get_projection_state(thread_id)
         if current_gen != generation:
-            return
+            return 0
         thread = self._threads.get(thread_id)
         if thread is None:
             self.delete_thread(thread_id)
-            return
+            return 0
         with self._write_lock:
             conn = self._write_conn()
             conn.execute("BEGIN IMMEDIATE")
@@ -547,21 +595,31 @@ class SqliteSearchStore:
                 generation=generation,
             )
         if status != "ready":
-            return
-        max_seq = 0
-        with self._primary.connect() as primary:
-            row = primary.execute(
-                "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM thread_messages WHERE thread_id = ?",
-                (thread_id,),
-            ).fetchone()
-            max_seq = int(row["max_seq"]) if row is not None else 0
-        if max_seq > 0:
-            self.upsert_messages(
-                thread_id=thread_id,
-                generation=generation,
-                seq_start=1,
-                seq_end=max_seq,
+            return 0
+        indexed_max = 0
+        cursor = 0
+        while True:
+            status, current_gen, _wv = self._messages.get_projection_state(thread_id)
+            if status != "ready" or current_gen != generation:
+                return indexed_max
+            if should_continue is not None and not should_continue():
+                return indexed_max
+            rows = self._messages.range_rows(thread_id, cursor, cursor + MESSAGE_INDEX_BATCH)
+            if not rows:
+                break
+            ready_rows = self._messages.read_rows_if_ready(
+                thread_id,
+                [row.seq for row in rows],
+                expected_generation=generation,
             )
+            if not ready_rows:
+                return indexed_max
+            self._index_message_rows(thread_id, generation, ready_rows)
+            indexed_max = max(indexed_max, max(int(row.seq) for row in ready_rows))
+            cursor = int(rows[-1].seq)
+            if len(rows) < MESSAGE_INDEX_BATCH:
+                break
+        return indexed_max
 
     def sync_thread_meta(self, *, thread_id: str) -> None:
         thread = self._threads.get(thread_id)
@@ -631,7 +689,7 @@ class SqliteSearchStore:
         params: list[Any] = []
         if agent_ids is not None:
             if not agent_ids:
-                return " AND 0", []
+                return EMPTY_SCOPE_SQL, []
             placeholders = ",".join("?" for _ in agent_ids)
             clauses.append(f"m.agent_id IN ({placeholders})")
             params.extend(list(agent_ids))
@@ -737,15 +795,7 @@ class SqliteSearchStore:
                 merged = {int(row["doc_id"]): row for row in rows}
                 for row in sharded:
                     merged[int(row["doc_id"])] = row
-                rows = sorted(
-                    merged.values(),
-                    key=lambda row: (
-                        -int(row["last_active"]),
-                        tuple(-ord(ch) for ch in str(row["thread_id"])),
-                        -(int(row["msg_seq"]) if row["msg_seq"] is not None else 0),
-                        -int(row["doc_id"]),
-                    ),
-                )[:batch]
+                rows = sort_candidate_rows(list(merged.values()))[:batch]
         finally:
             conn.close()
         out: list[dict[str, Any]] = []
@@ -802,12 +852,4 @@ class SqliteSearchStore:
             ).fetchone()
             if row is not None:
                 rows.append(row)
-        rows.sort(
-            key=lambda row: (
-                -int(row["last_active"]),
-                tuple(-ord(ch) for ch in str(row["thread_id"])),
-                -(int(row["msg_seq"]) if row["msg_seq"] is not None else 0),
-                -int(row["doc_id"]),
-            )
-        )
-        return rows[:limit]
+        return sort_candidate_rows(rows)[:limit]
