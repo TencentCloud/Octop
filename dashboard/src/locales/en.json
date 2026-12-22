@@ -1900,17 +1900,18 @@
     "globalSearch": {
       "title": "Search",
       "open": "Open global search",
-      "placeholder": "Search experts, files, or conversations",
+      "placeholder": "Search conversations, files, or experts",
       "scope": {
-        "all": "All",
-        "experts": "Experts",
+        "conversations": "Conversations",
         "files": "Files",
-        "conversations": "Conversations"
+        "experts": "Experts"
       },
       "experts": "Experts",
       "files": "Files",
       "conversations": "Conversations",
-      "more": "More",
+      "teamBadge": "Team",
+      "searchInFiles": "Search in Files",
+      "searchInExperts": "Search in Experts",
       "searchable": "Ready to search",
       "backfilling": "Indexing conversation history",
       "partialFailed": "Some conversations failed to index",

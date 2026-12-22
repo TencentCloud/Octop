@@ -88,29 +88,13 @@ describe("useGlobalThreadSearch", () => {
     search
       .mockResolvedValueOnce({
         items: [],
-        next_cursor: null,
-        scan_pending: false,
+        next_cursor: "c1",
+        scan_pending: true,
         index_state: "complete",
         build_epoch: 1,
         truncated: false,
         single_char_title_only: false,
         cursor_stale: false,
-        experts: [],
-        files: {
-          items: [],
-          next_cursor: null,
-          scan_pending: false,
-          truncated: false,
-          cursor_stale: false,
-        },
-        conversations: {
-          items: [],
-          next_cursor: "c1",
-          scan_pending: true,
-          truncated: false,
-          single_char_title_only: false,
-          cursor_stale: false,
-        },
       })
       .mockResolvedValueOnce({
         items: [group("t-501")],
@@ -137,7 +121,11 @@ describe("useGlobalThreadSearch", () => {
         result.current.conversations.items.map((item) => item.thread_id),
       ).toEqual(["t-501"]);
     });
-    expect(search.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(result.current.scope).toBe("conversations");
+    expect(search.mock.calls.map(([params]) => params.scope)).toEqual([
+      "conversations",
+      "conversations",
+    ]);
     expect(search.mock.calls[1][0].limit).toBe(20);
   });
 
@@ -151,22 +139,6 @@ describe("useGlobalThreadSearch", () => {
       truncated: false,
       single_char_title_only: false,
       cursor_stale: false,
-      conversations: {
-        items: [],
-        next_cursor: "stuck",
-        scan_pending: true,
-        truncated: false,
-        single_char_title_only: false,
-        cursor_stale: false,
-      },
-      files: {
-        items: [],
-        next_cursor: null,
-        scan_pending: false,
-        truncated: false,
-        cursor_stale: false,
-      },
-      experts: [],
     });
     const { result } = renderHook(() =>
       useGlobalThreadSearch({
@@ -184,6 +156,7 @@ describe("useGlobalThreadSearch", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(search.mock.calls.length).toBeLessThan(6);
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.current.conversations.nextCursor).toBeNull();
   });
 });

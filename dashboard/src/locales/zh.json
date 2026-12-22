@@ -1900,17 +1900,18 @@
     "globalSearch": {
       "title": "搜索",
       "open": "打开全局搜索",
-      "placeholder": "搜索专家、文件或会话",
+      "placeholder": "搜索会话、文件或专家",
       "scope": {
-        "all": "全部",
-        "experts": "专家",
+        "conversations": "会话",
         "files": "文件",
-        "conversations": "会话"
+        "experts": "专家"
       },
       "experts": "专家",
       "files": "文件",
       "conversations": "会话",
-      "more": "更多",
+      "teamBadge": "团队",
+      "searchInFiles": "在文件中搜索",
+      "searchInExperts": "在专家中搜索",
       "searchable": "可以搜索",
       "backfilling": "正在回填历史索引",
       "partialFailed": "部分会话索引失败",

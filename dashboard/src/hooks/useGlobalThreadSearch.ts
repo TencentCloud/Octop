@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiResponseError } from "../api/responseError";
 import {
-  SEARCH_ALL_FILES_LIMIT,
   SEARCH_DEFAULT_CONVERSATION_LIMIT,
   threadSearchApi,
   type ConversationGroupItem,
@@ -23,23 +22,17 @@ export interface GlobalSearchIdentity {
   agentId?: string | null;
 }
 
-export interface ConversationListState {
-  items: ConversationGroupItem[];
+interface SearchListState<T> {
+  items: T[];
   nextCursor: string | null;
   scanPending: boolean;
   truncated: boolean;
+  loadedQuery: string | null;
 }
 
-export interface FileListState {
-  items: FileHitItem[];
-  nextCursor: string | null;
-  scanPending: boolean;
-  truncated: boolean;
-}
-
-export interface ExpertListState {
-  items: ExpertHitItem[];
-}
+export type ConversationListState = SearchListState<ConversationGroupItem>;
+export type FileListState = SearchListState<FileHitItem>;
+export type ExpertListState = SearchListState<ExpertHitItem>;
 
 export interface ExpandedThreadState {
   threadId: string;
@@ -57,19 +50,13 @@ export interface GlobalSearchSnapshot {
   scrollTop: number;
 }
 
-const EMPTY_CONVERSATIONS: ConversationListState = {
+const EMPTY_LIST: SearchListState<never> = {
   items: [],
   nextCursor: null,
   scanPending: false,
   truncated: false,
+  loadedQuery: null,
 };
-const EMPTY_FILES: FileListState = {
-  items: [],
-  nextCursor: null,
-  scanPending: false,
-  truncated: false,
-};
-const EMPTY_EXPERTS: ExpertListState = { items: [] };
 
 export function searchIdentityKey(identity: GlobalSearchIdentity): string {
   return `${identity.userId ?? ""}:${identity.asUser ?? ""}:${
@@ -183,14 +170,14 @@ export function useGlobalThreadSearch(options: {
   const { open, identity } = options;
   const [query, setQueryState] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
-  const [scope, setScopeState] = useState<SearchScope>("all");
+  const [scope, setScopeState] = useState<SearchScope>("conversations");
   const [status, setStatus] = useState<SearchStatusSnapshot | null>(null);
   const [indexState, setIndexState] = useState<SearchIndexState>("idle");
   const [buildEpoch, setBuildEpoch] = useState<number | null>(null);
   const [conversations, setConversations] =
-    useState<ConversationListState>(EMPTY_CONVERSATIONS);
-  const [files, setFiles] = useState<FileListState>(EMPTY_FILES);
-  const [experts, setExperts] = useState<ExpertListState>(EMPTY_EXPERTS);
+    useState<ConversationListState>(EMPTY_LIST);
+  const [files, setFiles] = useState<FileListState>(EMPTY_LIST);
+  const [experts, setExperts] = useState<ExpertListState>(EMPTY_LIST);
   const [expanded, setExpanded] = useState<ExpandedThreadState | null>(null);
   const [expandedThreadId, setExpandedThreadId] = useState<string | null>(null);
   const [singleCharTitleOnly, setSingleCharTitleOnly] = useState(false);
@@ -221,9 +208,7 @@ export function useGlobalThreadSearch(options: {
   const loadingMoreRef = useRef(false);
   const skipDebounceRef = useRef(false);
   const restoredQueryRef = useRef<string | null>(null);
-  const lastMoreKindRef = useRef<"conversations" | "files" | "expanded" | null>(
-    null,
-  );
+  const lastMoreKindRef = useRef<SearchScope | "expanded" | null>(null);
   const queryRef = useRef(query);
   const errorRef = useRef(error);
   errorRef.current = error;
@@ -238,12 +223,32 @@ export function useGlobalThreadSearch(options: {
   queryRef.current = query;
 
   const clearResults = useCallback(() => {
-    setConversations(EMPTY_CONVERSATIONS);
-    setFiles(EMPTY_FILES);
-    setExperts(EMPTY_EXPERTS);
+    conversationsRef.current = EMPTY_LIST;
+    filesRef.current = EMPTY_LIST;
+    expertsRef.current = EMPTY_LIST;
+    setConversations(EMPTY_LIST);
+    setFiles(EMPTY_LIST);
+    setExperts(EMPTY_LIST);
     setExpanded(null);
     setSingleCharTitleOnly(false);
     setError(null);
+  }, []);
+
+  const markStale = useCallback((scope: SearchScope) => {
+    if (scope === "conversations") {
+      setConversations((state) => ({ ...state, loadedQuery: null }));
+    } else if (scope === "files") {
+      setFiles((state) => ({ ...state, loadedQuery: null }));
+    } else {
+      setExperts((state) => ({ ...state, loadedQuery: null }));
+    }
+  }, []);
+
+  const cancelDebounce = useCallback(() => {
+    if (debounceRef.current != null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
   }, []);
 
   const abortInFlight = useCallback(() => {
@@ -337,96 +342,69 @@ export function useGlobalThreadSearch(options: {
     | null
   >(null);
 
-  const fillConversations = useCallback(
-    async (
-      gen: number,
-      q: string,
-      current: ConversationListState,
-      signal: AbortSignal,
-      targetCount: number,
-    ): Promise<ConversationListState> => {
-      let state = current;
-      while (
-        state.scanPending &&
-        state.nextCursor &&
-        state.items.length < targetCount
-      ) {
-        const remaining = targetCount - state.items.length;
-        const previousCursor = state.nextCursor;
-        const page = await threadSearchApi.search({
-          q,
-          scope: "conversations",
-          agent_id: identity.agentId,
-          as_user: identity.asUser,
-          cursor: previousCursor,
-          limit: remaining,
-          signal,
-        });
-        if (gen !== requestGen.current) return state;
-        if (page.cursor_stale) throw cursorStaleError();
-        if (applyEpoch(page.build_epoch)) throw epochChangedError();
-        const incoming = asConversationGroups(page.items);
-        state = {
-          items: dedupeBy([...state.items, ...incoming], conversationKey),
-          nextCursor: page.next_cursor,
-          scanPending: page.scan_pending,
-          truncated: page.truncated,
-        };
-        if (page.next_cursor === previousCursor) {
-          state = { ...state, scanPending: false, nextCursor: null };
-          break;
-        }
-        if (!page.scan_pending) break;
-      }
-      return state;
-    },
-    [applyEpoch, identity.agentId, identity.asUser],
-  );
-
-  const fillFiles = useCallback(
-    async (
-      gen: number,
-      q: string,
-      current: FileListState,
-      signal: AbortSignal,
-      targetCount: number,
-    ): Promise<FileListState> => {
-      let state = current;
-      while (
-        state.scanPending &&
-        state.nextCursor &&
-        state.items.length < targetCount
-      ) {
-        const remaining = targetCount - state.items.length;
-        const previousCursor = state.nextCursor;
-        const page = await threadSearchApi.search({
-          q,
-          scope: "files",
-          agent_id: identity.agentId,
-          as_user: identity.asUser,
-          cursor: previousCursor,
-          limit: remaining,
-          signal,
-        });
-        if (gen !== requestGen.current) return state;
-        if (page.cursor_stale) throw cursorStaleError();
-        if (applyEpoch(page.build_epoch)) throw epochChangedError();
-        state = {
-          items: dedupeBy([...state.items, ...asFiles(page.items)], fileKey),
-          nextCursor: page.next_cursor,
-          scanPending: page.scan_pending,
-          truncated: page.truncated,
-        };
-        if (page.next_cursor === previousCursor) {
-          state = { ...state, scanPending: false, nextCursor: null };
-          break;
-        }
-        if (!page.scan_pending) break;
-      }
-      return state;
-    },
-    [applyEpoch, identity.agentId, identity.asUser],
-  );
+  // A first page and a continuation use the same scan loop. Publish a list
+  // only once the page is complete so an interrupted scan cannot be reused.
+  const { fillConversations, fillFiles, fillExperts } = useMemo(() => {
+    function fillList<T>(
+      scope: SearchScope,
+      select: (items: SearchResponse["items"]) => T[],
+      keyOf: (item: T) => string,
+    ) {
+      return async (
+        gen: number,
+        q: string,
+        signal: AbortSignal,
+        current: SearchListState<T>,
+        firstPage?: SearchResponse,
+      ): Promise<SearchListState<T>> => {
+        const target = current.items.length + SEARCH_DEFAULT_CONVERSATION_LIMIT;
+        let state = current;
+        let page = firstPage;
+        do {
+          const previousCursor = state.nextCursor;
+          if (!page) {
+            page = await threadSearchApi.search({
+              q,
+              scope,
+              agent_id: identity.agentId,
+              as_user: identity.asUser,
+              cursor: previousCursor,
+              limit: target - state.items.length,
+              signal,
+            });
+            if (gen !== requestGen.current) return current;
+            if (page.cursor_stale) throw cursorStaleError();
+            if (applyEpoch(page.build_epoch)) throw epochChangedError();
+          }
+          const items = dedupeBy(
+            [...state.items, ...select(page.items)],
+            keyOf,
+          );
+          const nextCursor =
+            page.next_cursor !== previousCursor ? page.next_cursor : null;
+          state = {
+            items,
+            nextCursor,
+            scanPending:
+              Boolean(nextCursor) && page.scan_pending && items.length < target,
+            truncated: page.truncated,
+            loadedQuery: q,
+          };
+          page = undefined;
+        } while (state.scanPending);
+        return state;
+      };
+    }
+    return {
+      fillConversations: fillList(
+        "conversations",
+        asConversationGroups,
+        conversationKey,
+      ),
+      fillFiles: fillList("files", asFiles, fileKey),
+      fillExperts: fillList("experts", asExperts, expertKey),
+    };
+  }, [applyEpoch, identity.agentId, identity.asUser]);
 
   const fillExpanded = useCallback(
     async (
@@ -487,13 +465,14 @@ export function useGlobalThreadSearch(options: {
           loadingMoreRef.current ||
           expandedRef.current ||
           conversationsRef.current.items.length >
-            SEARCH_DEFAULT_CONVERSATION_LIMIT ||
-          filesRef.current.items.length > SEARCH_ALL_FILES_LIMIT
+            SEARCH_DEFAULT_CONVERSATION_LIMIT
         ) {
           return;
         }
       }
       abortInFlight();
+      setLoadingMore(false);
+      lastMoreKindRef.current = null;
       const gen = ++requestGen.current;
       if (!trimmed) {
         clearResults();
@@ -503,6 +482,8 @@ export function useGlobalThreadSearch(options: {
       }
       const controller = new AbortController();
       abortRef.current = controller;
+      fillingRef.current = true;
+      if (!expandedThreadRef.current) markStale(nextScope);
       if (!gentle) {
         setLoading(true);
         setError(null);
@@ -529,98 +510,53 @@ export function useGlobalThreadSearch(options: {
         setSingleCharTitleOnly(Boolean(response.single_char_title_only));
         setSubmittedQuery(trimmed);
 
-        if (nextScope === "all") {
-          const convPage = response.conversations;
-          let convState: ConversationListState = {
-            items: dedupeBy(convPage?.items ?? [], conversationKey),
-            nextCursor: convPage?.next_cursor ?? null,
-            scanPending: Boolean(convPage?.scan_pending),
-            truncated: Boolean(convPage?.truncated),
-          };
-          convState = await fillConversations(
-            gen,
-            trimmed,
-            convState,
-            controller.signal,
-            SEARCH_DEFAULT_CONVERSATION_LIMIT,
-          );
-          if (gen !== requestGen.current) return;
-          let fileState: FileListState = {
-            items: dedupeBy(response.files?.items ?? [], fileKey),
-            nextCursor: response.files?.next_cursor ?? null,
-            scanPending: Boolean(response.files?.scan_pending),
-            truncated: Boolean(response.files?.truncated),
-          };
-          fileState = await fillFiles(
-            gen,
-            trimmed,
-            fileState,
-            controller.signal,
-            SEARCH_ALL_FILES_LIMIT,
-          );
-          if (gen !== requestGen.current) return;
-          setConversations(convState);
-          setFiles(fileState);
-          setExperts({
-            items: dedupeBy(response.experts ?? [], expertKey),
-          });
-          setExpanded(null);
-        } else if (nextScope === "conversations") {
-          if (expandedThreadRef.current) {
-            let expandedState: ExpandedThreadState = {
-              threadId: expandedThreadRef.current,
-              items: dedupeBy(asConversationHits(response.items), hitKey),
-              nextCursor: response.next_cursor,
-              scanPending: response.scan_pending,
-            };
-            expandedState = await fillExpanded(
-              gen,
-              trimmed,
-              expandedThreadRef.current,
-              expandedState,
-              controller.signal,
-              SEARCH_DEFAULT_CONVERSATION_LIMIT,
-            );
-            if (gen !== requestGen.current) return;
-            setExpanded(expandedState);
-          } else {
-            let convState: ConversationListState = {
-              items: dedupeBy(
-                asConversationGroups(response.items),
-                conversationKey,
-              ),
-              nextCursor: response.next_cursor,
-              scanPending: response.scan_pending,
-              truncated: response.truncated,
-            };
-            convState = await fillConversations(
-              gen,
-              trimmed,
-              convState,
-              controller.signal,
-              SEARCH_DEFAULT_CONVERSATION_LIMIT,
-            );
-            if (gen !== requestGen.current) return;
-            setConversations(convState);
-          }
-        } else if (nextScope === "files") {
-          let fileState: FileListState = {
-            items: dedupeBy(asFiles(response.items), fileKey),
+        if (nextScope === "conversations" && expandedThreadRef.current) {
+          let expandedState: ExpandedThreadState = {
+            threadId: expandedThreadRef.current,
+            items: dedupeBy(asConversationHits(response.items), hitKey),
             nextCursor: response.next_cursor,
             scanPending: response.scan_pending,
-            truncated: response.truncated,
           };
-          fileState = await fillFiles(
+          expandedState = await fillExpanded(
             gen,
             trimmed,
-            fileState,
+            expandedThreadRef.current,
+            expandedState,
             controller.signal,
             SEARCH_DEFAULT_CONVERSATION_LIMIT,
           );
           if (gen !== requestGen.current) return;
-          setFiles(fileState);
+          setExpanded(expandedState);
+        } else if (nextScope === "conversations") {
+          const next = await fillConversations(
+            gen,
+            trimmed,
+            controller.signal,
+            EMPTY_LIST,
+            response,
+          );
+          if (gen !== requestGen.current) return;
+          setConversations(next);
+        } else if (nextScope === "files") {
+          const next = await fillFiles(
+            gen,
+            trimmed,
+            controller.signal,
+            EMPTY_LIST,
+            response,
+          );
+          if (gen !== requestGen.current) return;
+          setFiles(next);
         } else {
-          setExperts({ items: dedupeBy(asExperts(response.items), expertKey) });
+          const next = await fillExperts(
+            gen,
+            trimmed,
+            controller.signal,
+            EMPTY_LIST,
+            response,
+          );
+          if (gen !== requestGen.current) return;
+          setExperts(next);
         }
         setError(null);
         lastMoreKindRef.current = null;
@@ -636,7 +572,10 @@ export function useGlobalThreadSearch(options: {
         }
         setError(err instanceof Error ? err.message : "search failed");
       } finally {
-        if (gen === requestGen.current) setLoading(false);
+        if (gen === requestGen.current) {
+          fillingRef.current = false;
+          setLoading(false);
+        }
       }
     },
     [
@@ -645,192 +584,92 @@ export function useGlobalThreadSearch(options: {
       clearResults,
       fillConversations,
       fillExpanded,
+      fillExperts,
       fillFiles,
+      markStale,
       identity.agentId,
       identity.asUser,
     ],
   );
   runSearchRef.current = runSearch;
 
-  const loadMoreConversations = useCallback(async () => {
-    const current = conversationsRef.current;
-    const q = submittedRef.current;
-    if (
-      !q ||
-      loadingMoreRef.current ||
-      fillingRef.current ||
-      current.scanPending ||
-      !current.nextCursor ||
-      errorRef.current
-    ) {
-      return;
-    }
-    fillingRef.current = true;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    const gen = requestGen.current;
-    const controller = new AbortController();
-    moreAbortRef.current = controller;
-    const previousCursor = current.nextCursor;
-    const targetCount =
-      current.items.length + SEARCH_DEFAULT_CONVERSATION_LIMIT;
-    try {
-      const page = await threadSearchApi.search({
-        q,
-        scope: "conversations",
-        agent_id: identity.agentId,
-        as_user: identity.asUser,
-        cursor: previousCursor,
-        limit: SEARCH_DEFAULT_CONVERSATION_LIMIT,
-        signal: controller.signal,
-      });
-      if (gen !== requestGen.current) return;
-      if (page.cursor_stale) {
-        clearResults();
-        await runSearch(q, scopeRef.current);
+  const loadMore = useCallback(
+    async <T>(
+      kind: SearchScope,
+      current: SearchListState<T>,
+      fill: (
+        gen: number,
+        q: string,
+        signal: AbortSignal,
+        current: SearchListState<T>,
+      ) => Promise<SearchListState<T>>,
+      update: (state: SearchListState<T>) => void,
+    ) => {
+      const q = submittedRef.current;
+      if (
+        scopeRef.current !== kind ||
+        !q ||
+        loadingMoreRef.current ||
+        fillingRef.current ||
+        current.scanPending ||
+        !current.nextCursor ||
+        errorRef.current
+      ) {
         return;
       }
-      if (applyEpoch(page.build_epoch)) {
-        clearResults();
-        await runSearch(q, scopeRef.current);
-        return;
-      }
-      let next: ConversationListState = {
-        items: dedupeBy(
-          [...current.items, ...asConversationGroups(page.items)],
-          conversationKey,
-        ),
-        nextCursor: page.next_cursor,
-        scanPending: page.scan_pending,
-        truncated: page.truncated,
-      };
-      if (page.next_cursor === previousCursor) {
-        next = { ...next, scanPending: false, nextCursor: null };
-      } else {
-        next = await fillConversations(
-          gen,
-          q,
-          next,
-          controller.signal,
-          targetCount,
-        );
-      }
-      if (gen !== requestGen.current) return;
-      setConversations(next);
-      setError(null);
-      lastMoreKindRef.current = null;
-    } catch (err) {
-      if (gen !== requestGen.current || isAbortError(err)) return;
-      if (isCursorStaleError(err) || isEpochChangedError(err)) {
-        clearResults();
-        await runSearch(q, scopeRef.current);
-        return;
-      }
-      if (isDeniedError(err)) {
-        clearResults();
-      }
-      lastMoreKindRef.current = "conversations";
-      setError(err instanceof Error ? err.message : "search failed");
-    } finally {
-      fillingRef.current = false;
-      loadingMoreRef.current = false;
-      if (gen === requestGen.current) setLoadingMore(false);
-    }
-  }, [
-    applyEpoch,
-    clearResults,
-    fillConversations,
-    identity.agentId,
-    identity.asUser,
-    runSearch,
-  ]);
 
-  const loadMoreFiles = useCallback(async () => {
-    const current = filesRef.current;
-    const q = submittedRef.current;
-    if (
-      !q ||
-      loadingMoreRef.current ||
-      fillingRef.current ||
-      !current.nextCursor ||
-      current.scanPending ||
-      errorRef.current
-    ) {
-      return;
-    }
-    fillingRef.current = true;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    const gen = requestGen.current;
-    const controller = new AbortController();
-    moreAbortRef.current = controller;
-    const previousCursor = current.nextCursor;
-    const pageSize =
-      scopeRef.current === "all"
-        ? SEARCH_ALL_FILES_LIMIT
-        : SEARCH_DEFAULT_CONVERSATION_LIMIT;
-    const targetCount = current.items.length + pageSize;
-    try {
-      const page = await threadSearchApi.search({
-        q,
-        scope: "files",
-        agent_id: identity.agentId,
-        as_user: identity.asUser,
-        cursor: previousCursor,
-        limit: pageSize,
-        signal: controller.signal,
-      });
-      if (gen !== requestGen.current) return;
-      if (page.cursor_stale) {
-        clearResults();
-        await runSearch(q, scopeRef.current);
-        return;
+      loadingMoreRef.current = true;
+      setLoadingMore(true);
+      const gen = requestGen.current;
+      const controller = new AbortController();
+      moreAbortRef.current = controller;
+      try {
+        const next = await fill(gen, q, controller.signal, current);
+        if (gen !== requestGen.current) return;
+        update(next);
+        lastMoreKindRef.current = null;
+      } catch (err) {
+        if (gen !== requestGen.current || isAbortError(err)) return;
+        if (isCursorStaleError(err) || isEpochChangedError(err)) {
+          clearResults();
+          await runSearch(q, kind);
+          return;
+        }
+        if (isDeniedError(err)) {
+          clearResults();
+        } else {
+          update({ ...current, loadedQuery: null });
+          lastMoreKindRef.current = kind;
+        }
+        setError(err instanceof Error ? err.message : "search failed");
+      } finally {
+        if (gen === requestGen.current) {
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
       }
-      if (applyEpoch(page.build_epoch)) {
-        clearResults();
-        await runSearch(q, scopeRef.current);
-        return;
-      }
-      let next: FileListState = {
-        items: dedupeBy([...current.items, ...asFiles(page.items)], fileKey),
-        nextCursor: page.next_cursor,
-        scanPending: page.scan_pending,
-        truncated: page.truncated,
-      };
-      if (page.next_cursor === previousCursor) {
-        next = { ...next, scanPending: false, nextCursor: null };
-      } else {
-        next = await fillFiles(gen, q, next, controller.signal, targetCount);
-      }
-      if (gen !== requestGen.current) return;
-      setFiles(next);
-      setError(null);
-      lastMoreKindRef.current = null;
-    } catch (err) {
-      if (gen !== requestGen.current || isAbortError(err)) return;
-      if (isCursorStaleError(err) || isEpochChangedError(err)) {
-        clearResults();
-        await runSearch(q, scopeRef.current);
-        return;
-      }
-      if (isDeniedError(err)) {
-        clearResults();
-      }
-      lastMoreKindRef.current = "files";
-      setError(err instanceof Error ? err.message : "search failed");
-    } finally {
-      fillingRef.current = false;
-      loadingMoreRef.current = false;
-      if (gen === requestGen.current) setLoadingMore(false);
-    }
-  }, [
-    applyEpoch,
-    clearResults,
-    fillFiles,
-    identity.agentId,
-    identity.asUser,
-    runSearch,
-  ]);
+    },
+    [clearResults, runSearch],
+  );
+
+  const loadMoreConversations = useCallback(
+    () =>
+      loadMore(
+        "conversations",
+        conversationsRef.current,
+        fillConversations,
+        setConversations,
+      ),
+    [loadMore, fillConversations],
+  );
+  const loadMoreFiles = useCallback(
+    () => loadMore("files", filesRef.current, fillFiles, setFiles),
+    [loadMore, fillFiles],
+  );
+  const loadMoreExperts = useCallback(
+    () => loadMore("experts", expertsRef.current, fillExperts, setExperts),
+    [loadMore, fillExperts],
+  );
 
   const loadMoreExpanded = useCallback(async () => {
     const current = expandedRef.current;
@@ -915,9 +754,11 @@ export function useGlobalThreadSearch(options: {
       lastMoreKindRef.current = "expanded";
       setError(err instanceof Error ? err.message : "search failed");
     } finally {
-      fillingRef.current = false;
-      loadingMoreRef.current = false;
-      if (gen === requestGen.current) setLoadingMore(false);
+      if (gen === requestGen.current) {
+        fillingRef.current = false;
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }, [
     applyEpoch,
@@ -947,9 +788,14 @@ export function useGlobalThreadSearch(options: {
 
   const setQuery = useCallback(
     (value: string) => {
+      queryRef.current = value;
       setQueryState(value);
       if (value.trim() !== submittedRef.current) {
         invalidateRequests();
+        setLoading(false);
+        setLoadingMore(false);
+        submittedRef.current = "";
+        setSubmittedQuery("");
         clearResults();
       }
     },
@@ -957,47 +803,38 @@ export function useGlobalThreadSearch(options: {
   );
 
   const submitNow = useCallback(() => {
-    if (debounceRef.current != null) {
-      window.clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    void runSearch(query, scopeRef.current);
-  }, [query, runSearch]);
+    cancelDebounce();
+    void runSearch(queryRef.current, scopeRef.current);
+  }, [cancelDebounce, runSearch]);
 
   const setScope = useCallback(
     (next: SearchScope) => {
+      cancelDebounce();
+      invalidateRequests();
+      setError(null);
+      setLoading(false);
+      setLoadingMore(false);
       setScopeState(next);
       scopeRef.current = next;
+      setScrollTop(0);
       if (next !== "conversations") {
         setExpandedThreadId(null);
         expandedThreadRef.current = null;
         setExpanded(null);
       }
-      if (
-        next === "conversations" &&
-        conversationsRef.current.items.length > 0
-      ) {
-        return;
-      }
-      if (next === "files" && filesRef.current.items.length > 0) {
-        return;
-      }
-      if (next === "experts" && expertsRef.current.items.length > 0) {
-        return;
-      }
-      if (
-        next === "all" &&
-        (conversationsRef.current.items.length > 0 ||
-          filesRef.current.items.length > 0 ||
-          expertsRef.current.items.length > 0)
-      ) {
-        return;
-      }
-      if (submittedRef.current) {
-        void runSearch(submittedRef.current, next);
+
+      const activeQuery = queryRef.current.trim() || submittedRef.current;
+      if (!activeQuery) return;
+      const target = {
+        conversations: conversationsRef.current,
+        files: filesRef.current,
+        experts: expertsRef.current,
+      }[next];
+      if (target.loadedQuery !== activeQuery || expandedThreadRef.current) {
+        void runSearch(activeQuery, next);
       }
     },
-    [runSearch],
+    [cancelDebounce, invalidateRequests, runSearch],
   );
 
   const restoreSnapshot = useCallback(
@@ -1005,21 +842,28 @@ export function useGlobalThreadSearch(options: {
       if (snapshot.identityKey !== identityRef.current) {
         return;
       }
+      cancelDebounce();
+      const next =
+        snapshot.scope === "files" || snapshot.scope === "experts"
+          ? snapshot.scope
+          : "conversations";
+      const threadId =
+        next === "conversations" ? snapshot.expandedThreadId : null;
       skipDebounceRef.current = true;
       restoredQueryRef.current = snapshot.query;
       setQueryState(snapshot.query);
       setSubmittedQuery(snapshot.query);
-      setScopeState(snapshot.scope);
-      scopeRef.current = snapshot.scope;
-      setExpandedThreadId(snapshot.expandedThreadId);
-      expandedThreadRef.current = snapshot.expandedThreadId;
+      setScopeState(next);
+      scopeRef.current = next;
+      setExpandedThreadId(threadId);
+      expandedThreadRef.current = threadId;
       setScrollTop(snapshot.scrollTop);
       clearResults();
       if (snapshot.query.trim()) {
-        void runSearch(snapshot.query, snapshot.scope);
+        void runSearch(snapshot.query, next);
       }
     },
-    [clearResults, runSearch],
+    [cancelDebounce, clearResults, runSearch],
   );
 
   const takeSnapshot = useCallback((): GlobalSearchSnapshot => {
@@ -1050,6 +894,10 @@ export function useGlobalThreadSearch(options: {
       void loadMoreFiles();
       return;
     }
+    if (kind === "experts") {
+      void loadMoreExperts();
+      return;
+    }
     if (kind === "expanded") {
       void loadMoreExpanded();
       return;
@@ -1058,6 +906,7 @@ export function useGlobalThreadSearch(options: {
   }, [
     loadMoreConversations,
     loadMoreExpanded,
+    loadMoreExperts,
     loadMoreFiles,
     query,
     runSearch,
@@ -1108,14 +957,11 @@ export function useGlobalThreadSearch(options: {
       invalidateSession();
       skipDebounceRef.current = false;
       restoredQueryRef.current = null;
-      if (debounceRef.current != null) {
-        window.clearTimeout(debounceRef.current);
-        debounceRef.current = null;
-      }
+      cancelDebounce();
       return;
     }
     void warmup(false);
-  }, [invalidateSession, open, warmup]);
+  }, [cancelDebounce, invalidateSession, open, warmup]);
 
   useEffect(() => {
     if (!open || !status?.running) return;
@@ -1137,25 +983,21 @@ export function useGlobalThreadSearch(options: {
           if (!open) return;
           setStatus(snapshot);
           setIndexState(snapshot.state);
-          const epochChanged =
-            epochRef.current != null &&
-            snapshot.build_epoch !== epochRef.current;
-          applyEpoch(snapshot.build_epoch);
-          if (epochChanged) {
+          const advanced = snapshot.ready_threads > readyThreadsRef.current;
+          readyThreadsRef.current = snapshot.ready_threads;
+          if (applyEpoch(snapshot.build_epoch)) {
             clearResults();
             if (submittedRef.current) {
               void runSearch(submittedRef.current, scopeRef.current);
             }
             return;
           }
-          if (
-            snapshot.ready_threads > readyThreadsRef.current &&
-            submittedRef.current
-          ) {
-            readyThreadsRef.current = snapshot.ready_threads;
-            void runSearch(submittedRef.current, scopeRef.current, true);
-          } else {
-            readyThreadsRef.current = snapshot.ready_threads;
+          if (advanced && submittedRef.current) {
+            if (scopeRef.current === "conversations") {
+              void runSearch(submittedRef.current, "conversations", true);
+            } else {
+              markStale("conversations");
+            }
           }
         })
         .catch(() => {});
@@ -1166,6 +1008,7 @@ export function useGlobalThreadSearch(options: {
     clearResults,
     identity.agentId,
     identity.asUser,
+    markStale,
     open,
     runSearch,
     status?.running,
@@ -1181,7 +1024,7 @@ export function useGlobalThreadSearch(options: {
       }
       restoredQueryRef.current = null;
     }
-    if (debounceRef.current != null) window.clearTimeout(debounceRef.current);
+    cancelDebounce();
     const trimmed = query.trim();
     if (!trimmed) {
       invalidateRequests();
@@ -1193,13 +1036,15 @@ export function useGlobalThreadSearch(options: {
       debounceRef.current = null;
       void runSearch(trimmed, scopeRef.current);
     }, searchDebounceMs(trimmed));
-    return () => {
-      if (debounceRef.current != null) {
-        window.clearTimeout(debounceRef.current);
-        debounceRef.current = null;
-      }
-    };
-  }, [clearResults, invalidateRequests, open, query, runSearch]);
+    return cancelDebounce;
+  }, [
+    cancelDebounce,
+    clearResults,
+    invalidateRequests,
+    open,
+    query,
+    runSearch,
+  ]);
 
   useEffect(() => {
     return () => abortSessionRequests();
@@ -1239,6 +1084,7 @@ export function useGlobalThreadSearch(options: {
     warmup,
     loadMoreConversations,
     loadMoreFiles,
+    loadMoreExperts,
     loadMoreExpanded,
     retry,
     retryFailedIndex: () => warmup(true),

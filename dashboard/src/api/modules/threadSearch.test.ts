@@ -27,6 +27,13 @@ describe("threadSearchApi", () => {
     );
   });
 
+  it("defaults to a page of 20 conversations", async () => {
+    await threadSearchApi.search({ q: "find" });
+    expect(request.mock.calls[0][0]).toBe(
+      "/threads/search?q=find&scope=conversations&limit=20",
+    );
+  });
+
   it("queries search and around with snake_case params", async () => {
     await threadSearchApi.search({
       q: "灰度",

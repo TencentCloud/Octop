@@ -41,7 +41,8 @@ type FlatItem =
   | { kind: "conversation"; item: ConversationGroupItem }
   | { kind: "hit"; item: ConversationHitItem };
 
-const SCOPES: SearchScope[] = ["all", "experts", "files", "conversations"];
+const SCOPES: SearchScope[] = ["conversations", "files", "experts"];
+const SCOPE_LABELS = { conversations: "会话", files: "文件", experts: "专家" };
 
 export default function GlobalSearchModal({
   open,
@@ -62,36 +63,26 @@ export default function GlobalSearchModal({
     if (search.expanded) {
       return search.expanded.items.map((item) => ({ kind: "hit", item }));
     }
-    const rows: FlatItem[] = [];
-    if (search.scope === "all" || search.scope === "experts") {
-      rows.push(
-        ...search.experts.items.map((item) => ({
-          kind: "expert" as const,
-          item,
-        })),
-      );
+    if (search.scope === "experts") {
+      return search.experts.items.map((item) => ({ kind: "expert", item }));
     }
-    if (search.scope === "all" || search.scope === "files") {
-      rows.push(
-        ...search.files.items.map((item) => ({ kind: "file" as const, item })),
-      );
+    if (search.scope === "files") {
+      return search.files.items.map((item) => ({ kind: "file", item }));
     }
-    if (search.scope === "all" || search.scope === "conversations") {
-      rows.push(
-        ...search.conversations.items.map((item) => ({
-          kind: "conversation" as const,
-          item,
-        })),
-      );
-    }
-    return rows;
+    return search.conversations.items.map((item) => ({
+      kind: "conversation",
+      item,
+    }));
   }, [search]);
 
   useEffect(() => {
     if (!open) return;
     inputRef.current?.focus();
-    setActiveIndex(0);
   }, [open]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [open, search.scope, search.submittedQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,8 +90,31 @@ export default function GlobalSearchModal({
     if (body) body.scrollTop = search.scrollTop;
   }, [open, search.scrollTop]);
 
+  const { conversations, files, experts } = search;
+  const canLoadMoreExperts =
+    Boolean(experts.nextCursor) && !experts.scanPending;
+  const canLoadMoreFiles = Boolean(files.nextCursor) && !files.scanPending;
+  const canLoadMoreConversations =
+    Boolean(conversations.nextCursor) && !conversations.scanPending;
+  const scanning = (search.expanded ?? search[search.scope]).scanPending;
+  const loadMore = search.expanded
+    ? search.expanded.nextCursor && !scanning && search.loadMoreExpanded
+    : {
+        conversations: canLoadMoreConversations && search.loadMoreConversations,
+        files: canLoadMoreFiles && search.loadMoreFiles,
+        experts: canLoadMoreExperts && search.loadMoreExperts,
+      }[search.scope];
+
   useEffect(() => {
-    if (!open) return;
+    if (
+      !open ||
+      !loadMore ||
+      search.error ||
+      search.loading ||
+      search.loadingMore
+    ) {
+      return;
+    }
     const sentinel = sentinelRef.current;
     const root = bodyRef.current;
     if (!sentinel || !root) return;
@@ -108,17 +122,13 @@ export default function GlobalSearchModal({
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
-        if (search.error) return;
-        if (search.expanded) void search.loadMoreExpanded();
-        else if (search.scope === "experts") return;
-        else if (search.scope === "files") void search.loadMoreFiles();
-        else void search.loadMoreConversations();
+        void loadMore();
       },
       { root, rootMargin: "80px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [open, search]);
+  }, [open, loadMore, search.error, search.loading, search.loadingMore]);
 
   const activate = useCallback(
     (row: FlatItem | undefined) => {
@@ -172,21 +182,10 @@ export default function GlobalSearchModal({
   const status = search.status;
   const showTitleOnlyHint =
     search.singleCharTitleOnly || isNonCjkSingleCharQuery(search.query);
-  const conversations = search.conversations;
-  const files = search.files;
-  const canLoadMoreConversations =
-    Boolean(conversations.nextCursor) && !conversations.scanPending;
-  const canLoadMoreFiles = Boolean(files.nextCursor) && !files.scanPending;
-  const canLoadMoreExpanded =
-    Boolean(search.expanded?.nextCursor) && !search.expanded?.scanPending;
-  const scanning =
-    conversations.scanPending ||
-    files.scanPending ||
-    Boolean(search.expanded?.scanPending);
   const showEmpty =
     !search.loading &&
     !scanning &&
-    search.submittedQuery &&
+    search.submittedQuery.trim() &&
     flatItems.length === 0 &&
     !search.error;
 
@@ -214,11 +213,11 @@ export default function GlobalSearchModal({
             onChange={(event) => search.setQuery(event.target.value)}
             placeholder={t(
               "chat.globalSearch.placeholder",
-              "搜索专家、文件或会话",
+              "搜索会话、文件或专家",
             )}
             aria-label={t(
               "chat.globalSearch.placeholder",
-              "搜索专家、文件或会话",
+              "搜索会话、文件或专家",
             )}
           />
           <button
@@ -242,7 +241,7 @@ export default function GlobalSearchModal({
               }`}
               onClick={() => search.setScope(scope)}
             >
-              {t(`chat.globalSearch.scope.${scope}`, scope)}
+              {t(`chat.globalSearch.scope.${scope}`, SCOPE_LABELS[scope])}
             </button>
           ))}
         </div>
@@ -359,18 +358,12 @@ export default function GlobalSearchModal({
             </section>
           ) : (
             <>
-              {(search.scope === "all" || search.scope === "experts") &&
-              search.experts.items.length > 0 ? (
+              {search.scope === "experts" && search.experts.items.length > 0 ? (
                 <section className={styles.section}>
                   <div className={styles.sectionTitle}>
                     {t("chat.globalSearch.experts", "专家")}
                   </div>
-                  {search.experts.items.map((item) => {
-                    const index = flatItems.findIndex(
-                      (row) =>
-                        row.kind === "expert" &&
-                        row.item.agent_id === item.agent_id,
-                    );
+                  {search.experts.items.map((item, index) => {
                     return (
                       <button
                         key={item.agent_id}
@@ -383,12 +376,20 @@ export default function GlobalSearchModal({
                         <div className={styles.itemTitle}>
                           <HighlightedText
                             text={item.name}
-                            highlights={item.highlights}
+                            highlights={item.name_highlights}
                           />
+                          {item.kind === "team" ? (
+                            <span className={styles.kindBadge}>
+                              {t("chat.globalSearch.teamBadge", "团队")}
+                            </span>
+                          ) : null}
                         </div>
                         {item.description ? (
                           <div className={styles.itemMeta}>
-                            {item.description}
+                            <HighlightedText
+                              text={item.description}
+                              highlights={item.description_highlights}
+                            />
                           </div>
                         ) : null}
                       </button>
@@ -396,28 +397,12 @@ export default function GlobalSearchModal({
                   })}
                 </section>
               ) : null}
-              {(search.scope === "all" || search.scope === "files") &&
-              search.files.items.length > 0 ? (
+              {search.scope === "files" && search.files.items.length > 0 ? (
                 <section className={styles.section}>
                   <div className={styles.sectionTitle}>
                     <span>{t("chat.globalSearch.files", "文件")}</span>
-                    {search.scope === "all" ? (
-                      <button
-                        type="button"
-                        className={styles.linkBtn}
-                        onClick={() => search.setScope("files")}
-                      >
-                        {t("chat.globalSearch.more", "更多")}
-                      </button>
-                    ) : null}
                   </div>
-                  {search.files.items.map((item) => {
-                    const index = flatItems.findIndex(
-                      (row) =>
-                        row.kind === "file" &&
-                        row.item.relative_path === item.relative_path &&
-                        row.item.thread_id === item.thread_id,
-                    );
+                  {search.files.items.map((item, index) => {
                     return (
                       <div
                         key={`${item.thread_id}-${item.producer_agent_id}-${item.relative_path}`}
@@ -457,27 +442,13 @@ export default function GlobalSearchModal({
                   })}
                 </section>
               ) : null}
-              {(search.scope === "all" || search.scope === "conversations") &&
+              {search.scope === "conversations" &&
               search.conversations.items.length > 0 ? (
                 <section className={styles.section}>
                   <div className={styles.sectionTitle}>
                     <span>{t("chat.globalSearch.conversations", "会话")}</span>
-                    {search.scope === "all" ? (
-                      <button
-                        type="button"
-                        className={styles.linkBtn}
-                        onClick={() => search.setScope("conversations")}
-                      >
-                        {t("chat.globalSearch.more", "更多")}
-                      </button>
-                    ) : null}
                   </div>
-                  {search.conversations.items.map((item) => {
-                    const index = flatItems.findIndex(
-                      (row) =>
-                        row.kind === "conversation" &&
-                        row.item.thread_id === item.thread_id,
-                    );
+                  {search.conversations.items.map((item, index) => {
                     return (
                       <div
                         key={item.thread_id}
@@ -528,38 +499,33 @@ export default function GlobalSearchModal({
           {showEmpty ? (
             <div className={styles.empty}>
               {t("chat.globalSearch.empty", "没有找到匹配结果")}
+              {!search.expanded && search.scope === "conversations" ? (
+                <div className={styles.emptyActions}>
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    onClick={() => search.setScope("files")}
+                  >
+                    {t("chat.globalSearch.searchInFiles", "在文件中搜索")}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    onClick={() => search.setScope("experts")}
+                  >
+                    {t("chat.globalSearch.searchInExperts", "在专家中搜索")}
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
-          {search.expanded && canLoadMoreExpanded ? (
+          {loadMore ? (
             <div className={styles.loadMore}>
               <button
                 type="button"
                 className={styles.linkBtn}
-                onClick={() => void search.loadMoreExpanded()}
-              >
-                {t("chat.globalSearch.loadMore", "加载更多")}
-              </button>
-            </div>
-          ) : null}
-          {!search.expanded &&
-          (search.scope === "conversations" || search.scope === "all") &&
-          canLoadMoreConversations ? (
-            <div className={styles.loadMore}>
-              <button
-                type="button"
-                className={styles.linkBtn}
-                onClick={() => void search.loadMoreConversations()}
-              >
-                {t("chat.globalSearch.loadMore", "加载更多")}
-              </button>
-            </div>
-          ) : null}
-          {!search.expanded && search.scope === "files" && canLoadMoreFiles ? (
-            <div className={styles.loadMore}>
-              <button
-                type="button"
-                className={styles.linkBtn}
-                onClick={() => void search.loadMoreFiles()}
+                disabled={search.loading || search.loadingMore}
+                onClick={() => void loadMore()}
               >
                 {t("chat.globalSearch.loadMore", "加载更多")}
               </button>

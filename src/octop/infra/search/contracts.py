@@ -22,9 +22,6 @@ SEARCH_APP_OWNER = "octop-search"
 SEARCH_LEASE_NAME = "search_index_worker"
 SEARCH_CANDIDATE_BATCH_SIZE = 500
 SEARCH_DEFAULT_CONVERSATION_LIMIT = 20
-SEARCH_ALL_EXPERTS_LIMIT = 3
-SEARCH_ALL_FILES_LIMIT = 5
-SEARCH_ALL_CONVERSATIONS_LIMIT = 20
 SEARCH_MAX_QUERY_CHARS = 256
 SEARCH_MAX_QUERY_TOKENS = 128
 SEARCH_SHARD_MAX_TOKENS = 32768
@@ -40,7 +37,7 @@ OutboxOp = Literal[
     "delete_agent",
     "delete_user",
 ]
-SearchScope = Literal["all", "conversations", "files", "experts"]
+SearchScope = Literal["conversations", "files", "experts"]
 SearchIndexState = Literal["idle", "backfilling", "complete", "partial_failed", "degraded"]
 SearchThreadStatus = Literal["pending", "indexing", "ready", "failed"]
 AroundDirection = Literal["around", "older", "newer"]
@@ -191,14 +188,18 @@ class ExpertHitItem:
     agent_id: str
     name: str
     description: str | None
-    highlights: tuple[SearchHighlightSpan, ...]
+    name_highlights: tuple[SearchHighlightSpan, ...] = ()
+    description_highlights: tuple[SearchHighlightSpan, ...] = ()
+    kind: str = "expert"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "agent_id": self.agent_id,
             "name": self.name,
             "description": self.description,
-            "highlights": [span.to_dict() for span in self.highlights],
+            "name_highlights": [span.to_dict() for span in self.name_highlights],
+            "description_highlights": [span.to_dict() for span in self.description_highlights],
+            "kind": self.kind,
         }
 
 
@@ -241,6 +242,24 @@ class FilesPage:
 
 
 @dataclass(frozen=True)
+class ExpertsPage:
+    items: tuple[ExpertHitItem, ...]
+    next_cursor: str | None
+    scan_pending: bool = False
+    truncated: bool = False
+    cursor_stale: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "items": [item.to_dict() for item in self.items],
+            "next_cursor": self.next_cursor,
+            "scan_pending": self.scan_pending,
+            "truncated": self.truncated,
+            "cursor_stale": self.cursor_stale,
+        }
+
+
+@dataclass(frozen=True)
 class SearchResponse:
     items: tuple[Any, ...]
     next_cursor: str | None
@@ -250,12 +269,9 @@ class SearchResponse:
     truncated: bool
     single_char_title_only: bool
     cursor_stale: bool
-    conversations: ConversationsPage | None = None
-    files: FilesPage | None = None
-    experts: tuple[ExpertHitItem, ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        payload: dict[str, Any] = {
+        return {
             "items": [_as_dict(item) for item in self.items],
             "next_cursor": self.next_cursor,
             "scan_pending": self.scan_pending,
@@ -265,13 +281,6 @@ class SearchResponse:
             "single_char_title_only": self.single_char_title_only,
             "cursor_stale": self.cursor_stale,
         }
-        if self.conversations is not None:
-            payload["conversations"] = self.conversations.to_dict()
-        if self.files is not None:
-            payload["files"] = self.files.to_dict()
-        if self.experts is not None:
-            payload["experts"] = [item.to_dict() for item in self.experts]
-        return payload
 
 
 @dataclass(frozen=True)
@@ -388,7 +397,7 @@ class GlobalSearchServiceProtocol(Protocol):
         *,
         actor_user_id: int,
         query: str,
-        scope: SearchScope = "all",
+        scope: SearchScope = "conversations",
         agent_id: str | None = None,
         thread_id: str | None = None,
         as_user: int | None = None,
@@ -412,9 +421,6 @@ class GlobalSearchServiceProtocol(Protocol):
 
 
 __all__ = [
-    "SEARCH_ALL_CONVERSATIONS_LIMIT",
-    "SEARCH_ALL_EXPERTS_LIMIT",
-    "SEARCH_ALL_FILES_LIMIT",
     "SEARCH_APP_OWNER",
     "SEARCH_CANDIDATE_BATCH_SIZE",
     "SEARCH_DEFAULT_CONVERSATION_LIMIT",
@@ -431,6 +437,7 @@ __all__ = [
     "ConversationHitItem",
     "ConversationsPage",
     "ExpertHitItem",
+    "ExpertsPage",
     "FileHitItem",
     "FilesPage",
     "GlobalSearchServiceProtocol",

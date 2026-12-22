@@ -5,10 +5,14 @@ import {
   type ConversationGroupItem,
   type ConversationHitItem,
   type FileHitItem,
+  type ExpertHitItem,
   type SearchResponse,
   type SearchStatusSnapshot,
 } from "../api/modules/threadSearch";
-import { useGlobalThreadSearch } from "./useGlobalThreadSearch";
+import {
+  SEARCH_STATUS_POLL_MS,
+  useGlobalThreadSearch,
+} from "./useGlobalThreadSearch";
 
 vi.mock("../api/modules/threadSearch", async (importOriginal) => {
   const actual = await importOriginal<
@@ -118,32 +122,14 @@ function page(
   };
 }
 
-function allPage(
-  items: ConversationGroupItem[],
-  next_cursor: string | null = null,
-  files: FileHitItem[] = [],
-  filesPending = false,
-  filesCursor: string | null = null,
-): SearchResponse {
-  return {
-    ...page([]),
-    conversations: {
-      items,
-      next_cursor,
-      scan_pending: false,
-      truncated: false,
-      single_char_title_only: false,
-      cursor_stale: false,
-    },
-    files: {
-      items: files,
-      next_cursor: filesCursor,
-      scan_pending: filesPending,
-      truncated: false,
-      cursor_stale: false,
-    },
-    experts: [],
-  };
+function experts(count: number, start = 0): ExpertHitItem[] {
+  return Array.from({ length: count }, (_, i) => ({
+    agent_id: "e" + (start + i),
+    name: "星图" + (start + i),
+    description: null,
+    name_highlights: [{ start: 0, end: 2 }],
+    description_highlights: [],
+  }));
 }
 
 function hook() {
@@ -168,7 +154,7 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("fills the next page using remaining 12 of 20 and continues through empty scans", async () => {
     search
-      .mockResolvedValueOnce(allPage(groups(20), "first"))
+      .mockResolvedValueOnce(page(groups(20), "first"))
       .mockResolvedValueOnce(page(groups(8, 20), "second", true))
       .mockResolvedValueOnce(page([], "third", true))
       .mockResolvedValueOnce(page(groups(12, 28), "fourth"));
@@ -188,26 +174,308 @@ describe("useGlobalThreadSearch review regressions", () => {
     expect(result.current.conversations.items).toHaveLength(40);
   });
 
-  it("does not re-run page 1 when switching a populated All to Conversations", async () => {
+  it("loads each tab for the same keyword and reuses complete pages, including empty results", async () => {
     search
-      .mockResolvedValueOnce(allPage(groups(20), "first"))
-      .mockResolvedValueOnce(page(groups(1)));
+      .mockResolvedValueOnce(page(groups(20), "c20"))
+      .mockResolvedValueOnce(page(groups(20, 20), "c40"))
+      .mockResolvedValueOnce(page(experts(20), "e20"))
+      .mockResolvedValueOnce(page([]));
     const { result } = hook();
     act(() => {
-      result.current.setQuery("find");
+      result.current.setQuery(" 星图 ");
     });
-    await waitFor(() => {
-      expect(result.current.conversations.items).toHaveLength(20);
+    await waitFor(() =>
+      expect(result.current.conversations.items).toHaveLength(20),
+    );
+    await act(async () => {
+      await result.current.loadMoreConversations();
     });
     act(() => {
+      result.current.setScrollTop(77);
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    expect(result.current.scrollTop).toBe(0);
+    expect(result.current.experts.items).toHaveLength(20);
+    await act(async () => {
+      result.current.setScope("files");
+    });
+    expect(result.current.files.loadedQuery).toBe("星图");
+    await act(async () => {
+      result.current.setScope("conversations");
+    });
+    expect(result.current.conversations.items).toHaveLength(40);
+    expect(result.current.conversations.nextCursor).toBe("c40");
+    await act(async () => {
+      result.current.setScope("files");
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    expect(result.current.experts.nextCursor).toBe("e20");
+    expect(result.current.query).toBe(" 星图 ");
+    expect(
+      search.mock.calls.map(([{ scope, q, limit }]) => [scope, q, limit]),
+    ).toEqual([
+      ["conversations", "星图", 20],
+      ["conversations", "星图", 20],
+      ["experts", "星图", 20],
+      ["files", "星图", 20],
+    ]);
+  });
+
+  it("uses the pending keyword immediately and fetches conversations after starting on experts", async () => {
+    vi.useFakeTimers();
+    search
+      .mockResolvedValueOnce(page(experts(20)))
+      .mockResolvedValueOnce(page(groups(2)));
+    const { result } = hook();
+    act(() => {
+      result.current.setQuery("星图");
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    expect(result.current.experts.items).toHaveLength(20);
+    await act(async () => {
       result.current.setScope("conversations");
     });
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 360));
+      await vi.advanceTimersByTimeAsync(500);
     });
-    expect(result.current.conversations.items).toHaveLength(20);
-    expect(search.mock.calls).toHaveLength(1);
-    expect(result.current.conversations.nextCursor).toBe("first");
+    expect(result.current.conversations.items).toHaveLength(2);
+    expect(search.mock.calls.map(([{ scope, q }]) => [scope, q])).toEqual([
+      ["experts", "星图"],
+      ["conversations", "星图"],
+    ]);
+  });
+
+  it("keeps 25 distinct experts, reuses the second page, and stops at the end", async () => {
+    search
+      .mockResolvedValueOnce(page(experts(20), "e20"))
+      .mockResolvedValueOnce(page(experts(6, 19)))
+      .mockResolvedValueOnce(page(groups(1)));
+    const { result } = hook();
+    act(() => {
+      result.current.setScope("experts");
+    });
+    expect(search).not.toHaveBeenCalled();
+    act(() => {
+      result.current.setQuery("星图");
+    });
+    await waitFor(() => expect(result.current.experts.items).toHaveLength(20));
+    await act(async () => {
+      await result.current.loadMoreExperts();
+    });
+    expect(search.mock.calls[1][0]).toMatchObject({
+      q: "星图",
+      scope: "experts",
+      cursor: "e20",
+      limit: 20,
+    });
+    expect(result.current.experts.items).toEqual(experts(25));
+    expect(result.current.experts.nextCursor).toBeNull();
+    await act(async () => {
+      await result.current.loadMoreExperts();
+    });
+    await act(async () => {
+      result.current.setScope("conversations");
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    expect(result.current.experts.items).toHaveLength(25);
+    expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries expert pagination, continues a partial scan, and stops a repeated cursor", async () => {
+    search
+      .mockResolvedValueOnce(page(experts(20), "e20"))
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce(page(experts(3, 20), "e23", true))
+      .mockResolvedValueOnce(page(experts(2, 23), "e23", true));
+    const { result } = hook();
+    act(() => {
+      result.current.setQuery("星图");
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    await act(async () => {
+      await result.current.loadMoreExperts();
+    });
+    expect(result.current.error).toBe("network");
+    await act(async () => {
+      result.current.retry();
+    });
+    expect(
+      search.mock.calls.slice(1).map(([{ cursor, limit }]) => [cursor, limit]),
+    ).toEqual([
+      ["e20", 20],
+      ["e20", 20],
+      ["e23", 17],
+    ]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.experts.items).toHaveLength(25);
+    expect(result.current.experts.nextCursor).toBeNull();
+    expect(result.current.experts.scanPending).toBe(false);
+  });
+
+  it("cancels an incomplete expert scan and ignores its late response", async () => {
+    let finish: ((response: SearchResponse) => void) | undefined;
+    search
+      .mockResolvedValueOnce(page(experts(1), "partial", true))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(page(groups(1)))
+      .mockResolvedValueOnce(page(experts(20), "complete"));
+    const { result } = hook();
+    act(() => {
+      result.current.setQuery("星图");
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    expect(result.current.experts.loadedQuery).toBeNull();
+    await act(async () => {
+      result.current.setScope("conversations");
+    });
+    expect(search.mock.calls[1][0].signal?.aborted).toBe(true);
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    await act(async () => {
+      finish?.(page(experts(1, 1)));
+    });
+    expect(result.current.experts.items).toHaveLength(20);
+    expect(result.current.experts.nextCursor).toBe("complete");
+    expect(result.current.loading).toBe(false);
+  });
+
+  it.each(["cursor", "epoch"])(
+    "restarts expert paging after a stale %s",
+    async (reason) => {
+      const epoch = reason === "epoch" ? 2 : 1;
+      search
+        .mockResolvedValueOnce(page(experts(20), "e20"))
+        .mockResolvedValueOnce({
+          ...page(experts(1, 20), null, false, epoch),
+          cursor_stale: reason === "cursor",
+        })
+        .mockResolvedValueOnce(page(experts(1, 30), null, false, epoch));
+      const { result } = hook();
+      act(() => {
+        result.current.setQuery("星图");
+      });
+      await act(async () => {
+        result.current.setScope("experts");
+      });
+      await act(async () => {
+        await result.current.loadMoreExperts();
+      });
+      expect(search.mock.calls.map(([params]) => params.cursor)).toEqual([
+        undefined,
+        "e20",
+        undefined,
+      ]);
+      expect(result.current.experts.items).toEqual(experts(1, 30));
+      expect(result.current.loadingMore).toBe(false);
+    },
+  );
+
+  it("aborts expert pagination when returning to a cached tab and keeps the last complete cursor", async () => {
+    let finish: ((response: SearchResponse) => void) | undefined;
+    search
+      .mockResolvedValueOnce(page(groups(1)))
+      .mockResolvedValueOnce(page(experts(20), "e20"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const { result } = hook();
+    act(() => {
+      result.current.setQuery("星图");
+    });
+    await act(async () => {
+      result.current.setScope("conversations");
+    });
+    await act(async () => {
+      result.current.setScope("experts");
+    });
+    act(() => {
+      void result.current.loadMoreExperts();
+    });
+    expect(result.current.loadingMore).toBe(true);
+    act(() => {
+      result.current.setScope("conversations");
+    });
+    expect(search.mock.calls[2][0].signal?.aborted).toBe(true);
+    expect(result.current.loadingMore).toBe(false);
+    await act(async () => {
+      finish?.(page(experts(5, 20)));
+    });
+    expect(result.current.experts.items).toHaveLength(20);
+    expect(result.current.experts.nextCursor).toBe("e20");
+    expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["experts", "files"] as const)(
+    "invalidates cached conversations without refreshing %s when indexing advances",
+    async (scope) => {
+      vi.useFakeTimers();
+      warmup.mockResolvedValue(snapshot({ running: true, ready_threads: 1 }));
+      status.mockResolvedValue(snapshot({ running: false, ready_threads: 2 }));
+      search
+        .mockResolvedValueOnce(page(groups(1)))
+        .mockResolvedValueOnce(page([]))
+        .mockResolvedValueOnce(page(groups(2)));
+      const { result } = hook();
+      act(() => {
+        result.current.setQuery("星图");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(result.current.conversations.items).toHaveLength(1);
+      await act(async () => {
+        result.current.setScope(scope);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SEARCH_STATUS_POLL_MS);
+      });
+      expect(result.current.conversations.loadedQuery).toBeNull();
+      expect(search).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        result.current.setScope("conversations");
+      });
+      expect(result.current.conversations.items).toHaveLength(2);
+      expect(search.mock.calls.map(([params]) => params.scope)).toEqual([
+        "conversations",
+        scope,
+        "conversations",
+      ]);
+    },
+  );
+
+  it("uses conversations for unknown snapshot scopes", async () => {
+    search.mockResolvedValue(page(groups(2)));
+    const { result } = hook();
+    await act(async () => {
+      result.current.restoreSnapshot({
+        ...result.current.takeSnapshot(),
+        scope: "obsolete" as never,
+        query: "星图",
+      });
+    });
+    expect(result.current.scope).toBe("conversations");
+    expect(search.mock.calls[0][0].scope).toBe("conversations");
   });
 
   it("discards old identity responses even if the network ignores cancellation", async () => {
@@ -227,16 +495,16 @@ describe("useGlobalThreadSearch review regressions", () => {
     });
     rerender({ userId: 2 });
     await act(async () => {
-      fire?.(allPage([group("private-from-user-1")]));
+      fire?.(page([group("private-from-user-1")]));
     });
     expect(result.current.conversations.items).toHaveLength(0);
   });
 
   it("never mixes pages when the build epoch changes mid-load", async () => {
     search
-      .mockResolvedValueOnce(allPage(groups(20), "first"))
+      .mockResolvedValueOnce(page(groups(20), "first"))
       .mockResolvedValueOnce(page([group("new")], null, false, 2))
-      .mockResolvedValue(allPage([group("new")]));
+      .mockResolvedValue(page([group("new")]));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -257,7 +525,7 @@ describe("useGlobalThreadSearch review regressions", () => {
     status.mockResolvedValue(
       snapshot({ running: true, ready_threads: 1, build_epoch: 1 }),
     );
-    search.mockResolvedValueOnce(allPage(groups(20), "first"));
+    search.mockResolvedValueOnce(page(groups(20), "first"));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -269,7 +537,7 @@ describe("useGlobalThreadSearch review regressions", () => {
       snapshot({ running: false, ready_threads: 2, build_epoch: 2 }),
     );
     search.mockResolvedValue({
-      ...allPage([group("epoch-2")]),
+      ...page([group("epoch-2")]),
       build_epoch: 2,
     });
     await waitFor(
@@ -283,29 +551,27 @@ describe("useGlobalThreadSearch review regressions", () => {
     expect(result.current.buildEpoch).toBe(2);
   });
 
-  it("fills All files only up to the first-screen limit of 5", async () => {
+  it("fills a short files page up to the normal page size of 20", async () => {
     search
       .mockResolvedValueOnce(
-        allPage(
-          groups(1),
-          null,
-          [fileHit("a.md"), fileHit("b.md")],
-          true,
-          "f1",
-        ),
+        page([fileHit("a.md"), fileHit("b.md")], "f1", true),
       )
-      .mockResolvedValueOnce(
-        page([fileHit("c.md"), fileHit("d.md"), fileHit("e.md")], "f2"),
-      );
+      .mockResolvedValueOnce(page([fileHit("c.md")]));
     const { result } = hook();
+    act(() => {
+      result.current.setScope("files");
+    });
     act(() => {
       result.current.setQuery("find");
     });
     await waitFor(() => {
-      expect(result.current.files.items).toHaveLength(5);
+      expect(result.current.files.items).toHaveLength(3);
     });
-    expect(search.mock.calls[1]?.[0].limit).toBe(3);
-    expect(search.mock.calls[1]?.[0].scope).toBe("files");
+    expect(search.mock.calls[1][0]).toMatchObject({
+      limit: 18,
+      scope: "files",
+      cursor: "f1",
+    });
   });
 
   it("does not let progress polling collapse an in-progress second page", async () => {
@@ -314,7 +580,7 @@ describe("useGlobalThreadSearch review regressions", () => {
       snapshot({ running: true, ready_threads: 1, build_epoch: 1 }),
     );
     search
-      .mockResolvedValueOnce(allPage(groups(20), "first"))
+      .mockResolvedValueOnce(page(groups(20), "first"))
       .mockResolvedValueOnce(page(groups(20, 20), "second"));
     const { result } = hook();
     act(() => {
@@ -330,7 +596,7 @@ describe("useGlobalThreadSearch review regressions", () => {
     status.mockResolvedValue(
       snapshot({ running: true, ready_threads: 2, build_epoch: 1 }),
     );
-    search.mockResolvedValue(allPage(groups(20), "first"));
+    search.mockResolvedValue(page(groups(20), "first"));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2100));
     });
@@ -339,7 +605,7 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("pages expanded thread hits without loading ordinary conversation groups", async () => {
     search
-      .mockResolvedValueOnce(allPage(groups(1), "first"))
+      .mockResolvedValueOnce(page(groups(1), "first"))
       .mockResolvedValueOnce(page([hit("t0", 1)], "e1", true))
       .mockResolvedValueOnce(page([], "e2", true))
       .mockResolvedValueOnce(page([hit("t0", 2), hit("t0", 3)], "e3"));
@@ -364,7 +630,7 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("retries the last successful cursor after a load-more failure", async () => {
     search
-      .mockResolvedValueOnce(allPage(groups(20), "first"))
+      .mockResolvedValueOnce(page(groups(20), "first"))
       .mockRejectedValueOnce(new Error("network"))
       .mockResolvedValueOnce(page(groups(20, 20), "second"));
     const { result } = hook();
@@ -390,7 +656,7 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("searches the new query after restoring the same snapshot query", async () => {
     search.mockImplementation(async (params) =>
-      allPage(params.q === "分批查找" ? [group("batch")] : [group("star")]),
+      page(params.q === "分批查找" ? [group("batch")] : [group("star")]),
     );
     const { result, rerender } = renderHook(
       ({ open }: { open: boolean }) =>

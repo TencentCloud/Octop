@@ -1,6 +1,6 @@
 import { request } from "../request";
 
-export type SearchScope = "all" | "conversations" | "files" | "experts";
+export type SearchScope = "conversations" | "files" | "experts";
 export type SearchIndexState =
   | "idle"
   | "backfilling"
@@ -10,9 +10,6 @@ export type SearchIndexState =
 export type AroundDirection = "around" | "older" | "newer";
 
 export const SEARCH_DEFAULT_CONVERSATION_LIMIT = 20;
-export const SEARCH_ALL_EXPERTS_LIMIT = 3;
-export const SEARCH_ALL_FILES_LIMIT = 5;
-export const SEARCH_ALL_CONVERSATIONS_LIMIT = 20;
 export const SEARCH_MAX_QUERY_CHARS = 256;
 
 export interface SearchHighlightSpan {
@@ -68,24 +65,9 @@ export interface ExpertHitItem {
   agent_id: string;
   name: string;
   description: string | null;
-  highlights: SearchHighlightSpan[];
-}
-
-export interface ConversationsPage {
-  items: ConversationGroupItem[];
-  next_cursor: string | null;
-  scan_pending: boolean;
-  truncated: boolean;
-  single_char_title_only: boolean;
-  cursor_stale: boolean;
-}
-
-export interface FilesPage {
-  items: FileHitItem[];
-  next_cursor: string | null;
-  scan_pending: boolean;
-  truncated: boolean;
-  cursor_stale: boolean;
+  name_highlights: SearchHighlightSpan[];
+  description_highlights: SearchHighlightSpan[];
+  kind?: string;
 }
 
 export interface SearchResponse {
@@ -99,9 +81,6 @@ export interface SearchResponse {
   truncated: boolean;
   single_char_title_only: boolean;
   cursor_stale: boolean;
-  conversations?: ConversationsPage;
-  files?: FilesPage;
-  experts?: ExpertHitItem[];
 }
 
 export interface AroundMessageItem {
@@ -194,7 +173,7 @@ export const threadSearchApi = {
   search: (params: SearchQueryParams) => {
     const query = new URLSearchParams();
     query.set("q", params.q);
-    query.set("scope", params.scope ?? "all");
+    query.set("scope", params.scope ?? "conversations");
     appendOptional(query, "agent_id", params.agent_id);
     appendOptional(query, "thread_id", params.thread_id);
     appendOptional(query, "as_user", params.as_user);

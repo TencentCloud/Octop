@@ -2,7 +2,11 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { threadSearchApi } from "../../api/modules/threadSearch";
+import {
+  threadSearchApi,
+  type SearchQueryParams,
+  type SearchResponse,
+} from "../../api/modules/threadSearch";
 import { CurrentUserProvider } from "../../hooks/useCurrentUser";
 import GlobalSearchHost from "./GlobalSearchHost";
 import { closeGlobalSearch, openGlobalSearch } from "./globalSearchSession";
@@ -40,7 +44,7 @@ function statusSnap() {
   };
 }
 
-function allResponse(q: string) {
+function scopedResponse({ q, scope }: SearchQueryParams): SearchResponse {
   const conversation =
     q === "分批查找"
       ? {
@@ -80,7 +84,23 @@ function allResponse(q: string) {
           },
         };
   return {
-    items: [],
+    items:
+      scope === "files" && q === "星图方案"
+        ? [
+            {
+              thread_id: "filethread",
+              agent_id: "atlas",
+              producer_agent_id: "lumen",
+              title: "files",
+              filename: "星图方案.md",
+              relative_path: "notes/星图方案.md",
+              last_active: 1,
+              highlights: [],
+            },
+          ]
+        : scope === "conversations" && q !== "星图方案"
+        ? [conversation]
+        : [],
     next_cursor: null,
     scan_pending: false,
     index_state: "complete" as const,
@@ -88,36 +108,6 @@ function allResponse(q: string) {
     truncated: false,
     single_char_title_only: false,
     cursor_stale: false,
-    experts: [],
-    files: {
-      items:
-        q === "星图方案"
-          ? [
-              {
-                thread_id: "filethread",
-                agent_id: "atlas",
-                producer_agent_id: "lumen",
-                title: "files",
-                filename: "星图方案.md",
-                relative_path: "notes/星图方案.md",
-                last_active: 1,
-                highlights: [],
-              },
-            ]
-          : [],
-      next_cursor: null,
-      scan_pending: false,
-      truncated: false,
-      cursor_stale: false,
-    },
-    conversations: {
-      items: q === "星图方案" ? [] : [conversation],
-      next_cursor: null,
-      scan_pending: false,
-      truncated: false,
-      single_char_title_only: false,
-      cursor_stale: false,
-    },
   };
 }
 
@@ -134,24 +124,95 @@ function renderHost() {
 beforeEach(() => {
   warmup.mockResolvedValue(statusSnap());
   status.mockResolvedValue(statusSnap());
-  search.mockImplementation(async (params) => allResponse(params.q));
+  search.mockImplementation(async (params) => scopedResponse(params));
 });
 
 afterEach(() => {
   act(() => {
     closeGlobalSearch();
   });
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("GlobalSearchHost restore", () => {
+  it.each(["button", "scroll"])(
+    "shows all 25 experts via %s and stops at the last page",
+    async (method) => {
+      const user = userEvent.setup();
+      let intersect: (() => void) | undefined;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor(
+            callback: (entries: { isIntersecting: boolean }[]) => void,
+          ) {
+            intersect = () => callback([{ isIntersecting: true }]);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const experts = Array.from({ length: 25 }, (_, index) => ({
+        agent_id: String(index),
+        name: "星图专家" + (index + 1),
+        description: null,
+        name_highlights: [],
+        description_highlights: [],
+      }));
+      search.mockImplementation(async (params) => ({
+        ...scopedResponse(params),
+        items:
+          params.scope !== "experts"
+            ? []
+            : params.cursor
+            ? experts.slice(20)
+            : experts.slice(0, 20),
+        next_cursor:
+          params.scope === "experts" && !params.cursor ? "e20" : null,
+      }));
+      renderHost();
+      await act(async () => {
+        openGlobalSearch();
+      });
+      const input = await screen.findByRole("textbox");
+      await user.type(input, "星图");
+      await user.click(
+        await screen.findByRole("button", { name: "在专家中搜索" }),
+      );
+      expect(input).toHaveValue("星图");
+      const loadButton = await screen.findByRole("button", {
+        name: "加载更多",
+      });
+      expect(screen.getAllByText(/^星图专家/)).toHaveLength(20);
+      if (method === "button") {
+        await user.click(loadButton);
+      } else {
+        expect(intersect).toBeDefined();
+        await act(async () => {
+          intersect?.();
+        });
+      }
+      expect(await screen.findByText("星图专家25")).toBeInTheDocument();
+      expect(screen.getAllByText(/^星图专家/)).toHaveLength(25);
+      expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
+      expect(
+        search.mock.calls.map(([{ scope, q, cursor }]) => [scope, q, cursor]),
+      ).toEqual([
+        ["conversations", "星图", undefined],
+        ["experts", "星图", undefined],
+        ["experts", "星图", "e20"],
+      ]);
+    },
+  );
+
   it("searches the new keyword after opening a hit and pressing Meta+K", async () => {
     const user = userEvent.setup();
     renderHost();
     await act(async () => {
       openGlobalSearch();
     });
-    const input = await screen.findByPlaceholderText("搜索专家、文件或会话");
+    const input = await screen.findByPlaceholderText("搜索会话、文件或专家");
     await waitFor(() => {
       expect(warmup).toHaveBeenCalled();
     });
@@ -159,7 +220,7 @@ describe("GlobalSearchHost restore", () => {
     await screen.findByText("秋季发布日程");
     await user.click(screen.getByText("秋季发布日程"));
     await user.keyboard("{Meta>}k{/Meta}");
-    const restored = await screen.findByPlaceholderText("搜索专家、文件或会话");
+    const restored = await screen.findByPlaceholderText("搜索会话、文件或专家");
     expect(restored).toHaveValue("星图");
     await waitFor(() => {
       expect(search.mock.calls.some((call) => call[0].q === "星图")).toBe(true);
@@ -182,16 +243,24 @@ describe("GlobalSearchHost restore", () => {
     await act(async () => {
       openGlobalSearch();
     });
-    const input = await screen.findByPlaceholderText("搜索专家、文件或会话");
+    const input = await screen.findByPlaceholderText("搜索会话、文件或专家");
     await waitFor(() => {
       expect(warmup).toHaveBeenCalled();
     });
     await user.type(input, "星图方案");
+    await user.click(
+      await screen.findByRole("button", { name: "在文件中搜索" }),
+    );
+    expect(input).toHaveValue("星图方案");
     await screen.findByText("星图方案.md");
     await user.click(screen.getByRole("button", { name: "打开文件" }));
     await user.keyboard("{Meta>}k{/Meta}");
-    const restored = await screen.findByPlaceholderText("搜索专家、文件或会话");
+    const restored = await screen.findByPlaceholderText("搜索会话、文件或专家");
     expect(restored).toHaveValue("星图方案");
+    expect(screen.getByRole("tab", { name: "文件" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await waitFor(() => {
       expect(search.mock.calls.some((call) => call[0].q === "星图方案")).toBe(
         true,
@@ -201,10 +270,11 @@ describe("GlobalSearchHost restore", () => {
     await user.clear(restored);
     await user.type(restored, "分批查找");
     await waitFor(() => {
-      expect(search.mock.calls.some((call) => call[0].q === "分批查找")).toBe(
-        true,
+      expect(search).toHaveBeenCalledWith(
+        expect.objectContaining({ q: "分批查找", scope: "files" }),
       );
     });
+    await user.click(screen.getByRole("tab", { name: "会话" }));
     expect(await screen.findByText("项目第01期")).toBeInTheDocument();
   });
 });
