@@ -49,6 +49,19 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+def _maybe_build_search_service(services: SharedServices, worker: Any) -> Any | None:
+    """Mount GlobalSearchService when PR 3 is present; ignore only a missing module."""
+    try:
+        from octop.infra.search.service import GlobalSearchService
+    except ModuleNotFoundError as exc:
+        missing = exc.name or ""
+        if missing in {"octop.infra.search.service", "octop.infra.search"}:
+            return None
+        raise
+    return GlobalSearchService(services=services, worker=worker)
+
+
 # Default 100 MiB per active log file before size-triggered rollover (in addition to daily).
 DEFAULT_LOG_MAX_BYTES = 100 * 1024 * 1024
 DEFAULT_LOG_RETENTION_DAYS = 14
@@ -293,6 +306,8 @@ class AppRuntime:
     proactive_scheduler: ProactiveCareScheduler
     trajectory_service: TrajectoryService | None = None
     bridge_manager: Any | None = None
+    search_worker: Any | None = None
+    search_service: Any | None = None
 
     def replace_services(self, services: SharedServices, config: OctopConfig) -> None:
         """Retarget all runtime singletons onto a new SharedServices / config.
@@ -314,6 +329,12 @@ class AppRuntime:
             from octop.infra.history.trajectory.store import TrajectoryStore  # noqa: PLC0415
 
             self.trajectory_service.replace_store(TrajectoryStore(services.trajectory_event_repo))
+        if self.search_worker is not None:
+            self.search_worker.rebind(services)
+        if self.search_service is not None:
+            rebind = getattr(self.search_service, "rebind", None)
+            if callable(rebind):
+                rebind(services, worker=self.search_worker)
 
 
 class OctopServer:
@@ -690,6 +711,21 @@ class OctopServer:
             token_signer=_sign_user_token,
         )
 
+        from octop.infra.search.worker import SearchIndexWorker, project_legacy_thread
+
+        search_worker = SearchIndexWorker(
+            services,
+            serve_background=self._serve_background,
+            instance_id=self.instance_id,
+            is_agent_active=registry.is_agent_active,
+            history_backfill_jobs=lambda: gateway.history_backfill.active_jobs,
+            project_legacy=lambda agent_id, thread_id: project_legacy_thread(
+                registry, search_worker.services, agent_id, thread_id
+            ),
+        )
+        search_service = _maybe_build_search_service(services, search_worker)
+        await search_worker.start()
+
         self.app_runtime = AppRuntime(
             agent_registry=registry,
             gateway=gateway,
@@ -698,6 +734,8 @@ class OctopServer:
             proactive_scheduler=proactive_scheduler,
             trajectory_service=trajectory_service,
             bridge_manager=bridge_mgr,
+            search_worker=search_worker,
+            search_service=search_service,
         )
         from octop.infra.knowledge.gate import (  # noqa: PLC0415
             warn_if_local_embedding_deps_missing,
@@ -909,6 +947,8 @@ class OctopServer:
             await agently_auth.close()
             if self.app_runtime is not None:
                 rt = self.app_runtime
+                if rt.search_worker is not None:
+                    await rt.search_worker.shutdown()
                 await rt.proactive_scheduler.shutdown()
                 await rt.cron_manager.shutdown()
                 await rt.gateway.shutdown()
