@@ -6,10 +6,22 @@ export interface AnchoredChatMessage extends ChatMessage {
   historySeq: number;
 }
 
+export function normalizeAroundRole(role: string | undefined): string {
+  const value = (role || "").trim().toLowerCase();
+  if (value === "human" || value === "user") return "user";
+  if (value === "ai" || value === "assistant") return "assistant";
+  if (value === "tool" || value === "system") return value;
+  return value || "assistant";
+}
+
 function asHistoryRow(item: AroundMessageItem) {
   const payload = item.message ?? {};
+  const rawRole =
+    item.role ||
+    (typeof payload.role === "string" ? payload.role : "") ||
+    (typeof payload.type === "string" ? payload.type : "");
   return {
-    role: item.role || String(payload.role ?? "assistant"),
+    role: normalizeAroundRole(rawRole),
     content: payload.content ?? payload,
     id:
       item.message_id ||
@@ -63,12 +75,21 @@ export function convertAroundMessages(
     if (!base) {
       out.push({
         id: item.anchor_key,
-        role:
-          item.role === "user" ||
-          item.role === "assistant" ||
-          item.role === "tool"
-            ? item.role
-            : "assistant",
+        role: (() => {
+          const mapped = normalizeAroundRole(
+            item.role ||
+              (typeof item.message?.role === "string"
+                ? item.message.role
+                : "") ||
+              (typeof item.message?.type === "string" ? item.message.type : ""),
+          );
+          return mapped === "user" ||
+            mapped === "assistant" ||
+            mapped === "tool" ||
+            mapped === "system"
+            ? mapped
+            : "assistant";
+        })(),
         content:
           typeof item.message?.content === "string" ? item.message.content : "",
         timestamp: item.created_at,

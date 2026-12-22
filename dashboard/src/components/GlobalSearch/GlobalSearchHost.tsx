@@ -1,9 +1,10 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
-import { workspaceApi } from "../../api/modules/workspace";
-import { ApiResponseError } from "../../api/responseError";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { useGlobalThreadSearch } from "../../hooks/useGlobalThreadSearch";
+import {
+  searchIdentityKey,
+  useGlobalThreadSearch,
+} from "../../hooks/useGlobalThreadSearch";
 import type {
   ConversationGroupItem,
   ConversationHitItem,
@@ -12,6 +13,7 @@ import type {
 } from "../../api/modules/threadSearch";
 import GlobalSearchModal from "./GlobalSearchModal";
 import {
+  clearGlobalSearchSnapshot,
   closeGlobalSearch,
   isGlobalSearchOpen,
   openGlobalSearch,
@@ -21,17 +23,17 @@ import {
   shouldRestoreGlobalSearch,
   subscribeGlobalSearch,
 } from "./globalSearchSession";
-import { message as antMessage } from "@/utils/antdMessage";
-import { useTranslation } from "react-i18next";
 
 export default function GlobalSearchHost({
-  onOpenFilePreview,
+  onOpenFilePreview: _onOpenFilePreview,
 }: {
   onOpenFilePreview: (path: string, agentId?: string | null) => void;
 }) {
-  const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useCurrentUser();
+  const identity = { userId: user?.id ?? null };
+  const identityKey = searchIdentityKey(identity);
+  const identityKeyRef = useRef(identityKey);
   const open = useSyncExternalStore(
     subscribeGlobalSearch,
     isGlobalSearchOpen,
@@ -39,8 +41,15 @@ export default function GlobalSearchHost({
   );
   const search = useGlobalThreadSearch({
     open,
-    identity: { userId: user?.id ?? null },
+    identity,
   });
+
+  useEffect(() => {
+    if (identityKeyRef.current !== identityKey) {
+      identityKeyRef.current = identityKey;
+      clearGlobalSearchSnapshot();
+    }
+  }, [identityKey]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -53,18 +62,26 @@ export default function GlobalSearchHost({
       if (event.altKey) return;
       event.preventDefault();
       if (isGlobalSearchOpen()) closeGlobalSearch();
-      else openGlobalSearch({ restore: Boolean(readGlobalSearchSnapshot()) });
+      else {
+        const snapshot = readGlobalSearchSnapshot();
+        openGlobalSearch({
+          restore: Boolean(snapshot && snapshot.identityKey === identityKey),
+        });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [identityKey]);
 
   useEffect(() => {
     if (!open) return;
     if (shouldRestoreGlobalSearch()) {
       const snapshot = readGlobalSearchSnapshot();
-      if (snapshot) search.restoreSnapshot(snapshot);
-      void search.refreshVisibility();
+      if (snapshot && snapshot.identityKey === identityKey) {
+        search.restoreSnapshot(snapshot);
+      } else {
+        clearGlobalSearchSnapshot();
+      }
     }
     // Restore once per open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,33 +123,17 @@ export default function GlobalSearchHost({
     jumpToThread(item.agent_id, item.thread_id);
   };
 
-  const openFile = async (item: FileHitItem) => {
-    try {
-      await workspaceApi.readWorkspaceFile(
-        item.producer_agent_id,
-        item.relative_path,
-      );
-      rememberAndClose();
-      setPendingSearchJump({
-        kind: "file",
-        agentId: item.agent_id,
-        threadId: item.thread_id,
-        producerAgentId: item.producer_agent_id,
-        relativePath: item.relative_path,
-        filename: item.filename,
-      });
-      navigate(`/chat/${item.agent_id}/${item.thread_id}`);
-      onOpenFilePreview(item.relative_path, item.producer_agent_id);
-    } catch (error) {
-      const missing =
-        error instanceof ApiResponseError &&
-        (error.status === 404 || error.status === 410);
-      antMessage.warning(
-        missing
-          ? t("chat.globalSearch.fileMissing", "文件已缺失，仍可回到会话")
-          : t("chat.globalSearch.fileDenied", "无法打开该文件"),
-      );
-    }
+  const openFile = (item: FileHitItem) => {
+    rememberAndClose();
+    setPendingSearchJump({
+      kind: "file",
+      agentId: item.agent_id,
+      threadId: item.thread_id,
+      producerAgentId: item.producer_agent_id,
+      relativePath: item.relative_path,
+      filename: item.filename,
+    });
+    navigate(`/chat/${item.agent_id}/${item.thread_id}`);
   };
 
   return (
@@ -145,7 +146,7 @@ export default function GlobalSearchHost({
       }}
       onOpenExpert={openExpert}
       onOpenConversation={openConversation}
-      onOpenFile={(item) => void openFile(item)}
+      onOpenFile={openFile}
       onBackToThread={backToThread}
     />
   );

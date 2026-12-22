@@ -1931,6 +1931,9 @@
       "fileMissing": "The file is missing. You can still return to the conversation.",
       "fileDenied": "This file cannot be opened",
       "anchorStale": "This hit is out of date. Nearby messages are shown instead.",
+      "anchorEmpty": "Nearby messages for this hit were not found. Showing the latest messages.",
+      "anchorGeneration": "The conversation history changed. The old window was discarded and the latest messages are shown.",
+      "close": "Close search",
       "backToSearch": "Back to search",
       "backToLatest": "Back to latest messages",
       "loadNewer": "Load newer messages"

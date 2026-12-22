@@ -7,7 +7,8 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { isImeComposing } from "../../utils/ime";
 import type {
   ConversationGroupItem,
   ConversationHitItem,
@@ -103,10 +104,14 @@ export default function GlobalSearchModal({
     const sentinel = sentinelRef.current;
     const root = bodyRef.current;
     if (!sentinel || !root) return;
+    if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
-        if (search.scope === "files") void search.loadMoreFiles();
+        if (search.error) return;
+        if (search.expanded) void search.loadMoreExpanded();
+        else if (search.scope === "experts") return;
+        else if (search.scope === "files") void search.loadMoreFiles();
         else void search.loadMoreConversations();
       },
       { root, rootMargin: "80px" },
@@ -126,6 +131,7 @@ export default function GlobalSearchModal({
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isImeComposing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       onClose();
@@ -149,6 +155,13 @@ export default function GlobalSearchModal({
         search.submitNow();
         return;
       }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("button, a, [role='button'], [role='tab']")
+      ) {
+        return;
+      }
       event.preventDefault();
       activate(flatItems[activeIndex]);
     }
@@ -164,6 +177,8 @@ export default function GlobalSearchModal({
   const canLoadMoreConversations =
     Boolean(conversations.nextCursor) && !conversations.scanPending;
   const canLoadMoreFiles = Boolean(files.nextCursor) && !files.scanPending;
+  const canLoadMoreExpanded =
+    Boolean(search.expanded?.nextCursor) && !search.expanded?.scanPending;
   const scanning =
     conversations.scanPending ||
     files.scanPending ||
@@ -206,6 +221,14 @@ export default function GlobalSearchModal({
               "搜索专家、文件或会话",
             )}
           />
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={onClose}
+            aria-label={t("chat.globalSearch.close", "关闭搜索")}
+          >
+            <X size={16} aria-hidden />
+          </button>
         </div>
         <div className={styles.tabs} role="tablist">
           {SCOPES.map((scope) => (
@@ -408,7 +431,9 @@ export default function GlobalSearchModal({
                             highlights={item.highlights}
                           />
                         </div>
-                        <div className={styles.itemMeta}>
+                        <div
+                          className={`${styles.itemMeta} ${styles.filePath}`}
+                        >
                           {item.relative_path}
                         </div>
                         <div className={styles.itemActions}>
@@ -505,7 +530,19 @@ export default function GlobalSearchModal({
               {t("chat.globalSearch.empty", "没有找到匹配结果")}
             </div>
           ) : null}
-          {(search.scope === "conversations" || search.scope === "all") &&
+          {search.expanded && canLoadMoreExpanded ? (
+            <div className={styles.loadMore}>
+              <button
+                type="button"
+                className={styles.linkBtn}
+                onClick={() => void search.loadMoreExpanded()}
+              >
+                {t("chat.globalSearch.loadMore", "加载更多")}
+              </button>
+            </div>
+          ) : null}
+          {!search.expanded &&
+          (search.scope === "conversations" || search.scope === "all") &&
           canLoadMoreConversations ? (
             <div className={styles.loadMore}>
               <button
@@ -517,7 +554,7 @@ export default function GlobalSearchModal({
               </button>
             </div>
           ) : null}
-          {search.scope === "files" && canLoadMoreFiles ? (
+          {!search.expanded && search.scope === "files" && canLoadMoreFiles ? (
             <div className={styles.loadMore}>
               <button
                 type="button"

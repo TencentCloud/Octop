@@ -1931,6 +1931,9 @@
       "fileMissing": "文件已缺失，仍可回到会话",
       "fileDenied": "无法打开该文件",
       "anchorStale": "这条命中已过期，已定位到附近消息。",
+      "anchorEmpty": "没有找到这条命中附近的消息，已回到最新记录。",
+      "anchorGeneration": "会话记录已更新，已停止拼接旧窗口并回到最新记录。",
+      "close": "关闭搜索",
       "backToSearch": "回到搜索",
       "backToLatest": "回到最新消息",
       "loadNewer": "加载更新的消息"

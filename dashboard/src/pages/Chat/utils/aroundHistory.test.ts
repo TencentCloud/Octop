@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { convertAroundMessages, mergeAroundPages } from "./aroundHistory";
+import {
+  convertAroundMessages,
+  mergeAroundPages,
+  normalizeAroundRole,
+} from "./aroundHistory";
 
 describe("around history conversion", () => {
   it("keeps duplicate bodies distinct by anchor_key when message_id is missing", () => {
@@ -57,5 +61,34 @@ describe("around history conversion", () => {
     ]);
     const merged = mergeAroundPages(first, older, "older");
     expect(merged.map((row) => row.anchorKey)).toEqual(["msg:b", "msg:a"]);
+  });
+
+  it("preserves user role from a projected human message", () => {
+    const rows = convertAroundMessages([
+      {
+        anchor_key: "msg:key",
+        seq: 1,
+        message_id: "key",
+        role: "human",
+        message: { content: "example", type: "human" },
+        created_at: 2222,
+      },
+    ]);
+    expect(rows[0]?.role).toBe("user");
+  });
+
+  it("maps LangChain ai rows onto assistant", () => {
+    expect(normalizeAroundRole("ai")).toBe("assistant");
+    const rows = convertAroundMessages([
+      {
+        anchor_key: "msg:ai",
+        seq: 2,
+        message_id: "ai",
+        role: "ai",
+        message: { content: "reply", type: "ai" },
+        created_at: 3,
+      },
+    ]);
+    expect(rows[0]?.role).toBe("assistant");
   });
 });

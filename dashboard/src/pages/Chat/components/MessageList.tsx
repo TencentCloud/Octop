@@ -102,6 +102,7 @@ interface MessageListProps {
   pauseAutoScroll?: boolean;
   targetAnchorKey?: string | null;
   anchorStale?: boolean;
+  anchorNotice?: "stale" | "empty" | "generation" | null;
   onBackToLatest?: () => void;
   onBackToSearch?: () => void;
   isStreaming?: boolean;
@@ -245,7 +246,12 @@ function renderMessageGroup(
     <div
       key={groupKey}
       data-message-id={group.messages[0]?.id}
-      data-anchor-key={group.messages.find((msg) => msg.anchorKey)?.anchorKey}
+      data-anchor-key={
+        ctx.targetAnchorKey &&
+        group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
+          ? ctx.targetAnchorKey
+          : group.messages.find((msg) => msg.anchorKey)?.anchorKey
+      }
       data-search-anchor={
         ctx.targetAnchorKey &&
         group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
@@ -300,6 +306,7 @@ export default function MessageList(props: MessageListProps) {
     pauseAutoScroll = false,
     targetAnchorKey = null,
     anchorStale = false,
+    anchorNotice = null,
     onBackToLatest,
     onBackToSearch,
     isStreaming,
@@ -345,6 +352,7 @@ export default function MessageList(props: MessageListProps) {
   const [firstItemIndex, setFirstItemIndex] = useState(VIRTUOSO_START_INDEX);
   /** First group id when an older-page load starts. Appends must not count as prepends. */
   const prependAnchorIdRef = useRef<string | null>(null);
+  const locatedAnchorRef = useRef<string | null>(null);
 
   const messageGroups = useMemo(
     () => groupConsecutiveAssistantMessages(messages, agentId ?? undefined),
@@ -673,14 +681,40 @@ export default function MessageList(props: MessageListProps) {
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
 
   useEffect(() => {
-    if (!targetAnchorKey) return;
-    const node = wrapperRef.current?.querySelector(
-      `[data-anchor-key="${CSS.escape(targetAnchorKey)}"]`,
-    );
-    if (node instanceof HTMLElement) {
-      node.scrollIntoView({ block: "center" });
+    if (!targetAnchorKey) {
+      locatedAnchorRef.current = null;
+      return;
     }
-  }, [messages, targetAnchorKey]);
+    if (locatedAnchorRef.current === targetAnchorKey) return;
+    const groupIndex = messageGroups.findIndex((group) =>
+      group.messages.some((msg) => msg.anchorKey === targetAnchorKey),
+    );
+    if (groupIndex < 0) return;
+    if (useVirtual) {
+      virtuosoRef.current?.scrollToIndex({
+        index: groupIndex,
+        align: "center",
+      });
+    }
+    const locate = () => {
+      const node = wrapperRef.current?.querySelector(
+        `[data-anchor-key="${CSS.escape(targetAnchorKey)}"]`,
+      );
+      if (node instanceof HTMLElement) {
+        node.scrollIntoView({ block: "center" });
+        locatedAnchorRef.current = targetAnchorKey;
+        return true;
+      }
+      return false;
+    };
+    if (locate()) return;
+    const timer = window.setTimeout(() => {
+      if (!locate() && useVirtual) {
+        locatedAnchorRef.current = targetAnchorKey;
+      }
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [messageGroups, targetAnchorKey, useVirtual]);
 
   const refreshFooter = useMemo(() => {
     if (!historyRefreshing) return null;
@@ -885,9 +919,22 @@ export default function MessageList(props: MessageListProps) {
     ],
   );
 
+  const newerHistoryControl = useMemo(
+    () =>
+      historyHasNewer ? (
+        <div className={styles.historyLoadMore}>
+          <button type="button" onClick={() => void onLoadNewerHistory?.()}>
+            {t("chat.globalSearch.loadNewer", "加载更新的消息")}
+          </button>
+        </div>
+      ) : null,
+    [historyHasNewer, onLoadNewerHistory, t],
+  );
+
   const footer = useMemo(
     () => (
       <>
+        {newerHistoryControl}
         {showGenerating && (
           <div className={styles.generatingSlot}>
             <GeneratingIndicator
@@ -904,6 +951,7 @@ export default function MessageList(props: MessageListProps) {
       </>
     ),
     [
+      newerHistoryControl,
       showGenerating,
       thinkingStartedAt,
       isAwaitingAssistantReply,
@@ -914,7 +962,8 @@ export default function MessageList(props: MessageListProps) {
     ],
   );
 
-  const hasFooter = showGenerating || Boolean(refreshFooter);
+  const hasFooter =
+    showGenerating || Boolean(refreshFooter) || Boolean(historyHasNewer);
 
   const virtuosoContext = useMemo<VirtuosoListContext>(
     () => ({
@@ -959,11 +1008,27 @@ export default function MessageList(props: MessageListProps) {
         armProgrammaticGuard={armProgrammaticGuard}
         onVisibilityChange={onTurnRailVisibilityChange}
       />
-      {anchorStale ? (
+      {anchorStale || anchorNotice === "stale" ? (
         <div className={styles.historyLoadMore} role="status">
           {t(
             "chat.globalSearch.anchorStale",
             "这条命中已过期，已定位到附近消息。",
+          )}
+        </div>
+      ) : null}
+      {anchorNotice === "empty" ? (
+        <div className={styles.historyLoadMore} role="status">
+          {t(
+            "chat.globalSearch.anchorEmpty",
+            "没有找到这条命中附近的消息，已回到最新记录。",
+          )}
+        </div>
+      ) : null}
+      {anchorNotice === "generation" ? (
+        <div className={styles.historyLoadMore} role="status">
+          {t(
+            "chat.globalSearch.anchorGeneration",
+            "会话记录已更新，已停止拼接旧窗口并回到最新记录。",
           )}
         </div>
       ) : null}
@@ -1024,16 +1089,6 @@ export default function MessageList(props: MessageListProps) {
                 {renderMessageGroup(group, groupIndex, groupContext)}
               </div>
             ))}
-            {historyHasNewer ? (
-              <div className={styles.historyLoadMore}>
-                <button
-                  type="button"
-                  onClick={() => void onLoadNewerHistory?.()}
-                >
-                  {t("chat.globalSearch.loadNewer", "加载更新的消息")}
-                </button>
-              </div>
-            ) : null}
             {footer}
             <div ref={endRef} style={{ height: 1 }} aria-hidden="true" />
           </div>

@@ -100,6 +100,7 @@ import {
   peekPendingSearchJump,
   takePendingSearchJump,
 } from "../../components/GlobalSearch/globalSearchSession";
+import { revalidateSearchFileJump } from "./utils/searchFileJump";
 import ChatTitleBar, { ChatSidePanelToggle } from "./components/ChatTitleBar";
 import ShareConversationDialog from "./components/ShareConversationDialog";
 import { saveSessionShared } from "./utils/shareSession";
@@ -418,22 +419,35 @@ function ChatPageInner() {
     anchorWindowActive,
     targetAnchorKey,
     anchorStale,
+    anchorNotice,
     historyHasNewer,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
+  const [searchJumpHold, setSearchJumpHold] = useState(() =>
+    Boolean(
+      peekPendingSearchJump()?.kind === "conversation" &&
+        peekPendingSearchJump()?.anchorKey,
+    ),
+  );
   useEffect(() => {
     const applyJump = () => {
       const jump = peekPendingSearchJump();
-      if (!jump) return;
+      if (!jump || jump.kind === "file") return;
+      if (jump.agentId && resolvedAgentId && jump.agentId !== resolvedAgentId) {
+        return;
+      }
       if (jump.threadId && jump.threadId !== activeThreadId) return;
       takePendingSearchJump();
       if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {
-        void openAnchorWindow(jump.threadId, jump.anchorKey);
+        setSearchJumpHold(true);
+        void openAnchorWindow(jump.threadId, jump.anchorKey).finally(() => {
+          setSearchJumpHold(false);
+        });
       }
     };
     applyJump();
     window.addEventListener("octop:search-jump", applyJump);
     return () => window.removeEventListener("octop:search-jump", applyJump);
-  }, [activeThreadId, openAnchorWindow]);
+  }, [activeThreadId, openAnchorWindow, resolvedAgentId]);
   const scheduledRun = useThreadExecution(resolvedAgentId, activeThreadId);
   const scheduledLocksInput =
     scheduledRun.phase === "running" || scheduledRun.phase === "queued";
@@ -524,6 +538,29 @@ function ChatPageInner() {
     closeTab: closeDockTab,
     setActiveTab: setDockActiveTab,
   } = useChatDockPanel(isMobile, resolvedAgentId);
+
+  useEffect(() => {
+    const applyFileJump = () => {
+      const jump = peekPendingSearchJump();
+      if (!jump || jump.kind !== "file") return;
+      if (!resolvedAgentId || !activeThreadId) return;
+      if (jump.agentId !== resolvedAgentId) return;
+      if (jump.threadId && jump.threadId !== activeThreadId) return;
+      takePendingSearchJump();
+      void revalidateSearchFileJump(jump).then((verified) => {
+        if (!verified) {
+          antMessage.warning(
+            t("chat.globalSearch.fileDenied", "无法打开该文件"),
+          );
+          return;
+        }
+        openFileAt(verified.relative_path, verified.producer_agent_id);
+      });
+    };
+    applyFileJump();
+    window.addEventListener("octop:search-jump", applyFileJump);
+    return () => window.removeEventListener("octop:search-jump", applyFileJump);
+  }, [activeThreadId, openFileAt, resolvedAgentId, t]);
 
   const chromeCheckInFlightRef = useRef(false);
   const bridgeConnectionId =
@@ -779,7 +816,11 @@ function ChatPageInner() {
     loadHistory,
     skipHistoryLoad:
       Boolean(anchorWindowActive) ||
-      Boolean(peekPendingSearchJump()?.anchorKey),
+      searchJumpHold ||
+      Boolean(
+        peekPendingSearchJump()?.kind === "conversation" &&
+          peekPendingSearchJump()?.anchorKey,
+      ),
     clearMessages,
     ensureThreadInList,
     fetchSessions,
@@ -1778,6 +1819,7 @@ function ChatPageInner() {
                       pauseAutoScroll={anchorWindowActive}
                       targetAnchorKey={targetAnchorKey}
                       anchorStale={anchorStale}
+                      anchorNotice={anchorNotice}
                       onBackToLatest={
                         anchorWindowActive
                           ? () => void exitAnchorWindow()

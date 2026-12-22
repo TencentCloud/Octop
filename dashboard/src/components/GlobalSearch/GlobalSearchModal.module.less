@@ -41,6 +41,20 @@
   outline: none;
 }
 
+.closeBtn {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .tabs {
   display: flex;
   gap: 4px;
@@ -135,6 +149,12 @@
   margin-top: 4px;
   font-size: 12px;
   color: var(--fn-text-secondary);
+}
+
+.filePath {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .itemActions {
