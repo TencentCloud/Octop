@@ -94,7 +94,7 @@ describe("desktop device session", () => {
     expect(replace).not.toHaveBeenCalled();
     // The retry must carry the new token, not the stale one.
     const retryInit = fetchMock.mock.calls[1][1] as RequestInit;
-    expect((retryInit.headers as Record<string, string>).Authorization).toBe(
+    expect(new Headers(retryInit.headers).get("Authorization")).toBe(
       `Bearer ${renewed}`,
     );
   });
