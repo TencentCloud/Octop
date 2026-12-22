@@ -25,7 +25,7 @@ from octop.api.routers.chat.search import router as search_router
 from octop.infra.db.pool import SqlitePool
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.history.projection import message_inputs
-from octop.infra.search.cursors import encode_cursor
+from octop.infra.search.cursors import decode_cursor, encode_cursor
 from octop.infra.search.scope import resolve_search_scope
 from octop.infra.search.snapshot import read_snapshot
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
@@ -565,7 +565,7 @@ def test_history_around_missing_id_duplicate_rebuild_and_revoke(env: dict) -> No
         )
 
 
-def test_all_scope_returns_three_blocks(env: dict) -> None:
+def test_default_search_and_independent_scope_responses(env: dict) -> None:
     repos = env["repos"]
     repos.agent_repo.update_config("agt", name="block-title expert")
     insert_thread(
@@ -578,12 +578,181 @@ def test_all_scope_returns_three_blocks(env: dict) -> None:
         store=env["store"],
     )
     set_artifacts(repos.thread_repo, "a1", ["docs/block-title.txt"])
-    result = env["search"].search(actor_user_id=env["owner"], query="block-title", scope="all")
-    payload = result.to_dict()
-    assert "experts" in payload and "files" in payload and "conversations" in payload
-    assert payload["experts"]
-    assert payload["files"]["items"]
-    assert payload["conversations"]["items"]
+    search = env["search"].search
+    result = search(actor_user_id=env["owner"], query="block-title")
+    assert [item.thread_id for item in result.items] == ["a1"]
+    assert result == search(actor_user_id=env["owner"], query="block-title", scope="conversations")
+
+    client, _ = _http_server(env)
+    for scope, expected in (
+        ("conversations", {"thread_id": "a1"}),
+        ("files", {"filename": "block-title.txt"}),
+        ("experts", {"name": "block-title expert"}),
+    ):
+        response = client.get("/api/threads/search", params={"q": "block-title", "scope": scope})
+        assert response.status_code == 200
+        payload = response.json()
+        assert set(payload) == {
+            "items",
+            "next_cursor",
+            "scan_pending",
+            "index_state",
+            "build_epoch",
+            "truncated",
+            "single_char_title_only",
+            "cursor_stale",
+        }
+        assert len(payload["items"]) == 1
+        assert expected.items() <= payload["items"][0].items()
+    empty = search(actor_user_id=env["owner"], query="  ").to_dict()
+    assert empty["items"] == []
+    assert empty.keys() == result.to_dict().keys()
+
+
+def test_all_scope_is_rejected(env: dict) -> None:
+    for query in ("foo", "   "):
+        with pytest.raises(ValueError, match="unsupported search scope: 'all'"):
+            env["search"].search(actor_user_id=env["owner"], query=query, scope="all")
+    client, _ = _http_server(env)
+    assert client.get("/api/threads/search?q=foo&scope=all").status_code == 422
+
+
+def test_experts_paginate_all_matches_across_tiers(env: dict) -> None:
+    agents = env["repos"].agent_repo
+    ids = [f"expert-{i:02d}" for i in range(24)]
+    for agent_id in reversed(ids):
+        agents.create(agent_id=agent_id, user_id=env["owner"], name=f"星图助手 {agent_id}")
+    agents.create(agent_id="z-exact", user_id=env["owner"], name="星图")
+    search = env["search"].search
+    first = search(actor_user_id=env["owner"], scope="experts", query="星图", limit=20)
+    assert len(first.items) == 20
+    assert first.next_cursor and not first.cursor_stale
+    assert not first.scan_pending and not first.truncated
+    payload = decode_cursor(first.next_cursor)
+    assert payload is not None
+    assert payload["pos"] == {"tier": 1, "agent_id": ids[18]}
+    second = search(
+        actor_user_id=env["owner"],
+        scope="experts",
+        query="星图",
+        limit=20,
+        cursor=first.next_cursor,
+    )
+    assert len(second.items) == 5
+    assert second.next_cursor is None and not second.cursor_stale
+    assert [item.agent_id for item in first.items + second.items] == ["z-exact", *ids]
+
+
+def test_experts_rank_names_before_descriptions_and_resume_by_tier(env: dict) -> None:
+    for agent_id, name, description in (
+        ("a", "Analyst", "red sky"),
+        ("b", "Red", "Sky"),
+        ("c", "Sky over Red", None),
+        ("e", "The red sky", None),
+        ("d", "Red Sky Guide", None),
+        ("f", "ＲＥＤ   Sky", None),
+        ("g", "Red Sun", None),
+    ):
+        env["repos"].agent_repo.create(
+            agent_id=agent_id, user_id=env["owner"], name=name, description=description
+        )
+    search = env["search"].search
+    first = search(actor_user_id=env["owner"], scope="experts", query="red sky", limit=3)
+    assert [item.agent_id for item in first.items] == ["f", "d", "e"]
+    assert first.next_cursor
+    second = search(
+        actor_user_id=env["owner"], scope="experts", query="red sky", cursor=first.next_cursor
+    )
+    assert [item.agent_id for item in second.items] == ["c", "a", "b"]
+    assert second.next_cursor is None
+
+
+def test_experts_reject_invalid_or_stale_cursors(env: dict) -> None:
+    repos = env["repos"]
+    other = repos.user_repo.create(username="other", password_hash="h", role="user")
+    repos.agent_repo.create(agent_id="shared", user_id=other, name="Agent shared")
+    repos.agent_repo.set_shared("shared", True)
+    search = env["search"].search
+    first = search(actor_user_id=env["owner"], scope="experts", query="agent", limit=1)
+    assert first.next_cursor
+    payload = decode_cursor(first.next_cursor)
+    assert payload is not None
+
+    def assert_stale(cursor: str, query: str = "agent") -> None:
+        stale = search(actor_user_id=env["owner"], scope="experts", query=query, cursor=cursor)
+        assert stale.cursor_stale is True
+        assert stale.items == () and stale.next_cursor is None
+
+    assert_stale("not-a-cursor")
+    assert_stale("")
+    assert_stale(first.next_cursor, query="shared")
+    assert_stale(encode_cursor({**payload, "k": "files"}))
+    for pos in (
+        None,
+        [],
+        {},
+        {"tier": -1, "agent_id": "agt"},
+        {"tier": 4, "agent_id": "agt"},
+        {"tier": True, "agent_id": "agt"},
+        {"tier": "1", "agent_id": "agt"},
+        {"tier": 1, "agent_id": ""},
+        {"tier": 1, "agent_id": 2},
+    ):
+        assert_stale(encode_cursor({**payload, "pos": pos}))
+    env["worker"].build_epoch += 1
+    assert_stale(first.next_cursor)
+    env["worker"].build_epoch -= 1
+    repos.agent_repo.set_shared("shared", False)
+    assert_stale(first.next_cursor)
+    fresh = search(actor_user_id=env["owner"], scope="experts", query="agent")
+    assert [item.agent_id for item in fresh.items] == ["agt"]
+
+
+def test_expert_highlights_use_full_fields_and_include_kind(env: dict) -> None:
+    agents = env["repos"].agent_repo
+    description = "星" * 100 + "采购合同复核" + "图" * 30
+    agents.update_config("agt", name="天文助手", description=description)
+    agents.create(
+        agent_id="team",
+        user_id=env["owner"],
+        kind="team",
+        name="星" * 100 + "采购小组",
+        description="财务审计",
+    )
+    client, _ = _http_server(env)
+    response = client.get("/api/threads/search", params={"q": "采购", "scope": "experts"})
+    assert response.status_code == 200
+    team, expert = response.json()["items"]
+    assert expert == {
+        "agent_id": "agt",
+        "name": "天文助手",
+        "description": description,
+        "name_highlights": [],
+        "description_highlights": [{"start": 100, "end": 102}],
+        "kind": "expert",
+    }
+    assert team["kind"] == "team"
+    assert team["name_highlights"] == [{"start": 100, "end": 102}]
+    assert team["description_highlights"] == []
+
+    split = env["search"].search(actor_user_id=env["owner"], scope="experts", query="审计 采购")
+    (hit,) = split.to_dict()["items"]
+    assert hit["name_highlights"] == [{"start": 100, "end": 102}]
+    assert hit["description_highlights"] == [{"start": 2, "end": 4}]
+
+
+def test_expert_highlights_map_phrases_and_merge_overlaps(env: dict) -> None:
+    env["repos"].agent_repo.update_config(
+        "agt", name="  Straße   Guide  ", description="Guide Straße"
+    )
+    search = env["search"].search
+    phrase = search(actor_user_id=env["owner"], scope="experts", query="strasse guide")
+    (hit,) = phrase.to_dict()["items"]
+    assert hit["name_highlights"] == [{"start": 2, "end": 16}]
+    assert hit["description_highlights"] == [{"start": 0, "end": 5}, {"start": 6, "end": 12}]
+    overlap = search(actor_user_id=env["owner"], scope="experts", query="asse stra guide")
+    (hit,) = overlap.to_dict()["items"]
+    assert hit["name_highlights"] == [{"start": 2, "end": 8}, {"start": 11, "end": 16}]
 
 
 def test_http_endpoints_use_runtime_service(env: dict) -> None:
@@ -625,10 +794,11 @@ def test_http_endpoints_use_runtime_service(env: dict) -> None:
     assert warm.json()["activated"] is True
     status = client.get("/api/threads/search/status")
     assert status.status_code == 200
-    found = client.get("/api/threads/search", params={"q": "http-title", "scope": "conversations"})
+    found = client.get("/api/threads/search", params={"q": "http-title"})
     assert found.status_code == 200
     body = found.json()
     assert body["items"][0]["thread_id"] == "http1"
+    assert {"conversations", "files", "experts"}.isdisjoint(body)
     assert "next_cursor" in body
 
 

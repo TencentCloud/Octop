@@ -92,7 +92,7 @@ async def search_status(
 @router.get("/threads/search", summary="Search experts, files, and conversations")
 async def search_threads(
     q: str = Query(..., min_length=1, max_length=SEARCH_MAX_QUERY_CHARS),
-    scope: Literal["all", "conversations", "files", "experts"] = "all",
+    scope: Literal["conversations", "files", "experts"] = "conversations",
     agent_id: str | None = None,
     thread_id: str | None = None,
     as_user: int | None = None,
@@ -103,7 +103,8 @@ async def search_threads(
 ) -> dict[str, Any]:
     """Search the caller's visible experts, thread files, and conversation text.
 
-    ``scope=all`` returns independent experts, files, and conversations blocks.
+    ``scope`` defaults to ``conversations``. Each page returns the selected scope's
+    results in ``items``. Pass ``next_cursor`` as ``cursor`` to continue.
     Conversation pages default to 20 thread groups. ``cursor_stale`` means the
     client should drop the old cursor and reload the first page.
     """

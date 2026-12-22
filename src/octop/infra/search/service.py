@@ -5,16 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+import unicodedata
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 from octop.infra.db.services import SharedServices
 from octop.infra.search.around import history_around as load_history_around
 from octop.infra.search.contracts import (
-    SEARCH_ALL_CONVERSATIONS_LIMIT,
-    SEARCH_ALL_EXPERTS_LIMIT,
-    SEARCH_ALL_FILES_LIMIT,
     SEARCH_CANDIDATE_BATCH_SIZE,
     SEARCH_DEFAULT_CONVERSATION_LIMIT,
     AroundDirection,
@@ -22,6 +19,7 @@ from octop.infra.search.contracts import (
     ConversationHitItem,
     ConversationsPage,
     ExpertHitItem,
+    ExpertsPage,
     FilesPage,
     HistoryAroundResponse,
     SearchHighlightSpan,
@@ -57,7 +55,6 @@ _DEFAULT_TIME_BUDGET_S = 0.75
 _TIERS = ("title", "phrase", "multi")
 _SNIPPET_RADIUS = 40
 _FILE_TIER_RANK = {"filename": 0, "extension": 1, "filename_substr": 2, "path_substr": 3}
-_ALL_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="octop-search-all")
 
 
 class _CursorInvalid(Exception):
@@ -137,13 +134,15 @@ class GlobalSearchService:
         *,
         actor_user_id: int,
         query: str,
-        scope: SearchScope = "all",
+        scope: SearchScope = "conversations",
         agent_id: str | None = None,
         thread_id: str | None = None,
         as_user: int | None = None,
         cursor: str | None = None,
         limit: int = SEARCH_DEFAULT_CONVERSATION_LIMIT,
     ) -> SearchResponse:
+        if scope not in {"conversations", "files", "experts"}:
+            raise ValueError(f"unsupported search scope: {scope!r}")
         resolved = self._scope(
             actor_user_id=actor_user_id,
             as_user=as_user,
@@ -157,17 +156,18 @@ class GlobalSearchService:
             return self._empty_response(snapshot, plan)
 
         if scope == "experts":
-            experts = self._search_experts(resolved, plan, limit=page_limit)
+            experts_page = self._search_experts(
+                resolved, plan, snapshot, cursor=cursor, limit=page_limit
+            )
             return SearchResponse(
-                items=tuple(experts),
-                next_cursor=None,
+                items=experts_page.items,
+                next_cursor=experts_page.next_cursor,
                 scan_pending=False,
                 index_state=snapshot.state,
                 build_epoch=snapshot.build_epoch,
                 truncated=False,
                 single_char_title_only=plan.single_char_title_only,
-                cursor_stale=False,
-                experts=tuple(experts),
+                cursor_stale=experts_page.cursor_stale,
             )
         if scope == "files":
             files_page = self._search_files(
@@ -182,99 +182,19 @@ class GlobalSearchService:
                 truncated=files_page.truncated,
                 single_char_title_only=plan.single_char_title_only,
                 cursor_stale=files_page.cursor_stale,
-                files=files_page,
             )
-        if scope == "conversations":
-            conv = self._search_conversations(
-                resolved, plan, snapshot, cursor=cursor, limit=page_limit
-            )
-            expand_hits, page = conv
-            if resolved.thread_id:
-                return SearchResponse(
-                    items=tuple(expand_hits),
-                    next_cursor=page.next_cursor,
-                    scan_pending=page.scan_pending,
-                    index_state=snapshot.state,
-                    build_epoch=snapshot.build_epoch,
-                    truncated=page.truncated,
-                    single_char_title_only=page.single_char_title_only,
-                    cursor_stale=page.cursor_stale,
-                )
-            return SearchResponse(
-                items=page.items,
-                next_cursor=page.next_cursor,
-                scan_pending=page.scan_pending,
-                index_state=snapshot.state,
-                build_epoch=snapshot.build_epoch,
-                truncated=page.truncated,
-                single_char_title_only=page.single_char_title_only,
-                cursor_stale=page.cursor_stale,
-                conversations=page,
-            )
-
-        files_cursor = None
-        conv_cursor = None
-        if cursor:
-            payload = decode_cursor(cursor)
-            kind = payload.get("k") if isinstance(payload, dict) else None
-            if kind == "files":
-                files_cursor = cursor
-            elif kind == "conversations":
-                conv_cursor = cursor
-            else:
-                return SearchResponse(
-                    items=(),
-                    next_cursor=None,
-                    scan_pending=False,
-                    index_state=snapshot.state,
-                    build_epoch=snapshot.build_epoch,
-                    truncated=False,
-                    single_char_title_only=plan.single_char_title_only,
-                    cursor_stale=True,
-                    conversations=ConversationsPage(
-                        items=(),
-                        next_cursor=None,
-                        scan_pending=False,
-                        single_char_title_only=plan.single_char_title_only,
-                        cursor_stale=True,
-                    ),
-                    files=FilesPage(items=(), next_cursor=None, cursor_stale=True),
-                    experts=(),
-                )
-        experts_fut = _ALL_POOL.submit(
-            self._search_experts, resolved, plan, limit=SEARCH_ALL_EXPERTS_LIMIT
+        expand_hits, page = self._search_conversations(
+            resolved, plan, snapshot, cursor=cursor, limit=page_limit
         )
-        files_fut = _ALL_POOL.submit(
-            self._search_files,
-            resolved,
-            plan,
-            snapshot,
-            cursor=files_cursor,
-            limit=SEARCH_ALL_FILES_LIMIT,
-        )
-        conv_fut = _ALL_POOL.submit(
-            self._search_conversations,
-            resolved,
-            plan,
-            snapshot,
-            cursor=conv_cursor,
-            limit=SEARCH_ALL_CONVERSATIONS_LIMIT,
-        )
-        experts = experts_fut.result()
-        files_page = files_fut.result()
-        conv_page = conv_fut.result()[1]
         return SearchResponse(
-            items=(),
-            next_cursor=conv_page.next_cursor,
-            scan_pending=conv_page.scan_pending or files_page.scan_pending,
+            items=tuple(expand_hits) if resolved.thread_id else page.items,
+            next_cursor=page.next_cursor,
+            scan_pending=page.scan_pending,
             index_state=snapshot.state,
             build_epoch=snapshot.build_epoch,
-            truncated=False,
-            single_char_title_only=plan.single_char_title_only,
-            cursor_stale=conv_page.cursor_stale or files_page.cursor_stale,
-            conversations=conv_page,
-            files=files_page,
-            experts=tuple(experts),
+            truncated=page.truncated,
+            single_char_title_only=page.single_char_title_only,
+            cursor_stale=page.cursor_stale,
         )
 
     def history_around(
@@ -312,13 +232,6 @@ class GlobalSearchService:
         return self._worker.status(scope=scope)
 
     def _empty_response(self, snapshot: SearchStatusSnapshot, plan: QueryPlan) -> SearchResponse:
-        empty_conv = ConversationsPage(
-            items=(),
-            next_cursor=None,
-            scan_pending=False,
-            single_char_title_only=plan.single_char_title_only,
-        )
-        empty_files = FilesPage(items=(), next_cursor=None)
         return SearchResponse(
             items=(),
             next_cursor=None,
@@ -328,43 +241,77 @@ class GlobalSearchService:
             truncated=False,
             single_char_title_only=plan.single_char_title_only,
             cursor_stale=False,
-            conversations=empty_conv,
-            files=empty_files,
-            experts=(),
         )
 
     def _search_experts(
-        self, scope: SearchScopeFilter, plan: QueryPlan, *, limit: int
-    ) -> list[ExpertHitItem]:
-        visible = scope.visible_agent_ids or frozenset()
-        hits: list[ExpertHitItem] = []
-        for agent_id in sorted(visible):
+        self,
+        scope: SearchScopeFilter,
+        plan: QueryPlan,
+        snapshot: SearchStatusSnapshot,
+        *,
+        cursor: str | None,
+        limit: int,
+    ) -> ExpertsPage:
+        expected = _cursor_bind(scope, plan, snapshot, kind="experts")
+        after = None
+        if cursor is not None:
+            payload = decode_cursor(cursor)
+            if payload is None or not cursor_matches(payload, expected):
+                return ExpertsPage(items=(), next_cursor=None, cursor_stale=True)
+            pos = payload.get("pos")
+            if not isinstance(pos, dict):
+                return ExpertsPage(items=(), next_cursor=None, cursor_stale=True)
+            after_tier = pos.get("tier")
+            after_agent_id = pos.get("agent_id")
+            if (
+                type(after_tier) is not int
+                or not 0 <= after_tier <= 3
+                or not isinstance(after_agent_id, str)
+                or not after_agent_id
+            ):
+                return ExpertsPage(items=(), next_cursor=None, cursor_stale=True)
+            after = (after_tier, after_agent_id)
+
+        matches = []
+        for agent_id in scope.visible_agent_ids or ():
             row = self._services.repos.agent_repo.get(agent_id)
             if row is None:
                 continue
-            name = row.name or ""
-            desc = row.description or ""
-            name_norm = nfkc_fold(name)
-            desc_norm = nfkc_fold(desc)
-            target = name_norm if all(seg in name_norm for seg in plan.segments) else desc_norm
-            display = name if target is name_norm else desc
+            name_norm = nfkc_fold(row.name or "")
+            desc_norm = nfkc_fold(row.description or "")
             if not all(seg in name_norm or seg in desc_norm for seg in plan.segments):
                 continue
-            if not any(seg in target for seg in plan.segments):
-                target = name_norm if any(seg in name_norm for seg in plan.segments) else desc_norm
-                display = name if target is name_norm else desc
-            highlights = _highlights_on_display(display, plan, self._text())
-            hits.append(
-                ExpertHitItem(
-                    agent_id=row.agent_id,
-                    name=name,
-                    description=row.description,
-                    highlights=highlights,
-                )
+            if name_norm == plan.normalized:
+                tier = 0
+            elif is_contiguous_phrase(name_norm, plan):
+                tier = 1
+            elif all(seg in name_norm for seg in plan.segments):
+                tier = 2
+            else:
+                tier = 3
+            if after is None or (tier, agent_id) > after:
+                matches.append((tier, agent_id, row))
+
+        matches.sort(key=lambda match: match[:2])
+        text_api = self._text()
+        items = tuple(
+            ExpertHitItem(
+                agent_id=agent_id,
+                name=row.name or "",
+                description=row.description,
+                name_highlights=_highlights_on_display(row.name or "", plan, text_api),
+                description_highlights=_highlights_on_display(
+                    row.description or "", plan, text_api
+                ),
+                kind=getattr(row, "kind", None) or "expert",
             )
-            if len(hits) >= limit:
-                break
-        return hits
+            for _, agent_id, row in matches[:limit]
+        )
+        next_cursor = None
+        if len(matches) > limit:
+            tier, agent_id, _ = matches[limit - 1]
+            next_cursor = encode_cursor({**expected, "pos": {"tier": tier, "agent_id": agent_id}})
+        return ExpertsPage(items=items, next_cursor=next_cursor)
 
     def _search_files(
         self,
@@ -1182,8 +1129,29 @@ def _hit_better(candidate: ConversationHitItem, current: ConversationHitItem) ->
 def _highlights_on_display(
     display: str, plan: QueryPlan, text_api: SearchTextApi
 ) -> tuple[SearchHighlightSpan, ...]:
-    _snippet, highlights = _snippet_and_highlights(display, plan, text_api)
-    return highlights
+    if not display:
+        return ()
+    norm, mapping = text_api.normalize_with_map(display)
+    terms = (plan.normalized,) if is_contiguous_phrase(norm, plan) else plan.segments
+    spans = []
+    for term in terms:
+        idx = norm.find(term)
+        if idx < 0:
+            continue
+        start = mapping[idx]
+        # Map the last matched character, excluding any collapsed trailing whitespace.
+        end = mapping[idx + len(term) - 1] + 1
+        while end < len(display) and unicodedata.combining(display[end]):
+            end += 1
+        spans.append((start, end))
+
+    merged: list[SearchHighlightSpan] = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1].end:
+            previous = merged.pop()
+            start, end = previous.start, max(previous.end, end)
+        merged.append(SearchHighlightSpan(start=start, end=end))
+    return tuple(merged)
 
 
 def _snippet_and_highlights(
