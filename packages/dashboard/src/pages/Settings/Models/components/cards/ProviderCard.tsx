@@ -39,7 +39,6 @@ import {
   CARD_ACTIONS_CLASS,
   CARD_ACTIONS_LEFT_CLASS,
   CARD_ACTIONS_RIGHT_CLASS,
-  CARD_ACTIONS_STATUS_CLASS,
   CARD_CONTENT_CLASS,
   CARD_HEADER_CLASS,
   CARD_INFO_CLASS,
@@ -402,20 +401,28 @@ export function ProviderCard({
                       onClick={(_, e) => e.stopPropagation()}
                     />
                   </Tooltip>
-                  <span className={CARD_ACTIONS_STATUS_CLASS}>
+                  <OctopCardState
+                    tone={
+                      serviceEnabled
+                        ? serviceRunning
+                          ? "success"
+                          : "info"
+                        : "neutral"
+                    }
+                  >
                     {serviceEnabled
                       ? serviceRunning
                         ? t("models.localServiceRunning")
                         : t("models.localServiceOn")
                       : t("models.localServiceOff")}
-                  </span>
+                  </OctopCardState>
                 </>
               ) : (
-                <span className={CARD_ACTIONS_STATUS_CLASS}>
+                <OctopCardState tone={provider.enabled ? "success" : "neutral"}>
                   {provider.enabled
                     ? t("common.enabled")
                     : t("common.disabled")}
-                </span>
+                </OctopCardState>
               )}
             </OctopCardFooterStart>
             <OctopCardFooterRight>
@@ -444,6 +451,7 @@ export function ProviderCard({
               {isLocalRuntime ? null : (
                 <Tooltip title={t("common.delete")}>
                   <OctopCardIconBtn
+                    danger
                     aria-label={t("common.delete")}
                     onClick={handleDelete}
                   >
@@ -541,13 +549,21 @@ export function ProviderCard({
                     onClick={(_, e) => e.stopPropagation()}
                   />
                 </Tooltip>
-                <span className={CARD_ACTIONS_STATUS_CLASS}>
+                <OctopCardState
+                  tone={
+                    serviceEnabled
+                      ? serviceRunning
+                        ? "success"
+                        : "info"
+                      : "neutral"
+                  }
+                >
                   {serviceEnabled
                     ? serviceRunning
                       ? t("models.localServiceRunning")
                       : t("models.localServiceOn")
                     : t("models.localServiceOff")}
-                </span>
+                </OctopCardState>
                 <span style={{ width: 8 }} />
               </>
             )}
@@ -558,9 +574,9 @@ export function ProviderCard({
               onChange={(c) => void handleToggle(c)}
               onClick={(_, e) => e.stopPropagation()}
             />
-            <span className={CARD_ACTIONS_STATUS_CLASS}>
+            <OctopCardState tone={provider.enabled ? "success" : "neutral"}>
               {provider.enabled ? t("common.enabled") : t("common.disabled")}
-            </span>
+            </OctopCardState>
           </div>
           <div className={CARD_ACTIONS_RIGHT_CLASS}>
             {hasApiKey && !isOnnx && (

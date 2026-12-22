@@ -304,7 +304,7 @@ export function Collapse({
             <AccordionTrigger
               data-slot="collapse-header"
               className={cn(
-                "items-center hover:no-underline",
+                "items-center hover:no-underline [&>svg:last-child]:translate-y-0",
                 size === "small" ? "px-3 py-2 text-xs" : "px-4 py-3 text-sm",
                 item.showArrow === false && "[&>svg:last-child]:hidden",
                 expandIcon && "[&>svg:last-child]:hidden",

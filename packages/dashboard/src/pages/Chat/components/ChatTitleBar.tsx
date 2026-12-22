@@ -273,7 +273,7 @@ export default function ChatTitleBar({
           ) : (
             <div className="flex min-w-0 max-w-full flex-[0_1_auto] items-center gap-1 overflow-hidden">
               <h1
-                className="m-0 min-w-0 flex-[0_1_auto] overflow-hidden text-left text-[14px] leading-[1.3] font-medium tracking-[-0.01em] text-ellipsis whitespace-nowrap text-foreground"
+                className="m-0 min-w-0 flex-[0_1_auto] overflow-hidden text-left text-[14px] leading-[1.3] font-medium tracking-normal text-ellipsis whitespace-nowrap text-foreground"
                 title={title}
               >
                 {title}

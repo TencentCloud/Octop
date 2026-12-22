@@ -5,7 +5,7 @@ const styles = {
   count:
     "rounded-lg bg-(--mem-wash) px-1.25 py-px text-[11px] tabular-nums text-(--mem-accent)",
   compact:
-    "hidden @max-[551px]/memory:flex @max-[551px]/memory:items-center @max-[551px]/memory:gap-2.5 @max-[551px]/memory:border-b @max-[551px]/memory:border-(--mem-line) @max-[551px]/memory:pb-2.5 [&>span]:whitespace-nowrap [&>span]:text-[13px] [&>span]:text-(--mem-muted) [&_select]:min-h-9.5 [&_select]:min-w-0 [&_select]:flex-1 [&_select]:rounded-md [&_select]:border [&_select]:border-(--mem-line) [&_select]:bg-(--mem-sheet) [&_select]:px-2 [&_select]:py-1.25 [&_select]:[font:inherit] [&_select]:text-(--mem-ink)",
+    "hidden @max-[551px]/memory:flex @max-[551px]/memory:items-center @max-[551px]/memory:gap-2.5 @max-[551px]/memory:border-b @max-[551px]/memory:border-(--mem-line) @max-[551px]/memory:pb-2.5 [&>span]:whitespace-nowrap [&>span]:text-[13px] [&>span]:text-(--mem-muted) [&_select]:min-h-9.5 [&_select]:min-w-0 [&_select]:flex-1 [&_select]:rounded-md [&_select]:border [&_select]:border-(--mem-line) [&_select]:bg-(--mem-sheet) [&_select]:px-2 [&_select]:py-1.25 [&_select]:font-[inherit] [&_select]:text-(--mem-ink)",
 };
 
 export type LibraryView =

@@ -21,6 +21,8 @@ import {
   Wrench,
 } from "lucide-react";
 
+import { cn } from "@octop/ui";
+
 import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 
 export const KNOWLEDGE_ICON_NAMES = [
@@ -82,18 +84,30 @@ export function KnowledgeBaseAvatar({
   const { src, loadState } = useAuthImageSrc(trimmed);
   if (trimmed && loadState === "ready" && src) {
     return (
-      <img
-        src={src}
-        alt=""
-        className={className}
+      <span
+        data-avatar-frame=""
+        className={cn(
+          "relative block flex-none overflow-hidden bg-muted/75 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.12] dark:after:border-white/[0.18]",
+          className,
+        )}
         style={{
           width: size,
           height: size,
           borderRadius: Math.max(4, Math.round(size / 4)),
-          objectFit: "cover",
-          display: "block",
         }}
-      />
+      >
+        <img
+          src={src}
+          alt=""
+          style={{
+            width: "100%",
+            height: "100%",
+            borderRadius: "inherit",
+            objectFit: "cover",
+            display: "block",
+          }}
+        />
+      </span>
     );
   }
   return knowledgeIconForName(iconName, size);

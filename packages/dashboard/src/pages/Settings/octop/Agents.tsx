@@ -167,7 +167,7 @@ export default function OctopAgentsPage() {
                 text: id,
                 tooltips: [t("common.copy"), t("common.copied")],
               }}
-              style={{ fontSize: 11 }}
+              style={{ fontSize: 12 }}
             >
               {id}
             </Text>

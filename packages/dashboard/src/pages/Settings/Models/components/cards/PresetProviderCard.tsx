@@ -127,12 +127,7 @@ export function PresetProviderCard({
             <OctopCardTitleBlock>
               <OctopCardNameRow>
                 <OctopCardName>{preset.name}</OctopCardName>
-                <OctopCardState
-                  style={{
-                    color: "#fa8c16",
-                    background: "rgba(250, 140, 22, 0.12)",
-                  }}
-                >
+                <OctopCardState tone="warning">
                   {t("models.presetPendingSetup")}
                 </OctopCardState>
               </OctopCardNameRow>
@@ -205,7 +200,7 @@ export function PresetProviderCard({
               )}
               {preset.name}
             </span>
-            <Tag className="m-0! rounded! border! border-(--border)! bg-(--muted)! text-[11px]! leading-4.5! text-(--muted-foreground)!">
+            <Tag className="m-0! rounded! border! border-(--border)! bg-(--muted)! text-xs! leading-4.5! text-(--muted-foreground)!">
               {t("models.presetPendingSetup")}
             </Tag>
           </div>
@@ -234,7 +229,7 @@ export function PresetProviderCard({
 
         <div className={CARD_ACTIONS_CLASS}>
           <div className={CARD_ACTIONS_LEFT_CLASS}>
-            <Tag color="default" style={{ fontSize: 11 }}>
+            <Tag color="default" style={{ fontSize: 12 }}>
               {preset.protocol}
             </Tag>
           </div>

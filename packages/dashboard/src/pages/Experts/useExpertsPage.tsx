@@ -29,10 +29,11 @@ import { SPINNING_CLASS, TOOLBAR_ICON_BTN_CLASS } from "./expertStyles";
 export const EMPTY_LAYOUT_CLASS = "flex h-full min-h-0 flex-col overflow-auto";
 export const EMPTY_LAYOUT_MOBILE_CLASS = "border-0 rounded-none bg-transparent";
 export const GRID_TOOLBAR_LEFT_CLASS =
-  "flex min-w-0 flex-wrap items-center gap-3";
-export const GRID_COUNT_CLASS = "text-[13px] text-muted-foreground";
+  "flex min-w-0 flex-wrap items-center gap-2.5";
+export const GRID_COUNT_CLASS =
+  "text-[13px] whitespace-nowrap text-muted-foreground";
 export const TOOLBAR_BTN_CLASS =
-  "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 box-border rounded-[9px] border border-input bg-card px-3 text-[13px] leading-none font-medium text-foreground shadow-(--shadow-surface) transition-[background-color,border-color,color] duration-150 hover:border-(--border-strong) hover:bg-(--chip)";
+  "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.25 box-border rounded-[9px] border border-input bg-card px-2.5 text-[13px] leading-none font-medium whitespace-nowrap text-foreground shadow-(--shadow-surface) transition-[background-color,border-color,color] duration-150 hover:border-(--border-strong) hover:bg-(--chip)";
 export const SEARCH_EMPTY_CLASS =
   "px-3 pt-7 pb-3 text-center text-[13px] text-muted-foreground";
 
@@ -394,7 +395,7 @@ export function useExpertsPage() {
     () => (
       <Input
         size="small"
-        className="w-55 max-w-full min-w-35 max-sm:w-auto max-sm:flex-[1_1_160px]"
+        className="w-44 max-w-full min-w-30 max-sm:w-auto max-sm:flex-[1_1_160px]"
         prefix={<Search size={14} />}
         allowClear
         value={searchQuery}

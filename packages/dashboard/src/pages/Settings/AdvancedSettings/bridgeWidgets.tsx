@@ -179,7 +179,7 @@ export function AgentAvatar({
   return (
     <ManagedAvatarMark runner={managedRunner}>
       <span
-        className="inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-transparent leading-none"
+        className="relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted/70 leading-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/10 dark:after:border-white/[0.16] has-[[data-avatar-frame]]:bg-transparent! has-[[data-avatar-frame]]:after:hidden"
         style={{ color: color || "var(--primary)" }}
         aria-label={name}
       >

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
-  Button,
   Empty,
+  Button,
   Form,
   Input,
   InputNumber,
-  Segmented,
   Spin,
   Switch,
   cn,
@@ -15,6 +14,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@octop/ui";
+import { EmptyState } from "@/components/EmptyState";
+import PillScroller from "@/components/PillScroller";
 import { Info, Settings2, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -227,9 +228,10 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
 
   if (!agentId) {
     return (
-      <Empty
+      <EmptyState
+        variant="mascot"
         description={t("skills.noAgentSelected")}
-        style={{ marginTop: 64 }}
+        className="pt-8"
       />
     );
   }
@@ -241,7 +243,7 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
     );
   }
   if (plugins.length === 0) {
-    return <Empty description={t("plugins.noPlugins")} />;
+    return <EmptyState variant="mascot" description={t("plugins.noPlugins")} />;
   }
 
   const groupOptions = (() => {
@@ -275,24 +277,23 @@ export default function AgentPluginsPanel({ agentId }: AgentPluginsPanelProps) {
         );
 
   return (
-    <div className="h-full overflow-auto py-1 pr-3 pl-1 max-md:p-1">
+    <div className="h-full overflow-auto pt-0 pr-3 pb-1 pl-0 max-md:px-0 max-md:pt-0 max-md:pb-1">
       <div className="mt-0 mb-4 flex items-start gap-2 rounded-md border border-info/35 bg-info/10 px-3 py-2.5 text-[13px] leading-[1.6] text-muted-foreground">
         <Info size={15} className="mt-0.5 shrink-0 text-info" />
         <span>{t("plugins.agentPluginHint")}</span>
       </div>
       {groupOptions.length > 1 ? (
-        <div className={PLUGIN_GROUP_TABS_WRAP_CLASS}>
-          <Segmented
-            block
-            size="large"
-            value={activeGroup}
-            onChange={(v) => setActiveGroup(String(v))}
-            options={groupOptions}
-          />
-        </div>
+        <PillScroller
+          className={PLUGIN_GROUP_TABS_WRAP_CLASS}
+          options={groupOptions}
+          active={activeGroup}
+          onSelect={setActiveGroup}
+          prevLabel={t("experts.marketScenePrev")}
+          nextLabel={t("experts.marketSceneNext")}
+        />
       ) : null}
       {filteredPlugins.length === 0 ? (
-        <Empty description={t("plugins.emptyGroup")} />
+        <EmptyState variant="mascot" description={t("plugins.emptyGroup")} />
       ) : (
         <OctopCardGrid className={PLUGIN_CARD_GRID_CLASS}>
           {filteredPlugins.map((plugin) => {

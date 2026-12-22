@@ -388,10 +388,14 @@ export function ActiveAgentCard({
         <SharedExpertHint agent={agent}>
           <ManagedAvatarMark runner={managedRunnerId(agent)}>
             <div
-              className="flex size-6.5 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-none"
+              className={cn(
+                "flex size-6.5 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-none",
+                !agent.icon_url?.trim() &&
+                  "ring-1 ring-inset ring-black/[0.07] dark:ring-white/[0.14]",
+              )}
               style={{
                 color: accent,
-                background: `${accent}14`,
+                background: agent.icon_url?.trim() ? undefined : `${accent}14`,
               }}
             >
               <ExpertIcon
@@ -542,8 +546,15 @@ export function InactiveAgentRow({
       <SharedExpertHint agent={agent}>
         <ManagedAvatarMark runner={managedRunnerId(agent)}>
           <div
-            className="flex size-6.5 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-none"
-            style={{ color: accent, background: `${accent}12` }}
+            className={cn(
+              "flex size-6.5 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-none",
+              !agent.icon_url?.trim() &&
+                "ring-1 ring-inset ring-black/[0.07] dark:ring-white/[0.14]",
+            )}
+            style={{
+              color: accent,
+              background: agent.icon_url?.trim() ? undefined : `${accent}12`,
+            }}
           >
             <ExpertIcon
               iconUrl={agent.icon_url}

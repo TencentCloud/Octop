@@ -19,11 +19,11 @@ const alertVariants = cva(
         default: "bg-card text-card-foreground border-border",
         destructive:
           "border-destructive/30 bg-destructive/8 text-destructive-foreground [&>svg]:text-destructive dark:bg-destructive/14",
-        info: "border-info/30 bg-info/8 text-info-foreground [&>svg]:text-info dark:bg-info/14",
+        info: "border-info/22 bg-[var(--info-surface)] text-info-foreground [&>svg]:text-info dark:bg-info/14",
         success:
           "border-success/30 bg-success/8 text-success-foreground [&>svg]:text-success dark:bg-success/14",
         warning:
-          "border-warning/35 bg-warning/8 text-warning-foreground [&>svg]:text-warning dark:bg-warning/14",
+          "border-warning/28 bg-[var(--warning-surface)] text-warning-foreground [&>svg]:text-warning dark:bg-warning/14",
       },
     },
     defaultVariants: {
@@ -40,10 +40,10 @@ const alertVariantMap = {
 } as const;
 
 const alertIcons: Record<string, React.ReactNode> = {
-  success: <CircleCheckIcon className="size-4 text-success" />,
-  info: <InfoIcon className="size-4 text-info" />,
-  warning: <TriangleAlertIcon className="size-4 text-warning" />,
-  error: <CircleAlertIcon className="size-4 text-destructive" />,
+  success: <CircleCheckIcon className="size-[15px] text-success" />,
+  info: <InfoIcon className="size-[15px] text-info" />,
+  warning: <TriangleAlertIcon className="size-[15px] text-warning" />,
+  error: <CircleAlertIcon className="size-[15px] text-destructive" />,
 };
 
 function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
@@ -134,6 +134,7 @@ function Alert({
   if (closed) return null;
   const resolvedType = type ?? "info";
   const hasIcon = Boolean(showIcon || icon);
+  const hasDescription = Boolean(description);
 
   return (
     <div
@@ -143,7 +144,7 @@ function Alert({
         alertVariants({
           variant: variant ?? alertVariantMap[resolvedType] ?? "default",
         }),
-        "flex w-full items-start gap-3",
+        "flex w-full items-start gap-2.5 rounded-[10px] px-3.5 py-2.5 text-[13px]",
         banner && "rounded-none border-x-0",
         className,
       )}
@@ -151,20 +152,25 @@ function Alert({
       {...rest}
     >
       {hasIcon ? (
-        <span className="mt-0.5 shrink-0">
+        <span className="inline-flex h-5 shrink-0 items-center justify-center">
           {icon ?? alertIcons[resolvedType]}
         </span>
       ) : null}
       <div className="min-w-0 flex-1">
         {message ? (
-          <AlertTitle className="line-clamp-none leading-tight">
+          <AlertTitle
+            className={cn(
+              "line-clamp-none min-h-5 text-[13px] leading-5 tracking-normal",
+              hasDescription ? "font-medium" : "font-normal",
+            )}
+          >
             {message}
           </AlertTitle>
         ) : null}
         {description ? (
           <AlertDescription
             className={cn(
-              "mt-1",
+              "mt-0.5 text-[12.5px] leading-[1.55] font-normal",
               resolvedType === "error"
                 ? "text-destructive/90"
                 : "text-muted-foreground",
@@ -175,7 +181,11 @@ function Alert({
         ) : null}
         {children}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? (
+        <div className="inline-flex min-h-5 shrink-0 items-center">
+          {action}
+        </div>
+      ) : null}
       {closable ? (
         <button
           type="button"
@@ -184,9 +194,9 @@ function Alert({
             setClosed(true);
             onClose?.();
           }}
-          className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded text-current/70 hover:bg-black/10"
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-current/70 transition-colors hover:bg-black/10 hover:text-current"
         >
-          <XIcon className="size-3" />
+          <XIcon className="size-3.5" />
         </button>
       ) : null}
     </div>

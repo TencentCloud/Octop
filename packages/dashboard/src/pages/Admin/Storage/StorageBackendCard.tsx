@@ -291,6 +291,7 @@ export function StorageBackendCard({
             </Tooltip>
             <Tooltip title={t("common.delete")}>
               <OctopCardIconBtn
+                danger
                 aria-label={t("common.delete")}
                 onClick={handleDelete}
               >

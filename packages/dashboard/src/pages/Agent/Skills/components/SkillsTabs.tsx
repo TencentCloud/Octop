@@ -19,7 +19,7 @@ import { useSkills } from "../useSkills";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const SKILLS_TABS_CLASS =
-  "flex flex-1 min-h-0 flex-col **:data-[slot=tabs]:flex **:data-[slot=tabs]:flex-1 **:data-[slot=tabs]:min-h-0 **:data-[slot=tabs]:flex-col **:data-[slot=tabs-header]:shrink-0 **:data-[slot=tabs-header]:mb-1 **:data-[slot=tabs-content]:flex-1 **:data-[slot=tabs-content]:min-h-0 **:data-[slot=tabs-content]:overflow-auto **:data-[slot=tabs-content]:pr-3 max-md:**:data-[slot=tabs-content]:pr-0 [&_[data-slot=tabs-panel][data-state=active]]:h-full";
+  "flex flex-1 min-h-0 flex-col **:data-[slot=tabs]:flex **:data-[slot=tabs]:flex-1 **:data-[slot=tabs]:min-h-0 **:data-[slot=tabs]:flex-col **:data-[slot=tabs-header]:shrink-0 **:data-[slot=tabs-content]:flex-1 **:data-[slot=tabs-content]:min-h-0 **:data-[slot=tabs-content]:overflow-auto **:data-[slot=tabs-content]:pr-3 max-md:**:data-[slot=tabs-content]:pr-0 [&_[data-slot=tabs-panel]:not([hidden])]:h-full";
 import { userCan, userCanAny, PERM } from "@/utils/permissions";
 
 type SkillsTab = "custom" | "builtin" | "skillhub" | "packages";
@@ -114,7 +114,7 @@ export default function SkillsTabs({ agentId }: SkillsTabsProps) {
           key: tab.key,
           label: t(tab.labelKey),
           children: (
-            <div className="pt-1.5 max-md:pr-0">{contentFor(tab.key)}</div>
+            <div className="pt-0 max-md:pr-0">{contentFor(tab.key)}</div>
           ),
         }))}
       />

@@ -403,7 +403,7 @@ export default function AgentSelector({
       >
         {showGroupLabels ? (
           <span
-            className="shrink-0 text-[11px] leading-none font-medium tracking-[0.02em] whitespace-nowrap text-muted-foreground"
+            className="shrink-0 text-xs leading-none font-medium tracking-[0.02em] whitespace-nowrap text-muted-foreground"
             data-group-label={measure ? "" : undefined}
             data-group-key={measure ? groupKey : undefined}
           >
@@ -433,7 +433,12 @@ export default function AgentSelector({
       )}
       style={style}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div
+        className={cn(
+          "flex min-h-7 min-w-0 items-center gap-3",
+          useBar && "h-7",
+        )}
+      >
         {showLabel && !showGroupLabels ? (
           <span className="shrink-0 text-xs leading-none font-medium tracking-[0.02em] text-muted-foreground">
             {heading}

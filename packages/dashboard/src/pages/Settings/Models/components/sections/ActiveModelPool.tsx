@@ -400,7 +400,7 @@ export function ActiveModelPool({
                           {modelOptionLabel(m)}
                         </span>
                         {isPreferred ? (
-                          <Tag className="me-0 flex-none text-[11px] leading-4.5">
+                          <Tag className="me-0 flex-none text-xs leading-4.5">
                             {t("models.preferredBadge")}
                           </Tag>
                         ) : null}

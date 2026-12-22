@@ -154,7 +154,7 @@ export function MediaProviderModal({
       onCancel={() => setProviderModalOpen(false)}
       width={640}
       footer={
-        <div className="flex items-center justify-end gap-1.5">
+        <div className="flex items-center justify-end gap-2">
           <Button onClick={() => setProviderModalOpen(false)}>
             {t("common.cancel")}
           </Button>
@@ -351,7 +351,7 @@ export function MediaProviderModal({
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button
             icon={<RefreshCw size={14} />}
             loading={fetchingModels}

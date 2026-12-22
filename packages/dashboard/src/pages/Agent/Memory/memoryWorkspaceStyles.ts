@@ -3,15 +3,15 @@ import { MEMORY_COLOR_VARS } from "./memoryStyles";
 export const memoryWorkspaceStyles = {
   memoryWorkspace: `${MEMORY_COLOR_VARS} @container/memory flex h-full min-h-0 min-w-0 flex-col [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-[var(--mem-accent)] [&_:focus-visible]:outline-offset-2 [&_h5.octop-typography]:text-sm [&_h5.octop-typography]:font-semibold [&_.octop-card-bordered]:rounded-xl [&_.octop-card-bordered]:border [&_.octop-card-bordered]:border-[var(--fn-card-border-normal)] [&_.octop-card-bordered]:bg-[var(--fn-bg-elevated)] [&_.octop-card-bordered]:shadow-none [&_.octop-collapse]:rounded-xl [&_.octop-collapse]:border [&_.octop-collapse]:border-[var(--fn-card-border-normal)] [&_.octop-collapse]:bg-[var(--fn-bg-elevated)]`,
   memoryBar:
-    "mb-3 flex items-center gap-3 shadow-[inset_0_-1px_var(--fn-border-secondary)] @max-[541px]/memory:flex-wrap @max-[541px]/memory:justify-end @max-[541px]/memory:gap-2 @max-[541px]/memory:shadow-none [&>button]:shrink-0",
+    "mb-2 flex items-center gap-3 border-b border-border @max-[541px]/memory:flex-wrap @max-[541px]/memory:justify-end @max-[541px]/memory:gap-2 @max-[541px]/memory:border-b-0 [&>button]:shrink-0",
   memoryNav:
-    "flex min-w-0 flex-1 overflow-x-auto border-b-0 [scrollbar-width:none] @max-[541px]/memory:basis-full @max-[541px]/memory:shadow-[inset_0_-1px_var(--fn-border-secondary)] [&_a]:mb-0 [&_a]:pb-2.5 [&_a]:text-[15px] [&_a]:leading-[22px] [&_a]:no-underline [&_a:focus-visible]:-outline-offset-2 [&_a:last-child]:mr-0 [&_a[aria-current=page]]:font-normal [&_a[aria-current=page]]:[text-shadow:0_0_0.25px_currentColor]",
+    "flex min-w-0 flex-1 items-center gap-5 overflow-x-auto border-b-0 [scrollbar-width:none] @max-[541px]/memory:basis-full @max-[541px]/memory:border-b @max-[541px]/memory:border-border [&_a]:mb-0 [&_a]:no-underline [&_a:focus-visible]:-outline-offset-2",
   memoryScroll:
-    "min-h-0 flex-1 overflow-auto px-[3px] pt-px pb-2.5 pl-px [scrollbar-gutter:stable]",
+    "min-h-0 flex-1 overflow-auto px-0 pt-1 pb-4 [scrollbar-gutter:stable]",
   settingsContent:
     "grid content-start gap-4 [&>*]:min-w-0 [&>section:focus:not(:focus-visible)]:outline-none",
   defaultsRow:
-    "flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--fn-card-border-normal)] bg-[var(--fn-bg-elevated)] px-3.5 py-2.5 text-start [font:inherit] font-medium text-[var(--fn-text-primary)] active:bg-[var(--fn-bg-selected)] [&_svg]:flex-none [&_svg]:text-[var(--fn-text-secondary)] [&_small]:ms-auto [&_small]:text-end [&_small]:text-xs [&_small]:font-normal [&_small]:text-[var(--fn-text-secondary)]",
+    "flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--fn-card-border-normal)] bg-[var(--fn-bg-elevated)] px-3.5 py-2.5 text-start font-[inherit] font-medium text-[var(--fn-text-primary)] active:bg-[var(--fn-bg-selected)] [&_svg]:flex-none [&_svg]:text-[var(--fn-text-secondary)] [&_small]:ms-auto [&_small]:text-end [&_small]:text-xs [&_small]:font-normal [&_small]:text-[var(--fn-text-secondary)]",
   defaultsHint: "text-[var(--fn-text-secondary)]",
 };
 
@@ -19,7 +19,7 @@ export const conversationStyles = {
   conversationRecords: "flex flex-col gap-3",
   conversationHeader: "flex items-center justify-between gap-3 [&_h3]:m-0",
   conversationTableCard:
-    "[&_.ant-card-body]:p-0 [&_.octop-card-body]:p-0 [&_.ant-table-thead_th]:whitespace-nowrap [&_.octop-ant-table-thead_th]:whitespace-nowrap",
+    "[&_[data-slot=card-content]]:p-0 [&_.ant-card-body]:p-0 [&_.octop-card-body]:p-0 [&_.ant-table-thead_th]:whitespace-nowrap [&_.octop-ant-table-thead_th]:whitespace-nowrap",
   conversationTable:
     "w-full has-[th.conversationIdColumn]:[&_.conversationInlineId]:hidden",
   conversationRefreshBtn:

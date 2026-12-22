@@ -1,10 +1,10 @@
 import { MEMORY_COLOR_VARS } from "./memoryStyles";
 
 export const memoryWeeklyStyles = {
-  activity: `${MEMORY_COLOR_VARS} [--axis:38px] [--turns-fill:color-mix(in_srgb,var(--mem-brand)_52%,var(--mem-sheet))] [--turns-selected:color-mix(in_srgb,var(--mem-brand)_85%,var(--mem-sheet))] min-w-0 rounded-xl border border-[var(--fn-card-border-normal)] bg-[var(--fn-bg-elevated)] p-[clamp(14px,2vw,20px)] tabular-nums text-[var(--mem-ink)] @max-[481px]/memory:[--axis:28px]`,
+  activity: `${MEMORY_COLOR_VARS} [--axis:38px] [--turns-fill:color-mix(in_srgb,var(--mem-brand)_52%,var(--mem-sheet))] [--turns-selected:color-mix(in_srgb,var(--mem-brand)_85%,var(--mem-sheet))] min-w-0 rounded-[14px] border border-border bg-card p-5 shadow-[var(--shadow-surface)] tabular-nums text-foreground @max-[621px]/memory:p-4 @max-[481px]/memory:[--axis:28px]`,
   charts:
     "grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-x-7 gap-y-5",
-  lane: "m-0 min-w-0 [&_figcaption]:mb-3 [&_figcaption]:flex [&_figcaption]:items-center [&_figcaption]:justify-between [&_figcaption]:gap-2 [&_h3]:m-0 [&_h3]:flex [&_h3]:items-center [&_h3]:gap-2.5 [&_h3]:text-sm [&_h3]:font-semibold [&_figcaption>span]:whitespace-nowrap [&_figcaption>span]:text-xs [&_figcaption>span]:text-[var(--mem-muted)] [&_figcaption_b]:text-[17px] [&_figcaption_b]:text-[var(--mem-ink)]",
+  lane: "m-0 min-w-0 [&_figcaption]:mb-3 [&_figcaption]:flex [&_figcaption]:items-center [&_figcaption]:justify-between [&_figcaption]:gap-2 [&_h3]:m-0 [&_h3]:flex [&_h3]:items-center [&_h3]:gap-2.5 [&_h3]:text-sm [&_h3]:font-semibold [&_figcaption>span]:whitespace-nowrap [&_figcaption>span]:text-xs [&_figcaption>span]:text-muted-foreground [&_figcaption_b]:text-[15px] [&_figcaption_b]:font-semibold [&_figcaption_b]:text-foreground",
   scale: "grid grid-cols-[var(--axis)_minmax(0,1fr)]",
   axis: "flex flex-col justify-between text-[11px] leading-none text-[var(--mem-muted)]",
   plot: "relative my-1 h-[68px] touch-pan-y border-y border-[var(--mem-line)] before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed before:border-[var(--mem-line)] before:content-['']",

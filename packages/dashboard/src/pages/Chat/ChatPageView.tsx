@@ -584,8 +584,8 @@ export function ChatPageView(outer: Record<string, any>) {
                       outer.lastTurn.status === "running"
                         ? "info"
                         : outer.lastTurn.status === "failed"
-                        ? "error"
-                        : "warning"
+                          ? "error"
+                          : "warning"
                     }
                     message={
                       outer.lastTurn.status === "running"
@@ -593,8 +593,8 @@ export function ChatPageView(outer: Record<string, any>) {
                             outer.lastTurn.phase === "unconfirmed"
                               ? "chat.turn.unconfirmed"
                               : outer.lastTurn.phase === "waiting"
-                              ? "chat.turn.waiting"
-                              : "chat.turn.resuming",
+                                ? "chat.turn.waiting"
+                                : "chat.turn.resuming",
                             {
                               current:
                                 outer.lastTurn.resume_count +
@@ -609,8 +609,8 @@ export function ChatPageView(outer: Record<string, any>) {
                           (outer.lastTurn.provider_status
                             ? " (HTTP " + outer.lastTurn.provider_status + ")"
                             : outer.lastTurn.recursion_limit
-                            ? " (" + outer.lastTurn.recursion_limit + ")"
-                            : "")
+                              ? " (" + outer.lastTurn.recursion_limit + ")"
+                              : "")
                     }
                     description={
                       outer.lastTurn.status === "limit_reached" &&

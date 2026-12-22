@@ -10,11 +10,11 @@ export type ContextChipVariant =
   | "model";
 
 const VARIANT_BOX_CLASS: Record<ContextChipVariant, string> = {
-  skill: "bg-transparent",
-  connector: "bg-transparent",
-  knowledge: "bg-transparent",
-  expert: "bg-transparent",
-  model: "bg-transparent",
+  skill: "bg-background",
+  connector: "bg-background",
+  knowledge: "bg-background",
+  expert: "bg-background",
+  model: "bg-background",
 };
 
 const VARIANT_ICON_CLASS: Record<ContextChipVariant, string> = {
@@ -67,10 +67,10 @@ export default function ContextChip({
   return (
     <div
       className={cn(
-        "octop-chip-in relative inline-flex h-6 max-w-50 shrink-0 items-center gap-1 rounded-[6px] border-0 py-0 pr-5 pl-0.5 transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "octop-chip-in relative inline-flex h-[26px] max-w-50 shrink-0 items-center gap-1.25 rounded-full border border-border bg-background py-0 pr-6 pl-1.5 transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
         VARIANT_BOX_CLASS[variant],
         compact &&
-          "group/chip-compact h-6 max-w-45 gap-1 bg-(--fn-bg-subtle,rgba(0,0,0,0.025))! px-2.5 py-0",
+          "group/chip-compact h-6 max-w-45 gap-1 border-transparent! bg-(--fn-bg-subtle,rgba(0,0,0,0.025))! px-2.5 py-0",
       )}
     >
       <span
@@ -97,7 +97,7 @@ export default function ContextChip({
         <button
           type="button"
           className={cn(
-            "absolute top-1/2 right-0 inline-flex size-4.5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none opacity-55 transition-[opacity,background,color] duration-150 hover:opacity-100",
+            "absolute top-1/2 right-[3px] inline-flex size-4.5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none opacity-55 transition-[opacity,background,color] duration-150 hover:opacity-100",
             VARIANT_REMOVE_CLASS[variant],
           )}
           onClick={onRemove}

@@ -36,9 +36,9 @@ const NEW_CHAT_BTN_CLASS =
 const SEND_BTN_CLASS =
   "chat-send-btn octop-btn-primary inline-flex size-8 cursor-pointer items-center justify-center rounded-[10px] border-0 shadow-none transition-[opacity,background-color,box-shadow,transform,filter] duration-150 ease-(--octop-ease) outline-none active:enabled:scale-[0.95] disabled:cursor-not-allowed disabled:bg-(--chip)! disabled:text-muted-foreground! disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2";
 const MOBILE_OVERFLOW_ITEM_CLASS =
-  "relative flex min-h-9 w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground";
+  "relative flex min-h-9 w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent active:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45";
 const MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS =
-  "bg-primary/10 text-foreground hover:bg-primary/15 active:bg-primary/15";
+  "bg-[color-mix(in_srgb,var(--primary)_8%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]";
 const MOBILE_OVERFLOW_ITEM_MAIN_CLASS =
   "inline-flex flex-none items-center gap-2 whitespace-nowrap text-[13px] font-normal text-foreground [&_svg]:shrink-0";
 const PLUS_MENU_ITEM_CLASS =
@@ -50,7 +50,7 @@ const PLUS_MENU_SUBTRIGGER_MAIN_CLASS =
 const MOBILE_OVERFLOW_ITEM_META_CLASS =
   "inline-flex shrink-0 items-center justify-end gap-2 text-muted-foreground [&_svg]:shrink-0";
 const REASONING_CHOICE_CLASS =
-  "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground";
+  "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const REASONING_CHOICE_ACTIVE_CLASS = "bg-accent text-primary font-medium";
 const REASONING_SECTION_LABEL_CLASS =
   "px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground";

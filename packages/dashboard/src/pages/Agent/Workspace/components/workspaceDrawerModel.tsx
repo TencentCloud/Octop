@@ -31,25 +31,25 @@ export const TREE_GIT_BADGE_TONE_CLASS: Record<string, string> = {
   U: "text-[#8250df]",
 };
 export const VIEWER_HEADER_CLASS =
-  "flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3.5 py-2.5 max-md:gap-2 max-md:px-2.5 max-md:py-2";
+  "flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3.5 py-2 max-md:gap-2 max-md:px-2.5 max-md:py-2";
 export const MOBILE_BACK_BTN_CLASS =
   "mr-1 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground";
 export const TOOLBAR_CLASS =
   "flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-md:gap-1";
 export const TOOL_BTN_CLASS =
-  "inline-flex h-7.5 cursor-pointer items-center justify-center gap-1.25 rounded-[6px] border border-border bg-muted px-2.5 text-xs text-muted-foreground transition-[color,border-color,background] duration-150 hover:border-border hover:bg-card hover:text-foreground";
+  "inline-flex h-7 cursor-pointer items-center justify-center gap-1.25 rounded-[7px] border border-border bg-background px-2.5 text-xs text-muted-foreground transition-[color,border-color,background] duration-150 hover:border-(--border-strong) hover:bg-accent hover:text-foreground";
 export const TOOL_BTN_PRIMARY_CLASS = cn(
   TOOL_BTN_CLASS,
   "border-[color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)]",
 );
-export const TOOL_BTN_ICON_CLASS = cn(TOOL_BTN_CLASS, "w-7.5 px-0");
+export const TOOL_BTN_ICON_CLASS = cn(TOOL_BTN_CLASS, "w-7 px-0");
 export const VIEWER_LOADING_CLASS = "flex justify-center p-8";
 export const VIEWER_EMPTY_CLASS =
   "flex min-h-0 flex-1 items-center justify-center";
 export const VIEWER_BODY_CLASS =
   "min-h-0 flex-1 overflow-auto overscroll-contain";
 export const DIR_LISTING_GRID_CLASS =
-  "grid w-full min-w-0 grid-cols-[minmax(0,2fr)_72px_72px_minmax(0,1fr)] items-center gap-2 px-3.5 py-2 text-left *:min-w-0 *:truncate max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden @max-[420px]/workspace-embed:grid-cols-[minmax(0,1fr)_64px_56px] @max-[420px]/workspace-embed:[&>*:nth-child(4)]:hidden";
+  "grid w-full min-w-0 grid-cols-[minmax(0,2fr)_72px_72px_minmax(120px,1fr)] items-center gap-2 px-3.5 py-2.25 text-left *:min-w-0 *:truncate max-md:grid-cols-[minmax(0,1fr)_64px] max-md:[&>*:nth-child(3)]:hidden max-md:[&>*:nth-child(4)]:hidden @max-[420px]/workspace-embed:grid-cols-[minmax(0,1fr)_64px_56px] @max-[420px]/workspace-embed:[&>*:nth-child(4)]:hidden";
 export const DIR_LISTING_META_CLASS = "truncate text-xs text-muted-foreground";
 
 export interface FileInfo {

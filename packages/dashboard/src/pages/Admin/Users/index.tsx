@@ -2,7 +2,9 @@ import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Network } from "lucide-react";
+import { cn } from "@octop/ui";
 import PageShell from "@/layouts/PageShell";
+import { PANEL_BODY_CLASS, PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 import TabBar, { type TabBarItem } from "@/components/TabLabel/TabBar";
 import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
 import RolesPanel from "./RolesPanel";
@@ -20,7 +22,7 @@ import wecomIcon from "@/assets/channels/wecom.svg";
 import dingtalkIcon from "@/assets/channels/dingtalk.svg";
 import openidIcon from "@/assets/providers/openid.svg";
 
-const SSO_PANEL_CLASS = "w-full min-w-0 pb-6";
+const SSO_PANEL_CLASS = cn(PANEL_SHELL_CLASS, "w-full pb-0");
 
 type TabKey = "local" | "roles" | "groups" | OauthAppKind | "oidc" | "ldap";
 
@@ -77,7 +79,9 @@ function OauthTabPanel({ kind }: { kind: OauthAppKind }) {
         title={t(provider.titleKey)}
         description={t(provider.descKey)}
       />
-      <OauthProviderCard provider={provider} standalone />
+      <div className={PANEL_BODY_CLASS}>
+        <OauthProviderCard provider={provider} standalone />
+      </div>
     </div>
   );
 }
@@ -114,7 +118,9 @@ function AdminUsersPageBody() {
           title={t("adminSso.oidcTitle")}
           description={t("adminSso.oidcDesc")}
         />
-        <SsoPanel />
+        <div className={PANEL_BODY_CLASS}>
+          <SsoPanel />
+        </div>
       </div>
     );
   } else if (activeTab === "ldap") {
@@ -125,7 +131,9 @@ function AdminUsersPageBody() {
           title={t("adminSso.ldapTitle")}
           description={t("adminSso.ldapDesc")}
         />
-        <LdapPanel />
+        <div className={PANEL_BODY_CLASS}>
+          <LdapPanel />
+        </div>
       </div>
     );
   } else if (
@@ -138,6 +146,7 @@ function AdminUsersPageBody() {
 
   return (
     <PageShell.Tabbed
+      pinBody
       title={t("pageShell.adminUsers.title")}
       subtitle={t("pageShell.adminUsers.subtitle")}
       tabBar={

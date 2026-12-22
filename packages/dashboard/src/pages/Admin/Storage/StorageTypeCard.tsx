@@ -45,7 +45,7 @@ export const StorageTypeCard = memo(function StorageTypeCard({
       onClick={() => onClick(typeDef)}
       configuredBadge={
         isConfigured ? (
-          <div className="absolute top-3 right-3 flex items-center gap-0.75 text-xs font-medium text-success">
+          <div className="absolute top-3 right-3 flex items-center gap-1 text-xs font-medium text-success">
             <CheckCircle size={15} />
             <span>{t("storage.configuredBadge")}</span>
           </div>

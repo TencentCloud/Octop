@@ -52,15 +52,18 @@ export function ResourceAvatar({
           ...(tinted ? { background: preset.bg, color: preset.fg } : null),
         }
       : undefined;
+  const hasImage = photo || portrait;
   const PresetIcon = preset.Icon;
   return (
     <span
+      data-avatar-frame={hasImage ? "" : undefined}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden [&_img]:size-full [&_img]:object-cover",
         large
           ? "size-16 rounded-[18px] [&_svg]:size-7.5"
           : "size-14 rounded-2xl [&_svg]:size-6.5",
-        portrait && "bg-transparent",
+        hasImage &&
+          "relative bg-muted/75 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.12] dark:after:border-white/[0.18]",
         className,
       )}
       style={style}

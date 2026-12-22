@@ -12,6 +12,7 @@ import {
 } from "@/utils/desktopBridge";
 import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { TabPanelHeader } from "./TabPanelHeader";
+import { PANEL_BODY_CLASS, PANEL_SHELL_CLASS } from "@/layouts/tabPanelLayout";
 import {
   UPDATE_ACTIONS_CLASS,
   UPDATE_ALERT_BASE_CLASS,
@@ -160,138 +161,139 @@ export default function DesktopUpdatePanel() {
           });
 
   return (
-    <div className="w-full min-w-0">
+    <div className={cn(PANEL_SHELL_CLASS, "w-full")}>
       <TabPanelHeader
         icon={<RefreshCw size={22} />}
         title={t("advancedSettings.update.title")}
         description={t("advancedSettings.update.shellManaged")}
       />
-
-      <section
-        className={cn(UPDATE_PANEL_CLASS, "max-w-160")}
-        aria-label={t("advancedSettings.update.panelTitle")}
-      >
-        <div className={UPDATE_PANEL_TITLE_ROW_CLASS}>
-          <span className={UPDATE_PANEL_TITLE_ICON_CLASS}>
-            <Sparkles size={16} />
-          </span>
-          <h3 className={UPDATE_PANEL_TITLE_CLASS}>
-            {t("advancedSettings.update.panelTitle")}
-          </h3>
-        </div>
-
-        <div className={UPDATE_STABLE_ROW_CLASS}>
-          <Switch
-            checked={settings?.stableOnly !== false}
-            onChange={(checked) => void handleStableOnlyChange(checked)}
-            disabled={checking || upgrading}
-          />
-          <div className="min-w-0">
-            <p className={UPDATE_STABLE_LABEL_CLASS}>
-              {t("advancedSettings.update.stableOnlyLabel")}
-            </p>
-            <p className={UPDATE_STABLE_HINT_CLASS}>
-              {t("advancedSettings.update.stableOnlyHint")}
-            </p>
+      <div className={PANEL_BODY_CLASS}>
+        <section
+          className={cn(UPDATE_PANEL_CLASS, "max-w-160")}
+          aria-label={t("advancedSettings.update.panelTitle")}
+        >
+          <div className={UPDATE_PANEL_TITLE_ROW_CLASS}>
+            <span className={UPDATE_PANEL_TITLE_ICON_CLASS}>
+              <Sparkles size={16} />
+            </span>
+            <h3 className={UPDATE_PANEL_TITLE_CLASS}>
+              {t("advancedSettings.update.panelTitle")}
+            </h3>
           </div>
-        </div>
 
-        <div className={UPDATE_VERSION_GRID_CLASS}>
-          <div className={UPDATE_VERSION_CARD_CLASS}>
-            <span className={UPDATE_VERSION_LABEL_CLASS}>
-              {t("advancedSettings.update.currentVersion")}
-            </span>
-            <span className={UPDATE_VERSION_VALUE_CLASS}>
-              {result?.currentVersion || "—"}
-            </span>
-          </div>
-          <div className={UPDATE_VERSION_CARD_CLASS}>
-            <span className={UPDATE_VERSION_LABEL_CLASS}>
-              {t("advancedSettings.update.latestVersion")}
-            </span>
-            <span className={UPDATE_VERSION_VALUE_CLASS}>
-              {result?.latestVersion ?? (
-                <span className={UPDATE_NOT_CHECKED_CLASS}>
-                  {t("advancedSettings.update.notChecked")}
-                </span>
-              )}
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {hasUpdate && (
-                <span className={UPDATE_VERSION_BADGE_CLASS}>
-                  {t("advancedSettings.update.updateAvailable")}
-                </span>
-              )}
+          <div className={UPDATE_STABLE_ROW_CLASS}>
+            <Switch
+              checked={settings?.stableOnly !== false}
+              onChange={(checked) => void handleStableOnlyChange(checked)}
+              disabled={checking || upgrading}
+            />
+            <div className="min-w-0">
+              <p className={UPDATE_STABLE_LABEL_CLASS}>
+                {t("advancedSettings.update.stableOnlyLabel")}
+              </p>
+              <p className={UPDATE_STABLE_HINT_CLASS}>
+                {t("advancedSettings.update.stableOnlyHint")}
+              </p>
             </div>
           </div>
-        </div>
 
-        {result?.status === "error" && (
-          <div
-            className={cn(UPDATE_ALERT_BASE_CLASS, UPDATE_ALERT_ERROR_CLASS)}
-          >
-            <span>{result.error}</span>
+          <div className={UPDATE_VERSION_GRID_CLASS}>
+            <div className={UPDATE_VERSION_CARD_CLASS}>
+              <span className={UPDATE_VERSION_LABEL_CLASS}>
+                {t("advancedSettings.update.currentVersion")}
+              </span>
+              <span className={UPDATE_VERSION_VALUE_CLASS}>
+                {result?.currentVersion || "—"}
+              </span>
+            </div>
+            <div className={UPDATE_VERSION_CARD_CLASS}>
+              <span className={UPDATE_VERSION_LABEL_CLASS}>
+                {t("advancedSettings.update.latestVersion")}
+              </span>
+              <span className={UPDATE_VERSION_VALUE_CLASS}>
+                {result?.latestVersion ?? (
+                  <span className={UPDATE_NOT_CHECKED_CLASS}>
+                    {t("advancedSettings.update.notChecked")}
+                  </span>
+                )}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {hasUpdate && (
+                  <span className={UPDATE_VERSION_BADGE_CLASS}>
+                    {t("advancedSettings.update.updateAvailable")}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-        )}
 
-        <div className={UPDATE_ACTIONS_CLASS}>
-          <button
-            type="button"
-            className={UPDATE_BTN_SECONDARY_CLASS}
-            onClick={() => void handleCheck()}
-            disabled={checking || upgrading}
-          >
-            <RefreshCw
-              size={14}
-              className={checking ? "animate-spin" : undefined}
-            />
-            {checking
-              ? t("advancedSettings.update.checking")
-              : t("advancedSettings.update.checkButton")}
-          </button>
+          {result?.status === "error" && (
+            <div
+              className={cn(UPDATE_ALERT_BASE_CLASS, UPDATE_ALERT_ERROR_CLASS)}
+            >
+              <span>{result.error}</span>
+            </div>
+          )}
 
-          {hasUpdate && (
+          <div className={UPDATE_ACTIONS_CLASS}>
             <button
               type="button"
-              className={UPDATE_BTN_PRIMARY_CLASS}
-              onClick={handleUpgrade}
-              disabled={upgrading}
+              className={UPDATE_BTN_SECONDARY_CLASS}
+              onClick={() => void handleCheck()}
+              disabled={checking || upgrading}
             >
-              {upgrading
-                ? t("advancedSettings.update.upgrading")
-                : t("advancedSettings.update.upgradeButton")}
-            </button>
-          )}
-        </div>
-
-        {progress?.phase === "error" && (
-          <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            <span>{t("advancedSettings.update.shellProgressError")}</span>
-          </div>
-        )}
-
-        {progress && progress.phase !== "error" && (
-          <div className="mt-3 flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <RefreshCw size={13} className="animate-spin" />
-              <span>{progressLabel}</span>
-            </div>
-            <div
-              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress.percent ?? 0}
-              aria-label={progressLabel}
-            >
-              <div
-                className="h-full rounded-full bg-primary transition-[width] duration-200"
-                style={{ width: `${progress.percent ?? 0}%` }}
+              <RefreshCw
+                size={14}
+                className={checking ? "animate-spin" : undefined}
               />
-            </div>
+              {checking
+                ? t("advancedSettings.update.checking")
+                : t("advancedSettings.update.checkButton")}
+            </button>
+
+            {hasUpdate && (
+              <button
+                type="button"
+                className={UPDATE_BTN_PRIMARY_CLASS}
+                onClick={handleUpgrade}
+                disabled={upgrading}
+              >
+                {upgrading
+                  ? t("advancedSettings.update.upgrading")
+                  : t("advancedSettings.update.upgradeButton")}
+              </button>
+            )}
           </div>
-        )}
-      </section>
+
+          {progress?.phase === "error" && (
+            <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <span>{t("advancedSettings.update.shellProgressError")}</span>
+            </div>
+          )}
+
+          {progress && progress.phase !== "error" && (
+            <div className="mt-3 flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <RefreshCw size={13} className="animate-spin" />
+                <span>{progressLabel}</span>
+              </div>
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent ?? 0}
+                aria-label={progressLabel}
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-200"
+                  style={{ width: `${progress.percent ?? 0}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

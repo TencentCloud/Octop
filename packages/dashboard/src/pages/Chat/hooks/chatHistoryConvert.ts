@@ -1,8 +1,5 @@
 import type { TokenUsage, CallEntry } from "@/api/types";
-import type {
-  ThreadArtifact,
-  TurnOutcome,
-} from "@/api/modules/octopThreads";
+import type { ThreadArtifact, TurnOutcome } from "@/api/modules/octopThreads";
 import * as chatStore from "./chatStore";
 import {
   extractToolData,

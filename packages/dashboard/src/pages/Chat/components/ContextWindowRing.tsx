@@ -20,7 +20,7 @@ import { contextUsedPercent } from "../hooks/useChatContextWindow";
 const LEGEND_ITEM_CLASS =
   "grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12px] text-muted-foreground";
 const RING_BTN_CLASS =
-  "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent p-0 hover:bg-accent";
+  "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-transparent p-0 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2";
 
 const DEFAULT_MAX = 128_000;
 const BREAKDOWN_CACHE_TTL_MS = 30_000;
@@ -362,7 +362,7 @@ export default function ContextWindowRing({
 
   const ringInner = (
     <>
-      <svg className="block size-6" viewBox="0 0 32 32" aria-hidden>
+      <svg className="block size-[22px]" viewBox="0 0 32 32" aria-hidden>
         <circle
           className="stroke-[color-mix(in_srgb,var(--foreground)_14%,transparent)]"
           cx="16"
@@ -386,8 +386,8 @@ export default function ContextWindowRing({
         />
       </svg>
       <span
-        className={`pointer-events-none absolute inset-0 flex items-center justify-center leading-none font-semibold tabular-nums text-muted-foreground ${
-          isTripleDigit ? "text-[8px]" : "text-[9px]"
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center leading-none font-semibold tabular-nums text-foreground/80 ${
+          isTripleDigit ? "text-[8px]" : "text-[9.5px]"
         }`}
       >
         {usedPct}

@@ -127,7 +127,7 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
           ) : null}
           <Button
             size="small"
-            type="primary"
+            type="default"
             icon={<Download size={14} />}
             className={MARKET_CREATE_BTN_CLASS}
             onClick={(event) => {
