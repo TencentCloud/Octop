@@ -166,7 +166,7 @@ class GlobalSearchService:
                 index_state=snapshot.state,
                 build_epoch=snapshot.build_epoch,
                 truncated=False,
-                single_char_title_only=plan.single_char_title_only,
+                single_char_title_only=False,
                 cursor_stale=experts_page.cursor_stale,
             )
         if scope == "files":
@@ -180,7 +180,7 @@ class GlobalSearchService:
                 index_state=snapshot.state,
                 build_epoch=snapshot.build_epoch,
                 truncated=files_page.truncated,
-                single_char_title_only=plan.single_char_title_only,
+                single_char_title_only=False,
                 cursor_stale=files_page.cursor_stale,
             )
         expand_hits, page = self._search_conversations(

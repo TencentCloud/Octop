@@ -192,6 +192,31 @@ def test_cjk_body_and_ascii_single_char_title_only(env: dict) -> None:
     assert [item.thread_id for item in ascii_q.items] == ["t1"]
 
 
+@pytest.mark.parametrize(
+    ("scope", "title_only", "field", "expected"),
+    [
+        ("conversations", True, "thread_id", "t1"),
+        ("files", False, "filename", "plan.txt"),
+        ("experts", False, "description", "data"),
+    ],
+)
+def test_single_char_title_only_is_conversation_specific(
+    env: dict, scope: str, title_only: bool, field: str, expected: str
+) -> None:
+    repos = env["repos"]
+    repos.agent_repo.update_config("agt", name="Guide", description="data")
+    insert_thread(
+        repos, thread_id="t1", agent_id="agt", user_id=env["owner"], title="alpha", last_active=1
+    )
+    set_artifacts(repos.thread_repo, "t1", ["docs/plan.txt"])
+    client, _ = _http_server(env)
+    response = client.get("/api/threads/search", params={"q": "a", "scope": scope})
+    assert response.status_code == 200
+    body = response.json()
+    assert [item[field] for item in body["items"]] == [expected]
+    assert body["single_char_title_only"] is title_only
+
+
 def test_scattered_grams_501st_hit_and_empty_batches(env: dict) -> None:
     repos = env["repos"]
     insert_thread(
