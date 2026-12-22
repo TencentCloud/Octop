@@ -36,6 +36,8 @@ import "./styles/spin-override.css";
 
 const MainLayout = lazy(() => import("./layouts/MainLayout"));
 const LoginPage = lazy(() => import("./pages/Login"));
+// 工作台入口独立加载，普通登录页无需下载平台 SDK。
+const WorkbenchLogin = lazy(() => import("./pages/Login/WorkbenchLogin"));
 const OidcComplete = lazy(() => import("./pages/Login/OidcComplete"));
 const SetupPage = lazy(() => import("./pages/Setup"));
 const InvitePage = lazy(() => import("./pages/Invite"));
@@ -248,6 +250,14 @@ function ThemedApp() {
           <Suspense fallback={<BrandLoading viewport />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/feishu"
+                element={<WorkbenchLogin kind="feishu" />}
+              />
+              <Route
+                path="/dingtalk"
+                element={<WorkbenchLogin kind="dingtalk" />}
+              />
               <Route path="/login/oidc/complete" element={<OidcComplete />} />
               <Route path="/setup" element={<SetupPage />} />
               <Route path="/invite" element={<InvitePage />} />

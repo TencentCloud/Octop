@@ -363,6 +363,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(auth_device.router, "/api/auth", ["auth"]),
             _RouterMount(auth_oidc.router, "/api/auth", ["auth"]),
             _RouterMount(auth_oauth.router, "/api/auth", ["auth"]),
+            _RouterMount(auth_oauth.workbench_router, "", ["auth"]),
             _RouterMount(auth_ldap.router, "/api/auth", ["auth"]),
             _RouterMount(invites.public_router, "/api/auth/invite", ["auth"]),
             _RouterMount(preferences.router, "/api", ["auth"]),

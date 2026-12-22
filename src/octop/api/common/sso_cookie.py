@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 
 from octop.api.common.public_base import resolve_public_base
 
@@ -23,7 +23,8 @@ def request_is_https(request: Request) -> bool:
     return resolve_public_base(request).split(":", 1)[0].lower() == "https"
 
 
-def set_sso_state_cookie(response: JSONResponse, request: Request, state: str) -> None:
+def set_sso_state_cookie(response: Response, request: Request, state: str) -> None:
+    """将本次授权状态写入发起请求的浏览器，供扫码和工作台回调校验。"""
     response.set_cookie(
         SSO_STATE_COOKIE,
         state,

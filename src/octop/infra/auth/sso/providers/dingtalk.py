@@ -60,11 +60,13 @@ class DingTalkAdapter:
         login_state: SsoLoginStateRow,
         redirect_uri: str,
     ) -> tuple[str, dict[str, Any]]:
-        del redirect_uri, login_state  # Token exchange does not use redirect_uri / PKCE.
+        del redirect_uri
         if row.client_secret_enc is None:
             raise ValueError("DingTalk app secret is not configured")
         secret = decrypt_secret(self._service._services.secret_repo, row.client_secret_enc)
         with self._service._http_client() as client:
+            if login_state.is_sdk_login:
+                return self._workbench_identity(client, row.client_id, secret, code)
             token_response = client.post(
                 f"{_API}/v1.0/oauth2/userAccessToken",
                 json={
@@ -99,6 +101,42 @@ class DingTalkAdapter:
         if not isinstance(subject, str) or not subject:
             raise jwt.InvalidTokenError("DingTalk user info has no unionId or openId")
         return subject, self.to_claims(identity)
+
+    @staticmethod
+    def _workbench_identity(
+        client: httpx.Client, client_id: str, secret: str, code: str
+    ) -> tuple[str, dict[str, Any]]:
+        """仅信任企业内部应用凭据换回的成员，使用与网页登录一致的 unionId 关联账号。"""
+        response = client.post(
+            f"{_API}/v1.0/oauth2/accessToken", json={"appKey": client_id, "appSecret": secret}
+        )
+        response.raise_for_status()
+        payload = response.json()
+        token = payload.get("accessToken") if isinstance(payload, dict) else None
+        if not isinstance(token, str) or not token.strip():
+            raise ValueError("Invalid DingTalk app token response")
+        response = client.post(
+            f"{_OAPI}/topapi/v2/user/getuserinfo",
+            params={"access_token": token},
+            json={"code": code},
+        )
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict) or data.get("errcode") not in (0, "0"):
+            raise ValueError("DingTalk code exchange failed")
+        member = data.get("result")
+        if not isinstance(member, dict):
+            raise ValueError("Invalid DingTalk member response")
+        subject = member.get("unionid")
+        userid = member.get("userid")
+        if (
+            not isinstance(subject, str)
+            or not subject.strip()
+            or not isinstance(userid, str)
+            or not userid.strip()
+        ):
+            raise jwt.InvalidTokenError("DingTalk member identity is missing")
+        return subject, DingTalkAdapter.to_claims({"nick": member.get("name")})
 
     def test_connection(self, row: SsoProviderRow) -> dict[str, bool | str]:
         if row.client_secret_enc is None:

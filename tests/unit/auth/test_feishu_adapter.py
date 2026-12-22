@@ -96,7 +96,7 @@ def test_feishu_complete_login_reads_v2_token_without_data_wrapper(
             json={"code": 0, "msg": "ok", "data": {"union_id": "on_union", "name": "Ada"}},
         )
 
-    login_state = type("State", (), {"code_verifier": "pkce"})()
+    login_state = type("State", (), {"is_sdk_login": False, "code_verifier": "pkce"})()
     real_client = httpx.Client
 
     def factory(*args: object, **kwargs: object) -> httpx.Client:
@@ -151,7 +151,7 @@ def test_feishu_complete_login_unwraps_envelope_and_falls_back_to_open_id(
     login_state = type(
         "State",
         (),
-        {"code_verifier": "pkce", "nonce": "n", "provider_id": row.id},
+        {"is_sdk_login": False, "code_verifier": "pkce", "nonce": "n", "provider_id": row.id},
     )()
     real_client = httpx.Client
 
@@ -186,7 +186,7 @@ def test_feishu_token_envelope_error_is_value_error(service: SsoService) -> None
         kwargs.pop("transport", None)
         return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)
 
-    login_state = type("State", (), {"code_verifier": "pkce"})()
+    login_state = type("State", (), {"is_sdk_login": False, "code_verifier": "pkce"})()
     with (
         patch("octop.infra.auth.sso.service.httpx.Client", side_effect=factory),
         pytest.raises(ValueError, match="invalid scope"),
@@ -214,7 +214,7 @@ def test_feishu_missing_subject_is_invalid_token(service: SsoService) -> None:
         kwargs.pop("transport", None)
         return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)
 
-    login_state = type("State", (), {"code_verifier": "pkce"})()
+    login_state = type("State", (), {"is_sdk_login": False, "code_verifier": "pkce"})()
     with (
         patch("octop.infra.auth.sso.service.httpx.Client", side_effect=factory),
         pytest.raises(jwt.InvalidTokenError),

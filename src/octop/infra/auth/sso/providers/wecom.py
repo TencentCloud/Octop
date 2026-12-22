@@ -11,12 +11,15 @@ import jwt
 from octop.infra.auth.sso.crypto import decrypt_secret
 from octop.infra.auth.sso.public_base import oauth_callback_path
 from octop.infra.db.repos.sso import SsoLoginStateRow, SsoProviderRow
+from octop.infra.utils.paths import is_single_path_segment
 
 if TYPE_CHECKING:
     from octop.infra.auth.sso.service import SsoService
 
-# Browser / QR web login (path 98152), not in-WeCom oauth2 authorize.
+# 扫码登录和企微内置浏览器使用不同的授权端点，共用应用配置和回调。
 _AUTHORIZE = "https://login.work.weixin.qq.com/wwlogin/sso/login"
+_WORKBENCH_AUTHORIZE = "https://open.weixin.qq.com/connect/oauth2/authorize"
+_ACTIVE_MEMBER_STATUS = 1
 _API = "https://qyapi.weixin.qq.com"
 
 
@@ -30,6 +33,8 @@ def wecom_agent_id(row: SsoProviderRow) -> str:
 
 
 class WeComAdapter:
+    """负责企业微信自建应用的扫码、工作台授权和企业成员校验。"""
+
     kind = "wecom"
     callback_path = oauth_callback_path()
     default_scopes = ""
@@ -64,6 +69,19 @@ class WeComAdapter:
         }
         return f"{_AUTHORIZE}?{urlencode(params)}"
 
+    @staticmethod
+    def workbench_authorize_url(row: SsoProviderRow, state: str, redirect_uri: str) -> str:
+        """根据已校验的应用配置、一次性状态和服务端回调地址生成基础身份静默授权链接。"""
+        params = {
+            "appid": row.client_id,
+            "agentid": wecom_agent_id(row),
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "snsapi_base",
+            "state": state,
+        }
+        return f"{_WORKBENCH_AUTHORIZE}?{urlencode(params)}#wechat_redirect"
+
     def complete_login(
         self,
         code: str,
@@ -72,6 +90,7 @@ class WeComAdapter:
         login_state: SsoLoginStateRow,
         redirect_uri: str,
     ) -> tuple[str, dict[str, Any]]:
+        """用授权码换取企业成员身份，返回绑定标识和资料，拒绝外部联系人和不可用成员。"""
         del redirect_uri, login_state
         if row.client_secret_enc is None:
             raise ValueError("WeCom app secret is not configured")
@@ -95,7 +114,11 @@ class WeComAdapter:
                 detail = errmsg if isinstance(errmsg, str) and errmsg else f"WeCom error {errcode}"
                 raise ValueError(detail)
             userid = identity.get("userid")
-            if not isinstance(userid, str) or not userid:
+            if (
+                not isinstance(userid, str)
+                or userid != userid.strip()
+                or not is_single_path_segment(userid)
+            ):
                 raise jwt.InvalidTokenError("WeCom user info has no userid")
             claims = self._member_claims(client, access_token=access_token, userid=userid)
             user_ticket = identity.get("user_ticket")
@@ -142,15 +165,24 @@ class WeComAdapter:
 
     @staticmethod
     def _member_claims(client: httpx.Client, *, access_token: str, userid: str) -> dict[str, Any]:
+        """通过自建应用的成员查询权限验证可见性和激活状态，不能仅凭网页授权返回的 ID 开户。"""
         response = client.get(
             f"{_API}/cgi-bin/user/get",
             params={"access_token": access_token, "userid": userid},
         )
         response.raise_for_status()
         payload = response.json()
-        if not isinstance(payload, dict) or payload.get("errcode", 0) not in (0, "0", None):
-            return {}
+        if (
+            not isinstance(payload, dict)
+            or payload.get("errcode") not in (0, "0")
+            or payload.get("userid") != userid
+            or payload.get("status") != _ACTIVE_MEMBER_STATUS
+        ):
+            raise jwt.InvalidTokenError("WeCom member unavailable")
+        # 仅将可直接用于本地账号的标识作为候选名称，绑定始终使用完整的原始 UserID。
         claims: dict[str, Any] = {}
+        if userid[0].isascii() and userid[0].isalnum():
+            claims["preferred_username"] = userid
         name = payload.get("name")
         email = payload.get("biz_mail") or payload.get("email")
         if isinstance(name, str) and name.strip():

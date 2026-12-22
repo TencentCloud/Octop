@@ -75,6 +75,8 @@ _JWT_EXEMPT_EXACT = (
     "/api/auth/oidc/exchange",
     "/api/auth/oauth/status",
     "/api/auth/oauth/start",
+    "/api/auth/oauth/workbench/start",
+    "/api/auth/oauth/workbench/complete",
     "/api/auth/oauth/callback",
     "/api/auth/oauth/exchange",
     "/api/auth/ldap/status",

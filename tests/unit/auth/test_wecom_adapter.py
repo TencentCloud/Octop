@@ -86,7 +86,13 @@ def test_wecom_complete_login_reads_userid(service: SsoService) -> None:
         if request.url.path.endswith("/cgi-bin/user/get"):
             return httpx.Response(
                 200,
-                json={"errcode": 0, "name": "Zhang San", "email": "zs@example.com"},
+                json={
+                    "errcode": 0,
+                    "userid": "zhangsan",
+                    "status": 1,
+                    "name": "Zhang San",
+                    "email": "zs@example.com",
+                },
             )
         if request.url.path.endswith("/cgi-bin/auth/getuserdetail"):
             return httpx.Response(

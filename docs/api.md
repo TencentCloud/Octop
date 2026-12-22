@@ -1,6 +1,7 @@
 # API Reference
 
-Every route is mounted under `/api`. JSON unless otherwise noted; SSE
+API routes are mounted under `/api`. The WeCom workbench opens the public
+browser route `GET /wecom` at the site root. JSON unless otherwise noted. SSE
 endpoints emit `text/event-stream`; chat turns use a WebSocket
 described in [Chat (WebSocket)](#chat-websocket).
 
@@ -91,6 +92,31 @@ If you serve the dashboard behind a CSP, allow
 does not set these headers itself.
 
 ## Setup & auth
+
+The dashboard serves `/feishu` and `/dingtalk?corpid=$CORPID$` in the
+corresponding workbench clients. DingTalk substitutes the current CorpID.
+The client SDK obtains a one-time code. Only the configured provider can
+verify it. Both endpoints below require the same dashboard and API origin.
+
+| Method | Path under `/api` | Auth | Request and response |
+|---|---|---|---|
+| POST | `/auth/oauth/workbench/start` | public | `{kind}` (feishu or dingtalk) → `{client_id, state}` and an HttpOnly cookie |
+| POST | `/auth/oauth/workbench/complete` | state cookie | `{state, code}` → `{redirect}` to the exchange page or login error |
+
+SDK states cannot be used for account linking or web OAuth callbacks.
+Both flows reuse the provider's existing identity mapping and the same
+one-time login code exchange as WeCom. Responses must not be cached.
+
+The WeCom application homepage is **`GET /wecom`** (no `/api` prefix).
+The route takes no parameters and returns a non-cacheable 302. In the WeCom
+client it starts same-window `snsapi_base` authorization, sets the SSO state
+cookie and fixes the destination to `/chat`. Other browsers go to `/login`.
+The callback at `/api/auth/oauth/callback` checks the cookie and consumes the
+state once. After verifying an active, visible member, Octop resolves the
+existing identity or creates a regular user. The dashboard exchanges the
+single-use login code at `/api/auth/oidc/exchange`. The QR flow still uses
+`POST /api/auth/oauth/start`. Both WeCom flows require member lookup access.
+Changing a linked provider's CorpID returns HTTP 400.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|

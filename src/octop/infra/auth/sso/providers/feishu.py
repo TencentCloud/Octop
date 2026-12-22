@@ -97,16 +97,18 @@ class FeishuAdapter:
         secret = decrypt_secret(self._service._services.secret_repo, row.client_secret_enc)
         open_base = _FEISHU_OPEN[feishu_region(row)]
         with self._service._http_client() as client:
+            # 客户端 JSAPI 获取的免登码没有经过网页重定向或 PKCE 协商。
+            payload = {
+                "grant_type": "authorization_code",
+                "client_id": row.client_id,
+                "client_secret": secret,
+                "code": code,
+            }
+            if not login_state.is_sdk_login:
+                payload.update(redirect_uri=redirect_uri, code_verifier=login_state.code_verifier)
             token_response = client.post(
                 f"{open_base}/open-apis/authen/v2/oauth/token",
-                json={
-                    "grant_type": "authorization_code",
-                    "client_id": row.client_id,
-                    "client_secret": secret,
-                    "code": code,
-                    "redirect_uri": redirect_uri,
-                    "code_verifier": login_state.code_verifier,
-                },
+                json=payload,
             )
             try:
                 token_response.raise_for_status()
@@ -126,7 +128,7 @@ class FeishuAdapter:
             except (httpx.HTTPError, ValueError) as exc:
                 raise ValueError(str(exc)) from exc
         subject = identity.get("union_id") or identity.get("open_id")
-        if not isinstance(subject, str) or not subject:
+        if not isinstance(subject, str) or not subject.strip():
             raise jwt.InvalidTokenError("Feishu user info has no union_id or open_id")
         return subject, self.to_claims(identity)
 
