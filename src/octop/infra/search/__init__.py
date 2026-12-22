@@ -1,9 +1,6 @@
 """Shared global-search contracts, tokenizer, stores, and index worker."""
 
 from octop.infra.search.contracts import (
-    SEARCH_ALL_CONVERSATIONS_LIMIT,
-    SEARCH_ALL_EXPERTS_LIMIT,
-    SEARCH_ALL_FILES_LIMIT,
     SEARCH_APP_OWNER,
     SEARCH_CANDIDATE_BATCH_SIZE,
     SEARCH_DEFAULT_CONVERSATION_LIMIT,
@@ -20,6 +17,7 @@ from octop.infra.search.contracts import (
     ConversationHitItem,
     ConversationsPage,
     ExpertHitItem,
+    ExpertsPage,
     FileHitItem,
     FilesPage,
     GlobalSearchServiceProtocol,
@@ -51,9 +49,6 @@ from octop.infra.search.text import (
 from octop.infra.search.worker import SearchIndexWorker
 
 __all__ = [
-    "SEARCH_ALL_CONVERSATIONS_LIMIT",
-    "SEARCH_ALL_EXPERTS_LIMIT",
-    "SEARCH_ALL_FILES_LIMIT",
     "SEARCH_APP_OWNER",
     "SEARCH_CANDIDATE_BATCH_SIZE",
     "SEARCH_DEFAULT_CONVERSATION_LIMIT",
@@ -70,6 +65,7 @@ __all__ = [
     "ConversationHitItem",
     "ConversationsPage",
     "ExpertHitItem",
+    "ExpertsPage",
     "FileHitItem",
     "FilesPage",
     "GlobalSearchServiceProtocol",
