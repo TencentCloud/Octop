@@ -262,6 +262,26 @@ def _highlights_for_name(
     return tuple(spans)
 
 
+def parse_file_after(after: dict[str, Any]) -> tuple[int, tuple[Any, ...]] | None:
+    try:
+        tier = int(after.get("tier", 0))
+        last_active = int(after.get("last_active", 0))
+    except (TypeError, ValueError):
+        return None
+    thread_id = after.get("thread_id", "")
+    producer = after.get("producer", "")
+    path = after.get("path", "")
+    if not isinstance(thread_id, str) or not isinstance(producer, str) or not isinstance(path, str):
+        return None
+    return tier, file_sort_key(
+        tier=tier,
+        last_active=last_active,
+        thread_id=thread_id,
+        producer=producer,
+        path=path,
+    )
+
+
 def file_sort_key(
     *,
     tier: int,
@@ -373,14 +393,10 @@ def page_visible_files(
     start_tier = 0
     resume_key: tuple[Any, ...] | None = None
     if after is not None:
-        start_tier = int(after.get("tier", 0))
-        resume_key = file_sort_key(
-            tier=start_tier,
-            last_active=int(after.get("last_active", 0)),
-            thread_id=str(after.get("thread_id", "")),
-            producer=str(after.get("producer", "")),
-            path=str(after.get("path", "")),
-        )
+        parsed = parse_file_after(after)
+        if parsed is None:
+            return [], None, False
+        start_tier, resume_key = parsed
     page: list[FileHitItem] = []
     last_emitted: FileHitItem | None = None
     more = False
@@ -476,13 +492,10 @@ def page_file_hits(
                 producer=hit.producer_agent_id,
                 path=hit.relative_path,
             )
-            cursor_key = file_sort_key(
-                tier=int(after.get("tier", 99)),
-                last_active=int(after.get("last_active", 0)),
-                thread_id=str(after.get("thread_id", "")),
-                producer=str(after.get("producer", "")),
-                path=str(after.get("path", "")),
-            )
+            parsed = parse_file_after(after)
+            if parsed is None:
+                return [], None
+            _tier, cursor_key = parsed
             if key > cursor_key:
                 start = index
                 break

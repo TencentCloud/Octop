@@ -117,24 +117,42 @@ def message_map_from_snapshot(
     for thread_id, seq, generation in wanted:
         by_thread.setdefault(thread_id, []).append((int(seq), int(generation)))
     projections = projections_from_snapshot(conn, list(by_thread))
-    out: dict[tuple[str, int], ThreadMessageRow] = {}
+    allowed: dict[str, set[int]] = {}
     for thread_id, items in by_thread.items():
         status, generation = projections.get(thread_id, ("pending", 1))
         if status != "ready":
             continue
-        seqs = [seq for seq, expected in items if expected == generation]
-        if not seqs:
+        seqs = {seq for seq, expected in items if expected == generation}
+        if seqs:
+            allowed[thread_id] = seqs
+    if not allowed:
+        return {}
+    thread_ids = list(allowed)
+    seq_values = sorted({seq for values in allowed.values() for seq in values})
+    thread_ph = ",".join("?" for _ in thread_ids)
+    seq_ph = ",".join("?" for _ in seq_values)
+    rows = conn.execute(
+        "SELECT thread_id, seq, message_id, role, message_json, created_at FROM thread_messages "
+        f"WHERE thread_id IN ({thread_ph}) AND seq IN ({seq_ph}) ORDER BY thread_id, seq",
+        (*thread_ids, *seq_values),
+    ).fetchall()
+    out: dict[tuple[str, int], ThreadMessageRow] = {}
+    for row in rows:
+        thread_id = str(row["thread_id"])
+        seq = int(row["seq"])
+        if seq not in allowed.get(thread_id, ()):
             continue
-        placeholders = ",".join("?" for _ in seqs)
-        rows = conn.execute(
-            "SELECT seq, message_id, role, message_json, created_at FROM thread_messages "
-            f"WHERE thread_id = ? AND seq IN ({placeholders}) ORDER BY seq",
-            (thread_id, *seqs),
-        ).fetchall()
-        for row in rows:
-            parsed = ThreadMessageRow.from_row(row)
-            out[(thread_id, parsed.seq)] = parsed
+        out[(thread_id, seq)] = ThreadMessageRow.from_row(row)
     return out
+
+
+def thread_messages_from_snapshot(conn: Any, thread_id: str) -> list[ThreadMessageRow]:
+    rows = conn.execute(
+        "SELECT seq, message_id, role, message_json, created_at FROM thread_messages "
+        "WHERE thread_id = ? ORDER BY seq",
+        (thread_id,),
+    ).fetchall()
+    return [ThreadMessageRow.from_row(row) for row in rows]
 
 
 def decode_message_json(raw: str) -> dict[str, Any] | None:

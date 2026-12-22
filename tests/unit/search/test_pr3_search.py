@@ -905,18 +905,22 @@ def test_budget_interrupt_resumes_open_group(env: dict) -> None:
     env["search"]._time_budget_s = 0.00001
     cursor = None
     hits: list[str] = []
-    for _ in range(8):
+    counts: dict[str, int] = {}
+    for _ in range(60):
         page = env["search"].search(
             actor_user_id=env["owner"],
             query="budgetterm",
             scope="conversations",
             cursor=cursor,
         )
-        hits.extend(item.thread_id for item in page.items)
+        for item in page.items:
+            hits.append(item.thread_id)
+            counts[item.thread_id] = item.hit_count
         cursor = page.next_cursor
         if not cursor:
             break
-    assert "bulk" in hits
+    assert hits == ["bulk"]
+    assert counts["bulk"] == 500
 
 
 def test_cross_tier_pagination(env: dict) -> None:
@@ -1044,3 +1048,198 @@ def test_http_require_agent_row_on_search(env: dict) -> None:
     )
     assert missing.status_code == 404
     assert missing.json()["code"] == ErrorCode.AGENT_NOT_FOUND
+
+
+def _collect_groups(env: dict, query: str, *, budget: float) -> list:
+    env["search"]._time_budget_s = budget
+    cursor = None
+    groups = []
+    for _ in range(60):
+        page = env["search"].search(
+            actor_user_id=env["owner"],
+            query=query,
+            scope="conversations",
+            cursor=cursor,
+        )
+        assert page.cursor_stale is False
+        groups.extend(page.items)
+        cursor = page.next_cursor
+        if not cursor:
+            break
+    return groups
+
+
+def test_short_budget_keeps_full_hit_count_and_order(env: dict) -> None:
+    repos = env["repos"]
+    insert_thread(
+        repos,
+        thread_id="long",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="title",
+        last_active=100,
+        store=env["store"],
+    )
+    for i in range(1001):
+        add_message(
+            repos,
+            env["store"],
+            thread_id="long",
+            agent_id="agt",
+            user_id=env["owner"],
+            seq_text=f"keyword {i}",
+            last_active=100,
+            message_id=f"k{i}",
+        )
+    insert_thread(
+        repos,
+        thread_id="titlehit",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="titleterm",
+        last_active=10,
+        store=env["store"],
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="titlehit",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="titleterm 0",
+        last_active=10,
+        message_id="t0",
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="titlehit",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="titleterm 1",
+        last_active=10,
+        message_id="t1",
+    )
+    insert_thread(
+        repos,
+        thread_id="older",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="title",
+        last_active=2,
+        store=env["store"],
+    )
+    add_message(
+        repos,
+        env["store"],
+        thread_id="older",
+        agent_id="agt",
+        user_id=env["owner"],
+        seq_text="keyword old",
+        last_active=2,
+        message_id="old1",
+    )
+    _activate(env)
+    full = _collect_groups(env, "keyword", budget=10.0)
+    short = _collect_groups(env, "keyword", budget=0.00001)
+    assert [(item.thread_id, item.hit_count) for item in full] == [("long", 1001), ("older", 1)]
+    assert [(item.thread_id, item.hit_count) for item in short] == [("long", 1001), ("older", 1)]
+    title_groups = _collect_groups(env, "titleterm", budget=0.00001)
+    assert [(item.thread_id, item.hit_count) for item in title_groups] == [("titlehit", 3)]
+    expanded = env["search"].search(
+        actor_user_id=env["owner"],
+        query="keyword",
+        scope="conversations",
+        thread_id="long",
+        limit=100,
+    )
+    anchors = {item.anchor_key for item in expanded.items}
+    cursor = expanded.next_cursor
+    while cursor:
+        expanded = env["search"].search(
+            actor_user_id=env["owner"],
+            query="keyword",
+            scope="conversations",
+            thread_id="long",
+            limit=100,
+            cursor=cursor,
+        )
+        anchors.update(item.anchor_key for item in expanded.items)
+        cursor = expanded.next_cursor
+    assert len(anchors) == 1001
+
+
+def test_cloud_stone_pages_and_blank_query(env: dict) -> None:
+    repos = env["repos"]
+    for i in range(41):
+        tid = f"row{i:03d}"
+        insert_thread(
+            repos,
+            thread_id=tid,
+            agent_id="agt",
+            user_id=env["owner"],
+            title="title",
+            last_active=i,
+            store=env["store"],
+        )
+        add_message(
+            repos,
+            env["store"],
+            thread_id=tid,
+            agent_id="agt",
+            user_id=env["owner"],
+            seq_text=f"cloud and stone {i}",
+            last_active=i,
+            message_id=f"c{i}",
+        )
+    _activate(env)
+    groups = _collect_groups(env, "cloud stone", budget=10.0)
+    assert [item.thread_id for item in groups] == [f"row{i:03d}" for i in reversed(range(41))]
+    empty = env["search"].search(actor_user_id=env["owner"], query="   ", scope="conversations")
+    assert empty.items == ()
+    assert empty.cursor_stale is False
+
+
+def test_damaged_cursors_are_stale(env: dict) -> None:
+    insert_thread(
+        env["repos"],
+        thread_id="d1",
+        agent_id="agt",
+        user_id=env["owner"],
+        title="cursor-title",
+        last_active=4,
+        store=env["store"],
+    )
+    set_artifacts(env["repos"].thread_repo, "d1", ["docs/cursor-title.txt"])
+    _activate(env)
+    bad_conv = env["search"].search(
+        actor_user_id=env["owner"],
+        query="cursor-title",
+        scope="conversations",
+        cursor=encode_cursor(
+            {
+                "k": "conversations",
+                "tier": "title",
+                "open": {"thread_id": "d1", "msg_seq": "nope", "generation": 1},
+            }
+        ),
+    )
+    assert bad_conv.cursor_stale is True
+    bad_files = env["search"].search(
+        actor_user_id=env["owner"],
+        query="cursor-title",
+        scope="files",
+        cursor=encode_cursor(
+            {
+                "k": "files",
+                "pos": {
+                    "tier": "x",
+                    "last_active": 1,
+                    "thread_id": "d1",
+                    "producer": "agt",
+                    "path": "a",
+                },
+            }
+        ),
+    )
+    assert bad_files.cursor_stale is True

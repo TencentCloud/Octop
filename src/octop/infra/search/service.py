@@ -6,6 +6,7 @@ import hashlib
 import json
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 from octop.infra.db.services import SharedServices
@@ -30,7 +31,7 @@ from octop.infra.search.contracts import (
     SearchStatusSnapshot,
 )
 from octop.infra.search.cursors import cursor_matches, decode_cursor, encode_cursor
-from octop.infra.search.files import file_tier, page_visible_files
+from octop.infra.search.files import file_tier, page_visible_files, parse_file_after
 from octop.infra.search.query_plan import (
     QueryPlan,
     is_contiguous_phrase,
@@ -42,10 +43,12 @@ from octop.infra.search.scope import agent_ids_for_store, resolve_search_scope, 
 from octop.infra.search.snapshot import (
     list_visible_threads_for_titles,
     message_map_from_snapshot,
+    projection_from_snapshot,
     projections_from_snapshot,
     read_snapshot,
     searchable_message_payload,
     thread_from_snapshot,
+    thread_messages_from_snapshot,
     threads_from_snapshot,
 )
 from octop.infra.search.text_api import SearchTextApi, load_search_text_api
@@ -54,6 +57,7 @@ _DEFAULT_TIME_BUDGET_S = 0.75
 _TIERS = ("title", "phrase", "multi")
 _SNIPPET_RADIUS = 40
 _FILE_TIER_RANK = {"filename": 0, "extension": 1, "filename_substr": 2, "path_substr": 3}
+_ALL_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="octop-search-all")
 
 
 class _CursorInvalid(Exception):
@@ -237,21 +241,28 @@ class GlobalSearchService:
                     files=FilesPage(items=(), next_cursor=None, cursor_stale=True),
                     experts=(),
                 )
-        experts = self._search_experts(resolved, plan, limit=SEARCH_ALL_EXPERTS_LIMIT)
-        files_page = self._search_files(
+        experts_fut = _ALL_POOL.submit(
+            self._search_experts, resolved, plan, limit=SEARCH_ALL_EXPERTS_LIMIT
+        )
+        files_fut = _ALL_POOL.submit(
+            self._search_files,
             resolved,
             plan,
             snapshot,
             cursor=files_cursor,
             limit=SEARCH_ALL_FILES_LIMIT,
         )
-        conv_page = self._search_conversations(
+        conv_fut = _ALL_POOL.submit(
+            self._search_conversations,
             resolved,
             plan,
             snapshot,
             cursor=conv_cursor,
             limit=SEARCH_ALL_CONVERSATIONS_LIMIT,
-        )[1]
+        )
+        experts = experts_fut.result()
+        files_page = files_fut.result()
+        conv_page = conv_fut.result()[1]
         return SearchResponse(
             items=(),
             next_cursor=conv_page.next_cursor,
@@ -376,7 +387,10 @@ class GlobalSearchService:
                 if raw_pos is None:
                     after = None
                 elif isinstance(raw_pos, dict):
-                    after = raw_pos
+                    if parse_file_after(raw_pos) is None:
+                        stale = True
+                    else:
+                        after = raw_pos
                 else:
                     stale = True
         if stale:
@@ -437,6 +451,9 @@ class GlobalSearchService:
         store_cursor: str | None = None
         skip_thread: str | None = None
         open_locator: dict[str, Any] | None = None
+        counting = False
+        count_cursor: str | None = None
+        count_progress = 0
         if cursor:
             payload = decode_cursor(cursor)
             if (
@@ -459,6 +476,12 @@ class GlobalSearchService:
             skip_thread = raw_skip if isinstance(raw_skip, str) else None
             raw_open = payload.get("open")
             open_locator = raw_open if isinstance(raw_open, dict) else None
+            counting = bool(payload.get("counting"))
+            raw_count_cursor = payload.get("count_cursor")
+            count_cursor = raw_count_cursor if isinstance(raw_count_cursor, str) else None
+            raw_progress = payload.get("count_progress")
+            parsed_progress = _as_int(raw_progress) if raw_progress is not None else 0
+            count_progress = parsed_progress if parsed_progress is not None else 0
 
         deadline = time.monotonic() + self._time_budget_s
         groups: list[ConversationGroupItem] = []
@@ -486,9 +509,28 @@ class GlobalSearchService:
 
         def emit_open() -> None:
             nonlocal open_thread, open_best, page_full, skip_thread, page_cursor
+            nonlocal counting, count_cursor, count_progress, scan_pending
             if expand or open_best is None or open_thread is None:
                 open_thread = None
                 open_best = None
+                counting = False
+                count_cursor = None
+                count_progress = 0
+                return
+            counted, done, next_count_cursor, next_progress = self._thread_hit_count(
+                scope,
+                plan,
+                open_thread,
+                snapshot,
+                deadline=deadline,
+                resume_cursor=count_cursor,
+                resume_count=count_progress,
+            )
+            count_cursor = next_count_cursor
+            count_progress = next_progress
+            if not done:
+                counting = True
+                scan_pending = True
                 return
             groups.append(
                 ConversationGroupItem(
@@ -496,7 +538,7 @@ class GlobalSearchService:
                     agent_id=open_best.agent_id,
                     title=open_best.title,
                     last_active=open_best.last_active,
-                    hit_count=1,
+                    hit_count=counted,
                     best_hit=open_best,
                 )
             )
@@ -504,11 +546,18 @@ class GlobalSearchService:
             page_cursor = scan_cursor
             open_thread = None
             open_best = None
+            counting = False
+            count_cursor = None
+            count_progress = 0
             if len(groups) >= limit:
                 page_full = True
 
         try:
+            if counting and open_best is not None and not expand:
+                emit_open()
             for current_tier in _TIERS[start_index:]:
+                if scan_pending:
+                    break
                 if plan.single_char_title_only and current_tier != "title":
                     break
                 if current_tier != tier:
@@ -517,7 +566,7 @@ class GlobalSearchService:
                     skip_thread = None
                     if open_best is not None and not expand:
                         emit_open()
-                        if page_full:
+                        if page_full or scan_pending:
                             break
                     open_thread = None
                     open_best = None
@@ -547,8 +596,10 @@ class GlobalSearchService:
                         expand=expand,
                         title_cache=title_cache,
                         phrase_cache=phrase_cache,
+                        snapshot=snapshot,
                     )
                     for cand, hit in zip(batch, hits, strict=True):
+                        held_cursor = scan_cursor
                         cand_cursor = str(cand.get("cursor") or "")
                         if cand_cursor:
                             scan_cursor = cand_cursor
@@ -564,6 +615,9 @@ class GlobalSearchService:
                                 page_cursor = scan_cursor
                             elif thread_id != open_thread:
                                 emit_open()
+                                if scan_pending:
+                                    scan_cursor = held_cursor
+                                    break
                                 if page_full:
                                     break
                                 page_cursor = scan_cursor
@@ -575,6 +629,24 @@ class GlobalSearchService:
                                 page_full = True
                                 break
                             continue
+                        if current_tier == "multi" and self._thread_has_phrase(
+                            hit.thread_id,
+                            scope=scope,
+                            plan=plan,
+                            cache=phrase_cache,
+                            snapshot=snapshot,
+                        ):
+                            if open_thread is None:
+                                page_cursor = scan_cursor
+                            elif hit.thread_id != open_thread:
+                                emit_open()
+                                if scan_pending:
+                                    scan_cursor = held_cursor
+                                    break
+                                if page_full:
+                                    break
+                                page_cursor = scan_cursor
+                            continue
                         if open_thread is None:
                             open_thread = hit.thread_id
                             open_best = hit
@@ -583,6 +655,9 @@ class GlobalSearchService:
                                 open_best = hit
                         else:
                             emit_open()
+                            if scan_pending:
+                                scan_cursor = held_cursor
+                                break
                             if page_full:
                                 open_thread = hit.thread_id
                                 open_best = hit
@@ -601,7 +676,7 @@ class GlobalSearchService:
                     break
                 if not expand and not page_full:
                     emit_open()
-                if page_full:
+                if page_full or scan_pending:
                     break
                 scan_cursor = None
                 page_cursor = None
@@ -634,25 +709,14 @@ class GlobalSearchService:
                     "store_cursor": page_cursor if not scan_pending else scan_cursor,
                     "skip_thread": skip_thread,
                     "open": open_payload,
+                    "counting": counting,
+                    "count_cursor": count_cursor,
+                    "count_progress": count_progress if counting else 0,
                 }
             )
 
-        recounted: list[ConversationGroupItem] = []
-        for group in groups:
-            recounted.append(
-                ConversationGroupItem(
-                    thread_id=group.thread_id,
-                    agent_id=group.agent_id,
-                    title=group.title,
-                    last_active=group.last_active,
-                    hit_count=self._thread_hit_count(
-                        scope, plan, group.thread_id, snapshot, deadline=deadline
-                    ),
-                    best_hit=group.best_hit,
-                )
-            )
         page = ConversationsPage(
-            items=tuple(recounted),
+            items=tuple(groups),
             next_cursor=next_cursor,
             scan_pending=scan_pending,
             single_char_title_only=plan.single_char_title_only,
@@ -748,7 +812,9 @@ class GlobalSearchService:
         expand: bool,
         title_cache: dict[str, bool],
         phrase_cache: dict[str, bool],
+        snapshot: SearchStatusSnapshot | None = None,
     ) -> list[ConversationHitItem | None]:
+        del snapshot
         thread_ids = [str(cand.get("thread_id") or "") for cand in batch]
         wanted_msgs: list[tuple[str, int, int]] = []
         for cand in batch:
@@ -756,9 +822,11 @@ class GlobalSearchService:
             seq = cand.get("msg_seq")
             if kind == "title" or tier == "title" or seq is None:
                 continue
-            wanted_msgs.append(
-                (str(cand.get("thread_id") or ""), int(seq), int(cand.get("generation") or 1))
-            )
+            parsed = _as_int(seq)
+            generation = _as_int(cand.get("generation") or 1)
+            if parsed is None or generation is None:
+                continue
+            wanted_msgs.append((str(cand.get("thread_id") or ""), parsed, generation))
         with read_snapshot(self._services.repos.db) as conn:
             threads = threads_from_snapshot(conn, thread_ids)
             projections = projections_from_snapshot(conn, thread_ids)
@@ -799,49 +867,27 @@ class GlobalSearchService:
         scope: SearchScopeFilter,
         plan: QueryPlan,
         cache: dict[str, bool],
+        snapshot: SearchStatusSnapshot,
     ) -> bool:
+        del snapshot
         cached = cache.get(thread_id)
         if cached is not None:
             return cached
-        scoped = SearchScopeFilter(
-            actor_user_id=scope.actor_user_id,
-            effective_user_id=scope.effective_user_id,
-            as_user=scope.as_user,
-            is_admin_view=scope.is_admin_view,
-            visible_agent_ids=scope.visible_agent_ids,
-            agent_id=scope.agent_id,
-            thread_id=thread_id,
-        )
-        snapshot = self._safe_status(scope)
-        cursor = None
         found = False
-        title_cache: dict[str, bool] = {}
-        phrase_cache: dict[str, bool] = {thread_id: False}
-        while True:
-            batch, exhausted = self._next_candidate_batch(
-                scope=scoped,
-                plan=plan,
-                snapshot=snapshot,
-                tier="phrase",
-                store_cursor=cursor,
-            )
-            hits = self._recheck_batch(
-                batch,
-                scope=scoped,
-                plan=plan,
-                tier="phrase",
-                expand=True,
-                title_cache=title_cache,
-                phrase_cache=phrase_cache,
-            )
-            if any(hit is not None for hit in hits):
-                found = True
-                break
-            if exhausted or not batch:
-                break
-            cursor = str(batch[-1].get("cursor") or "") or None
-            if not cursor:
-                break
+        with read_snapshot(self._services.repos.db) as conn:
+            thread = thread_from_snapshot(conn, thread_id)
+            status, _generation = projection_from_snapshot(conn, thread_id)
+            rows = thread_messages_from_snapshot(conn, thread_id) if status == "ready" else []
+        if thread is not None and thread_in_scope(thread, scope) and status == "ready":
+            for row in rows:
+                decoded = searchable_message_payload(row.message_json)
+                if decoded is None:
+                    continue
+                display = self._text().extract_searchable_message_text(decoded)
+                norm, _mapping = self._text().normalize_with_map(display)
+                if verify_segments(norm, plan) and is_contiguous_phrase(norm, plan):
+                    found = True
+                    break
         cache[thread_id] = found
         return found
 
@@ -880,18 +926,19 @@ class GlobalSearchService:
                 msg_seq=None,
                 anchor_key=None,
                 last_active=thread.last_active,
-                generation=int(cand.get("generation") or generation),
+                generation=_as_int(cand.get("generation")) or generation,
             )
         if not expand and self._title_matches(thread_id, thread.title or "", plan, title_cache):
             return None
-        generation = int(cand.get("generation") or 1)
+        parsed_generation = _as_int(cand.get("generation") or 1)
+        seq = _as_int(cand.get("msg_seq"))
+        if parsed_generation is None or seq is None:
+            return None
+        generation = parsed_generation
         status, current_gen = projections.get(thread_id, ("pending", 1))
         if status != "ready" or current_gen != generation:
             return None
-        seq = cand.get("msg_seq")
-        if seq is None:
-            return None
-        row = messages.get((thread_id, int(seq)))
+        row = messages.get((thread_id, seq))
         if row is None:
             return None
         decoded = searchable_message_payload(row.message_json)
@@ -907,12 +954,6 @@ class GlobalSearchService:
         if tier == "multi" and phrase:
             return None
         if tier not in {"phrase", "multi", "body"}:
-            return None
-        if (
-            not expand
-            and tier == "multi"
-            and self._thread_has_phrase(thread_id, scope=scope, plan=plan, cache=phrase_cache)
-        ):
             return None
         snippet, highlights = _snippet_and_highlights(display, plan, self._text())
         message_id = row.message_id
@@ -938,15 +979,23 @@ class GlobalSearchService:
         expand: bool,
         title_cache: dict[str, bool],
     ) -> ConversationHitItem | None:
-        thread_id = str(locator.get("thread_id") or "")
-        if not thread_id:
+        thread_id = locator.get("thread_id")
+        if not isinstance(thread_id, str) or not thread_id:
             return None
-        kind = str(locator.get("kind") or "message")
+        kind = locator.get("kind") or "message"
+        if kind not in {"title", "message"}:
+            return None
+        msg_seq = locator.get("msg_seq")
+        generation = locator.get("generation") or 1
+        if kind != "title" and _as_int(msg_seq) is None:
+            return None
+        if _as_int(generation) is None:
+            return None
         cand = {
             "thread_id": thread_id,
             "kind": kind,
-            "msg_seq": locator.get("msg_seq"),
-            "generation": locator.get("generation") or 1,
+            "msg_seq": msg_seq,
+            "generation": generation,
             "source_key": locator.get("source_key"),
         }
         phrase_cache: dict[str, bool] = {}
@@ -981,7 +1030,9 @@ class GlobalSearchService:
         snapshot: SearchStatusSnapshot,
         *,
         deadline: float,
-    ) -> int:
+        resume_cursor: str | None = None,
+        resume_count: int = 0,
+    ) -> tuple[int, bool, str | None, int]:
         scoped = SearchScopeFilter(
             actor_user_id=scope.actor_user_id,
             effective_user_id=scope.effective_user_id,
@@ -991,23 +1042,26 @@ class GlobalSearchService:
             agent_id=scope.agent_id,
             thread_id=thread_id,
         )
-        count = 0
+        count = max(0, int(resume_count))
         title_cache: dict[str, bool] = {}
         phrase_cache: dict[str, bool] = {}
-        with read_snapshot(self._services.repos.db) as conn:
-            thread = thread_from_snapshot(conn, thread_id)
-        if (
-            thread is not None
-            and thread_in_scope(thread, scoped)
-            and self._title_matches(thread_id, thread.title or "", plan, title_cache)
-        ):
-            count += 1
+        started = resume_cursor is not None or count > 0
+        if not started:
+            with read_snapshot(self._services.repos.db) as conn:
+                thread = thread_from_snapshot(conn, thread_id)
+            if (
+                thread is not None
+                and thread_in_scope(thread, scoped)
+                and self._title_matches(thread_id, thread.title or "", plan, title_cache)
+            ):
+                count += 1
         if plan.single_char_title_only or not self._body_index_ready(snapshot):
-            return max(count, 1)
-        cursor = None
+            return max(count, 1), True, None, max(count, 1)
+        cursor = resume_cursor
+        made = False
         while True:
-            if time.monotonic() >= deadline and count:
-                break
+            if time.monotonic() >= deadline and made:
+                return max(count, 1), False, cursor, count
             batch, exhausted = self._next_candidate_batch(
                 scope=scoped,
                 plan=plan,
@@ -1028,12 +1082,13 @@ class GlobalSearchService:
                 if hit is None or hit.msg_seq is None:
                     continue
                 count += 1
+            made = True
             if exhausted or not batch:
                 break
             cursor = str(batch[-1].get("cursor") or "") or None
             if not cursor:
                 break
-        return max(count, 1)
+        return max(count, 1), True, None, count
 
 
 def _locator_from_hit(hit: ConversationHitItem, tier: str) -> dict[str, Any]:
@@ -1057,13 +1112,41 @@ def _valid_conv_cursor(payload: Mapping[str, Any]) -> bool:
     skip_thread = payload.get("skip_thread")
     if skip_thread is not None and not isinstance(skip_thread, str):
         return False
+    counting = payload.get("counting")
+    if counting is not None and not isinstance(counting, bool):
+        return False
+    count_cursor = payload.get("count_cursor")
+    if count_cursor is not None and not isinstance(count_cursor, str):
+        return False
+    count_progress = payload.get("count_progress")
+    if count_progress is not None and _as_int(count_progress) is None:
+        return False
     open_payload = payload.get("open")
     if open_payload is None:
         return True
     if not isinstance(open_payload, dict):
         return False
     thread_id = open_payload.get("thread_id")
-    return isinstance(thread_id, str) and bool(thread_id)
+    if not isinstance(thread_id, str) or not thread_id:
+        return False
+    kind = open_payload.get("kind")
+    if kind is not None and kind not in {"title", "message"}:
+        return False
+    msg_seq = open_payload.get("msg_seq")
+    if msg_seq is not None and _as_int(msg_seq) is None:
+        return False
+    generation = open_payload.get("generation")
+    return generation is None or _as_int(generation) is not None
+
+
+def _as_int(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    return None
 
 
 def _cursor_bind(
