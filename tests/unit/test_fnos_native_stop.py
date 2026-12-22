@@ -217,9 +217,7 @@ def test_native_launcher_resolves_bind_host(
     """Env > config.json > dual-stack default, with IPv4 fallback and no CLI rewrite."""
     env, capture = _native_launcher_env(tmp_path, config_host=config_host, ipv6=ipv6)
     if env_host is not None:
-        (tmp_path / "var" / ".env").write_text(
-            f"OCTOP_BIND_HOST={env_host}\n", encoding="utf-8"
-        )
+        (tmp_path / "var" / ".env").write_text(f"OCTOP_BIND_HOST={env_host}\n", encoding="utf-8")
     result = subprocess.run(
         ["bash", str(tmp_path / "app" / "bin" / "octop")],
         env=env,
