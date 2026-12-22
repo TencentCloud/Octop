@@ -40,6 +40,7 @@ _ACTIVATION_CACHE_TTL = 1.5
 _LEGACY_SCAN_LIMIT = 20
 _EVENT_BACKOFF_BASE = 0.4
 _EVENT_BACKOFF_CAP = 8.0
+_HISTORY_MAX_DEFER_TICKS = 3
 _EXPERT_VISIBILITY_SQL = (
     "NOT EXISTS ("
     " SELECT 1 FROM resource_group_grant g"
@@ -120,6 +121,7 @@ class SearchIndexWorker:
         self._writes_idle = threading.Event()
         self._writes_idle.set()
         self._ephemeral_lease = False
+        self._history_skips = 0
 
     @property
     def services(self) -> SharedServices:
@@ -161,6 +163,7 @@ class SearchIndexWorker:
             self._legacy_retry_at.clear()
             self._legacy_scan_after = None
             self._legacy_stalled = False
+            self._history_skips = 0
             self._sidecar_identity = None
             if self._any_activated():
                 self.ensure_store()
@@ -629,14 +632,20 @@ class SearchIndexWorker:
         if not held:
             return
         await self._ensure_renew()
-        consumed = await _await_write_thread(self._consume_outbox)
-        if consumed:
+        await _await_write_thread(self._consume_outbox)
+        remaining = await asyncio.to_thread(self._outbox_remaining)
+        if remaining and self._history_skips < _HISTORY_MAX_DEFER_TICKS:
+            self._history_skips += 1
             return
+        self._history_skips = 0
         indexed = await _await_write_thread(self._backfill_ready_batch)
         if indexed:
             await asyncio.sleep(BACKFILL_YIELD_SECONDS)
             return
         await self._backfill_legacy_one()
+
+    def _outbox_remaining(self) -> bool:
+        return bool(self._services.search_outbox_repo.fetch_outbox_batch(limit=1))
 
     async def _ensure_renew(self) -> None:
         if self._renew_task is not None and not self._renew_task.done():
