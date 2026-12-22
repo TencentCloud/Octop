@@ -255,6 +255,10 @@ approval card. A park older than 30 minutes is discarded (`park_expired`).
 | `PATCH`  | `/agents/{id}/chat/sessions/{thread_id}` | owner | body `{title?, pinned?}` → updated row |
 | `DELETE` | `/agents/{id}/chat/sessions/{thread_id}` | owner | `204` (archives the active row) |
 | `GET`    | `/agents/{id}/chat/sessions/{thread_id}/history` | owner | paginated message history; `turn_active` tells a reconnecting client whether to re-`subscribe` over the chat WebSocket |
+| `POST`   | `/threads/search/warmup` | user | activate conversation indexing; body `{retry_failed?, agent_id?, as_user?}`; returns the search status snapshot |
+| `GET`    | `/threads/search/status` | user | `{activated, state, build_epoch, total_threads, ready_threads, pending_ready_threads, pending_legacy_threads, failed_threads, running}` |
+| `GET`    | `/threads/search` | user | `q`, `scope=all\|conversations\|files\|experts`, optional `agent_id`, `thread_id`, `as_user`, `cursor`, `limit`; All returns independent experts/files/conversations blocks |
+| `GET`    | `/agents/{id}/threads/{thread_id}/history/around` | visible thread | `anchor` (`msg:<id>` or `seq:<gen>:<seq>`), `direction`, bidirectional cursors, `anchor_stale` |
 
 **Tool result blocks.** `tool_result` blocks in history (and `tool_result`
 frames on the chat WebSocket) carry the tool's return value in `output`. When a

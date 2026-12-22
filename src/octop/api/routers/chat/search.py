@@ -1,0 +1,119 @@
+"""Global thread search REST APIs."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from octop.api.deps import current_user, get_server
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.search.contracts import (
+    SEARCH_DEFAULT_CONVERSATION_LIMIT,
+    SEARCH_MAX_QUERY_CHARS,
+    SearchScope,
+)
+
+router = APIRouter()
+
+
+class WarmupBody(BaseModel):
+    retry_failed: bool = False
+    """Re-queue threads whose last index attempt failed."""
+
+    agent_id: str | None = None
+    """When set, authorize and prefer this expert's visible threads."""
+
+    as_user: int | None = Field(default=None, description="Admin impersonation target user id.")
+
+
+def _search_service(server: Any) -> Any:
+    runtime = getattr(server, "app_runtime", None)
+    service = getattr(runtime, "search_service", None) if runtime is not None else None
+    if service is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "search service is not available")
+    return service
+
+
+async def _run(fn: Any, /, **kwargs: Any) -> Any:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: fn(**kwargs))
+
+
+@router.post("/threads/search/warmup", summary="Activate conversation search indexing")
+async def warmup_search(
+    body: WarmupBody | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Activate search for the caller and return the current index snapshot.
+
+    Titles, experts, and files stay searchable before message indexing finishes.
+    """
+    payload = body or WarmupBody()
+    service = _search_service(server)
+    snapshot = await _run(
+        service.warmup,
+        actor_user_id=user.id,
+        retry_failed=payload.retry_failed,
+        agent_id=payload.agent_id,
+        as_user=payload.as_user,
+    )
+    payload_out: dict[str, Any] = snapshot.to_dict()
+    return payload_out
+
+
+@router.get("/threads/search/status", summary="Conversation search index status")
+async def search_status(
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return indexing progress for the caller's visible threads. Files are excluded."""
+    service = _search_service(server)
+    snapshot = await _run(
+        service.status,
+        actor_user_id=user.id,
+        agent_id=agent_id,
+        as_user=as_user,
+    )
+    payload_out: dict[str, Any] = snapshot.to_dict()
+    return payload_out
+
+
+@router.get("/threads/search", summary="Search experts, files, and conversations")
+async def search_threads(
+    q: str = Query(..., min_length=1, max_length=SEARCH_MAX_QUERY_CHARS),
+    scope: Literal["all", "conversations", "files", "experts"] = "all",
+    agent_id: str | None = None,
+    thread_id: str | None = None,
+    as_user: int | None = None,
+    cursor: str | None = None,
+    limit: int = SEARCH_DEFAULT_CONVERSATION_LIMIT,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Search the caller's visible experts, thread files, and conversation text.
+
+    ``scope=all`` returns independent experts, files, and conversations blocks.
+    Conversation pages default to 20 thread groups. ``cursor_stale`` means the
+    client should drop the old cursor and reload the first page.
+    """
+    service = _search_service(server)
+    search_scope: SearchScope = scope
+    result = await _run(
+        service.search,
+        actor_user_id=user.id,
+        query=q,
+        scope=search_scope,
+        agent_id=agent_id,
+        thread_id=thread_id,
+        as_user=as_user,
+        cursor=cursor,
+        limit=limit,
+    )
+    payload_out: dict[str, Any] = result.to_dict()
+    return payload_out

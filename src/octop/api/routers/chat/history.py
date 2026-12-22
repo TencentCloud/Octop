@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -450,6 +451,50 @@ async def get_thread_context_usage(
             if breakdown.segments.get(key, 0) > 0
         ],
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/history/around",
+    summary="History window around a search anchor",
+)
+async def get_thread_history_around(
+    agent_id: str,
+    thread_id: str,
+    anchor: str | None = None,
+    direction: Literal["around", "older", "newer"] = "around",
+    cursor: str | None = None,
+    before: int = 10,
+    after: int = 10,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return a bidirectional window around ``msg:<id>`` or ``seq:<gen>:<seq>``.
+
+    Each row carries a stable ``anchor_key``. A rebuilt generation marks the
+    previous ``seq`` anchor as ``anchor_stale``.
+    """
+    runtime = getattr(server, "app_runtime", None)
+    service = getattr(runtime, "search_service", None) if runtime is not None else None
+    if service is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "search service is not available")
+    loop = asyncio.get_running_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: service.history_around(
+            actor_user_id=user.id,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            anchor=anchor,
+            direction=direction,
+            cursor=cursor,
+            before=before,
+            after=after,
+            as_user=as_user,
+        ),
+    )
+    payload: dict[str, Any] = result.to_dict()
+    return payload
 
 
 @router.get("/agents/{agent_id}/threads/{thread_id}/history", summary="Thread history")
