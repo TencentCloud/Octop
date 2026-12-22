@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -138,7 +138,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  closeGlobalSearch();
+  act(() => {
+    closeGlobalSearch();
+  });
   vi.clearAllMocks();
 });
 
@@ -146,14 +148,22 @@ describe("GlobalSearchHost restore", () => {
   it("searches the new keyword after opening a hit and pressing Meta+K", async () => {
     const user = userEvent.setup();
     renderHost();
-    openGlobalSearch();
+    await act(async () => {
+      openGlobalSearch();
+    });
     const input = await screen.findByPlaceholderText("搜索专家、文件或会话");
+    await waitFor(() => {
+      expect(warmup).toHaveBeenCalled();
+    });
     await user.type(input, "星图");
     await screen.findByText("秋季发布日程");
     await user.click(screen.getByText("秋季发布日程"));
     await user.keyboard("{Meta>}k{/Meta}");
     const restored = await screen.findByPlaceholderText("搜索专家、文件或会话");
     expect(restored).toHaveValue("星图");
+    await waitFor(() => {
+      expect(search.mock.calls.some((call) => call[0].q === "星图")).toBe(true);
+    });
     search.mockClear();
     await user.clear(restored);
     await user.type(restored, "分批查找");
@@ -169,14 +179,24 @@ describe("GlobalSearchHost restore", () => {
   it("searches a new keyword after reopening search from a file preview", async () => {
     const user = userEvent.setup();
     renderHost();
-    openGlobalSearch();
+    await act(async () => {
+      openGlobalSearch();
+    });
     const input = await screen.findByPlaceholderText("搜索专家、文件或会话");
+    await waitFor(() => {
+      expect(warmup).toHaveBeenCalled();
+    });
     await user.type(input, "星图方案");
     await screen.findByText("星图方案.md");
     await user.click(screen.getByRole("button", { name: "打开文件" }));
     await user.keyboard("{Meta>}k{/Meta}");
     const restored = await screen.findByPlaceholderText("搜索专家、文件或会话");
     expect(restored).toHaveValue("星图方案");
+    await waitFor(() => {
+      expect(search.mock.calls.some((call) => call[0].q === "星图方案")).toBe(
+        true,
+      );
+    });
     search.mockClear();
     await user.clear(restored);
     await user.type(restored, "分批查找");

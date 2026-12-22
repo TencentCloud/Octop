@@ -1,5 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { threadSearchApi } from "../../../api/modules/threadSearch";
 import * as chatStore from "./chatStore";
@@ -7,12 +7,48 @@ import { useChat } from "./useChat";
 
 const thread = "around-window-thread";
 
-afterEach(() => {
+class SettledSocket {
+  readyState = 0;
+  onopen: ((event?: unknown) => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: ((event?: unknown) => void) | null = null;
+  onclose: ((event?: unknown) => void) | null = null;
+  constructor(_url: string) {
+    queueMicrotask(() => {
+      this.onerror?.({});
+      this.readyState = 3;
+      this.onclose?.({});
+    });
+  }
+  send() {}
+  close() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.onclose?.({});
+  }
+  addEventListener() {}
+  removeEventListener() {}
+}
+
+async function flushChatUpdates() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+afterEach(async () => {
+  await flushChatUpdates();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   chatStore.removeSession(thread);
 });
 
 describe("useChat around window", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WebSocket", SettledSocket);
+  });
+
   it("shows the around window and ignores live tail messages", async () => {
     chatStore.setHistoryPage(
       thread,
@@ -78,6 +114,12 @@ describe("useChat around window", () => {
     await act(async () => {
       await result.current.openAnchorWindow(thread, "seq:missing");
     });
+    await waitFor(() => {
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["latest"],
+      );
+    });
+    await flushChatUpdates();
     expect(result.current.anchorWindowActive).toBe(false);
     expect(result.current.anchorNotice).toBe("empty");
     expect(result.current.messages.map((message) => message.content)).toEqual([
@@ -138,6 +180,12 @@ describe("useChat around window", () => {
     await act(async () => {
       await result.current.loadMoreHistory();
     });
+    await waitFor(() => {
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["fresh tail"],
+      );
+    });
+    await flushChatUpdates();
     expect(result.current.anchorWindowActive).toBe(false);
     expect(result.current.anchorNotice).toBe("generation");
     expect(result.current.messages.map((message) => message.content)).toEqual([
@@ -190,6 +238,13 @@ describe("useChat around window", () => {
       });
       await historyLoad;
     });
+    await waitFor(() => {
+      expect(result.current.anchorWindowActive).toBe(true);
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["anchor m42"],
+      );
+    });
+    await flushChatUpdates();
     expect(result.current.anchorWindowActive).toBe(true);
     expect(result.current.targetAnchorKey).toBe("msg:m42");
     expect(result.current.messages.map((message) => message.content)).toEqual([
@@ -343,6 +398,12 @@ describe("useChat around window", () => {
     await act(async () => {
       await result.current.openAnchorWindow(thread, "msg:missing");
     });
+    await waitFor(() => {
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["latest"],
+      );
+    });
+    await flushChatUpdates();
     expect(result.current.anchorWindowActive).toBe(false);
     expect(result.current.anchorNotice).toBe("empty");
     expect(result.current.anchorStale).toBe(false);

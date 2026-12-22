@@ -7,7 +7,7 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { threadSearchApi } from "../../../api/modules/threadSearch";
 import {
@@ -54,6 +54,37 @@ vi.mock("../../../api/modules/threadSearch", async (importOriginal) => {
 
 const history = vi.mocked(octopThreadsApi.history);
 const around = vi.mocked(threadSearchApi.historyAround);
+
+class SettledSocket {
+  readyState = 0;
+  onopen: ((event?: unknown) => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: ((event?: unknown) => void) | null = null;
+  onclose: ((event?: unknown) => void) | null = null;
+  constructor(_url: string) {
+    queueMicrotask(() => {
+      this.onerror?.({});
+      this.readyState = 3;
+      this.onclose?.({});
+    });
+  }
+  send() {}
+  close() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.onclose?.({});
+  }
+  addEventListener() {}
+  removeEventListener() {}
+}
+
+async function flushUpdates() {
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -148,9 +179,15 @@ function ChatJumpHarness() {
   );
 }
 
-afterEach(() => {
+beforeEach(() => {
+  vi.stubGlobal("WebSocket", SettledSocket);
+});
+
+afterEach(async () => {
+  await flushUpdates();
   takePendingSearchJump();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   chatStore.removeSession("start");
   chatStore.removeSession("middle");
 });
@@ -186,10 +223,12 @@ describe("search jump across routes", () => {
     await waitFor(() => {
       expect(screen.getByTestId("body").textContent).toContain("atlas start");
     });
+    await flushUpdates();
 
     await act(async () => {
       screen.getByText("jump").click();
     });
+    await flushUpdates();
 
     await waitFor(() => {
       expect(around).toHaveBeenCalled();
@@ -222,6 +261,7 @@ describe("search jump across routes", () => {
       expect(screen.getByTestId("window").textContent).toBe("1");
       expect(screen.getByTestId("body").textContent).toContain("anchor m42");
     });
+    await flushUpdates();
     expect(screen.getByTestId("body").textContent).not.toContain("tail m94");
   });
 
@@ -255,15 +295,18 @@ describe("search jump across routes", () => {
     await waitFor(() => {
       expect(screen.getByTestId("body").textContent).toContain("atlas start");
     });
+    await flushUpdates();
     await act(async () => {
       screen.getByText("jump").click();
     });
+    await flushUpdates();
     await waitFor(() => {
       expect(around).toHaveBeenCalled();
     });
     await act(async () => {
       screen.getByText("leave").click();
     });
+    await flushUpdates();
     await act(async () => {
       aroundWait.resolve({
         messages: [
@@ -284,9 +327,15 @@ describe("search jump across routes", () => {
         newer_cursor: null,
         generation: 2,
       });
+      await Promise.resolve();
+      await Promise.resolve();
     });
     await waitFor(() => {
       expect(screen.getByTestId("body").textContent).toContain("atlas start");
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
     });
     expect(screen.getByTestId("body").textContent).not.toContain("late around");
     expect(screen.getByTestId("window").textContent).toBe("0");

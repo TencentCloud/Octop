@@ -1,3 +1,4 @@
+import { forwardRef } from "react";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MessageList from "./MessageList";
@@ -37,24 +38,32 @@ vi.mock("./ScrollToBottomButton", () => ({
 }));
 
 vi.mock("react-virtuoso", () => ({
-  Virtuoso: ({
-    data,
-    itemContent,
-    context,
-  }: {
-    data: Array<{ messages: ChatMessage[] }>;
-    itemContent: (index: number, group: { messages: ChatMessage[] }) => unknown;
-    context?: { footer?: unknown };
-  }) => (
-    <div data-testid="virtuoso">
-      {data.map((group, index) => (
-        <div key={group.messages[0]?.id ?? index}>
-          {itemContent(index, group) as never}
-        </div>
-      ))}
-      {context?.footer as never}
-    </div>
-  ),
+  Virtuoso: forwardRef(function Virtuoso(
+    {
+      data,
+      itemContent,
+      context,
+    }: {
+      data: Array<{ messages: ChatMessage[] }>;
+      itemContent: (
+        index: number,
+        group: { messages: ChatMessage[] },
+      ) => unknown;
+      context?: { footer?: unknown };
+    },
+    _ref,
+  ) {
+    return (
+      <div data-testid="virtuoso">
+        {data.map((group, index) => (
+          <div key={group.messages[0]?.id ?? index}>
+            {itemContent(index, group) as never}
+          </div>
+        ))}
+        {context?.footer as never}
+      </div>
+    );
+  }),
 }));
 
 function message(

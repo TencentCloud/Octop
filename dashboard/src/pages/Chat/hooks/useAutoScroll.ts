@@ -321,8 +321,8 @@ export function useAutoScroll({
         scrollToBottomInFollowMode(true, true);
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies dynamic dependency list
   }, [
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies dynamic dependency list
     ...deps,
     pauseFollow,
     enterFreeMode,
