@@ -11,12 +11,11 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS
+from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS, unix_now_sql
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos._base import now_ts, sql_in_placeholders
 from octop.infra.db.services import SharedServices
 from octop.infra.search.contracts import (
-    SEARCH_TOKENIZER_VERSION,
     SearchIndexState,
     SearchScopeFilter,
     SearchStatusSnapshot,
@@ -25,10 +24,11 @@ from octop.infra.search.contracts import (
 from octop.infra.search.pg_store import PostgresSearchStore
 from octop.infra.search.sqlite_store import (
     EMPTY_SCOPE_SQL,
-    MESSAGE_INDEX_BATCH,
     SidecarIdentityError,
+    SidecarNeedsRebuild,
     SqliteSearchStore,
     inspect_sidecar,
+    sidecar_needs_rebuild,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,10 @@ ProjectLegacy = Callable[[str, str], Awaitable[None]]
 
 class LeaseLostError(RuntimeError):
     """The worker no longer holds search_worker_lease."""
+
+
+class LegacyHistoryError(RuntimeError):
+    """Legacy checkpoint history could not be confirmed."""
 
 
 class SearchIndexWorker:
@@ -95,6 +99,11 @@ class SearchIndexWorker:
         self._sidecar_identity: tuple[int, int] | None = None
         self._event_retry_at: dict[int, float] = {}
         self._event_failures: dict[int, int] = {}
+        self._legacy_scan_after: tuple[int, str] | None = None
+        self._legacy_stalled = False
+        self._legacy_idle = threading.Event()
+        self._legacy_idle.set()
+        self._legacy_retry_at: dict[str, float] = {}
 
     @property
     def services(self) -> SharedServices:
@@ -123,6 +132,7 @@ class SearchIndexWorker:
             self._project_legacy = project_legacy
 
     def rebind(self, services: SharedServices) -> None:
+        self._legacy_idle.wait()
         with self._io_lock:
             self._release_lease()
             self.close_store()
@@ -132,6 +142,9 @@ class SearchIndexWorker:
             self._degraded = False
             self._event_retry_at.clear()
             self._event_failures.clear()
+            self._legacy_retry_at.clear()
+            self._legacy_scan_after = None
+            self._legacy_stalled = False
             self._sidecar_identity = None
             if self._any_activated():
                 self.ensure_store()
@@ -159,6 +172,7 @@ class SearchIndexWorker:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         await self._stop_renew()
+        await asyncio.to_thread(self._legacy_idle.wait)
         await asyncio.to_thread(self._wait_for_writes)
         self._release_lease()
         await asyncio.to_thread(self.close_store)
@@ -227,43 +241,49 @@ class SearchIndexWorker:
                     raise TypeError("sqlite search store requires SqlitePool")
                 sidecar = sidecar_db_path(db.path)
                 repo = self._services.search_outbox_repo
-                if sidecar.exists():
-                    try:
-                        state = inspect_sidecar(sidecar)
-                    except SidecarIdentityError:
-                        logger.exception(
-                            "search sidecar is not owned by this app; leaving it untouched"
-                        )
-                        self._degraded = True
-                        return None
-                    primary_id = repo.get_or_init_primary_db_id()
-                    epoch = repo.get_build_epoch()
-                    mismatch = (
-                        state is None
-                        or state.get("primary_db_id") != primary_id
-                        or state.get("tokenizer_version") != SEARCH_TOKENIZER_VERSION
-                        or int(state.get("build_epoch") or "0") != epoch
-                    )
-                    if mismatch:
-                        if not self._can_rebuild_sidecar():
+                allow_rebuild = False
+                opened = False
+                for _attempt in range(20):
+                    if sidecar.exists():
+                        try:
+                            state = inspect_sidecar(sidecar)
+                        except SidecarIdentityError:
+                            logger.exception(
+                                "search sidecar is not owned by this app; leaving it untouched"
+                            )
                             self._degraded = True
                             return None
-                        sidecar.unlink(missing_ok=True)
-                        wal = sidecar.with_name(sidecar.name + "-wal")
-                        shm = sidecar.with_name(sidecar.name + "-shm")
-                        wal.unlink(missing_ok=True)
-                        shm.unlink(missing_ok=True)
-                        repo.bump_build_epoch()
-                elif self._has_thread_state():
-                    if not self._can_rebuild_sidecar():
-                        self._degraded = True
-                        return None
-                    repo.bump_build_epoch()
+                        needs_rebuild = sidecar_needs_rebuild(
+                            state,
+                            primary_db_id=repo.get_or_init_primary_db_id(),
+                            epoch=repo.get_build_epoch(),
+                        )
+                        if needs_rebuild:
+                            if self._can_rebuild_sidecar():
+                                allow_rebuild = True
+                                opened = True
+                                break
+                            time.sleep(0.05)
+                            continue
+                        allow_rebuild = False
+                        opened = True
+                        break
+                    if self._can_rebuild_sidecar():
+                        allow_rebuild = True
+                        if self._has_thread_state():
+                            repo.bump_build_epoch()
+                        opened = True
+                        break
+                    time.sleep(0.05)
+                if not opened:
+                    self._degraded = True
+                    return None
                 store = SqliteSearchStore(
                     primary=db,
                     search_repo=repo,
                     thread_repo=self._services.thread_repo,
                     message_repo=self._services.thread_message_repo,
+                    allow_rebuild=allow_rebuild,
                 )
                 if bind_id != self._bind_id:
                     store.close()
@@ -272,6 +292,10 @@ class SearchIndexWorker:
                 self._sidecar_identity = store.file_identity()
                 self._degraded = store.fts_mode == "disabled"
                 return store
+            except SidecarNeedsRebuild:
+                logger.info("search sidecar needs a lease-holder rebuild; degrading")
+                self._degraded = True
+                return None
             except SidecarIdentityError:
                 logger.exception("search sidecar identity check failed")
                 self._degraded = True
@@ -280,21 +304,19 @@ class SearchIndexWorker:
     def _can_rebuild_sidecar(self) -> bool:
         if self._lease_token is not None and self._lease_alive():
             return True
-        return self._hold_lease() or not self._lease_held_by_other()
+        return self._hold_lease()
 
     def _lease_held_by_other(self) -> bool:
+        now_sql = unix_now_sql(self._services.db.dialect)
         with self._services.db.connect() as conn:
             row = conn.execute(
                 "SELECT token, lease_until FROM search_worker_lease "
-                "WHERE lease_name = 'search_index_worker'"
+                f"WHERE lease_name = 'search_index_worker' AND lease_until >= {now_sql}"
             ).fetchone()
         if row is None or row["token"] is None:
             return False
-        until = int(row["lease_until"] or 0)
         token = str(row["token"])
-        if token == self._lease_token:
-            return False
-        return until >= int(time.time())
+        return token != self._lease_token
 
     def _has_thread_state(self) -> bool:
         with self._services.db.connect() as conn:
@@ -348,6 +370,8 @@ class SearchIndexWorker:
             state = "backfilling"
             pending = True
         poll = bool(activated and not degraded and pending)
+        if poll and self._legacy_stalled and not counts["pending_ready"] and not counts["indexing"]:
+            poll = False
         if not activated:
             return SearchStatusSnapshot(
                 activated=False,
@@ -399,8 +423,8 @@ class SearchIndexWorker:
         return sql, list(activated)
 
     def _visible_sql(self, scope: SearchScopeFilter) -> tuple[str, list[Any]]:
-        extra, params = self._eligible_sql()
-        clauses: list[str] = []
+        clauses = ["(t.user_id = ? OR t.contributed = 1)"]
+        params: list[Any] = [scope.effective_user_id]
         if scope.visible_agent_ids is not None:
             if not scope.visible_agent_ids:
                 return EMPTY_SCOPE_SQL, []
@@ -413,15 +437,15 @@ class SearchIndexWorker:
         if scope.thread_id:
             clauses.append("t.thread_id = ?")
             params.append(scope.thread_id)
-        if clauses:
-            extra += " AND " + " AND ".join(clauses)
-        return extra, params
+        return " AND " + " AND ".join(clauses), params
 
     def _scope_counts(self, scope: SearchScopeFilter, epoch: int) -> dict[str, int]:
         extra, params = self._visible_sql(scope)
         sql = (
             "SELECT t.thread_id, COALESCE(p.status, 'pending') AS projection_status, "
-            "s.status AS index_status, s.build_epoch AS index_epoch "
+            "COALESCE(p.generation, 1) AS projection_generation, "
+            "s.status AS index_status, s.build_epoch AS index_epoch, "
+            "s.indexed_generation AS indexed_generation "
             "FROM threads t "
             "LEFT JOIN thread_history_projection p ON p.thread_id = t.thread_id "
             "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id "
@@ -436,10 +460,20 @@ class SearchIndexWorker:
                 str(row["index_status"]) if row["index_status"] is not None else "pending"
             )
             index_epoch = int(row["index_epoch"]) if row["index_epoch"] is not None else 0
+            indexed_generation = (
+                int(row["indexed_generation"]) if row["indexed_generation"] is not None else 0
+            )
             projection = str(row["projection_status"])
+            projection_generation = int(row["projection_generation"])
+            generation_ok = indexed_generation == projection_generation
             if index_status == "failed" and index_epoch == epoch:
                 failed += 1
-            elif index_status == "ready" and index_epoch == epoch:
+            elif (
+                index_status == "ready"
+                and index_epoch == epoch
+                and projection == "ready"
+                and generation_ok
+            ):
                 ready += 1
             elif index_status == "indexing":
                 indexing += 1
@@ -732,24 +766,20 @@ class SearchIndexWorker:
         return epoch, int(state.indexed_max_seq), str(state.status)
 
     def _contiguous_seq(self, thread_id: str) -> int | None:
-        expected = 1
-        last = 0
-        cursor = 0
-        while True:
-            rows = self._services.thread_message_repo.range_rows(
-                thread_id, cursor, cursor + MESSAGE_INDEX_BATCH
-            )
-            if not rows:
-                return last
-            for row in rows:
-                seq = int(row.seq)
-                if seq != expected:
-                    return None
-                last = seq
-                expected += 1
-            cursor = last
-            if len(rows) < MESSAGE_INDEX_BATCH:
-                return last
+        with self._services.db.connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n, COALESCE(MIN(seq), 0) AS mn, "
+                "COALESCE(MAX(seq), 0) AS mx FROM thread_messages WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+        count = int(row["n"]) if row is not None else 0
+        if count == 0:
+            return 0
+        min_seq = int(row["mn"])
+        max_seq = int(row["mx"])
+        if min_seq != 1 or max_seq != count:
+            return None
+        return max_seq
 
     def _write_progress(
         self,
@@ -867,8 +897,9 @@ class SearchIndexWorker:
             "LEFT JOIN thread_history_projection p ON p.thread_id = t.thread_id "
             "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id "
             "WHERE COALESCE(p.status, 'pending') = 'ready' "
-            "AND (s.thread_id IS NULL OR s.status != 'ready' OR s.build_epoch != ? "
-            "OR s.indexed_generation != COALESCE(p.generation, 1))"
+            "AND (s.thread_id IS NULL OR s.build_epoch != ? "
+            "OR (s.status != 'failed' AND (s.status != 'ready' "
+            "OR s.indexed_generation != COALESCE(p.generation, 1))))"
             + extra
             + " ORDER BY t.last_active DESC, t.thread_id DESC LIMIT ?"
         )
@@ -917,61 +948,131 @@ class SearchIndexWorker:
     async def _backfill_legacy_one(self) -> None:
         if self._history_backfill_jobs() > 0:
             return
-        epoch = self._services.search_outbox_repo.get_build_epoch()
-        extra, params = self._eligible_backfill_sql()
+        self._legacy_idle.clear()
+        try:
+            await self._backfill_legacy_one_locked()
+        finally:
+            self._legacy_idle.set()
+
+    def _legacy_page(self, epoch: int, extra: str, params: list[Any]) -> list[Any]:
         sql = (
-            "SELECT t.thread_id, t.agent_id FROM threads t "
+            "SELECT t.thread_id, t.agent_id, t.last_active FROM threads t "
             "LEFT JOIN thread_history_projection p ON p.thread_id = t.thread_id "
             "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id "
             "WHERE COALESCE(p.status, 'pending') NOT IN ('ready', 'queued', 'running') "
             "AND (s.thread_id IS NULL OR s.status NOT IN ('ready', 'failed') OR s.build_epoch != ?)"
             + extra
-            + " ORDER BY t.last_active DESC, t.thread_id DESC LIMIT ?"
         )
+        query_params: list[Any] = [epoch, *params]
+        cursor = self._legacy_scan_after
+        if cursor is not None:
+            sql += " AND (t.last_active < ? OR (t.last_active = ? AND t.thread_id < ?))"
+            query_params.extend([cursor[0], cursor[0], cursor[1]])
+        sql += " ORDER BY t.last_active DESC, t.thread_id DESC LIMIT ?"
+        query_params.append(_LEGACY_SCAN_LIMIT)
         with self._services.db.connect() as conn:
-            rows = conn.execute(sql, [epoch, *params, _LEGACY_SCAN_LIMIT]).fetchall()
+            return list(conn.execute(sql, query_params).fetchall())
+
+    async def _backfill_legacy_one_locked(self) -> None:
+        epoch = self._services.search_outbox_repo.get_build_epoch()
+        extra, params = self._eligible_backfill_sql()
+        rows = self._legacy_page(epoch, extra, params)
+        wrapped = False
+        if not rows and self._legacy_scan_after is not None:
+            self._legacy_scan_after = None
+            wrapped = True
+            rows = self._legacy_page(epoch, extra, params)
         if not rows:
+            self._legacy_stalled = True
             return
         projector = self._project_legacy
         if projector is None:
             return
         bind_id = self._bind_id
         db = self._services.db
+        token = self._lease_token
+        progressed = False
+        now = time.monotonic()
+        last_row = rows[-1]
         for row in rows:
             thread_id = str(row["thread_id"])
             agent_id = str(row["agent_id"])
+            retry_at = self._legacy_retry_at.get(thread_id)
+            if retry_at is not None and now < retry_at:
+                continue
             if self._is_agent_active(agent_id):
                 continue
-            if not self._lease_alive():
+            if not self._lease_alive() or bind_id != self._bind_id or self._services.db is not db:
                 return
             try:
                 await projector(agent_id, thread_id)
+            except LegacyHistoryError as exc:
+                logger.info("legacy history unavailable thread=%s: %s", thread_id, exc)
+                self._legacy_retry_at[thread_id] = time.monotonic() + _EVENT_BACKOFF_CAP
+                continue
             except Exception as exc:
                 logger.exception("legacy search backfill failed thread=%s", thread_id)
-                if self._thread_exists(thread_id):
+                if (
+                    bind_id == self._bind_id
+                    and self._services.db is db
+                    and self._thread_exists(thread_id)
+                ):
                     self._services.search_outbox_repo.mark_thread_state_failed(
                         thread_id, str(exc)[:500]
                     )
                 continue
-            if bind_id != self._bind_id or self._services.db is not db:
+            if (
+                bind_id != self._bind_id
+                or self._services.db is not db
+                or self._lease_token != token
+                or not self._lease_alive()
+            ):
                 return
             store = self._store
-            if store is None or not self._lease_alive():
+            if store is None:
                 return
             status, generation, _wv = self._services.thread_message_repo.get_projection_state(
                 thread_id
             )
             if status != "ready":
+                self._legacy_retry_at[thread_id] = time.monotonic() + _EVENT_BACKOFF_BASE
                 continue
             indexed_max = await asyncio.to_thread(
-                store.rebuild_thread,
-                thread_id=thread_id,
-                generation=generation,
-                should_continue=self._lease_alive,
+                self._rebuild_legacy_thread, store, thread_id, generation, bind_id, db
             )
-            if self._lease_alive() and bind_id == self._bind_id:
+            if self._lease_alive() and bind_id == self._bind_id and self._services.db is db:
                 self._advance_after_rebuild(thread_id, generation, int(indexed_max))
-            return
+                self._legacy_retry_at.pop(thread_id, None)
+                progressed = True
+            break
+        self._legacy_scan_after = (int(last_row["last_active"]), str(last_row["thread_id"]))
+        if len(rows) < _LEGACY_SCAN_LIMIT:
+            self._legacy_scan_after = None
+        if progressed:
+            self._legacy_stalled = False
+        elif wrapped or self._legacy_scan_after is None:
+            self._legacy_stalled = True
+
+    def _rebuild_legacy_thread(
+        self,
+        store: SqliteSearchStore | PostgresSearchStore,
+        thread_id: str,
+        generation: int,
+        bind_id: int,
+        db: Any,
+    ) -> int:
+        with self._io_lock:
+            if bind_id != self._bind_id or self._services.db is not db or self._store is not store:
+                return 0
+            if not self._lease_alive():
+                raise LeaseLostError("lost search worker lease during legacy rebuild")
+            return int(
+                store.rebuild_thread(
+                    thread_id=thread_id,
+                    generation=generation,
+                    should_continue=self._lease_alive,
+                )
+            )
 
 
 def _harness_can_read_history(harness: Any) -> bool:
@@ -981,11 +1082,42 @@ def _harness_can_read_history(harness: Any) -> bool:
     return callable(getattr(harness, "aget_history", None))
 
 
+async def _load_legacy_history(harness: Any, thread_id: str) -> list[Any]:
+    """Read checkpoint history without treating failures as an empty transcript."""
+    graph = getattr(harness, "graph", None)
+    graph_error: Exception | None = None
+    graph_empty = False
+    if graph is not None and hasattr(graph, "aget_state"):
+        try:
+            state = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+            raw = list((state.values or {}).get("messages") or []) if state is not None else []
+            if raw:
+                return raw
+            graph_empty = True
+        except Exception as exc:
+            graph_error = exc
+    aget_history = getattr(harness, "aget_history", None)
+    if callable(aget_history):
+        try:
+            return list(await aget_history(thread_id, limit=100_000))
+        except Exception as exc:
+            raise LegacyHistoryError(f"aget_history failed for {thread_id}") from exc
+    if graph_error is not None:
+        raise LegacyHistoryError(f"checkpoint read failed for {thread_id}") from graph_error
+    if graph_empty:
+        return []
+    raise LegacyHistoryError(f"no readable history source for {thread_id}")
+
+
 async def project_legacy_thread(
-    registry: Any, services: SharedServices, agent_id: str, thread_id: str
+    registry: Any,
+    services: SharedServices,
+    agent_id: str,
+    thread_id: str,
+    *,
+    guard: Callable[[], bool] | None = None,
 ) -> None:
     """Decode one idle legacy checkpoint through the live harness, if loaded."""
-    from octop.infra.agents.threads.fork import load_checkpoint_messages
     from octop.infra.history.projection import message_inputs
 
     status, _generation, write_version = services.thread_message_repo.get_projection_state(
@@ -994,6 +1126,7 @@ async def project_legacy_thread(
     if status in {"ready", "queued", "running"}:
         return
     db = services.db
+    existing = services.thread_message_repo.head(thread_id)
     reserve = getattr(registry, "try_begin_history_backfill", None)
     release = getattr(registry, "end_history_backfill", None)
     reserved = reserve(agent_id) if callable(reserve) else True
@@ -1009,13 +1142,20 @@ async def project_legacy_thread(
             return
         if harness is None or not _harness_can_read_history(harness):
             return
+        raw = await _load_legacy_history(harness, thread_id)
         try:
-            raw = await load_checkpoint_messages(harness, thread_id)
             projected = await asyncio.to_thread(message_inputs, list(raw))
-        except Exception:
-            logger.exception("legacy checkpoint decode failed thread=%s", thread_id)
-            return
+        except Exception as exc:
+            raise LegacyHistoryError(f"legacy decode failed for {thread_id}") from exc
+        if raw and not projected:
+            raise LegacyHistoryError(f"legacy decode produced no messages for {thread_id}")
+        if not projected and existing > 0:
+            raise LegacyHistoryError(
+                f"refusing to replace existing projection with unconfirmed empty history: {thread_id}"
+            )
         if services.db is not db:
+            return
+        if guard is not None and not guard():
             return
         status_now, _gen_now, version_now = services.thread_message_repo.get_projection_state(
             thread_id

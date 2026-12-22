@@ -81,6 +81,10 @@ class SidecarIdentityError(RuntimeError):
     """Sidecar exists but is not owned by this application."""
 
 
+class SidecarNeedsRebuild(RuntimeError):
+    """Sidecar is missing or stale and this process may not rebuild it."""
+
+
 def encode_candidate_cursor(
     *,
     last_active: int,
@@ -195,7 +199,7 @@ def inspect_sidecar(path: Path) -> dict[str, str] | None:
         conn.close()
     owner = state.get("app_owner")
     if owner == SEARCH_APP_OWNER:
-        if not _integrity_ok(path):
+        if not _quick_ok(path):
             owned = dict(state)
             owned["corrupt"] = "1"
             return owned
@@ -203,18 +207,48 @@ def inspect_sidecar(path: Path) -> dict[str, str] | None:
     raise SidecarIdentityError(f"refusing to replace non-app file at {path}")
 
 
-def _integrity_ok(path: Path) -> bool:
+def _quick_ok(path: Path) -> bool:
     try:
         conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     except sqlite3.Error:
         return False
     try:
-        row = conn.execute("PRAGMA integrity_check").fetchone()
+        row = conn.execute("PRAGMA quick_check").fetchone()
         return bool(row) and str(row[0]).lower() == "ok"
     except sqlite3.Error:
         return False
     finally:
         conn.close()
+
+
+def detect_runtime_fts5_mode() -> str | None:
+    try:
+        probe = sqlite3.connect(":memory:")
+        try:
+            return detect_fts5_mode(probe)
+        finally:
+            probe.close()
+    except sqlite3.Error:
+        return None
+
+
+def sidecar_needs_rebuild(
+    state: dict[str, str] | None,
+    *,
+    primary_db_id: str,
+    epoch: int,
+) -> bool:
+    if state is None:
+        return True
+    detected_mode = detect_runtime_fts5_mode()
+    return (
+        state.get("corrupt") == "1"
+        or state.get("primary_db_id") != primary_db_id
+        or state.get("tokenizer_version") != SEARCH_TOKENIZER_VERSION
+        or state.get("schema_version") not in {None, SIDECAR_SCHEMA_VERSION}
+        or int(state.get("build_epoch") or "0") != epoch
+        or (detected_mode is not None and state.get("fts5_mode") not in {None, detected_mode})
+    )
 
 
 def _unlink_owned_sidecar(path: Path) -> None:
@@ -227,46 +261,28 @@ def ensure_sqlite_sidecar(
     *,
     primary_path: Path,
     search_repo: SearchOutboxRepo,
+    allow_rebuild: bool = True,
 ) -> tuple[Path, bool]:
     """Create or rebuild the sidecar. Returns (path, rebuilt)."""
     path = sidecar_db_path(primary_path)
-    primary_db_id = search_repo.get_or_init_primary_db_id()
-    epoch = search_repo.get_build_epoch()
     rebuilt = False
     if path.exists():
-        owned = False
-        try:
-            state = inspect_sidecar(path)
-            owned = state is not None
-        except SidecarIdentityError:
-            raise
-        detected_mode = None
-        try:
-            probe = sqlite3.connect(":memory:")
-            try:
-                detected_mode = detect_fts5_mode(probe)
-            finally:
-                probe.close()
-        except sqlite3.Error:
-            detected_mode = None
-        needs_rebuild = (
-            not owned
-            or (state or {}).get("corrupt") == "1"
-            or not _integrity_ok(path)
-            or (state or {}).get("primary_db_id") != primary_db_id
-            or (state or {}).get("tokenizer_version") != SEARCH_TOKENIZER_VERSION
-            or int((state or {}).get("build_epoch") or "0") != epoch
-            or (
-                detected_mode is not None
-                and (state or {}).get("fts5_mode") not in {None, detected_mode}
-            )
+        state = inspect_sidecar(path)
+        needs_rebuild = sidecar_needs_rebuild(
+            state,
+            primary_db_id=search_repo.get_or_init_primary_db_id(),
+            epoch=search_repo.get_build_epoch(),
         )
         if needs_rebuild:
-            if not owned:
-                raise SidecarIdentityError(f"refusing to replace non-app file at {path}")
+            if not allow_rebuild:
+                raise SidecarNeedsRebuild(f"sidecar rebuild requires the search lease: {path}")
             _unlink_owned_sidecar(path)
             search_repo.bump_build_epoch()
             rebuilt = True
+    elif not allow_rebuild:
+        raise SidecarNeedsRebuild(
+            f"sidecar is missing and rebuild requires the search lease: {path}"
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     return path, rebuilt
 
@@ -307,6 +323,7 @@ class SqliteSearchStore:
         thread_repo: ThreadRepo,
         message_repo: ThreadMessageRepo,
         fts_mode: str | None = None,
+        allow_rebuild: bool = True,
     ) -> None:
         self._primary = primary
         self._search = search_repo
@@ -314,28 +331,43 @@ class SqliteSearchStore:
         self._messages = message_repo
         self.path = sidecar_db_path(primary.path)
         self.fts_mode = fts_mode or "disabled"
+        self._allow_rebuild = allow_rebuild
         self._write: sqlite3.Connection | None = None
         self._write_lock = threading.RLock()
         self._open()
 
     def _open(self) -> None:
-        ensure_sqlite_sidecar(primary_path=self._primary.path, search_repo=self._search)
+        _path, rebuilt = ensure_sqlite_sidecar(
+            primary_path=self._primary.path,
+            search_repo=self._search,
+            allow_rebuild=self._allow_rebuild,
+        )
         conn = sqlite3.connect(str(self.path), check_same_thread=False, isolation_level=None)
         _configure_write(conn)
         self.fts_mode = detect_fts5_mode(conn)
-        conn.executescript(_META_SQL)
-        if self.fts_mode == "contentless_delete":
-            conn.execute(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
-                "tokens, content='', contentless_delete=1, detail=none, tokenize='ascii')"
-            )
-        elif self.fts_mode == "fallback":
-            conn.execute(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
-                "tokens, detail=none, tokenize='ascii')"
-            )
-        self._write_state(conn)
-        conn.commit()
+        initialized = False
+        try:
+            row = conn.execute("SELECT value FROM search_state WHERE key = 'app_owner'").fetchone()
+            initialized = row is not None and str(row[0]) == SEARCH_APP_OWNER
+        except sqlite3.Error:
+            initialized = False
+        if rebuilt or not initialized:
+            if not self._allow_rebuild:
+                conn.close()
+                raise SidecarNeedsRebuild(f"sidecar is not initialized: {self.path}")
+            conn.executescript(_META_SQL)
+            if self.fts_mode == "contentless_delete":
+                conn.execute(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
+                    "tokens, content='', contentless_delete=1, detail=none, tokenize='ascii')"
+                )
+            elif self.fts_mode == "fallback":
+                conn.execute(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
+                    "tokens, detail=none, tokenize='ascii')"
+                )
+            self._write_state(conn)
+            conn.commit()
         self._write = conn
         _chmod_sidecar(self.path)
 

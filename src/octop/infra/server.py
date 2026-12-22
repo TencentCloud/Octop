@@ -50,6 +50,26 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _project_search_legacy(registry: Any, worker: Any, agent_id: str, thread_id: str) -> Any:
+    from octop.infra.search.worker import project_legacy_thread
+
+    bind_id = worker._bind_id
+    services = worker.services
+    db = services.db
+    token = worker._lease_token
+
+    def _guard() -> bool:
+        return (
+            worker._bind_id == bind_id
+            and worker.services is services
+            and services.db is db
+            and worker._lease_token == token
+            and worker._lease_alive()
+        )
+
+    return project_legacy_thread(registry, services, agent_id, thread_id, guard=_guard)
+
+
 def _maybe_build_search_service(services: SharedServices, worker: Any) -> Any | None:
     """Mount GlobalSearchService when PR 3 is present; ignore only a missing module."""
     try:
@@ -713,7 +733,7 @@ class OctopServer:
             token_signer=_sign_user_token,
         )
 
-        from octop.infra.search.worker import SearchIndexWorker, project_legacy_thread
+        from octop.infra.search.worker import SearchIndexWorker
 
         search_worker = SearchIndexWorker(
             services,
@@ -721,8 +741,8 @@ class OctopServer:
             instance_id=self.instance_id,
             is_agent_active=registry.is_agent_active,
             history_backfill_jobs=lambda: gateway.history_backfill.active_jobs,
-            project_legacy=lambda agent_id, thread_id: project_legacy_thread(
-                registry, search_worker.services, agent_id, thread_id
+            project_legacy=lambda agent_id, thread_id: _project_search_legacy(
+                registry, search_worker, agent_id, thread_id
             ),
         )
         search_service = _maybe_build_search_service(services, search_worker)
