@@ -4156,7 +4156,8 @@
     "imageTestSuccess": "Image model call succeeded",
     "videoTestSuccess": "The video model accepted the test task and cancellation was requested",
     "threeDTestSuccess": "The 3D model accepted the test task",
-    "modelTestBillingHint": "Model tests submit real requests to the selected provider and may incur a charge. Async video tasks are cancelled on a best-effort basis after acceptance; 3D tasks cannot be cancelled once submitted."
+    "modelTestBillingHint": "Model tests submit real requests to the selected provider and may incur a charge. Async video tasks are cancelled on a best-effort basis after acceptance; 3D tasks cannot be cancelled once submitted.",
+    "imageOnlyTestBillingHint": "Image model tests submit a real request to the gateway and may incur a charge. This generic OpenAI-compatible provider supports image generation only."
   },
   "toolFeedback": {
     "failed": "Failed",

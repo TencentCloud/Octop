@@ -367,7 +367,7 @@ export function MediaGenerationSettingsPanel() {
         enabled: true,
         base_url: preset.base_url,
         image_enabled: true,
-        video_enabled: true,
+        video_enabled: preset.video_models.length > 0,
         three_d_enabled: supportsThreeD,
         image_model: preset.image_models[0] || "",
         video_model: preset.video_models[0] || "",
@@ -630,6 +630,7 @@ export function MediaGenerationSettingsPanel() {
   const modalImageEnabled = Form.useWatch("image_enabled", form) ?? true;
   const modalVideoEnabled = Form.useWatch("video_enabled", form) ?? true;
   const modalThreeDEnabled = Form.useWatch("three_d_enabled", form) ?? false;
+  const modalSupportsVideo = (modalPreset?.video_models.length ?? 0) > 0;
 
   if (loading || !config) {
     return <Text type="secondary">{t("mediaGeneration.loading")}</Text>;
@@ -986,18 +987,20 @@ export function MediaGenerationSettingsPanel() {
                       {preset.image_models[0]}
                     </span>
                   </div>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>
-                      <Video size={13} />
-                      {t("mediaGeneration.video")}
-                    </span>
-                    <span
-                      className={styles.detailValue}
-                      title={preset.video_models[0]}
-                    >
-                      {preset.video_models[0]}
-                    </span>
-                  </div>
+                  {preset.video_models.length > 0 && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>
+                        <Video size={13} />
+                        {t("mediaGeneration.video")}
+                      </span>
+                      <span
+                        className={styles.detailValue}
+                        title={preset.video_models[0]}
+                      >
+                        {preset.video_models[0]}
+                      </span>
+                    </div>
+                  )}
                   {preset.three_d_models.length > 0 && (
                     <div className={styles.detailRow}>
                       <span className={styles.detailLabel}>
@@ -1091,7 +1094,13 @@ export function MediaGenerationSettingsPanel() {
             label={t("mediaGeneration.baseUrl")}
             rules={[{ required: true, type: "url" }]}
           >
-            <Input />
+            <Input
+              placeholder={
+                editingProvider?.provider === "openai-compatible"
+                  ? "https://your-gateway/v1"
+                  : undefined
+              }
+            />
           </Form.Item>
           <Form.Item
             name="api_key"
@@ -1162,37 +1171,45 @@ export function MediaGenerationSettingsPanel() {
               )}
             </Card>
 
-            <Card size="small">
-              <Space style={{ width: "100%", justifyContent: "space-between" }}>
-                <Text strong>{t("mediaGeneration.enableVideo")}</Text>
-                <Form.Item name="video_enabled" valuePropName="checked" noStyle>
-                  <Switch size="small" />
-                </Form.Item>
-              </Space>
-              {modalVideoEnabled && (
-                <Form.Item
-                  name="video_model"
-                  label={
-                    <span>
-                      {t("mediaGeneration.videoModel")}{" "}
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        ({modalVideoModels.length})
-                      </Text>
-                    </span>
-                  }
-                  style={{ marginTop: 12, marginBottom: 0 }}
-                  rules={[{ required: true, whitespace: true }]}
+            {modalSupportsVideo && (
+              <Card size="small">
+                <Space
+                  style={{ width: "100%", justifyContent: "space-between" }}
                 >
-                  <ModelSelector
-                    models={modalVideoModels}
-                    placeholder={t("mediaGeneration.customModelPlaceholder")}
-                    customOptionLabel={(model) =>
-                      t("mediaGeneration.useCustomModel", { model })
+                  <Text strong>{t("mediaGeneration.enableVideo")}</Text>
+                  <Form.Item
+                    name="video_enabled"
+                    valuePropName="checked"
+                    noStyle
+                  >
+                    <Switch size="small" />
+                  </Form.Item>
+                </Space>
+                {modalVideoEnabled && (
+                  <Form.Item
+                    name="video_model"
+                    label={
+                      <span>
+                        {t("mediaGeneration.videoModel")}{" "}
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          ({modalVideoModels.length})
+                        </Text>
+                      </span>
                     }
-                  />
-                </Form.Item>
-              )}
-            </Card>
+                    style={{ marginTop: 12, marginBottom: 0 }}
+                    rules={[{ required: true, whitespace: true }]}
+                  >
+                    <ModelSelector
+                      models={modalVideoModels}
+                      placeholder={t("mediaGeneration.customModelPlaceholder")}
+                      customOptionLabel={(model) =>
+                        t("mediaGeneration.useCustomModel", { model })
+                      }
+                    />
+                  </Form.Item>
+                )}
+              </Card>
+            )}
 
             {modalSupportsThreeD && (
               <Card size="small">
@@ -1267,7 +1284,7 @@ export function MediaGenerationSettingsPanel() {
                 {t("mediaGeneration.testImageModel")}
               </Button>
             )}
-            {modalVideoEnabled && (
+            {modalSupportsVideo && modalVideoEnabled && (
               <Button
                 loading={
                   editingProvider != null &&
@@ -1297,7 +1314,11 @@ export function MediaGenerationSettingsPanel() {
             type="warning"
             showIcon
             style={{ marginTop: 16 }}
-            message={t("mediaGeneration.modelTestBillingHint")}
+            message={
+              editingProvider?.provider === "openai-compatible"
+                ? t("mediaGeneration.imageOnlyTestBillingHint")
+                : t("mediaGeneration.modelTestBillingHint")
+            }
           />
         </Form>
       </Modal>

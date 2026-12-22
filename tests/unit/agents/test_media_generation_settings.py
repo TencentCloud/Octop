@@ -11,6 +11,7 @@ from octop.infra.agents.settings.media_generation import (
     DEFAULT_PROVIDER_ID,
     MediaGenerationSettingsStore,
     MediaProviderUpdate,
+    fetch_media_provider_models,
     verify_media_credentials,
 )
 from octop.infra.connectors.crypto import encrypt_credentials
@@ -66,6 +67,12 @@ def _provider(
             "hy-image-v3.5-preview",
             "hy-video-v1.5",
             "hy-3d-3.6",
+        ),
+        "openai-compatible": (
+            "https://api.openai.com/v1",
+            "gpt-image-1",
+            "",
+            "",
         ),
     }
     base_url, image_model, video_model, default_3d = defaults[provider]
@@ -166,6 +173,34 @@ def test_disabled_media_generation_does_not_build_harness_config(
     assert media.harness_config() is None
 
 
+def test_openai_compatible_settings_are_image_only(
+    store: tuple[MediaGenerationSettingsStore, SettingsRepo, SecretRepo],
+) -> None:
+    media, _, _ = store
+    view = media.save(
+        enabled=True,
+        providers=[
+            _provider(
+                "newapi",
+                "openai-compatible",
+                api_key="newapi-secret-test",
+                video_enabled=False,
+            )
+        ],
+        default_image_provider="newapi",
+        default_video_provider=None,
+        default_three_d_provider=None,
+    )
+
+    assert view.providers[0].provider == "openai-compatible"
+    assert view.providers[0].configured is True
+    assert view.providers[0].image_enabled is True
+    assert view.providers[0].video_enabled is False
+    assert view.providers[0].three_d_enabled is False
+    assert view.default_image_provider == "newapi"
+    assert media.api_key("newapi") == "newapi-secret-test"
+
+
 @pytest.mark.parametrize(
     ("provider", "base_url", "expected_url"),
     [
@@ -188,6 +223,11 @@ def test_disabled_media_generation_does_not_build_harness_config(
             "tencent-tokenhub",
             "https://tokenhub.tencentmaas.com/v1",
             "https://tokenhub.tencentmaas.com/v1/models",
+        ),
+        (
+            "openai-compatible",
+            "https://api.openai.com/v1",
+            "https://api.openai.com/v1/models",
         ),
     ],
 )
@@ -217,6 +257,37 @@ async def test_verify_media_credentials_uses_provider_probe(
         "url": expected_url,
         "auth": "Bearer provider-test-key",
     }
+
+
+@pytest.mark.asyncio
+async def test_fetch_openai_compatible_models_filters_media_ids() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://newapi.local/v1/models"
+        assert request.headers.get("Authorization") == "Bearer newapi-key"
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "gpt-4o", "max_output_tokens": 16384},
+                    {"id": "sdxl-turbo"},
+                    {"id": "seedance-video"},
+                    {"id": "qwen-image-edit"},
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await fetch_media_provider_models(
+            "openai-compatible",
+            "newapi-key",
+            base_url="https://newapi.local/v1",
+            client=client,
+        )
+
+    assert result["ok"] is True
+    assert result["image_models"] == ["qwen-image-edit", "sdxl-turbo"]
+    assert result["video_models"] == ["seedance-video"]
+    assert result["three_d_models"] == []
 
 
 def test_tencent_tokenhub_three_d_settings_and_non_3d_rejection(

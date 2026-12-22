@@ -24,7 +24,9 @@ from octop.infra.errors import ErrorCode, OctopError
 if TYPE_CHECKING:
     from octop_harness import MediaGenerationConfig
 
-MediaProviderName = Literal["volcengine", "dashscope", "minimax", "tencent-tokenhub"]
+MediaProviderName = Literal[
+    "volcengine", "dashscope", "minimax", "tencent-tokenhub", "openai-compatible"
+]
 MediaTestKind = Literal["image", "video", "3d"]
 
 DEFAULT_PROVIDER_ID = "volcengine-default"
@@ -64,7 +66,7 @@ class MediaProviderPreset:
 
     @property
     def default_video_model(self) -> str:
-        return self.video_models[0]
+        return self.video_models[0] if self.video_models else ""
 
     @property
     def supports_three_d(self) -> bool:
@@ -186,6 +188,14 @@ MEDIA_PROVIDER_PRESETS: dict[MediaProviderName, MediaProviderPreset] = {
             "hi3d-2.1",
             "rodin-gen-3d-2.5",
         ),
+    ),
+    "openai-compatible": MediaProviderPreset(
+        provider="openai-compatible",
+        display_name="OpenAI Compatible",
+        base_url="https://api.openai.com/v1",
+        image_models=("gpt-image-1",),
+        video_models=(),
+        three_d_models=(),
     ),
 }
 
@@ -325,10 +335,14 @@ def _validate_provider(item: MediaProviderUpdate) -> None:
     if not item.display_name:
         raise _bad_args(f"display_name is required for provider {item.id}")
     parsed = urlsplit(item.base_url)
-    if parsed.scheme != "https" or not parsed.netloc:
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise _bad_args(f"provider {item.id} base_url must be an HTTPS URL")
+    if parsed.scheme == "http" and not _is_loopback_base_url(parsed.netloc):
+        raise _bad_args(f"provider {item.id} base_url must use HTTPS unless it points to localhost")
     if item.three_d_enabled and not preset.supports_three_d:
         raise _bad_args(f"provider {item.provider} does not support 3D generation")
+    if item.video_enabled and not preset.video_models:
+        raise _bad_args(f"provider {item.provider} does not support video generation")
     if item.enabled and not (item.image_enabled or item.video_enabled or item.three_d_enabled):
         raise _bad_args(f"provider {item.id} must enable image, video, or 3D generation")
     if item.enabled and item.image_enabled and not item.image_model:
@@ -347,6 +361,12 @@ def _probe_url(provider: MediaProviderName, base_url: str) -> str:
     if provider == "dashscope":
         return f"{base}/models?page_no=1&page_size=1"
     return f"{base}/models" if base.endswith("/v1") else f"{base}/v1/models"
+
+
+def _is_loopback_base_url(netloc: str) -> bool:
+    """Allow plain HTTP only for same-host development gateways."""
+    host = urlsplit(f"//{netloc}").hostname or ""
+    return host.lower() in {"localhost", "127.0.0.1", "::1"}
 
 
 def _models_list_url(provider: MediaProviderName, base_url: str) -> str:
@@ -445,7 +465,29 @@ def _classify_remote_models(
             elif any(tok in lower for tok in ("hailuo", "minimax-h3", "video")):
                 video_found.append(model_id)
 
-    def _merge(preset_models: tuple[str, ...], discovered: list[str]) -> list[str]:
+        if provider == "openai-compatible":
+            video_tokens = ("video", "t2v", "i2v", "seedance", "veo", "runway")
+            image_tokens = (
+                "image",
+                "dall-e",
+                "flux",
+                "kolors",
+                "seedream",
+                "sdxl",
+                "stable-diffusion",
+                "qwen-image",
+            )
+            if any(token in lower for token in video_tokens):
+                video_found.append(model_id)
+            elif any(token in lower for token in image_tokens):
+                image_found.append(model_id)
+
+    def _merge(
+        preset_models: tuple[str, ...],
+        discovered: list[str],
+        *,
+        keep_missing_presets: bool = True,
+    ) -> list[str]:
         if not discovered:
             return list(preset_models)
         discovered_set = set(discovered)
@@ -453,12 +495,26 @@ def _classify_remote_models(
         extras = sorted(m for m in discovered_set if m not in set(ordered))
         # Keep any preset models not returned by remote at the end so defaults remain selectable.
         missing_presets = [m for m in preset_models if m not in discovered_set]
-        return [*ordered, *extras, *missing_presets]
+        return [*ordered, *extras, *(missing_presets if keep_missing_presets else [])]
 
     return (
-        _merge(preset.image_models, image_found),
-        _merge(preset.video_models, video_found),
-        _merge(preset.three_d_models, three_d_found) if preset.supports_three_d else [],
+        _merge(
+            preset.image_models,
+            image_found,
+            keep_missing_presets=provider != "openai-compatible",
+        ),
+        _merge(
+            preset.video_models,
+            video_found,
+            keep_missing_presets=provider != "openai-compatible",
+        ),
+        _merge(
+            preset.three_d_models,
+            three_d_found,
+            keep_missing_presets=provider != "openai-compatible",
+        )
+        if preset.supports_three_d
+        else [],
     )
 
 

@@ -4156,7 +4156,8 @@
     "imageTestSuccess": "图片模型调用成功",
     "videoTestSuccess": "视频模型已接受测试任务并已请求取消",
     "threeDTestSuccess": "3D 模型已接受测试任务",
-    "modelTestBillingHint": "模型测试会向所选服务商提交真实请求，可能产生费用；异步视频任务被接受后会尽力立即取消，3D 任务提交后无法取消。"
+    "modelTestBillingHint": "模型测试会向所选服务商提交真实请求，可能产生费用；异步视频任务被接受后会尽力立即取消，3D 任务提交后无法取消。",
+    "imageOnlyTestBillingHint": "图片模型测试会向所选网关提交真实请求，可能产生费用；该通用 OpenAI 兼容服务商当前仅支持图片生成。"
   },
   "toolFeedback": {
     "failed": "调用失败",
